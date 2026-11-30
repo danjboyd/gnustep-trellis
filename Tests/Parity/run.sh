@@ -87,7 +87,7 @@ add() {  # a FAIL that names a log also shows its tail, so the job log alone say
 }
 
 settings_list() {  # the real GNUstep settings folder: must not change
-  find "$REALGS" -printf '%P %s %T@\n' 2>/dev/null | sort
+  find "$REALGS" -printf '%P %s %T@\n' 2>/dev/null | LC_ALL=C sort
 }
 settings_state() { settings_list | sha256sum | cut -d' ' -f1; }
 registry_state() {  # Windows only: reported, not failed (ask #8624)
@@ -178,7 +178,9 @@ else add "deps" INFO "not Windows"; fi
 after=$(settings_state); reg_after=$(registry_state)
 if [ "$before" = "$after" ]; then add "settings" PASS "the real $REALGS is unchanged"
 else
-  settings_list | diff "$OUT/work/settings-before.txt" - > "$OUT/settings-diff.txt"
+  # comm (coreutils), not diff: MSYS2's base has no diffutils. Both lists are sorted.
+  settings_list | LC_ALL=C comm -3 "$OUT/work/settings-before.txt" - \
+    | sed -e 's/^\t/+ /' -e 't' -e 's/^/- /' > "$OUT/settings-diff.txt"
   add "settings" FAIL "the real $REALGS changed during the run (settings-diff.txt)"
 fi
 if [ "$reg_before" = n/a ]; then add "registry" INFO "not Windows"

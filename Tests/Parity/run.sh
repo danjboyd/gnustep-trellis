@@ -28,6 +28,9 @@
 #            themselves are tested on stand-in trees in make check
 #            (Tests/View/isolation-verdict.m), never on the real home
 #   settings the real ~/GNUstep is unchanged by the whole run
+#   deps     (Windows) every DLL TrellisPreview.exe loads, recursively, is
+#            found (Tests/Parity/pe-deps.py, in the app folder, obj/, then
+#            PATH); deps.json lists the ones an installer must ship
 #   registry (Windows) whether HKCU\Software\GNUstep or
 #            HKCU\Software\GNUstepNSMessagePort changed. Reported as INFO,
 #            not a failure: gnustep-base writes message-port names there on
@@ -67,18 +70,43 @@ theme_installed() {
 }
 json_theme() { "$PY" -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("theme",""))' "$1" 2>/dev/null; }
 cases=()                      # name|status|detail
-add() { cases+=("$1|$2|$3"); printf '%-6s %s  %s\n' "$2" "$1" "$3"; }
-
-settings_state() {  # the real GNUstep settings folder: must not change
-  find "$REALGS" -printf '%P %s %T@\n' 2>/dev/null | sort | sha256sum | cut -d' ' -f1
+add() {  # a FAIL that names a log also shows its tail, so the job log alone says why
+  cases+=("$1|$2|$3"); printf '%-6s %s  %s\n' "$2" "$1" "$3"
+  # which case touched the real settings folder, if one did
+  if [ -n "${last_settings:-}" ] && [ "$1" != settings ]; then
+    now=$(settings_state)
+    [ "$now" = "$last_settings" ] || echo "       note: the real $REALGS changed during '$1'"
+    last_settings=$now
+  fi
+  if [ "$2" = FAIL ]; then
+    for f in $(grep -o '[A-Za-z0-9._-]*\.\(log\|txt\)' <<< "$3" | awk '!seen[$0]++'); do
+      [ -s "$OUT/$f" ] && { echo "       --- last lines of $f"; tail -n 25 "$OUT/$f" | sed 's/^/       | /'; }
+    done
+  fi
+  return 0
 }
+
+settings_list() {  # the real GNUstep settings folder: must not change
+  find "$REALGS" -printf '%P %s %T@\n' 2>/dev/null | sort
+}
+settings_state() { settings_list | sha256sum | cut -d' ' -f1; }
 registry_state() {  # Windows only: reported, not failed (ask #8624)
   [ $PLATFORM = windows ] && command -v reg >/dev/null || { echo n/a; return; }
   for k in 'HKCU\Software\GNUstep' 'HKCU\Software\GNUstepNSMessagePort'; do
     echo "== $k"; MSYS2_ARG_CONV_EXCL='*' reg query "$k" /s 2>/dev/null
   done | tee -a "$OUT/registry.txt" | sha256sum | cut -d' ' -f1
 }
-before=$(settings_state); reg_before=$(registry_state)
+before=$(settings_state); last_settings=$before; reg_before=$(registry_state); settings_list > "$OUT/work/settings-before.txt"
+[ -e "$REALGS" ] && echo "note: the real $REALGS exists before the run" || echo "note: the real $REALGS doesn't exist before the run"
+
+# warm-up: the first GUI launch in a fresh private home can be slow (font
+# and theme caches on Windows). It's reported, not judged, so a slow first
+# start doesn't fail the first theme's open.
+t0=$(date +%s)
+timeout 300 $RUN "$PREVIEW" "$FIX" --snapshot "$OUT/work/warmup.png" --width 900 --height 640 \
+  > "$OUT/warmup.log" 2>&1; r=$?
+add "warmup" INFO "first launch: exit $r in $(( $(date +%s) - t0 ))s (warmup.log)"
+[ $r = 0 ] || { echo "       --- last lines of warmup.log"; tail -n 25 "$OUT/warmup.log" | sed 's/^/       | /'; }
 
 for entry in $THEMES; do
   theme=${entry%%:*}
@@ -129,15 +157,30 @@ else add "reload" FAIL "see reload.log (rc $(cat "$W/reload.rc" 2>/dev/null))"; 
 # refuse: no private GNUSTEP_HOME, no render (a stand-in HOME either way)
 SI="$OUT/standin-home"; mkdir -p "$SI"
 if [ $PLATFORM = windows ]; then SIH="$(cygpath -w "$SI")"; else SIH="$SI"; fi
-env -u GNUSTEP_HOME -u DISPLAY HOME="$SIH" USERPROFILE="$SIH" timeout 30 "$RENDER" "$FIX" --widths 900 \
+# HOMEDRIVE/HOMEPATH too: gnustep-base prefers them to USERPROFILE, so
+# leaving them set pointed this run's GNUstep home at the real profile.
+env -u GNUSTEP_HOME -u DISPLAY -u HOMEDRIVE -u HOMEPATH HOME="$SIH" USERPROFILE="$SIH" timeout 30 "$RENDER" "$FIX" --widths 900 \
   --png "$OUT/refuse.png" > "$OUT/refuse.log" 2>&1; r=$?
 if [ $r = 3 ] && [ ! -e "$OUT/refuse.png" ] && grep -q 'refusing to run' "$OUT/refuse.log"; then
   add "refuse" PASS "exit 3 without a private GNUSTEP_HOME; nothing written"
 else add "refuse" FAIL "exit $r (want 3); see refuse.log"; fi
 
+# deps: the DLLs the installer must carry (the packaging contract)
+if [ $PLATFORM = windows ]; then
+  pyp() { if [ "$("$PY" -c 'import os; print(os.sep)')" = '\' ]; then cygpath -w "$1"; else echo "$1"; fi; }
+  dirs=("$(pyp "$PWD/obj")"); IFS=: read -ra pdirs <<< "$PATH"
+  for d in "${pdirs[@]}"; do [ -d "$d" ] && dirs+=("$(pyp "$d")"); done
+  if "$PY" -I Tests/Parity/pe-deps.py --json "$(pyp "$OUT/deps.json")" "$(pyp "$PWD/$PREVIEW")" "${dirs[@]}" \
+       > "$OUT/deps.txt" 2>&1; then add "deps" PASS "$(tail -1 "$OUT/deps.txt" | sed 's/^== //')"
+  else add "deps" FAIL "$(tail -1 "$OUT/deps.txt" | sed 's/^== //') (deps.txt)"; fi
+else add "deps" INFO "not Windows"; fi
+
 after=$(settings_state); reg_after=$(registry_state)
-[ "$before" = "$after" ] && add "settings" PASS "the real $REALGS is unchanged" \
-  || add "settings" FAIL "the real $REALGS changed during the run"
+if [ "$before" = "$after" ]; then add "settings" PASS "the real $REALGS is unchanged"
+else
+  settings_list | diff "$OUT/work/settings-before.txt" - > "$OUT/settings-diff.txt"
+  add "settings" FAIL "the real $REALGS changed during the run (settings-diff.txt)"
+fi
 if [ "$reg_before" = n/a ]; then add "registry" INFO "not Windows"
 elif [ "$reg_before" = "$reg_after" ]; then add "registry" INFO "HKCU GNUstep keys unchanged"
 else add "registry" INFO "HKCU GNUstep keys changed (registry.txt has before and after; ask #8624)"; fi

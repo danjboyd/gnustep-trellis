@@ -40,14 +40,18 @@ launch, whatever the private home. Dan's rule: test runs must not touch
 his `HKCU`. So on Windows:
 
 - every GUI run goes through `scripts/run-headless.sh`, which sets the
-  private `GNUSTEP_HOME`/`HOME` (as Windows paths) and `TEMP`/`TMP`;
+  private `GNUSTEP_HOME`/`HOME`/`USERPROFILE` (as Windows paths) and
+  `TEMP`/`TMP`, and unsets `HOMEDRIVE`/`HOMEPATH`: gnustep-base before
+  fe1a93c (#901), as in gnustep-cli's toolchains, ignores `GNUSTEP_HOME`
+  on Windows and takes the home from those;
 - it runs only as a **dedicated test user**: `TRELLIS_TEST_USER` must name
   the Windows user the process runs as. `run-headless.sh` and
   trellis-render both refuse (exit 3) otherwise;
 - trellis-render also applies the same settings guard as on Linux: home,
   user Library and defaults directory must all resolve inside the private
   `GNUSTEP_HOME` (symlinks and junctions followed, names compared without
-  case), and the real home is the profile folder the shell reports.
+  case), and the real home is the profile folder the registry lists for
+  the user's SID (`ProfileList`), not anything from the environment.
 
 How the test user is set up (a separate account via `runas`, CI only, or a
 separate VM) is Dan's decision (ask #8635).
@@ -60,15 +64,19 @@ synthetic fixture (`Tests/Parity/Parity.trellis` and its sample), and
 
 | Case | What | Pass when |
 |---|---|---|
+| warmup | one TrellisPreview launch before the cases (a fresh private home's first start can be slow) | reported (INFO) with its exit code and time |
 | theme | each theme in `THEMES`, before its cases | `NAME.theme` is in the private home's `Library/Themes` or the toolchain's Local, Network or System `Themes` (otherwise that theme's cases are skipped) |
 | open | TrellisPreview `--snapshot` + `--export-json`, 900x640 | PNG and frames JSON written, and the JSON names the requested theme |
 | resize | the same window resized live (`--resize 520x640,340x640`) | a snapshot and JSON at each size |
 | reload | `--watch 2` while the fixture, then its sample, are edited | each reload's JSON shows the edit |
 | render | trellis-render at 900x640, same theme and appearance | its PNG equals the Preview snapshot, 0 differing pixels |
-| refuse | trellis-render without a private `GNUSTEP_HOME` (stand-in `HOME`) | exit 3, nothing written |
-| settings | the real `~/GNUstep` (`%USERPROFILE%\GNUstep` on Windows) | unchanged by the whole run |
+| refuse | trellis-render without a private `GNUSTEP_HOME` (stand-in `HOME` and `USERPROFILE`; `HOMEDRIVE`/`HOMEPATH` unset, since gnustep-base prefers them to `USERPROFILE`) | exit 3, nothing written |
+| settings | the real `~/GNUstep` (`%USERPROFILE%\GNUstep` on Windows) | unchanged by the whole run; otherwise the case that changed it is named and `settings-diff.txt` lists what changed |
 | deps | Windows: every DLL `TrellisPreview.exe` loads, recursively (`Tests/Parity/pe-deps.py`, import and delay-import tables) | each one is found in the app folder, `obj/` or `PATH`; `deps.json` lists the ones to ship and the system ones |
 | registry | Windows: `HKCU\Software\GNUstep*` of the user running it | reported (INFO), for the record |
+
+A failing case that names a log also prints that log's last 25 lines, so
+a CI job log says why even when its artifacts are gone.
 
 Each case runs for every entry in `THEMES` (default `Adwaita`). An entry
 is `NAME` or `NAME:APPEARANCES`: `THEMES="Adwaita WinUITheme:light"`.

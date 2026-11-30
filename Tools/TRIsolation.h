@@ -11,7 +11,7 @@
    inside /tmp/priv. A private directory is not /, not the real home or
    an ancestor of it, and not inside the real ~/GNUstep, the real home
    coming from the password database (on Windows, the user's profile
-   folder from the shell; paths compare without case there). A path that can't be resolved
+   folder registered for the user's SID; paths compare without case there). A path that can't be resolved
    safely fails the check.
 
    Copyright (C) 2026 Dan Boyd

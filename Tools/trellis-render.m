@@ -24,16 +24,44 @@
 #import "TRIsolation.h"
 #ifdef GNUSTEP
 #ifdef _WIN32
-/* The one shell32 call, declared here: <shlobj.h> pulls in COM headers
-   that need Windows' `interface` macro, which gnustep-base undefines so
-   that @interface works. */
-HRESULT WINAPI SHGetFolderPathW(HWND hwnd, int csidl, HANDLE token, DWORD flags, LPWSTR path);
-#ifndef CSIDL_PROFILE
-#define CSIDL_PROFILE 0x0028
-#endif
-#ifndef SHGFP_TYPE_CURRENT
-#define SHGFP_TYPE_CURRENT 0
-#endif
+/* Declared here: <sddl.h> pulls in headers that need Windows' `interface`
+   macro, which gnustep-base undefines so that @interface works. */
+BOOL WINAPI ConvertSidToStringSidW(PSID sid, LPWSTR *stringSid);
+
+/* The real profile folder of the user this process runs as, from the
+   registry's ProfileList entry for its SID. Not from USERPROFILE, HOMEDRIVE
+   or HOMEPATH: run-headless.sh points those at the private home (older
+   gnustep-base takes the home from them and ignores GNUSTEP_HOME), and the
+   shell's profile-folder lookup expands %USERPROFILE% from the environment
+   too. nil if any step fails. */
+static NSString *TRWindowsProfileFolder(void)
+{
+  NSString *r = nil;
+  HANDLE tok = NULL;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return nil;
+  DWORD n = 0;
+  GetTokenInformation(tok, TokenUser, NULL, 0, &n);
+  TOKEN_USER *tu = n ? (TOKEN_USER *)malloc(n) : NULL;
+  LPWSTR sid = NULL;
+  if (tu && GetTokenInformation(tok, TokenUser, tu, n, &n) && ConvertSidToStringSidW(tu->User.Sid, &sid))
+    {
+      static const WCHAR base[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\";
+      WCHAR key[512], val[32768];
+      DWORD size = sizeof val;
+      if (wcslen(base) + wcslen(sid) < sizeof key / sizeof key[0])
+        {
+          wcscpy(key, base);
+          wcscat(key, sid);
+          if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"ProfileImagePath", RRF_RT_REG_SZ,   /* REG_EXPAND_SZ comes back expanded */
+                           NULL, val, &size) == ERROR_SUCCESS && wcslen(val) > 0)
+            r = [NSString stringWithCharacters: (const unichar *)val length: wcslen(val)];
+        }
+      LocalFree(sid);
+    }
+  free(tu);
+  CloseHandle(tok);
+  return r;
+}
 #else
 #import <pwd.h>
 #endif
@@ -62,11 +90,10 @@ static void TRCheckIsolation(void)
   /* The real home from the password database: HOME and GNUSTEP_HOME can
      both be changed, and gnustep-base itself may use this one. */
 #ifdef _WIN32
-  /* Windows: the profile folder the shell reports, not USERPROFILE. */
-  WCHAR prof[MAX_PATH];
-  if (SHGetFolderPathW(NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT, prof) != S_OK)
-    TRDie(3, @"can't find the real profile folder; refusing to run");
-  NSString *realHome = [NSString stringWithCharacters: (const unichar *)prof length: wcslen(prof)];
+  /* Windows: the profile folder registered for this user's SID, not the
+     environment's (see TRWindowsProfileFolder). */
+  NSString *realHome = TRWindowsProfileFolder();
+  if (realHome == nil) TRDie(3, @"can't find the real profile folder in the registry; refusing to run");
 #else
   struct passwd *pw = getpwuid(getuid());
   if (pw == NULL || pw->pw_dir == NULL) TRDie(3, @"can't find the real home directory; refusing to run");
@@ -80,7 +107,8 @@ static void TRCheckIsolation(void)
      (GNUSTEP_CONFIG_FILE included). */
   NSString *defaults = GSDefaultsRootForUser(NSUserName());
   NSString *why = TRIsolationProblem(realHome, gh, home, userLib, defaults);
-  if (why) TRDie(3, @"%@; refusing to run (use scripts/run-headless.sh)", why);
+  if (why) TRDie(3, @"%@; refusing to run (use scripts/run-headless.sh). Real home %@, GNUSTEP_HOME %@, home %@",
+                 why, realHome, [gh length] ? gh : @"unset", home);
 #ifndef _WIN32
   NSString *display = env[@"DISPLAY"];
   if ([display length] == 0 || [display isEqualToString: @":0"] || [display isEqualToString: @":0.0"])

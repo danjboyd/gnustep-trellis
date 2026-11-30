@@ -40,14 +40,18 @@ launch, whatever the private home. Dan's rule: test runs must not touch
 his `HKCU`. So on Windows:
 
 - every GUI run goes through `scripts/run-headless.sh`, which sets the
-  private `GNUSTEP_HOME`/`HOME` (as Windows paths) and `TEMP`/`TMP`;
+  private `GNUSTEP_HOME`/`HOME`/`USERPROFILE` (as Windows paths) and
+  `TEMP`/`TMP`, and unsets `HOMEDRIVE`/`HOMEPATH`: gnustep-base before
+  fe1a93c (#901), as in gnustep-cli's toolchains, ignores `GNUSTEP_HOME`
+  on Windows and takes the home from those;
 - it runs only as a **dedicated test user**: `TRELLIS_TEST_USER` must name
   the Windows user the process runs as. `run-headless.sh` and
   trellis-render both refuse (exit 3) otherwise;
 - trellis-render also applies the same settings guard as on Linux: home,
   user Library and defaults directory must all resolve inside the private
   `GNUSTEP_HOME` (symlinks and junctions followed, names compared without
-  case), and the real home is the profile folder the shell reports.
+  case), and the real home is the profile folder the registry lists for
+  the user's SID (`ProfileList`), not anything from the environment.
 
 How the test user is set up (a separate account via `runas`, CI only, or a
 separate VM) is Dan's decision (ask #8635).

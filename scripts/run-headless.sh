@@ -51,10 +51,16 @@ case "$(uname -s)" in
       echo "run-headless: on Windows, run as the dedicated test user named in TRELLIS_TEST_USER (set: ${TRELLIS_TEST_USER:-no}; running as: ${USERNAME:-unknown}): GNUstep writes to the user's registry" >&2
       exit 3
     fi
-    GNUSTEP_HOME="$(cygpath -w "$PRIV")" HOME="$(cygpath -w "$PRIV")"
+    # gnustep-base before fe1a93c (2026, #901), as in gnustep-cli's
+    # toolchains, ignores GNUSTEP_HOME on Windows and takes the home from
+    # HOMEDRIVE + HOMEPATH, else USERPROFILE (run 4 wrote to the real
+    # profile's GNUstep folder). So all of them point at the private home.
+    # trellis-render reads the real profile folder from the registry, not
+    # from these, so its guard still sees the real one.
+    GNUSTEP_HOME="$(cygpath -w "$PRIV")" HOME="$(cygpath -w "$PRIV")" USERPROFILE="$(cygpath -w "$PRIV")"
     TEMP="$(cygpath -w "$RH_TMP")" TMP="$(cygpath -w "$RH_TMP")"
-    export GNUSTEP_HOME HOME TEMP TMP GNUSTEP_NO_GDNC=1
-    unset DISPLAY || true
+    export GNUSTEP_HOME HOME USERPROFILE TEMP TMP GNUSTEP_NO_GDNC=1
+    unset DISPLAY HOMEDRIVE HOMEPATH || true
     "$@"
     exit $?
     ;;

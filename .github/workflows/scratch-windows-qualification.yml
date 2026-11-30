@@ -1,8 +1,9 @@
 name: scratch-windows-qualification
 
-# One-off qualification run (ask to Dan pending): TrellisPreview's MSI and the
-# Windows parity matrix, both on gnustep-cli v0.1.9's patched toolchain, at
-# draft/windows-preview 6f29952, with WinUITheme (Adwaita is Linux-only). Started by the single push to this branch;
+# One-off qualification run 4 (ask to Dan pending): TrellisPreview's MSI and the
+# Windows parity matrix, both on gnustep-cli v0.1.11's patched toolchain (which
+# adds the Command-key bindings fix, #94), with gnustep-cssbox's harness fixes
+# (f7ade20), with WinUITheme (Adwaita is Linux-only). Started by the single push to this branch;
 # workflow_dispatch can't reach a file that isn't on the default branch.
 on:
   push:
@@ -10,8 +11,8 @@ on:
       - packaging/scratch-windows
 
 env:
-  CLI_BASE: https://github.com/danjboyd/gnustep-cli-new/releases/download/v0.1.9
-  CLI_PS1_SHA256: 4d39c0e45c618dd38dad533bdc6decd9a4b4cbd92b913084b1d75043298e7bf7
+  CLI_BASE: https://github.com/danjboyd/gnustep-cli-new/releases/download/v0.1.11
+  CLI_PS1_SHA256: 9fe0a9fe2742f36cc3efd5c8e7a73528e4f325df78b1d54749a8336fdc5bf700
   WINUITHEME_REF: 72f2a10743e5a441a2d4b4e36e03ce150da3caab
 
 jobs:
@@ -22,14 +23,14 @@ jobs:
       backend: msi
       packager-ref: fe367b3493a589bf635dc83bb0e32b6a0c6a5b36
       toolchain-variant: patched
-      gnustep-cli-manifest-url: https://github.com/danjboyd/gnustep-cli-new/releases/download/v0.1.9/release-manifest.json
-      gnustep-cli-bootstrap-url: https://github.com/danjboyd/gnustep-cli-new/releases/download/v0.1.9/gnustep-bootstrap.sh
-      gnustep-cli-bootstrap-sha256: 3fca82d1b20f58af3bd97ef84c7991e8d0061be80eddc613d3b3b47c6e6a6895
-      gnustep-cli-bootstrap-ps1-sha256: 4d39c0e45c618dd38dad533bdc6decd9a4b4cbd92b913084b1d75043298e7bf7
+      gnustep-cli-manifest-url: https://github.com/danjboyd/gnustep-cli-new/releases/download/v0.1.11/release-manifest.json
+      gnustep-cli-bootstrap-url: https://github.com/danjboyd/gnustep-cli-new/releases/download/v0.1.11/gnustep-bootstrap.sh
+      gnustep-cli-bootstrap-sha256: bbfe4e9451aaf5f1590ab843cd7856c83f3b44ca78414da570760deebb416b81
+      gnustep-cli-bootstrap-ps1-sha256: 9fe0a9fe2742f36cc3efd5c8e7a73528e4f325df78b1d54749a8336fdc5bf700
       run-validation: true
       run-smoke: true
       artifact-name: trellis-preview-msi
-      artifact-retention-days: 7
+      artifact-retention-days: 30
 
   # gnustep-cssbox's parity matrix (Tests/Parity/run.sh), independent of the
   # MSI job so a packaging failure doesn't hide its data.
@@ -44,7 +45,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: gnustep-cli v0.1.9, patched variant
+      - name: gnustep-cli v0.1.11, patched variant
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -88,6 +89,7 @@ jobs:
           mkdir -p "`$(cygpath -u '$env:RUNNER_TEMP')/parity-logs"
           check_rc=0; make check > "`$(cygpath -u '$env:RUNNER_TEMP')/parity-logs/make-check.log" 2>&1 || check_rc=`$?
           echo "make check exit `$check_rc"
+          if [ "`$check_rc" -ne 0 ]; then tail -n 60 "`$(cygpath -u '$env:RUNNER_TEMP')/parity-logs/make-check.log"; fi
           export TRELLIS_TEST_USER="`$USERNAME"
           parity_rc=0; THEMES="WinUITheme:light,dark GNUstep" bash Tests/Parity/run.sh "`$(cygpath -u '$parity')" || parity_rc=`$?
           echo "parity exit `$parity_rc"
@@ -104,5 +106,5 @@ jobs:
           path: |
             ${{ runner.temp }}/parity
             ${{ runner.temp }}/parity-logs
-          retention-days: 7
+          retention-days: 30
           if-no-files-found: warn

@@ -60,6 +60,9 @@ case "$(uname -s)" in
     # profile's GNUstep folder). So all of them point at the private home.
     # trellis-render reads the real profile folder from the registry, not
     # from these, so its guard still sees the real one.
+    # The shell's known folders (fontconfig asks for Local AppData) are
+    # expanded from USERPROFILE too, and fail if the folders don't exist.
+    mkdir -p "$PRIV/AppData/Local" "$PRIV/AppData/Roaming"
     GNUSTEP_HOME="$(cygpath -w "$PRIV")" HOME="$(cygpath -w "$PRIV")" USERPROFILE="$(cygpath -w "$PRIV")"
     TEMP="$(cygpath -w "$RH_TMP")" TMP="$(cygpath -w "$RH_TMP")"
     export GNUSTEP_HOME HOME USERPROFILE TEMP TMP GNUSTEP_NO_GDNC=1

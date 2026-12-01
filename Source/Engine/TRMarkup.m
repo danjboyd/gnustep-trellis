@@ -23,6 +23,8 @@ NSErrorDomain const TRMarkupErrorDomain = @"TRMarkupErrorDomain";
   NSMutableString *_text;
   NSMutableArray *_content;     /* NSString and TRMarkupElement, in order */
   NSUInteger _line, _column;
+  NSArray *_classes;            /* -classes, split once per class attribute */
+  NSString *_classesSource;
 }
 @end
 
@@ -56,13 +58,20 @@ NSErrorDomain const TRMarkupErrorDomain = @"TRMarkupErrorDomain";
   for (NSString *s in words) if ([s length]) [w addObject: s];
   return [w componentsJoinedByString: @" "];
 }
+/* Selector matching asks for an element's classes once per compound
+   selector it tests; split the attribute once (and again only if the
+   attribute object changes). */
 - (NSArray *)classes
 {
+  NSString *attr = _attributes[@"class"];
+  if (_classes != nil && attr == _classesSource) return _classes;
   NSMutableArray *out = [NSMutableArray array];
-  for (NSString *c in [_attributes[@"class"] componentsSeparatedByCharactersInSet:
+  for (NSString *c in [attr componentsSeparatedByCharactersInSet:
                          [NSCharacterSet whitespaceCharacterSet]])
     if ([c length]) [out addObject: c];
-  return out;
+  _classes = [out copy];
+  _classesSource = attr;
+  return _classes;
 }
 - (NSString *)description
 {
@@ -152,6 +161,12 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSString *_owner;
   NSError *_error;
   NSMapTable *_customCache;        /* element -> resolved custom properties */
+  /* Rules by their rightmost compound's id, first class or type, so an
+     element is only tested against rules that can match it (Blink and
+     Stylo bucket rules the same way). Rebuilt when _rules grows. */
+  NSMutableDictionary<NSString *, NSMutableArray *> *_rulesById, *_rulesByClass, *_rulesByType;
+  NSMutableArray *_rulesAnywhere;
+  NSUInteger _indexedRuleCount;
 }
 @end
 
@@ -798,6 +813,28 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
   return out;
 }
 
+- (void)indexRules
+{
+  _rulesById = [NSMutableDictionary dictionary];
+  _rulesByClass = [NSMutableDictionary dictionary];
+  _rulesByType = [NSMutableDictionary dictionary];
+  _rulesAnywhere = [NSMutableArray array];
+  for (TRRule *r in _rules)
+    {
+      TRCompound *c = [r->compounds lastObject];
+      NSMutableDictionary *bucket = nil;
+      NSString *key = nil;
+      if (c->ident) { bucket = _rulesById; key = c->ident; }
+      else if ([c->classes count]) { bucket = _rulesByClass; key = c->classes[0]; }
+      else if (c->type && ![c->type isEqualToString: @"*"]) { bucket = _rulesByType; key = c->type; }
+      if (bucket == nil) { [_rulesAnywhere addObject: r]; continue; }
+      NSMutableArray *list = bucket[key];
+      if (list == nil) bucket[key] = list = [NSMutableArray array];
+      [list addObject: r];
+    }
+  _indexedRuleCount = [_rules count];
+}
+
 - (NSArray<TRMatchedDeclarations *> *)rawDeclarationsForElement:(TRMarkupElement *)e
 {
   NSMutableArray *out = [NSMutableArray array];
@@ -818,8 +855,18 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
       m->_line = e->_line;
       [out addObject: m];
     }
+  if (_rulesAnywhere == nil || _indexedRuleCount != [_rules count]) [self indexRules];
+  NSMutableArray *candidates = [NSMutableArray array];
+  NSString *ident = e->_attributes[@"id"];
+  if (ident) [candidates addObjectsFromArray: _rulesById[ident] ?: @[]];
+  NSArray *classes = [e classes];
+  for (NSUInteger i = 0; i < [classes count]; i++)
+    if ([classes indexOfObject: classes[i]] == i)   /* "a a": the bucket once */
+      [candidates addObjectsFromArray: _rulesByClass[classes[i]] ?: @[]];
+  [candidates addObjectsFromArray: _rulesByType[e->_name] ?: @[]];
+  [candidates addObjectsFromArray: _rulesAnywhere];
   NSMutableArray *matched = [NSMutableArray array];
-  for (TRRule *r in _rules)
+  for (TRRule *r in candidates)
     if (TRMatchFrom(r->compounds, (NSInteger)[r->compounds count] - 1, e))
       [matched addObject: r];
   [matched sortUsingFunction: TRCompareRules context: NULL];

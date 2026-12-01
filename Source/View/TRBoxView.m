@@ -951,22 +951,31 @@ static NSString *TRLayoutText(TRStyle *st)
   return _node.style;
 }
 
+/* Whether the tree already has a layout coming: then a style change
+   needn't work out if it affects layout (building a tree from markup
+   restyles every box, and the first addition schedules one). */
+- (BOOL)layoutPending
+{
+  TRBoxView *root = [self rootBox];
+  return root->_layoutScheduled;
+}
+
 - (void)setStyle:(TRStyle *)style
 {
-  NSString *before = TRLayoutText(_node.style);
+  NSString *before = [self layoutPending] ? nil : TRLayoutText(_node.style);
   _node.style = style;
   [self trellisStyleDidChange];
-  if (![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
+  if (before == nil || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
 }
 
 - (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error
 {
-  NSString *before = TRLayoutText(_node.style);
+  NSString *before = [self layoutPending] ? nil : TRLayoutText(_node.style);
   BOOL ok = [_node.style applyDeclarations: declarations error: error];
   [self trellisStyleDidChange];
   /* A paint-only change (a background, a border colour) repaints the box
      without a layout. */
-  if (![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
+  if (before == nil || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
   return ok;
 }
 
@@ -1083,11 +1092,11 @@ static NSString *TRLayoutText(TRStyle *st)
                                           userInfo: @{NSLocalizedDescriptionKey: @"not a subview of this box"}];
       return NO;
     }
-  NSString *before = TRLayoutText(n.style);
+  NSString *before = [self layoutPending] ? nil : TRLayoutText(n.style);
   BOOL ok = [n.style applyDeclarations: declarations error: error];
   TRApplyTextStyle(view, n.style.otherDeclarations);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
-  if (![TRLayoutText(n.style) isEqualToString: before])
+  if (before == nil || ![TRLayoutText(n.style) isEqualToString: before])
     {
       [_signatures removeObjectForKey: view];
       [self scheduleLayout];

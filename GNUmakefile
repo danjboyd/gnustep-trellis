@@ -128,6 +128,10 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/markup-scale.m \
 	  -o obj/markup-scale -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/markup-scale
+	@echo "== selector matching"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/selector-match.m \
+	  -o obj/selector-match -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/selector-match
 	@echo "== scripts/env.sh keeps the caller's variables"
 	@Tests/Scripts/env-sh-vars.sh
 	@echo "== parity compare.py (synthetic folders)"

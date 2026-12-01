@@ -5,29 +5,38 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
-- **Added (layout, 0.12 draft):** `-[TRBoxView layoutTrellisIfNeeded]`
+## 0.12.0 (candidate)
+
+A Cocoa-style API (nullability, Apple naming with the 0.11 names
+deprecated, `...error:` forms), faster layout passes and off-main-thread
+loading, and HTML rendering fixes for app screens: styled buttons,
+`<span>` runs, `line-height`, `letter-spacing` and structural
+pseudo-classes. Read docs/migration-0.12.md: two things may stop
+compiling, and setting a tab index now waits for a scheduled layout.
+
+- **Added (layout):** `-[TRBoxView layoutTrellisIfNeeded]`
   (lays out now only if a change is pending), `-setNeedsTrellisLayout`
   and `needsTrellisLayout`, AppKit's needsLayout pattern for Trellis
   trees; `-[TRNode subtreeUnchangedInLastLayout]` for view layers.
-- **Changed (performance, 0.12 draft):** a layout pass re-applies frames
+- **Changed (performance):** a layout pass re-applies frames
   only to the parts of the tree the engine laid out anew (a pass with
   nothing changed: 0.321 -> 0.143 ms in trellis-gui-bench), rebuilds the
   Tab order only when it may have changed (not on every resize pass),
   and measures leaves without a weak-reference load each time. Setting a
   tab index now schedules a layout.
-- **Added (loading, 0.12 draft):** `+[TRLoader
+- **Added (loading):** `+[TRLoader
   loadFile:owner:completionHandler:]`: the file is read and parsed and its
   `<image src=>` files decoded on a background queue; the views are built
   on the main thread, which then calls the handler.
 - **Fixed (loading):** on GNUstep, loading a file that is missing or not
   UTF-8 returned nil without an error; it now says which file and why.
-- **Changed (performance, 0.12 draft):** copies of a `<template>` (the
+- **Changed (performance):** copies of a `<template>` (the
   rows of a `<virtual>`) match and parse each element's style once; later
   copies get a copy of the parsed style. Building a row of
   dogfood/work/Work-virtual.trellis: 1.41 -> 0.56 ms (`focus`), about
   0.3 -> 0.1 ms (the tiles).
 
-- **Added (stylesheets, 0.12 draft):** the structural pseudo-classes
+- **Added (stylesheets):** the structural pseudo-classes
   `:first-child`, `:last-child`, `:only-child`, `:nth-child()`,
   `:nth-last-child()`, `:first-of-type`, `:last-of-type`,
   `:only-of-type`, `:nth-of-type()`, `:nth-last-of-type()` (an+b, odd,
@@ -40,7 +49,7 @@ version may change the API listed in docs/api.md, and says so here.
   apart. `TRMatchedDeclarations.usesStructuralPseudoClass` says which
   rules use one.
 
-- **Changed (repainting, 0.12 draft):** styling a box that isn't in a
+- **Changed (repainting):** styling a box that isn't in a
   window yet (a tree being loaded or built) no longer marks it for
   display; it is drawn whole when it joins a window. AIManager measured
   about 290 such marks at launch with 0.11.0 (aimanager-tickets, 0.10.1
@@ -48,7 +57,7 @@ version may change the API listed in docs/api.md, and says so here.
   fewer -setNeedsDisplay: calls each. A restyle in a window repaints as
   before.
 
-- **Added (text, 0.12 draft):** `<span>` in rich `<label>` and `<text>`:
+- **Added (text):** `<span>` in rich `<label>` and `<text>`:
   its style (class, id or `style=`) sets `color`, `font-weight` and
   `font-style` on its part of the text, and the same works on `<b>`,
   `<i>`, `<code>` and `<a>`. Layout properties don't apply to part of a
@@ -57,7 +66,7 @@ version may change the API listed in docs/api.md, and says so here.
   label or control now uses the font's italic face when it has one (it
   was accepted and ignored); with no italic face installed it changes
   nothing, while `<i>` and italic runs fall back to a slant.
-- **Added (controls, 0.12 draft):** a `<button>` whose style sets
+- **Added (controls):** a `<button>` whose style sets
   `background`/`background-color` or `border-radius` draws them, as a
   browser does: the fill and rounded corners cover the whole button, and
   the button is its padding around one line of title (R5: 27 px for 13 px
@@ -69,17 +78,17 @@ version may change the API listed in docs/api.md, and says so here.
   flat or styled button keeps its style's title colour across
   `-setTitle:` (`titleColor`); before, a new title came back in the
   default colour (black on a blue button).
-- **Added (text, 0.12 draft):** `letter-spacing` on labels and text (px
+- **Added (text):** `letter-spacing` on labels and text (px
   or em; `normal`), as a kern between letters. Before, it was an unknown
   property and the stylesheet rule was rejected.
-- **Added (text, 0.12 draft):** `line-height` on labels and text: a
+- **Added (text):** `line-height` on labels and text: a
   number (times the font size), px, em or %; `normal` goes back to the
   font's own. Lines are exactly that tall, measured and drawn alike, and
   the setting survives the label's text being set again. Before, it was
   accepted and ignored. trellis-lint now warns about the properties that
   are still accepted but ignored (`unsupported`; TRUnsupportedProperties()).
 
-- **Changed (API, 0.12 draft):** the public API reads like a Cocoa API.
+- **Changed (API):** the public API reads like a Cocoa API.
   Every header is annotated for nullability and generics (`TRDefines.h`);
   names follow Apple's guidelines, with the 0.11 names deprecated (they
   warn and name the replacement); style strings on TRBoxView come in

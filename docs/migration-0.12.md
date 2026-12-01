@@ -1,11 +1,18 @@
-# Moving from 0.11 to 0.12 (draft)
+# Moving from 0.11 to 0.12
 
-0.12 changes no layout. It makes the API read like a Cocoa API: every
+0.12's main change is the API, which now reads like a Cocoa API: every
 public header says which pointers may be nil, names follow Apple's
 guidelines, and string APIs report errors the same way everywhere. Old
 spellings still compile and warn, naming their replacement; they go away
 two minor releases later. For earlier changes, see
 [migration-0.11.md](migration-0.11.md).
+
+Layout results only change where 0.11 ignored or refused something:
+a `<button>` styled with a background or `border-radius` now draws them
+and sizes to its title, `line-height`, `letter-spacing` and
+`font-style` now apply, `<span>` and structural pseudo-classes
+(`:first-child`, `:nth-child()`...) now load instead of failing. See
+CHANGELOG.md for each.
 
 ## What may stop compiling
 
@@ -75,7 +82,7 @@ sed -i -E \
   expressions, the built-in `--tr-` tokens) are synchronized, so documents
   parse and node trees lay out on any thread, one tree at a time.
   `TRLoader` is main-thread only, like the views it builds.
-- Phase C (on draft/responsiveness-c): `needsTrellisLayout`,
+- Layout and loading: `needsTrellisLayout`,
   `-setNeedsTrellisLayout`, `-layoutTrellisIfNeeded` (AppKit's
   needsLayout pattern), `+[TRLoader loadFile:owner:completionHandler:]`
   (parses and decodes images off the main thread), and
@@ -91,7 +98,7 @@ sed -i -E \
 Build with `-Wdeprecated-declarations` (on by default) and work through
 the warnings; each names its replacement.
 
-## Review status (draft)
+## Review status
 
 The Phase B commits on draft/api-0.12, in order: 0bfbfd2 (TRDefines.h,
 nullability, generics), 3d7a572 (TRStyle internals out of the header,

@@ -18,6 +18,7 @@
 
 #import <Foundation/Foundation.h>
 #include <math.h>
+#import "TRDefines.h"
 
 /* The engine is Foundation-only and uses double throughout, so it builds
    unchanged on GNUstep and on Apple Foundation (no CoreGraphics/AppKit). */
@@ -66,7 +67,7 @@ static inline BOOL TRIsPct(TRUnit u) { return u == TRUnitPercent || u == TRUnitC
 
 /* The interned min()/max()/clamp() expression at index, at a reference
    length; NAN when the reference is indefinite. */
-TRFloat TRMathEval(int index, TRFloat ref);
+TR_EXTERN TRFloat TRMathEval(int index, TRFloat ref);
 
 static inline TRValue TRPx(TRFloat v) { TRValue r = { v, TRUnitPoint }; return r; }
 static inline TRValue TRPercent(TRFloat v) { TRValue r = { v, TRUnitPercent }; return r; }

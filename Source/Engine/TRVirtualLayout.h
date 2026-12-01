@@ -4,8 +4,13 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#ifndef TRELLIS_TRVIRTUALLAYOUT_H
+#define TRELLIS_TRVIRTUALLAYOUT_H
+
 #import <Foundation/Foundation.h>
 #import "TRTypes.h"
+
+TR_ASSUME_NONNULL_BEGIN
 
 @class TRStyle;
 
@@ -50,9 +55,9 @@ typedef struct {
 @property (nonatomic) TRFloat estimatedSize;
 /* Grids: items that take a whole row of their own (group headers).
    Asked for every item when rows are rebuilt; keep it cheap. */
-@property (nonatomic, copy) BOOL (^spansFullRow)(NSInteger item);
+@property (nonatomic, copy, nullable) BOOL (^spansFullRow)(NSInteger item);
 /* A better per-item estimate than estimatedSize (optional). */
-@property (nonatomic, copy) TRFloat (^estimateForItem)(NSInteger item);
+@property (nonatomic, copy, nullable) TRFloat (^estimateForItem)(NSInteger item);
 
 /* Measured heights replace estimates. Changing the width keeps them, as
    estimates closer than the default, until measured again. */
@@ -74,7 +79,7 @@ typedef struct {
 - (TRFloat)widthForItem:(NSInteger)item;
 - (TRFloat)heightForItem:(NSInteger)item;
 /* The item's row (a group header's row counts) and its column in it. */
-- (NSInteger)rowForItem:(NSInteger)item column:(NSInteger *)column;
+- (NSInteger)rowForItem:(NSInteger)item column:(nullable NSInteger *)column;
 /* The items to realize for a viewport [offset, offset + height]:
    whole rows that intersect it, extended by overscan viewports above
    and below. */
@@ -91,3 +96,7 @@ typedef struct {
 - (TRVirtualAnchor)anchor:(TRVirtualAnchor)anchor afterRemoveAt:(NSInteger)index count:(NSInteger)count;
 
 @end
+
+TR_ASSUME_NONNULL_END
+
+#endif

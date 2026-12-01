@@ -10,6 +10,8 @@
 #import "TRTypes.h"
 #import "TRStyle.h"
 
+TR_ASSUME_NONNULL_BEGIN
+
 /* Measures a leaf's content box. `available` is a constraint on the
    content box (padding and border already removed), to be read according
    to the mode (see TRMeasureMode). Return the content size. */
@@ -33,9 +35,9 @@ typedef TRFloat (^TRBaselineBlock)(TRSize size);
 /* A node whose style is parsed from a dictionary (see TRStyle) or a
    CSS declaration string. Raises NSInvalidArgumentException on a bad
    style: styles are code, and a typo should fail loudly. */
-+ (instancetype)nodeWithStyle:(id)styleDictionaryOrString;
-+ (instancetype)nodeWithStyle:(id)styleDictionaryOrString
-                     children:(NSArray<TRNode *> *)children;
++ (instancetype)nodeWithStyle:(nullable id)styleDictionaryOrString;
++ (instancetype)nodeWithStyle:(nullable id)styleDictionaryOrString
+                     children:(nullable NSArray<TRNode *> *)children;
 
 /* The node's style. Mutating it marks the node dirty. Setting it copies. */
 @property (nonatomic, copy) TRStyle *style;
@@ -45,20 +47,20 @@ typedef TRFloat (^TRBaselineBlock)(TRSize size);
 @property (nonatomic, getter=isHidden) BOOL hidden;
 
 /* Optional name, used in frame dumps and lint messages. */
-@property (nonatomic, copy) NSString *identifier;
+@property (nonatomic, copy, nullable) NSString *identifier;
 
 /* Any object the client wants to attach (the view layer stores its view). */
-@property (nonatomic, weak) id context;
+@property (nonatomic, weak, nullable) id context;
 
 @property (nonatomic, readonly) NSArray<TRNode *> *children;
-@property (nonatomic, readonly, weak) TRNode *parent;
+@property (nonatomic, readonly, weak, nullable) TRNode *parent;
 - (void)addChild:(TRNode *)child;
 - (void)insertChild:(TRNode *)child atIndex:(NSUInteger)index;
 - (void)removeChild:(TRNode *)child;
 - (void)removeAllChildren;
 
-@property (nonatomic, copy) TRMeasureBlock measureBlock;
-@property (nonatomic, copy) TRBaselineBlock baselineBlock;
+@property (nonatomic, copy, nullable) TRMeasureBlock measureBlock;
+@property (nonatomic, copy, nullable) TRBaselineBlock baselineBlock;
 
 /* Invalidates cached measurements of this node and its ancestors. Call it
    when a leaf's content (and so its measure result) changes. */
@@ -91,7 +93,7 @@ typedef TRFloat (^TRBaselineBlock)(TRSize size);
 
 /* The laid-out tree as JSON-ready dictionaries:
    {id, x, y, width, height, style, children:[...]} */
-- (NSDictionary *)frameDump;
+- (NSDictionary<NSString *, id> *)frameDump;
 
 @end
 
@@ -114,8 +116,10 @@ typedef TRFloat (^TRBaselineBlock)(TRSize size);
    reaches this root without finding a container. The view layer sets it
    on a scroller's content tree to the scroller's own node, so queries in
    scrolled content test the container outside the scroller. */
-@property (nonatomic, weak) TRNode *containerQueryParent;
+@property (nonatomic, weak, nullable) TRNode *containerQueryParent;
 
 @end
+
+TR_ASSUME_NONNULL_END
 
 #endif

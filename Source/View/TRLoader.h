@@ -4,10 +4,15 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#ifndef TRELLIS_TRLOADER_H
+#define TRELLIS_TRLOADER_H
+
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRViewMeasure.h"
 #import "TRMarkup.h"
+
+TR_ASSUME_NONNULL_BEGIN
 
 /* Elements and what they build:
 
@@ -39,25 +44,26 @@
    at build time). */
 @interface TRLoader : NSObject
 
-+ (TRBoxView *)loadFile:(NSString *)path owner:(id)owner error:(NSError **)error;
-+ (TRBoxView *)loadDocument:(TRMarkupDocument *)document owner:(id)owner error:(NSError **)error;
++ (nullable TRBoxView *)loadFile:(NSString *)path owner:(nullable id)owner error:(NSError **)error;
++ (nullable TRBoxView *)loadDocument:(TRMarkupDocument *)document owner:(nullable id)owner
+                               error:(NSError **)error;
 
 /* Builds a fresh copy of a <template id="..."> element (for list rows). */
-+ (NSView *)instantiateTemplate:(NSString *)templateId
-                     ofDocument:(TRMarkupDocument *)document
-                          owner:(id)owner
-                          error:(NSError **)error;
++ (nullable NSView *)instantiateTemplate:(NSString *)templateId
+                              ofDocument:(TRMarkupDocument *)document
+                                   owner:(nullable id)owner
+                                   error:(NSError **)error;
 /* The same for a <template> element (top-level or inside <virtual>). */
-+ (NSView *)instantiateTemplateElement:(TRMarkupElement *)element
-                            ofDocument:(TRMarkupDocument *)document
-                                 error:(NSError **)error;
++ (nullable NSView *)instantiateTemplateElement:(TRMarkupElement *)element
+                                     ofDocument:(TRMarkupDocument *)document
+                                          error:(NSError **)error;
 
 /* Fills views from sample content: {"id": "text" | {"string"|"title"|
    "items"|"state"|"value"|"hidden": ...}}. Unknown ids are errors. */
-+ (BOOL)applySample:(NSDictionary *)sample toView:(NSView *)root error:(NSError **)error;
++ (BOOL)applySample:(NSDictionary<NSString *, id> *)sample toView:(NSView *)root error:(NSError **)error;
 
 /* Finds a view by its identifier in a tree. */
-+ (NSView *)viewWithIdentifier:(NSString *)identifier inView:(NSView *)root;
++ (nullable NSView *)viewWithIdentifier:(NSString *)identifier inView:(NSView *)root;
 
 /* Dev hot-reload, off by default. While it's on, a box made by
    +loadFile:owner:error: is rebuilt whenever its file changes on disk:
@@ -84,12 +90,12 @@
 - (void)trellisDidReload:(TRBoxView *)newRoot;
 @end
 
-extern NSString *const TRLoaderDidReloadNotification;
+TR_EXTERN NSNotificationName const TRLoaderDidReloadNotification;
 
 /* Sets the built-in CSS tokens' metrics (--tr-font-size, --tr-control-
    height, --tr-scroller-width, ...) from the running theme. Loading a
    document does this; call it before resolving styles yourself. */
-void TRUpdateThemeTokens(void);
+TR_EXTERN void TRUpdateThemeTokens(void);
 
 /* The cell of <button bordered="no">: a title-only button that draws
    its (attributed) title itself, in the colour its style sets. */
@@ -103,10 +109,10 @@ void TRUpdateThemeTokens(void);
    mailto href opens it. Links draw in LinkText, underlined. The runs
    follow the label's font, colour and alignment from its style. */
 @interface TRRichLabel : NSTextField
-@property (nonatomic, weak) id linkTarget;
-@property (nonatomic, readonly, copy) NSString *clickedLink;
-- (void)setTrellisRuns:(NSArray<NSDictionary *> *)runs;
-- (NSArray<NSDictionary *> *)trellisRuns;
+@property (nonatomic, weak, nullable) id linkTarget;
+@property (nonatomic, readonly, copy, nullable) NSString *clickedLink;
+- (void)setTrellisRuns:(NSArray<NSDictionary<NSString *, id> *> *)runs;
+- (NSArray<NSDictionary<NSString *, id> *> *)trellisRuns;
 - (NSString *)plainText;
 - (void)trellisRebuildRichText;
 /* The character index of the link under a point (view coordinates), or
@@ -130,3 +136,7 @@ void TRUpdateThemeTokens(void);
 @interface TRScrollBox : NSScrollView
 @property (nonatomic, readonly) TRBoxView *contentBox;
 @end
+
+TR_ASSUME_NONNULL_END
+
+#endif

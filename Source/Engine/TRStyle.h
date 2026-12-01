@@ -9,6 +9,8 @@
 
 #import "TRTypes.h"
 
+TR_ASSUME_NONNULL_BEGIN
+
 @class TRNode;
 
 /* Raw storage, read by the layout algorithm. */
@@ -54,7 +56,7 @@ typedef struct {
 /* TRStyleStorage is internal (docs/api.md): its layout changes between
    versions. Use TRStyle's properties. */
 
-extern TRStyleStorage TRStyleStorageInitial(void);
+TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
 
 /* A TRStyle holds the layout properties of one box using exact CSS names
    and initial values. Three ways to set them, all equivalent:
@@ -71,30 +73,31 @@ extern TRStyleStorage TRStyleStorageInitial(void);
 @public
   TRStyleStorage _s;
   /* Grid properties are kept as validated CSS text; TRGrid.m parses them. */
-  NSString *_gridTemplateColumns, *_gridTemplateRows;
-  NSString *_gridAutoColumns, *_gridAutoRows;
-  NSArray<NSArray<NSString *> *> *_gridTemplateAreas;   /* rows of cell names; "." = empty */
-  NSString *_gridRowStart, *_gridRowEnd, *_gridColumnStart, *_gridColumnEnd;
+  NSString *_Nullable _gridTemplateColumns, *_Nullable _gridTemplateRows;
+  NSString *_Nullable _gridAutoColumns, *_Nullable _gridAutoRows;
+  NSArray<NSArray<NSString *> *> *_Nullable _gridTemplateAreas;   /* rows of cell names; "." = empty */
+  NSString *_Nullable _gridRowStart, *_Nullable _gridRowEnd;
+  NSString *_Nullable _gridColumnStart, *_Nullable _gridColumnEnd;
 }
 
 + (instancetype)style;
 /* Parse a declaration block: "display:flex; gap: 8px; padding: 4px 8px".
    Returns nil and fills *error on a syntax error or unknown value. */
-+ (instancetype)styleWithDeclarations:(NSString *)declarations;
-+ (instancetype)styleWithDeclarations:(NSString *)declarations error:(NSError **)error;
++ (nullable instancetype)styleWithDeclarations:(NSString *)declarations;
++ (nullable instancetype)styleWithDeclarations:(NSString *)declarations error:(NSError **)error;
 /* Keys: camelCase or kebab-case CSS names. Values: NSNumber (px) or
    NSString (any CSS value: "50%", "auto", "1 1 0", "4px 8px"). */
-+ (instancetype)styleWithDictionary:(NSDictionary *)dict error:(NSError **)error;
++ (nullable instancetype)styleWithDictionary:(NSDictionary<NSString *, id> *)dict error:(NSError **)error;
 
 - (BOOL)applyDeclarations:(NSString *)declarations error:(NSError **)error;
-- (BOOL)applyDictionary:(NSDictionary *)dict error:(NSError **)error;
+- (BOOL)applyDictionary:(NSDictionary<NSString *, id> *)dict error:(NSError **)error;
 - (BOOL)setValue:(id)value forProperty:(NSString *)property error:(NSError **)error;
 
 /* Non-layout declarations, keyed by kebab-case name, values as written. */
 @property (nonatomic, readonly) NSDictionary<NSString *, NSString *> *otherDeclarations;
 
 /* The box this style belongs to; changes mark it dirty. */
-@property (nonatomic, weak) TRNode *owner;
+@property (nonatomic, weak, nullable) TRNode *owner;
 
 /* Typed accessors. */
 @property (nonatomic) TRDisplay display;
@@ -139,6 +142,8 @@ extern TRStyleStorage TRStyleStorageInitial(void);
 
 @end
 
-extern NSString *const TRStyleErrorDomain;
+TR_EXTERN NSString *const TRStyleErrorDomain;
+
+TR_ASSUME_NONNULL_END
 
 #endif

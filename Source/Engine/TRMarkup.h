@@ -30,47 +30,54 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
-#import <Foundation/Foundation.h>
+#ifndef TRELLIS_TRMARKUP_H
+#define TRELLIS_TRMARKUP_H
 
-extern NSString *const TRMarkupErrorDomain;
+#import <Foundation/Foundation.h>
+#import "TRDefines.h"
+
+TR_ASSUME_NONNULL_BEGIN
+
+TR_EXTERN NSString *const TRMarkupErrorDomain;
 
 @interface TRMarkupElement : NSObject
 @property (nonatomic, readonly) NSString *name;
 @property (nonatomic, readonly) NSDictionary<NSString *, NSString *> *attributes;
 @property (nonatomic, readonly) NSArray<NSString *> *attributeOrder;
 @property (nonatomic, readonly) NSArray<TRMarkupElement *> *children;
-@property (nonatomic, readonly, weak) TRMarkupElement *parent;
+@property (nonatomic, readonly, weak, nullable) TRMarkupElement *parent;
 /* Text content directly inside the element, whitespace-collapsed. */
 @property (nonatomic, readonly) NSString *text;
 /* The element's text pieces (NSString, not collapsed) and child elements
    (TRMarkupElement) in document order: rich text like
    `Hello <b>there</b>`. */
-@property (nonatomic, readonly) NSArray *content;
+@property (nonatomic, readonly) NSArray<id> *content;
 @property (nonatomic, readonly) NSUInteger line, column;
 @property (nonatomic, readonly) NSArray<NSString *> *classes;
-- (NSString *)identifier;
+/* The id attribute, if any. */
+- (nullable NSString *)identifier;
 @end
 
 /* One matched set of declarations, with the condition it applies under
    (nil = always). */
 @interface TRMatchedDeclarations : NSObject
 @property (nonatomic, readonly) NSString *declarations;
-@property (nonatomic, readonly) NSString *condition;
+@property (nonatomic, readonly, nullable) NSString *condition;
 @property (nonatomic, readonly) NSUInteger line;
 @end
 
 @interface TRMarkupDocument : NSObject
 
-+ (instancetype)documentWithContentsOfFile:(NSString *)path error:(NSError **)error;
-+ (instancetype)documentWithString:(NSString *)source name:(NSString *)name
-                             error:(NSError **)error;
++ (nullable instancetype)documentWithContentsOfFile:(NSString *)path error:(NSError **)error;
++ (nullable instancetype)documentWithString:(NSString *)source name:(NSString *)name
+                                      error:(NSError **)error;
 
 @property (nonatomic, readonly) NSString *name;
 @property (nonatomic, readonly) TRMarkupElement *root;
 /* <template id="..."> elements, by id. */
 @property (nonatomic, readonly) NSDictionary<NSString *, TRMarkupElement *> *templates;
 /* The owner class named by <!-- owner: Class --> or <trellis owner="...">, if any. */
-@property (nonatomic, readonly) NSString *ownerClassName;
+@property (nonatomic, readonly, nullable) NSString *ownerClassName;
 
 /* The declarations that apply to an element, in cascade order (lowest
    first): built-in element defaults, matching rules by specificity then
@@ -92,3 +99,7 @@ extern NSString *const TRMarkupErrorDomain;
 - (NSArray<TRMarkupElement *> *)allElements;
 
 @end
+
+TR_ASSUME_NONNULL_END
+
+#endif

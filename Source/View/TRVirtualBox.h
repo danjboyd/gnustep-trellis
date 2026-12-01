@@ -5,9 +5,14 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#ifndef TRELLIS_TRVIRTUALBOX_H
+#define TRELLIS_TRVIRTUALBOX_H
+
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRVirtualLayout.h"
+
+TR_ASSUME_NONNULL_BEGIN
 
 @class TRVirtualBox, TRMarkupDocument, TRMarkupElement;
 
@@ -21,7 +26,7 @@
 @optional
 /* The template (or factory kind) of an item; default: defaultTemplate.
    Asked for every index when rows are rebuilt, so keep it cheap. */
-- (NSString *)virtualBox:(TRVirtualBox *)box templateForItemAtIndex:(NSInteger)index;
+- (nullable NSString *)virtualBox:(TRVirtualBox *)box templateForItemAtIndex:(NSInteger)index;
 /* A better estimate than estimatedSize for an item never measured. */
 - (CGFloat)virtualBox:(TRVirtualBox *)box estimatedSizeAtIndex:(NSInteger)index;
 @end
@@ -54,6 +59,7 @@ typedef NS_ENUM(NSInteger, TRVirtualScrollPosition) {
      count (and column count); each item view records its index, row and
      column (TRAccessibilityPosition). On Cocoa these are NSAccessibility
      attributes too. */
+TR_MAIN_THREAD
 @interface TRVirtualBox : NSScrollView <TRKeyViewProvider>
 
 - (instancetype)initWithMode:(TRVirtualMode)mode;
@@ -61,13 +67,13 @@ typedef NS_ENUM(NSInteger, TRVirtualScrollPosition) {
 /* The window engine (read its results; don't change its items directly). */
 @property (nonatomic, readonly) TRVirtualLayout *virtualLayout;
 
-@property (nonatomic, weak) id<TRVirtualDataSource> dataSource;
+@property (nonatomic, weak, nullable) id<TRVirtualDataSource> dataSource;
 
 /* padding, row-gap / column-gap / gap, grid-template-columns. */
 - (BOOL)setContainerDeclarations:(NSString *)declarations error:(NSError **)error;
 @property (nonatomic) CGFloat estimatedSize;            /* default 44 */
 @property (nonatomic) CGFloat overscan;                 /* viewports, default 1 */
-@property (nonatomic, copy) NSString *defaultTemplate;
+@property (nonatomic, copy, nullable) NSString *defaultTemplate;
 
 /* Where item views come from: a <template id="..."> of a document (the
    kind is the template id), or a block. */
@@ -90,7 +96,7 @@ typedef NS_ENUM(NSInteger, TRVirtualScrollPosition) {
 - (BOOL)focusItemAtIndex:(NSInteger)index last:(BOOL)last;
 
 /* Realized views (on screen plus overscan, plus the focused item). */
-- (NSView *)viewForItemAtIndex:(NSInteger)index;   /* nil if not realized */
+- (nullable NSView *)viewForItemAtIndex:(NSInteger)index;   /* nil if not realized */
 /* The item whose view is or contains `view`; NSNotFound if none. */
 - (NSInteger)indexOfItemView:(NSView *)view;
 @property (nonatomic, readonly) NSIndexSet *realizedIndexes;
@@ -104,3 +110,7 @@ typedef NS_ENUM(NSInteger, TRVirtualScrollPosition) {
 - (void)updateVirtualContent;
 
 @end
+
+TR_ASSUME_NONNULL_END
+
+#endif

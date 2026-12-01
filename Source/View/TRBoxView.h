@@ -10,6 +10,8 @@
 #import <AppKit/AppKit.h>
 #import "TrellisEngine.h"
 
+TR_ASSUME_NONNULL_BEGIN
+
 /* A TRBoxView is a flex container whose children are real NSViews.
 
    - Subviews are laid out by their Trellis styles. Leaves (NSControls and
@@ -28,17 +30,20 @@
 /* A view whose focusable descendants are not its subviews in order
    (TRVirtualBox): Trellis collects key views from these subtrees, in
    this order, instead. */
-@protocol TRKeyViewProvider
+@protocol TRKeyViewProvider <NSObject>
 /* The subtrees whose controls join the key-view loop, in order. The
    provider may list itself: it is then a Tab stop at that place (if it
    accepts first responder), as a split is between its first two panes. */
 - (NSArray<NSView *> *)trellisKeyViewSubtrees;
 @end
 
+/* Main-thread only, like AppKit (docs/api.md, "Threading and
+   performance"). */
+TR_MAIN_THREAD
 @interface TRBoxView : NSView
 
-+ (instancetype)boxWithStyle:(NSString *)declarations;
-- (instancetype)initWithStyle:(NSString *)declarations;
++ (instancetype)boxWithStyle:(nullable NSString *)declarations;
+- (instancetype)initWithStyle:(nullable NSString *)declarations;
 
 /* This box's node in the layout tree. */
 @property (nonatomic, readonly) TRNode *node;
@@ -48,8 +53,8 @@
 
 /* Adds a subview with its style (inline CSS declarations; nil = default).
    Plain -addSubview: works too and gives the view a default style. */
-- (void)addSubview:(NSView *)view style:(NSString *)declarations;
-- (TRNode *)nodeForSubview:(NSView *)view;
+- (void)addSubview:(NSView *)view style:(nullable NSString *)declarations;
+- (nullable TRNode *)nodeForSubview:(NSView *)view;
 - (void)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view;
 /* Hides or shows a subview (markup: hidden="yes"). A hidden subview is
    laid out as if `display: none`, but its style is left alone, so showing
@@ -91,11 +96,11 @@
 - (void)layoutTrellisAnimated;          /* this layout animates (if the style says) */
 @property (nonatomic, readonly) BOOL isAnimatingLayout;
 + (BOOL)reducesMotion;
-+ (void)setReducesMotionOverride:(NSNumber *)reduce;   /* nil: follow the system */
++ (void)setReducesMotionOverride:(nullable NSNumber *)reduce;   /* nil: follow the system */
 /* For tests: a fixed animation clock (seconds; nil: real time), and one
    frame of the running animation now, at that clock. With both, a test
    steps an animation deterministically, however slowly timers fire. */
-+ (void)setAnimationTimeOverride:(NSNumber *)seconds;
++ (void)setAnimationTimeOverride:(nullable NSNumber *)seconds;
 - (void)stepLayoutAnimation;
 
 /* The height this box's content needs at a width (content changes since
@@ -118,7 +123,7 @@
 @property (nonatomic) BOOL managesKeyViewLoop;          /* default YES */
 - (void)recalculateTrellisKeyViewLoop;
 /* The first view in the loop (for -[NSWindow setInitialFirstResponder:]). */
-@property (nonatomic, readonly) NSView *firstKeyView;
+@property (nonatomic, readonly, nullable) NSView *firstKeyView;
 @end
 
 /* Enables or disables a control, or every control inside a view (markup:
@@ -127,42 +132,47 @@
    scroll: disable them from the data source). Disabled controls stay in
    the key-view loop, which skips them, so enabling one later needs no
    relayout. */
-void TRSetEnabled(NSView *view, BOOL enabled);
+TR_EXTERN void TRSetEnabled(NSView *view, BOOL enabled);
 
 /* The tab index of a view (markup: tabindex="N"); 0 when unset. */
-void TRSetTabIndex(NSView *view, NSInteger index);
-NSInteger TRTabIndex(NSView *view);
+TR_EXTERN void TRSetTabIndex(NSView *view, NSInteger index);
+TR_EXTERN NSInteger TRTabIndex(NSView *view);
 
 /* Accessibility (markup: a11y-label, label-for, role). Trellis records
    these on every platform; on Cocoa they are also set through
    NSAccessibility. GNUstep's AppKit has no accessibility setters yet, so
    there they are only readable through these functions. */
-void TRSetAccessibilityLabel(NSView *view, NSString *label);
+TR_EXTERN void TRSetAccessibilityLabel(NSView *view, NSString *_Nullable label);
 /* The explicit label, else the text of the view's title view, else nil. */
-NSString *TRAccessibilityLabel(NSView *view);
+TR_EXTERN NSString *_Nullable TRAccessibilityLabel(NSView *view);
 /* The label that names a control (markup: <label label-for="id">). */
-void TRSetAccessibilityTitleView(NSView *view, NSView *titleView);
-NSView *TRAccessibilityTitleView(NSView *view);
+TR_EXTERN void TRSetAccessibilityTitleView(NSView *view, NSView *_Nullable titleView);
+TR_EXTERN NSView *_Nullable TRAccessibilityTitleView(NSView *view);
 /* "group" (a named container) or "none" (hidden from assistive apps). */
-void TRSetAccessibilityRole(NSView *view, NSString *role);
-NSString *TRAccessibilityRole(NSView *view);
+TR_EXTERN void TRSetAccessibilityRole(NSView *view, NSString *_Nullable role);
+TR_EXTERN NSString *_Nullable TRAccessibilityRole(NSView *view);
 /* Collections (TRVirtualBox): role "list" or "grid" with the item count
    (and column count; 0 for lists), and each item's index, row and
    column. Cocoa: AXList / AXGrid, accessibilityRowCount,
    accessibilityColumnCount, accessibilityIndex. */
-void TRSetAccessibilityCollection(NSView *view, NSString *role, NSInteger count, NSInteger columns);
-BOOL TRAccessibilityCollection(NSView *view, NSInteger *count, NSInteger *columns);
-void TRSetAccessibilityPosition(NSView *view, NSInteger index, NSInteger row, NSInteger column);
+TR_EXTERN void TRSetAccessibilityCollection(NSView *view, NSString *role, NSInteger count, NSInteger columns);
+TR_EXTERN BOOL TRAccessibilityCollection(NSView *view, NSInteger *_Nullable count,
+                                         NSInteger *_Nullable columns);
+TR_EXTERN void TRSetAccessibilityPosition(NSView *view, NSInteger index, NSInteger row, NSInteger column);
 /* NO if the view has no position (not an item of a collection). */
-BOOL TRAccessibilityPosition(NSView *view, NSInteger *index, NSInteger *row, NSInteger *column);
+TR_EXTERN BOOL TRAccessibilityPosition(NSView *view, NSInteger *_Nullable index,
+                                       NSInteger *_Nullable row, NSInteger *_Nullable column);
 
 /* Applies the text and colour declarations (color, font-*, text-align,
    background-color, ...) to a leaf view outside any box, as a box does
    for its subviews (template roots that are controls). */
-void TRApplyLeafStyle(NSView *view, NSString *declarations);
+TR_EXTERN void TRApplyLeafStyle(NSView *view, NSString *_Nullable declarations);
 
 /* CSS colour strings: #rgb, #rrggbb, #rrggbbaa, rgb(), rgba(), a few
    names, and CSS system colours (Canvas, CanvasText, ...; dynamic). */
-NSColor *TRColorFromCSS(NSString *css);
+/* nil for an unknown colour. */
+TR_EXTERN NSColor *_Nullable TRColorFromCSS(NSString *css);
+
+TR_ASSUME_NONNULL_END
 
 #endif

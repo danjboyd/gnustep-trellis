@@ -16,15 +16,21 @@
  * and restores them when the split first gets a size. -dividerPositions
  * and -setDividerPositions: read and set them in code.
  */
+#ifndef TRELLIS_TRSPLITVIEW_H
+#define TRELLIS_TRSPLITVIEW_H
+
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRViewMeasure.h"
+
+TR_ASSUME_NONNULL_BEGIN
 
 typedef NS_ENUM(NSInteger, TRSplitDirection) {
   TRSplitDirectionRow = 0,     /* panes side by side, vertical dividers */
   TRSplitDirectionColumn       /* panes stacked, horizontal dividers */
 };
 
+TR_MAIN_THREAD
 @interface TRSplitView : NSSplitView <TRKeyViewProvider, TRSizeForWidth, NSSplitViewDelegate>
 
 - (instancetype)initWithDirection:(TRSplitDirection)direction;
@@ -60,7 +66,7 @@ typedef NS_ENUM(NSInteger, TRSplitDirection) {
 
 /* User-defaults key suffix for the pane sizes; nil: not kept. Stored as
    "TRSplitView Panes <name>" (an array of pane sizes). */
-@property (nonatomic, copy) NSString *autosave;
+@property (nonatomic, copy, nullable) NSString *autosave;
 
 /* Keyboard: the split is a Tab stop after its first pane (on macOS only
    with full keyboard access, like buttons). Left/Right (Up/Down when
@@ -74,7 +80,11 @@ typedef NS_ENUM(NSInteger, TRSplitDirection) {
 
 /* Sent to target after the user drags a divider or moves one with the
    keyboard (the positions are already saved). */
-@property (nonatomic, weak) id target;
-@property (nonatomic) SEL action;
+@property (nonatomic, weak, nullable) id target;
+@property (nonatomic, nullable) SEL action;
 
 @end
+
+TR_ASSUME_NONNULL_END
+
+#endif

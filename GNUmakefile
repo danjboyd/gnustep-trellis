@@ -40,7 +40,7 @@ libTrellisEngine_OBJC_FILES = \
 	Source/Engine/TRTrace.m
 libTrellisEngine_HEADER_FILES_DIR = Source/Engine
 libTrellisEngine_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellisEngine_HEADER_FILES = TRTypes.h TRStyle.h TRNode.h TRLint.h TRMarkup.h TRVirtualLayout.h TrellisEngine.h
+libTrellisEngine_HEADER_FILES = TRDefines.h TRTypes.h TRStyle.h TRNode.h TRLint.h TRMarkup.h TRVirtualLayout.h TrellisEngine.h
 
 # --- The view layer: AppKit (GNUstep or Apple) --------------------------------
 libTrellis_OBJC_FILES = \

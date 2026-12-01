@@ -55,10 +55,6 @@
   },
   {
    "spec": "R4-first-of-type.trellis",
-   "rejected": {
-    "linux": "G6",
-    "macos": "G6"
-   },
    "checks": [
     {
      "at": "a",

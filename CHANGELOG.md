@@ -5,6 +5,19 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (stylesheets, 0.12 draft):** the structural pseudo-classes
+  `:first-child`, `:last-child`, `:only-child`, `:nth-child()`,
+  `:nth-last-child()`, `:first-of-type`, `:last-of-type`,
+  `:only-of-type`, `:nth-of-type()`, `:nth-last-of-type()` (an+b, odd,
+  even) and `:not(compound)`, matched when the markup loads, counting
+  siblings in the markup; each counts as a class in specificity, `:not()`
+  as its argument. Before, any `:` in a selector failed to load (R4 in
+  Tests/Reference/html). State pseudo-classes (`:hover`, `:focus`) are
+  still refused. trellis-lint warns (`template-structural`) when one
+  matches inside a `<template>`, where it can't tell `<virtual>` rows
+  apart. `TRMatchedDeclarations.usesStructuralPseudoClass` says which
+  rules use one.
+
 - **Changed (repainting, 0.12 draft):** styling a box that isn't in a
   window yet (a tree being loaded or built) no longer marks it for
   display; it is drawn whole when it joins a window. AIManager measured

@@ -259,7 +259,15 @@ font has one (nothing otherwise); in runs it slants if there is none.
   `content`, as in Yoga), and `initial` (their initial value: `auto`, or
   `none` for `max-*`).
 - **Selectors:** `type`, `.class`, `#id`, `a b`, `a > b`, and comma
-  lists. **Not supported:** `:hover` and other pseudo-classes, attribute
+  lists. Since 0.12, the structural pseudo-classes `:first-child`,
+  `:last-child`, `:only-child`, `:nth-child(an+b | odd | even)`,
+  `:nth-last-child()`, `:first-of-type`, `:last-of-type`,
+  `:only-of-type`, `:nth-of-type()`, `:nth-last-of-type()` and
+  `:not(compound)`. They count siblings in the markup (a `hidden` element
+  still counts) and are matched when the screen loads, so views added
+  later through the API don't re-match. In a `<template>` they match the
+  template once, not each `<virtual>` row (lint: `template-structural`).
+  **Not supported:** `:hover` and other state pseudo-classes, attribute
   selectors, `+`, `~`, and `!important` ordering.
 - **Container queries:**
   `@container (min-width: 560px) { ... }` and `(max-width: ...)`. The

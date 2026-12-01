@@ -75,6 +75,9 @@ typedef NS_ENUM(NSInteger, TRMarkupErrorCode) {
 @property (nonatomic, readonly) NSString *declarations;
 @property (nonatomic, readonly, nullable) NSString *condition;
 @property (nonatomic, readonly) NSUInteger line;
+/* YES if the rule's selector has a structural pseudo-class (:first-child,
+   :nth-child() ...; since 0.12). */
+@property (nonatomic, readonly) BOOL usesStructuralPseudoClass;
 @end
 
 @interface TRMarkupDocument : NSObject

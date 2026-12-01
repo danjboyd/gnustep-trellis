@@ -26,7 +26,7 @@ off the table when it's implemented.
 | # | What | Platforms | Repro | Owner |
 |---|------|-----------|-------|-------|
 | B1 | `line-height` not applied: 14 px at 1.35 gave a 17 px line, not 18.9. **Fixed on draft/responsiveness-c** (R1 now matches: 19 and 24) | both | R1 | Trellis (TRApplyTextStyle, the measuring cache key) |
-| B2 | No line break after a hyphen (UAX #14 class HY): "● invitor-implementation · idle" at 170 px takes 3 lines, not 2 | GNUstep only; Cocoa breaks correctly | R6 | GNUstep (GSHorizontalTypesetter); upstream report after #103 |
+| B2 | No line break after a hyphen (UAX #14 class HY): "● invitor-implementation · idle" at 170 px takes 3 lines, not 2 | GNUstep only; Cocoa breaks correctly | R6 | GNUstep (GSHorizontalTypesetter). **libs-gui patch ready** (6b9e105 on ~/git/gnustep/libs-gui-series-hyphen, branch ai-policy/typesetter-hyphen-break, on master fd4e8f3c1): with it R6 takes 2 lines; the patch's test fails 3 checks without it. To go upstream after #103, and for gnustep-cli to carry; R6 keeps its linux mark until Trellis's toolchain has it |
 | B3 | A label is 4 px wider than its text (NSTextField's 2 px inset on each side), so text sits 2 px in from where a browser puts it | Cocoa only | R5 (#line against the button's title) | Trellis: measure and place labels without the cell inset, or document it |
 
 ## 3. Gaps: nothing in Trellis expresses it
@@ -41,7 +41,7 @@ order is a proposal; Dan sets the priorities.
 | G3 | `letter-spacing` | **done on draft/responsiveness-c** (R2 matches: 8 px wider, browser 7.92); was: lint unknown property | NSKernAttributeName in the label's attributed string; part of the text-measure key | small |
 | G4 | Button `background` and `border-radius` | **done on draft/responsiveness-c** (R5 matches on Linux: 27 px tall, padding + one line; 24 px wider than its text); was: lint warning, a bordered push button 37 px tall that ignored both | extend TRFlatButtonCell, which already draws its own title; let the flat button's height follow its padding and line box | medium |
 | G5 | Colour on part of a text (`<span>`) | **done on draft/responsiveness-c** (R3 loads and matches on Linux: 2 lines in 184 px, the span drawn in #b9b9b3); was: lint error | runs in TRRichLabel; spans take visual properties only (color, font-weight, font-style), never layout ones | medium |
-| G6 | Structural pseudo-classes (`:first-child`, `:first-of-type` …) | lint error (R4) | resolve at load, see §4 | medium |
+| G6 | Structural pseudo-classes (`:first-child`, `:first-of-type` …) | **done on draft/responsiveness-c** (R4 loads and matches on Linux: the first tier at y 8, the second 16 px below); resolved at load, `template-structural` lint for `<virtual>` rows; was: lint error | resolve at load, see §4 | medium |
 | G7 | `text-overflow: ellipsis` | accepted, ignored | NSLineBreakByTruncatingTail when `white-space: nowrap` | small |
 | G8 | `box-shadow` | accepted, ignored | a layer shadow on Cocoa; drawn by hand on GNUstep (no layers) | medium; looks different on each platform |
 | G9 | State pseudo-classes (`:hover`, `:focus`, `:disabled`) | lint error | conditional styles, see §4 | large |

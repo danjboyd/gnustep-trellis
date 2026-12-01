@@ -347,6 +347,30 @@ static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
     }
 }
 
+/* A structural pseudo-class (:nth-child(odd) ...) matched inside a
+   <template>: it is resolved once, against the template, so every copy
+   (every <virtual> row) gets the same answer, not one per row index. */
+static void TRLintTemplateStructural(TRMarkupDocument *doc, NSString *path)
+{
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      BOOL inTemplate = NO;
+      for (TRMarkupElement *p = e; p != nil; p = p.parent)
+        if ([p.name isEqualToString: @"template"]) { inTemplate = YES; break; }
+      if (!inTemplate) continue;
+      for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+        if (m.usesStructuralPseudoClass)
+          {
+            NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+            TRReport(where, @"warning", @"template-structural", [NSString stringWithFormat:
+              @"<%@> in a <template> matches a structural pseudo-class (rule at line %lu): it is matched once, "
+              @"against the template, so every copy gets the same style, not one per row; style rows by index "
+              @"in code (the virtual box's delegate) instead", e.name, (unsigned long)m.line]);
+            break;
+          }
+    }
+}
+
 /* Properties TRStyle accepts but nothing applies (TRUnsupportedProperties):
    a stylesheet written for a browser loads, and these do nothing. One
    warning per element, naming them. */
@@ -506,6 +530,7 @@ static void TRLintTrellis(NSString *path, NSString *header)
   TRLintLeafBoxStyles(doc, path);
   TRLintUnsupported(doc, path);
   TRLintElements(doc, path);
+  TRLintTemplateStructural(doc, path);
   if (header == nil) return;
   NSMutableSet *outlets = [NSMutableSet set], *actions = [NSMutableSet set];
   NSString *cls = nil;

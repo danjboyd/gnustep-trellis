@@ -86,23 +86,51 @@ NSErrorDomain const TRMarkupErrorDomain = @"TRMarkupErrorDomain";
 @public
   NSString *_declarations, *_condition;
   NSUInteger _line;
+  BOOL _structural;
 }
 @end
 @implementation TRMatchedDeclarations
 - (NSString *)declarations { return _declarations; }
 - (NSString *)condition { return _condition; }
 - (NSUInteger)line { return _line; }
+- (BOOL)usesStructuralPseudoClass { return _structural; }
 @end
 
 /* ------------------------------------------------------------------ */
 #pragma mark Selectors and rules
 
-/* A compound selector: type? #id? .class* */
+/* A structural pseudo-class: where the element sits among its siblings
+   in the markup (not among the visible views: hidden="yes" and
+   display: none don't move it, as in CSS). */
+typedef NS_ENUM(NSInteger, TRPseudoKind) {
+  TRPseudoNthChild,        /* :first-child is 0n+1 */
+  TRPseudoNthLastChild,    /* :last-child is 0n+1 from the end */
+  TRPseudoNthOfType,
+  TRPseudoNthLastOfType,
+  TRPseudoOnlyChild,
+  TRPseudoOnlyOfType,
+  TRPseudoNot
+};
+
+@class TRCompound;
+@interface TRPseudo : NSObject
+{
+@public
+  TRPseudoKind kind;
+  NSInteger a, b;          /* an+b, for the nth kinds */
+  TRCompound *negated;     /* for :not() */
+}
+@end
+@implementation TRPseudo
+@end
+
+/* A compound selector: type? #id? .class* :pseudo* */
 @interface TRCompound : NSObject
 {
 @public
   NSString *type, *ident;
   NSArray *classes;
+  NSArray *pseudos;    /* TRPseudo */
   BOOL child;          /* combinator to the LEFT of this compound is '>' */
 }
 @end
@@ -116,10 +144,45 @@ NSErrorDomain const TRMarkupErrorDomain = @"TRMarkupErrorDomain";
   NSString *declarations;
   NSString *condition;  /* @container condition, or nil */
   NSUInteger specificity, order, line;
+  BOOL structural;      /* a compound has a structural pseudo-class */
 }
 @end
 @implementation TRRule
 @end
+
+/* YES if a position (1-based) is an+b for some n >= 0. */
+static BOOL TRNthMatches(NSInteger a, NSInteger b, NSInteger pos)
+{
+  if (a == 0) return pos == b;
+  NSInteger d = pos - b;
+  return d % a == 0 && d / a >= 0;
+}
+
+static BOOL TRCompoundMatches(TRCompound *c, TRMarkupElement *e);
+
+static BOOL TRPseudoMatches(TRPseudo *p, TRMarkupElement *e)
+{
+  if (p->kind == TRPseudoNot) return !TRCompoundMatches(p->negated, e);
+  /* The root element is the only child of nothing. */
+  NSArray *sibs = e->_parent ? e->_parent->_children : @[e];
+  BOOL ofType = p->kind == TRPseudoNthOfType || p->kind == TRPseudoNthLastOfType
+                || p->kind == TRPseudoOnlyOfType;
+  NSInteger before = 0, after = 0;
+  BOOL seen = NO;
+  for (TRMarkupElement *s in sibs)
+    {
+      if (s == e) { seen = YES; continue; }
+      if (ofType && ![s->_name isEqualToString: e->_name]) continue;
+      if (seen) after++; else before++;
+    }
+  switch (p->kind)
+    {
+      case TRPseudoNthChild: case TRPseudoNthOfType: return TRNthMatches(p->a, p->b, before + 1);
+      case TRPseudoNthLastChild: case TRPseudoNthLastOfType: return TRNthMatches(p->a, p->b, after + 1);
+      case TRPseudoOnlyChild: case TRPseudoOnlyOfType: return before == 0 && after == 0;
+      default: return NO;
+    }
+}
 
 static BOOL TRCompoundMatches(TRCompound *c, TRMarkupElement *e)
 {
@@ -130,7 +193,39 @@ static BOOL TRCompoundMatches(TRCompound *c, TRMarkupElement *e)
       NSArray *ec = [e classes];
       for (NSString *k in c->classes) if (![ec containsObject: k]) return NO;
     }
+  for (TRPseudo *p in c->pseudos)
+    if (!TRPseudoMatches(p, e)) return NO;
   return YES;
+}
+
+/* "odd", "even", "3", "2n+1", "-n+3", "n" into a and b; NO if malformed. */
+static BOOL TRParseNth(NSString *arg, NSInteger *a, NSInteger *b)
+{
+  NSString *s = [[arg stringByReplacingOccurrencesOfString: @"\x01" withString: @""] lowercaseString];
+  if ([s isEqualToString: @"odd"]) { *a = 2; *b = 1; return YES; }
+  if ([s isEqualToString: @"even"]) { *a = 2; *b = 0; return YES; }
+  NSRange n = [s rangeOfString: @"n"];
+  NSScanner *sc;
+  if (n.location == NSNotFound)
+    {
+      NSInteger v;
+      sc = [NSScanner scannerWithString: s];
+      if (![sc scanInteger: &v] || ![sc isAtEnd]) return NO;
+      *a = 0; *b = v;
+      return YES;
+    }
+  NSString *as = [s substringToIndex: n.location], *bs = [s substringFromIndex: NSMaxRange(n)];
+  if ([as isEqualToString: @""] || [as isEqualToString: @"+"]) *a = 1;
+  else if ([as isEqualToString: @"-"]) *a = -1;
+  else
+    {
+      sc = [NSScanner scannerWithString: as];
+      if (![sc scanInteger: a] || ![sc isAtEnd]) return NO;
+    }
+  if ([bs length] == 0) { *b = 0; return YES; }
+  if (![bs hasPrefix: @"+"] && ![bs hasPrefix: @"-"]) return NO;
+  sc = [NSScanner scannerWithString: [bs hasPrefix: @"+"] ? [bs substringFromIndex: 1] : bs];
+  return [sc scanInteger: b] && [sc isAtEnd];
 }
 
 /* Right-to-left matching with backtracking over descendant combinators. */
@@ -643,44 +738,127 @@ static NSString *TRDecodeEntities(NSString *s)
 
 /* ---- CSS ---- */
 
+/* One compound, "type#id.class:pseudo(...)", with no combinators. Adds its
+   specificity to a (ids), b (classes and pseudo-classes) and c (types);
+   *structural is set when it has a structural pseudo-class. nil if it
+   uses anything else (attribute selectors, state pseudo-classes). */
+static TRCompound *TRParseCompound(NSString *tok, NSUInteger *a, NSUInteger *b, NSUInteger *c, BOOL *structural)
+{
+  if ([tok length] == 0 || [tok rangeOfString: @"["].location != NSNotFound) return nil;
+  TRCompound *cp = [TRCompound new];
+  NSMutableArray *classes = [NSMutableArray array], *pseudos = [NSMutableArray array];
+  NSScanner *sc = [NSScanner scannerWithString: tok];
+  [sc setCharactersToBeSkipped: nil];
+  NSCharacterSet *stop = [NSCharacterSet characterSetWithCharactersInString: @".#:("];
+  NSString *part;
+  if ([sc scanUpToCharactersFromSet: stop intoString: &part])
+    {
+      cp->type = part;
+      if (![part isEqualToString: @"*"]) (*c)++;
+    }
+  while (![sc isAtEnd])
+    {
+      unichar k = [tok characterAtIndex: [sc scanLocation]];
+      [sc setScanLocation: [sc scanLocation] + 1];
+      if (k == '(' || ![sc scanUpToCharactersFromSet: stop intoString: &part]) return nil;
+      if (k == '.') { [classes addObject: part]; (*b)++; continue; }
+      if (k == '#') { cp->ident = part; (*a)++; continue; }
+      /* k == ':' */
+      NSString *arg = nil;
+      if (![sc isAtEnd] && [tok characterAtIndex: [sc scanLocation]] == '(')
+        {
+          NSUInteger open = [sc scanLocation], depth = 0, i;
+          for (i = open; i < [tok length]; i++)
+            {
+              unichar ch = [tok characterAtIndex: i];
+              if (ch == '(') depth++;
+              else if (ch == ')' && --depth == 0) break;
+            }
+          if (i >= [tok length]) return nil;
+          arg = [tok substringWithRange: NSMakeRange(open + 1, i - open - 1)];
+          [sc setScanLocation: i + 1];
+        }
+      NSString *name = [part lowercaseString];
+      TRPseudo *p = [TRPseudo new];
+      p->a = 0; p->b = 1;
+      if (arg == nil)
+        {
+          if ([name isEqualToString: @"first-child"]) p->kind = TRPseudoNthChild;
+          else if ([name isEqualToString: @"last-child"]) p->kind = TRPseudoNthLastChild;
+          else if ([name isEqualToString: @"first-of-type"]) p->kind = TRPseudoNthOfType;
+          else if ([name isEqualToString: @"last-of-type"]) p->kind = TRPseudoNthLastOfType;
+          else if ([name isEqualToString: @"only-child"]) p->kind = TRPseudoOnlyChild;
+          else if ([name isEqualToString: @"only-of-type"]) p->kind = TRPseudoOnlyOfType;
+          else return nil;
+          (*b)++;
+        }
+      else if ([name isEqualToString: @"not"])
+        {
+          /* :not(compound): its specificity is its argument's. */
+          BOOL inner = NO;
+          if ([arg rangeOfString: @"\x01"].location != NSNotFound) return nil;
+          p->kind = TRPseudoNot;
+          p->negated = TRParseCompound(arg, a, b, c, &inner);
+          if (p->negated == nil) return nil;
+          if (inner) *structural = YES;
+        }
+      else
+        {
+          if ([name isEqualToString: @"nth-child"]) p->kind = TRPseudoNthChild;
+          else if ([name isEqualToString: @"nth-last-child"]) p->kind = TRPseudoNthLastChild;
+          else if ([name isEqualToString: @"nth-of-type"]) p->kind = TRPseudoNthOfType;
+          else if ([name isEqualToString: @"nth-last-of-type"]) p->kind = TRPseudoNthLastOfType;
+          else return nil;
+          if (!TRParseNth(arg, &p->a, &p->b)) return nil;
+          (*b)++;
+        }
+      if (p->kind != TRPseudoNot) *structural = YES;
+      [pseudos addObject: p];
+    }
+  cp->classes = classes;
+  cp->pseudos = pseudos;
+  return cp;
+}
+
 - (NSArray *)parseSelector:(NSString *)sel at:(NSUInteger)pos specificity:(NSUInteger *)spec
 {
+  return [self parseSelector: sel at: pos specificity: spec structural: NULL];
+}
+
+- (NSArray *)parseSelector:(NSString *)sel at:(NSUInteger)pos specificity:(NSUInteger *)spec
+                structural:(BOOL *)structuralOut
+{
   NSMutableArray *out = [NSMutableArray array];
-  NSString *s = [sel stringByReplacingOccurrencesOfString: @">" withString: @" > "];
-  BOOL nextIsChild = NO;
+  /* Spaces inside parentheses aren't combinators: they become U+0001,
+     which an+b ignores (":nth-child(2n + 1)") and :not() refuses (it
+     takes one compound, so ":not(.a .b)" is an error, not ".a.b"). */
+  NSMutableString *s = [NSMutableString string];
+  NSInteger depth = 0;
+  for (NSUInteger i = 0; i < [sel length]; i++)
+    {
+      unichar ch = [sel characterAtIndex: i];
+      if (ch == '(') depth++;
+      else if (ch == ')') depth--;
+      if (depth > 0 && (ch == ' ' || ch == '\t' || ch == '\n')) { [s appendString: @"\x01"]; continue; }
+      if (depth == 0 && ch == '>') { [s appendString: @" > "]; continue; }
+      [s appendFormat: @"%C", ch];
+    }
+  if (depth != 0) return nil;
+  BOOL nextIsChild = NO, structural = NO;
   NSUInteger a = 0, b = 0, c = 0;
   for (NSString *tok in [s componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]])
     {
       if ([tok length] == 0) continue;
       if ([tok isEqualToString: @">"]) { nextIsChild = YES; continue; }
-      TRCompound *cp = [TRCompound new];
+      TRCompound *cp = TRParseCompound(tok, &a, &b, &c, &structural);
+      if (cp == nil) return nil;
       cp->child = nextIsChild;
       nextIsChild = NO;
-      NSMutableArray *classes = [NSMutableArray array];
-      NSScanner *sc = [NSScanner scannerWithString: tok];
-      [sc setCharactersToBeSkipped: nil];
-      NSCharacterSet *stop = [NSCharacterSet characterSetWithCharactersInString: @".#"];
-      NSString *part;
-      if ([sc scanUpToCharactersFromSet: stop intoString: &part])
-        {
-          cp->type = part;
-          if (![part isEqualToString: @"*"]) c++;
-        }
-      while (![sc isAtEnd])
-        {
-          unichar k = [tok characterAtIndex: [sc scanLocation]];
-          [sc setScanLocation: [sc scanLocation] + 1];
-          if (![sc scanUpToCharactersFromSet: stop intoString: &part]) return nil;
-          if (k == '.') { [classes addObject: part]; b++; }
-          else { cp->ident = part; a++; }
-        }
-      if ([tok rangeOfString: @":"].location != NSNotFound || [tok rangeOfString: @"["].location != NSNotFound)
-        return nil;   /* pseudo-classes and attribute selectors are not supported */
-      cp->classes = classes;
       [out addObject: cp];
     }
   if ([out count] == 0 || nextIsChild || ((TRCompound *)out[0])->child) return nil;
   *spec = a * 10000 + b * 100 + c;
+  if (structuralOut) *structuralOut = structural;
   return out;
 }
 
@@ -743,11 +921,17 @@ static NSString *TRDecodeEntities(NSString *s)
           for (NSString *selText in [prelude componentsSeparatedByString: @","])
             {
               NSUInteger spec = 0;
-              NSArray *compounds = [self parseSelector: selText at: offset + i specificity: &spec];
+              BOOL structural = NO;
+              NSArray *compounds = [self parseSelector: selText at: offset + i specificity: &spec
+                                            structural: &structural];
               if (compounds == nil)
-                return [self failAt: offset + i message: @"unsupported selector '%@' (type, .class, #id, descendant and '>' only)",
+                return [self failAt: offset + i message: @"unsupported selector '%@' (type, .class, #id, descendant, '>', "
+                                     @"and the structural pseudo-classes :first-child, :last-child, :only-child, "
+                                     @":nth-child(), :nth-last-child(), :first-of-type, :last-of-type, :only-of-type, "
+                                     @":nth-of-type(), :nth-last-of-type() and :not() only)",
                                      [selText stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
               TRRule *r = [TRRule new];
+              r->structural = structural;
               r->compounds = compounds;
               r->declarations = decls;
               r->condition = cond;
@@ -883,6 +1067,7 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
       m->_declarations = r->declarations;
       m->_condition = r->condition;
       m->_line = r->line;
+      m->_structural = r->structural;
       [out addObject: m];
     }
   NSString *inl = e->_attributes[@"style"];

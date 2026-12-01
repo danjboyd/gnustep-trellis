@@ -1,7 +1,8 @@
-# Moving from 0.10 to 0.11 (draft)
+# Moving from 0.10 to 0.11
 
-0.11 has three layout changes, a stricter trellis-lint, and one change for
-anyone who runs trellis-render outside `scripts/run-headless.sh`. For earlier changes, see
+0.11 has three layout changes, a stricter trellis-lint, a view layer that
+repaints and lays out less (one change for custom views), and one change
+for anyone who runs trellis-render outside `scripts/run-headless.sh`. For earlier changes, see
 [migration-0.10.md](migration-0.10.md).
 
 | What changed | 0.10 | 0.11 |
@@ -10,9 +11,19 @@ anyone who runs trellis-render outside `scripts/run-headless.sh`. For earlier ch
 | **`initial`** on `width`, `height`, their `min-`/`max-` forms, `flex-basis` and the gaps | the declaration was ignored | the initial value (`auto`, `none` for max sizes, `0` for gaps) |
 | **Grid line names** | `[name]` in a track list made it invalid (ignored); a `grid-row`/`grid-column` name that wasn't an area was auto-placed | names apply; a name with no such line lands on the implicit lines after the grid, as in CSS |
 | **trellis-lint** | an unknown element passed lint (the loader rejected it) | an error; new warnings `narrow-field`, `leaf-box-style`, `items` |
+| **Repainting** | every layout pass marked every box for display | only views whose frame, visibility or style changed; a custom view must call `-setNeedsDisplay:` for its own state |
+| **When a scheduled layout runs** | a zero-delay timer, default run-loop mode only | before the window draws, also while an event is tracked (slider drag, open menu, live resize) |
+| **Off the main thread** | undefined (a layout that never happens, or a crash) | logged once with a backtrace; `TRELLIS_STRICT_MAIN_THREAD=1` aborts |
 | **trellis-render's isolation guard** | `GNUSTEP_HOME` set and the home and Library under it | also the defaults directory; every path resolved (symlinks followed) and compared by component; dangling or unreadable components refused |
 
 **What to check:**
+- Custom NSViews you place inside a TRBoxView: if one changes what it
+  draws (its own state, a value it shows) without calling
+  `-setNeedsDisplay:` or a setter that does, it used to be repainted
+  anyway by the next Trellis layout. Now it stays as it was drawn. Call
+  `-setNeedsDisplay: YES` where the state changes, as AppKit expects.
+- Code that changes Trellis views from a background thread: it now logs
+  a warning with the backtrace. Move the change to the main thread.
 - Stylesheets that already use `safe`, `unsafe` or `initial` on those
   properties: they were silently ignored before and now take effect.
 - Grids that place items by a name that is neither an area nor a line

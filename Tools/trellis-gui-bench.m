@@ -63,11 +63,14 @@ static NSTextField *Label(NSString *s, BOOL wrap)
   return t;
 }
 
-/* Lets queued work (the coalesced layout, timers) run, then draws. */
+/* Lets queued work that is already due (the coalesced layout, a
+   zero-delay timer) run, then draws: a few non-blocking passes, so a
+   layout queued by the change always lands in this frame. */
 static void Frame(NSWindow *w)
 {
-  [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode
-                           beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0]];
+  for (int i = 0; i < 4; i++)
+    [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode
+                             beforeDate: [NSDate distantPast]];
   [w displayIfNeeded];
 }
 

@@ -1,0 +1,100 @@
+/* Cached text measurement (headless). A wrapping label in a box is
+   measured through a per-leaf cache; at every width, and after each kind
+   of content change (new text, text edited in place in a mutable
+   attributed string, a font from a style, wrapping turned off and on),
+   the label's laid-out height must equal a fresh, uncached TRMeasureView
+   at its width.
+
+   Prints TEXTMEASURE OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRViewMeasure.h"
+
+static int gFail = 0;
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+/* The label's frame against a fresh measure at its width. */
+static BOOL Matches(NSTextField *label, CGFloat *got, CGFloat *want)
+{
+  NSRect f = [label frame];
+  TRSize s = TRMeasureView(label, TRSizeMake(NSWidth(f), NAN),
+                           TRMeasureModeAtMost, TRMeasureModeUndefined);
+  *got = NSHeight(f);
+  *want = s.height;
+  return fabs(*got - *want) < 0.5;
+}
+
+static void Sweep(const char *what, TRBoxView *root, NSTextField *label)
+{
+  int bad = 0;
+  CGFloat got = 0, want = 0;
+  for (CGFloat w = 400; w >= 60; w -= 7)
+    {
+      [root setFrameSize: NSMakeSize(w, 300)];
+      [root layoutTrellis];
+      if (!Matches(label, &got, &want)) bad++;
+    }
+  char buf[200];
+  snprintf(buf, sizeof buf, "%s: height matches a fresh measure at every width (%d off; last %.0f vs %.0f)",
+           what, bad, got, want);
+  Expect(buf, bad == 0);
+}
+
+int main(int argc, char **argv)
+{
+  @autoreleasepool
+    {
+      [NSApplication sharedApplication];
+      TRBoxView *root = [[TRBoxView alloc] initWithStyle: @"flex-direction: column; padding: 4px"];
+      [root setFrame: NSMakeRect(0, 0, 400, 300)];
+      NSTextField *label = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+      [label setEditable: NO];
+      [label setBezeled: NO];
+      [label setDrawsBackground: NO];
+      [[label cell] setWraps: YES];
+      [label setStringValue: @"Some value text that wraps onto several lines at narrow widths"];
+      [root addSubview: label style: @""];
+      [root layoutTrellis];
+      Sweep("plain text", root, label);
+
+      [label setStringValue: @"Now a much longer piece of text, long enough that it needs a "
+                             @"good many more lines than before at the same widths"];
+      Sweep("new text", root, label);
+
+      NSMutableAttributedString *m = [[NSMutableAttributedString alloc]
+        initWithString: @"Short"
+            attributes: @{ NSFontAttributeName: [NSFont systemFontOfSize: 12] }];
+      [label setAttributedStringValue: m];
+      [root layoutTrellis];
+      [m appendAttributedString: [[NSAttributedString alloc]
+        initWithString: @" and then a lot more text added to the same object in place"
+            attributes: @{ NSFontAttributeName: [NSFont systemFontOfSize: 12] }]];
+      [label setAttributedStringValue: m];
+      [root invalidateSubview: label];
+      Sweep("attributed text edited in place", root, label);
+
+      [label setStringValue: @"Some value text that wraps onto several lines at narrow widths"];
+      [root setStyleDeclarations: @"font-size: 20px" forSubview: label];
+      [root layoutTrellis];
+      Sweep("a bigger font from a style", root, label);
+
+      [[label cell] setWraps: NO];
+      [root invalidateSubview: label];
+      [root setFrameSize: NSMakeSize(120, 300)];
+      [root layoutTrellis];
+      CGFloat oneLine = NSHeight([label frame]);
+      [[label cell] setWraps: YES];
+      [root invalidateSubview: label];
+      [root layoutTrellis];
+      Expect("wrapping off then on: one line, then several",
+             NSHeight([label frame]) > oneLine + 0.5);
+      Sweep("wrapping back on", root, label);
+    }
+  printf(gFail ? "TEXTMEASURE FAIL (%d)\n" : "TEXTMEASURE OK\n", gFail);
+  return gFail ? 1 : 0;
+}

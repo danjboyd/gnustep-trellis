@@ -507,6 +507,84 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
   return (rgb ?: c).alphaComponent >= 1.0;
 }
 
+/* Text measurement for one cell-based leaf. A live resize asks for many
+   widths; each used to cost -cellSize, -attributedStringValue and two
+   string layouts (TRMeasureView). The cache keeps what doesn't depend on
+   the width (the natural size, the cell's insets, the attributed string)
+   until the cell's value, font or wrapping changes, answers the natural
+   size outright whenever the width is enough for it, and otherwise lays
+   the string out once at the new width. The box also drops it when the
+   leaf's content signature changes (-refreshSignatures), which catches a
+   mutable value edited in place. */
+@interface TRTextMeasureCache : NSObject
+- (void)invalidate;
+- (TRSize)sizeOfCell:(NSCell *)cell available:(TRSize)available widthMode:(TRMeasureMode)wm;
+@end
+
+@implementation TRTextMeasureCache
+{
+  BOOL _valid, _wraps;
+  id _value;
+  NSFont *_font;
+  NSSize _natural, _insets;
+  NSAttributedString *_text;      /* non-nil: wrapping text to lay out */
+  CGFloat _lastWidth;
+  NSSize _lastSize;
+}
+
+- (void)invalidate
+{
+  _valid = NO;
+  _value = nil;
+  _font = nil;
+  _text = nil;
+}
+
+- (TRSize)sizeOfCell:(NSCell *)cell available:(TRSize)available widthMode:(TRMeasureMode)wm
+{
+  id value = [cell objectValue];
+  NSFont *font = [cell font];
+  BOOL wraps = [cell type] == NSTextCellType && [cell wraps];
+  if (!_valid || value != _value || font != _font || wraps != _wraps)
+    {
+      _valid = YES;
+      _value = value;
+      _font = font;
+      _wraps = wraps;
+      _lastWidth = -1;
+      _natural = TRCellSize(cell);
+      _text = nil;
+      if (wraps)
+        {
+          NSAttributedString *as = [cell attributedStringValue];
+          if ([as length] > 0)
+            {
+              NSRect one = [as boundingRectWithSize: NSMakeSize(100000, 100000)
+                                            options: NSStringDrawingUsesLineFragmentOrigin];
+              _insets = NSMakeSize(MAX(0, _natural.width - ceil(NSWidth(one))),
+                                   MAX(0, _natural.height - ceil(NSHeight(one))));
+              _text = as;
+            }
+        }
+    }
+  NSSize sz = _natural;
+  if (_text != nil && wm != TRMeasureModeUndefined && available.width < _natural.width)
+    {
+      if (available.width != _lastWidth)
+        {
+          CGFloat textW = MAX(1, available.width - _insets.width);
+          NSRect r = [_text boundingRectWithSize: NSMakeSize(textW, 100000)
+                                         options: NSStringDrawingUsesLineFragmentOrigin];
+          _lastSize = NSMakeSize(MIN(ceil(NSWidth(r)) + _insets.width, _natural.width),
+                                 ceil(NSHeight(r)) + _insets.height);
+          _lastWidth = available.width;
+        }
+      sz = _lastSize;
+    }
+  return TRSizeMake(ceil(sz.width), ceil(sz.height));
+}
+@end
+
 /* ------------------------------------------------------------------ */
 
 @implementation TRBoxView
@@ -514,6 +592,7 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
   TRNode *_node;
   NSString *_pendingDeclarations;
   NSMapTable *_signatures;        /* view -> content signature */
+  NSMapTable *_textCaches;        /* view -> TRTextMeasureCache */
   NSMapTable *_appliedStyles;     /* view -> style last pushed to the control */
   BOOL _applyingFrames;
   BOOL _layoutScheduled;
@@ -634,6 +713,7 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
       _node = [TRNode node];
       _node.context = self;
       _signatures = [NSMapTable weakToStrongObjectsMapTable];
+      _textCaches = [NSMapTable weakToStrongObjectsMapTable];
       _placed = [NSHashTable weakObjectsHashTable];
       _appliedStyles = [NSMapTable weakToWeakObjectsMapTable];
       _managesKeyViewLoop = YES;
@@ -751,25 +831,17 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
       n = [TRNode node];
       n.context = view;
       __weak NSView *wv = view;
-      /* Non-wrapping controls measure the same at any width: memoize on
-         the content signature, so live resize does no text measuring. */
-      __block NSString *memoSig = nil;
-      __block TRSize memoSize;
+      /* Cell-based controls measure through a per-leaf cache, so live
+         resize mostly does no text measuring (TRTextMeasureCache). */
+      TRTextMeasureCache *cache = [TRTextMeasureCache new];
+      [_textCaches setObject: cache forKey: view];
       n.measureBlock = ^TRSize(TRSize avail, TRMeasureMode wm, TRMeasureMode hm) {
         NSView *v = wv;
-        BOOL wraps = [v isKindOfClass: [NSControl class]] && [[(NSControl *)v cell] wraps];
         /* Width-dependent views (TRSizeForWidth) are never memoized. */
-        if ([v respondsToSelector: @selector(trellisSizeForWidth:)])
+        if ([v respondsToSelector: @selector(trellisSizeForWidth:)]
+            || ![v isKindOfClass: [NSControl class]] || [(NSControl *)v cell] == nil)
           return TRMeasureView(v, avail, wm, hm);
-        if (!wraps)
-          {
-            NSString *sig = TRContentSignature(v);
-            if (memoSig != nil && [sig isEqualToString: memoSig]) return memoSize;
-            memoSize = TRMeasureView(v, avail, wm, hm);
-            memoSig = sig;
-            return memoSize;
-          }
-        return TRMeasureView(v, avail, wm, hm);
+        return [cache sizeOfCell: [(NSControl *)v cell] available: avail widthMode: wm];
       };
       n.baselineBlock = ^TRFloat(TRSize size) {
         return TRBaselineOfView(wv, size);
@@ -911,6 +983,7 @@ static NSView *TRFocusedViewIn(NSView *box)
       if (old == nil || ![old isEqualToString: sig])
         {
           [c markDirty];
+          [[_textCaches objectForKey: v] invalidate];
           [_signatures setObject: sig forKey: v];
         }
     }

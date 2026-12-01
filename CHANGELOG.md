@@ -5,6 +5,45 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Changed (repainting):** a layout repaints only views whose frame,
+  visibility or style changed; a pass that moves nothing repaints nothing
+  (before, every box was marked for display on every pass). A custom
+  view placed in a box must call `-setNeedsDisplay:` for changes to its
+  own state, as AppKit expects; Trellis no longer repaints it for you on
+  each layout. A box with an opaque background and square corners now
+  answers YES to `-isOpaque`.
+- **Changed (scheduling):** a scheduled layout runs as a run-loop
+  performer in the default, modal-panel and event-tracking modes, before
+  the window draws, instead of a zero-delay timer in the default mode
+  only. Layouts no longer wait while a slider is dragged, a menu is open
+  or (Cocoa) a window is live-resized.
+- **Fixed (layout):** a box built before it was added to another box (a
+  card filled, then added) left a scheduled layout behind that later laid
+  the whole tree out again, once per such box (#9026). It is now dropped
+  when the box is nested.
+- **Fixed (performance):** a scroll box laid its content out twice per
+  resize; on Cocoa, `-setFrame:` on a box, virtual box, scroll box or split
+  view did its work twice (AppKit's `-setFrame:` calls `-setFrameSize:`).
+  Both now do it once.
+- **Changed (performance):** text measurement is cached per label until
+  its value, font or wrapping changes (live resize with wrapping labels:
+  16.6 to 5.8 ms a step on Linux, 19.7 to 12.2 on macOS, on
+  trellis-gui-bench); a virtual box lays out a row only when its content
+  changed, not on every scroll tick; the per-layout content check no
+  longer formats each label's text into a string.
+- **Added (threading):** a Trellis change made off the main thread is
+  logged once with a backtrace; `TRELLIS_STRICT_MAIN_THREAD=1` aborts
+  instead. docs/api.md gains "Threading and performance".
+- **Added (profiling):** signpost intervals `Layout`, `Engine`, `Apply`,
+  `Draw`, `VirtualUpdate`, `Parse` and `Load`: os_signpost on macOS
+  (`org.gnustep.trellis`, PointsOfInterest), Performance Dashboard's
+  libgsperf on GNUstep when it is in the process (or with
+  `TRELLIS_SIGNPOSTS=1`). Anyone building the engine with their own
+  build files must add `Source/Engine/TRTrace.m`.
+- **Added (tooling):** `trellis-gui-bench` (GUI; run through
+  scripts/run-headless.sh, or `make -f Makefile.macos gui-bench`): frame
+  time, box draws and layouts for live resize, restyles and virtual-list
+  scrolling with real text. Its output format may change.
 - **Added (layout):** `justify-items`, `justify-self`, `align-items` and
   `align-self` take a `safe` or `unsafe` prefix, as `justify-content` and
   `align-content` already did. In a grid, `safe` puts an item that

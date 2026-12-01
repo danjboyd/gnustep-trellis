@@ -76,8 +76,10 @@ static void Frame(NSWindow *w)
 
 static NSWindow *Window(NSRect r)
 {
+  /* Borderless: no title bar is needed (resizing is -setContentSize:),
+     and on a shared Mac it is the kind of window a test may show. */
   NSWindow *w = [[NSWindow alloc] initWithContentRect: r
-                                            styleMask: NSTitledWindowMask | NSResizableWindowMask
+                                            styleMask: NSWindowStyleMaskBorderless
                                               backing: NSBackingStoreBuffered
                                                 defer: NO];
   [w setReleasedWhenClosed: NO];

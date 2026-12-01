@@ -121,7 +121,7 @@ changed. `-layoutTrellis` lays out now; prefer letting the scheduled
 layout run.
 
 Trellis marks its phases as signpost intervals (`Layout`, `Engine`,
-`Apply`, `Draw`, `VirtualUpdate`, `Load`). On macOS they are
+`Apply`, `Draw`, `VirtualUpdate`, `Parse`, `Load`). On macOS they are
 `os_signpost` intervals (subsystem `org.gnustep.trellis`, category
 PointsOfInterest) for Instruments. On GNUstep they go to Performance
 Dashboard when its `libgsperf` is in the process (link it, or set

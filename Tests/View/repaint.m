@@ -12,6 +12,8 @@
 #import "TRVirtualBox.h"
 #import "TRLoader.h"
 #import <objc/runtime.h>
+#include <unistd.h>
+#include <fcntl.h>
 
 /* Counts every -[TRBoxView layoutTrellis] that does work (a root's), for
    boxes the test doesn't create itself (a scroll box's content box). */
@@ -367,6 +369,33 @@ int main(int argc, char **argv)
                gRootLayouts);
       Expect(lbuf, gRootLayouts > 0 && gRootLayouts <= 10);
       method_setImplementation(m, gLayoutIMP);
+
+      /* A change from another thread is reported, with where it came from
+         (NSLog on stderr, captured here). */
+      int fds[2];
+      if (pipe(fds) == 0)
+        {
+          fflush(stderr);
+          int saved = dup(2);
+          dup2(fds[1], 2);
+          TRBoxView *off = [[TRBoxView alloc] initWithStyle: @"padding: 1px"];
+          NSThread *t = [[NSThread alloc] initWithBlock: ^{
+              [off setStyleDeclarations: @"padding: 2px"];
+            }];
+          [t start];
+          for (int i = 0; i < 200 && ![t isFinished]; i++) usleep(5000);
+          fflush(stderr);
+          dup2(saved, 2);
+          close(saved);
+          close(fds[1]);
+          fcntl(fds[0], F_SETFL, O_NONBLOCK);
+          char buf[8192];
+          ssize_t n = read(fds[0], buf, sizeof buf - 1);
+          close(fds[0]);
+          buf[n > 0 ? n : 0] = 0;
+          Expect("a change off the main thread is reported",
+                 strstr(buf, "off the main thread") != NULL);
+        }
     }
   printf(gFail ? "REPAINT FAIL (%d)\n" : "REPAINT OK\n", gFail);
   return gFail ? 1 : 0;

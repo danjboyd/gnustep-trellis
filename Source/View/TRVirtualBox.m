@@ -6,6 +6,7 @@
 */
 
 #import "TRVirtualBox.h"
+#include "TRTrace.h"
 #import "TRLoader.h"
 #import "TRViewMeasure.h"
 #import "TRStyle.h"
@@ -457,6 +458,13 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
 - (void)updateWithAnchor:(TRVirtualAnchor)anchor use:(BOOL)use
 {
   if (_updating) return;
+  TR_TRACE_BEGIN("VirtualUpdate", trace);
+  [self updateItemsWithAnchor: anchor use: use];
+  TR_TRACE_END("VirtualUpdate", trace);
+}
+
+- (void)updateItemsWithAnchor:(TRVirtualAnchor)anchor use:(BOOL)use
+{
   _updating = YES;
   if (_needsReload) [self syncCount];
   NSSize cs = [self contentSize];

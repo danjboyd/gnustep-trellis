@@ -36,7 +36,8 @@ libTrellisEngine_OBJC_FILES = \
 	Source/Engine/TRLint.m \
 	Source/Engine/TRMarkup.m \
 	Source/Engine/TRGrid.m \
-	Source/Engine/TRVirtualLayout.m
+	Source/Engine/TRVirtualLayout.m \
+	Source/Engine/TRTrace.m
 libTrellisEngine_HEADER_FILES_DIR = Source/Engine
 libTrellisEngine_HEADER_FILES_INSTALL_DIR = Trellis
 libTrellisEngine_HEADER_FILES = TRTypes.h TRStyle.h TRNode.h TRLint.h TRMarkup.h TRVirtualLayout.h TrellisEngine.h

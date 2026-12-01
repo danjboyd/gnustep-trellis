@@ -104,6 +104,34 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 | `TRLintFrameTree` | TRLint.h | Lint a frame dump (what trellis-render --lint and TrellisPreview use). |
 | `TRStyleErrorDomain`, `TRMarkupErrorDomain` | | Error domains. Error codes and messages may change; `file:line:col` stays in the message. |
 
+## Threading and performance
+
+Trellis views (`TRBoxView`, `TRVirtualBox`, `TRSplitView`, the loader's
+views) are main-thread only, like AppKit. A Trellis change made on
+another thread is logged once with a backtrace; set
+`TRELLIS_STRICT_MAIN_THREAD=1` to abort there instead (tests, debugging).
+The engine (`TRNode`, `TRStyle`, `TRVirtualLayout`) has no AppKit in it:
+a tree may be built and laid out on any one thread at a time.
+
+Changes don't lay out at once. Setting a style, adding a view or changing
+a label's text schedules one layout per run-loop turn; it runs before the
+window draws, also while an event is tracked (a slider drag, an open
+menu). A layout repaints only views whose frame, visibility or style
+changed. `-layoutTrellis` lays out now; prefer letting the scheduled
+layout run.
+
+Trellis marks its phases as signpost intervals (`Layout`, `Engine`,
+`Apply`, `Draw`, `VirtualUpdate`, `Load`). On macOS they are
+`os_signpost` intervals (subsystem `org.gnustep.trellis`, category
+PointsOfInterest) for Instruments. On GNUstep they go to Performance
+Dashboard when its `libgsperf` is in the process (link it, or set
+`TRELLIS_SIGNPOSTS=1` to load it): `gstrace report <trace> signposts`.
+Without a recording each mark costs one branch. The names may change.
+
+`trellis-gui-bench` (a GUI tool: run it through scripts/run-headless.sh)
+measures frame time, box draws and layouts for live resize, restyles and
+virtual-list scrolling with real text; its output format may change.
+
 ## Tools
 
 `trellis-lint`, `trellis-render` (`--widths`, `--height`, `--theme`,

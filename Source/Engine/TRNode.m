@@ -5,6 +5,7 @@
 */
 
 #import "TRNode+Internal.h"
+#include "TRTrace.h"
 
 @implementation TRNode
 
@@ -159,6 +160,7 @@ static void TRClearDirty(TRNode *n)
 
 - (void)layoutWithAvailableSize:(TRSize)available direction:(TRDirection)direction
 {
+  TR_TRACE_BEGIN("Engine", trace);
   /* Container queries can change styles, which changes sizes: iterate
      until stable (in practice one or two passes). */
   for (int pass = 0; pass < 4; pass++)
@@ -168,6 +170,7 @@ static void TRClearDirty(TRNode *n)
     }
   TRRoundTree(self, 0, 0, _pixelScale);
   TRClearDirty(self);
+  TR_TRACE_END("Engine", trace);
 }
 
 /* A root inset in px, or a % of the available size; else 0. */

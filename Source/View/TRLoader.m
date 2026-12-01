@@ -5,6 +5,7 @@
 */
 
 #import "TRLoader.h"
+#include "TRTrace.h"
 #import "TRSplitView.h"
 #import "TRVirtualBox.h"
 #import "TRViewMeasure.h"
@@ -1128,9 +1129,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
 + (TRBoxView *)loadFile:(NSString *)path owner:(id)owner error:(NSError **)error
 {
+  TR_TRACE_BEGIN("Load", trace);
   TRMarkupDocument *doc = [TRMarkupDocument documentWithContentsOfFile: path error: error];
+  TRBoxView *box = doc ? [self loadDocument: doc owner: owner error: error] : nil;
+  TR_TRACE_END("Load", trace);
   if (doc == nil) return nil;
-  TRBoxView *box = [self loadDocument: doc owner: owner error: error];
 #ifndef TR_NO_HOT_RELOAD
   if (box != nil && TRHotReloadOn())
     {

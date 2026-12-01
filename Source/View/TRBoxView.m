@@ -8,6 +8,7 @@
 */
 
 #import "TRBoxView.h"
+#include "TRTrace.h"
 #import "TRViewMeasure.h"
 #import "TRVirtualBox.h"
 #import "TRSplitView.h"
@@ -660,6 +661,29 @@ static BOOL TRFingerprintUpdate(TRLeafFingerprint *fp, NSView *v)
   return YES;
 }
 
+/* Trellis views are main-thread only, like AppKit. A change from another
+   thread is a bug that shows up as a random crash or a layout that never
+   happens; say so where it happens instead. Logs once with a backtrace;
+   TRELLIS_STRICT_MAIN_THREAD=1 aborts (for tests and debugging). */
+static void TRCheckMainThread(const char *what)
+{
+  if ([NSThread isMainThread]) return;
+  static int warned;
+  static int strict = -1;
+  if (strict < 0)
+    {
+      const char *e = getenv("TRELLIS_STRICT_MAIN_THREAD");
+      strict = (e && *e && strcmp(e, "0") != 0) ? 1 : 0;
+    }
+  if (!warned || strict)
+    {
+      warned = 1;
+      NSLog(@"Trellis: %s off the main thread; Trellis views must be used from the main "
+            @"thread only. Backtrace:\n%@", what, [NSThread callStackSymbols]);
+    }
+  if (strict) abort();
+}
+
 /* ------------------------------------------------------------------ */
 
 @implementation TRBoxView
@@ -1030,6 +1054,7 @@ static NSView *TRFocusedViewIn(NSView *box)
 - (void)scheduleLayout
 {
   if (_tearingDown) return;
+  TRCheckMainThread("a Trellis change");
   TRBoxView *root = [self rootBox];
   if (root != self) { [root scheduleLayout]; return; }
   if (_layoutScheduled) return;
@@ -1134,6 +1159,14 @@ static NSView *TRFocusedViewIn(NSView *box)
 {
   TRBoxView *root = [self rootBox];
   if (root != self) { [root layoutTrellis]; return; }
+  TRCheckMainThread("-layoutTrellis");
+  TR_TRACE_BEGIN("Layout", trace);
+  [self layoutRoot];
+  TR_TRACE_END("Layout", trace);
+}
+
+- (void)layoutRoot
+{
   _layoutScheduled = NO;
   BOOL animate = _animateNextLayout && ![[self class] reducesMotion] && [self window] != nil
                  && ![self inLiveResize];
@@ -1176,7 +1209,11 @@ static NSView *TRFocusedViewIn(NSView *box)
       for (int i = 0; v != nil && v != focused && i < 256; i++, v = [v nextKeyView])
         [focusChain addObject: v];
     }
-  [self applyFramesInheriting: -1 easing: 0];
+  {
+    TR_TRACE_BEGIN("Apply", applyTrace);
+    [self applyFramesInheriting: -1 easing: 0];
+    TR_TRACE_END("Apply", applyTrace);
+  }
   gTRCollecting = nil;
   if ([collected count])
     {
@@ -1619,6 +1656,13 @@ static void TRStrokeBorder(NSRect r, CGFloat bw, CGFloat radius, NSString *style
 - (void)drawRect:(NSRect)dirty
 {
   if (_node.style.display == TRDisplayContents) return;   /* no box to draw */
+  TR_TRACE_BEGIN("Draw", trace);
+  [self drawBoxInRect: dirty];
+  TR_TRACE_END("Draw", trace);
+}
+
+- (void)drawBoxInRect:(NSRect)dirty
+{
   NSDictionary *d = _node.style.otherDeclarations;
   NSString *bg = d[@"background-color"] ?: d[@"background"];
   NSString *bc = d[@"border-color"];

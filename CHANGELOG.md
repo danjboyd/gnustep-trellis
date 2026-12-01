@@ -5,7 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
-## 0.12.0 (candidate)
+## 0.12.0 (2026-12-01)
 
 A Cocoa-style API (nullability, Apple naming with the 0.11 names
 deprecated, `...error:` forms), faster layout passes and off-main-thread

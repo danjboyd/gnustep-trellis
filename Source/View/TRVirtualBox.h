@@ -32,10 +32,15 @@ TR_ASSUME_NONNULL_BEGIN
 @end
 
 typedef NS_ENUM(NSInteger, TRVirtualScrollPosition) {
-  TRVirtualScrollNearest = 0,   /* the least scrolling that shows it */
-  TRVirtualScrollTop,
-  TRVirtualScrollCenter,
-  TRVirtualScrollBottom
+  TRVirtualScrollPositionNearest = 0,   /* the least scrolling that shows it */
+  TRVirtualScrollPositionTop,
+  TRVirtualScrollPositionCenter,
+  TRVirtualScrollPositionBottom,
+  /* The names before 0.12 (Swift couldn't shorten them). */
+  TRVirtualScrollNearest TR_DEPRECATED("Use TRVirtualScrollPositionNearest") = TRVirtualScrollPositionNearest,
+  TRVirtualScrollTop TR_DEPRECATED("Use TRVirtualScrollPositionTop") = TRVirtualScrollPositionTop,
+  TRVirtualScrollCenter TR_DEPRECATED("Use TRVirtualScrollPositionCenter") = TRVirtualScrollPositionCenter,
+  TRVirtualScrollBottom TR_DEPRECATED("Use TRVirtualScrollPositionBottom") = TRVirtualScrollPositionBottom
 };
 
 /* Markup: <virtual layout="list|grid" template="row" estimated-size="44"
@@ -93,7 +98,10 @@ TR_MAIN_THREAD
 - (void)scrollToItemAtIndex:(NSInteger)index position:(TRVirtualScrollPosition)position;
 /* Scrolls the item in and makes its first (or last) key view first
    responder. NO if it has none. */
-- (BOOL)focusItemAtIndex:(NSInteger)index last:(BOOL)last;
+- (BOOL)focusFirstKeyViewOfItemAtIndex:(NSInteger)index;
+- (BOOL)focusLastKeyViewOfItemAtIndex:(NSInteger)index;
+- (BOOL)focusItemAtIndex:(NSInteger)index last:(BOOL)last
+    TR_DEPRECATED("Use -focusFirstKeyViewOfItemAtIndex: or -focusLastKeyViewOfItemAtIndex:");
 
 /* Realized views (on screen plus overscan, plus the focused item). */
 - (nullable NSView *)viewForItemAtIndex:(NSInteger)index;   /* nil if not realized */
@@ -102,7 +110,7 @@ TR_MAIN_THREAD
 @property (nonatomic, readonly) NSIndexSet *realizedIndexes;
 @property (nonatomic, readonly) NSUInteger pooledViewCount;
 /* The views of the visible items, in index order (for tools). */
-- (NSArray<NSView *> *)visibleItemViews;
+@property (nonatomic, readonly) NSArray<NSView *> *visibleItemViews;
 /* Items at least partly in the viewport. */
 @property (nonatomic, readonly) NSRange visibleRange;
 

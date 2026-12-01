@@ -44,7 +44,7 @@ int main(void)
       Eq("anchored offset follows", [L offsetForAnchor: a], 250 + 40);
 
       /* Insert 5 above the anchor: the anchor moves with its item. */
-      a = [L anchor: a afterInsertAt: 0 count: 5];
+      a = [L anchorByAdjustingAnchor: a forInsertionAtIndex: 0 count: 5];
       [L insertItemsAtIndex: 0 count: 5];
       Eq("insert: count", L.itemCount, 105);
       Eq("insert: anchor item", a.item, 15);
@@ -52,7 +52,7 @@ int main(void)
       Eq("insert: measured size moved with its item", [L frameForItem: 7].height, 60);
 
       /* Remove a run holding the anchor: it moves to the next survivor. */
-      a = [L anchor: a afterRemoveAt: 12 count: 5];
+      a = [L anchorByAdjustingAnchor: a forRemovalAtIndex: 12 count: 5];
       [L removeItemsAtIndex: 12 count: 5];
       Eq("remove: anchor item", a.item, 12);
       Eq("remove: anchor delta reset", a.delta, 0);
@@ -84,7 +84,7 @@ int main(void)
       G.width = 700;          /* inner 676: 6 columns */
       Eq("wider: more columns", G.columnCount, 6);
       Eq("wider: measured heights kept as estimates", [G frameForItem: 5].height, 80);
-      Eq("wider: but not marked measured", [G isMeasured: 5], 0);
+      Eq("wider: but not marked measured", [G isItemMeasured: 5], 0);
 
       /* ---- 10k items: build, query and update stay fast ---- */
       TRVirtualLayout *B = [[TRVirtualLayout alloc] initWithMode: TRVirtualModeGrid];

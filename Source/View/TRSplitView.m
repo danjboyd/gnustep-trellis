@@ -474,7 +474,10 @@ static CGFloat TRPoints(TRValue v, CGFloat unset)
   [self setDividerPositions: a];
 }
 
-- (void)setAutosave:(NSString *)name
+- (NSString *)paneSizesAutosaveName { return _autosave; }
+- (void)setAutosave:(NSString *)name { [self setPaneSizesAutosaveName: name]; }
+
+- (void)setPaneSizesAutosaveName:(NSString *)name
 {
   _autosave = [name copy];
   _sized = NO;

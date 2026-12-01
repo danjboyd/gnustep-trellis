@@ -102,7 +102,8 @@ TR_EXTERN NSErrorDomain const TRStyleErrorDomain;
 typedef NS_ENUM(NSInteger, TRStyleErrorCode) {
   TRStyleErrorInvalidDeclaration = 1,   /* a syntax error or unknown property or value */
   TRStyleErrorInvalidStyleObject = 2,   /* +[TRNode nodeWithStyle:] given something else */
-  TRStyleErrorInvalidCondition = 3      /* a container-query condition it can't read */
+  TRStyleErrorInvalidCondition = 3,     /* a container-query condition it can't read */
+  TRStyleErrorNotASubview = 4           /* a TRBoxView call named a view that isn't its subview */
 };
 
 TR_ASSUME_NONNULL_END

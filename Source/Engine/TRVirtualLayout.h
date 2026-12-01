@@ -63,7 +63,8 @@ typedef struct {
 /* Measured heights replace estimates. Changing the width keeps them, as
    estimates closer than the default, until measured again. */
 - (void)setMeasuredHeight:(TRFloat)height forItem:(NSInteger)item;
-- (BOOL)isMeasured:(NSInteger)item;
+- (BOOL)isItemMeasured:(NSInteger)item;
+- (BOOL)isMeasured:(NSInteger)item TR_DEPRECATED("Use -isItemMeasured:");
 - (void)forgetMeasuredHeights;
 
 /* Insert or remove items; sizes of the others follow them. */
@@ -93,8 +94,14 @@ typedef struct {
 /* Moves an anchor across an insert or removal (call before or after
    insertItems/removeItems with the same arguments). A removed anchor
    moves to the first item after the removed run (or the last item). */
-- (TRVirtualAnchor)anchor:(TRVirtualAnchor)anchor afterInsertAt:(NSInteger)index count:(NSInteger)count;
-- (TRVirtualAnchor)anchor:(TRVirtualAnchor)anchor afterRemoveAt:(NSInteger)index count:(NSInteger)count;
+- (TRVirtualAnchor)anchorByAdjustingAnchor:(TRVirtualAnchor)anchor
+                       forInsertionAtIndex:(NSInteger)index count:(NSInteger)count;
+- (TRVirtualAnchor)anchorByAdjustingAnchor:(TRVirtualAnchor)anchor
+                         forRemovalAtIndex:(NSInteger)index count:(NSInteger)count;
+- (TRVirtualAnchor)anchor:(TRVirtualAnchor)anchor afterInsertAt:(NSInteger)index count:(NSInteger)count
+    TR_DEPRECATED("Use -anchorByAdjustingAnchor:forInsertionAtIndex:count:");
+- (TRVirtualAnchor)anchor:(TRVirtualAnchor)anchor afterRemoveAt:(NSInteger)index count:(NSInteger)count
+    TR_DEPRECATED("Use -anchorByAdjustingAnchor:forRemovalAtIndex:count:");
 
 @end
 

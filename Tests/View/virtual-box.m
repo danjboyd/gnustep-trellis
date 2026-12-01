@@ -194,10 +194,10 @@ int main(void)
              (unsigned long)maxLive, (long)(data->configured - configuredBefore));
       Expect("reached the end", [box viewForItemAtIndex: 9999] != nil);
       Expect("views alive stay flat (< 120) over 10,000 items", maxLive < 120);
-      Expect("all items measured by the end", [L isMeasured: 9999] && [L isMeasured: 5000]);
+      Expect("all items measured by the end", [L isItemMeasured: 9999] && [L isItemMeasured: 5000]);
 
       /* Anchoring: insert above the viewport; the top item doesn't move. */
-      [box scrollToItemAtIndex: 5000 position: TRVirtualScrollTop];
+      [box scrollToItemAtIndex: 5000 position: TRVirtualScrollPositionTop];
       CGFloat before = [[box viewForItemAtIndex: 5000] frame].origin.y - Offset(box);
       [box insertItemsAtIndexes: [NSIndexSet indexSetWithIndexesInRange: NSMakeRange(10, 10)]];
       data->count += 10;
@@ -212,7 +212,7 @@ int main(void)
       Expect("removal above keeps the anchored item still", moved != nil && fabs(after - before) < 0.5);
 
       /* A resize keeps the top item at the top (widths change heights). */
-      [box scrollToItemAtIndex: 3000 position: TRVirtualScrollTop];
+      [box scrollToItemAtIndex: 3000 position: TRVirtualScrollPositionTop];
       [root setFrame: NSMakeRect(0, 0, 260, 300)];
       [root layoutTrellis];
       NSView *top = [box viewForItemAtIndex: 3000];
@@ -253,8 +253,8 @@ int main(void)
       Expect("the focused item is visible", fi != NSNotFound && NSLocationInRange((NSUInteger)fi, box.visibleRange));
 
       /* Shift-Tab back from the first visible item scrolls up. */
-      [box scrollToItemAtIndex: 300 position: TRVirtualScrollTop];
-      [box focusItemAtIndex: (NSInteger)box.visibleRange.location last: NO];
+      [box scrollToItemAtIndex: 300 position: TRVirtualScrollPositionTop];
+      [box focusFirstKeyViewOfItemAtIndex: (NSInteger)box.visibleRange.location];
       NSInteger startIdx = [box indexOfItemView: LogicalFocus(win)], minIdx = startIdx;
       for (int i = 0; i < 6; i++)
         {
@@ -267,7 +267,7 @@ int main(void)
       Expect("Shift-Tab walks back one item at a time", minIdx == startIdx - 6);
 
       /* The focused item survives scrolling away. */
-      [box focusItemAtIndex: 20 last: YES];
+      [box focusLastKeyViewOfItemAtIndex: 20];
       NSView *fv = [box viewForItemAtIndex: 20];
       ScrollTo(box, L.contentHeight / 2);
       Expect("focused item stays realized off screen", [box viewForItemAtIndex: 20] == fv && fv != nil);
@@ -294,7 +294,7 @@ int main(void)
         nbox.dataSource = ndata;
         [nroot layoutTrellis];
         [nbox updateVirtualContent];
-        [nbox focusItemAtIndex: 0 last: NO];
+        [nbox focusFirstKeyViewOfItemAtIndex: 0];
         NSMutableString *seq = [NSMutableString string];
         BOOL stepwise = YES;
         NSInteger prev = 0;

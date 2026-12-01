@@ -153,6 +153,15 @@ static NSString *gReloaded = nil;
 }
 @end
 
+/* Restyles a box from a background thread (NSThread's block initializer
+   is marked non-portable on GNUstep). */
+@interface OffThread : NSObject
+- (void)restyle:(TRBoxView *)box;
+@end
+@implementation OffThread
+- (void)restyle:(TRBoxView *)box { [box setStyleDeclarations: @"padding: 2px"]; }
+@end
+
 static void Check(const char *what, NSWindow *w, NSView *root)
 {
   Frame(w);
@@ -379,9 +388,9 @@ int main(int argc, char **argv)
           int saved = dup(2);
           dup2(fds[1], 2);
           TRBoxView *off = [[TRBoxView alloc] initWithStyle: @"padding: 1px"];
-          NSThread *t = [[NSThread alloc] initWithBlock: ^{
-              [off setStyleDeclarations: @"padding: 2px"];
-            }];
+          NSThread *t = [[NSThread alloc] initWithTarget: [OffThread new]
+                                                selector: @selector(restyle:)
+                                                  object: off];
           [t start];
           for (int i = 0; i < 200 && ![t isFinished]; i++) usleep(5000);
           fflush(stderr);
@@ -396,6 +405,28 @@ int main(int argc, char **argv)
           Expect("a change off the main thread is reported",
                  strstr(buf, "off the main thread") != NULL);
         }
+
+      /* Style strings come in pairs: ...error: reports, the short form
+         raises. */
+      TRBoxView *eb = [[TRBoxView alloc] initWithStyle: @"padding: 1px"];
+      NSView *child = [[NSView alloc] initWithFrame: NSZeroRect];
+      [eb addSubview: child style: @""];
+      NSError *err = nil;
+      Expect("-setStyleDeclarations:error: reports a bad declaration",
+             ![eb setStyleDeclarations: @"padding: 2px; widht: 3px" error: &err]
+             && [err.domain isEqualToString: TRStyleErrorDomain]
+             && err.code == TRStyleErrorInvalidDeclaration);
+      err = nil;
+      Expect("... and a view that isn't a subview",
+             ![eb setStyleDeclarations: @"width: 3px" forSubview: [NSView new] error: &err]
+             && err.code == TRStyleErrorNotASubview);
+      Expect("... and accepts good declarations",
+             [eb setStyleDeclarations: @"width: 3px" forSubview: child error: NULL]
+             && [eb addConditionalStyle: @"width: 4px" when: @"(min-width: 10px)" error: NULL]);
+      BOOL raised = NO;
+      @try { [eb setStyleDeclarations: @"widht: 3px"]; }
+      @catch (NSException *e) { raised = [[e name] isEqualToString: NSInvalidArgumentException]; }
+      Expect("-setStyleDeclarations: still raises on a bad declaration", raised);
     }
   printf(gFail ? "REPAINT FAIL (%d)\n" : "REPAINT OK\n", gFail);
   return gFail ? 1 : 0;

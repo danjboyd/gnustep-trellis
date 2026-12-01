@@ -99,7 +99,7 @@ static void BenchVirtual(TRVirtualMode mode, NSInteger n)
   void (^realize)(NSRange) = ^(NSRange r) {
     for (NSUInteger i = r.location; i < NSMaxRange(r); i++)
       {
-        if ([L isMeasured: (NSInteger)i]) continue;
+        if ([L isItemMeasured: (NSInteger)i]) continue;
         @autoreleasepool {
         TRNode *t = ItemTree((NSInteger)i);
         [t layoutWithAvailableSize: TRSizeMake([L widthForItem: (NSInteger)i], NAN)];

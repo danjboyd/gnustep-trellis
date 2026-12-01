@@ -61,12 +61,13 @@ TR_MAIN_THREAD
 /* Divider positions: the offset of each divider from the split's leading
    (row) or top (column) edge, one fewer than the panes shown. Setting them
    clamps to the panes' limits and saves them under autosave. */
-- (NSArray<NSNumber *> *)dividerPositions;
-- (void)setDividerPositions:(NSArray<NSNumber *> *)positions;
+@property (nonatomic, copy) NSArray<NSNumber *> *dividerPositions;
 
 /* User-defaults key suffix for the pane sizes; nil: not kept. Stored as
-   "TRSplitView Panes <name>" (an array of pane sizes). */
-@property (nonatomic, copy, nullable) NSString *autosave;
+   "TRSplitView Panes <name>" (an array of pane sizes). Markup: autosave=. */
+@property (nonatomic, copy, nullable) NSString *paneSizesAutosaveName;
+@property (nonatomic, copy, nullable) NSString *autosave
+    TR_DEPRECATED("Use paneSizesAutosaveName (NSSplitView's autosaveName stores something else)");
 
 /* Keyboard: the split is a Tab stop after its first pane (on macOS only
    with full keyboard access, like buttons). Left/Right (Up/Down when

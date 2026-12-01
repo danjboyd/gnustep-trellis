@@ -881,14 +881,20 @@ static void TRCheckMainThread(const char *what)
   [self scheduleLayout];
 }
 
+- (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error
+{
+  BOOL ok = [_node.style applyDeclarations: declarations error: error];
+  [self trellisStyleDidChange];
+  [self scheduleLayout];
+  return ok;
+}
+
 - (void)setStyleDeclarations:(NSString *)declarations
 {
   NSError *err = nil;
-  if (![_node.style applyDeclarations: declarations error: &err])
+  if (![self setStyleDeclarations: declarations error: &err])
     [NSException raise: NSInvalidArgumentException
                 format: @"Trellis: bad style \"%@\": %@", declarations, [err localizedDescription]];
-  [self trellisStyleDidChange];
-  [self scheduleLayout];
 }
 
 /* ---- Children ---- */
@@ -987,38 +993,69 @@ static void TRCheckMainThread(const char *what)
   return n != nil && (n.hidden || n.style.display == TRDisplayNone);
 }
 
-- (void)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view
+- (BOOL)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view error:(NSError **)error
 {
   TRNode *n = [self nodeForSubview: view];
-  if (n == nil) return;
-  NSError *err = nil;
-  if (![n.style applyDeclarations: declarations error: &err])
-    [NSException raise: NSInvalidArgumentException
-                format: @"Trellis: bad style \"%@\" for %@: %@", declarations, view,
-                        [err localizedDescription]];
+  if (n == nil)
+    {
+      if (error) *error = [NSError errorWithDomain: TRStyleErrorDomain code: TRStyleErrorNotASubview
+                                          userInfo: @{NSLocalizedDescriptionKey: @"not a subview of this box"}];
+      return NO;
+    }
+  BOOL ok = [n.style applyDeclarations: declarations error: error];
   TRApplyTextStyle(view, n.style.otherDeclarations);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
   [_signatures removeObjectForKey: view];
   [self scheduleLayout];
+  return ok;
+}
+
+- (void)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view
+{
+  if ([self nodeForSubview: view] == nil) return;
+  NSError *err = nil;
+  if (![self setStyleDeclarations: declarations forSubview: view error: &err])
+    [NSException raise: NSInvalidArgumentException
+                format: @"Trellis: bad style \"%@\" for %@: %@", declarations, view,
+                        [err localizedDescription]];
+}
+
+- (BOOL)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
+                      error:(NSError **)error
+{
+  BOOL ok = [_node addConditionalStyle: declarations when: condition error: error];
+  [self scheduleLayout];
+  return ok;
+}
+
+- (BOOL)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
+                 forSubview:(NSView *)view error:(NSError **)error
+{
+  TRNode *n = [self nodeForSubview: view];
+  if (n == nil)
+    {
+      if (error) *error = [NSError errorWithDomain: TRStyleErrorDomain code: TRStyleErrorNotASubview
+                                          userInfo: @{NSLocalizedDescriptionKey: @"not a subview of this box"}];
+      return NO;
+    }
+  BOOL ok = [n addConditionalStyle: declarations when: condition error: error];
+  [self scheduleLayout];
+  return ok;
 }
 
 - (void)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
 {
   NSError *err = nil;
-  if (![_node addConditionalStyle: declarations when: condition error: &err])
+  if (![self addConditionalStyle: declarations when: condition error: &err])
     [NSException raise: NSInvalidArgumentException format: @"Trellis: %@", [err localizedDescription]];
-  [self scheduleLayout];
 }
 
 - (void)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
                  forSubview:(NSView *)view
 {
-  TRNode *n = [self nodeForSubview: view];
   NSError *err = nil;
-  if (n == nil || ![n addConditionalStyle: declarations when: condition error: &err])
-    [NSException raise: NSInvalidArgumentException format: @"Trellis: %@",
-                 err ? [err localizedDescription] : @"not a subview of this box"];
-  [self scheduleLayout];
+  if (![self addConditionalStyle: declarations when: condition forSubview: view error: &err])
+    [NSException raise: NSInvalidArgumentException format: @"Trellis: %@", [err localizedDescription]];
 }
 
 - (void)invalidateSubview:(NSView *)view

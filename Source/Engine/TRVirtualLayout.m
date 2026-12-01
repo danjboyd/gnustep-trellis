@@ -114,7 +114,9 @@ typedef struct {
   if (_dirtyTopsFrom == NSNotFound || r < _dirtyTopsFrom) _dirtyTopsFrom = r;
 }
 
-- (BOOL)isMeasured:(NSInteger)item
+- (BOOL)isMeasured:(NSInteger)item { return [self isItemMeasured: item]; }
+
+- (BOOL)isItemMeasured:(NSInteger)item
 {
   return item >= 0 && item < _count && ((const BOOL *)[_measured bytes])[item];
 }
@@ -363,11 +365,21 @@ typedef struct {
 
 - (TRVirtualAnchor)anchor:(TRVirtualAnchor)a afterInsertAt:(NSInteger)index count:(NSInteger)n
 {
+  return [self anchorByAdjustingAnchor: a forInsertionAtIndex: index count: n];
+}
+
+- (TRVirtualAnchor)anchorByAdjustingAnchor:(TRVirtualAnchor)a forInsertionAtIndex:(NSInteger)index count:(NSInteger)n
+{
   if (a.item != NSNotFound && a.item >= index) a.item += n;
   return a;
 }
 
 - (TRVirtualAnchor)anchor:(TRVirtualAnchor)a afterRemoveAt:(NSInteger)index count:(NSInteger)n
+{
+  return [self anchorByAdjustingAnchor: a forRemovalAtIndex: index count: n];
+}
+
+- (TRVirtualAnchor)anchorByAdjustingAnchor:(TRVirtualAnchor)a forRemovalAtIndex:(NSInteger)index count:(NSInteger)n
 {
   if (a.item == NSNotFound) return a;
   if (a.item >= index + n) a.item -= n;

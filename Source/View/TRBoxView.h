@@ -49,12 +49,19 @@ TR_MAIN_THREAD
 @property (nonatomic, readonly) TRNode *node;
 /* Shorthand for node.style. */
 @property (nonatomic, copy) TRStyle *style;
+/* Style strings come in pairs: the ...error: form reports a bad
+   declaration (TRStyleErrorDomain); the short form raises
+   NSInvalidArgumentException, for styles written in code where a typo
+   should fail loudly. Valid declarations before a bad one still apply. */
+- (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error;
 - (void)setStyleDeclarations:(NSString *)declarations;
 
 /* Adds a subview with its style (inline CSS declarations; nil = default).
    Plain -addSubview: works too and gives the view a default style. */
 - (void)addSubview:(NSView *)view style:(nullable NSString *)declarations;
 - (nullable TRNode *)nodeForSubview:(NSView *)view;
+- (BOOL)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view
+                        error:(NSError **)error;
 - (void)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view;
 /* Hides or shows a subview (markup: hidden="yes"). A hidden subview is
    laid out as if `display: none`, but its style is left alone, so showing
@@ -65,6 +72,10 @@ TR_MAIN_THREAD
 - (BOOL)isSubviewHidden:(NSView *)view;
 
 /* Container queries (see TRNode). */
+- (BOOL)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
+                      error:(NSError **)error;
+- (BOOL)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
+                 forSubview:(NSView *)view error:(NSError **)error;
 - (void)addConditionalStyle:(NSString *)declarations when:(NSString *)condition;
 - (void)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
                  forSubview:(NSView *)view;
@@ -77,12 +88,12 @@ TR_MAIN_THREAD
 /* Lays out now (only meaningful on the outermost box). */
 - (void)layoutTrellis;
 /* The outermost TRBoxView of this tree. */
-- (TRBoxView *)rootBox;
+@property (nonatomic, readonly) TRBoxView *rootBox;
 /* The direction this box's layout tree inherits: the enclosing box's at
    this point (across split panes and scroll views), else the app's user
    interface layout direction, else ltr. `direction` in a style overrides
    it. (since 0.6) */
-- (TRDirection)inheritedLayoutDirection;
+@property (nonatomic, readonly) TRDirection inheritedLayoutDirection;
 /* Layout transitions (opt-in). A box whose style has
    `-tr-layout-transition: 200ms [ease-out | linear | ease-in-out]`
    animates its subviews (and, unless they say `none`, nested boxes'
@@ -94,8 +105,8 @@ TR_MAIN_THREAD
    motion: the system setting on Cocoa, the TRReduceMotion default or
    TRELLIS_REDUCE_MOTION=1 on GNUstep, or +setReducesMotionOverride:. */
 - (void)layoutTrellisAnimated;          /* this layout animates (if the style says) */
-@property (nonatomic, readonly) BOOL isAnimatingLayout;
-+ (BOOL)reducesMotion;
+@property (nonatomic, readonly, getter=isAnimatingLayout) BOOL animatingLayout;
+@property (class, nonatomic, readonly) BOOL reducesMotion;
 + (void)setReducesMotionOverride:(nullable NSNumber *)reduce;   /* nil: follow the system */
 /* For tests: a fixed animation clock (seconds; nil: real time), and one
    frame of the running animation now, at that clock. With both, a test

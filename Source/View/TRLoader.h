@@ -77,8 +77,7 @@ TR_ASSUME_NONNULL_BEGIN
    Turn it on with TRELLIS_HOT_RELOAD=1 in the environment, the
    TRHotReload user default, or +setHotReloadEnabled:. Building libTrellis
    with hot_reload=no (make) or -DTR_NO_HOT_RELOAD compiles it out. */
-+ (void)setHotReloadEnabled:(BOOL)enabled;
-+ (BOOL)hotReloadEnabled;
+@property (class, nonatomic) BOOL hotReloadEnabled;
 /* Checks the watched files now; a timer does this every half second while
    hot reload is on. Returns the number of boxes rebuilt. */
 + (NSUInteger)reloadChangedFiles;
@@ -113,7 +112,7 @@ TR_EXTERN void TRUpdateThemeTokens(void);
 @property (nonatomic, readonly, copy, nullable) NSString *clickedLink;
 - (void)setTrellisRuns:(NSArray<NSDictionary<NSString *, id> *> *)runs;
 - (NSArray<NSDictionary<NSString *, id> *> *)trellisRuns;
-- (NSString *)plainText;
+@property (nonatomic, readonly) NSString *plainText;
 - (void)trellisRebuildRichText;
 /* The character index of the link under a point (view coordinates), or
    NSNotFound; and following one (what a click does). */

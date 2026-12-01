@@ -783,7 +783,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             TRApplyLeafStyle(pv, joined);
           if (hidePane) [sv setHidden: YES forPane: pv];
         }
-      if (a[@"autosave"]) sv.autosave = a[@"autosave"];
+      if (a[@"autosave"]) sv.paneSizesAutosaveName = a[@"autosave"];
       v = sv;
     }
   else if ([n isEqualToString: @"label"])
@@ -1385,7 +1385,7 @@ static NSView *TRFindView(NSString *identifier, NSView *root)
           objc_setAssociatedObject(v, &kTRVirtualSampleKey, src, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
           [(TRVirtualBox *)v setDataSource: src];
           if (d[@"scroll-to"]) [(TRVirtualBox *)v scrollToItemAtIndex: [d[@"scroll-to"] integerValue]
-                                                             position: TRVirtualScrollTop];
+                                                             position: TRVirtualScrollPositionTop];
           continue;
         }
       NSString *str = [val isKindOfClass: [NSString class]] ? val : d[@"string"];

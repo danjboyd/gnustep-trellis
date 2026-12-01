@@ -359,7 +359,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       _keyLoopDirty = YES;
       [_layout insertItemsAtIndex: at count: n];
     } adjust: ^TRVirtualAnchor (TRVirtualAnchor a) {
-      return [_layout anchor: a afterInsertAt: at count: n];
+      return [_layout anchorByAdjustingAnchor: a forInsertionAtIndex: at count: n];
     } keep: YES];
     }
   [self updateAccessibility];
@@ -387,7 +387,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       _keyLoopDirty = YES;
       [_layout removeItemsAtIndex: at count: n];
     } adjust: ^TRVirtualAnchor (TRVirtualAnchor a) {
-      return [_layout anchor: a afterRemoveAt: at count: n];
+      return [_layout anchorByAdjustingAnchor: a forRemovalAtIndex: at count: n];
     } keep: YES];
     }
   [self updateAccessibility];
@@ -494,7 +494,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
               if ([v isKindOfClass: [TRBoxView class]])
                 ((TRBoxView *)v).node.containerQueryParent = [self queryParent];
             }
-          if (fresh || ![_layout isMeasured: (NSInteger)i])
+          if (fresh || ![_layout isItemMeasured: (NSInteger)i])
             {
               CGFloat old = [_layout heightForItem: (NSInteger)i];
               if ([self measureView: v atIndex: (NSInteger)i] != old) changed = YES;
@@ -669,10 +669,25 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
   return _hasKeyViews && _layout.itemCount > 0;
 }
 
+- (BOOL)focusFirstKeyViewOfItemAtIndex:(NSInteger)index
+{
+  return [self focusItemAtIndex: index fromEnd: NO];
+}
+
+- (BOOL)focusLastKeyViewOfItemAtIndex:(NSInteger)index
+{
+  return [self focusItemAtIndex: index fromEnd: YES];
+}
+
 - (BOOL)focusItemAtIndex:(NSInteger)index last:(BOOL)last
 {
+  return [self focusItemAtIndex: index fromEnd: last];
+}
+
+- (BOOL)focusItemAtIndex:(NSInteger)index fromEnd:(BOOL)last
+{
   if (index < 0 || index >= _layout.itemCount) return NO;
-  [self scrollToItemAtIndex: index position: TRVirtualScrollNearest];
+  [self scrollToItemAtIndex: index position: TRVirtualScrollPositionNearest];
   NSView *v = _realized[@(index)];
   if (v == nil) return NO;
   NSMutableArray *a = [NSMutableArray array];
@@ -711,13 +726,13 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
         {
           /* Tabbing in from before: the first visible item with key views. */
           for (NSInteger i = first; i <= last && i < n; i++)
-            if ([self focusItemAtIndex: i last: NO]) return;
+            if ([self focusFirstKeyViewOfItemAtIndex: i]) return;
           [w selectKeyViewFollowingView: _tail];
         }
       else
         {
           for (NSInteger i = first - 1; i >= 0; i--)
-            if ([self focusItemAtIndex: i last: YES]) return;
+            if ([self focusLastKeyViewOfItemAtIndex: i]) return;
           [w selectKeyViewPrecedingView: _head];
         }
     }
@@ -726,14 +741,14 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
       if (!backward)
         {
           for (NSInteger i = last + 1; i < n; i++)
-            if ([self focusItemAtIndex: i last: NO]) return;
+            if ([self focusFirstKeyViewOfItemAtIndex: i]) return;
           [w selectKeyViewFollowingView: _tail];
         }
       else
         {
           /* Shift-Tabbing in from after: the last visible item. */
           for (NSInteger i = last; i >= first && i >= 0; i--)
-            if ([self focusItemAtIndex: i last: YES]) return;
+            if ([self focusLastKeyViewOfItemAtIndex: i]) return;
           [w selectKeyViewPrecedingView: _head];
         }
     }
@@ -754,9 +769,9 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
       CGFloat cur = [[self contentView] bounds].origin.y, y = cur;
       switch (position)
         {
-        case TRVirtualScrollTop: y = NSMinY(f); break;
-        case TRVirtualScrollBottom: y = NSMaxY(f) - cs.height; break;
-        case TRVirtualScrollCenter: y = NSMidY(f) - cs.height / 2; break;
+        case TRVirtualScrollPositionTop: y = NSMinY(f); break;
+        case TRVirtualScrollPositionBottom: y = NSMaxY(f) - cs.height; break;
+        case TRVirtualScrollPositionCenter: y = NSMidY(f) - cs.height / 2; break;
         default:
           if (NSMinY(f) < cur) y = NSMinY(f);
           else if (NSMaxY(f) > cur + cs.height) y = MIN(NSMinY(f), NSMaxY(f) - cs.height);

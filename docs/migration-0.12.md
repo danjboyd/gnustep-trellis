@@ -75,6 +75,14 @@ sed -i -E \
   expressions, the built-in `--tr-` tokens) are synchronized, so documents
   parse and node trees lay out on any thread, one tree at a time.
   `TRLoader` is main-thread only, like the views it builds.
+- Phase C (on draft/responsiveness-c): `needsTrellisLayout`,
+  `-setNeedsTrellisLayout`, `-layoutTrellisIfNeeded` (AppKit's
+  needsLayout pattern), `+[TRLoader loadFile:owner:completionHandler:]`
+  (parses and decodes images off the main thread), and
+  `-[TRNode subtreeUnchangedInLastLayout]`. Behaviour: setting a tab
+  index now schedules a layout (the Tab order is no longer rebuilt on
+  every pass, so it waits for a scheduled one); a missing file now
+  gives an error on GNUstep too.
 - Properties for existing getters (same selectors): `rootBox`,
   `inheritedLayoutDirection`, `animatingLayout`, `reducesMotion` (class),
   `hotReloadEnabled` (class), `visibleItemViews`, `dividerPositions`,

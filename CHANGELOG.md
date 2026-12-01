@@ -5,7 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
-## 0.11.0 (candidate)
+## 0.11.0 (2026-12-01)
 
 Layout additions (calc(), min()/max()/clamp(), named grid lines,
 `display: contents`, grid baselines), a view layer that repaints and

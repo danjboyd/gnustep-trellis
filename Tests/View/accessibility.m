@@ -55,6 +55,17 @@ int main(void)
       Expect(@"deprecated TRSetTabIndex() is the same setting", [@([deco tr_tabIndex]) stringValue], @"7");
       [deco tr_setTabIndex: 0];
 #pragma clang diagnostic pop
+      /* The title view is held weakly: once it is gone, reading it (or the
+         label that falls back to it) gives nil, not a freed object. */
+      NSView *orphan = [[NSView alloc] initWithFrame: NSZeroRect];
+      @autoreleasepool
+        {
+          NSTextField *gone = [[NSTextField alloc] initWithFrame: NSZeroRect];
+          [gone setStringValue: @"Temporary"];
+          [orphan tr_setAccessibilityTitleView: gone];
+        }
+      Expect(@"a freed title view reads as nil", [orphan tr_accessibilityTitleView], nil);
+      Expect(@"... and so does the label that fell back to it", [orphan tr_accessibilityLabel], nil);
 #ifndef GNUSTEP
       Expect(@"Cocoa: snooze accessibilityLabel", [snooze accessibilityLabel], @"Snooze");
       Expect(@"Cocoa: theme accessibilityTitleUIElement", [theme accessibilityTitleUIElement], themeLabel);

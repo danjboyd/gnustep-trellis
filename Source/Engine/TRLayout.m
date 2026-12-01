@@ -185,8 +185,16 @@ static void TRPlaceContentsNodes(TRNode *node)
       }
 }
 
+/* Layout stamps: each -layoutWithAvailableSize: takes a new one; layout
+   runs one tree per thread, so the current stamp is per thread. */
+static NSUInteger gTRStampCounter = 0;
+static __thread NSUInteger gTRStamp = 0;
+void TRBeginLayoutStamp(void) { gTRStamp = __atomic_add_fetch(&gTRStampCounter, 1, __ATOMIC_RELAXED); }
+NSUInteger TRCurrentLayoutStamp(void) { return gTRStamp; }
+
 static void TRZeroLayout(TRNode *n)
 {
+  n->_performStamp = gTRStamp;
   n->_rawFrame = TRRectMake(0, 0, 0, 0);
   n->_frame = n->_rawFrame;
   n->_contentSize = TRSizeMake(0, 0);
@@ -1589,6 +1597,7 @@ TRSize TRLayoutNode(TRNode *node, TRFloat aw, TRFloat ah,
 
   if (perform)
     {
+      node->_performStamp = gTRStamp;
       node->_rawFrame.width = size.width;
       node->_rawFrame.height = size.height;
       node->_ldir = dir;
@@ -1654,6 +1663,14 @@ void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat s
 {
   TRRect r = node->_rawFrame;
   TRFloat absX = parentAbsX + r.x, absY = parentAbsY + r.y;
+  /* Rounding depends on the absolute position: a subtree that moved
+     (even by a fraction) or a new scale may round its frames anew. */
+  node->_gridMoved = node->_treeStamp == 0 || absX != node->_lastAbsX || absY != node->_lastAbsY
+                     || scale != node->_lastScale;
+  node->_lastAbsX = absX;
+  node->_lastAbsY = absY;
+  node->_lastScale = scale;
+  node->_treeStamp = gTRStamp;
   if (scale <= 0)
     node->_frame = r;
   else

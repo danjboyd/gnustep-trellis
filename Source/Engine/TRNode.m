@@ -168,6 +168,7 @@ static void TRClearDirty(TRNode *n)
 - (void)layoutWithAvailableSize:(TRSize)available direction:(TRDirection)direction
 {
   TR_TRACE_BEGIN("Engine", trace);
+  TRBeginLayoutStamp();
   /* Container queries can change styles, which changes sizes: iterate
      until stable (in practice one or two passes). */
   for (int pass = 0; pass < 4; pass++)
@@ -392,6 +393,15 @@ static TRFloat TRRootInset(TRValue v, TRFloat ref)
 }
 
 - (TRRect)layoutFrame { return _frame; }
+
+- (BOOL)subtreeUnchangedInLastLayout
+{
+  /* A node laid out anew in the last pass changed; one served from its
+     cache left its descendants untouched (a changed descendant clears
+     its ancestors' caches), so with its grid place unmoved, every frame
+     below it is what it was. */
+  return _treeStamp != 0 && _performStamp != _treeStamp && !_gridMoved;
+}
 - (TRDirection)layoutDirection { return _ldir; }
 - (TRSize)contentSize { return _contentSize; }
 - (TRFloat)layoutPaddingForEdge:(TREdge)e { return _lpad[e]; }

@@ -51,6 +51,9 @@ static void TRSetAccessibilityTitleViewImpl(NSView *, NSView *);
 static NSView *TRAccessibilityTitleViewImpl(NSView *);
 static void TRSetAccessibilityRoleImpl(NSView *, NSString *);
 static NSString *TRAccessibilityRoleImpl(NSView *);
+/* Off only in tests that compare against a full frame pass. */
+BOOL gTRSkipUnchangedApply = YES;
+
 @interface TRBoxView (TRSchedulingForward)
 - (void)scheduleLayout;
 @end
@@ -1803,7 +1806,12 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
             TRInvalidateFrameChange(v, old);
           [_placed addObject: v];
         }
-      if ([v isKindOfClass: [TRBoxView class]])
+      /* A nested box whose subtree the engine didn't touch (served from
+         its cache, not moved on the pixel grid) has every frame below it
+         already applied: skip the walk. A local change (one label's text)
+         then re-applies only the path to it. */
+      if ([v isKindOfClass: [TRBoxView class]]
+          && !(c.subtreeUnchangedInLastLayout && !hidden && wasShown && gTRSkipUnchangedApply))
         [(TRBoxView *)v applyFramesInheriting: transition easing: easing];
     }
   _applyingFrames = NO;

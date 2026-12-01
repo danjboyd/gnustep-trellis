@@ -89,6 +89,11 @@ typedef TRFloat (^TRBaselineBlock)(TRSize size);
 - (TRFloat)layoutMarginForEdge:(TREdge)edge;
 /* Frame relative to the root of the tree. */
 - (TRRect)absoluteFrame;
+/* YES when the last layout of this node's tree neither laid this node or
+   anything below it out anew nor moved it on the pixel grid: every frame
+   in the subtree is what it was before that layout. For view layers that
+   copy frames to views (since 0.12). */
+@property (nonatomic, readonly) BOOL subtreeUnchangedInLastLayout;
 /* The first baseline, from the top of the border box. */
 - (TRFloat)layoutBaseline;
 /* YES if the node's content (measured size) does not fit its frame. */

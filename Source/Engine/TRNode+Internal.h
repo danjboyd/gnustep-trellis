@@ -51,6 +51,14 @@ typedef struct {
   BOOL _hasPerformEntry;
   TRCacheEntry _performEntry;
 
+  /* What the last layout of this tree changed (subtreeUnchangedInLastLayout):
+     the stamp of that layout, the stamp of the last one that laid this
+     node out anew (not from its cache), and whether its place on the
+     pixel grid moved. */
+  NSUInteger _treeStamp, _performStamp;
+  TRFloat _lastAbsX, _lastAbsY, _lastScale;
+  BOOL _gridMoved;
+
   /* Container queries (TRContainerQuery.m). */
   TRStyle *_baseStyle;            /* the style without conditional overlays */
   NSMutableArray *_conditions;    /* TRCondition objects, in order */
@@ -134,4 +142,7 @@ TRSize TRLayoutNode(TRNode *node, TRFloat aw, TRFloat ah,
 BOOL TRApplyContainerQueries(TRNode *root);
 
 void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale);
+/* The stamp of the layout running on this thread (one tree per thread). */
+NSUInteger TRCurrentLayoutStamp(void);
+void TRBeginLayoutStamp(void);
 TRFloat TRComputeBaseline(TRNode *node);

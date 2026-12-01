@@ -36,6 +36,7 @@ static void Frame(NSWindow *w)
 }
 
 /* What the window shows now, without redrawing anything. */
+#ifdef GNUSTEP
 static NSBitmapImageRep *OnScreen(NSView *v)
 {
   [v lockFocus];
@@ -43,9 +44,40 @@ static NSBitmapImageRep *OnScreen(NSView *v)
   [v unlockFocus];
   return rep;
 }
+#else
+#include <dlfcn.h>
+typedef CGImageRef (*WLCI)(CGRect, uint32_t, uint32_t, uint32_t);
+/* Cocoa: views are layer-backed and -initWithFocusedViewRect: returns nil;
+   read the composited window from the window server instead. */
+static NSBitmapImageRep *OnScreen(NSView *v)
+{
+  /* Commit pending layer drawing ([CATransaction flush], looked up at run
+     time so check-view needs no QuartzCore link). */
+  [NSClassFromString(@"CATransaction") performSelector: @selector(flush)];
+  usleep(50000);
+  static WLCI fn; if (!fn) fn = (WLCI)dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
+  if (!fn) { fprintf(stderr, "no CGWindowListCreateImage\n"); return nil; }
+  /* CGWindowListCreateImage is unavailable in the macOS 15 SDK but still
+     in CoreGraphics; capturing our own window needs no permission. */
+  CGImageRef img = fn(CGRectNull, kCGWindowListOptionIncludingWindow,
+                      (CGWindowID)[[v window] windowNumber],
+                      kCGWindowImageBoundsIgnoreFraming | kCGWindowImageNominalResolution);
+  if (img == NULL) return nil;
+  /* Copy the pixels now: the image can track the live window surface. */
+  size_t W = CGImageGetWidth(img), H = CGImageGetHeight(img);
+  NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: W pixelsHigh: H
+      bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO colorSpaceName: NSDeviceRGBColorSpace
+      bytesPerRow: W * 4 bitsPerPixel: 32];
+  CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+  CGContextRef ctx = CGBitmapContextCreate([rep bitmapData], W, H, 8, W * 4, cs, kCGImageAlphaPremultipliedLast);
+  CGContextDrawImage(ctx, CGRectMake(0, 0, W, H), img);
+  CGContextRelease(ctx); CGColorSpaceRelease(cs); CGImageRelease(img);
+  return rep;
+}
+#endif
 
-/* The same tree drawn from scratch: a full redisplay, then read back
-   (GNUstep's -cacheDisplayInRect: reads the window without drawing). */
+/* The same tree drawn from scratch. */
+#ifdef GNUSTEP
 static NSBitmapImageRep *Fresh(NSView *v)
 {
   [v display];
@@ -53,6 +85,16 @@ static NSBitmapImageRep *Fresh(NSView *v)
   [v cacheDisplayInRect: [v bounds] toBitmapImageRep: rep];
   return rep;
 }
+#else
+static void MarkAll(NSView *v) { [v setNeedsDisplay: YES]; for (NSView *s in [v subviews]) MarkAll(s); }
+/* Cocoa: redraw every view, then read the window the same way as OnScreen. */
+static NSBitmapImageRep *Fresh(NSView *v)
+{
+  MarkAll(v);
+  [v display];
+  return OnScreen(v);
+}
+#endif
 
 /* Pixels that differ by more than a rounding error. */
 static NSInteger Differ(NSBitmapImageRep *a, NSBitmapImageRep *b)
@@ -100,7 +142,8 @@ static NSString *gReloaded = nil;
 static void Check(const char *what, NSWindow *w, NSView *root)
 {
   Frame(w);
-  NSInteger d = Differ(OnScreen(root), Fresh(root));
+  NSBitmapImageRep *now = OnScreen(root);
+  NSInteger d = Differ(now, Fresh(root));
   char buf[200];
   snprintf(buf, sizeof buf, "%s: window matches a fresh render (%ld pixels differ)", what, (long)d);
   Expect(buf, d == 0);
@@ -137,6 +180,11 @@ int main(int argc, char **argv)
       [card addSubview: label style: @""];
       [w setContentView: root];
       [w orderFront: nil];
+#ifndef GNUSTEP
+      /* Let the window server finish bringing the window in before the
+         first read-back. */
+      [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.3]];
+#endif
       [root layoutTrellis];
       [w display];
       Check("first display", w, root);

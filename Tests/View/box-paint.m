@@ -232,8 +232,10 @@ int main(void)
                fabs(NSHeight([go frame]) - (lineH + 12)) <= 1);
         printf("     go %.1f x %.1f, line %.1f x %.1f\n", NSWidth([go frame]), NSHeight([go frame]),
                NSWidth([line frame]), NSHeight([line frame]));
+        /* Against the title's own size: on Cocoa a label is 4 px wider than
+           its text (NSTextField's inset; B3 in design-html-gaps.md). */
         Expect("and 12 px of padding each side of the title",
-               fabs(NSWidth([go frame]) - (NSWidth([line frame]))) <= 1);
+               fabs(NSWidth([go frame]) - (ceil([[go attributedTitle] size].width) + 24)) <= 1);
         Expect("a plain button keeps its bezel cell",
                ![[plain cell] isKindOfClass: [TRFlatButtonCell class]]);
         [broot display];

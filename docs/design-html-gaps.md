@@ -24,6 +24,7 @@ off the table when it's implemented.
 |---|------|-----------|-------|-------|
 | B1 | `line-height` not applied: 14 px at 1.35 gave a 17 px line, not 18.9. **Fixed on draft/responsiveness-c** (R1 now matches: 19 and 24) | both | R1 | Trellis (TRApplyTextStyle, the measuring cache key) |
 | B2 | No line break after a hyphen (UAX #14 class HY): "● invitor-implementation · idle" at 170 px takes 3 lines, not 2 | GNUstep only; Cocoa breaks correctly | R6 | GNUstep (GSHorizontalTypesetter); upstream report after #103 |
+| B3 | A label is 4 px wider than its text (NSTextField's 2 px inset on each side), so text sits 2 px in from where a browser puts it | Cocoa only | R5 (#line against the button's title) | Trellis: measure and place labels without the cell inset, or document it |
 
 ## 3. Gaps: nothing in Trellis expresses it
 

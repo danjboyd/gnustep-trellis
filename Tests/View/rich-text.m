@@ -124,8 +124,14 @@ int main(void)
         NSRange rb = [plain rangeOfString: @"now"];
         NSRange rp = [plain rangeOfString: @"plain"];
         NSColor *(^colorAt)(NSUInteger) = ^NSColor *(NSUInteger i) {
-          return [[a attribute: NSForegroundColorAttributeName atIndex: i effectiveRange: NULL]
-                   colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          NSColor *c = [a attribute: NSForegroundColorAttributeName atIndex: i effectiveRange: NULL];
+#ifdef GNUSTEP
+          return [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+          /* CSS colours are sRGB on Cocoa (TRSRGB); calibrated is generic
+             RGB there and would shift #b9b9b3 to about #ababa4. */
+          return [c colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
         };
         BOOL (^near)(NSColor *, int, int, int) = ^BOOL(NSColor *c, int R, int G, int B) {
           return c && fabs([c redComponent] * 255 - R) < 2 && fabs([c greenComponent] * 255 - G) < 2

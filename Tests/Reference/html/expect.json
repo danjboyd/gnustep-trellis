@@ -100,12 +100,26 @@
      "at": "go",
      "key": "width",
      "minus": {
-      "at": "line",
-      "key": "width"
+      "at": "go",
+      "key": "intrinsic.width"
      },
      "want": 24,
      "tol": 1,
-     "why": "and padding: 6px 12px puts 12 px on each side of the text (CSS padding, independent of the font)"
+     "why": "padding: 6px 12px puts 12 px on each side of the title (the button's own title size, independent of the font)"
+    },
+    {
+     "at": "line",
+     "key": "width",
+     "minus": {
+      "at": "go",
+      "key": "intrinsic.width"
+     },
+     "want": 0,
+     "tol": 1,
+     "why": "a label is as wide as its text (#line has the button's text and font)",
+     "known": {
+      "macos": "B3"
+     }
     }
    ]
   },

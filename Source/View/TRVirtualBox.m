@@ -76,6 +76,7 @@
 
 @implementation TRVirtualBox
 {
+  BOOL _inSetFrame;             /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
   TRVirtualMode _mode;
   TRVirtualLayout *_layout;
   TRVirtualDocView *_doc;
@@ -779,15 +780,22 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
   [self updateWithAnchor: a use: anchored];
 }
 
-/* GNUstep's -setFrame: does not go through -setFrameSize:, so both. */
+/* GNUstep's -setFrame: does not go through -setFrameSize:, so both; on
+   Cocoa it does, and the outer -setFrame: updates once. */
 - (void)setFrameSize:(NSSize)size
 {
+  if (_inSetFrame) { [super setFrameSize: size]; return; }
   [self resizeWith: ^{ [super setFrameSize: size]; }];
 }
 
 - (void)setFrame:(NSRect)frame
 {
-  [self resizeWith: ^{ [super setFrame: frame]; }];
+  if (_inSetFrame) { [super setFrame: frame]; return; }
+  [self resizeWith: ^{
+    self->_inSetFrame = YES;
+    [super setFrame: frame];
+    self->_inSetFrame = NO;
+  }];
 }
 
 /* ---- Queries ---- */

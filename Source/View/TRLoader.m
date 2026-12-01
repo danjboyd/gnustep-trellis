@@ -84,6 +84,7 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 {
   TRBoxView *_box;
   int _overlay;            /* -1 not known yet, 0 legacy, 1 overlay scrollers */
+  BOOL _inSetFrame;        /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -150,16 +151,21 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   if (NSEqualSizes(old, [_box frame].size)) [_box layoutTrellis];
 }
 
-/* GNUstep's -setFrame: does not go through -setFrameSize:, so both. */
+/* GNUstep's -setFrame: does not go through -setFrameSize:, so both; on
+   Cocoa it does, and the outer -setFrame: lays out once. */
 - (void)setFrameSize:(NSSize)size
 {
   [super setFrameSize: size];
-  [self layoutContent];
+  if (!_inSetFrame) [self layoutContent];
 }
 
 - (void)setFrame:(NSRect)frame
 {
+  BOOL outer = !_inSetFrame;
+  _inSetFrame = YES;
   [super setFrame: frame];
+  if (!outer) return;
+  _inSetFrame = NO;
   [self layoutContent];
 }
 

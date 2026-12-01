@@ -691,6 +691,7 @@ static BOOL TRFingerprintUpdate(TRLeafFingerprint *fp, NSView *v)
   NSHashTable *_placed;           /* subviews laid out at least once */
   /* -isOpaque, cached until the style changes (-trellisStyleDidChange). */
   BOOL _opaqueKnown, _opaque;
+  BOOL _inSetFrame;               /* -setFrame: is running (Cocoa calls -setFrameSize: from it) */
   __unsafe_unretained TRStyle *_opaqueStyle;
 }
 
@@ -1469,6 +1470,7 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
 {
   NSRect old = [self frame];
   [super setFrameSize: size];
+  if (_inSetFrame) return;   /* -setFrame: finishes the job, once */
   if (!NSEqualSizes(old.size, size))
     {
       TRInvalidateFrameChange(self, old);
@@ -1476,13 +1478,18 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
     }
 }
 
-/* GNUstep's -setFrame: does not call -setFrameSize: or -setFrameOrigin:. */
+/* GNUstep's -setFrame: does not call -setFrameSize: or -setFrameOrigin:;
+   Cocoa's does. Either way the frame change is handled here, once. */
 - (void)setFrame:(NSRect)frame
 {
   NSRect old = [self frame];
+  BOOL outer = !_inSetFrame;
+  _inSetFrame = YES;
   [super setFrame: frame];
-  if (!NSEqualRects(old, frame)) TRInvalidateFrameChange(self, old);
-  if (![self isNestedBox] && !NSEqualSizes(old.size, frame.size))
+  if (outer) _inSetFrame = NO;
+  if (!outer) return;
+  if (!NSEqualRects(old, [self frame])) TRInvalidateFrameChange(self, old);
+  if (![self isNestedBox] && !NSEqualSizes(old.size, [self frame].size))
     [self layoutTrellis];
 }
 
@@ -1490,6 +1497,7 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
 {
   NSRect old = [self frame];
   [super setFrameOrigin: origin];
+  if (_inSetFrame) return;
   if (!NSEqualPoints(old.origin, origin)) TRInvalidateFrameChange(self, old);
 }
 

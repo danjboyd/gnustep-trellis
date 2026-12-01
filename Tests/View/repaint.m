@@ -347,10 +347,26 @@ int main(int argc, char **argv)
       gRootLayouts = 0;
       for (int i = 0; i < 10; i++)
         [sb setFrameSize: NSMakeSize(200 + i + 1, 150)];
-      method_setImplementation(m, gLayoutIMP);
       snprintf(lbuf, sizeof lbuf, "10 resizes of a scroll box lay its content out at most 10 times (%ld)",
                gRootLayouts);
       Expect(lbuf, gRootLayouts > 0 && gRootLayouts <= 10);
+      /* -setFrame: too: Cocoa's goes through -setFrameSize:, which must not
+         add a second layout. */
+      gRootLayouts = 0;
+      for (int i = 0; i < 10; i++)
+        [sb setFrame: NSMakeRect(0, 0, 220 + i + 1, 150)];
+      snprintf(lbuf, sizeof lbuf, "10 -setFrame: resizes of a scroll box: at most 10 layouts (%ld)",
+               gRootLayouts);
+      Expect(lbuf, gRootLayouts > 0 && gRootLayouts <= 10);
+      TRBoxView *loose = [[TRBoxView alloc] initWithStyle: @"padding: 2px"];
+      [loose addSubview: [[TRBoxView alloc] initWithStyle: @"height: 10px"] style: @""];
+      gRootLayouts = 0;
+      for (int i = 0; i < 10; i++)
+        [loose setFrame: NSMakeRect(0, 0, 100 + i + 1, 50)];
+      snprintf(lbuf, sizeof lbuf, "10 -setFrame: resizes of a root box: at most 10 layouts (%ld)",
+               gRootLayouts);
+      Expect(lbuf, gRootLayouts > 0 && gRootLayouts <= 10);
+      method_setImplementation(m, gLayoutIMP);
     }
   printf(gFail ? "REPAINT FAIL (%d)\n" : "REPAINT OK\n", gFail);
   return gFail ? 1 : 0;

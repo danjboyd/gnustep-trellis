@@ -46,6 +46,7 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   NSMutableArray<TRSplitPane *> *_panes;
   BOOL _sized;          /* sizes chosen by a drag or in code: kept from now on */
   BOOL _applying;       /* setting pane frames ourselves */
+  BOOL _inSetFrame;     /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
   BOOL _tracking;       /* the user is dragging a divider */
   BOOL _parking;        /* taking a hidden pane out of the subviews */
   NSInteger _keyDivider; /* the divider the keyboard moves */
@@ -482,15 +483,21 @@ static CGFloat TRPoints(TRValue v, CGFloat unset)
 
 /* ---- NSSplitView ---- */
 
+/* Cocoa's -setFrame: calls -setFrameSize:; GNUstep's doesn't. Apply the
+   pane sizes once either way. */
 - (void)setFrameSize:(NSSize)size
 {
   [super setFrameSize: size];
-  [self applySizes];
+  if (!_inSetFrame) [self applySizes];
 }
 
 - (void)setFrame:(NSRect)frame
 {
+  BOOL outer = !_inSetFrame;
+  _inSetFrame = YES;
   [super setFrame: frame];
+  if (!outer) return;
+  _inSetFrame = NO;
   [self applySizes];
 }
 

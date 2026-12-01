@@ -1,16 +1,16 @@
 {
- "commit": "e94e3ed",
+ "commit": "341670e",
  "conformance": {
   "pass": 4051,
   "skipped": 366,
   "total": 4051
  },
- "date": "2026-11-19",
+ "date": "2026-12-01",
  "platform": "linux",
  "suites": {
   "engine": {
-   "pass": 203,
-   "total": 203
+   "pass": 204,
+   "total": 204
   },
   "wpt": {
    "cases": 1046,

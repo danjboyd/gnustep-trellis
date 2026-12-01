@@ -47,6 +47,17 @@ int main(void)
       Expect(@"root role", TRAccessibilityRole(box), @"group");
       Expect(@"root label", TRAccessibilityLabel(box), @"Preferences");
       Expect(@"deco role", TRAccessibilityRole(deco), @"none");
+      /* The title view is held weakly: once it is gone, reading it (or the
+         label that falls back to it) gives nil, not a freed object. */
+      NSView *orphan = [[NSView alloc] initWithFrame: NSZeroRect];
+      @autoreleasepool
+        {
+          NSTextField *gone = [[NSTextField alloc] initWithFrame: NSZeroRect];
+          [gone setStringValue: @"Temporary"];
+          TRSetAccessibilityTitleView(orphan, gone);
+        }
+      Expect(@"a freed title view reads as nil", TRAccessibilityTitleView(orphan), nil);
+      Expect(@"... and so does the label that fell back to it", TRAccessibilityLabel(orphan), nil);
 #ifndef GNUSTEP
       Expect(@"Cocoa: snooze accessibilityLabel", [snooze accessibilityLabel], @"Snooze");
       Expect(@"Cocoa: theme accessibilityTitleUIElement", [theme accessibilityTitleUIElement], themeLabel);

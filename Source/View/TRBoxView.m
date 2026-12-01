@@ -17,6 +17,18 @@
 
 static char kTRTabIndexKey, kTRA11yLabelKey, kTRA11yTitleKey, kTRA11yRoleKey, kTRA11yCollectionKey, kTRA11yPositionKey;
 
+/* An associated object can't be weak (OBJC_ASSOCIATION_ASSIGN doesn't
+   zero), so a view's title view is held weakly by a small retained box:
+   reading it after the title view is gone gives nil, not a freed pointer. */
+@interface TRWeakTitleRef : NSObject
+{
+@public
+  __weak NSView *view;
+}
+@end
+@implementation TRWeakTitleRef
+@end
+
 /* Cocoa's NSAccessibility setters, called only where they exist. */
 static void TRSendObject(NSView *v, NSString *selName, id value)
 {
@@ -53,14 +65,21 @@ NSString *TRAccessibilityLabel(NSView *view)
 
 void TRSetAccessibilityTitleView(NSView *view, NSView *titleView)
 {
-  objc_setAssociatedObject(view, &kTRA11yTitleKey, titleView, OBJC_ASSOCIATION_ASSIGN);
+  TRWeakTitleRef *ref = nil;
+  if (titleView != nil)
+    {
+      ref = [TRWeakTitleRef new];
+      ref->view = titleView;
+    }
+  objc_setAssociatedObject(view, &kTRA11yTitleKey, ref, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   TRSendObject(view, @"setAccessibilityTitleUIElement:", titleView);
   if (titleView) TRSendObject(titleView, @"setAccessibilityServesAsTitleForUIElements:", @[view]);
 }
 
 NSView *TRAccessibilityTitleView(NSView *view)
 {
-  return objc_getAssociatedObject(view, &kTRA11yTitleKey);
+  TRWeakTitleRef *ref = objc_getAssociatedObject(view, &kTRA11yTitleKey);
+  return ref ? ref->view : nil;
 }
 
 void TRSetAccessibilityRole(NSView *view, NSString *role)

@@ -225,7 +225,8 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/key-view-hang > obj/gui-tests/keyhang.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/keyhang.log; then echo "KEYHANG FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/keyhang.log | tail -1; \
-	  timeout 60 scripts/run-headless.sh obj/gui-tests/accessibility > obj/gui-tests/a11y.log 2>&1 || status=1; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/accessibility > obj/gui-tests/a11y.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/a11y.log; then echo "A11Y FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/a11y.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/hot-reload > obj/gui-tests/hotreload.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/hotreload.log | tail -1; \

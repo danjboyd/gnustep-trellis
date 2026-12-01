@@ -1,0 +1,155 @@
+/* Repaint on change (headless). A layout pass repaints only what changed,
+   and what changed is repainted: after each change (a box resized, hidden,
+   shown, restyled, a label's text, a nested move, the window resized) the
+   pixels in the window match a fresh render of the same tree, and a pass
+   where nothing changed draws no box at all.
+
+   Prints REPAINT OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+
+static int gFail = 0;
+static long gDraws = 0;
+
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+@interface CountBox : TRBoxView
+@end
+@implementation CountBox
+- (void)drawRect:(NSRect)r { gDraws++; [super drawRect: r]; }
+@end
+
+static void Frame(NSWindow *w)
+{
+  for (int i = 0; i < 3; i++)
+    [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode
+                             beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.01]];
+  [w displayIfNeeded];
+}
+
+/* What the window shows now, without redrawing anything. */
+static NSBitmapImageRep *OnScreen(NSView *v)
+{
+  [v lockFocus];
+  NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithFocusedViewRect: [v bounds]];
+  [v unlockFocus];
+  return rep;
+}
+
+/* The same tree drawn from scratch: a full redisplay, then read back
+   (GNUstep's -cacheDisplayInRect: reads the window without drawing). */
+static NSBitmapImageRep *Fresh(NSView *v)
+{
+  [v display];
+  NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect: [v bounds]];
+  [v cacheDisplayInRect: [v bounds] toBitmapImageRep: rep];
+  return rep;
+}
+
+/* Pixels that differ by more than a rounding error. */
+static NSInteger Differ(NSBitmapImageRep *a, NSBitmapImageRep *b)
+{
+  if (a == nil || b == nil) return -1;
+  NSInteger w = MIN([a pixelsWide], [b pixelsWide]);
+  NSInteger h = MIN([a pixelsHigh], [b pixelsHigh]);
+  NSInteger n = 0;
+  for (NSInteger y = 0; y < h; y++)
+    for (NSInteger x = 0; x < w; x++)
+      {
+        NSColor *p = [[a colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        NSColor *q = [[b colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        if (fabs([p redComponent] - [q redComponent]) > 0.1
+            || fabs([p greenComponent] - [q greenComponent]) > 0.1
+            || fabs([p blueComponent] - [q blueComponent]) > 0.1)
+          n++;
+      }
+  return n;
+}
+
+static void Check(const char *what, NSWindow *w, NSView *root)
+{
+  Frame(w);
+  NSInteger d = Differ(OnScreen(root), Fresh(root));
+  char buf[200];
+  snprintf(buf, sizeof buf, "%s: window matches a fresh render (%ld pixels differ)", what, (long)d);
+  Expect(buf, d == 0);
+}
+
+int main(int argc, char **argv)
+{
+  @autoreleasepool
+    {
+      [NSApplication sharedApplication];
+      NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 320, 200)
+                                                styleMask: NSWindowStyleMaskBorderless
+                                                  backing: NSBackingStoreBuffered defer: NO];
+      [w setReleasedWhenClosed: NO];
+      CountBox *root = [[CountBox alloc] initWithStyle:
+        @"flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 8px; "
+        @"align-items: flex-start; background-color: #ffffff"];
+      CountBox *a = [[CountBox alloc] initWithStyle: @"background-color: #d02020"];
+      CountBox *b = [[CountBox alloc] initWithStyle: @"background-color: #2040d0"];
+      CountBox *card = [[CountBox alloc] initWithStyle:
+        @"flex-direction: column; padding: 4px; gap: 4px; border-radius: 6px; "
+        @"background-color: #e0e0e0"];
+      CountBox *dot = [[CountBox alloc] initWithStyle: @"background-color: #20a040"];
+      NSTextField *label = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+      [label setStringValue: @"Short"];
+      [label setEditable: NO];
+      [label setBezeled: NO];
+      [label setDrawsBackground: NO];
+      [[label cell] setWraps: YES];
+      [root addSubview: a style: @"width: 100px; height: 40px"];
+      [root addSubview: b style: @"width: 60px; height: 40px"];
+      [root addSubview: card style: @"width: 120px"];
+      [card addSubview: dot style: @"width: 20px; height: 20px"];
+      [card addSubview: label style: @""];
+      [w setContentView: root];
+      [w orderFront: nil];
+      [root layoutTrellis];
+      [w display];
+      Check("first display", w, root);
+
+      gDraws = 0;
+      for (int i = 0; i < 5; i++) { [root layoutTrellis]; Frame(w); }
+      Expect("a layout pass that changes nothing draws no box", gDraws == 0);
+
+      [root setStyleDeclarations: @"width: 160px; height: 40px" forSubview: a];
+      Check("a box grows and its sibling moves", w, root);
+
+      [root setHidden: YES forSubview: a];
+      Check("a box is hidden", w, root);
+
+      [root setHidden: NO forSubview: a];
+      Check("a box is shown again", w, root);
+
+      [b setStyleDeclarations: @"background-color: #20c0c0"];
+      Check("a box's background changes", w, root);
+
+      [card setStyleDeclarations: @"flex-direction: row; padding: 4px; gap: 4px; "
+                                  @"border-radius: 6px; background-color: #e0e0e0"];
+      Check("a nested child moves inside a rounded box", w, root);
+
+      [label setStringValue: @"A much longer value that wraps onto more lines"];
+      Check("a label's text grows", w, root);
+
+      [w setContentSize: NSMakeSize(240, 220)];
+      Check("the window narrows", w, root);
+
+      [w setContentSize: NSMakeSize(320, 200)];
+      Check("the window widens", w, root);
+
+      Expect("an opaque square box says it is opaque", [a isOpaque]);
+      Expect("a rounded box does not", ![card isOpaque]);
+      [b setStyleDeclarations: @"background-color: rgba(0, 0, 255, 0.5)"];
+      Expect("a translucent box does not", ![b isOpaque]);
+      Check("a box turns translucent", w, root);
+    }
+  printf(gFail ? "REPAINT FAIL (%d)\n" : "REPAINT OK\n", gFail);
+  return gFail ? 1 : 0;
+}

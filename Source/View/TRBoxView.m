@@ -480,6 +480,33 @@ static double TREase(double t, int easing)
   return 1 - pow(1 - t, 3);
 }
 
+/* A view Trellis moved or resized: repaint where it was and where it is.
+   Neither AppKit nor GNUstep marks anything for display on a frame change,
+   and a layout pass that moves nothing repaints nothing. */
+static void TRInvalidateFrameChange(NSView *v, NSRect old)
+{
+  if ([v isHidden]) return;
+  NSView *sup = [v superview];
+  if (sup != nil && !NSIsEmptyRect(old)) [sup setNeedsDisplayInRect: old];
+  [v setNeedsDisplay: YES];
+}
+
+/* Whether a style paints every pixel of its box: an opaque background, no
+   rounded corners. Such a box answers YES to -isOpaque, so invalidating a
+   view inside it stops at the box instead of repainting ancestors and
+   siblings. */
+static BOOL TRStylePaintsOpaque(TRStyle *st)
+{
+  if (st == nil || st.display == TRDisplayContents) return NO;
+  NSDictionary *d = st.otherDeclarations;
+  NSString *bg = d[@"background-color"] ?: d[@"background"];
+  if (bg == nil || [d[@"border-radius"] doubleValue] != 0) return NO;
+  NSColor *c = TRColorFromCSS(bg);
+  if (c == nil) return NO;
+  NSColor *rgb = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+  return (rgb ?: c).alphaComponent >= 1.0;
+}
+
 /* ------------------------------------------------------------------ */
 
 @implementation TRBoxView
@@ -508,6 +535,9 @@ static double TREase(double t, int easing)
   double _collectedDuration;
   int _collectedEasing;
   NSHashTable *_placed;           /* subviews laid out at least once */
+  /* -isOpaque, cached until the style changes (-trellisStyleDidChange). */
+  BOOL _opaqueKnown, _opaque;
+  __unsafe_unretained TRStyle *_opaqueStyle;
 }
 
 + (BOOL)reducesMotion
@@ -631,6 +661,25 @@ static double TREase(double t, int easing)
   return YES;
 }
 
+- (BOOL)isOpaque
+{
+  TRStyle *st = _node.style;
+  if (!_opaqueKnown || _opaqueStyle != st)
+    {
+      _opaque = TRStylePaintsOpaque(st);
+      _opaqueStyle = st;
+      _opaqueKnown = YES;
+    }
+  return _opaque;
+}
+
+/* The box's own style changed: what it paints, and maybe its opacity. */
+- (void)trellisStyleDidChange
+{
+  _opaqueKnown = NO;
+  [self setNeedsDisplay: YES];
+}
+
 - (TRNode *)node
 {
   return _node;
@@ -644,7 +693,7 @@ static double TREase(double t, int easing)
 - (void)setStyle:(TRStyle *)style
 {
   _node.style = style;
-  [self setNeedsDisplay: YES];
+  [self trellisStyleDidChange];
   [self scheduleLayout];
 }
 
@@ -654,7 +703,7 @@ static double TREase(double t, int easing)
   if (![_node.style applyDeclarations: declarations error: &err])
     [NSException raise: NSInvalidArgumentException
                 format: @"Trellis: bad style \"%@\": %@", declarations, [err localizedDescription]];
-  [self setNeedsDisplay: YES];
+  [self trellisStyleDidChange];
   [self scheduleLayout];
 }
 
@@ -767,7 +816,7 @@ static double TREase(double t, int easing)
                 format: @"Trellis: bad style \"%@\" for %@: %@", declarations, view,
                         [err localizedDescription]];
   TRApplyTextStyle(view, n.style.otherDeclarations);
-  if ([view isKindOfClass: [TRBoxView class]]) [view setNeedsDisplay: YES];
+  if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
   [_signatures removeObjectForKey: view];
   [self scheduleLayout];
 }
@@ -1197,11 +1246,13 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
         {
           TRApplyTextStyle(v, st.otherDeclarations);
           [_appliedStyles setObject: st forKey: v];
-          if ([v isKindOfClass: [TRBoxView class]]) [v setNeedsDisplay: YES];
+          if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v trellisStyleDidChange];
         }
       BOOL hidden = (st.display == TRDisplayNone) || c.hidden;
-      BOOL wasShown = ![v isHidden] && [_placed containsObject: v];
-      [v setHidden: hidden];
+      BOOL wasHidden = [v isHidden];
+      BOOL wasShown = !wasHidden && [_placed containsObject: v];
+      [v setHidden: hidden];   /* hiding repaints the superview (both kits) */
+      if (wasHidden && !hidden) [v setNeedsDisplay: YES];
       NSRect nf = NSMakeRect(f.x, f.y, f.width, f.height);
       /* display: contents: no box, but its children's frames are relative
          to it at this box's origin; the view spans this box's bounds so
@@ -1226,30 +1277,43 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
                 }
             }
           [v setFrame: nf];
+          /* A box invalidates itself in -setFrame:; other views here. */
+          if (![v isKindOfClass: [TRBoxView class]] && !NSEqualRects(old, nf))
+            TRInvalidateFrameChange(v, old);
           [_placed addObject: v];
         }
       if ([v isKindOfClass: [TRBoxView class]])
         [(TRBoxView *)v applyFramesInheriting: transition easing: easing];
     }
   _applyingFrames = NO;
-  [self setNeedsDisplay: YES];
 }
 
 - (void)setFrameSize:(NSSize)size
 {
-  NSSize old = [self frame].size;
+  NSRect old = [self frame];
   [super setFrameSize: size];
-  if (![self isNestedBox] && !NSEqualSizes(old, size))
+  if (!NSEqualSizes(old.size, size))
+    {
+      TRInvalidateFrameChange(self, old);
+      if (![self isNestedBox]) [self layoutTrellis];
+    }
+}
+
+/* GNUstep's -setFrame: does not call -setFrameSize: or -setFrameOrigin:. */
+- (void)setFrame:(NSRect)frame
+{
+  NSRect old = [self frame];
+  [super setFrame: frame];
+  if (!NSEqualRects(old, frame)) TRInvalidateFrameChange(self, old);
+  if (![self isNestedBox] && !NSEqualSizes(old.size, frame.size))
     [self layoutTrellis];
 }
 
-/* GNUstep's -setFrame: does not call -setFrameSize:. */
-- (void)setFrame:(NSRect)frame
+- (void)setFrameOrigin:(NSPoint)origin
 {
-  NSSize old = [self frame].size;
-  [super setFrame: frame];
-  if (![self isNestedBox] && !NSEqualSizes(old, frame.size))
-    [self layoutTrellis];
+  NSRect old = [self frame];
+  [super setFrameOrigin: origin];
+  if (!NSEqualPoints(old.origin, origin)) TRInvalidateFrameChange(self, old);
 }
 
 - (void)resizeSubviewsWithOldSize:(NSSize)oldSize

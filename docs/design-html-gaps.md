@@ -78,10 +78,13 @@ AIManager's launch redraws 7,346 to 6,613) and ad77511 itself (a styled
 button keeps its title colour across -setTitle:). make check 4051/4051
 and 204/204 (SELECTORMATCH, DEADPROPERTIES, warning cases 10/10),
 check-gui (all), check-reference, check-migration, check-html-parity
-(R1 to R5 match, R6 known) and parity (GNUstep theme) pass. macOS for
-ad77511, 7b23287 and 1da33b4 is requested from trellis-conformance: R4
-on Cocoa, REPAINT's off-window check under layer backing, BOXPAINT's
-title colour. Next by rank: G1 (opacity), G2 (font-family).
+(R1 to R5 match, R6 known) and parity (GNUstep theme) pass. macOS at
+1da33b4 (trellis-conformance, mac-02 arm64): no build warnings; make
+check (SELECTORMATCH, DEADPROPERTIES, warning cases 10/10),
+check-html-parity (R1 to R6 match there, R4 too; the only known entry is
+B3), check-view 22/22 (BOXPAINT's title colour; REPAINT's off-window
+check with 0 pixels differing under layer backing), check-reference,
+check-migration, check-importers and check-preview pass. Next by rank: G1 (opacity), G2 (font-family).
 
 ## 4. Pseudo-classes
 

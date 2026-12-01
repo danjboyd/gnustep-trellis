@@ -585,13 +585,70 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
 }
 @end
 
+/* What a leaf's measured size depends on, read without allocating. It
+   replaces TRContentSignature() in the per-pass check, which built a
+   formatted string holding the leaf's full text for every leaf on every
+   layout. A cell's value is compared by identity and hash (so text edited
+   in place in a mutable string is still seen), its font by identity and
+   size, a non-text cell's title by content, other views by their
+   intrinsic size. */
+@interface TRLeafFingerprint : NSObject
+{
+@public
+  BOOL known;
+  id value;
+  NSUInteger valueHash;
+  NSFont *font;
+  CGFloat pointSize;
+  BOOL wraps;
+  NSString *title;
+  NSSize intrinsic;
+}
+@end
+@implementation TRLeafFingerprint
+@end
+
+/* Updates the fingerprint; YES if the content may have changed. */
+static BOOL TRFingerprintUpdate(TRLeafFingerprint *fp, NSView *v)
+{
+  NSCell *cell = [v isKindOfClass: [NSControl class]] ? [(NSControl *)v cell] : nil;
+  if (cell != nil)
+    {
+      BOOL text = [cell type] == NSTextCellType;
+      id value = text ? [cell objectValue] : nil;
+      NSUInteger hash = [value hash];
+      NSFont *font = [cell font];
+      CGFloat size = [font pointSize];
+      BOOL wraps = [cell wraps];
+      NSString *title = [cell respondsToSelector: @selector(title)] ? [(id)cell title] : nil;
+      if (fp->known && value == fp->value && hash == fp->valueHash && font == fp->font
+          && size == fp->pointSize && wraps == fp->wraps
+          && (title == fp->title || [title isEqualToString: fp->title]))
+        return NO;
+      fp->value = value;
+      fp->valueHash = hash;
+      fp->font = font;
+      fp->pointSize = size;
+      fp->wraps = wraps;
+      fp->title = [title copy];
+    }
+  else
+    {
+      NSSize ic = [v intrinsicContentSize];
+      if (fp->known && NSEqualSizes(ic, fp->intrinsic)) return NO;
+      fp->intrinsic = ic;
+    }
+  fp->known = YES;
+  return YES;
+}
+
 /* ------------------------------------------------------------------ */
 
 @implementation TRBoxView
 {
   TRNode *_node;
   NSString *_pendingDeclarations;
-  NSMapTable *_signatures;        /* view -> content signature */
+  NSMapTable *_signatures;        /* view -> TRLeafFingerprint */
   NSMapTable *_textCaches;        /* view -> TRTextMeasureCache */
   NSMapTable *_appliedStyles;     /* view -> style last pushed to the control */
   BOOL _applyingFrames;
@@ -978,13 +1035,17 @@ static NSView *TRFocusedViewIn(NSView *box)
           [(TRBoxView *)v refreshSignatures];
           continue;
         }
-      NSString *sig = TRContentSignature(v);
-      NSString *old = [_signatures objectForKey: v];
-      if (old == nil || ![old isEqualToString: sig])
+      if (v == nil) continue;
+      TRLeafFingerprint *fp = [_signatures objectForKey: v];
+      if (fp == nil)
+        {
+          fp = [TRLeafFingerprint new];
+          [_signatures setObject: fp forKey: v];
+        }
+      if (TRFingerprintUpdate(fp, v))
         {
           [c markDirty];
           [[_textCaches objectForKey: v] invalidate];
-          [_signatures setObject: sig forKey: v];
         }
     }
 }

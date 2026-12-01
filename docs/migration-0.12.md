@@ -115,5 +115,9 @@ same Swift names as the short forms, so they carry explicit ones:
 `applyConditionalStyle(_:when:[forSubview:])` and
 `addSubview(_:validatingStyle:)`; the deprecated `+styleWithDeclarations:`
 (no error) is not imported, so `try TRStyle(declarations:)` is the
-throwing one. Still to check on macOS: these names (the change after
-c6cdc4e).
+throwing one. Verified on macOS at 521488c (Swift 6.1.2, Swift 6 mode):
+all five import as `throws`, the short forms keep their names, the old
+`addSubview(_:style:error:)` spelling gets a rename fix-it, and the gui
+build has 0 warnings.
+
+Nothing is left to check on macOS for Phase B.

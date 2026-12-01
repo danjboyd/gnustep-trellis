@@ -1,0 +1,265 @@
+/* trellis-gui-bench - what the user feels: layout plus display per frame,
+   with real text and real windows.
+
+   trellis-bench measures the engine with free synthetic text. This tool
+   puts a Trellis tree in a window with NSTextField labels and measures each
+   interaction the way a frame sees it: the change, the layout, then
+   -displayIfNeeded. For every scenario it prints the time per frame (mean
+   and worst), the number of box -drawRect: calls per frame and the number
+   of -layoutTrellis calls per frame, as `key value` lines a script can
+   compare:
+
+     cards.first_ms, cards.unchanged_ms, cards.unchanged_draws
+     cards.resize_ms, cards.resize_worst_ms, cards.resize_draws
+     cards.restyle_ms, cards.restyle_draws        (one card's background)
+     cards.text_ms, cards.text_draws              (one label's text)
+     list.scroll_ms, list.scroll_worst_ms, list.scroll_draws, list.scroll_layouts
+     list.page_ms, list.page_layouts              (80 px steps: new rows)
+
+   GUI program: run it through scripts/run-headless.sh.
+     scripts/run-headless.sh obj/trellis-gui-bench [--cards N] [--wrap 0|1]
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRVirtualBox.h"
+#include <time.h>
+
+static long gDraws = 0, gLayouts = 0;
+
+/* Counting subclass: every box in the scenarios is one of these. */
+@interface BenchBox : TRBoxView
+@end
+@implementation BenchBox
+- (void)drawRect:(NSRect)r { gDraws++; [super drawRect: r]; }
+- (void)layoutTrellis { gLayouts++; [super layoutTrellis]; }
+@end
+
+static double Now(void)
+{
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+static void Out(NSString *key, double v)
+{
+  printf("%-24s %.3f\n", [key UTF8String], v);
+  fflush(stdout);
+}
+
+static NSTextField *Label(NSString *s, BOOL wrap)
+{
+  NSTextField *t = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+  [t setStringValue: s];
+  [t setEditable: NO];
+  [t setSelectable: NO];
+  [t setBezeled: NO];
+  [t setDrawsBackground: NO];
+  [[t cell] setWraps: wrap];
+  return t;
+}
+
+/* Lets queued work (the coalesced layout, timers) run, then draws. */
+static void Frame(NSWindow *w)
+{
+  [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode
+                           beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0]];
+  [w displayIfNeeded];
+}
+
+static NSWindow *Window(NSRect r)
+{
+  NSWindow *w = [[NSWindow alloc] initWithContentRect: r
+                                            styleMask: NSTitledWindowMask | NSResizableWindowMask
+                                              backing: NSBackingStoreBuffered
+                                                defer: NO];
+  [w setReleasedWhenClosed: NO];
+  return w;
+}
+
+static void Cards(int nCards, BOOL wrap)
+{
+  NSWindow *w = Window(NSMakeRect(0, 0, 1200, 800));
+  BenchBox *root = [[BenchBox alloc] initWithStyle:
+    @"flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px; "
+    @"align-content: flex-start; background-color: #f4f4f4"];
+  NSMutableArray *cards = [NSMutableArray array];
+  NSTextField *someLabel = nil;
+  for (int c = 0; c < nCards; c++)
+    {
+      BenchBox *card = [[BenchBox alloc] initWithStyle:
+        @"flex: 1 1 220px; flex-direction: column; gap: 4px; padding: 8px; "
+        @"border: 1px solid #ccc; border-radius: 4px; background-color: #fff"];
+      [root addSubview: card style: @""];
+      [cards addObject: card];
+      for (int r = 0; r < 4; r++)
+        {
+          BenchBox *row = [[BenchBox alloc] initWithStyle:
+            @"flex-direction: row; gap: 6px; align-items: baseline"];
+          [card addSubview: row style: @""];
+          [row addSubview: Label(@"Label", NO) style: @"flex: 0 0 auto"];
+          NSTextField *v = Label(@"Some value text that may wrap at narrow widths", wrap);
+          [row addSubview: v style: @"flex: 1 1 0"];
+          if (someLabel == nil) someLabel = v;
+        }
+    }
+  [w setContentView: root];
+  [w orderFront: nil];
+
+  double t0 = Now();
+  [root layoutTrellis];
+  [w display];
+  Out(@"cards.first_ms", (Now() - t0) * 1e3);
+  Frame(w);
+
+  /* A layout pass where nothing changed. */
+  int n = 50;
+  gDraws = 0;
+  t0 = Now();
+  for (int i = 0; i < n; i++) { [root layoutTrellis]; Frame(w); }
+  Out(@"cards.unchanged_ms", (Now() - t0) * 1e3 / n);
+  Out(@"cards.unchanged_draws", (double)gDraws / n);
+
+  /* Live resize: one width step per frame. */
+  int steps = 0;
+  double worst = 0, total = 0;
+  gDraws = 0;
+  for (double width = 1200; width >= 400; width -= 8, steps++)
+    {
+      t0 = Now();
+      [w setContentSize: NSMakeSize(width, 800)];
+      Frame(w);
+      double dt = Now() - t0;
+      total += dt;
+      if (dt > worst) worst = dt;
+    }
+  Out(@"cards.resize_ms", total * 1e3 / steps);
+  Out(@"cards.resize_worst_ms", worst * 1e3);
+  Out(@"cards.resize_draws", (double)gDraws / steps);
+  [w setContentSize: NSMakeSize(1200, 800)];
+  Frame(w);
+
+  /* One card's background colour changes (a hover or selection state). */
+  n = 40;
+  gDraws = 0;
+  t0 = Now();
+  for (int i = 0; i < n; i++)
+    {
+      BenchBox *card = cards[i % [cards count]];
+      [card setStyleDeclarations: (i & 1)
+        ? @"flex: 1 1 220px; flex-direction: column; gap: 4px; padding: 8px; "
+          @"border: 1px solid #ccc; border-radius: 4px; background-color: #fff"
+        : @"flex: 1 1 220px; flex-direction: column; gap: 4px; padding: 8px; "
+          @"border: 1px solid #ccc; border-radius: 4px; background-color: #eef"];
+      Frame(w);
+    }
+  Out(@"cards.restyle_ms", (Now() - t0) * 1e3 / n);
+  Out(@"cards.restyle_draws", (double)gDraws / n);
+
+  /* One label's text changes (a live value). */
+  gDraws = 0;
+  t0 = Now();
+  for (int i = 0; i < n; i++)
+    {
+      [someLabel setStringValue: (i & 1) ? @"Some value text that may wrap at narrow widths"
+                                         : @"A changed value"];
+      Frame(w);
+    }
+  Out(@"cards.text_ms", (Now() - t0) * 1e3 / n);
+  Out(@"cards.text_draws", (double)gDraws / n);
+  [w orderOut: nil];
+}
+
+@interface BenchSource : NSObject <TRVirtualDataSource>
+@end
+@implementation BenchSource
+- (NSInteger)numberOfItemsInVirtualBox:(TRVirtualBox *)b { return 10000; }
+- (void)virtualBox:(TRVirtualBox *)b configureView:(NSView *)v atIndex:(NSInteger)i
+{
+  NSTextField *t = [[v subviews] objectAtIndex: 0];
+  [t setStringValue: [NSString stringWithFormat:
+    @"Item %ld: a title that wraps at narrow widths", (long)i]];
+}
+@end
+
+static void List(void)
+{
+  NSWindow *w = Window(NSMakeRect(0, 0, 600, 800));
+  TRVirtualBox *vb = [[TRVirtualBox alloc] initWithMode: TRVirtualModeList];
+  [vb setContainerDeclarations: @"gap: 4px; padding: 6px" error: NULL];
+  vb.estimatedSize = 44;
+  [vb registerViewFactory: ^NSView *{
+      BenchBox *b = [[BenchBox alloc] initWithStyle:
+        @"flex-direction: column; padding: 6px 8px; background-color: #fff; "
+        @"border: 1px solid #ddd"];
+      [b addSubview: Label(@"", YES) style: @""];
+      [b addSubview: Label(@"meta", NO) style: @""];
+      return b;
+    } forKind: @"default"];
+  BenchSource *ds = [BenchSource new];
+  [w setContentView: vb];
+  vb.dataSource = ds;
+  [vb updateVirtualContent];
+  [w orderFront: nil];
+  [w display];
+  NSClipView *clip = [vb contentView];
+
+  /* 1 px per frame: no new rows, only movement. */
+  int n = 200;
+  double worst = 0, total = 0;
+  gDraws = 0;
+  gLayouts = 0;
+  for (int i = 1; i <= n; i++)
+    {
+      double t0 = Now();
+      [clip scrollToPoint: NSMakePoint(0, i)];
+      [vb reflectScrolledClipView: clip];
+      Frame(w);
+      double dt = Now() - t0;
+      total += dt;
+      if (dt > worst) worst = dt;
+    }
+  Out(@"list.scroll_ms", total * 1e3 / n);
+  Out(@"list.scroll_worst_ms", worst * 1e3);
+  Out(@"list.scroll_draws", (double)gDraws / n);
+  Out(@"list.scroll_layouts", (double)gLayouts / n);
+
+  /* 80 px per frame: about two new rows each time. */
+  n = 100;
+  CGFloat y = n;
+  gLayouts = 0;
+  double t0 = Now();
+  for (int i = 0; i < n; i++)
+    {
+      y += 80;
+      [clip scrollToPoint: NSMakePoint(0, y)];
+      [vb reflectScrolledClipView: clip];
+      Frame(w);
+    }
+  Out(@"list.page_ms", (Now() - t0) * 1e3 / n);
+  Out(@"list.page_layouts", (double)gLayouts / n);
+  [w orderOut: nil];
+}
+
+int main(int argc, char **argv)
+{
+  @autoreleasepool
+    {
+      int nCards = 40;
+      BOOL wrap = YES;
+      for (int i = 1; i < argc; i++)
+        {
+          if (!strcmp(argv[i], "--cards") && i + 1 < argc) nCards = atoi(argv[++i]);
+          else if (!strcmp(argv[i], "--wrap") && i + 1 < argc) wrap = atoi(argv[++i]) != 0;
+          else { fprintf(stderr, "usage: trellis-gui-bench [--cards N] [--wrap 0|1]\n"); return 2; }
+        }
+      [NSApplication sharedApplication];
+      Cards(nCards, wrap);
+      List();
+    }
+  return 0;
+}

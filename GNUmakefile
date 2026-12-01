@@ -55,7 +55,7 @@ libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
 # --- Tools ------------------------------------------------------------------
-TOOL_NAME = trellis-case trellis-lint trellis-render trellis-bench
+TOOL_NAME = trellis-case trellis-lint trellis-render trellis-bench trellis-gui-bench
 trellis-case_OBJC_FILES = Tools/trellis-case.m
 trellis-case_TOOL_LIBS = -lTrellisEngine
 trellis-bench_OBJC_FILES = Tools/trellis-bench.m
@@ -65,6 +65,9 @@ trellis-lint_TOOL_LIBS = -lTrellisEngine
 trellis-render_OBJC_FILES = Tools/trellis-render.m Tools/TRSamples.m
 trellis-render_TOOL_LIBS = -lTrellis -lTrellisEngine
 trellis-render_NEEDS_GUI = yes
+trellis-gui-bench_OBJC_FILES = Tools/trellis-gui-bench.m
+trellis-gui-bench_TOOL_LIBS = -lTrellis -lTrellisEngine
+trellis-gui-bench_NEEDS_GUI = yes
 # Windows (MSYS2 CLANG64): trellis-render reads the profile folder through
 # shell32 (its isolation check); trellis-bench reads peak memory through psapi.
 # Both libraries use dispatch_once, and a DLL has to name libdispatch.

@@ -26,6 +26,18 @@ version may change the API listed in docs/api.md, and says so here.
   and the animation test hooks moved to `TRBoxView+Testing.h`. See
   docs/migration-0.12.md.
 
+## 0.11.0 (2026-12-01)
+
+Layout additions (calc(), min()/max()/clamp(), named grid lines,
+`display: contents`, grid baselines), a view layer that repaints and
+lays out far less, profiling signposts, and draft Windows support. Read docs/migration-0.11.md: custom views
+inside a box must now ask for their own repaints.
+
+- **Fixed (memory safety):** a view's accessibility title view (markup
+  `label-for`, `TRSetAccessibilityTitleView`) was held without zeroing;
+  once the title view was freed (a label removed, a markup reload),
+  `TRAccessibilityTitleView` and `TRAccessibilityLabel` used the freed
+  object. It is now held weakly and reads as nil. Present since 0.2.
 - **Changed (repainting):** a layout repaints only views whose frame,
   visibility or style changed; a pass that moves nothing repaints nothing
   (before, every box was marked for display on every pass). A custom

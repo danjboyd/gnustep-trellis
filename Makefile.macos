@@ -69,6 +69,14 @@ $(B)/trellis-bench: Tools/trellis-bench.m $(B)/libTrellisEngine.dylib
 	$(CC) $(CFLAGS) -framework Foundation -L$(B) -lTrellisEngine \
 	  -Wl,-rpath,@executable_path Tools/trellis-bench.m -o $@
 
+# Puts windows on screen: on a shared Mac, run it only in a screen slot.
+# It is not part of gui or any check target.
+$(B)/trellis-gui-bench: Tools/trellis-gui-bench.m $(B)/libTrellis.dylib
+	$(CC) $(CFLAGS) -ISource/View -framework AppKit -L$(B) -lTrellis -lTrellisEngine \
+	  -Wl,-rpath,@executable_path Tools/trellis-gui-bench.m -o $@
+
+gui-bench: $(B)/trellis-gui-bench
+
 $(B)/trellis-render: Tools/trellis-render.m Tools/TRSamples.m $(B)/libTrellis.dylib
 	$(CC) $(CFLAGS) -ISource/View -framework AppKit -L$(B) -lTrellis -lTrellisEngine \
 	  -Wl,-rpath,@executable_path Tools/trellis-render.m Tools/TRSamples.m -o $@
@@ -169,4 +177,4 @@ check-importers:
 
 clean:
 	rm -rf $(B)
-.PHONY: all gui check check-view check-preview check-reference check-migration check-importers conformance-record clean
+.PHONY: all gui gui-bench check check-view check-preview check-reference check-migration check-importers conformance-record clean

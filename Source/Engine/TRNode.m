@@ -426,7 +426,7 @@ static TRFloat TRRootInset(TRValue v, TRFloat ref)
   d[@"y"] = @(_frame.y);
   d[@"width"] = @(_frame.width);
   d[@"height"] = @(_frame.height);
-  NSString *decl = [_style declarationString];
+  NSString *decl = [_style cssText];
   if ([decl length]) d[@"style"] = decl;
   if ([_children count])
     {

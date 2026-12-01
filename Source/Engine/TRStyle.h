@@ -29,15 +29,19 @@ TR_ASSUME_NONNULL_BEGIN
 + (instancetype)style;
 /* Parse a declaration block: "display:flex; gap: 8px; padding: 4px 8px".
    Returns nil and fills *error on a syntax error or unknown value. */
-+ (nullable instancetype)styleWithDeclarations:(NSString *)declarations;
 + (nullable instancetype)styleWithDeclarations:(NSString *)declarations error:(NSError **)error;
++ (nullable instancetype)styleWithDeclarations:(NSString *)declarations
+    TR_DEPRECATED("Use +styleWithDeclarations:error: (this one hides why it returned nil)");
 /* Keys: camelCase or kebab-case CSS names. Values: NSNumber (px) or
    NSString (any CSS value: "50%", "auto", "1 1 0", "4px 8px"). */
 + (nullable instancetype)styleWithDictionary:(NSDictionary<NSString *, id> *)dict error:(NSError **)error;
 
 - (BOOL)applyDeclarations:(NSString *)declarations error:(NSError **)error;
 - (BOOL)applyDictionary:(NSDictionary<NSString *, id> *)dict error:(NSError **)error;
-- (BOOL)setValue:(id)value forProperty:(NSString *)property error:(NSError **)error;
+/* One property by CSS name (camelCase or kebab-case). */
+- (BOOL)setCSSValue:(id)value forProperty:(NSString *)property error:(NSError **)error;
+- (BOOL)setValue:(id)value forProperty:(NSString *)property error:(NSError **)error
+    TR_DEPRECATED("Use -setCSSValue:forProperty:error: (this name reads like key-value coding)");
 
 /* Non-layout declarations, keyed by kebab-case name, values as written. */
 @property (nonatomic, readonly) NSDictionary<NSString *, NSString *> *otherDeclarations;
@@ -78,13 +82,17 @@ TR_ASSUME_NONNULL_BEGIN
 - (void)setBorderWidth:(TRValue)v forEdge:(TREdge)edge;
 - (TRValue)insetForEdge:(TREdge)edge;
 - (void)setInset:(TRValue)v forEdge:(TREdge)edge;
-/* Convenience: set all four edges. */
-- (void)setMargin:(TRValue)v;
-- (void)setPadding:(TRValue)v;
-- (void)setGap:(TRValue)v;
+/* Convenience: all four edges; both gaps. */
+- (void)setMarginForAllEdges:(TRValue)v;
+- (void)setPaddingForAllEdges:(TRValue)v;
+- (void)setRowAndColumnGap:(TRValue)v;
+- (void)setMargin:(TRValue)v TR_DEPRECATED("Use -setMarginForAllEdges:");
+- (void)setPadding:(TRValue)v TR_DEPRECATED("Use -setPaddingForAllEdges:");
+- (void)setGap:(TRValue)v TR_DEPRECATED("Use -setRowAndColumnGap:");
 
 /* The style as CSS declarations, non-initial values only. */
-- (NSString *)declarationString;
+@property (nonatomic, readonly, copy) NSString *cssText;
+- (NSString *)declarationString TR_DEPRECATED("Use cssText");
 
 @end
 

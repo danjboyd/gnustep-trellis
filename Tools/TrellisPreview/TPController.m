@@ -485,7 +485,7 @@ static NSDictionary *TPDump(NSView *v, TRNode *node)
     {
       /* Layout style and matched container conditions, as in
          trellis-render's dump, so a Preview export replays the same. */
-      NSString *decl = [node.style declarationString];
+      NSString *decl = [node.style cssText];
       if ([decl length]) d[@"style"] = decl;
       if (node.style.position == TRPositionAbsolute) d[@"position"] = @"absolute";
       TROverflow ov = node.style.overflow;

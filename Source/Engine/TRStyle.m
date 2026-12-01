@@ -786,7 +786,7 @@ const TRStyleStorage *TRStyleStorageForDirection(TRStyle *st, TRDirection dir)
       if ([val hasSuffix: @"!important"])
         val = [[val substringToIndex: [val length] - 10]
           stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
-      if (![self setValue: val forProperty: prop error: error]) return NO;
+      if (![self setCSSValue: val forProperty: prop error: error]) return NO;
     }
   return YES;
 }
@@ -794,11 +794,16 @@ const TRStyleStorage *TRStyleStorageForDirection(TRStyle *st, TRDirection dir)
 - (BOOL)applyDictionary:(NSDictionary *)dict error:(NSError **)error
 {
   for (NSString *key in dict)
-    if (![self setValue: dict[key] forProperty: key error: error]) return NO;
+    if (![self setCSSValue: dict[key] forProperty: key error: error]) return NO;
   return YES;
 }
 
 - (BOOL)setValue:(id)value forProperty:(NSString *)property error:(NSError **)error
+{
+  return [self setCSSValue: value forProperty: property error: error];
+}
+
+- (BOOL)setCSSValue:(id)value forProperty:(NSString *)property error:(NSError **)error
 {
   /* Custom properties (--name) are resolved by the markup layer; a style
      set from code accepts and ignores them. */
@@ -1344,9 +1349,12 @@ ACCESSOR(NSInteger, order, setOrder, order)
 - (void)setBorderWidth:(TRValue)v forEdge:(TREdge)e { _s.border[e] = v; _rtlEdges[2][e] = v; [self changed]; }
 - (TRValue)insetForEdge:(TREdge)e { return _s.inset[e]; }
 - (void)setInset:(TRValue)v forEdge:(TREdge)e { _s.inset[e] = v; _rtlEdges[3][e] = v; [self changed]; }
-- (void)setMargin:(TRValue)v { for (int i = 0; i < 4; i++) _s.margin[i] = _rtlEdges[0][i] = v; [self changed]; }
-- (void)setPadding:(TRValue)v { for (int i = 0; i < 4; i++) _s.padding[i] = _rtlEdges[1][i] = v; [self changed]; }
-- (void)setGap:(TRValue)v { _s.rowGap = _s.columnGap = v; [self changed]; }
+- (void)setMarginForAllEdges:(TRValue)v { for (int i = 0; i < 4; i++) _s.margin[i] = _rtlEdges[0][i] = v; [self changed]; }
+- (void)setPaddingForAllEdges:(TRValue)v { for (int i = 0; i < 4; i++) _s.padding[i] = _rtlEdges[1][i] = v; [self changed]; }
+- (void)setRowAndColumnGap:(TRValue)v { _s.rowGap = _s.columnGap = v; [self changed]; }
+- (void)setMargin:(TRValue)v { [self setMarginForAllEdges: v]; }
+- (void)setPadding:(TRValue)v { [self setPaddingForAllEdges: v]; }
+- (void)setGap:(TRValue)v { [self setRowAndColumnGap: v]; }
 
 /* ------------------------------------------------------------------ */
 #pragma mark Serialisation
@@ -1386,6 +1394,11 @@ static NSString *TRSelfAlignName(const TRKeyword *table, TRAlign a, BOOL isSelf)
 }
 
 - (NSString *)declarationString
+{
+  return [self cssText];
+}
+
+- (NSString *)cssText
 {
   TRStyleStorage d = TRStyleStorageInitial();
   NSMutableArray *out = [NSMutableArray array];
@@ -1482,7 +1495,7 @@ static NSString *TRSelfAlignName(const TRKeyword *table, TRAlign a, BOOL isSelf)
 
 - (NSString *)description
 {
-  return [NSString stringWithFormat: @"<TRStyle %@>", [self declarationString]];
+  return [NSString stringWithFormat: @"<TRStyle %@>", [self cssText]];
 }
 
 @end

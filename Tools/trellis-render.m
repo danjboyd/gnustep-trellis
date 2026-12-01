@@ -172,7 +172,7 @@ static NSDictionary *TRDumpView(NSView *v, TRNode *node)
     }
   if (node)
     {
-      NSString *decl = [node.style declarationString];
+      NSString *decl = [node.style cssText];
       if ([decl length]) d[@"style"] = decl;
       if (node.style.position == TRPositionAbsolute) d[@"position"] = @"absolute";
       TROverflow ov = node.style.overflow;

@@ -63,12 +63,12 @@ int main(void)
   @autoreleasepool
     {
       NSString *decl = @"width: clamp(10px, 25% + 4px, 50px)";
-      TRStyle *s = [TRStyle styleWithDeclarations: decl];
-      NSString *out = [s declarationString];
+      TRStyle *s = [TRStyle styleWithDeclarations: decl error: NULL];
+      NSString *out = [s cssText];
       check([out rangeOfString: @"clamp(10px, 25% + 4px, 50px)"].location != NSNotFound,
             [NSString stringWithFormat: @"declarationString keeps the expression (%@)", out]);
-      TRStyle *back = [TRStyle styleWithDeclarations: out];
-      check([[back declarationString] isEqualToString: out], @"the serialized value parses back to the same value");
+      TRStyle *back = [TRStyle styleWithDeclarations: out error: NULL];
+      check([[back cssText] isEqualToString: out], @"the serialized value parses back to the same value");
 
       check(fabs(widthIn(@"width: calc(100% - clamp(10px, 25%, 50px))", 400) - 350) < 0.01, @"clamp at its max");
       check(fabs(widthIn(@"width: calc(100% - clamp(10px, 25%, 50px))", 100) - 75) < 0.01, @"clamp between its bounds");

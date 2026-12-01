@@ -148,6 +148,17 @@ int main(int argc, char **argv)
       [root setStyleDeclarations: @"width: 160px; height: 40px" forSubview: a];
       Check("a box grows and its sibling moves", w, root);
 
+      /* A change while the run loop tracks an event (a slider drag, an
+         open menu) is laid out and drawn in that same turn. */
+      [root setStyleDeclarations: @"width: 130px; height: 40px" forSubview: a];
+      [[NSRunLoop currentRunLoop] runMode: NSEventTrackingRunLoopMode
+                               beforeDate: [NSDate distantPast]];
+      Expect("a change is laid out in one turn of the event-tracking run loop",
+             fabs(NSWidth([a frame]) - 130) < 0.5);
+      Check("... and drawn", w, root);
+      [root setStyleDeclarations: @"width: 160px; height: 40px" forSubview: a];
+      Check("a box grows back", w, root);
+
       [root setHidden: YES forSubview: a];
       Check("a box is hidden", w, root);
 
@@ -228,6 +239,36 @@ int main(int argc, char **argv)
       gReloaded = @"Reloaded with much longer text that takes two or three lines in this narrow list";
       [vb reloadItemsAtIndexes: [NSIndexSet indexSetWithIndex: 3]];
       Check("a virtual list with a row reloaded to longer text", lw, vb);
+
+      /* Boxes built before they are nested (cards filled, then added) each
+         scheduled a layout while they were roots; those must not each lay
+         the whole tree out again once nested. */
+      NSWindow *bw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 200)
+                                                 styleMask: NSWindowStyleMaskBorderless
+                                                   backing: NSBackingStoreBuffered defer: NO];
+      [bw setReleasedWhenClosed: NO];
+      CountRow *broot = [[CountRow alloc] initWithStyle:
+        @"flex-direction: row; flex-wrap: wrap; gap: 4px; background-color: #ffffff"];
+      [bw setContentView: broot];
+      for (int c = 0; c < 20; c++)
+        {
+          CountRow *bcard = [[CountRow alloc] initWithStyle: @"flex-direction: column; padding: 2px"];
+          for (int r = 0; r < 3; r++)
+            {
+              CountRow *brow = [[CountRow alloc] initWithStyle: @"height: 8px; background-color: #ddd"];
+              [bcard addSubview: brow style: @""];
+            }
+          [broot addSubview: bcard style: @"width: 60px"];
+        }
+      [bw orderFront: nil];
+      gLayouts = 0;
+      Frame(bw);
+      Frame(bw);
+      char lbuf[160];
+      snprintf(lbuf, sizeof lbuf, "80 boxes built bottom-up lay out as one tree, once (%ld root layouts)",
+               gLayouts);
+      Expect(lbuf, gLayouts <= 2);
+      Check("the bottom-up tree", bw, broot);
     }
   printf(gFail ? "REPAINT FAIL (%d)\n" : "REPAINT OK\n", gFail);
   return gFail ? 1 : 0;

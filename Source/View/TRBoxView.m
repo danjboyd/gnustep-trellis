@@ -339,6 +339,7 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 
 @interface TRBoxView ()
 - (void)runScheduledLayout;
+- (void)cancelScheduledLayout;
 @end
 
 /* An ARC weak reference. GNUstep's weak NSHashTable can hand back an
@@ -405,6 +406,23 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
   [b runScheduledLayout];
 }
 @end
+
+/* A scheduled layout runs as a run-loop performer in the modes a window
+   displays in (GNUstep's autodisplay uses these three), so it isn't held
+   back while an event is tracked (a slider drag, an open menu, Cocoa's
+   live resize) the way a zero-delay timer in the default mode was. Its
+   order is below GNUstep's autodisplay performer (600000), so a turn lays
+   out first and then draws the new frames once. */
+static NSArray *TRLayoutRunLoopModes(void)
+{
+  static NSArray *modes;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    modes = @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode, NSEventTrackingRunLoopMode ];
+  });
+  return modes;
+}
+static const NSUInteger TRLayoutPerformOrder = 500000;
 
 /* The target of a box's animation timer, holding the box weakly (an
    NSTimer retains its target). */
@@ -786,7 +804,7 @@ static BOOL TRFingerprintUpdate(TRLeafFingerprint *fp, NSView *v)
   _tearingDown = YES;
   if (_trigger != nil)
     {
-      [NSObject cancelPreviousPerformRequestsWithTarget: _trigger];
+      [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: _trigger];
       _trigger->box = nil;
     }
   [_animationTimer invalidate];
@@ -873,7 +891,12 @@ static BOOL TRFingerprintUpdate(TRLeafFingerprint *fp, NSView *v)
 {
   TRNode *n;
   if ([view isKindOfClass: [TRBoxView class]])
-    n = [(TRBoxView *)view node];
+    {
+      n = [(TRBoxView *)view node];
+      /* It was a root until now: its own pending layout is the new root's
+         job (which schedules one for the added subview anyway). */
+      [(TRBoxView *)view cancelScheduledLayout];
+    }
   else if ([view isKindOfClass: [NSScrollView class]])
     {
       /* A scroll view has no intrinsic size, so it gets no measure block:
@@ -1015,13 +1038,33 @@ static NSView *TRFocusedViewIn(NSView *box)
       _trigger = [TRLayoutTrigger new];
       _trigger->box = self;
     }
-  [_trigger performSelector: @selector(fire) withObject: nil afterDelay: 0];
+  [[NSRunLoop currentRunLoop] performSelector: @selector(fire)
+                                       target: _trigger
+                                     argument: nil
+                                        order: TRLayoutPerformOrder
+                                        modes: TRLayoutRunLoopModes()];
+}
+
+- (void)cancelScheduledLayout
+{
+  if (!_layoutScheduled) return;
+  _layoutScheduled = NO;
+  if (_trigger != nil)
+    [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: _trigger];
 }
 
 - (void)runScheduledLayout
 {
+  if (!_layoutScheduled) return;
+  _layoutScheduled = NO;
+  /* Scheduled while this box was a root, and it has since been nested:
+     the root lays the tree out (a stale layout here used to run the whole
+     tree again, once for every box built before it was added). */
+  TRBoxView *root = [self rootBox];
+  if (root != self) { [root scheduleLayout]; return; }
   /* Content and style changes animate (if the style asks); resizes don't. */
-  if (_layoutScheduled) { _animateNextLayout = YES; [self layoutTrellis]; }
+  _animateNextLayout = YES;
+  [self layoutTrellis];
 }
 
 /* Remeasure leaves whose content changed since the last layout. */

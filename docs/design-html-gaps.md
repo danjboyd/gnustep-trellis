@@ -124,3 +124,22 @@ hyphen.
 
 At 04d6e2c on macOS: R6 matches; R1 (B1) and R5 (G4) are known
 differences; R2 (G3), R3 (G5) and R4 (G6) are rejected at load.
+
+At 04ab6ac on Linux (draft/responsiveness-c): R1, R2, R3 and R5 match;
+R4 (G6) is rejected at load and R6 (B2) is a known difference. The two
+latest fixes: 9882e5e (G4: a styled button draws its background and
+radius and is its padding around one line; BOXPAINT) and 04ab6ac (G5:
+<span> colour, weight and style; font-style on labels with an italic
+face; RICHTEXT). Linux at 04ab6ac: make check 4051/4051 and 204/204
+with DEADPROPERTIES, check-gui (all), check-reference, check-migration,
+check-html-parity and parity (GNUstep theme) pass.
+
+Still to check on macOS at 04ab6ac:
+- check-html-parity: R3 and R5 should match there too (both had marks
+  on macOS as well).
+- check-view: BOXPAINT's styled-button checks (TRFlatButtonCell's
+  -drawWithFrame:inView: under a layer-backed NSButton) and RICHTEXT's
+  span checks, including italic on a label (macOS has an italic system
+  face, so that check runs there; it is vacuous on this Linux host).
+- A styled button's look under the Aqua bezel code path: pressed and
+  disabled states, by eye in TrellisPreview.

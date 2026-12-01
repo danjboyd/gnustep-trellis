@@ -513,6 +513,39 @@ int main(int argc, char **argv)
       @catch (NSException *e) { raised = [[e name] isEqualToString: NSInvalidArgumentException]; }
       Expect("-setStyleDeclarations: still raises on a bad declaration", raised);
 
+      /* -layoutTrellisIfNeeded lays out only when a change is pending,
+         and right away (frames can be read after it). */
+      {
+        /* Let layouts other parts of this test left pending run first. */
+        [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.02]];
+        TRBoxView *lr = [[TRBoxView alloc] initWithStyle: @"flex-direction: row; padding: 2px"];
+        TRBoxView *lc = [[TRBoxView alloc] initWithStyle: @"width: 10px; height: 10px"];
+        [lr addSubview: lc style: @""];
+        [lr setFrame: NSMakeRect(0, 0, 200, 50)];
+        [lr layoutTrellis];
+        Expect("nothing pending after a layout", !lr.needsTrellisLayout);
+        [lr setStyleDeclarations: @"width: 40px" forSubview: lc];
+        Expect("a style change marks the tree", lr.needsTrellisLayout && lc.needsTrellisLayout);
+        [lc layoutTrellisIfNeeded];
+        Expect("-layoutTrellisIfNeeded (on any box) lays it out now",
+               NSWidth([lc frame]) == 40 && !lr.needsTrellisLayout);
+        long before = gRootLayouts;
+        IMP saved = method_setImplementation(class_getInstanceMethod([TRBoxView class], @selector(layoutTrellis)),
+                                             (IMP)CountingLayout);
+        gLayoutIMP = saved;
+        [lr layoutTrellisIfNeeded];
+        Expect("... and does nothing when nothing is pending", gRootLayouts == before);
+        [lr setNeedsTrellisLayout];
+        Expect("-setNeedsTrellisLayout marks it", lr.needsTrellisLayout);
+        [lr layoutTrellisIfNeeded];
+        Expect("... and the next -layoutTrellisIfNeeded lays out once", gRootLayouts == before + 1);
+        /* The run loop's performer was taken off: it lays out nothing more. */
+        before = gRootLayouts;
+        [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.02]];
+        Expect("no stale layout runs from the run loop afterwards", gRootLayouts == before);
+        method_setImplementation(class_getInstanceMethod([TRBoxView class], @selector(layoutTrellis)), saved);
+      }
+
       /* Styling boxes while a tree is built, before it's in a window,
          marks nothing for display (it's drawn whole when it joins one);
          the first display shows the styles, and a restyle once it's in a

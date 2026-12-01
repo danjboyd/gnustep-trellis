@@ -1114,6 +1114,26 @@ static NSString *TRLayoutText(TRStyle *st)
   return root->_layoutScheduled;
 }
 
+- (BOOL)needsTrellisLayout
+{
+  return [self layoutPending];
+}
+
+- (void)setNeedsTrellisLayout
+{
+  [[self rootBox] scheduleLayout];
+}
+
+- (void)layoutTrellisIfNeeded
+{
+  TRBoxView *root = [self rootBox];
+  if (!root->_layoutScheduled) return;
+  /* The performer would find nothing to do; take it off the run loop. */
+  if (root->_trigger != nil)
+    [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: root->_trigger];
+  [root runScheduledLayout];
+}
+
 - (void)setStyle:(TRStyle *)style
 {
   NSString *before = [self layoutPending] ? nil : TRLayoutText(_node.style);

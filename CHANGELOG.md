@@ -5,6 +5,17 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (layout, 0.12 draft):** `-[TRBoxView layoutTrellisIfNeeded]`
+  (lays out now only if a change is pending), `-setNeedsTrellisLayout`
+  and `needsTrellisLayout`, AppKit's needsLayout pattern for Trellis
+  trees; `-[TRNode subtreeUnchangedInLastLayout]` for view layers.
+- **Changed (performance, 0.12 draft):** a layout pass re-applies frames
+  only to the parts of the tree the engine laid out anew (a pass with
+  nothing changed: 0.321 -> 0.143 ms in trellis-gui-bench), rebuilds the
+  Tab order only when it may have changed (not on every resize pass),
+  and measures leaves without a weak-reference load each time. Setting a
+  tab index now schedules a layout.
+
 - **Added (stylesheets, 0.12 draft):** the structural pseudo-classes
   `:first-child`, `:last-child`, `:only-child`, `:nth-child()`,
   `:nth-last-child()`, `:first-of-type`, `:last-of-type`,

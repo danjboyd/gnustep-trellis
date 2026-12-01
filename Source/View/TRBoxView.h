@@ -97,6 +97,16 @@ TR_MAIN_THREAD
 
 /* Lays out now (only meaningful on the outermost box). */
 - (void)layoutTrellis;
+/* Coalesced layout, like AppKit's needsLayout (since 0.12). Changes
+   (styles, subviews, content, hidden flags) mark the tree, and it is
+   laid out once, before the next display. -setNeedsTrellisLayout marks
+   it for a change Trellis can't see; -layoutTrellisIfNeeded lays out
+   now only if something is pending (otherwise it costs nothing): call
+   it before reading frames right after a change, instead of
+   -layoutTrellis, which always lays out. Any box of the tree will do. */
+@property (nonatomic, readonly) BOOL needsTrellisLayout;
+- (void)setNeedsTrellisLayout;
+- (void)layoutTrellisIfNeeded;
 /* The outermost TRBoxView of this tree. */
 @property (nonatomic, readonly) TRBoxView *rootBox;
 /* The direction this box's layout tree inherits: the enclosing box's at

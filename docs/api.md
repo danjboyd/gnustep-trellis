@@ -120,7 +120,9 @@ warning; the 0.12 names are `-setCSSValue:forProperty:error:`, `cssText`,
 `TRDefines.h`, the `...error:` style setters on TRBoxView,
 `TRStyleErrorCode`/`TRMarkupErrorCode`, `TRLintFindings()`/
 `TRLintFinding`, `TRLoaderOwner`, `TRBoxView+Testing.h` (test hooks, out
-of TRBoxView.h). Every public header is annotated for nullability.
+of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
+`-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
+Every public header is annotated for nullability.
 
 ## Threading and performance
 
@@ -156,8 +158,14 @@ Changes don't lay out at once. Setting a style, adding a view or changing
 a label's text schedules one layout per run-loop turn; it runs before the
 window draws, also while an event is tracked (a slider drag, an open
 menu). A layout repaints only views whose frame, visibility or style
-changed. `-layoutTrellis` lays out now; prefer letting the scheduled
-layout run.
+changed. To read frames right after a change, call
+`-layoutTrellisIfNeeded` (since 0.12): it lays out only if a change is
+pending, and costs nothing otherwise. `-layoutTrellis` always lays out;
+prefer letting the scheduled layout run. `-setNeedsTrellisLayout`
+schedules one for a change Trellis can't see, and `needsTrellisLayout`
+says whether one is pending. A layout re-applies frames only where the
+engine laid something out anew: an unchanged part of the tree costs
+almost nothing (`-[TRNode subtreeUnchangedInLastLayout]`).
 
 Trellis marks its phases as signpost intervals (`Layout`, `Engine`,
 `Apply`, `Draw`, `VirtualUpdate`, `Parse`, `Load`). On macOS they are

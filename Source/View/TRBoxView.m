@@ -733,6 +733,38 @@ static void TRCheckMainThread(const char *what)
   if (strict) abort();
 }
 
+/* Declarations that change only how a box or its text is painted, never
+   its size or anyone's position: a style change made of these repaints
+   without a layout (Chromium and Compose separate paint from layout the
+   same way). Everything else, font changes included, lays out. */
+static BOOL TRIsPaintOnlyProperty(NSString *name)
+{
+  static NSSet *paint;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    paint = [NSSet setWithObjects: @"background", @"background-color", @"color", @"opacity",
+             @"border-color", @"border-left-color", @"border-top-color", @"border-right-color",
+             @"border-bottom-color", @"border-style", @"border-left-style", @"border-top-style",
+             @"border-right-style", @"border-bottom-style", @"border-radius", @"box-shadow",
+             @"cursor", @"outline", @"outline-color", @"outline-style", @"-tr-layout-transition", nil];
+  });
+  return [paint containsObject: name];
+}
+
+/* The part of a style that layout reads: its declarations without the
+   paint-only ones. Two styles with the same layout text lay out alike. */
+static NSString *TRLayoutText(TRStyle *st)
+{
+  NSMutableArray *keep = [NSMutableArray array];
+  for (NSString *decl in [st.cssText componentsSeparatedByString: @"; "])
+    {
+      NSRange colon = [decl rangeOfString: @":"];
+      NSString *name = colon.location == NSNotFound ? decl : [decl substringToIndex: colon.location];
+      if (!TRIsPaintOnlyProperty(name)) [keep addObject: decl];
+    }
+  return [keep componentsJoinedByString: @"; "];
+}
+
 /* ------------------------------------------------------------------ */
 
 @implementation TRBoxView
@@ -921,16 +953,20 @@ static void TRCheckMainThread(const char *what)
 
 - (void)setStyle:(TRStyle *)style
 {
+  NSString *before = TRLayoutText(_node.style);
   _node.style = style;
   [self trellisStyleDidChange];
-  [self scheduleLayout];
+  if (![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
 }
 
 - (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error
 {
+  NSString *before = TRLayoutText(_node.style);
   BOOL ok = [_node.style applyDeclarations: declarations error: error];
   [self trellisStyleDidChange];
-  [self scheduleLayout];
+  /* A paint-only change (a background, a border colour) repaints the box
+     without a layout. */
+  if (![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
   return ok;
 }
 
@@ -1047,11 +1083,15 @@ static void TRCheckMainThread(const char *what)
                                           userInfo: @{NSLocalizedDescriptionKey: @"not a subview of this box"}];
       return NO;
     }
+  NSString *before = TRLayoutText(n.style);
   BOOL ok = [n.style applyDeclarations: declarations error: error];
   TRApplyTextStyle(view, n.style.otherDeclarations);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
-  [_signatures removeObjectForKey: view];
-  [self scheduleLayout];
+  if (![TRLayoutText(n.style) isEqualToString: before])
+    {
+      [_signatures removeObjectForKey: view];
+      [self scheduleLayout];
+    }
   return ok;
 }
 

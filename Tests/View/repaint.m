@@ -406,6 +406,41 @@ int main(int argc, char **argv)
                  strstr(buf, "off the main thread") != NULL);
         }
 
+      /* A paint-only change (background, border colour, text colour)
+         repaints without a layout; a size or font change still lays out. */
+      {
+        NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 200, 100)
+                                                   styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [pw setReleasedWhenClosed: NO];
+        CountRow *proot = [[CountRow alloc] initWithStyle: @"padding: 4px; gap: 4px; background-color: #fff"];
+        CountRow *pbox = [[CountRow alloc] initWithStyle: @"width: 50px; height: 20px; background-color: #c00"];
+        NSTextField *plabel = [[NSTextField alloc] initWithFrame: NSZeroRect];
+        [plabel setStringValue: @"Paint"];
+        [plabel setBezeled: NO];
+        [plabel setDrawsBackground: NO];
+        [proot addSubview: pbox style: @""];
+        [proot addSubview: plabel style: @""];
+        [pw setContentView: proot];
+        [pw orderFront: nil];
+        Frame(pw);
+        gLayouts = 0;
+        [pbox setStyleDeclarations: @"width: 50px; height: 20px; background-color: #0c0; border-radius: 3px"];
+        [proot setStyleDeclarations: @"color: #00f" forSubview: plabel];
+        Frame(pw);
+        Expect("a paint-only change lays nothing out", gLayouts == 0);
+        Check("... and repaints", pw, proot);
+        [pbox setStyleDeclarations: @"width: 70px; height: 20px; background-color: #0c0"];
+        Frame(pw);
+        Expect("a size change still lays out", gLayouts >= 1);
+        gLayouts = 0;
+        [proot setStyleDeclarations: @"font-size: 20px" forSubview: plabel];
+        Frame(pw);
+        Expect("a font change still lays out", gLayouts >= 1);
+        Check("... and draws the bigger text in place", pw, proot);
+        [pw orderOut: nil];
+      }
+
       /* Style strings come in pairs: ...error: reports, the short form
          raises. */
       TRBoxView *eb = [[TRBoxView alloc] initWithStyle: @"padding: 1px"];

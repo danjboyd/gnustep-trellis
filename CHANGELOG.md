@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (text, 0.12 draft):** `letter-spacing` on labels and text (px
+  or em; `normal`), as a kern between letters. Before, it was an unknown
+  property and the stylesheet rule was rejected.
 - **Added (text, 0.12 draft):** `line-height` on labels and text: a
   number (times the font size), px, em or %; `normal` goes back to the
   font's own. Lines are exactly that tall, measured and drawn alike, and

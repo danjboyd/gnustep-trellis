@@ -17,6 +17,7 @@
 
 static char kTRTabIndexKey, kTRA11yLabelKey, kTRA11yTitleKey, kTRA11yRoleKey, kTRA11yCollectionKey, kTRA11yPositionKey;
 static char kTRLineHeightKey;   /* NSNumber: the CSS line-height in points, on a text control */
+static char kTRLetterSpacingKey;   /* NSNumber: the CSS letter-spacing in points */
 
 /* An associated object can't be weak (OBJC_ASSOCIATION_ASSIGN doesn't
    zero), so a view's title view is held weakly by a small retained box:
@@ -307,16 +308,19 @@ static CGFloat TRLineHeightFor(NSString *v, CGFloat fontSize)
   return n * fontSize;
 }
 
-/* A text control's string with its line height: an attributed string
-   with the control's font, colour and alignment and a paragraph style
-   whose lines are exactly that tall, as in CSS. Measuring (-cellSize,
-   the text cache) and drawing both read it. A label whose text is set
-   again with -setStringValue: loses it; -refreshSignatures puts it back
-   before the next layout. Editable fields are left alone. */
+/* A text control's string with its line height and letter spacing: an
+   attributed string with the control's font, colour and alignment, a
+   paragraph style whose lines are exactly that tall, and a kern after
+   each character, as in CSS. Measuring (-cellSize, the text cache) and
+   drawing both read it. A label whose text is set again with
+   -setStringValue: loses it; -refreshSignatures puts it back before the
+   next layout. Editable fields are left alone. */
 static BOOL TRApplyLineHeight(NSControl *ctl)
 {
   NSNumber *lh = objc_getAssociatedObject(ctl, &kTRLineHeightKey);
-  if (lh == nil || ![ctl isKindOfClass: [NSTextField class]] || [(NSTextField *)ctl isEditable]) return NO;
+  NSNumber *ls = objc_getAssociatedObject(ctl, &kTRLetterSpacingKey);
+  if ((lh == nil && ls == nil) || ![ctl isKindOfClass: [NSTextField class]] || [(NSTextField *)ctl isEditable])
+    return NO;
   NSCell *cell = [ctl cell];
   NSMutableParagraphStyle *ps = [[NSParagraphStyle defaultParagraphStyle] mutableCopy];
   [ps setAlignment: [ctl alignment]];
@@ -332,6 +336,7 @@ static BOOL TRApplyLineHeight(NSControl *ctl)
   NSColor *tc = [(NSTextField *)ctl textColor];
   if (tc) attrs[NSForegroundColorAttributeName] = tc;
   attrs[NSParagraphStyleAttributeName] = ps;
+  if (ls != nil) attrs[NSKernAttributeName] = ls;
   [ctl setAttributedStringValue: [[NSAttributedString alloc] initWithString: [ctl stringValue] ?: @""
                                                                  attributes: attrs]];
   return YES;
@@ -342,12 +347,33 @@ static BOOL TRApplyLineHeight(NSControl *ctl)
 static BOOL TRLineHeightLost(NSView *v)
 {
   NSNumber *lh = objc_getAssociatedObject(v, &kTRLineHeightKey);
-  if (lh == nil || ![v isKindOfClass: [NSTextField class]] || [(NSTextField *)v isEditable]) return NO;
+  NSNumber *ls = objc_getAssociatedObject(v, &kTRLetterSpacingKey);
+  if ((lh == nil && ls == nil) || ![v isKindOfClass: [NSTextField class]] || [(NSTextField *)v isEditable])
+    return NO;
   NSAttributedString *as = [(NSTextField *)v attributedStringValue];
   if ([as length] == 0) return NO;
-  NSParagraphStyle *ps = [as attribute: NSParagraphStyleAttributeName atIndex: 0 effectiveRange: NULL];
-  CGFloat h = [lh doubleValue];
-  return h > 0 && (ps == nil || fabs([ps maximumLineHeight] - h) > 0.01);
+  if (lh != nil)
+    {
+      NSParagraphStyle *ps = [as attribute: NSParagraphStyleAttributeName atIndex: 0 effectiveRange: NULL];
+      if (ps == nil || fabs([ps maximumLineHeight] - [lh doubleValue]) > 0.01) return YES;
+    }
+  if (ls != nil)
+    {
+      NSNumber *k = [as attribute: NSKernAttributeName atIndex: 0 effectiveRange: NULL];
+      if (k == nil || fabs([k doubleValue] - [ls doubleValue]) > 0.001) return YES;
+    }
+  return NO;
+}
+
+/* CSS letter-spacing for a font size: px, or em of the font size;
+   normal (or junk) is 0. */
+static CGFloat TRLetterSpacingFor(NSString *v, CGFloat fontSize)
+{
+  v = [[v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+  if ([v length] == 0 || [v isEqualToString: @"normal"]) return 0;
+  double n = [v doubleValue];
+  if ([v hasSuffix: @"em"]) return n * fontSize;
+  return n;
 }
 
 static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
@@ -409,13 +435,20 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       BOOL wrap = ![v isEqualToString: @"nowrap"] && ![v isEqualToString: @"pre"];
       [[ctl cell] setWraps: wrap];
     }
-  /* line-height (after the font, which a multiplier is relative to). */
-  if ((v = decls[@"line-height"]) != nil || objc_getAssociatedObject(ctl, &kTRLineHeightKey) != nil)
+  /* line-height and letter-spacing (after the font, which multipliers
+     and em are relative to). */
+  NSString *lhv = decls[@"line-height"], *lsv = decls[@"letter-spacing"];
+  BOOL had = objc_getAssociatedObject(ctl, &kTRLineHeightKey) != nil
+             || objc_getAssociatedObject(ctl, &kTRLetterSpacingKey) != nil;
+  if (lhv != nil || lsv != nil || had)
     {
-      CGFloat h = v ? TRLineHeightFor(v, [[ctl font] pointSize] ?: 12) : 0;
+      CGFloat size = [[ctl font] pointSize] ?: 12;
+      CGFloat h = lhv ? TRLineHeightFor(lhv, size) : 0;
+      CGFloat k = lsv ? TRLetterSpacingFor(lsv, size) : 0;
       objc_setAssociatedObject(ctl, &kTRLineHeightKey, h > 0 ? @(h) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-      if (h > 0) TRApplyLineHeight(ctl);
-      else if (v == nil && [ctl isKindOfClass: [NSTextField class]] && ![(NSTextField *)ctl isEditable])
+      objc_setAssociatedObject(ctl, &kTRLetterSpacingKey, k != 0 ? @(k) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      if (h > 0 || k != 0) TRApplyLineHeight(ctl);
+      else if (had && [ctl isKindOfClass: [NSTextField class]] && ![(NSTextField *)ctl isEditable])
         [ctl setStringValue: [ctl stringValue] ?: @""];   /* back to plain text */
     }
   /* Rich labels rebuild their runs over the new font and colour. */

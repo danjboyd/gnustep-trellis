@@ -26,10 +26,6 @@
   },
   {
    "spec": "R2-letter-spacing.trellis",
-   "rejected": {
-    "linux": "G3",
-    "macos": "G3"
-   },
    "checks": [
     {
      "at": "tier",

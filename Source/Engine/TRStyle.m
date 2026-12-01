@@ -604,7 +604,7 @@ static NSSet *TRVisualProperties(void)
     set = [NSSet setWithObjects:
       @"background", @"background-color", @"color", @"opacity",
       @"font", @"font-family", @"font-size", @"font-weight", @"font-style",
-      @"line-height", @"text-align", @"white-space", @"text-overflow",
+      @"line-height", @"letter-spacing", @"text-align", @"white-space", @"text-overflow",
       @"border-color", @"border-style", @"border-radius",
       @"border-top-color", @"border-right-color", @"border-bottom-color",
       @"border-left-color", @"border-top-style", @"border-right-style",

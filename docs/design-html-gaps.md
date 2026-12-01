@@ -34,7 +34,7 @@ order is a proposal; Dan sets the priorities.
 |-------|-----|-------|----------|------|
 | G1 | `opacity` | accepted, ignored | `alphaValue` on the view (layer-backed on Cocoa); paint-only, no layout (already in the paint-only list) | small |
 | G2 | `font-family`, `font-style` | accepted, ignored | NSFontManager lookup with the generic families mapped (`system-ui`, `monospace`, `serif`); part of the text-measure key | small–medium |
-| G3 | `letter-spacing` | lint: unknown property (R2) | NSKernAttributeName in the label's attributed string; part of the text-measure key | small |
+| G3 | `letter-spacing` | **done on draft/responsiveness-c** (R2 matches: 8 px wider, browser 7.92); was: lint unknown property | NSKernAttributeName in the label's attributed string; part of the text-measure key | small |
 | G4 | Button `background` and `border-radius` | lint warning in 0.11 (R5); a flat button keeps a 21 px height for 13 px text | extend TRFlatButtonCell, which already draws its own title; let the flat button's height follow its padding and line box | medium |
 | G5 | Colour on part of a text (`<span>`) | lint error in 0.11 (R3) | runs in TRRichLabel; spans take visual properties only (color, font-weight, font-style), never layout ones | medium |
 | G6 | Structural pseudo-classes (`:first-child`, `:first-of-type` …) | lint error (R4) | resolve at load, see §4 | medium |

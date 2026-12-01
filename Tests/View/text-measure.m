@@ -129,6 +129,27 @@ int main(int argc, char **argv)
         [root layoutTrellis];
         snprintf(lbuf, sizeof lbuf, "line-height: normal goes back to the font's own (%.1f)", NSHeight([label frame]));
         Expect(lbuf, NSHeight([label frame]) < one - 4);
+        /* letter-spacing: 2px after each of 10 characters, kept after new
+           text of the same length. */
+        [[label cell] setWraps: NO];
+        [root setStyleDeclarations: @"letter-spacing: normal" forSubview: label];
+        [label setStringValue: @"ABCDEFGHIJ"];
+        [root layoutTrellis];
+        CGFloat plainW = [[label cell] cellSize].width;
+        [root setStyleDeclarations: @"letter-spacing: 2px" forSubview: label];
+        [root layoutTrellis];
+        CGFloat spacedW = [[label cell] cellSize].width;
+        [label setStringValue: @"KLMNOPQRST"];
+        [root layoutTrellis];
+        NSNumber *kern = [[label attributedStringValue] attribute: NSKernAttributeName atIndex: 0
+                                                            effectiveRange: NULL];
+        /* Between the letters (GNUstep's typesetter adds none after the
+           last one; a browser does: 20). */
+        snprintf(lbuf, sizeof lbuf, "letter-spacing: 2px widens 10 letters by 18-20 (%.0f), kept after new text (kern %.1f)",
+                 spacedW - plainW, [kern doubleValue]);
+        Expect(lbuf, spacedW - plainW >= 17.5 && spacedW - plainW <= 20.5 && fabs([kern doubleValue] - 2) < 0.01);
+        [root setStyleDeclarations: @"letter-spacing: normal" forSubview: label];
+        [[label cell] setWraps: YES];
         [label setStringValue: @"Some value text that wraps onto several lines at narrow widths"];
         [root setStyleDeclarations: @"font-size: 20px" forSubview: label];
       }

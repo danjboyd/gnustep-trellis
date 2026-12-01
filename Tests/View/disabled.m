@@ -71,7 +71,7 @@ int main(void)
       Expect("Tab skips the disabled controls", Focused(win) == V("f"));
 
       /* Enabled again in code, with no relayout: Tab finds them. */
-      TRSetEnabled([TRLoader viewWithIdentifier: @"grp" inView: box], YES);
+      [[TRLoader viewWithIdentifier: @"grp" inView: box] tr_setControlsEnabled: YES];
       Expect("TRSetEnabled on the row", [V("c") isEnabled] && [V("d") isEnabled]);
       [win makeFirstResponder: V("a")];
       SendTab(win);

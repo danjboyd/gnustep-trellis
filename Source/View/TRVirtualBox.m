@@ -634,7 +634,7 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
     }
   if ([v canBecomeKeyView] || [v acceptsFirstResponder])
     {
-      if (TRTabIndex(v) >= 0) [out addObject: v];
+      if ([v tr_tabIndex] >= 0) [out addObject: v];
       return;
     }
   for (NSView *s in [v subviews]) TRAddKeyViews(s, out);

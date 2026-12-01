@@ -143,25 +143,32 @@ TR_MAIN_THREAD
    scroll: disable them from the data source). Disabled controls stay in
    the key-view loop, which skips them, so enabling one later needs no
    relayout. */
-TR_EXTERN void TRSetEnabled(NSView *view, BOOL enabled);
+TR_EXTERN void TRSetEnabled(NSView *view, BOOL enabled)
+    TR_DEPRECATED("Use -[NSView tr_setControlsEnabled:]");
 
 /* The tab index of a view (markup: tabindex="N"); 0 when unset. */
-TR_EXTERN void TRSetTabIndex(NSView *view, NSInteger index);
-TR_EXTERN NSInteger TRTabIndex(NSView *view);
+TR_EXTERN void TRSetTabIndex(NSView *view, NSInteger index) TR_DEPRECATED("Use -[NSView tr_tabIndex]");
+TR_EXTERN NSInteger TRTabIndex(NSView *view) TR_DEPRECATED("Use -[NSView tr_tabIndex]");
 
 /* Accessibility (markup: a11y-label, label-for, role). Trellis records
    these on every platform; on Cocoa they are also set through
    NSAccessibility. GNUstep's AppKit has no accessibility setters yet, so
    there they are only readable through these functions. */
-TR_EXTERN void TRSetAccessibilityLabel(NSView *view, NSString *_Nullable label);
+TR_EXTERN void TRSetAccessibilityLabel(NSView *view, NSString *_Nullable label)
+    TR_DEPRECATED("Use -[NSView tr_accessibilityLabel]");
 /* The explicit label, else the text of the view's title view, else nil. */
-TR_EXTERN NSString *_Nullable TRAccessibilityLabel(NSView *view);
+TR_EXTERN NSString *_Nullable TRAccessibilityLabel(NSView *view)
+    TR_DEPRECATED("Use -[NSView tr_accessibilityLabel]");
 /* The label that names a control (markup: <label label-for="id">). */
-TR_EXTERN void TRSetAccessibilityTitleView(NSView *view, NSView *_Nullable titleView);
-TR_EXTERN NSView *_Nullable TRAccessibilityTitleView(NSView *view);
+TR_EXTERN void TRSetAccessibilityTitleView(NSView *view, NSView *_Nullable titleView)
+    TR_DEPRECATED("Use -[NSView tr_accessibilityTitleView]");
+TR_EXTERN NSView *_Nullable TRAccessibilityTitleView(NSView *view)
+    TR_DEPRECATED("Use -[NSView tr_accessibilityTitleView]");
 /* "group" (a named container) or "none" (hidden from assistive apps). */
-TR_EXTERN void TRSetAccessibilityRole(NSView *view, NSString *_Nullable role);
-TR_EXTERN NSString *_Nullable TRAccessibilityRole(NSView *view);
+TR_EXTERN void TRSetAccessibilityRole(NSView *view, NSString *_Nullable role)
+    TR_DEPRECATED("Use -[NSView tr_accessibilityRole]");
+TR_EXTERN NSString *_Nullable TRAccessibilityRole(NSView *view)
+    TR_DEPRECATED("Use -[NSView tr_accessibilityRole]");
 /* Collections (TRVirtualBox): role "list" or "grid" with the item count
    (and column count; 0 for lists), and each item's index, row and
    column. Cocoa: AXList / AXGrid, accessibilityRowCount,
@@ -177,10 +184,39 @@ TR_EXTERN BOOL TRAccessibilityPosition(NSView *view, NSInteger *_Nullable index,
 /* Applies the text and colour declarations (color, font-*, text-align,
    background-color, ...) to a leaf view outside any box, as a box does
    for its subviews (template roots that are controls). */
-TR_EXTERN void TRApplyLeafStyle(NSView *view, NSString *_Nullable declarations);
+TR_EXTERN void TRApplyLeafStyle(NSView *view, NSString *_Nullable declarations)
+    TR_DEPRECATED("Use -[NSView tr_applyLeafStyle:]");
 
 /* CSS colour strings: #rgb, #rrggbb, #rrggbbaa, rgb(), rgba(), a few
    names, and CSS system colours (Canvas, CanvasText, ...; dynamic). */
+/* Trellis's per-view settings, as properties on any view (since 0.12;
+   they replace the TRSet...() functions above). Markup sets them from
+   tabindex=, a11y-label=, label-for= and role=. */
+typedef NSString *TRAccessibilityRoleName TR_EXTENSIBLE_STRING_ENUM;
+TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleGroup;   /* a named container */
+TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleNone;    /* hidden from assistive apps */
+TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleList;    /* set by TRVirtualBox */
+TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleGrid;    /* set by TRVirtualBox */
+
+@interface NSView (Trellis)
+/* The tab index; 0 when unset, -1 leaves the view out of the key loop. */
+@property (nonatomic, setter=tr_setTabIndex:) NSInteger tr_tabIndex TR_SWIFT_NAME(trellisTabIndex);
+/* Setting gives an explicit label; reading gives it, else the text of
+   the title view, else nil. On Cocoa also set through NSAccessibility. */
+@property (nonatomic, copy, nullable, setter=tr_setAccessibilityLabel:) NSString *tr_accessibilityLabel
+    TR_SWIFT_NAME(trellisAccessibilityLabel);
+/* The label that names this control (markup: <label label-for="id">). */
+@property (nonatomic, weak, nullable, setter=tr_setAccessibilityTitleView:) NSView *tr_accessibilityTitleView
+    TR_SWIFT_NAME(trellisAccessibilityTitleView);
+@property (nonatomic, copy, nullable, setter=tr_setAccessibilityRole:) TRAccessibilityRoleName tr_accessibilityRole
+    TR_SWIFT_NAME(trellisAccessibilityRole);
+/* Enables or disables this control, or every control inside this view
+   (markup: disabled); see TRSetEnabled above for what is searched. */
+- (void)tr_setControlsEnabled:(BOOL)enabled TR_SWIFT_NAME(trellisSetControlsEnabled(_:));
+/* Applies text and colour declarations to a leaf outside any box. */
+- (void)tr_applyLeafStyle:(nullable NSString *)declarations TR_SWIFT_NAME(trellisApplyLeafStyle(_:));
+@end
+
 /* nil for an unknown colour. */
 TR_EXTERN NSColor *_Nullable TRColorFromCSS(NSString *css);
 

@@ -57,7 +57,7 @@ static BOOL TRResolveLabelFor(NSView *root, TRMarkupDocument *doc, NSError **err
           if (error) *error = TRLoadError(doc, e, @"label-for=\"%@\": no element with that id", target);
           return NO;
         }
-      TRSetAccessibilityTitleView(control, v);
+      [control tr_setAccessibilityTitleView: v];
     }
   return YES;
 }
@@ -780,7 +780,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                 if (m.condition != nil) [pb addConditionalStyle: m.declarations when: m.condition];
             }
           else
-            TRApplyLeafStyle(pv, joined);
+            [pv tr_applyLeafStyle: joined];
           if (hidePane) [sv setHidden: YES forPane: pv];
         }
       if (a[@"autosave"]) sv.paneSizesAutosaveName = a[@"autosave"];
@@ -1002,10 +1002,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   NSString *ident = [e identifier];
   if (ident) [v setIdentifier: ident];
-  if (a[@"tabindex"]) TRSetTabIndex(v, [a[@"tabindex"] integerValue]);
+  if (a[@"tabindex"]) [v tr_setTabIndex: [a[@"tabindex"] integerValue]];
 
   /* Accessibility. label-for is resolved once the whole tree exists. */
-  if (a[@"a11y-label"]) TRSetAccessibilityLabel(v, a[@"a11y-label"]);
+  if (a[@"a11y-label"]) [v tr_setAccessibilityLabel: a[@"a11y-label"]];
   NSString *role = a[@"role"];
   if (role)
     {
@@ -1014,7 +1014,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (error) *error = TRLoadError(doc, e, @"role \"%@\" is not supported (use group or none)", role);
           return nil;
         }
-      TRSetAccessibilityRole(v, role);
+      [v tr_setAccessibilityRole: role];
     }
   if (a[@"label-for"])
     {
@@ -1093,7 +1093,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (error) *error = TRLoadError(doc, e, @"disabled=\"%@\": use yes or no", dis);
           return nil;
         }
-      if (off) TRSetEnabled(v, NO);
+      if (off) [v tr_setControlsEnabled: NO];
     }
   return v;
 }
@@ -1319,7 +1319,7 @@ void TRUpdateThemeTokens(void)
       NSMutableArray *base = [NSMutableArray array];
       for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
         if (m.condition == nil) [base addObject: m.declarations];
-      TRApplyLeafStyle(v, [base componentsJoinedByString: @"; "]);
+      [v tr_applyLeafStyle: [base componentsJoinedByString: @"; "]];
     }
   if (!TRResolveLabelFor(v, doc, error)) return nil;
   return v;
@@ -1414,7 +1414,7 @@ static NSView *TRFindView(NSString *identifier, NSView *root)
         }
       else if ([v isKindOfClass: [NSProgressIndicator class]] && d[@"value"])
         [(NSProgressIndicator *)v setDoubleValue: [d[@"value"] doubleValue]];
-      if (d[@"disabled"]) TRSetEnabled(v, ![d[@"disabled"] boolValue]);
+      if (d[@"disabled"]) [v tr_setControlsEnabled: ![d[@"disabled"] boolValue]];
       if (d[@"hidden"])
         {
           if ([[v superview] isKindOfClass: [TRBoxView class]])

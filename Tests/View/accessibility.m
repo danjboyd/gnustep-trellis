@@ -40,13 +40,21 @@ int main(void)
       NSView *deco = [TRLoader viewWithIdentifier: @"deco" inView: box];
       NSView *notes = [TRLoader viewWithIdentifier: @"notes" inView: box];
 
-      Expect(@"theme label (via label-for)", TRAccessibilityLabel(theme), @"Theme");
-      Expect(@"theme title view", TRAccessibilityTitleView(theme), themeLabel);
-      Expect(@"snooze label (a11y-label)", TRAccessibilityLabel(snooze), @"Snooze");
-      Expect(@"notes label (label-for in a scroller)", TRAccessibilityLabel(notes), @"Notes");
-      Expect(@"root role", TRAccessibilityRole(box), @"group");
-      Expect(@"root label", TRAccessibilityLabel(box), @"Preferences");
-      Expect(@"deco role", TRAccessibilityRole(deco), @"none");
+      Expect(@"theme label (via label-for)", [theme tr_accessibilityLabel], @"Theme");
+      Expect(@"theme title view", [theme tr_accessibilityTitleView], themeLabel);
+      Expect(@"snooze label (a11y-label)", [snooze tr_accessibilityLabel], @"Snooze");
+      Expect(@"notes label (label-for in a scroller)", [notes tr_accessibilityLabel], @"Notes");
+      Expect(@"root role", [box tr_accessibilityRole], @"group");
+      Expect(@"root label", [box tr_accessibilityLabel], @"Preferences");
+      Expect(@"deco role", [deco tr_accessibilityRole], @"none");
+      /* The functions before 0.12 still work. */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+      Expect(@"deprecated TRAccessibilityLabel()", TRAccessibilityLabel(snooze), @"Snooze");
+      TRSetTabIndex(deco, 7);
+      Expect(@"deprecated TRSetTabIndex() is the same setting", [@([deco tr_tabIndex]) stringValue], @"7");
+      [deco tr_setTabIndex: 0];
+#pragma clang diagnostic pop
 #ifndef GNUSTEP
       Expect(@"Cocoa: snooze accessibilityLabel", [snooze accessibilityLabel], @"Snooze");
       Expect(@"Cocoa: theme accessibilityTitleUIElement", [theme accessibilityTitleUIElement], themeLabel);

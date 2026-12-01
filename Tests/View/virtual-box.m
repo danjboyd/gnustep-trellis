@@ -230,7 +230,7 @@ int main(void)
 
       /* Accessibility. */
       NSInteger n = 0, cols = -1, idx = -1, row = -1, col = -1;
-      Expect("role list", [TRAccessibilityRole(box) isEqualToString: @"list"]);
+      Expect("role list", [[box tr_accessibilityRole] isEqualToString: @"list"]);
       Expect("collection count is the full count",
              TRAccessibilityCollection(box, &n, &cols) && n == data->count && cols == 0);
       Expect("item records its index", TRAccessibilityPosition([box viewForItemAtIndex: 2], &idx, &row, &col) && idx == 2);
@@ -344,7 +344,7 @@ int main(void)
       Expect("tiles follow on the next row", t1.y > h0.y && fabs(t1.x - 12) < 0.5);
       Expect("the next header closes its row", h25.y > [G frameForItem: 24].y && fabs(h25.x - 12) < 0.5);
       Expect("role grid with columns", TRAccessibilityCollection(wall, &n, &cols) && n == 2000 && cols == 4
-             && [TRAccessibilityRole(wall) isEqualToString: @"grid"]);
+             && [[wall tr_accessibilityRole] isEqualToString: @"grid"]);
       Expect("tile records row and column",
              TRAccessibilityPosition([wall viewForItemAtIndex: 6], &idx, &row, &col) && idx == 6 && row == 2 && col == 1);
       NSUInteger gmax = 0;

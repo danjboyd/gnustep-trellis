@@ -30,40 +30,51 @@ static void TRSendBool(NSView *v, NSString *selName, BOOL value)
   if ([v respondsToSelector: sel]) ((void (*)(id, SEL, BOOL))objc_msgSend)(v, sel, value);
 }
 
+static void TRSetAccessibilityLabelImpl(NSView *, NSString *);
+static NSString *TRAccessibilityLabelImpl(NSView *);
+static void TRSetAccessibilityTitleViewImpl(NSView *, NSView *);
+static NSView *TRAccessibilityTitleViewImpl(NSView *);
+static void TRSetAccessibilityRoleImpl(NSView *, NSString *);
+static NSString *TRAccessibilityRoleImpl(NSView *);
+static void TRSetTabIndexImpl(NSView *, NSInteger);
+static NSInteger TRTabIndexImpl(NSView *);
+static void TRApplyLeafStyleImpl(NSView *, NSString *);
+static void TRSetEnabledImpl(NSView *, BOOL);
+
 static void TRSendInteger(NSView *v, NSString *selName, NSInteger value)
 {
   SEL sel = NSSelectorFromString(selName);
   if ([v respondsToSelector: sel]) ((void (*)(id, SEL, NSInteger))objc_msgSend)(v, sel, value);
 }
 
-void TRSetAccessibilityLabel(NSView *view, NSString *label)
+static void TRSetAccessibilityLabelImpl(NSView *view, NSString *label)
 {
   objc_setAssociatedObject(view, &kTRA11yLabelKey, [label copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   TRSendObject(view, @"setAccessibilityLabel:", label);
 }
 
-NSString *TRAccessibilityLabel(NSView *view)
+static NSString *TRAccessibilityLabelImpl(NSView *view)
 {
   NSString *l = objc_getAssociatedObject(view, &kTRA11yLabelKey);
   if ([l length]) return l;
-  NSView *t = TRAccessibilityTitleView(view);
+  NSView *t = TRAccessibilityTitleViewImpl(view);
   if ([t isKindOfClass: [NSTextField class]]) return [(NSTextField *)t stringValue];
   return nil;
 }
 
-void TRSetAccessibilityTitleView(NSView *view, NSView *titleView)
+static void TRSetAccessibilityTitleViewImpl(NSView *view, NSView *titleView)
 {
   objc_setAssociatedObject(view, &kTRA11yTitleKey, titleView, OBJC_ASSOCIATION_ASSIGN);
   TRSendObject(view, @"setAccessibilityTitleUIElement:", titleView);
   if (titleView) TRSendObject(titleView, @"setAccessibilityServesAsTitleForUIElements:", @[view]);
 }
 
-NSView *TRAccessibilityTitleView(NSView *view)
+static NSView *TRAccessibilityTitleViewImpl(NSView *view)
 {
   return objc_getAssociatedObject(view, &kTRA11yTitleKey);
 }
 
-void TRSetAccessibilityRole(NSView *view, NSString *role)
+static void TRSetAccessibilityRoleImpl(NSView *view, NSString *role)
 {
   objc_setAssociatedObject(view, &kTRA11yRoleKey, [role copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   if ([role isEqualToString: @"none"])
@@ -75,7 +86,7 @@ void TRSetAccessibilityRole(NSView *view, NSString *role)
     }
 }
 
-NSString *TRAccessibilityRole(NSView *view)
+static NSString *TRAccessibilityRoleImpl(NSView *view)
 {
   return objc_getAssociatedObject(view, &kTRA11yRoleKey);
 }
@@ -115,12 +126,12 @@ BOOL TRAccessibilityPosition(NSView *view, NSInteger *index, NSInteger *row, NSI
   return YES;
 }
 
-void TRSetTabIndex(NSView *view, NSInteger index)
+static void TRSetTabIndexImpl(NSView *view, NSInteger index)
 {
   objc_setAssociatedObject(view, &kTRTabIndexKey, index ? @(index) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-NSInteger TRTabIndex(NSView *view)
+static NSInteger TRTabIndexImpl(NSView *view)
 {
   return [objc_getAssociatedObject(view, &kTRTabIndexKey) integerValue];
 }
@@ -254,7 +265,7 @@ NSColor *TRColorFromCSS(NSString *css)
 
 static void TRApplyTextStyle(NSView *view, NSDictionary *decls);
 
-void TRApplyLeafStyle(NSView *view, NSString *declarations)
+static void TRApplyLeafStyleImpl(NSView *view, NSString *declarations)
 {
   TRStyle *st = [TRStyle new];
   if ([declarations length]) [st applyDeclarations: declarations error: NULL];
@@ -1336,7 +1347,7 @@ static BOOL TRIsLabelField(NSView *v)
          && ![(NSTextField *)v isSelectable];
 }
 
-void TRSetEnabled(NSView *view, BOOL enabled)
+static void TRSetEnabledImpl(NSView *view, BOOL enabled)
 {
   if ([view isKindOfClass: [NSControl class]])
     {
@@ -1353,7 +1364,7 @@ void TRSetEnabled(NSView *view, BOOL enabled)
       kids = [(TRSplitView *)view panes];
     }
   else kids = [view subviews];
-  for (NSView *k in kids) TRSetEnabled(k, enabled);
+  for (NSView *k in kids) TRSetEnabledImpl(k, enabled);
 }
 
 static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
@@ -1375,7 +1386,7 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
               /* Always in, like a disabled control: AppKit skips it while
                  it can't take focus (disabled, or no full keyboard
                  access on macOS), and no relayout is needed after. */
-              if (TRTabIndex(v) >= 0) [out addObject: v];
+              if (TRTabIndexImpl(v) >= 0) [out addObject: v];
             }
           else TRCollectKeyViews(sub, out);
         }
@@ -1398,13 +1409,13 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
          later needs no relayout. */
       if (([v acceptsFirstResponder] || [v canBecomeKeyView] || [(NSControl *)v currentEditor] != nil
            || (![(NSControl *)v isEnabled] && !TRIsLabelField(v)))
-          && TRTabIndex(v) >= 0)
+          && TRTabIndexImpl(v) >= 0)
         [out addObject: v];
       return;
     }
   if ([v acceptsFirstResponder] || [v canBecomeKeyView])
     {
-      if (TRTabIndex(v) >= 0) [out addObject: v];
+      if (TRTabIndexImpl(v) >= 0) [out addObject: v];
       return;
     }
   for (NSView *sub in [v subviews]) TRCollectKeyViews(sub, out);
@@ -1424,14 +1435,14 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
   TRCollectKeyViews(self, views);
   /* Positive tab indexes first (ascending, stable), then document order. */
   NSMutableArray *ordered = [NSMutableArray array], *rest = [NSMutableArray array];
-  for (NSView *v in views) [(TRTabIndex(v) > 0 ? ordered : rest) addObject: v];
+  for (NSView *v in views) [(TRTabIndexImpl(v) > 0 ? ordered : rest) addObject: v];
   /* Stable insertion sort by tab index (lists are short). */
   for (NSUInteger i = 1; i < [ordered count]; i++)
     {
       NSView *v = ordered[i];
-      NSInteger k = TRTabIndex(v);
+      NSInteger k = TRTabIndexImpl(v);
       NSUInteger j = i;
-      while (j > 0 && TRTabIndex(ordered[j - 1]) > k) { ordered[j] = ordered[j - 1]; j--; }
+      while (j > 0 && TRTabIndexImpl(ordered[j - 1]) > k) { ordered[j] = ordered[j - 1]; j--; }
       ordered[j] = v;
     }
   [ordered addObjectsFromArray: rest];
@@ -1756,3 +1767,36 @@ static void TRStrokeBorder(NSRect r, CGFloat bw, CGFloat radius, NSString *style
 }
 
 @end
+
+/* ------------------------------------------------------------------ */
+#pragma mark NSView (Trellis)
+
+TRAccessibilityRoleName const TRAccessibilityRoleGroup = @"group";
+TRAccessibilityRoleName const TRAccessibilityRoleNone = @"none";
+TRAccessibilityRoleName const TRAccessibilityRoleList = @"list";
+TRAccessibilityRoleName const TRAccessibilityRoleGrid = @"grid";
+
+@implementation NSView (Trellis)
+- (NSInteger)tr_tabIndex { return TRTabIndexImpl(self); }
+- (void)tr_setTabIndex:(NSInteger)index { TRSetTabIndexImpl(self, index); }
+- (NSString *)tr_accessibilityLabel { return TRAccessibilityLabelImpl(self); }
+- (void)tr_setAccessibilityLabel:(NSString *)label { TRSetAccessibilityLabelImpl(self, label); }
+- (NSView *)tr_accessibilityTitleView { return TRAccessibilityTitleViewImpl(self); }
+- (void)tr_setAccessibilityTitleView:(NSView *)view { TRSetAccessibilityTitleViewImpl(self, view); }
+- (TRAccessibilityRoleName)tr_accessibilityRole { return TRAccessibilityRoleImpl(self); }
+- (void)tr_setAccessibilityRole:(TRAccessibilityRoleName)role { TRSetAccessibilityRoleImpl(self, role); }
+- (void)tr_setControlsEnabled:(BOOL)enabled { TRSetEnabledImpl(self, enabled); }
+- (void)tr_applyLeafStyle:(NSString *)declarations { TRApplyLeafStyleImpl(self, declarations); }
+@end
+
+/* The functions before 0.12 (deprecated; the category above replaces them). */
+void TRSetEnabled(NSView *view, BOOL enabled) { TRSetEnabledImpl(view, enabled); }
+void TRSetTabIndex(NSView *view, NSInteger index) { TRSetTabIndexImpl(view, index); }
+NSInteger TRTabIndex(NSView *view) { return TRTabIndexImpl(view); }
+void TRSetAccessibilityLabel(NSView *view, NSString *label) { TRSetAccessibilityLabelImpl(view, label); }
+NSString *TRAccessibilityLabel(NSView *view) { return TRAccessibilityLabelImpl(view); }
+void TRSetAccessibilityTitleView(NSView *view, NSView *titleView) { TRSetAccessibilityTitleViewImpl(view, titleView); }
+NSView *TRAccessibilityTitleView(NSView *view) { return TRAccessibilityTitleViewImpl(view); }
+void TRSetAccessibilityRole(NSView *view, NSString *role) { TRSetAccessibilityRoleImpl(view, role); }
+NSString *TRAccessibilityRole(NSView *view) { return TRAccessibilityRoleImpl(view); }
+void TRApplyLeafStyle(NSView *view, NSString *declarations) { TRApplyLeafStyleImpl(view, declarations); }

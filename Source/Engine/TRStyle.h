@@ -96,6 +96,12 @@ TR_ASSUME_NONNULL_BEGIN
 
 @end
 
+/* Properties TRStyle accepts (they land in otherDeclarations) that
+   nothing applies yet: a stylesheet that uses them loads, but they have
+   no effect. trellis-lint warns about them (rule `unsupported`). The set
+   shrinks as they are implemented. Since 0.12. */
+TR_EXTERN NSSet<NSString *> *TRUnsupportedProperties(void);
+
 TR_EXTERN NSErrorDomain const TRStyleErrorDomain;
 /* Codes in TRStyleErrorDomain (since 0.12; the values are those Trellis
    has always used). The message (localizedDescription) may change. */

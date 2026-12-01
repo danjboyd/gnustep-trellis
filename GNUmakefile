@@ -154,6 +154,8 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ITools Tests/View/isolation-verdict.m \
 	  -o obj/isolation-verdict $(shell gnustep-config --base-libs)
 	@./obj/isolation-verdict
+	@echo "== accepted-but-unapplied properties (TRUnsupportedProperties in step)"
+	@python3 -I Tests/Scripts/dead-properties.py
 	@echo "== .trellis files (syntax, styles, bindings)"
 	@$(LINT) Examples/TrellisDemo/AskDetail.trellis --owner Examples/TrellisDemo/AskDetailController.h
 	@$(LINT) Examples/TrellisDemo/Settings.trellis --owner Examples/TrellisDemo/SettingsController.h

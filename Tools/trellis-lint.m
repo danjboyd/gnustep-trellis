@@ -14,6 +14,7 @@
 #import "TRArguments.h"
 #import "TRLint.h"
 #import "TRMarkup.h"
+#import "TRStyle.h"
 
 static int gErrors = 0, gWarnings = 0;
 
@@ -341,6 +342,26 @@ static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
     }
 }
 
+/* Properties TRStyle accepts but nothing applies (TRUnsupportedProperties):
+   a stylesheet written for a browser loads, and these do nothing. One
+   warning per element, naming them. */
+static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
+{
+  NSSet *unsupported = TRUnsupportedProperties();
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSMutableArray *found = [NSMutableArray array];
+      for (NSString *k in [[TRAllDecls(doc, e) allKeys] sortedArrayUsingSelector: @selector(compare:)])
+        if ([unsupported containsObject: k]) [found addObject: k];
+      if ([found count] == 0) continue;
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      TRReport(where, @"warning", @"unsupported", [NSString stringWithFormat:
+        @"<%@> %@ %@ accepted but not applied by Trellis yet: %@ no effect", e.name,
+        [found componentsJoinedByString: @", "], [found count] > 1 ? @"are" : @"is",
+        [found count] > 1 ? @"they have" : @"it has"]);
+    }
+}
+
 /* Elements the loader knows (TRLoader.m); anything else fails to load. */
 static void TRLintElements(TRMarkupDocument *doc, NSString *path)
 {
@@ -478,6 +499,7 @@ static void TRLintTrellis(NSString *path, NSString *header)
   TRLintAccessibility(doc, path);
   TRLintBlockChildren(doc, path);
   TRLintLeafBoxStyles(doc, path);
+  TRLintUnsupported(doc, path);
   TRLintElements(doc, path);
   if (header == nil) return;
   NSMutableSet *outlets = [NSMutableSet set], *actions = [NSMutableSet set];

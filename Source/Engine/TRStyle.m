@@ -615,6 +615,22 @@ static NSSet *TRVisualProperties(void)
   return set;
 }
 
+/* Accepted (so stylesheets written for browsers load) but not applied
+   by anything yet; trellis-lint warns about each. Tests/Scripts/
+   dead-properties.py keeps this list in step with what the code reads. */
+NSSet<NSString *> *TRUnsupportedProperties(void)
+{
+  static NSSet *set;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    set = [NSSet setWithObjects:
+      @"line-height", @"font", @"font-family", @"font-style", @"text-overflow",
+      @"box-shadow", @"visibility", @"z-index", @"opacity", @"cursor",
+      @"container-name", nil];
+  });
+  return set;
+}
+
 /* Expands a 1-4 value box shorthand into left/top/right/bottom. */
 static BOOL TRParseBox(NSString *value, TRValue out[4], BOOL allowAuto)
 {

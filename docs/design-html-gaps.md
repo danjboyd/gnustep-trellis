@@ -7,10 +7,13 @@ against each other (repros R1–R6, AIManager chat #6720). Verified at
 
 ## 1. Properties accepted but ignored
 
-TRStyle accepts these 11 names (TRVisualProperties in TRStyle.m), lint
-passes them, and no code applies them: `line-height`, `font-family`,
+TRStyle accepted these 11 names (TRVisualProperties in TRStyle.m), lint
+passed them, and no code applied them: `line-height`, `font-family`,
 `font-style`, `text-overflow`, `box-shadow`, `visibility`, `z-index`,
-`opacity`, `font` (the shorthand), `cursor`, `container-name`.
+`opacity`, `font` (the shorthand), `cursor`, `container-name`. On
+draft/responsiveness-c `line-height` and `font-style` are applied, and
+trellis-lint warns about the other 9 (`unsupported`,
+TRUnsupportedProperties(), kept in step by dead-properties.py).
 
 These are the worst kind of difference: an author writes valid CSS, gets
 no warning, and the page still doesn't match. The table of
@@ -48,6 +51,24 @@ Rule for every new property: it goes into the text-measure key when it
 changes the size of text (line-height, letter-spacing, font-family,
 font-style), and into the paint-only list when it doesn't (opacity,
 box-shadow, span colour), so that layout and drawing never disagree.
+
+## 3a. What's left, ranked for GNUstep app consumers (at ad77511)
+
+Each row was reproduced on draft/responsiveness-c at ad77511 (fixtures
+in Tests/Reference/html, or the one-line case given). "Distinguishes a
+fix" is the check that fails today and passes once it's fixed.
+
+| Rank | Id | Why it matters to an app | Reproduced | Distinguishes a fix |
+|---|---|---|---|---|
+| 1 | B2 | Wrong line count, so wrong height, for ordinary content with hyphens (agent and host names): the layout itself differs, on every GNUstep app | R6: 3 lines at 170 px, browser 2 (known, linux) | R6 `#nm lines <= 2`; its linux mark comes off. Upstream fix is the GNUstep typesetter; a Trellis-side zero-width break after `-` in labels would also flip it |
+| 2 | G6 | A stylesheet using `:first-child` / `:last-child` (separators, first-row spacing) doesn't load at all | R4: "unsupported selector '.tier:first-of-type'" (rejected, both) | R4 loads and its checks match; a lint/markup test that `:first-child` matches only the first element |
+| 3 | G1 | `opacity` for muted or disabled-looking parts is silently ignored | `.o { opacity: 0.3; background-color: #000 }` on white draws solid #000000 | a pixel check: the box reads about #b3b3b3 (30% black over white) |
+| 4 | G2 | `font-family: monospace` for ids, code and numbers is ignored | "iiiiiiiiii" measures 30 px with and without `font-family: monospace` | the monospace label is wider than the proportional one and `isFixedPitch` |
+| 5 | G9 | `:hover`, `:focus`, `:disabled` styles don't load | `.b:hover { color: red }`: "unsupported selector" | a view test: `tr_setControlsEnabled: NO` applies the `:disabled` rule, and re-enabling removes it |
+| 6 | B3 | Label text 2 px in from the browser position, labels 4 px wider (Cocoa only) | R5 `#line width - go.intrinsic.width` = 4 on macOS (known, macos) | that R5 check; its macos mark comes off. Moves every Cocoa label 2 px, so the reference dumps change |
+| 7 | G7 | Only `text-overflow: clip` (the CSS default) differs: a `white-space: nowrap` label always ends in "…" | two nowrap labels, with and without `text-overflow: ellipsis`, both draw "A long status line t…" at 140 px | the label without `text-overflow` truncates with NSLineBreakByClipping (no "…"), the one with it keeps the ellipsis |
+| 8 | G8 | `box-shadow` on cards is ignored: cosmetic, and would look different on each platform | `.s { box-shadow: 0 2px 6px #000 }` draws no shadow | a pixel check below the box edge |
+| 9 | — | `visibility`, `z-index`, `cursor`: rarely needed in app screens | lint `unsupported` | one check each when implemented |
 
 ## 4. Pseudo-classes
 

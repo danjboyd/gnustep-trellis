@@ -5,6 +5,17 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Changed (API, 0.12 draft):** the public API reads like a Cocoa API.
+  Every header is annotated for nullability and generics (`TRDefines.h`);
+  names follow Apple's guidelines, with the 0.11 names deprecated (they
+  warn and name the replacement); style strings on TRBoxView come in
+  pairs (`...error:` reports, the short form raises); per-view settings
+  are an `NSView (Trellis)` category instead of C functions; lint
+  findings come as `TRLintFinding` objects; error codes are named. Two
+  things may stop compiling: TRStyle's internal storage left TRStyle.h,
+  and the animation test hooks moved to `TRBoxView+Testing.h`. See
+  docs/migration-0.12.md.
+
 - **Changed (repainting):** a layout repaints only views whose frame,
   visibility or style changed; a pass that moves nothing repaints nothing
   (before, every box was marked for display on every pass). A custom

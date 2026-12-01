@@ -108,11 +108,8 @@ TR_MAIN_THREAD
 @property (nonatomic, readonly, getter=isAnimatingLayout) BOOL animatingLayout;
 @property (class, nonatomic, readonly) BOOL reducesMotion;
 + (void)setReducesMotionOverride:(nullable NSNumber *)reduce;   /* nil: follow the system */
-/* For tests: a fixed animation clock (seconds; nil: real time), and one
-   frame of the running animation now, at that clock. With both, a test
-   steps an animation deterministically, however slowly timers fire. */
-+ (void)setAnimationTimeOverride:(nullable NSNumber *)seconds;
-- (void)stepLayoutAnimation;
+/* Test hooks (a fixed animation clock, one animation frame) are in
+   TRBoxView+Testing.h since 0.12. */
 
 /* The height this box's content needs at a width (content changes since
    the last layout included); the layout is left as it was. */

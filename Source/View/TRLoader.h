@@ -84,8 +84,16 @@ TR_ASSUME_NONNULL_BEGIN
 
 @end
 
+/* An owner may adopt this (since 0.12): it is sent -trellisDidReload:
+   after hot reload rebuilt its box. Any owner that implements the method
+   gets it, adopting the protocol or not. */
+@protocol TRLoaderOwner <NSObject>
+@optional
+- (void)trellisDidReload:(TRBoxView *)newRoot;
+@end
+
+/* The informal declaration before 0.12, kept so existing owners compile. */
 @interface NSObject (TRHotReloadOwner)
-/* Sent to the owner after hot reload rebuilt its box. */
 - (void)trellisDidReload:(TRBoxView *)newRoot;
 @end
 

@@ -4,6 +4,7 @@
    stays clean (run with NSZombieEnabled). Prints TRANSITION OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
+#import "TRBoxView+Testing.h"
 #import "TRLoader.h"
 
 static NSString *const kSpec =

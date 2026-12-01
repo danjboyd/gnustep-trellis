@@ -1,4 +1,4 @@
-# Trellis public API (v0.5)
+# Trellis public API
 
 This page lists what Trellis 0.5 promises to keep. Anything here changes
 only with a version bump and a CHANGELOG entry; anything not listed is
@@ -103,6 +103,23 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 | `TRVirtualLayout` (since 0.4): `-initWithMode:`, `mode`, `-setContainerDeclarations:error:`, `width`, `itemCount`, `estimatedSize`, `spansFullRow`, `estimateForItem`, `-setMeasuredHeight:forItem:`, `-isMeasured:`, `-forgetMeasuredHeights`, `-insertItemsAtIndex:count:`, `-removeItemsAtIndex:count:`, `contentHeight`, `columnCount`, `-frameForItem:`, `-widthForItem:`, `-heightForItem:`, `-rowForItem:column:`, `-itemsForViewportOffset:height:overscan:`, the anchor methods; `TRVirtualMode`, `TRVirtualAnchor` | TRVirtualLayout.h | The window engine behind `<virtual>`: item heights only, no views. |
 | `TRLintFrameTree` | TRLint.h | Lint a frame dump (what trellis-render --lint and TrellisPreview use). |
 | `TRStyleErrorDomain`, `TRMarkupErrorDomain`; since 0.12 `TRStyleErrorCode`, `TRMarkupErrorCode` | TRStyle.h, TRMarkup.h | Error domains and their codes (the values Trellis has always used). Messages may change; `file:line:col` stays in the message. |
+
+## Since 0.12 (draft)
+
+docs/migration-0.12.md lists every rename. In short: the tables above
+still describe 0.11's spellings, which keep working with a deprecation
+warning; the 0.12 names are `-setCSSValue:forProperty:error:`, `cssText`,
+`-setMarginForAllEdges:` and friends, `TRVirtualScrollPosition*`,
+`-focusFirstKeyViewOfItemAtIndex:`/`-focusLastKeyViewOfItemAtIndex:`,
+`-isItemMeasured:`, `-anchorByAdjustingAnchor:for...`,
+`paneSizesAutosaveName`, and the `NSView (Trellis)` category
+(`tr_tabIndex`, `tr_accessibilityLabel`, `tr_accessibilityTitleView`,
+`tr_accessibilityRole`, `-tr_setControlsEnabled:`,
+`-tr_applyLeafStyle:`) in place of the `TRSet...()` functions. New API:
+`TRDefines.h`, the `...error:` style setters on TRBoxView,
+`TRStyleErrorCode`/`TRMarkupErrorCode`, `TRLintFindings()`/
+`TRLintFinding`, `TRLoaderOwner`, `TRBoxView+Testing.h` (test hooks, out
+of TRBoxView.h). Every public header is annotated for nullability.
 
 ## Threading and performance
 

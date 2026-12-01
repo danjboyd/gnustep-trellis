@@ -30,10 +30,18 @@ Keys: `cards.resize_layout_ms`, `cards.resize_boxdraw_ms`,
    wrapping label draws the same anywhere in a TRTextMeasureCache span
    (same line breaks). Truncated labels change with width and miss.
    - GNUstep: a Trellis text cell (TRMakeLabel's fields use it; app
-     fields opt in) caching an NSBitmapImageRep; macOS: the same cell, or
+     fields opt in) caching an NSImage (see below); macOS: the same cell, or
      layer backing where the app already uses layers.
-   - First check: blit cost against GNUstep's text draw (about 4.4 us
-     per label here). If a blit isn't clearly cheaper, drop this item.
+   - First check, done (bench hack, not committed): an
+     NSBitmapImageRep drawn with -drawInRect: costs about 78 us per label
+     on GNUstep, 18x the text draw (GNUstep converts the rep every time),
+     and building one on a miss is worse. An NSImage drawn after
+     -lockFocus (the backend keeps a cached surface) costs about 1.8 us
+     against 4.3 us for the text: with every label hitting, label drawing
+     went 1.4 -> 0.55 ms but the whole step only 4.8 -> 4.45 ms. With
+     truncated labels missing, expect about half that. So caching is
+     worth having, NSImage-based, but it can't reach 4 ms on its own;
+     item 2 carries the target.
 2. **Engine off the main thread.** The engine is already thread-safe per
    tree (0.12). What stops it is leaf measurement, which asks NSCell on
    the main thread. Plan: a background pass whose measure callbacks answer

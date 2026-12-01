@@ -3,7 +3,8 @@
    no width; per-side borders (border-right: ...) paint
    their side only. hidden="yes" and -setHidden:forSubview: take a view out of
    the layout without touching its style, so showing it again restores
-   the style's own display. AccentColor and LinkText are never grey.
+   the style's own display. AccentColor and LinkText are never grey. A
+   button with background-color and border-radius draws them (R5).
    Prints BOXPAINT OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -203,6 +204,56 @@ int main(void)
       err = nil;
       Expect("hidden=\"maybe\" is a load error",
              bd && [TRLoader loadDocument: bd owner: nil error: &err] == nil && err != nil);
+
+      /* A button styled with a background and border-radius (R5 in
+         Tests/Reference/html) draws them itself and is its padding
+         around one line of title, as in a browser. */
+      {
+        NSString *bs = @"<column class=\"c\"><row><button id=\"go\" class=\"go\">Ask</button>"
+          @"<button id=\"plain\">Ask</button></row><row><label id=\"line\" class=\"go\">Ask</label></row></column>\n"
+          @"<style> .c { background-color: #ffffff; padding: 0; } "
+          @".go { background-color: #ff0000; border-radius: 10px; padding: 6px 12px; } </style>\n";
+        err = nil;
+        TRMarkupDocument *bdoc = [TRMarkupDocument documentWithString: bs name: @"btn.trellis" error: &err];
+        TRBoxView *broot = bdoc ? [TRLoader loadDocument: bdoc owner: nil error: &err] : nil;
+        if (broot == nil) { printf("load failed: %s\n", [[err localizedDescription] UTF8String]); return 2; }
+        NSWindow *bw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 200, 60)
+                                                   styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [bw setReleasedWhenClosed: NO];
+        [bw setContentView: broot];
+        [broot setFrame: NSMakeRect(0, 0, 200, 60)];
+        [broot layoutTrellis];
+        NSButton *go = (NSButton *)[TRLoader viewWithIdentifier: @"go" inView: broot];
+        NSButton *plain = (NSButton *)[TRLoader viewWithIdentifier: @"plain" inView: broot];
+        NSTextField *line = (NSTextField *)[TRLoader viewWithIdentifier: @"line" inView: broot];
+        CGFloat lineH = NSHeight([line frame]) - 12;   /* the label has the same padding */
+        Expect("a styled button is its padding around one line of title",
+               fabs(NSHeight([go frame]) - (lineH + 12)) <= 1);
+        printf("     go %.1f x %.1f, line %.1f x %.1f\n", NSWidth([go frame]), NSHeight([go frame]),
+               NSWidth([line frame]), NSHeight([line frame]));
+        Expect("and 12 px of padding each side of the title",
+               fabs(NSWidth([go frame]) - (NSWidth([line frame]))) <= 1);
+        Expect("a plain button keeps its bezel cell",
+               ![[plain cell] isKindOfClass: [TRFlatButtonCell class]]);
+        [broot display];
+        NSBitmapImageRep *rep = [broot bitmapImageRepForCachingDisplayInRect: [broot bounds]];
+        [broot cacheDisplayInRect: [broot bounds] toBitmapImageRep: rep];
+        CGFloat sc = [rep pixelsWide] / 200.0;
+        NSRect f = [go frame];
+        /* Pixel rows count from the top; the box is flipped or not. */
+        NSInteger midY = (NSInteger)(([broot isFlipped] ? NSMidY(f) : 60 - NSMidY(f)) * sc);
+        NSInteger topY = (NSInteger)(([broot isFlipped] ? NSMinY(f) + 0.5 : 60 - NSMaxY(f) + 0.5) * sc);
+        Expect("its background fills the padding",
+               IsRed(rep, (NSInteger)((NSMinX(f) + 3) * sc), midY));
+        Expect("and its corners are rounded", !IsRed(rep, (NSInteger)((NSMinX(f) + 0.5) * sc), topY));
+        /* Restyling the button updates its fill. */
+        [(TRBoxView *)[go superview] setStyleDeclarations: @"background-color: #0000ff" forSubview: go];
+        [broot layoutTrellis];
+        [broot display];
+        [broot cacheDisplayInRect: [broot bounds] toBitmapImageRep: rep];
+        Expect("a new background-color repaints it", !IsRed(rep, (NSInteger)((NSMinX(f) + 3) * sc), midY));
+      }
     }
   printf(gFail ? "BOXPAINT FAIL (%d)\n" : "BOXPAINT OK\n", gFail);
   return gFail ? 1 : 0;

@@ -98,11 +98,18 @@
      },
      "want": 12,
      "tol": 1,
-     "why": "a styled button is its padding around one line of text (browser: 6+6+15 = 27)",
-     "known": {
-      "linux": "G4",
-      "macos": "G4"
-     }
+     "why": "a styled button is its padding around one line of text (browser: 6+6+15 = 27)"
+    },
+    {
+     "at": "go",
+     "key": "width",
+     "minus": {
+      "at": "line",
+      "key": "width"
+     },
+     "want": 24,
+     "tol": 1,
+     "why": "and padding: 6px 12px puts 12 px on each side of the text (CSS padding, independent of the font)"
     }
    ]
   },

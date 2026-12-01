@@ -35,6 +35,7 @@ obj/trellis-lint Screen.trellis --owner ScreenController.h
      useful intrinsic width: give them a `width`, `min-width` or `flex`.
    - `leaf-box-style`: a background or border on a label or control,
      which draws nothing. Only boxes draw them: wrap it in a `<row>`.
+     (A `<button>` draws its own `background` and `border-radius`.)
    - `items`: `items="A|B"` is one item. Separate items with commas.
    - `element`: an element Trellis doesn't have (the screen won't load).
 4. **Check at least three widths:** narrow (about 340), medium (about 520)

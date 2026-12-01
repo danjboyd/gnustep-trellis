@@ -323,7 +323,9 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
 }
 
 /* Only boxes (column, row, box) and scroll views draw a background or a
-   border; on a control or a label those declarations draw nothing. */
+   border; on a control or a label those declarations draw nothing. A
+   <button> draws its own background and rounded corners (0.12), not a
+   border. */
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
   NSSet *boxes = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template", nil];
@@ -332,8 +334,11 @@ static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
       if ([boxes containsObject: e.name] || [e.name isEqualToString: @"item"]) continue;
       NSDictionary *d = TRAllDecls(doc, e);
       NSMutableArray *found = [NSMutableArray array];
+      BOOL button = [e.name isEqualToString: @"button"];
       for (NSString *k in @[@"background", @"background-color", @"border", @"border-color", @"border-style", @"border-radius"])
-        if (d[k] && !([e.name isEqualToString: @"scroll"] && [k hasPrefix: @"background"])) [found addObject: k];
+        if (d[k] && !([e.name isEqualToString: @"scroll"] && [k hasPrefix: @"background"])
+            && !(button && ([k hasPrefix: @"background"] || [k isEqualToString: @"border-radius"])))
+          [found addObject: k];
       if ([found count] == 0) continue;
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
       TRReport(where, @"warning", @"leaf-box-style", [NSString stringWithFormat:

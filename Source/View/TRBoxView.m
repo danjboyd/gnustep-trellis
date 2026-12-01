@@ -12,6 +12,7 @@
 #import "TRViewMeasure.h"
 #import "TRVirtualBox.h"
 #import "TRSplitView.h"
+#import "TRLoader.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 
@@ -422,6 +423,16 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
                                    NSParagraphStyleAttributeName: ps };
           [b setAttributedTitle: [[NSAttributedString alloc] initWithString: [b title] attributes: attrs]];
         }
+    }
+  /* A styled button's fill and corners (TRFlatButtonCell). */
+  TRFlatButtonCell *cell = (TRFlatButtonCell *)[ctl cell];
+  if ([cell isKindOfClass: [TRFlatButtonCell class]] && cell.sizesToTitle)
+    {
+      NSString *bg = decls[@"background-color"] ?: decls[@"background"];
+      [cell setFillColor: bg ? TRColorFromCSS(bg) : nil];
+      NSString *r = decls[@"border-radius"];
+      [cell setCornerRadius: r ? MAX(0, [r doubleValue]) : 0];
+      [ctl setNeedsDisplay: YES];
     }
   if ((v = decls[@"text-align"]) != nil)
     {

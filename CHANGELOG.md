@@ -5,6 +5,15 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (controls, 0.12 draft):** a `<button>` whose style sets
+  `background`/`background-color` or `border-radius` draws them, as a
+  browser does: the fill and rounded corners cover the whole button, and
+  the button is its padding around one line of title (R5: 27 px for 13 px
+  bold text with `padding: 6px 12px`). Before, it stayed a bordered push
+  button that ignored both (and was taller), and trellis-lint warned
+  (`leaf-box-style`, which still warns about borders on a button). Its
+  cell is a TRFlatButtonCell with `fillColor`, `cornerRadius` and
+  `sizesToTitle`. Buttons without those properties are unchanged.
 - **Added (text, 0.12 draft):** `letter-spacing` on labels and text (px
   or em; `normal`), as a kern between letters. Before, it was an unknown
   property and the stylesheet rule was rejected.

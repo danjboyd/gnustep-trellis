@@ -106,8 +106,17 @@ TR_EXTERN NSNotificationName const TRLoaderDidReloadNotification;
 TR_EXTERN void TRUpdateThemeTokens(void);
 
 /* The cell of <button bordered="no">: a title-only button that draws
-   its (attributed) title itself, in the colour its style sets. */
+   its (attributed) title itself, in the colour its style sets.
+   A <button> whose style sets background(-color) or border-radius gets
+   this cell too (since 0.12), as a browser draws such a button: its
+   fill, with rounded corners, covers the whole button, and the button
+   is its style's padding around one line of title (no inset of its
+   own). Set from the style; nil and 0 for a plain flat button. */
 @interface TRFlatButtonCell : NSButtonCell
+@property (nonatomic, copy, nullable) NSColor *fillColor;
+@property (nonatomic) CGFloat cornerRadius;
+/* YES for a styled button: sized to its title alone, padding from CSS. */
+@property (nonatomic) BOOL sizesToTitle;
 @end
 
 /* A <label> or <text> with inline markup: <b>/<strong>, <i>/<em>,

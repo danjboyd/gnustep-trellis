@@ -176,6 +176,22 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 
 @implementation TRFlatButtonCell
 
+- (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
+{
+  if (_fillColor != nil)
+    {
+      NSColor *c = _fillColor;
+      if ([self isHighlighted]) c = [c blendedColorWithFraction: 0.2 ofColor: [NSColor blackColor]] ?: c;
+      if (![self isEnabled]) c = [c colorWithAlphaComponent: [c alphaComponent] * 0.5];
+      /* CSS clamps a radius to half the shorter side. */
+      CGFloat r = MIN(_cornerRadius, MIN(NSWidth(frame), NSHeight(frame)) / 2);
+      [c set];
+      if (r > 0) [[NSBezierPath bezierPathWithRoundedRect: frame xRadius: r yRadius: r] fill];
+      else [[NSBezierPath bezierPathWithRect: frame] fill];
+    }
+  [self drawInteriorWithFrame: frame inView: view];
+}
+
 - (void)drawInteriorWithFrame:(NSRect)frame inView:(NSView *)view
 {
   NSAttributedString *t = [self attributedTitle];
@@ -199,7 +215,17 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 - (NSSize)cellSize
 {
   NSSize s = [[self attributedTitle] size];
+  if (_sizesToTitle) return NSMakeSize(ceil(s.width), ceil(s.height));
   return NSMakeSize(ceil(s.width) + 8, ceil(s.height) + 4);
+}
+
+- (id)copyWithZone:(NSZone *)zone
+{
+  TRFlatButtonCell *c = [super copyWithZone: zone];
+  c->_fillColor = _fillColor;
+  c->_cornerRadius = _cornerRadius;
+  c->_sizesToTitle = _sizesToTitle;
+  return c;
 }
 
 @end
@@ -251,6 +277,21 @@ static BOOL TRHotReloadOn(void)
 @end
 
 static NSView *TRFindView(NSString *identifier, NSView *root);
+
+/* YES if an element's unconditional style sets a background or rounded
+   corners (what a box would draw). */
+static BOOL TRElementPaintsBox(TRMarkupDocument *doc, TRMarkupElement *e)
+{
+  for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+    {
+      if (m.condition != nil) continue;
+      TRStyle *st = [TRStyle new];
+      [st applyDeclarations: m.declarations error: NULL];
+      NSDictionary *o = st.otherDeclarations;
+      if (o[@"background-color"] || o[@"background"] || o[@"border-radius"]) return YES;
+    }
+  return NO;
+}
 
 /* Sample content for a <virtual>: "items" cycled up to `repeat` times
    the count. An entry {"_repeat": n, "items": [...]} expands in place to
@@ -805,10 +846,19 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     {
       NSButton *b = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       BOOL flat = [n isEqualToString: @"button"] && a[@"bordered"] != nil && !TRYes(a[@"bordered"]);
+      /* A button styled with a background or rounded corners is drawn
+         as a browser draws it, by a flat cell that fills its box. */
+      BOOL styled = [n isEqualToString: @"button"] && TRElementPaintsBox(doc, e);
+      if (styled) flat = YES;
       /* bordered="no": a flat, title-only button (chips on a bar). Its cell
          draws the title itself, so a color: set on it shows even under
          themes that draw push-button titles in their own colour. */
-      if (flat) [b setCell: [[TRFlatButtonCell alloc] initTextCell: @""]];
+      if (flat)
+        {
+          TRFlatButtonCell *fc = [[TRFlatButtonCell alloc] initTextCell: @""];
+          fc.sizesToTitle = styled;
+          [b setCell: fc];
+        }
       if ([n isEqualToString: @"checkbox"]) [b setButtonType: NSButtonTypeSwitch];
       else if ([n isEqualToString: @"radio"]) [b setButtonType: NSButtonTypeRadio];
       else if (!flat) [b setBezelStyle: NSBezelStyleRounded];

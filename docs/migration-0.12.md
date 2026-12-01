@@ -129,3 +129,12 @@ all five import as `throws`, the short forms keep their names, the old
 build has 0 warnings.
 
 Nothing is left to check on macOS for Phase B.
+
+Phase C (898b017 to 724c6cb, docs d8fa4e9) passed on macOS at d8fa4e9
+(trellis-conformance, mac-02 arm64): 0 build warnings; make check,
+check-html-parity (R1 to R6 match, B3 known), check-view 25/25 under
+NSZombieEnabled (APPLYSKIP, TEMPLATECOMPILE, ASYNCLOAD, REPAINT with the
+needsTrellisLayout checks), check-reference, check-migration,
+check-importers and check-preview. gui-bench medians of 7, 9c2a6a8 ->
+d8fa4e9: a pass with nothing changed 0.477 -> 0.109 ms, resize 6.75 ->
+5.87 ms with 73.5 -> 61.7 draws per step, the rest unchanged.

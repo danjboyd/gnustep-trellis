@@ -59,6 +59,10 @@ TR_MAIN_THREAD
 /* Adds a subview with its style (inline CSS declarations; nil = default).
    Plain -addSubview: works too and gives the view a default style. */
 - (void)addSubview:(NSView *)view style:(nullable NSString *)declarations;
+/* The same, reporting a bad declaration instead of raising (since 0.12).
+   The view is added either way, with the declarations before the bad
+   one applied. */
+- (BOOL)addSubview:(NSView *)view style:(nullable NSString *)declarations error:(NSError **)error;
 - (nullable TRNode *)nodeForSubview:(NSView *)view;
 - (BOOL)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view
                         error:(NSError **)error;

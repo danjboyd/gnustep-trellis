@@ -42,6 +42,7 @@ TR_ASSUME_NONNULL_BEGIN
      action="doIt:"       target = owner, action = doIt:
    A missing outlet or action is a load error (trellis-lint checks the same
    at build time). */
+TR_MAIN_THREAD
 @interface TRLoader : NSObject
 
 + (nullable TRBoxView *)loadFile:(NSString *)path owner:(nullable id)owner error:(NSError **)error;

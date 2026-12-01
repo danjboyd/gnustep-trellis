@@ -36,6 +36,9 @@ typedef TRFloat (^TRBaselineBlock)(TRSize size);
    CSS declaration string. Raises NSInvalidArgumentException on a bad
    style: styles are code, and a typo should fail loudly. */
 + (instancetype)nodeWithStyle:(nullable id)styleDictionaryOrString;
+/* The same from a declaration string, reporting a bad one instead of
+   raising (since 0.12). */
++ (nullable instancetype)nodeWithDeclarations:(NSString *)declarations error:(NSError **)error;
 + (instancetype)nodeWithStyle:(nullable id)styleDictionaryOrString
                      children:(nullable NSArray<TRNode *> *)children;
 

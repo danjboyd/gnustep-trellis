@@ -202,7 +202,9 @@ static int TRMathIntern(TRMathNode *node, NSString *src, BOOL *owned)
           e->node = node;
           e->src = strdup(s);
           *owned = YES;
-          TRMathCount++;
+          /* Publish the entry before the count that makes it visible:
+             readers (TRMathEval) don't take the lock. */
+          __atomic_store_n(&TRMathCount, TRMathCount + 1, __ATOMIC_RELEASE);
         }
     }
   return idx;
@@ -210,13 +212,14 @@ static int TRMathIntern(TRMathNode *node, NSString *src, BOOL *owned)
 
 TRFloat TRMathEval(int index, TRFloat ref)
 {
-  if (index < 0 || index >= TRMathCount || isnan(ref)) return (TRFloat)NAN;
+  if (index < 0 || index >= __atomic_load_n(&TRMathCount, __ATOMIC_ACQUIRE) || isnan(ref))
+    return (TRFloat)NAN;
   return (TRFloat)TRMathEvalNode(TRMathTable[index / TR_MATH_CHUNK][index % TR_MATH_CHUNK].node, ref);
 }
 
 static NSString *TRMathSource(int index)
 {
-  if (index < 0 || index >= TRMathCount) return @"";
+  if (index < 0 || index >= __atomic_load_n(&TRMathCount, __ATOMIC_ACQUIRE)) return @"";
   return [NSString stringWithUTF8String: TRMathTable[index / TR_MATH_CHUNK][index % TR_MATH_CHUNK].src];
 }
 

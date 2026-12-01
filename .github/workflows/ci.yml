@@ -112,6 +112,11 @@ jobs:
           set +u; . scripts/env.sh; set -u
           make check-migration
 
+      - name: Browser parity fixtures (docs/design-html-gaps.md), headless
+        run: |
+          set +u; . scripts/env.sh; set -u
+          make check-html-parity
+
       - name: View checks, headless (Xvfb)
         run: |
           set +u; . scripts/env.sh; set -u
@@ -146,6 +151,8 @@ jobs:
         run: make -f Makefile.macos check-reference
       - name: 0.5 -> 0.7 migration frames
         run: make -f Makefile.macos check-migration
+      - name: Browser parity fixtures
+        run: make -f Makefile.macos check-html-parity
       - name: Window-free render smoke test
         run: |
           for s in Dashboard Settings AskDetail; do

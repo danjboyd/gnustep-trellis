@@ -1,7 +1,7 @@
-<!-- expect: [unsupported] <label> line-height, opacity are accepted but not applied by Trellis yet: they have no effect -->
+<!-- expect: [unsupported] <label> box-shadow, opacity are accepted but not applied by Trellis yet: they have no effect -->
 <column>
   <label class="note">A note</label>
   <style>
-    .note { line-height: 1.6; opacity: 0.8; }
+    .note { box-shadow: 0 1px 2px #000; opacity: 0.8; }
   </style>
 </column>

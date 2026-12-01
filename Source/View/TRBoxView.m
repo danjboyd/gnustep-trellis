@@ -16,6 +16,7 @@
 #import <objc/message.h>
 
 static char kTRTabIndexKey, kTRA11yLabelKey, kTRA11yTitleKey, kTRA11yRoleKey, kTRA11yCollectionKey, kTRA11yPositionKey;
+static char kTRLineHeightKey;   /* NSNumber: the CSS line-height in points, on a text control */
 
 /* An associated object can't be weak (OBJC_ASSOCIATION_ASSIGN doesn't
    zero), so a view's title view is held weakly by a small retained box:
@@ -291,6 +292,64 @@ static void TRApplyLeafStyleImpl(NSView *view, NSString *declarations)
   TRApplyTextStyle(view, st.otherDeclarations);
 }
 
+/* CSS line-height for a font size: a number multiplies it, px is
+   absolute, % is of the font size; normal (or junk) is 0, meaning the
+   font's own line height. */
+static CGFloat TRLineHeightFor(NSString *v, CGFloat fontSize)
+{
+  v = [[v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+  if ([v length] == 0 || [v isEqualToString: @"normal"]) return 0;
+  double n = [v doubleValue];
+  if (n <= 0) return 0;
+  if ([v hasSuffix: @"px"]) return n;
+  if ([v hasSuffix: @"%"]) return n * fontSize / 100;
+  if ([v hasSuffix: @"em"]) return n * fontSize;
+  return n * fontSize;
+}
+
+/* A text control's string with its line height: an attributed string
+   with the control's font, colour and alignment and a paragraph style
+   whose lines are exactly that tall, as in CSS. Measuring (-cellSize,
+   the text cache) and drawing both read it. A label whose text is set
+   again with -setStringValue: loses it; -refreshSignatures puts it back
+   before the next layout. Editable fields are left alone. */
+static BOOL TRApplyLineHeight(NSControl *ctl)
+{
+  NSNumber *lh = objc_getAssociatedObject(ctl, &kTRLineHeightKey);
+  if (lh == nil || ![ctl isKindOfClass: [NSTextField class]] || [(NSTextField *)ctl isEditable]) return NO;
+  NSCell *cell = [ctl cell];
+  NSMutableParagraphStyle *ps = [[NSParagraphStyle defaultParagraphStyle] mutableCopy];
+  [ps setAlignment: [ctl alignment]];
+  [ps setLineBreakMode: [cell wraps] ? NSLineBreakByWordWrapping : [cell lineBreakMode]];
+  CGFloat h = [lh doubleValue];
+  if (h > 0)
+    {
+      [ps setMinimumLineHeight: h];
+      [ps setMaximumLineHeight: h];
+    }
+  NSMutableDictionary *attrs = [NSMutableDictionary dictionary];
+  if ([ctl font]) attrs[NSFontAttributeName] = [ctl font];
+  NSColor *tc = [(NSTextField *)ctl textColor];
+  if (tc) attrs[NSForegroundColorAttributeName] = tc;
+  attrs[NSParagraphStyleAttributeName] = ps;
+  [ctl setAttributedStringValue: [[NSAttributedString alloc] initWithString: [ctl stringValue] ?: @""
+                                                                 attributes: attrs]];
+  return YES;
+}
+
+/* YES if a text control has a line height and its value no longer
+   carries it (its text was set again since). */
+static BOOL TRLineHeightLost(NSView *v)
+{
+  NSNumber *lh = objc_getAssociatedObject(v, &kTRLineHeightKey);
+  if (lh == nil || ![v isKindOfClass: [NSTextField class]] || [(NSTextField *)v isEditable]) return NO;
+  NSAttributedString *as = [(NSTextField *)v attributedStringValue];
+  if ([as length] == 0) return NO;
+  NSParagraphStyle *ps = [as attribute: NSParagraphStyleAttributeName atIndex: 0 effectiveRange: NULL];
+  CGFloat h = [lh doubleValue];
+  return h > 0 && (ps == nil || fabs([ps maximumLineHeight] - h) > 0.01);
+}
+
 static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 {
   if ([view isKindOfClass: [NSScrollView class]])
@@ -349,6 +408,15 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
     {
       BOOL wrap = ![v isEqualToString: @"nowrap"] && ![v isEqualToString: @"pre"];
       [[ctl cell] setWraps: wrap];
+    }
+  /* line-height (after the font, which a multiplier is relative to). */
+  if ((v = decls[@"line-height"]) != nil || objc_getAssociatedObject(ctl, &kTRLineHeightKey) != nil)
+    {
+      CGFloat h = v ? TRLineHeightFor(v, [[ctl font] pointSize] ?: 12) : 0;
+      objc_setAssociatedObject(ctl, &kTRLineHeightKey, h > 0 ? @(h) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      if (h > 0) TRApplyLineHeight(ctl);
+      else if (v == nil && [ctl isKindOfClass: [NSTextField class]] && ![(NSTextField *)ctl isEditable])
+        [ctl setStringValue: [ctl stringValue] ?: @""];   /* back to plain text */
     }
   /* Rich labels rebuild their runs over the new font and colour. */
   if ([ctl respondsToSelector: @selector(trellisRebuildRichText)])
@@ -1248,6 +1316,8 @@ static NSView *TRFocusedViewIn(NSView *box)
         }
       if (TRFingerprintUpdate(fp, v))
         {
+          /* New text through -setStringValue: drops a line height. */
+          if (TRLineHeightLost(v) && TRApplyLineHeight((NSControl *)v)) TRFingerprintUpdate(fp, v);
           [c markDirty];
           [[_textCaches objectForKey: v] invalidate];
         }

@@ -5,6 +5,13 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (text, 0.12 draft):** `line-height` on labels and text: a
+  number (times the font size), px, em or %; `normal` goes back to the
+  font's own. Lines are exactly that tall, measured and drawn alike, and
+  the setting survives the label's text being set again. Before, it was
+  accepted and ignored. trellis-lint now warns about the properties that
+  are still accepted but ignored (`unsupported`; TRUnsupportedProperties()).
+
 - **Changed (API, 0.12 draft):** the public API reads like a Cocoa API.
   Every header is annotated for nullability and generics (`TRDefines.h`);
   names follow Apple's guidelines, with the 0.11 names deprecated (they

@@ -107,6 +107,32 @@ int main(int argc, char **argv)
       [root layoutTrellis];
       Sweep("a bigger font from a style", root, label);
 
+      /* line-height: the label's lines are that tall, measured and kept
+         when its text is set again. */
+      {
+        [label setStringValue: @"One"];
+        [root setStyleDeclarations: @"font-size: 14px; line-height: 2" forSubview: label];
+        [root setFrameSize: NSMakeSize(300, 300)];
+        [root layoutTrellis];
+        CGFloat one = NSHeight([label frame]);
+        [label setStringValue: @"Two lines of text, long enough to wrap in this narrow column"];
+        [root setFrameSize: NSMakeSize(120, 300)];
+        [root layoutTrellis];
+        CGFloat lines = NSHeight([label frame]) / one;
+        char lbuf[160];
+        snprintf(lbuf, sizeof lbuf, "line-height: 2 on 14px text: 28 a line (%.1f), kept after new text (%.2f lines)",
+                 one, lines);
+        Expect(lbuf, fabs(one - 28) <= 1.5 && fabs(lines - round(lines)) < 0.05 && lines >= 2);
+        [root setStyleDeclarations: @"line-height: normal" forSubview: label];
+        [root setFrameSize: NSMakeSize(300, 300)];
+        [label setStringValue: @"One"];
+        [root layoutTrellis];
+        snprintf(lbuf, sizeof lbuf, "line-height: normal goes back to the font's own (%.1f)", NSHeight([label frame]));
+        Expect(lbuf, NSHeight([label frame]) < one - 4);
+        [label setStringValue: @"Some value text that wraps onto several lines at narrow widths"];
+        [root setStyleDeclarations: @"font-size: 20px" forSubview: label];
+      }
+
       [[label cell] setWraps: NO];
       [root invalidateSubview: label];
       [root setFrameSize: NSMakeSize(120, 300)];

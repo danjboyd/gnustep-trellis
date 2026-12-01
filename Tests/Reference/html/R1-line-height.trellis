@@ -1,0 +1,11 @@
+<!-- R1 (AIManager #6720): line-height. Browser: .t is 5 lines at 18.9 px
+     (94.45 tall), .big is 24 px tall. -->
+<column class="c">
+  <text id="t" class="t">Line height: two lines of 14px text in a 160px column should be 1.35 apart, as in CSS.</text>
+  <label id="big" class="big">16</label>
+</column>
+<style>
+  .c   { width: 160px; padding: 8px; }
+  .t   { font-size: 14px; line-height: 1.35; }
+  .big { font-size: 24px; line-height: 1; }
+</style>

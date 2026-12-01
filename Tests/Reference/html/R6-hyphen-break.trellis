@@ -1,0 +1,8 @@
+<!-- R6: a line break after a hyphen (UAX #14). Browser: 2 lines in 170 px,
+     "● invitor-" / "implementation · idle". Without the break opportunity
+     GNUstep takes 3: "●" / "invitor-implementation" / "· idle". -->
+<column class="c"><text id="nm" class="nm">● invitor-implementation · idle</text></column>
+<style>
+  .c  { width: 170px; padding: 0px; }
+  .nm { font-size: 12.5px; font-weight: bold; }
+</style>

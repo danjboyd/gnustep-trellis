@@ -1,0 +1,12 @@
+<!-- R2: letter-spacing. 0.06em at 11 px adds 0.66 px after each of the
+     12 characters: the label is 7.92 px wider than the same label without
+     it (#plain), whatever the font. -->
+<column class="c">
+  <row><label id="tier" class="tier">WORK STOPPED</label></row>
+  <row><label id="plain" class="plain">WORK STOPPED</label></row>
+</column>
+<style>
+  .c     { padding: 8px; }
+  .tier  { font-size: 11px; letter-spacing: 0.06em; }
+  .plain { font-size: 11px; }
+</style>

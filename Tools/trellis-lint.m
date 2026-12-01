@@ -374,7 +374,7 @@ static void TRLintElements(TRMarkupDocument *doc, NSString *path)
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"progress", @"image", @"separator", @"spacer", @"view",
-    @"a", @"b", @"strong", @"i", @"em", @"code", @"br", nil];
+    @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   for (TRMarkupElement *e in [doc allElements])
     if (![known containsObject: e.name])
       {

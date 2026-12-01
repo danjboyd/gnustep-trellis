@@ -5,6 +5,15 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (text, 0.12 draft):** `<span>` in rich `<label>` and `<text>`:
+  its style (class, id or `style=`) sets `color`, `font-weight` and
+  `font-style` on its part of the text, and the same works on `<b>`,
+  `<i>`, `<code>` and `<a>`. Layout properties don't apply to part of a
+  text. Before, a `<span>` was an unknown element and the screen failed
+  to load (R3 in Tests/Reference/html). `font-style: italic` on a whole
+  label or control now uses the font's italic face when it has one (it
+  was accepted and ignored); with no italic face installed it changes
+  nothing, while `<i>` and italic runs fall back to a slant.
 - **Added (controls, 0.12 draft):** a `<button>` whose style sets
   `background`/`background-color` or `border-radius` draws them, as a
   browser does: the fill and rounded corners cover the whole button, and

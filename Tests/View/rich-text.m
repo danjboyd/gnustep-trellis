@@ -1,4 +1,4 @@
-/* Rich text in labels (headless): <b>, <i>, <code>, <br> and links;
+/* Rich text in labels (headless): <b>, <i>, <code>, <span>, <br> and links;
    whitespace collapsing across runs; the style's font and colour under
    the runs; clicking a link sends its action to the owner; an action the
    owner lacks is a load error. Prints RICHTEXT OK. */
@@ -102,6 +102,74 @@ int main(void)
       Expect("an <a action> the owner lacks is a load error",
              br == nil && [[err localizedDescription] rangeOfString: @"nope:"].location != NSNotFound);
       [win close];
+
+      /* <span>: colour (and weight, style) on part of a text, from the
+         stylesheet or style= (R3 in Tests/Reference/html). */
+      {
+        NSString *ss = @"<column class=\"c\"><text id=\"t\" class=\"t\">devops · busy "
+          @"<span class=\"faint\">(Windows patching)</span> <span style=\"font-weight: bold\">now</span>"
+          @" <b><span class=\"thin\">plain</span></b></text>"
+          @"<label id=\"it\" style=\"font-style: italic\">Slanted</label></column>\n"
+          @"<style> .c { width: 200px; padding: 8px; background-color: #ffffff; } "
+          @".t { font-size: 12.5px; color: #8a8a84; } .faint { color: #b9b9b3; } "
+          @".thin { font-weight: normal; } </style>\n";
+        err = nil;
+        TRMarkupDocument *sd = [TRMarkupDocument documentWithString: ss name: @"span.trellis" error: &err];
+        TRBoxView *sr = sd ? [TRLoader loadDocument: sd owner: nil error: &err] : nil;
+        Expect("a <text> with <span>s loads", sr != nil);
+        TRRichLabel *t = (TRRichLabel *)[TRLoader viewWithIdentifier: @"t" inView: sr];
+        NSAttributedString *a = [t attributedStringValue];
+        NSString *plain = [a string];
+        NSRange rf = [plain rangeOfString: @"(Windows patching)"];
+        NSRange rb = [plain rangeOfString: @"now"];
+        NSRange rp = [plain rangeOfString: @"plain"];
+        NSColor *(^colorAt)(NSUInteger) = ^NSColor *(NSUInteger i) {
+          return [[a attribute: NSForegroundColorAttributeName atIndex: i effectiveRange: NULL]
+                   colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        };
+        BOOL (^near)(NSColor *, int, int, int) = ^BOOL(NSColor *c, int R, int G, int B) {
+          return c && fabs([c redComponent] * 255 - R) < 2 && fabs([c greenComponent] * 255 - G) < 2
+                   && fabs([c blueComponent] * 255 - B) < 2;
+        };
+        Expect("the span's text is in its own colour", rf.location != NSNotFound && near(colorAt(rf.location), 0xb9, 0xb9, 0xb3));
+        Expect("the rest keeps the text's colour", near(colorAt(0), 0x8a, 0x8a, 0x84)
+               && near(colorAt(rb.location), 0x8a, 0x8a, 0x84));
+        Expect("the span stays in the text's flow", [plain isEqualToString:
+               @"devops · busy (Windows patching) now plain"]);
+        NSFontManager *fm = [NSFontManager sharedFontManager];
+        NSFont *fb = [a attribute: NSFontAttributeName atIndex: rb.location effectiveRange: NULL];
+        NSFont *fp = [a attribute: NSFontAttributeName atIndex: rp.location effectiveRange: NULL];
+        Expect("style=\"font-weight: bold\" on a span is bold", ([fm traitsOfFont: fb] & NSBoldFontMask) != 0);
+        Expect("font-weight: normal on a span inside <b> is not", ([fm traitsOfFont: fp] & NSBoldFontMask) == 0);
+        NSFont *itf = [(NSTextField *)[TRLoader viewWithIdentifier: @"it" inView: sr] font];
+        NSFont *itFace = [fm convertFont: [NSFont systemFontOfSize: 0] toHaveTrait: NSItalicFontMask];
+        BOOL haveItalic = itFace && ([fm traitsOfFont: itFace] & NSItalicFontMask);
+        Expect("font-style: italic on a label uses the italic face (when there is one)",
+               !haveItalic || ([fm traitsOfFont: itf] & NSItalicFontMask) != 0);
+        printf("     italic face installed: %s\n", haveItalic ? "yes" : "no");
+        /* Drawn: some pixels in the span's colour and some in the text's. */
+        NSWindow *sw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 216, 60)
+                                                   styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [sw setReleasedWhenClosed: NO];
+        [sw setContentView: sr];
+        [sr setFrame: NSMakeRect(0, 0, 216, 60)];
+        [sr layoutTrellis];
+        [sr display];
+        NSBitmapImageRep *rep = [sr bitmapImageRepForCachingDisplayInRect: [sr bounds]];
+        [sr cacheDisplayInRect: [sr bounds] toBitmapImageRep: rep];
+        int spanPx = 0, basePx = 0;
+        for (NSInteger y = 0; y < [rep pixelsHigh]; y++)
+          for (NSInteger x = 0; x < [rep pixelsWide]; x++)
+            {
+              NSColor *c = [[rep colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+              if (near(c, 0xb9, 0xb9, 0xb3)) spanPx++;
+              if (near(c, 0x8a, 0x8a, 0x84)) basePx++;
+            }
+        printf("     pixels: %d in the span colour, %d in the text colour\n", spanPx, basePx);
+        Expect("both colours are drawn", spanPx > 10 && basePx > 10);
+        [sw close];
+      }
     }
   printf(gFail ? "RICHTEXT FAIL\n" : "RICHTEXT OK\n");
   return gFail ? 1 : 0;

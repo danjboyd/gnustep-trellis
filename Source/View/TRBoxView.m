@@ -394,12 +394,21 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
   NSControl *ctl = (NSControl *)view;
   NSString *v;
   NSFont *font = [ctl font];
-  if (font != nil && ((v = decls[@"font-size"]) != nil || decls[@"font-weight"] != nil))
+  if (font != nil && ((v = decls[@"font-size"]) != nil || decls[@"font-weight"] != nil
+                       || decls[@"font-style"] != nil))
     {
       CGFloat size = v ? [v doubleValue] : [font pointSize];
-      NSString *w = decls[@"font-weight"];
+      NSString *w = decls[@"font-weight"], *fs = decls[@"font-style"];
       BOOL bold = w && ([w isEqualToString: @"bold"] || [w integerValue] >= 600);
+      BOOL italic = fs && ([fs isEqualToString: @"italic"] || [fs hasPrefix: @"oblique"]);
       NSFont *f = bold ? [NSFont boldSystemFontOfSize: size] : [NSFont systemFontOfSize: size];
+      if (italic && f)
+        {
+          /* The italic face, when the system font has one (the font is
+             part of the text-measure key, so sizes follow). */
+          NSFont *it = [[NSFontManager sharedFontManager] convertFont: f toHaveTrait: NSItalicFontMask];
+          if (it && ([[NSFontManager sharedFontManager] traitsOfFont: it] & NSItalicFontMask)) f = it;
+        }
       if (f) [ctl setFont: f];
     }
   if ((v = decls[@"color"]) != nil && [ctl respondsToSelector: @selector(setTextColor:)])

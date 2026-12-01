@@ -42,10 +42,6 @@
   },
   {
    "spec": "R3-run-colour.trellis",
-   "rejected": {
-    "linux": "G5",
-    "macos": "G5"
-   },
    "checks": [
     {
      "at": "t",

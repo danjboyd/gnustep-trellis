@@ -399,7 +399,7 @@ static NSSet *TRInlineNames(void)
   static NSSet *set;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    set = [NSSet setWithObjects: @"b", @"strong", @"i", @"em", @"code", @"a", @"br", nil];
+    set = [NSSet setWithObjects: @"b", @"strong", @"i", @"em", @"code", @"a", @"br", @"span", nil];
   });
   return set;
 }
@@ -412,9 +412,38 @@ static BOOL TRAllInline(TRMarkupElement *e)
   return YES;
 }
 
-/* Flattens rich content into runs {text, b, i, code, href, action},
-   collapsing whitespace across run boundaries as HTML does. */
-static void TRCollectRuns(TRMarkupElement *e, NSDictionary *style, NSMutableArray *runs)
+/* An inline element's own style (from the stylesheet or style=), on top
+   of what it inherits: color, font-weight and font-style only. Runs are
+   pieces of one text, so layout properties don't apply to them. */
+static void TRApplyRunStyle(TRMarkupDocument *doc, TRMarkupElement *c, NSMutableDictionary *st)
+{
+  if (doc == nil) return;
+  for (TRMatchedDeclarations *m in [doc declarationsForElement: c])
+    {
+      if (m.condition != nil) continue;
+      TRStyle *s = [TRStyle new];
+      [s applyDeclarations: m.declarations error: NULL];
+      NSDictionary *o = s.otherDeclarations;
+      NSString *v;
+      if ((v = o[@"color"]) != nil) st[@"color"] = v;
+      if ((v = o[@"font-weight"]) != nil)
+        {
+          if ([v isEqualToString: @"bold"] || [v isEqualToString: @"bolder"] || [v integerValue] >= 600)
+            st[@"b"] = @YES;
+          else
+            [st removeObjectForKey: @"b"];
+        }
+      if ((v = o[@"font-style"]) != nil)
+        {
+          if ([v isEqualToString: @"italic"] || [v hasPrefix: @"oblique"]) st[@"i"] = @YES;
+          else [st removeObjectForKey: @"i"];
+        }
+    }
+}
+
+/* Flattens rich content into runs {text, b, i, code, color, href,
+   action}, collapsing whitespace across run boundaries as HTML does. */
+static void TRCollectRuns(TRMarkupDocument *doc, TRMarkupElement *e, NSDictionary *style, NSMutableArray *runs)
 {
   for (id piece in e.content)
     {
@@ -438,7 +467,8 @@ static void TRCollectRuns(TRMarkupElement *e, NSDictionary *style, NSMutableArra
           if (c.attributes[@"href"]) st[@"href"] = c.attributes[@"href"];
           if (c.attributes[@"action"]) st[@"action"] = c.attributes[@"action"];
         }
-      TRCollectRuns(c, st, runs);
+      TRApplyRunStyle(doc, c, st);
+      TRCollectRuns(doc, c, st, runs);
     }
 }
 
@@ -565,7 +595,8 @@ static NSString *const TRRunAttributeName = @"TRRunIndex";
           if (it && ([fm traitsOfFont: it] & NSItalicFontMask)) f = it;
           else slant = YES;   /* no italic face installed: a synthetic slant */
         }
-      NSMutableDictionary *attrs = [@{ NSFontAttributeName: f, NSForegroundColorAttributeName: color,
+      NSColor *runColor = r[@"color"] ? (TRColorFromCSS(r[@"color"]) ?: color) : color;
+      NSMutableDictionary *attrs = [@{ NSFontAttributeName: f, NSForegroundColorAttributeName: runColor,
                                        NSParagraphStyleAttributeName: ps, TRRunAttributeName: @(idx) } mutableCopy];
       if (slant) attrs[NSObliquenessAttributeName] = @0.2;
       if (r[@"link"])
@@ -1016,9 +1047,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   if (([n isEqualToString: @"label"] || [n isEqualToString: @"text"]) && [e.children count] && TRAllInline(e))
     {
-      /* Rich text: <b>, <i>, <code>, <a action= href=>, <br>. */
+      /* Rich text: <b>, <i>, <code>, <span>, <a action= href=>, <br>. */
       NSMutableArray *runs = [NSMutableArray array];
-      TRCollectRuns(e, @{}, runs);
+      TRCollectRuns(doc, e, @{}, runs);
       BOOL wraps = [n isEqualToString: @"text"] || TRYes(a[@"wraps"]);
       TRRichLabel *rl = [[TRRichLabel alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       [rl setEditable: NO];

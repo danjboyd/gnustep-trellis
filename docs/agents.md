@@ -149,9 +149,13 @@ the user's settings. trellis-render refuses to run without it.
   used only by trellis-render.
 
 **Rich text in labels.** A `<label>` or `<text>` may contain `<b>` (or
-`<strong>`), `<i>` (or `<em>`), `<code>`, `<br/>` and links. Whitespace
-collapses as in HTML, and the runs follow the label's `color`,
-`font-size` and `text-align`.
+`<strong>`), `<i>` (or `<em>`), `<code>`, `<span>`, `<br/>` and links.
+Whitespace collapses as in HTML, and the runs follow the label's
+`color`, `font-size` and `text-align`. A `<span>` (or any of these, by
+class or `style=`) may set `color`, `font-weight` and `font-style` for
+its part of the text; layout properties don't apply to part of a text.
+`font-style: italic` on a whole label uses the italic face when the
+font has one (nothing otherwise); in runs it slants if there is none.
 
 ```xml
 <text class="note">Ticket <a action="openTicket:" href="482">#482</a> is <b>blocked</b>;

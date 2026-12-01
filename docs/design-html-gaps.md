@@ -36,7 +36,7 @@ order is a proposal; Dan sets the priorities.
 | G2 | `font-family`, `font-style` | accepted, ignored | NSFontManager lookup with the generic families mapped (`system-ui`, `monospace`, `serif`); part of the text-measure key | small–medium |
 | G3 | `letter-spacing` | **done on draft/responsiveness-c** (R2 matches: 8 px wider, browser 7.92); was: lint unknown property | NSKernAttributeName in the label's attributed string; part of the text-measure key | small |
 | G4 | Button `background` and `border-radius` | **done on draft/responsiveness-c** (R5 matches on Linux: 27 px tall, padding + one line; 24 px wider than its text); was: lint warning, a bordered push button 37 px tall that ignored both | extend TRFlatButtonCell, which already draws its own title; let the flat button's height follow its padding and line box | medium |
-| G5 | Colour on part of a text (`<span>`) | lint error in 0.11 (R3) | runs in TRRichLabel; spans take visual properties only (color, font-weight, font-style), never layout ones | medium |
+| G5 | Colour on part of a text (`<span>`) | **done on draft/responsiveness-c** (R3 loads and matches on Linux: 2 lines in 184 px, the span drawn in #b9b9b3); was: lint error | runs in TRRichLabel; spans take visual properties only (color, font-weight, font-style), never layout ones | medium |
 | G6 | Structural pseudo-classes (`:first-child`, `:first-of-type` …) | lint error (R4) | resolve at load, see §4 | medium |
 | G7 | `text-overflow: ellipsis` | accepted, ignored | NSLineBreakByTruncatingTail when `white-space: nowrap` | small |
 | G8 | `box-shadow` | accepted, ignored | a layer shadow on Cocoa; drawn by hand on GNUstep (no layers) | medium; looks different on each platform |

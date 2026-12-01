@@ -53,7 +53,8 @@ attributes `direction` (`row`, `column`), `divider` (`thin`, `thick`,
 
 Since 0.4, rich text in `<label>` and `<text>`: `<b>`,
 `<strong>`, `<i>`, `<em>`, `<code>`, `<br>`, and `<a action= href=>`
-(see agents.md section 2).
+(see agents.md section 2). Since 0.12, `<span>`, whose style sets
+`color`, `font-weight` or `font-style` on its part of the text.
 
 Since 0.4, `-tr-layout-transition: <time> [ease-out |
 linear | ease-in-out] | none` on a box (see agents.md section 3).

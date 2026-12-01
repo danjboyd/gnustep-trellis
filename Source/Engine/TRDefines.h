@@ -63,6 +63,14 @@
 #define TR_SWIFT_NAME(name)
 #endif
 
+/* Not imported into Swift (an ObjC convenience whose Swift name a better
+   API takes). */
+#if __has_attribute(availability)
+#define TR_SWIFT_UNAVAILABLE __attribute__((availability(swift, unavailable)))
+#else
+#define TR_SWIFT_UNAVAILABLE
+#endif
+
 /* Main-thread only (Swift: @MainActor). */
 #if defined(NS_SWIFT_UI_ACTOR)
 #define TR_MAIN_THREAD NS_SWIFT_UI_ACTOR

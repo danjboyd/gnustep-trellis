@@ -105,7 +105,15 @@ Checked so far:
   and check-view (22/22), and Swift 6.1 imports the annotations as
   intended (TRBoxView @MainActor, `trellisTabIndex`,
   `TRVirtualScrollPosition.top`, `try style.setCSSValue(_:forProperty:)`).
+- macOS at 1e8a436/c6cdc4e (arm64): check, check-view 23/23 with
+  APICOMPAT (its four-thread part passed 21 runs under zombies), TRLoader
+  main-actor and `try TRNode(declarations:)` verified in Swift 6.1.
 
-Still to check on macOS: 1e8a436 (the synchronized tables, the two new
-error forms, APICOMPAT under check-view, TRLoader as main actor in
-Swift).
+Swift names of the error forms. Their ObjC names would import with the
+same Swift names as the short forms, so they carry explicit ones:
+`try box.applyStyleDeclarations(_:)`, `applyStyleDeclarations(_:forSubview:)`,
+`applyConditionalStyle(_:when:[forSubview:])` and
+`addSubview(_:validatingStyle:)`; the deprecated `+styleWithDeclarations:`
+(no error) is not imported, so `try TRStyle(declarations:)` is the
+throwing one. Still to check on macOS: these names (the change after
+c6cdc4e).

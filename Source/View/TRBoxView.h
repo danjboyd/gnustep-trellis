@@ -52,8 +52,12 @@ TR_MAIN_THREAD
 /* Style strings come in pairs: the ...error: form reports a bad
    declaration (TRStyleErrorDomain); the short form raises
    NSInvalidArgumentException, for styles written in code where a typo
-   should fail loudly. Valid declarations before a bad one still apply. */
-- (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error;
+   should fail loudly. Valid declarations before a bad one still apply.
+   In Swift the error forms are the throwing apply...() and
+   addSubview(_:validatingStyle:) (their ObjC names would collide with
+   the short forms'). */
+- (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error
+    TR_SWIFT_NAME(applyStyleDeclarations(_:));
 - (void)setStyleDeclarations:(NSString *)declarations;
 
 /* Adds a subview with its style (inline CSS declarations; nil = default).
@@ -62,10 +66,11 @@ TR_MAIN_THREAD
 /* The same, reporting a bad declaration instead of raising (since 0.12).
    The view is added either way, with the declarations before the bad
    one applied. */
-- (BOOL)addSubview:(NSView *)view style:(nullable NSString *)declarations error:(NSError **)error;
+- (BOOL)addSubview:(NSView *)view style:(nullable NSString *)declarations error:(NSError **)error
+    TR_SWIFT_NAME(addSubview(_:validatingStyle:));
 - (nullable TRNode *)nodeForSubview:(NSView *)view;
 - (BOOL)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view
-                        error:(NSError **)error;
+                        error:(NSError **)error TR_SWIFT_NAME(applyStyleDeclarations(_:forSubview:));
 - (void)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view;
 /* Hides or shows a subview (markup: hidden="yes"). A hidden subview is
    laid out as if `display: none`, but its style is left alone, so showing
@@ -77,9 +82,10 @@ TR_MAIN_THREAD
 
 /* Container queries (see TRNode). */
 - (BOOL)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
-                      error:(NSError **)error;
+                      error:(NSError **)error TR_SWIFT_NAME(applyConditionalStyle(_:when:));
 - (BOOL)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
-                 forSubview:(NSView *)view error:(NSError **)error;
+                 forSubview:(NSView *)view error:(NSError **)error
+    TR_SWIFT_NAME(applyConditionalStyle(_:when:forSubview:));
 - (void)addConditionalStyle:(NSString *)declarations when:(NSString *)condition;
 - (void)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
                  forSubview:(NSView *)view;

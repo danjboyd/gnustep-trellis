@@ -562,8 +562,14 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
   NSFont *_font;
   NSSize _natural, _insets;
   NSAttributedString *_text;      /* non-nil: wrapping text to lay out */
-  CGFloat _lastWidth;
-  NSSize _lastSize;
+  /* Wrapping results by width interval: laying the text out at text width
+     W gives lines no wider than `used`, and greedy word wrap breaks the
+     same way at any width in [used, W] (each line still fits, and no
+     line can take another word with less room). A live resize steps
+     through widths a few points apart, so most steps land in an interval
+     already measured. Kept most-recent-first; cleared with the rest. */
+  struct { CGFloat lo, hi; NSSize size; } _spans[8];
+  int _spanCount;
 }
 
 - (void)invalidate
@@ -572,6 +578,7 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
   _value = nil;
   _font = nil;
   _text = nil;
+  _spanCount = 0;
 }
 
 - (TRSize)sizeOfCell:(NSCell *)cell available:(TRSize)available widthMode:(TRMeasureMode)wm
@@ -585,7 +592,7 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
       _value = value;
       _font = font;
       _wraps = wraps;
-      _lastWidth = -1;
+      _spanCount = 0;
       _natural = TRCellSize(cell);
       _text = nil;
       if (wraps)
@@ -604,16 +611,24 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
   NSSize sz = _natural;
   if (_text != nil && wm != TRMeasureModeUndefined && available.width < _natural.width)
     {
-      if (available.width != _lastWidth)
+      CGFloat textW = MAX(1, available.width - _insets.width);
+      int hit = -1;
+      for (int i = 0; i < _spanCount; i++)
+        if (textW >= _spans[i].lo && textW <= _spans[i].hi) { hit = i; break; }
+      if (hit < 0)
         {
-          CGFloat textW = MAX(1, available.width - _insets.width);
           NSRect r = [_text boundingRectWithSize: NSMakeSize(textW, 100000)
                                          options: NSStringDrawingUsesLineFragmentOrigin];
-          _lastSize = NSMakeSize(MIN(ceil(NSWidth(r)) + _insets.width, _natural.width),
-                                 ceil(NSHeight(r)) + _insets.height);
-          _lastWidth = available.width;
+          int n = MIN(_spanCount, 7);
+          memmove(&_spans[1], &_spans[0], n * sizeof(_spans[0]));
+          _spans[0].lo = NSWidth(r);
+          _spans[0].hi = textW;
+          _spans[0].size = NSMakeSize(MIN(ceil(NSWidth(r)) + _insets.width, _natural.width),
+                                      ceil(NSHeight(r)) + _insets.height);
+          _spanCount = n + 1;
+          hit = 0;
         }
-      sz = _lastSize;
+      sz = _spans[hit].size;
     }
   return TRSizeMake(ceil(sz.width), ceil(sz.height));
 }

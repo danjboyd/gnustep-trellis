@@ -33,7 +33,7 @@ static void Sweep(const char *what, TRBoxView *root, NSTextField *label)
 {
   int bad = 0;
   CGFloat got = 0, want = 0;
-  for (CGFloat w = 400; w >= 60; w -= 7)
+  for (CGFloat w = 400; w >= 60; w -= 1)
     {
       [root setFrameSize: NSMakeSize(w, 300)];
       [root layoutTrellis];
@@ -61,6 +61,30 @@ int main(int argc, char **argv)
       [root addSubview: label style: @""];
       [root layoutTrellis];
       Sweep("plain text", root, label);
+      /* A live resize goes both ways, a pixel at a time: the cached width
+         intervals must agree with a fresh measure going up too. */
+      {
+        int bad = 0;
+        CGFloat got = 0, want = 0;
+        for (CGFloat w = 60; w <= 400; w += 1)
+          {
+            [root setFrameSize: NSMakeSize(w, 300)];
+            [root layoutTrellis];
+            if (!Matches(label, &got, &want)) bad++;
+          }
+        char buf[200];
+        snprintf(buf, sizeof buf, "growing a pixel at a time matches a fresh measure (%d off)", bad);
+        Expect(buf, bad == 0);
+      }
+      NSArray *samples = @[ @"Short words in a row of text that wraps",
+                            @"Supercalifragilisticexpialidocious and antidisestablishmentarianism",
+                            @"a b c d e f g h i j k l m n o p q r s t u v w x y z 0 1 2 3 4 5 6",
+                            @"Mixed   spacing,  punctuation! And (brackets) — dashes – too." ];
+      for (NSString *t in samples)
+        {
+          [label setStringValue: t];
+          Sweep([t UTF8String], root, label);
+        }
 
       [label setStringValue: @"Now a much longer piece of text, long enough that it needs a "
                              @"good many more lines than before at the same widths"];

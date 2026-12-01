@@ -79,6 +79,10 @@
 @implementation TRVirtualBox
 {
   BOOL _inSetFrame;             /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
+  /* -performBatchUpdates: nesting, and the one anchored update it owes. */
+  NSInteger _batchDepth;
+  BOOL _batchChanged, _batchUse;
+  TRVirtualAnchor _batchAnchor;
   TRVirtualMode _mode;
   TRVirtualLayout *_layout;
   TRVirtualDocView *_doc;
@@ -310,6 +314,25 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 
 - (void)withAnchor:(void (^)(void))change adjust:(TRVirtualAnchor (^)(TRVirtualAnchor))adjust keep:(BOOL)keep
 {
+  if (_batchDepth > 0)
+    {
+      /* Inside -performBatchUpdates: the anchor is taken before the first
+         change and carried across the rest; the views are updated once,
+         at the end. */
+      if (_needsReload && keep) [self syncCount];
+      if (!_batchChanged)
+        {
+          CGFloat offset = [[self contentView] bounds].origin.y;
+          BOOL atTop = offset <= 0.5 || !keep;
+          _batchAnchor = atTop ? (TRVirtualAnchor){ NSNotFound, 0 } : [_layout anchorForOffset: offset];
+          _batchUse = !atTop;
+          _batchChanged = YES;
+        }
+      if (!keep) _batchUse = NO;
+      change();
+      if (adjust && _batchAnchor.item != NSNotFound) _batchAnchor = adjust(_batchAnchor);
+      return;
+    }
   if (_needsReload && keep) [self syncCount];
   CGFloat offset = [[self contentView] bounds].origin.y;
   BOOL atTop = offset <= 0.5 || !keep;
@@ -596,8 +619,19 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       }
 }
 
+- (void)performBatchUpdates:(void (NS_NOESCAPE ^)(void))updates
+{
+  _batchDepth++;
+  updates();
+  if (--_batchDepth > 0 || !_batchChanged) return;
+  _batchChanged = NO;
+  [self updateWithAnchor: _batchAnchor use: _batchUse && _batchAnchor.item != NSNotFound];
+  [self updateAccessibility];
+}
+
 - (void)updateAccessibility
 {
+  if (_batchDepth > 0) return;   /* once, when the batch ends */
   TRSetAccessibilityCollection(self, _mode == TRVirtualModeGrid ? @"grid" : @"list",
                                _layout.itemCount, _mode == TRVirtualModeGrid ? _layout.columnCount : 0);
 }

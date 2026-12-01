@@ -132,6 +132,14 @@ static NSInteger Differ(NSBitmapImageRep *a, NSBitmapImageRep *b)
 
 static long gLayouts = 0;
 static NSString *gReloaded = nil;
+static NSInteger gRowCount = 500;
+static long gVirtualUpdates = 0;
+static IMP gUpdateIMP;
+static void CountingUpdate(id self, SEL _cmd, TRVirtualAnchor a, BOOL use)
+{
+  gVirtualUpdates++;
+  ((void (*)(id, SEL, TRVirtualAnchor, BOOL))gUpdateIMP)(self, _cmd, a, use);
+}
 
 @interface CountRow : TRBoxView
 @end
@@ -142,7 +150,7 @@ static NSString *gReloaded = nil;
 @interface RowSource : NSObject <TRVirtualDataSource>
 @end
 @implementation RowSource
-- (NSInteger)numberOfItemsInVirtualBox:(TRVirtualBox *)b { return 500; }
+- (NSInteger)numberOfItemsInVirtualBox:(TRVirtualBox *)b { return gRowCount; }
 - (void)virtualBox:(TRVirtualBox *)b configureView:(NSView *)v atIndex:(NSInteger)i
 {
   NSTextField *t = [[v subviews] objectAtIndex: 0];
@@ -313,6 +321,40 @@ int main(int argc, char **argv)
       gReloaded = @"Reloaded with much longer text that takes two or three lines in this narrow list";
       [vb reloadItemsAtIndexes: [NSIndexSet indexSetWithIndex: 3]];
       Check("a virtual list with a row reloaded to longer text", lw, vb);
+
+      /* Batched changes: one update for the lot, the anchor kept. */
+      gReloaded = nil;
+      [clip scrollToPoint: NSMakePoint(0, 30 * 37)];
+      [vb reflectScrolledClipView: clip];
+      Frame(lw);
+      NSInteger topBefore = (NSInteger)vb.visibleRange.location;
+      Method um = class_getInstanceMethod([TRVirtualBox class], @selector(updateWithAnchor:use:));
+      gUpdateIMP = method_setImplementation(um, (IMP)CountingUpdate);
+      gVirtualUpdates = 0;
+      [vb performBatchUpdates: ^{
+          gRowCount += 3;
+          [vb insertItemsAtIndexes: [NSIndexSet indexSetWithIndex: 0]];
+          [vb insertItemsAtIndexes: [NSIndexSet indexSetWithIndex: 2]];
+          [vb insertItemsAtIndexes: [NSIndexSet indexSetWithIndex: 4]];
+          gRowCount -= 1;
+          [vb removeItemsAtIndexes: [NSIndexSet indexSetWithIndex: 1]];
+        }];
+      long batched = gVirtualUpdates;
+      gVirtualUpdates = 0;
+      gRowCount += 2;
+      [vb insertItemsAtIndexes: [NSIndexSet indexSetWithIndex: 0]];
+      [vb insertItemsAtIndexes: [NSIndexSet indexSetWithIndex: 0]];
+      long unbatched = gVirtualUpdates;
+      method_setImplementation(um, gUpdateIMP);
+      char vbuf[200];
+      snprintf(vbuf, sizeof vbuf, "four changes in -performBatchUpdates: update once (%ld; two outside: %ld)",
+               batched, unbatched);
+      Expect(vbuf, batched == 1 && unbatched == 2);
+      snprintf(vbuf, sizeof vbuf, "... and items inserted above keep the top row in view (%ld -> %ld)",
+               (long)topBefore, (long)vb.visibleRange.location);
+      Expect(vbuf, (NSInteger)vb.visibleRange.location == topBefore + 4);
+      Frame(lw);
+      Check("... and the window matches a fresh render", lw, vb);
 
       /* Boxes built before they are nested (cards filled, then added) each
          scheduled a layout while they were roots; those must not each lay

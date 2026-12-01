@@ -94,6 +94,10 @@ TR_MAIN_THREAD
 - (void)moveItemAtIndex:(NSInteger)from toIndex:(NSInteger)to;
 /* Content changed: configure the on-screen ones again and remeasure. */
 - (void)reloadItemsAtIndexes:(NSIndexSet *)indexes;
+/* Several of the changes above as one (since 0.12): the scroll anchor is
+   taken before the first and the views are realized, measured and placed
+   once, when the block returns, instead of after each change. Nests. */
+- (void)performBatchUpdates:(void (NS_NOESCAPE ^)(void))updates;
 
 - (void)scrollToItemAtIndex:(NSInteger)index position:(TRVirtualScrollPosition)position;
 /* Scrolls the item in and makes its first (or last) key view first

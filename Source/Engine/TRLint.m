@@ -283,3 +283,47 @@ NSArray<NSDictionary *> *TRLintFrameTree(NSDictionary *root, double vw, double v
   TRLintTargets(root, out);
   return out;
 }
+
+/* ---- Findings as objects ---- */
+
+TRLintRule const TRLintRuleClippedText = @"clipped-text";
+TRLintRule const TRLintRuleUndersized = @"undersized";
+TRLintRule const TRLintRuleStretched = @"stretched";
+TRLintRule const TRLintRuleCollapsed = @"collapsed";
+TRLintRule const TRLintRuleOverlap = @"overlap";
+TRLintRule const TRLintRuleOverflow = @"overflow";
+TRLintRule const TRLintRuleOffscreen = @"offscreen";
+TRLintRule const TRLintRuleLowContrast = @"low-contrast";
+TRLintRule const TRLintRuleTouchTarget = @"touch-target";
+
+@implementation TRLintFinding
+{
+  NSDictionary *_dict;
+}
+
+- (instancetype)initWithDictionary:(NSDictionary *)d
+{
+  if ((self = [super init]) != nil) _dict = [d copy];
+  return self;
+}
+
+- (id)copyWithZone:(NSZone *)zone { return self; }
+- (TRLintRule)rule { return _dict[@"rule"] ?: @""; }
+- (TRLintSeverity)severity
+{
+  return [_dict[@"severity"] isEqualToString: @"error"] ? TRLintSeverityError : TRLintSeverityWarning;
+}
+- (NSString *)identifier { id i = _dict[@"id"]; return [i isKindOfClass: [NSString class]] ? i : nil; }
+- (NSString *)path { return _dict[@"path"] ?: @""; }
+- (NSString *)message { return _dict[@"message"] ?: @""; }
+- (NSDictionary *)dictionaryRepresentation { return _dict; }
+- (NSString *)description { return [NSString stringWithFormat: @"<TRLintFinding %@ %@: %@>", self.rule, self.path, self.message]; }
+@end
+
+NSArray<TRLintFinding *> *TRLintFindings(NSDictionary *root, double vw, double vh)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSDictionary *d in TRLintFrameTree(root, vw, vh))
+    [out addObject: [[TRLintFinding alloc] initWithDictionary: d]];
+  return out;
+}

@@ -64,6 +64,14 @@ int main(void)
              [msg rangeOfString: @"#close"].location != NSNotFound && [msg rangeOfString: @"16x16"].location != NSNotFound
              && [msg rangeOfString: @"#pin"].location != NSNotFound && [f[0][@"severity"] isEqualToString: @"warning"]);
       if ([msg length]) printf("     %s\n", [msg UTF8String]);
+      NSArray<TRLintFinding *> *objs = TRLintFindings(Box(0, 0, 400, 300,
+        @[Btn(@"close", 0, 0, 16, 16), Btn(@"pin", 18, 0, 16, 16)], nil), 400, 300);
+      TRLintFinding *first = [objs count] ? objs[0] : nil;
+      Expect("TRLintFindings: the same findings as objects",
+             [objs count] == [f count] && [first.rule isEqualToString: TRLintRuleTouchTarget]
+             && first.severity == TRLintSeverityWarning && [first.identifier isEqualToString: @"close"]
+             && [first.message isEqualToString: msg]
+             && [first.dictionaryRepresentation isEqualToDictionary: f[0]]);
     }
   printf(gFail ? "LINTTARGETS FAIL\n" : "LINTTARGETS OK\n");
   return gFail ? 1 : 0;

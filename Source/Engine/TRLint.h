@@ -25,6 +25,41 @@ TR_EXTERN NSArray<NSDictionary<NSString *, id> *> *TRLintFrameTree(NSDictionary<
                                                                    double viewportWidth,
                                                                    double viewportHeight);
 
+/* The same findings as objects (since 0.12). TRLintFrameTree stays the
+   form the tools write as JSON (-dictionaryRepresentation gives it). */
+typedef NSString *TRLintRule TR_EXTENSIBLE_STRING_ENUM;
+TR_EXTERN TRLintRule const TRLintRuleClippedText;
+TR_EXTERN TRLintRule const TRLintRuleUndersized;
+TR_EXTERN TRLintRule const TRLintRuleStretched;
+TR_EXTERN TRLintRule const TRLintRuleCollapsed;
+TR_EXTERN TRLintRule const TRLintRuleOverlap;
+TR_EXTERN TRLintRule const TRLintRuleOverflow;
+TR_EXTERN TRLintRule const TRLintRuleOffscreen;
+TR_EXTERN TRLintRule const TRLintRuleLowContrast;
+TR_EXTERN TRLintRule const TRLintRuleTouchTarget;
+
+typedef NS_ENUM(NSInteger, TRLintSeverity) {
+  TRLintSeverityWarning = 0,
+  TRLintSeverityError
+};
+
+@interface TRLintFinding : NSObject <NSCopying>
+@property (nonatomic, readonly, copy) TRLintRule rule;
+@property (nonatomic, readonly) TRLintSeverity severity;
+/* The node's id, if it has one. */
+@property (nonatomic, readonly, copy, nullable) NSString *identifier;
+/* Where the node is in the tree ("root/2/0"). */
+@property (nonatomic, readonly, copy) NSString *path;
+@property (nonatomic, readonly, copy) NSString *message;
+/* {rule, severity, id, path, message}, as TRLintFrameTree returns. */
+@property (nonatomic, readonly) NSDictionary<NSString *, id> *dictionaryRepresentation;
+- (instancetype)init TR_UNAVAILABLE;
++ (instancetype)new TR_UNAVAILABLE;
+@end
+
+TR_EXTERN NSArray<TRLintFinding *> *TRLintFindings(NSDictionary<NSString *, id> *root,
+                                                 double viewportWidth, double viewportHeight);
+
 TR_ASSUME_NONNULL_END
 
 #endif

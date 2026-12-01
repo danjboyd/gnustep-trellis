@@ -10,6 +10,18 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRVirtualBox.h"
+#import "TRLoader.h"
+#import <objc/runtime.h>
+
+/* Counts every -[TRBoxView layoutTrellis] that does work (a root's), for
+   boxes the test doesn't create itself (a scroll box's content box). */
+static long gRootLayouts = 0;
+static IMP gLayoutIMP;
+static void CountingLayout(id self, SEL _cmd)
+{
+  if ([(TRBoxView *)self rootBox] == self) gRootLayouts++;
+  ((void (*)(id, SEL))gLayoutIMP)(self, _cmd);
+}
 
 static int gFail = 0;
 static long gDraws = 0;
@@ -323,6 +335,22 @@ int main(int argc, char **argv)
                gLayouts);
       Expect(lbuf, gLayouts <= 2);
       Check("the bottom-up tree", bw, broot);
+
+      /* A scroll box's content is laid out once per resize, not twice. */
+      TRScrollBox *sb = [[TRScrollBox alloc] initWithFrame: NSMakeRect(0, 0, 200, 150)];
+      CountRow *inner = [[CountRow alloc] initWithStyle: @"height: 400px; background-color: #eee"];
+      [[sb contentBox] addSubview: inner style: @""];
+      [broot addSubview: sb style: @"width: 200px; height: 150px"];
+      Frame(bw);
+      Method m = class_getInstanceMethod([TRBoxView class], @selector(layoutTrellis));
+      gLayoutIMP = method_setImplementation(m, (IMP)CountingLayout);
+      gRootLayouts = 0;
+      for (int i = 0; i < 10; i++)
+        [sb setFrameSize: NSMakeSize(200 + i + 1, 150)];
+      method_setImplementation(m, gLayoutIMP);
+      snprintf(lbuf, sizeof lbuf, "10 resizes of a scroll box lay its content out at most 10 times (%ld)",
+               gRootLayouts);
+      Expect(lbuf, gRootLayouts > 0 && gRootLayouts <= 10);
     }
   printf(gFail ? "REPAINT FAIL (%d)\n" : "REPAINT OK\n", gFail);
   return gFail ? 1 : 0;

@@ -143,8 +143,11 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
     }
 #endif
   CGFloat h = MAX(ceil(_box.node.layoutFrame.height), cs.height);
+  /* The box lays itself out when its size changes (-setFrame:); lay out
+     here only when it didn't, so a resize isn't laid out twice. */
+  NSSize old = [_box frame].size;
   [_box setFrame: NSMakeRect(0, 0, cs.width, h)];
-  [_box layoutTrellis];
+  if (NSEqualSizes(old, [_box frame].size)) [_box layoutTrellis];
 }
 
 /* GNUstep's -setFrame: does not go through -setFrameSize:, so both. */

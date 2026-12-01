@@ -259,6 +259,9 @@ int main(int argc, char **argv)
       vb.dataSource = src;
       [vb updateVirtualContent];
       [lw orderFront: nil];
+#ifndef GNUSTEP
+      [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.3]];
+#endif
       [lw display];
       NSClipView *clip = [vb contentView];
       Check("a virtual list, first display", lw, vb);
@@ -309,6 +312,9 @@ int main(int argc, char **argv)
           [broot addSubview: bcard style: @"width: 60px"];
         }
       [bw orderFront: nil];
+#ifndef GNUSTEP
+      [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.3]];
+#endif
       gLayouts = 0;
       Frame(bw);
       Frame(bw);

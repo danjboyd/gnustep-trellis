@@ -70,6 +70,19 @@ fix" is the check that fails today and passes once it's fixed.
 | 8 | G8 | `box-shadow` on cards is ignored: cosmetic, and would look different on each platform | `.s { box-shadow: 0 2px 6px #000 }` draws no shadow | a pixel check below the box edge |
 | 9 | — | `visibility`, `z-index`, `cursor`: rarely needed in app screens | lint `unsupported` | one check each when implemented |
 
+Status at 1da33b4 (draft/responsiveness-c), Linux: rank 2 (G6) is done
+in 1da33b4; rank 1 (B2) has a libs-gui patch (6b9e105) and keeps R6's
+linux mark until Trellis's toolchain carries it. Two other fixes since
+ad77511: 7b23287 (no display mark for a box restyled outside a window;
+AIManager's launch redraws 7,346 to 6,613) and ad77511 itself (a styled
+button keeps its title colour across -setTitle:). make check 4051/4051
+and 204/204 (SELECTORMATCH, DEADPROPERTIES, warning cases 10/10),
+check-gui (all), check-reference, check-migration, check-html-parity
+(R1 to R5 match, R6 known) and parity (GNUstep theme) pass. macOS for
+ad77511, 7b23287 and 1da33b4 is requested from trellis-conformance: R4
+on Cocoa, REPAINT's off-window check under layer backing, BOXPAINT's
+title colour. Next by rank: G1 (opacity), G2 (font-family).
+
 ## 4. Pseudo-classes
 
 Selector matching (TRMarkup.m, parseSelector) handles type, `.class`,

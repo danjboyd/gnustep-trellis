@@ -1062,7 +1062,11 @@ static NSString *TRLayoutText(TRStyle *st)
 - (void)trellisStyleDidChange
 {
   _opaqueKnown = NO;
-  [self setNeedsDisplay: YES];
+  /* A box not in a window yet (a tree being built or loaded) is drawn in
+     full when it joins one: -addSubview: marks the added view, and a
+     window's content is drawn whole. Marking it now only costs a walk
+     up its superviews for every style set while loading. */
+  if ([self window] != nil) [self setNeedsDisplay: YES];
 }
 
 - (TRNode *)node

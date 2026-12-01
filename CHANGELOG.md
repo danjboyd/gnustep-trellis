@@ -5,6 +5,14 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Changed (repainting, 0.12 draft):** styling a box that isn't in a
+  window yet (a tree being loaded or built) no longer marks it for
+  display; it is drawn whole when it joins a window. AIManager measured
+  about 290 such marks at launch with 0.11.0 (aimanager-tickets, 0.10.1
+  against v0.11.0); loading the dogfood desk screens now makes 46-60
+  fewer -setNeedsDisplay: calls each. A restyle in a window repaints as
+  before.
+
 - **Added (text, 0.12 draft):** `<span>` in rich `<label>` and `<text>`:
   its style (class, id or `style=`) sets `color`, `font-weight` and
   `font-style` on its part of the text, and the same works on `<b>`,

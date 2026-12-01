@@ -37,6 +37,14 @@ static void Expect(const char *what, BOOL ok)
 
 @interface CountBox : TRBoxView
 @end
+
+/* Counts -setNeedsDisplay:YES on itself. */
+static long gMarks = 0;
+@interface MarkBox : TRBoxView
+@end
+@implementation MarkBox
+- (void)setNeedsDisplay:(BOOL)flag { if (flag) gMarks++; [super setNeedsDisplay: flag]; }
+@end
 @implementation CountBox
 - (void)drawRect:(NSRect)r { gDraws++; [super drawRect: r]; }
 @end
@@ -504,6 +512,41 @@ int main(int argc, char **argv)
       @try { [eb setStyleDeclarations: @"widht: 3px"]; }
       @catch (NSException *e) { raised = [[e name] isEqualToString: NSInvalidArgumentException]; }
       Expect("-setStyleDeclarations: still raises on a bad declaration", raised);
+
+      /* Styling boxes while a tree is built, before it's in a window,
+         marks nothing for display (it's drawn whole when it joins one);
+         the first display shows the styles, and a restyle once it's in a
+         window still repaints. */
+      {
+        TRBoxView *broot = [[TRBoxView alloc] initWithStyle:
+          @"flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 4px; background-color: #ffffff"];
+        NSMutableArray *boxes = [NSMutableArray array];
+        for (int i = 0; i < 20; i++)
+          {
+            MarkBox *m = [[MarkBox alloc] initWithStyle: @"width: 20px; height: 20px"];
+            [broot addSubview: m];
+            [boxes addObject: m];
+          }
+        gMarks = 0;
+        for (MarkBox *m in boxes)
+          [broot setStyleDeclarations: @"background-color: #20a040" forSubview: m];
+        Expect("restyling boxes outside a window marks none of them", gMarks == 0);
+        NSWindow *bw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 240, 80)
+                                                   styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [bw setReleasedWhenClosed: NO];
+        [bw setContentView: broot];
+        [broot setFrame: NSMakeRect(0, 0, 240, 80)];
+        [bw orderFront: nil];
+        Frame(bw);
+        Check("... and the window shows their styles when it first draws", bw, broot);
+        gMarks = 0;
+        [broot setStyleDeclarations: @"background-color: #d02020" forSubview: boxes[3]];
+        Expect("a restyle in a window still marks the box", gMarks >= 1);
+        Frame(bw);
+        Check("... and repaints it", bw, broot);
+        [bw orderOut: nil];
+      }
     }
   printf(gFail ? "REPAINT FAIL (%d)\n" : "REPAINT OK\n", gFail);
   return gFail ? 1 : 0;

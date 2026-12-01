@@ -117,6 +117,7 @@ check: all $(B)/virtual-layout $(B)/custom-properties $(B)/lint-targets $(B)/mar
 	$(B)/logical-style
 	$(B)/calc-locale
 	$(B)/math-functions
+	python3 -I Tests/Scripts/dead-properties.py
 	@if [ -d Tests/Conformance/cases ]; then $(B)/trellis-case Tests/Conformance/cases | $(CONF_SUMMARY) || true; fi
 
 # Record this platform's results in docs/conformance/macos.json and

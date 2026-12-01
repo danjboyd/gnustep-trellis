@@ -723,6 +723,48 @@ static NSString *const TRRunAttributeName = @"TRRunIndex";
 
 @end
 
+/* Compiled template styles. A <template>'s elements match the same rules
+   every time a copy is made (a <virtual> row), so while copies are built,
+   each element's selector matching and CSS parsing is done once and kept:
+   later copies get a copy of the parsed style. Keyed weakly by element,
+   so a reloaded document starts afresh. */
+@interface TRCompiledStyle : NSObject
+{
+@public
+  TRStyle *style;            /* the unconditional declarations, parsed */
+  NSArray *conditionals;     /* TRMatchedDeclarations with a condition */
+}
+@end
+@implementation TRCompiledStyle
+@end
+
+@interface TRBoxView (TRParsedStyle)
+- (void)trellisSetParsedStyle:(TRStyle *)style forSubview:(NSView *)view;
+@end
+
+static int gTRCompilingTemplate = 0;
+/* Off only in the test that compares compiled and parsed copies. */
+BOOL gTRCompileTemplateStyles = YES;
+static NSMapTable *gTRCompiledStyles;   /* TRMarkupElement (weak) -> TRCompiledStyle */
+
+static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument *doc)
+{
+  if (gTRCompiledStyles == nil) gTRCompiledStyles = [NSMapTable weakToStrongObjectsMapTable];
+  TRCompiledStyle *cs = [gTRCompiledStyles objectForKey: e];
+  if (cs != nil) return cs;
+  NSMutableArray *base = [NSMutableArray array], *cond = [NSMutableArray array];
+  for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+    [(m.condition == nil ? base : cond) addObject: m.condition == nil ? (id)m.declarations : (id)m];
+  TRStyle *st = [TRStyle new];
+  /* A bad declaration takes the uncompiled path, which reports it. */
+  if (![st applyDeclarations: [base componentsJoinedByString: @"; "] error: NULL]) return nil;
+  cs = [TRCompiledStyle new];
+  cs->style = st;
+  cs->conditionals = cond;
+  [gTRCompiledStyles setObject: cs forKey: e];
+  return cs;
+}
+
 @implementation TRLoader
 
 static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
@@ -1194,6 +1236,26 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 + (BOOL)applyStylesOf:(TRMarkupElement *)e toView:(NSView *)v inBox:(TRBoxView *)box
              document:(TRMarkupDocument *)doc error:(NSError **)error
 {
+  TRCompiledStyle *cs = (gTRCompilingTemplate && gTRCompileTemplateStyles) ? TRCompiledStyleFor(e, doc) : nil;
+  if (cs != nil)
+    {
+      @try
+        {
+          if (box == nil) [(TRBoxView *)v setStyle: cs->style];
+          else [box trellisSetParsedStyle: cs->style forSubview: v];
+          for (TRMatchedDeclarations *m in cs->conditionals)
+            {
+              if (box == nil) [(TRBoxView *)v addConditionalStyle: m.declarations when: m.condition];
+              else [box addConditionalStyle: m.declarations when: m.condition forSubview: v];
+            }
+        }
+      @catch (NSException *ex)
+        {
+          if (error) *error = TRLoadError(doc, e, @"%@", [ex reason]);
+          return NO;
+        }
+      return YES;
+    }
   NSMutableArray *base = [NSMutableArray array];
   NSArray *matched = [doc declarationsForElement: e];
   for (TRMatchedDeclarations *m in matched)
@@ -1400,12 +1462,22 @@ void TRUpdateThemeTokens(void)
                                  error:(NSError **)error
 {
   TRMarkupElement *e = t.children[0];
-  NSView *v = [self viewForElement: e document: doc owner: nil error: error];
-  if (v == nil) return nil;
-  if ([v isKindOfClass: [TRBoxView class]])
+  NSView *v = nil;
+  BOOL styled = NO;
+  gTRCompilingTemplate++;
+  @try
     {
-      if (![self applyStylesOf: e toView: v inBox: nil document: doc error: error]) return nil;
+      v = [self viewForElement: e document: doc owner: nil error: error];
+      styled = v != nil && (![v isKindOfClass: [TRBoxView class]]
+                            || [self applyStylesOf: e toView: v inBox: nil document: doc error: error]);
     }
+  @finally
+    {
+      gTRCompilingTemplate--;
+    }
+  if (v == nil || !styled) return nil;
+  if ([v isKindOfClass: [TRBoxView class]])
+    ;   /* styled above */
   else
     {
       /* A control as the template's root: no box styles it, so here. */

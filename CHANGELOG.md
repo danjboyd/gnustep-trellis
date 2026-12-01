@@ -15,6 +15,11 @@ version may change the API listed in docs/api.md, and says so here.
   Tab order only when it may have changed (not on every resize pass),
   and measures leaves without a weak-reference load each time. Setting a
   tab index now schedules a layout.
+- **Changed (performance, 0.12 draft):** copies of a `<template>` (the
+  rows of a `<virtual>`) match and parse each element's style once; later
+  copies get a copy of the parsed style. Building a row of
+  dogfood/work/Work-virtual.trellis: 1.41 -> 0.56 ms (`focus`), about
+  0.3 -> 0.1 ms (the tiles).
 
 - **Added (stylesheets, 0.12 draft):** the structural pseudo-classes
   `:first-child`, `:last-child`, `:only-child`, `:nth-child()`,

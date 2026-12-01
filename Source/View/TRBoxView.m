@@ -1290,6 +1290,20 @@ static NSString *TRLayoutText(TRStyle *st)
   return ok;
 }
 
+/* A subview's whole style from an already parsed one (TRLoader's compiled
+   template styles): what -setStyleDeclarations:forSubview: does, without
+   parsing. The node keeps a copy. */
+- (void)trellisSetParsedStyle:(TRStyle *)style forSubview:(NSView *)view
+{
+  TRNode *n = [self nodeForSubview: view];
+  if (n == nil) return;
+  n.style = style;
+  TRApplyTextStyle(view, n.style.otherDeclarations);
+  if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
+  [_signatures removeObjectForKey: view];
+  [self scheduleLayout];
+}
+
 - (void)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view
 {
   if ([self nodeForSubview: view] == nil) return;

@@ -1090,6 +1090,13 @@ static NSString *TRLayoutText(TRStyle *st)
 
 /* ---- Children ---- */
 
+- (BOOL)addSubview:(NSView *)view style:(NSString *)declarations error:(NSError **)error
+{
+  [self addSubview: view];   /* attaches with the default style */
+  if ([declarations length] == 0) return YES;
+  return [self setStyleDeclarations: declarations forSubview: view error: error];
+}
+
 - (void)addSubview:(NSView *)view style:(NSString *)declarations
 {
   _pendingDeclarations = declarations;

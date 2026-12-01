@@ -221,6 +221,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/box-paint.m -o obj/gui-tests/box-paint $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/repaint.m -o obj/gui-tests/repaint $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/text-measure.m -o obj/gui-tests/text-measure $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/api-compat.m -o obj/gui-tests/api-compat $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split.m -o obj/gui-tests/split $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented.m -o obj/gui-tests/segmented $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled.m -o obj/gui-tests/disabled $(GUI_TEST_LIBS)
@@ -262,6 +263,9 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/repaint.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/text-measure > obj/gui-tests/textmeasure.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/textmeasure.log | tail -1; \
+	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/api-compat > obj/gui-tests/apicompat.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/apicompat.log; then echo "APICOMPAT FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/apicompat.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/split > obj/gui-tests/split.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/split.log; then echo "SPLIT FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/split.log | tail -1; \

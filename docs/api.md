@@ -130,6 +130,27 @@ another thread is logged once with a backtrace; set
 The engine (`TRNode`, `TRStyle`, `TRVirtualLayout`) has no AppKit in it:
 a tree may be built and laid out on any one thread at a time.
 
+Thread safety in detail (since 0.12): parsing a document
+(`TRMarkupDocument`) and laying out a `TRNode` tree may run on any
+thread, one tree at a time, with other trees on other threads; the
+engine's process-wide tables (interned min()/max() expressions, the
+built-in `--tr-` tokens) are synchronized. `TRLoader` builds views, so it
+is main-thread only, like the views it builds.
+
+Errors (since 0.12). Calls that take CSS come in pairs. The `...error:`
+form reports a bad declaration as an `NSError` in `TRStyleErrorDomain` or
+`TRMarkupErrorDomain` (codes `TRStyleErrorCode`, `TRMarkupErrorCode`)
+and applies the declarations before it; the short form raises
+`NSInvalidArgumentException` with the same message, for styles written in
+code where a typo should fail at once. Pairs: `-[TRBoxView
+setStyleDeclarations:]`, `...forSubview:`, `-addSubview:style:`,
+`-addConditionalStyle:when:[forSubview:]`, and `+[TRNode
+nodeWithStyle:]` / `+nodeWithDeclarations:error:`. `-[TRBoxView
+initWithStyle:]` raises; to check a style, create the box and call
+`-setStyleDeclarations:error:`. Loading markup never raises: it returns
+nil and an error with `file:line:col`. Typed setters (`TRStyle`
+properties) don't fail.
+
 Changes don't lay out at once. Setting a style, adding a view or changing
 a label's text schedules one layout per run-loop turn; it runs before the
 window draws, also while an event is tracked (a slider drag, an open

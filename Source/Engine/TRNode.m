@@ -23,6 +23,13 @@
   return [self nodeWithStyle: style children: nil];
 }
 
++ (instancetype)nodeWithDeclarations:(NSString *)declarations error:(NSError **)error
+{
+  TRNode *n = [[self alloc] init];
+  if (![n->_style applyDeclarations: declarations ?: @"" error: error]) return nil;
+  return n;
+}
+
 + (instancetype)nodeWithStyle:(id)style children:(NSArray<TRNode *> *)children
 {
   TRNode *n = [[self alloc] init];

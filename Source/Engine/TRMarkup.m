@@ -279,15 +279,22 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
 - (TRMarkupElement *)root { return _root; }
 - (NSDictionary *)templates { return _templates; }
 
+/* The built-in tokens are process-wide: the AppKit layer sets them on
+   the main thread while a document may be parsed on another. Readers get
+   an immutable dictionary under the lock and keep it. */
 + (void)setBuiltinCustomProperties:(NSDictionary<NSString *, NSString *> *)properties
 {
-  gBuiltinCustom = [properties copy];
+  NSDictionary *copy = [properties copy];
+  @synchronized ([TRMarkupDocument class]) { gBuiltinCustom = copy; }
 }
 
 + (NSDictionary<NSString *, NSString *> *)builtinCustomProperties
 {
-  if (gBuiltinCustom == nil) gBuiltinCustom = [self defaultBuiltinCustomProperties];
-  return gBuiltinCustom;
+  @synchronized ([TRMarkupDocument class])
+    {
+      if (gBuiltinCustom == nil) gBuiltinCustom = [self defaultBuiltinCustomProperties];
+      return gBuiltinCustom;
+    }
 }
 
 /* Values for a typical desktop theme; the AppKit layer replaces the

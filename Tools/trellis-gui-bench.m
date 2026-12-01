@@ -11,6 +11,8 @@
 
      cards.first_ms, cards.unchanged_ms, cards.unchanged_draws
      cards.resize_ms, cards.resize_worst_ms, cards.resize_draws
+     cards.resize_layout_ms, cards.resize_boxdraw_ms, cards.resize_labeldraw_ms
+                                                  (where a resize step goes)
      cards.restyle_ms, cards.restyle_draws        (one card's background)
      cards.text_ms, cards.text_draws              (one label's text)
      list.scroll_ms, list.scroll_worst_ms, list.scroll_draws, list.scroll_layouts
@@ -29,13 +31,39 @@
 #include <time.h>
 
 static long gDraws = 0, gLayouts = 0;
+/* Time inside -layoutTrellis, box -drawRect: and label -drawRect:. */
+static double gLayoutTime, gBoxDrawTime, gLabelDrawTime;
+static double Now(void);
 
 /* Counting subclass: every box in the scenarios is one of these. */
 @interface BenchBox : TRBoxView
 @end
 @implementation BenchBox
-- (void)drawRect:(NSRect)r { gDraws++; [super drawRect: r]; }
-- (void)layoutTrellis { gLayouts++; [super layoutTrellis]; }
+- (void)drawRect:(NSRect)r
+{
+  double t = Now();
+  gDraws++;
+  [super drawRect: r];
+  gBoxDrawTime += Now() - t;
+}
+- (void)layoutTrellis
+{
+  double t = Now();
+  gLayouts++;
+  [super layoutTrellis];
+  gLayoutTime += Now() - t;
+}
+@end
+
+@interface BenchLabel : NSTextField
+@end
+@implementation BenchLabel
+- (void)drawRect:(NSRect)r
+{
+  double t = Now();
+  [super drawRect: r];
+  gLabelDrawTime += Now() - t;
+}
 @end
 
 static double Now(void)
@@ -53,7 +81,7 @@ static void Out(NSString *key, double v)
 
 static NSTextField *Label(NSString *s, BOOL wrap)
 {
-  NSTextField *t = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+  NSTextField *t = [[BenchLabel alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
   [t setStringValue: s];
   [t setEditable: NO];
   [t setSelectable: NO];
@@ -133,6 +161,7 @@ static void Cards(int nCards, BOOL wrap)
   int steps = 0;
   double worst = 0, total = 0;
   gDraws = 0;
+  gLayoutTime = gBoxDrawTime = gLabelDrawTime = 0;
   for (double width = 1200; width >= 400; width -= 8, steps++)
     {
       t0 = Now();
@@ -145,6 +174,9 @@ static void Cards(int nCards, BOOL wrap)
   Out(@"cards.resize_ms", total * 1e3 / steps);
   Out(@"cards.resize_worst_ms", worst * 1e3);
   Out(@"cards.resize_draws", (double)gDraws / steps);
+  Out(@"cards.resize_layout_ms", gLayoutTime * 1e3 / steps);
+  Out(@"cards.resize_boxdraw_ms", gBoxDrawTime * 1e3 / steps);
+  Out(@"cards.resize_labeldraw_ms", gLabelDrawTime * 1e3 / steps);
   [w setContentSize: NSMakeSize(1200, 800)];
   Frame(w);
 

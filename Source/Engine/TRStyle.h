@@ -31,7 +31,7 @@ TR_ASSUME_NONNULL_BEGIN
    Returns nil and fills *error on a syntax error or unknown value. */
 + (nullable instancetype)styleWithDeclarations:(NSString *)declarations error:(NSError **)error;
 + (nullable instancetype)styleWithDeclarations:(NSString *)declarations
-    TR_DEPRECATED("Use +styleWithDeclarations:error: (this one hides why it returned nil)");
+    TR_DEPRECATED("Use +styleWithDeclarations:error: (this one hides why it returned nil)") TR_SWIFT_UNAVAILABLE;
 /* Keys: camelCase or kebab-case CSS names. Values: NSNumber (px) or
    NSString (any CSS value: "50%", "auto", "1 1 0", "4px 8px"). */
 + (nullable instancetype)styleWithDictionary:(NSDictionary<NSString *, id> *)dict error:(NSError **)error;

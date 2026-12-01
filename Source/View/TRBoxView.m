@@ -51,6 +51,10 @@ static void TRSetAccessibilityTitleViewImpl(NSView *, NSView *);
 static NSView *TRAccessibilityTitleViewImpl(NSView *);
 static void TRSetAccessibilityRoleImpl(NSView *, NSString *);
 static NSString *TRAccessibilityRoleImpl(NSView *);
+@interface TRBoxView (TRSchedulingForward)
+- (void)scheduleLayout;
+@end
+
 static void TRSetTabIndexImpl(NSView *, NSInteger);
 static NSInteger TRTabIndexImpl(NSView *);
 static void TRApplyLeafStyleImpl(NSView *, NSString *);
@@ -151,6 +155,9 @@ BOOL TRAccessibilityPosition(NSView *view, NSInteger *index, NSInteger *row, NSI
 static void TRSetTabIndexImpl(NSView *view, NSInteger index)
 {
   objc_setAssociatedObject(view, &kTRTabIndexKey, index ? @(index) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  /* The Tab order is rebuilt on the next scheduled layout. */
+  for (NSView *p = [view superview]; p != nil; p = [p superview])
+    if ([p isKindOfClass: [TRBoxView class]]) { [(TRBoxView *)p scheduleLayout]; break; }
 }
 
 static NSInteger TRTabIndexImpl(NSView *view)
@@ -700,6 +707,13 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
 
 @implementation TRTextMeasureCache
 {
+@public
+  /* The leaf, held without a weak load per measurement: the box removes
+     the leaf's node together with the view, and keeps the view while
+     the node exists. */
+  __unsafe_unretained NSView *_view;
+  BOOL _cellBased;     /* an NSControl without -trellisSizeForWidth: */
+@private
   BOOL _valid, _wraps;
   id _value;
   NSFont *_font;
@@ -900,6 +914,11 @@ static NSString *TRLayoutText(TRStyle *st)
   NSMapTable *_appliedStyles;     /* view -> style last pushed to the control */
   BOOL _applyingFrames;
   BOOL _layoutScheduled;
+  /* The Tab order may have changed since it was last built: set by every
+     scheduled layout (the tree, a style, a hidden flag or a tab index
+     changed) and by a pass that shows or hides a view; a pass caused
+     only by a new frame (live resize) leaves it alone. */
+  BOOL _keyLoopDirty;
   BOOL _tearingDown;
   TRLayoutTrigger *_trigger;
   BOOL _managesKeyViewLoop;
@@ -1022,6 +1041,7 @@ static NSString *TRLayoutText(TRStyle *st)
       _placed = [NSHashTable weakObjectsHashTable];
       _appliedStyles = [NSMapTable weakToWeakObjectsMapTable];
       _managesKeyViewLoop = YES;
+      _keyLoopDirty = YES;
       [self setAutoresizesSubviews: NO];
     }
   return self;
@@ -1039,6 +1059,9 @@ static NSString *TRLayoutText(TRStyle *st)
     }
   [_animationTimer invalidate];
   _animationTimer = nil;
+  /* Nodes can outlive the box (a caller may hold _node): their measure
+     blocks must not reach the views. */
+  for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;
 }
 
 - (BOOL)isFlipped
@@ -1143,6 +1166,8 @@ static NSString *TRLayoutText(TRStyle *st)
   TRNode *n = [self nodeForSubview: view];
   if (n != nil) [_node removeChild: n];
   [_signatures removeObjectForKey: view];
+  TRTextMeasureCache *tc = [_textCaches objectForKey: view];
+  if (tc != nil) { tc->_view = nil; [_textCaches removeObjectForKey: view]; }
   [super willRemoveSubview: view];
   [self scheduleLayout];
 }
@@ -1170,21 +1195,24 @@ static NSString *TRLayoutText(TRStyle *st)
     {
       n = [TRNode node];
       n.context = view;
-      __weak NSView *wv = view;
       /* Cell-based controls measure through a per-leaf cache, so live
-         resize mostly does no text measuring (TRTextMeasureCache). */
+         resize mostly does no text measuring (TRTextMeasureCache). The
+         cache holds the view: measuring runs many times a pass, and a
+         weak load each time showed in profiles. */
       TRTextMeasureCache *cache = [TRTextMeasureCache new];
+      cache->_view = view;
+      /* Width-dependent views (TRSizeForWidth) are never memoized. */
+      cache->_cellBased = ![view respondsToSelector: @selector(trellisSizeForWidth:)]
+                          && [view isKindOfClass: [NSControl class]];
       [_textCaches setObject: cache forKey: view];
       n.measureBlock = ^TRSize(TRSize avail, TRMeasureMode wm, TRMeasureMode hm) {
-        NSView *v = wv;
-        /* Width-dependent views (TRSizeForWidth) are never memoized. */
-        if ([v respondsToSelector: @selector(trellisSizeForWidth:)]
-            || ![v isKindOfClass: [NSControl class]] || [(NSControl *)v cell] == nil)
-          return TRMeasureView(v, avail, wm, hm);
-        return [cache sizeOfCell: [(NSControl *)v cell] available: avail widthMode: wm];
+        NSView *v = cache->_view;
+        NSCell *cell = cache->_cellBased ? [(NSControl *)v cell] : nil;
+        if (cell == nil) return TRMeasureView(v, avail, wm, hm);
+        return [cache sizeOfCell: cell available: avail widthMode: wm];
       };
       n.baselineBlock = ^TRFloat(TRSize size) {
-        return TRBaselineOfView(wv, size);
+        return TRBaselineOfView(cache->_view, size);
       };
     }
   if ([view respondsToSelector: @selector(identifier)])
@@ -1327,6 +1355,7 @@ static NSView *TRFocusedViewIn(NSView *box)
   TRCheckMainThread("a Trellis change");
   TRBoxView *root = [self rootBox];
   if (root != self) { [root scheduleLayout]; return; }
+  _keyLoopDirty = YES;
   if (_layoutScheduled) return;
   _layoutScheduled = YES;
   if (_trigger == nil)
@@ -1515,7 +1544,11 @@ static NSView *TRFocusedViewIn(NSView *box)
       [[NSRunLoop currentRunLoop] addTimer: _animationTimer forMode: NSDefaultRunLoopMode];
       [[NSRunLoop currentRunLoop] addTimer: _animationTimer forMode: NSModalPanelRunLoopMode];
     }
-  [self recalculateTrellisKeyViewLoop];
+  if (_keyLoopDirty)
+    {
+      _keyLoopDirty = NO;
+      [self recalculateTrellisKeyViewLoop];
+    }
   /* GNUstep moves focus itself when a view holding it is hidden (to the
      next valid key view); AppKit leaves it on the hidden view. */
   NSView *now = TRFocusedViewIn(self);
@@ -1738,6 +1771,7 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
       BOOL hidden = (st.display == TRDisplayNone) || c.hidden;
       BOOL wasHidden = [v isHidden];
       BOOL wasShown = !wasHidden && [_placed containsObject: v];
+      if (hidden != wasHidden) [self rootBox]->_keyLoopDirty = YES;
       [v setHidden: hidden];   /* hiding repaints the superview (both kits) */
       if (wasHidden && !hidden) [v setNeedsDisplay: YES];
       NSRect nf = NSMakeRect(f.x, f.y, f.width, f.height);

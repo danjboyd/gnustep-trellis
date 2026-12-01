@@ -1,0 +1,126 @@
+# Where Trellis differs from the browser: gap list and pseudo-classes
+
+Status: draft for review (0.12 cycle). Source: AIManager's Helpdesk
+"waiting on you" page, built in both HTML and Trellis and measured
+against each other (repros R1–R6, AIManager chat #6720). Verified at
+341670e (0.11.0 candidate) and 04d6e2c.
+
+## 1. Properties accepted but ignored
+
+TRStyle accepts these 11 names (TRVisualProperties in TRStyle.m), lint
+passes them, and no code applies them: `line-height`, `font-family`,
+`font-style`, `text-overflow`, `box-shadow`, `visibility`, `z-index`,
+`opacity`, `font` (the shorthand), `cursor`, `container-name`.
+
+These are the worst kind of difference: an author writes valid CSS, gets
+no warning, and the page still doesn't match. The table of
+not-implemented names, its keep-in-step test and the lint warnings that
+read it are tracked separately (gnustep-cssbox, 0.12). Each name comes
+off the table when it's implemented.
+
+## 2. Bugs: the style says X, Trellis draws Y
+
+| # | What | Platforms | Repro | Owner |
+|---|------|-----------|-------|-------|
+| B1 | `line-height` not applied: 14 px at 1.35 gives a 17 px line, not 18.9 | both | R1 | Trellis (TRApplyTextStyle, the measuring cache key) |
+| B2 | No line break after a hyphen (UAX #14 class HY): "● invitor-implementation · idle" at 170 px takes 3 lines, not 2 | GNUstep only; Cocoa breaks correctly | R6 | GNUstep (GSHorizontalTypesetter); upstream report after #103 |
+
+## 3. Gaps: nothing in Trellis expresses it
+
+Ordered by how often a real page needs it and how cheap it is. The
+order is a proposal; Dan sets the priorities.
+
+| Id (order) | Gap | Today | Approach | Cost |
+|-------|-----|-------|----------|------|
+| G1 | `opacity` | accepted, ignored | `alphaValue` on the view (layer-backed on Cocoa); paint-only, no layout (already in the paint-only list) | small |
+| G2 | `font-family`, `font-style` | accepted, ignored | NSFontManager lookup with the generic families mapped (`system-ui`, `monospace`, `serif`); part of the text-measure key | small–medium |
+| G3 | `letter-spacing` | lint: unknown property (R2) | NSKernAttributeName in the label's attributed string; part of the text-measure key | small |
+| G4 | Button `background` and `border-radius` | lint warning in 0.11 (R5); a flat button keeps a 21 px height for 13 px text | extend TRFlatButtonCell, which already draws its own title; let the flat button's height follow its padding and line box | medium |
+| G5 | Colour on part of a text (`<span>`) | lint error in 0.11 (R3) | runs in TRRichLabel; spans take visual properties only (color, font-weight, font-style), never layout ones | medium |
+| G6 | Structural pseudo-classes (`:first-child`, `:first-of-type` …) | lint error (R4) | resolve at load, see §4 | medium |
+| G7 | `text-overflow: ellipsis` | accepted, ignored | NSLineBreakByTruncatingTail when `white-space: nowrap` | small |
+| G8 | `box-shadow` | accepted, ignored | a layer shadow on Cocoa; drawn by hand on GNUstep (no layers) | medium; looks different on each platform |
+| G9 | State pseudo-classes (`:hover`, `:focus`, `:disabled`) | lint error | conditional styles, see §4 | large |
+| — | `visibility`, `z-index`, `cursor` | accepted, ignored | `visibility: hidden` maps to hidden-but-laid-out; `z-index` to the order of subviews; `cursor` to cursor rects | small each, rarely needed |
+
+Rule for every new property: it goes into the text-measure key when it
+changes the size of text (line-height, letter-spacing, font-family,
+font-style), and into the paint-only list when it doesn't (opacity,
+box-shadow, span colour), so that layout and drawing never disagree.
+
+## 4. Pseudo-classes
+
+Selector matching (TRMarkup.m, parseSelector) handles type, `.class`,
+`#id`, compounds, and descendant and `>` combinators. A `:` in a
+selector is an error ("unsupported selector"). Rules are matched once,
+when the markup loads. The only styles evaluated at run time are
+conditional ones (`@container`), through
+`-addConditionalStyle:when:forSubview:`.
+
+That splits pseudo-classes into two kinds:
+
+**Structural** (`:first-child`, `:last-child`, `:nth-child(an+b)`,
+`:first-of-type`, `:last-of-type`, `:only-child`, `:not(simple)`) depend
+only on the markup tree. They can be resolved in TRMarkup at load, like
+the selectors that already work: a compound gains a list of structural
+tests, the specificity counts each as a class (as CSS does), and the
+rule index stays keyed on the compound's id, class or type. Notes:
+- Count siblings in the markup, not the visible views. `hidden="yes"`
+  and `display: none` don't change which element is `:first-child`,
+  which matches CSS.
+- `<virtual>` rows are copies of one template, so `:nth-child(odd)` for
+  zebra rows has to be resolved per row index when TRVirtualBox
+  configures a row. Until that exists, lint rejects structural
+  pseudo-classes inside a `<virtual>` template rather than resolving them
+  wrongly.
+- Changing the tree at run time (insertions through the API) doesn't
+  re-match. That's the same as classes today, and it should be
+  documented rather than fixed in this step.
+
+This covers R4 and is the recommended first step.
+
+**State** (`:hover`, `:focus`, `:focus-visible`, `:active`, `:disabled`,
+`:checked`) change while the window is open. Rather than a second style
+system, they should be conditions on the existing conditional-style
+path: the loader adds a rule with `when: "state(hover)"`, and the box
+re-evaluates it when the state changes, the way it re-evaluates
+container conditions after a layout. Each state needs a source:
+
+| State | Source on Cocoa and GNUstep |
+|-------|-----------------------------|
+| `:hover` | a tracking area per styled view (mouseEntered/Exited) |
+| `:focus`, `:focus-visible` | the window's first responder (TRBoxView already follows key-view changes for Tab order) |
+| `:active` | mouse down on the control, ended at mouse up |
+| `:disabled` | `-isEnabled` on NSControl; `tr_setControlsEnabled:` for boxes |
+| `:checked` | NSButton state for checkbox and radio |
+
+Constraints: state styles must be paint-only (colour, background,
+border colour, opacity), never layout, so that hovering never reflows
+the page. Lint should enforce that, the same way the paint-only list
+does for transitions. Under reduced motion, nothing animates.
+
+Recommendation: structural first (0.12, medium); state pseudo-classes
+only when an app needs hover feedback that a native control doesn't
+already give it, with `:disabled` and `:focus-visible` as the most
+useful.
+
+## 5. Conformance coverage
+
+`make check-html-parity` (scripts/check-html-parity.py, both platforms,
+window-free) renders the fixtures in Tests/Reference/html (R1–R6 from
+the AIManager comparison) and checks them against the browser's layout.
+The checks are written to hold in any font: a CSS value that doesn't
+depend on the font (a 24 px line box), or a difference against a plain
+sibling (letter-spacing adds 7.92 px; a styled button is its padding plus
+one line). Replay in check-reference can't see these, because it fixes
+every text leaf at its recorded size.
+
+A check that differs today carries a `known` mark with its id here (B1,
+G4 …) for each platform where it differs. A fixture that fails to load
+carries a `rejected` mark. When a fix lands, its check starts to match
+and the run fails until the mark is removed, so a fix shows up in the
+diff. B2 stays marked on Linux only: Cocoa already breaks after the
+hyphen.
+
+At 04d6e2c on macOS: R6 matches; R1 (B1) and R5 (G4) are known
+differences; R2 (G3), R3 (G5) and R4 (G6) are rejected at load.

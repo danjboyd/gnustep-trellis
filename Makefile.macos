@@ -175,6 +175,10 @@ check-preview: gui
 check-migration: gui
 	python3 -I scripts/check-migration.py --render $(B)/trellis-render
 
+# Browser parity (scripts/check-html-parity.py): window-free, like check-migration.
+check-html-parity: gui
+	python3 -I scripts/check-html-parity.py --render $(B)/trellis-render
+
 # Unit tests for the conformance importers (Python, no build needed).
 check-importers:
 	python3 -I Tests/Conformance/tools/test_import_wpt.py
@@ -182,4 +186,4 @@ check-importers:
 
 clean:
 	rm -rf $(B)
-.PHONY: all gui gui-bench check check-view check-preview check-reference check-migration check-importers conformance-record clean
+.PHONY: all gui gui-bench check check-view check-preview check-reference check-migration check-html-parity check-importers conformance-record clean

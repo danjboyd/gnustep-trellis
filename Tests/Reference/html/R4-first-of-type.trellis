@@ -1,0 +1,8 @@
+<!-- R4: :first-of-type. Browser: the first tier has no top margin (y 8),
+     the second is 16 px below the first. -->
+<column class="c"><label id="a" class="tier">WORK STOPPED</label><label id="b" class="tier">EVERYONE ELSE</label></column>
+<style>
+  .c                  { padding: 8px; }
+  .tier               { margin-top: 16px; }
+  .tier:first-of-type { margin-top: 0px; }
+</style>

@@ -1,0 +1,27 @@
+{
+ "about": "Browser parity (docs/design-html-gaps.md): what a browser lays out for each fixture, from AIManager's comparison (Chrome for Testing 153 headless, DejaVu Sans, scale 1). Checks are written to hold in any font: ratios, differences against a plain sibling, or CSS values that don't depend on the font. 'known' marks a check (or 'rejected' a whole fixture that fails to load) as expected to differ on a platform, with the item id from the design note. A marked check that starts to match fails too, so a fix removes its mark. scripts/check-html-parity.py runs them.",
+ "width": 400,
+ "height": 300,
+ "fixtures": [
+  {"spec": "R1-line-height.trellis", "checks": [
+   {"at": "t", "key": "intrinsic.height", "want": 18.9, "tol": 1, "why": "one line of 14 px text at line-height 1.35", "browser": 18.89, "known": {"linux": "B1", "macos": "B1"}},
+   {"at": "big", "key": "height", "want": 24, "tol": 1, "why": "line-height: 1 on 24 px text", "browser": 24, "known": {"linux": "B1", "macos": "B1"}}
+  ]},
+  {"spec": "R2-letter-spacing.trellis", "rejected": {"linux": "G3", "macos": "G3"}, "checks": [
+   {"at": "tier", "key": "width", "minus": {"at": "plain", "key": "width"}, "want": 7.92, "tol": 1, "why": "0.66 px after each of 12 characters"}
+  ]},
+  {"spec": "R3-run-colour.trellis", "rejected": {"linux": "G5", "macos": "G5"}, "checks": [
+   {"at": "t", "key": "lines", "want": 2, "tol": 0, "why": "the span stays in the text's flow (browser: 2 lines in 184 px)", "browser": 2}
+  ]},
+  {"spec": "R4-first-of-type.trellis", "rejected": {"linux": "G6", "macos": "G6"}, "checks": [
+   {"at": "a", "key": "y", "want": 8, "tol": 0, "why": ":first-of-type removes the first tier's margin", "browser": 8},
+   {"at": "b", "key": "y", "minus": {"at": "a", "key": "bottom"}, "want": 16, "tol": 0, "why": "the second keeps its 16 px margin", "browser": 16}
+  ]},
+  {"spec": "R5-button-box.trellis", "checks": [
+   {"at": "go", "key": "height", "minus": {"at": "line", "key": "height"}, "want": 12, "tol": 1, "why": "a styled button is its padding around one line of text (browser: 6+6+15 = 27)", "known": {"linux": "G4", "macos": "G4"}}
+  ]},
+  {"spec": "R6-hyphen-break.trellis", "checks": [
+   {"at": "nm", "key": "lines", "max": 2, "why": "a break opportunity after the hyphen (browser: 2 lines)", "browser": 2, "known": {"linux": "B2"}}
+  ]}
+ ]
+}

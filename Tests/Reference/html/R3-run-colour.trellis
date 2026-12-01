@@ -1,0 +1,9 @@
+<!-- R3: colour on part of a text. Browser: .t wraps to 2 lines in 184 px;
+     the span is drawn in #b9b9b3. Geometry is checked here; the colour
+     needs a pixel check. -->
+<column class="c"><text id="t" class="t">devops · busy <span class="faint">(Windows patching)</span></text></column>
+<style>
+  .c     { width: 200px; padding: 8px; }
+  .t     { font-size: 12.5px; color: #8a8a84; }
+  .faint { color: #b9b9b3; }
+</style>

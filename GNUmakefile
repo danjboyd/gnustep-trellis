@@ -188,6 +188,12 @@ check-parity: all
 check-migration: all
 	scripts/run-headless.sh env LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH python3 -I scripts/check-migration.py --render $(CURDIR)/obj/trellis-render
 
+# Browser parity (scripts/check-html-parity.py, docs/design-html-gaps.md):
+# renders Tests/Reference/html/*.trellis headless and checks them against
+# what a browser lays out; known differences are listed. Needs Xvfb.
+check-html-parity: all
+	scripts/run-headless.sh env LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH python3 -I scripts/check-html-parity.py --render $(CURDIR)/obj/trellis-render
+
 conformance-record: all
 	LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH python3 -I scripts/conformance-summary.py record --platform linux --runner ./obj/trellis-case
 	python3 -I scripts/conformance-summary.py table

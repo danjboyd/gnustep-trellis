@@ -1,0 +1,12 @@
+<!-- R5: a styled button. Browser: 6+6 px padding around one line of
+     bold 13 px text (27 px with DejaVu Sans), blue background, radius 16.
+     #line is the same text as a label, for the line height in this font. -->
+<column class="c">
+  <row><button id="go" class="go">Ask to review</button></row>
+  <row><label id="line" class="line">Ask to review</label></row>
+</column>
+<style>
+  .c    { padding: 8px; }
+  .go   { background-color: #2f6fd6; color: #ffffff; border-radius: 16px; padding: 6px 12px; font-weight: bold; }
+  .line { font-weight: bold; }
+</style>

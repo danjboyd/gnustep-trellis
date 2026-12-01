@@ -2,11 +2,14 @@
    and what changed is repainted: after each change (a box resized, hidden,
    shown, restyled, a label's text, a nested move, the window resized) the
    pixels in the window match a fresh render of the same tree, and a pass
-   where nothing changed draws no box at all.
+   where nothing changed draws no box at all. A virtual list scrolled far
+   enough to recycle its rows, and one with an item reloaded to new text,
+   matches a fresh render too, and scrolling by one pixel lays out no row.
 
    Prints REPAINT OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
+#import "TRVirtualBox.h"
 
 static int gFail = 0;
 static long gDraws = 0;
@@ -70,6 +73,29 @@ static NSInteger Differ(NSBitmapImageRep *a, NSBitmapImageRep *b)
       }
   return n;
 }
+
+static long gLayouts = 0;
+static NSString *gReloaded = nil;
+
+@interface CountRow : TRBoxView
+@end
+@implementation CountRow
+- (void)layoutTrellis { gLayouts++; [super layoutTrellis]; }
+@end
+
+@interface RowSource : NSObject <TRVirtualDataSource>
+@end
+@implementation RowSource
+- (NSInteger)numberOfItemsInVirtualBox:(TRVirtualBox *)b { return 500; }
+- (void)virtualBox:(TRVirtualBox *)b configureView:(NSView *)v atIndex:(NSInteger)i
+{
+  NSTextField *t = [[v subviews] objectAtIndex: 0];
+  if (i == 3 && gReloaded != nil) { [t setStringValue: gReloaded]; return; }
+  [t setStringValue: (i % 3 == 0)
+    ? [NSString stringWithFormat: @"Row %ld has a longer title that wraps onto a second line", (long)i]
+    : [NSString stringWithFormat: @"Row %ld", (long)i]];
+}
+@end
 
 static void Check(const char *what, NSWindow *w, NSView *root)
 {
@@ -149,6 +175,59 @@ int main(int argc, char **argv)
       [b setStyleDeclarations: @"background-color: rgba(0, 0, 255, 0.5)"];
       Expect("a translucent box does not", ![b isOpaque]);
       Check("a box turns translucent", w, root);
+
+      /* A virtual list: rows recycled while scrolling, one reloaded. */
+      NSWindow *lw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 260, 240)
+                                                 styleMask: NSWindowStyleMaskBorderless
+                                                   backing: NSBackingStoreBuffered defer: NO];
+      [lw setReleasedWhenClosed: NO];
+      TRVirtualBox *vb = [[TRVirtualBox alloc] initWithMode: TRVirtualModeList];
+      [vb setContainerDeclarations: @"gap: 2px; padding: 4px; background-color: #ffffff" error: NULL];
+      vb.estimatedSize = 30;
+      [vb registerViewFactory: ^NSView *{
+          CountRow *row = [[CountRow alloc] initWithStyle:
+            @"padding: 4px; background-color: #f0f0ff; border: 1px solid #8080c0"];
+          NSTextField *t = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+          [t setEditable: NO];
+          [t setBezeled: NO];
+          [t setDrawsBackground: NO];
+          [[t cell] setWraps: YES];
+          [row addSubview: t style: @""];
+          return row;
+        } forKind: @"default"];
+      RowSource *src = [RowSource new];
+      [lw setContentView: vb];
+      vb.dataSource = src;
+      [vb updateVirtualContent];
+      [lw orderFront: nil];
+      [lw display];
+      NSClipView *clip = [vb contentView];
+      Check("a virtual list, first display", lw, vb);
+      for (int i = 1; i <= 30; i++)
+        {
+          [clip scrollToPoint: NSMakePoint(0, i * 37)];
+          [vb reflectScrolledClipView: clip];
+          Frame(lw);
+        }
+      Check("a virtual list after scrolling far enough to recycle rows", lw, vb);
+      gLayouts = 0;
+      CGFloat y = [clip bounds].origin.y;
+      for (int i = 1; i <= 10; i++)
+        {
+          [clip scrollToPoint: NSMakePoint(0, y + i)];
+          [vb reflectScrolledClipView: clip];
+          Frame(lw);
+        }
+      Expect("scrolling a virtual list by one pixel lays out no row", gLayouts == 0);
+      [clip scrollToPoint: NSMakePoint(0, 0)];
+      [vb reflectScrolledClipView: clip];
+      Frame(lw);
+      gReloaded = @"Reloaded";
+      [vb reloadItemsAtIndexes: [NSIndexSet indexSetWithIndex: 3]];
+      Check("a virtual list with a row reloaded to shorter text", lw, vb);
+      gReloaded = @"Reloaded with much longer text that takes two or three lines in this narrow list";
+      [vb reloadItemsAtIndexes: [NSIndexSet indexSetWithIndex: 3]];
+      Check("a virtual list with a row reloaded to longer text", lw, vb);
     }
   printf(gFail ? "REPAINT FAIL (%d)\n" : "REPAINT OK\n", gFail);
   return gFail ? 1 : 0;

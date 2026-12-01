@@ -82,6 +82,7 @@
   TRVirtualSentinel *_head, *_tail;
   NSMutableDictionary<NSString *, TRVirtualKind *> *_kinds;
   NSMutableDictionary<NSNumber *, NSView *> *_realized;    /* index -> view */
+  NSMutableIndexSet *_measuredSincePlace;   /* items whose content was (re)measured */
   NSMapTable *_viewKinds;                                  /* view -> kind name */
   BOOL _needsReload, _updating, _hasKeyViews, _keyLoopDirty;
   NSRange _visible, _loopVisible;
@@ -99,6 +100,7 @@
       _defaultTemplate = @"item";
       _kinds = [NSMutableDictionary dictionary];
       _realized = [NSMutableDictionary dictionary];
+      _measuredSincePlace = [NSMutableIndexSet indexSet];
       _viewKinds = [NSMapTable weakToStrongObjectsMapTable];
       _doc = [[TRVirtualDocView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
       _focusIndex = NSNotFound;
@@ -429,6 +431,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
     h = TRMeasureView(v, TRSizeMake(w, NAN), TRMeasureModeExactly, TRMeasureModeUndefined).height;
   h = ceil(h);
   [_layout setMeasuredHeight: h forItem: i];
+  [_measuredSincePlace addIndex: (NSUInteger)i];
   return h;
 }
 
@@ -516,8 +519,14 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       NSView *v = _realized[k];
       TRRect f = [_layout frameForItem: i];
       NSRect nf = NSMakeRect(f.x, f.y, f.width, f.height);
+      /* A box lays itself out when its size changes (-setFrame:). Lay out
+         here only an item whose content was configured and measured at an
+         unchanged size; one that merely scrolled by is left alone. */
+      BOOL resized = !NSEqualSizes([v frame].size, nf.size);
       if (!NSEqualRects([v frame], nf)) [v setFrame: nf];
-      if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v layoutTrellis];
+      if ([v isKindOfClass: [TRBoxView class]] && !resized
+          && [_measuredSincePlace containsIndex: (NSUInteger)i])
+        [(TRBoxView *)v layoutTrellis];
       if (_mode == TRVirtualModeGrid)
         {
           NSInteger col = 0, row = [_layout rowForItem: i column: &col];
@@ -526,6 +535,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       else
         TRSetAccessibilityPosition(v, i, i, 0);
     }
+  [_measuredSincePlace removeAllIndexes];
   /* Sentinels just outside the visible items. */
   _visible = [self computeVisibleRangeAt: offset height: cs.height];
   CGFloat top = _visible.length ? [_layout frameForItem: (NSInteger)_visible.location].y : offset;

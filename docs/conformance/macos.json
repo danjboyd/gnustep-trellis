@@ -1,36 +1,36 @@
 {
- "commit": "62dc14f",
+ "commit": "341670e",
  "conformance": {
-  "pass": 3659,
-  "skipped": 524,
-  "total": 3659
+  "pass": 4051,
+  "skipped": 366,
+  "total": 4051
  },
- "date": "2026-11-17",
+ "date": "2026-12-01",
  "platform": "macos",
  "suites": {
   "engine": {
-   "pass": 192,
-   "total": 192
+   "pass": 204,
+   "total": 204
   },
   "wpt": {
-   "cases": 995,
-   "pass": 914,
-   "total": 914
+   "cases": 1046,
+   "pass": 965,
+   "total": 965
   },
   "wpt-grid": {
-   "cases": 1977,
-   "pass": 1611,
-   "total": 1611
+   "cases": 2160,
+   "pass": 1927,
+   "total": 1927
   },
   "wpt-sizing": {
    "cases": 125,
-   "pass": 90,
-   "total": 90
+   "pass": 97,
+   "total": 97
   },
   "yoga": {
    "cases": 1086,
-   "pass": 1044,
-   "total": 1044
+   "pass": 1062,
+   "total": 1062
   }
  }
 }

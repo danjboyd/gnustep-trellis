@@ -135,12 +135,15 @@ face; RICHTEXT). Linux at 04ab6ac: make check 4051/4051 and 204/204
 with DEADPROPERTIES, check-gui (all), check-reference, check-migration,
 check-html-parity and parity (GNUstep theme) pass.
 
-Still to check on macOS at 04ab6ac:
-- check-html-parity: R3 and R5 should match there too (both had marks
-  on macOS as well).
-- check-view: BOXPAINT's styled-button checks (TRFlatButtonCell's
-  -drawWithFrame:inView: under a layer-backed NSButton) and RICHTEXT's
-  span checks, including italic on a label (macOS has an italic system
-  face, so that check runs there; it is vacuous on this Linux host).
-- A styled button's look under the Aqua bezel code path: pressed and
-  disabled states, by eye in TrellisPreview.
+On macOS at 721ba6b with trellis-conformance's test fixes (85f8ea8):
+0 build warnings; check, check-html-parity (R1, R2, R3, R5 and R6 match,
+R4 rejected), BOXPAINT and RICHTEXT pass, and the italic-label check
+runs there (an italic face is installed). The styled button rendered
+off-screen draws its rounded fill (radius clamped to half its height),
+a darker fill when pressed, and half alpha when disabled. Two test
+fixes were Cocoa measuring, not the code: R5's width is now measured
+against the button's own title, because a Cocoa label is 4 px wider
+than its text (B3, found here, known on macOS only; Linux passes it),
+and RICHTEXT converts colours to sRGB on Cocoa. Not checked: a plain
+bezel button's title in dark appearance on screen (an off-screen render
+with a forced appearance lost it, probably an artifact of that render).

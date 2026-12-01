@@ -13,50 +13,6 @@ TR_ASSUME_NONNULL_BEGIN
 
 @class TRNode;
 
-/* Raw storage, read by the layout algorithm. */
-typedef struct {
-  TRDisplay display;
-  TRPosition position;
-  TRDirection direction;
-  TRFlexDirection flexDirection;
-  TRFlexWrap flexWrap;
-  TRAlign justifyContent;
-  TRAlign alignItems;
-  TRAlign alignSelf;
-  TRAlign alignContent;
-  TROverflow overflow;
-  TRBoxSizing boxSizing;
-  TRFloat flexGrow;
-  TRFloat flexShrink;
-  TRValue flexBasis;
-  TRValue width, height;
-  TRValue minWidth, minHeight;
-  TRValue maxWidth, maxHeight;
-  TRFloat aspectRatio;          /* width / height; NAN = auto */
-  TRValue margin[4];            /* indexed by TREdge */
-  TRValue padding[4];
-  TRValue border[4];            /* border widths; auto is treated as 0 */
-  TRValue inset[4];             /* left/top/right/bottom */
-  TRValue rowGap, columnGap;
-  NSInteger order;
-  /* Grid */
-  TRAlign justifyItems;         /* normal = stretch */
-  TRAlign justifySelf;          /* auto = justify-items */
-  BOOL gridAutoFlowColumn;      /* grid-auto-flow: column */
-  BOOL gridAutoFlowDense;       /* grid-auto-flow: ... dense */
-  BOOL aspectRatioAuto;         /* aspect-ratio: auto <ratio>: the ratio applies to the content box */
-  /* "safe" overflow alignment (CSS Box Alignment 4.4): when the content
-     overflows, align as start. */
-  BOOL justifyContentSafe, alignContentSafe;
-  BOOL justifyItemsSafe, justifySelfSafe, alignItemsSafe, alignSelfSafe;
-  /* self-start / self-end: start and end in the item's own direction
-     (stored as TRAlignStart/End with this flag set). */
-  BOOL justifyItemsSelf, justifySelfSelf, alignItemsSelf, alignSelfSelf;
-} TRStyleStorage;
-/* TRStyleStorage is internal (docs/api.md): its layout changes between
-   versions. Use TRStyle's properties. */
-
-TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
 
 /* A TRStyle holds the layout properties of one box using exact CSS names
    and initial values. Three ways to set them, all equivalent:
@@ -69,16 +25,6 @@ TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
    font-size, border-radius, ...) are kept in -otherDeclarations for the
    view layer. There are no selectors and no cascade. */
 @interface TRStyle : NSObject <NSCopying>
-{
-@public
-  TRStyleStorage _s;
-  /* Grid properties are kept as validated CSS text; TRGrid.m parses them. */
-  NSString *_Nullable _gridTemplateColumns, *_Nullable _gridTemplateRows;
-  NSString *_Nullable _gridAutoColumns, *_Nullable _gridAutoRows;
-  NSArray<NSArray<NSString *> *> *_Nullable _gridTemplateAreas;   /* rows of cell names; "." = empty */
-  NSString *_Nullable _gridRowStart, *_Nullable _gridRowEnd;
-  NSString *_Nullable _gridColumnStart, *_Nullable _gridColumnEnd;
-}
 
 + (instancetype)style;
 /* Parse a declaration block: "display:flex; gap: 8px; padding: 4px 8px".
@@ -142,7 +88,14 @@ TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
 
 @end
 
-TR_EXTERN NSString *const TRStyleErrorDomain;
+TR_EXTERN NSErrorDomain const TRStyleErrorDomain;
+/* Codes in TRStyleErrorDomain (since 0.12; the values are those Trellis
+   has always used). The message (localizedDescription) may change. */
+typedef NS_ENUM(NSInteger, TRStyleErrorCode) {
+  TRStyleErrorInvalidDeclaration = 1,   /* a syntax error or unknown property or value */
+  TRStyleErrorInvalidStyleObject = 2,   /* +[TRNode nodeWithStyle:] given something else */
+  TRStyleErrorInvalidCondition = 3      /* a container-query condition it can't read */
+};
 
 TR_ASSUME_NONNULL_END
 

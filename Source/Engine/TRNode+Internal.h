@@ -5,6 +5,7 @@
 */
 
 #import "TRNode.h"
+#import "TRStyle+Internal.h"
 
 #define TR_CACHE_SIZE 16
 

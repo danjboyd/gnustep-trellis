@@ -69,10 +69,10 @@ static inline BOOL TRIsPct(TRUnit u) { return u == TRUnitPercent || u == TRUnitC
    length; NAN when the reference is indefinite. */
 TR_EXTERN TRFloat TRMathEval(int index, TRFloat ref);
 
-static inline TRValue TRPx(TRFloat v) { TRValue r = { v, TRUnitPoint }; return r; }
-static inline TRValue TRPercent(TRFloat v) { TRValue r = { v, TRUnitPercent }; return r; }
-static inline TRValue TRAutoValue(void) { TRValue r = { 0, TRUnitAuto }; return r; }
-static inline TRValue TRNoneValue(void) { TRValue r = { 0, TRUnitUndefined }; return r; }
+static inline TRValue TRPx(TRFloat v) { TRValue r = { v, TRUnitPoint, 0 }; return r; }
+static inline TRValue TRPercent(TRFloat v) { TRValue r = { v, TRUnitPercent, 0 }; return r; }
+static inline TRValue TRAutoValue(void) { TRValue r = { 0, TRUnitAuto, 0 }; return r; }
+static inline TRValue TRNoneValue(void) { TRValue r = { 0, TRUnitUndefined, 0 }; return r; }
 #define TRAuto TRAutoValue()
 #define TRNone TRNoneValue()
 

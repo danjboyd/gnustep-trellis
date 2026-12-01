@@ -20,7 +20,7 @@
 
 static NSError *TRCQError(NSString *msg)
 {
-  return [NSError errorWithDomain: TRStyleErrorDomain code: 3
+  return [NSError errorWithDomain: TRStyleErrorDomain code: TRStyleErrorInvalidCondition
                          userInfo: @{NSLocalizedDescriptionKey: msg}];
 }
 

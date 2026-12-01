@@ -102,7 +102,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 | `TRMarkupDocument`, `TRMarkupElement`, `TRMatchedDeclarations` | TRMarkup.h | Parsed .trellis documents (read-only). Since 0.4: `-customPropertiesForElement:`, `+setBuiltinCustomProperties:`, `+builtinCustomProperties`, `+defaultBuiltinCustomProperties`; `-declarationsForElement:` returns resolved declarations. |
 | `TRVirtualLayout` (since 0.4): `-initWithMode:`, `mode`, `-setContainerDeclarations:error:`, `width`, `itemCount`, `estimatedSize`, `spansFullRow`, `estimateForItem`, `-setMeasuredHeight:forItem:`, `-isMeasured:`, `-forgetMeasuredHeights`, `-insertItemsAtIndex:count:`, `-removeItemsAtIndex:count:`, `contentHeight`, `columnCount`, `-frameForItem:`, `-widthForItem:`, `-heightForItem:`, `-rowForItem:column:`, `-itemsForViewportOffset:height:overscan:`, the anchor methods; `TRVirtualMode`, `TRVirtualAnchor` | TRVirtualLayout.h | The window engine behind `<virtual>`: item heights only, no views. |
 | `TRLintFrameTree` | TRLint.h | Lint a frame dump (what trellis-render --lint and TrellisPreview use). |
-| `TRStyleErrorDomain`, `TRMarkupErrorDomain` | | Error domains. Error codes and messages may change; `file:line:col` stays in the message. |
+| `TRStyleErrorDomain`, `TRMarkupErrorDomain`; since 0.12 `TRStyleErrorCode`, `TRMarkupErrorCode` | TRStyle.h, TRMarkup.h | Error domains and their codes (the values Trellis has always used). Messages may change; `file:line:col` stays in the message. |
 
 ## Threading and performance
 
@@ -151,8 +151,10 @@ controls (for the `touch-target` lint). Other keys may be added.
 
 ## Internal (not part of the API)
 
-- `TRStyleStorage` and `TRStyleStorageInitial()` in TRStyle.h: the
-  storage layout changes between versions. Use TRStyle's properties.
+- `TRStyleStorage`, `TRStyleStorageInitial()` and TRStyle's instance
+  variables: since 0.12 in the uninstalled `TRStyle+Internal.h`, out of
+  TRStyle.h. The storage layout changes between versions. Use TRStyle's
+  properties.
 - `TRNode+Internal.h`, `TRGrid.h`, and everything in `Source/Engine/*.m`
   not declared in an installed header.
 - `TRCellSize` and `TRContentSignature` in TRViewMeasure.h.

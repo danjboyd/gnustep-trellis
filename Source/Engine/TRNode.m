@@ -37,7 +37,7 @@
   else if (style != nil)
     {
       ok = NO;
-      err = [NSError errorWithDomain: TRStyleErrorDomain code: 2
+      err = [NSError errorWithDomain: TRStyleErrorDomain code: TRStyleErrorInvalidStyleObject
                             userInfo: @{NSLocalizedDescriptionKey: @"style must be an NSString, NSDictionary or TRStyle"}];
     }
   if (!ok)

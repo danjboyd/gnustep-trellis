@@ -41,7 +41,8 @@ typedef struct {
 
 @interface TRVirtualLayout : NSObject
 
-- (instancetype)initWithMode:(TRVirtualMode)mode;
+- (instancetype)initWithMode:(TRVirtualMode)mode NS_DESIGNATED_INITIALIZER;
+- (instancetype)init TR_DEPRECATED("Use -initWithMode:");
 @property (nonatomic, readonly) TRVirtualMode mode;
 
 /* The container's style: padding, row-gap / column-gap, and for grids

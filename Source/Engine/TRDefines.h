@@ -67,7 +67,7 @@
 #if defined(NS_SWIFT_UI_ACTOR)
 #define TR_MAIN_THREAD NS_SWIFT_UI_ACTOR
 #elif __has_attribute(swift_attr)
-#define TR_MAIN_THREAD __attribute__((swift_attr("@UIActor")))
+#define TR_MAIN_THREAD __attribute__((swift_attr("@MainActor")))
 #else
 #define TR_MAIN_THREAD
 #endif

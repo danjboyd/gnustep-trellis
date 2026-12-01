@@ -4,11 +4,11 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
-#import "TRStyle.h"
+#import "TRStyle+Internal.h"
 #import "TRNode.h"
 #import "TRGrid.h"
 
-NSString *const TRStyleErrorDomain = @"TRStyleErrorDomain";
+NSErrorDomain const TRStyleErrorDomain = @"TRStyleErrorDomain";
 
 TRStyleStorage TRStyleStorageInitial(void)
 {
@@ -57,7 +57,7 @@ static NSError *TRError(NSString *fmt, ...)
   va_start(ap, fmt);
   NSString *msg = [[NSString alloc] initWithFormat: fmt arguments: ap];
   va_end(ap);
-  return [NSError errorWithDomain: TRStyleErrorDomain code: 1
+  return [NSError errorWithDomain: TRStyleErrorDomain code: TRStyleErrorInvalidDeclaration
                          userInfo: @{NSLocalizedDescriptionKey: msg}];
 }
 

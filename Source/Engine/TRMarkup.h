@@ -38,7 +38,18 @@
 
 TR_ASSUME_NONNULL_BEGIN
 
-TR_EXTERN NSString *const TRMarkupErrorDomain;
+TR_EXTERN NSErrorDomain const TRMarkupErrorDomain;
+/* Codes in TRMarkupErrorDomain (since 0.12; the values are those Trellis
+   has always used). The message keeps file:line:col; its wording may
+   change. */
+typedef NS_ENUM(NSInteger, TRMarkupErrorCode) {
+  TRMarkupErrorSyntax = 1,              /* the markup or its <style> doesn't parse */
+  TRMarkupErrorInvalidAttribute = 2,    /* an attribute value it can't use (dir=) */
+  TRMarkupErrorCustomProperty = 3,      /* an undefined var() or a bad value after substitution */
+  TRMarkupErrorBuild = 10,              /* building views: unknown element, missing outlet or action */
+  TRMarkupErrorTemplate = 11,           /* no such <template>, or not exactly one child */
+  TRMarkupErrorSample = 12              /* sample content names a view that isn't there */
+};
 
 @interface TRMarkupElement : NSObject
 @property (nonatomic, readonly) NSString *name;

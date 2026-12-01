@@ -7,7 +7,7 @@
 #import "TRMarkup.h"
 #import "TRStyle.h"
 
-NSString *const TRMarkupErrorDomain = @"TRMarkupErrorDomain";
+NSErrorDomain const TRMarkupErrorDomain = @"TRMarkupErrorDomain";
 
 /* ------------------------------------------------------------------ */
 #pragma mark Elements
@@ -382,7 +382,7 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
   NSUInteger l, c;
   [self lineCol: pos line: &l col: &c];
   NSString *full = [NSString stringWithFormat: @"%@:%lu:%lu: %@", _name, (unsigned long)l, (unsigned long)c, m];
-  _error = [NSError errorWithDomain: TRMarkupErrorDomain code: 1
+  _error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorSyntax
                            userInfo: @{NSLocalizedDescriptionKey: full,
                                        @"line": @(l), @"column": @(c)}];
   return NO;
@@ -592,7 +592,7 @@ static NSString *TRDecodeEntities(NSString *s)
             msg = [NSString stringWithFormat: @"after var(): %@", [err localizedDescription]];
           if (msg)
             {
-              _error = [NSError errorWithDomain: TRMarkupErrorDomain code: 3 userInfo: @{
+              _error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorCustomProperty userInfo: @{
                 NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu:%lu: <%@>: %@",
                   _name, (unsigned long)e->_line, (unsigned long)e->_column, e->_name, msg]}];
               return NO;
@@ -601,7 +601,7 @@ static NSString *TRDecodeEntities(NSString *s)
       NSString *dirAttr = e->_attributes[@"dir"];
       if (dirAttr && !([dirAttr isEqualToString: @"rtl"] || [dirAttr isEqualToString: @"ltr"]))
         {
-          _error = [NSError errorWithDomain: TRMarkupErrorDomain code: 2 userInfo: @{
+          _error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorInvalidAttribute userInfo: @{
             NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu:%lu: <%@ dir=\"%@\">: use ltr or rtl",
               _name, (unsigned long)e->_line, (unsigned long)e->_column, e->_name, dirAttr]}];
           return NO;
@@ -610,7 +610,7 @@ static NSString *TRDecodeEntities(NSString *s)
       NSError *err = nil;
       if (st && [st rangeOfString: @"var("].location == NSNotFound && [TRStyle styleWithDeclarations: st error: &err] == nil)
         {
-          _error = [NSError errorWithDomain: TRMarkupErrorDomain code: 2 userInfo: @{
+          _error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorInvalidAttribute userInfo: @{
             NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu:%lu: <%@ style>: %@",
               _name, (unsigned long)e->_line, (unsigned long)e->_column, e->_name, [err localizedDescription]]}];
           return NO;

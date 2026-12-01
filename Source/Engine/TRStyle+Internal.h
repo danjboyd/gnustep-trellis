@@ -1,0 +1,73 @@
+/* TRStyle+Internal.h - TRStyle's storage, for the engine only (not
+   installed). Since 0.12 these are out of the public header: their layout
+   changes between versions, and TRStyle's properties are the API.
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#ifndef TRELLIS_TRSTYLE_INTERNAL_H
+#define TRELLIS_TRSTYLE_INTERNAL_H
+
+#import "TRStyle.h"
+
+TR_ASSUME_NONNULL_BEGIN
+
+/* Raw storage, read by the layout algorithm. */
+typedef struct {
+  TRDisplay display;
+  TRPosition position;
+  TRDirection direction;
+  TRFlexDirection flexDirection;
+  TRFlexWrap flexWrap;
+  TRAlign justifyContent;
+  TRAlign alignItems;
+  TRAlign alignSelf;
+  TRAlign alignContent;
+  TROverflow overflow;
+  TRBoxSizing boxSizing;
+  TRFloat flexGrow;
+  TRFloat flexShrink;
+  TRValue flexBasis;
+  TRValue width, height;
+  TRValue minWidth, minHeight;
+  TRValue maxWidth, maxHeight;
+  TRFloat aspectRatio;          /* width / height; NAN = auto */
+  TRValue margin[4];            /* indexed by TREdge */
+  TRValue padding[4];
+  TRValue border[4];            /* border widths; auto is treated as 0 */
+  TRValue inset[4];             /* left/top/right/bottom */
+  TRValue rowGap, columnGap;
+  NSInteger order;
+  /* Grid */
+  TRAlign justifyItems;         /* normal = stretch */
+  TRAlign justifySelf;          /* auto = justify-items */
+  BOOL gridAutoFlowColumn;      /* grid-auto-flow: column */
+  BOOL gridAutoFlowDense;       /* grid-auto-flow: ... dense */
+  BOOL aspectRatioAuto;         /* aspect-ratio: auto <ratio>: the ratio applies to the content box */
+  /* "safe" overflow alignment (CSS Box Alignment 4.4): when the content
+     overflows, align as start. */
+  BOOL justifyContentSafe, alignContentSafe;
+  BOOL justifyItemsSafe, justifySelfSafe, alignItemsSafe, alignSelfSafe;
+  /* self-start / self-end: start and end in the item's own direction
+     (stored as TRAlignStart/End with this flag set). */
+  BOOL justifyItemsSelf, justifySelfSelf, alignItemsSelf, alignSelfSelf;
+} TRStyleStorage;
+TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
+
+@interface TRStyle ()
+{
+@public
+  TRStyleStorage _s;
+  /* Grid properties are kept as validated CSS text; TRGrid.m parses them. */
+  NSString *_Nullable _gridTemplateColumns, *_Nullable _gridTemplateRows;
+  NSString *_Nullable _gridAutoColumns, *_Nullable _gridAutoRows;
+  NSArray<NSArray<NSString *> *> *_Nullable _gridTemplateAreas;   /* rows of cell names; "." = empty */
+  NSString *_Nullable _gridRowStart, *_Nullable _gridRowEnd;
+  NSString *_Nullable _gridColumnStart, *_Nullable _gridColumnEnd;
+}
+@end
+
+TR_ASSUME_NONNULL_END
+
+#endif

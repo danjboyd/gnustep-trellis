@@ -21,7 +21,7 @@ static NSError *TRLoadError(TRMarkupDocument *doc, TRMarkupElement *e, NSString 
   va_end(ap);
   NSString *full = [NSString stringWithFormat: @"%@:%lu:%lu: %@", doc.name,
                      (unsigned long)e.line, (unsigned long)e.column, m];
-  return [NSError errorWithDomain: TRMarkupErrorDomain code: 10
+  return [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild
                          userInfo: @{NSLocalizedDescriptionKey: full}];
 }
 
@@ -1292,7 +1292,7 @@ void TRUpdateThemeTokens(void)
   TRMarkupElement *t = doc.templates[templateId];
   if (t == nil || [t.children count] != 1)
     {
-      if (error) *error = [NSError errorWithDomain: TRMarkupErrorDomain code: 11 userInfo: @{
+      if (error) *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorTemplate userInfo: @{
         NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@: no <template id=\"%@\"> with exactly one child",
                                      doc.name, templateId]}];
       return nil;
@@ -1363,7 +1363,7 @@ static NSView *TRFindView(NSString *identifier, NSView *root)
       NSView *v = [self viewWithIdentifier: ident inView: root];
       if (v == nil)
         {
-          if (error) *error = [NSError errorWithDomain: TRMarkupErrorDomain code: 12 userInfo: @{
+          if (error) *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorSample userInfo: @{
             NSLocalizedDescriptionKey: [NSString stringWithFormat: @"sample: no view with id '%@'", ident]}];
           return NO;
         }
@@ -1373,7 +1373,7 @@ static NSView *TRFindView(NSString *identifier, NSView *root)
         {
           if (depth > 0 || ![d[@"items"] isKindOfClass: [NSArray class]])
             {
-              if (error) *error = [NSError errorWithDomain: TRMarkupErrorDomain code: 12 userInfo: @{
+              if (error) *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorSample userInfo: @{
                 NSLocalizedDescriptionKey: [NSString stringWithFormat:
                   @"sample: '%@' is a <virtual>; give {\"items\": [...], \"repeat\": n}", ident]}];
               return NO;

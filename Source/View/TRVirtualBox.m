@@ -7,6 +7,7 @@
 
 #import "TRVirtualBox.h"
 #include "TRTrace.h"
+#import "TRStyle+Internal.h"   /* grid placement text (Trellis-internal) */
 #import "TRLoader.h"
 #import "TRViewMeasure.h"
 #import "TRStyle.h"
@@ -215,7 +216,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   TRMarkupElement *t = doc.templates[templateId];
   if (t == nil || [t.children count] != 1)
     {
-      if (error) *error = [NSError errorWithDomain: TRMarkupErrorDomain code: 11 userInfo: @{
+      if (error) *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorTemplate userInfo: @{
         NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@: no <template id=\"%@\"> with exactly one child",
                                      doc.name, templateId]}];
       return NO;

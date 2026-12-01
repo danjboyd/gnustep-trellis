@@ -743,6 +743,15 @@ static NSString *const TRRunAttributeName = @"TRRunIndex";
 @end
 
 static int gTRCompilingTemplate = 0;
+/* Image reps decoded off the main thread for the load in progress
+   (+loadFile:owner:completionHandler:), keyed by path. */
+static NSDictionary *gTRPreloadedImageReps;
+static NSString *TRImagePath(TRMarkupDocument *doc, NSString *src);
+static void TRCheckMainThreadEntry(const char *what)
+{
+  if (![NSThread isMainThread])
+    NSLog(@"Trellis: %s called off the main thread; call it on the main thread", what);
+}
 /* Off only in the test that compares compiled and parsed copies. */
 BOOL gTRCompileTemplateStyles = YES;
 static NSMapTable *gTRCompiledStyles;   /* TRMarkupElement (weak) -> TRCompiledStyle */
@@ -1042,10 +1051,16 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       NSImage *img = nil;
       if (a[@"src"])
         {
-          NSString *path = a[@"src"];
-          if (![path isAbsolutePath])
-            path = [[doc.name stringByDeletingLastPathComponent] stringByAppendingPathComponent: path];
-          img = [[NSImage alloc] initWithContentsOfFile: path];
+          NSString *path = TRImagePath(doc, a[@"src"]);
+          NSArray *reps = gTRPreloadedImageReps[path];
+          if ([reps count])
+            {
+              /* Decoded off the main thread by +loadFile:owner:completionHandler:. */
+              img = [[NSImage alloc] initWithSize: [(NSImageRep *)reps[0] size]];
+              [img addRepresentations: reps];
+            }
+          else
+            img = [[NSImage alloc] initWithContentsOfFile: path];
         }
       else if (a[@"name"])
         img = [NSImage imageNamed: a[@"name"]];
@@ -1282,13 +1297,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   return YES;
 }
 
-+ (TRBoxView *)loadFile:(NSString *)path owner:(id)owner error:(NSError **)error
+/* A box loaded from a file is watched while hot reload is on. */
+static void TRWatchLoadedFile(TRBoxView *box, NSString *path, id owner)
 {
-  TR_TRACE_BEGIN("Parse", trace);
-  TRMarkupDocument *doc = [TRMarkupDocument documentWithContentsOfFile: path error: error];
-  TR_TRACE_END("Parse", trace);
-  if (doc == nil) return nil;
-  TRBoxView *box = [self loadDocument: doc owner: owner error: error];
 #ifndef TR_NO_HOT_RELOAD
   if (box != nil && TRHotReloadOn())
     {
@@ -1298,10 +1309,73 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       en->contents = [NSData dataWithContentsOfFile: path];
       en->owner = owner;
       [gWatched setObject: en forKey: box];
-      [self setHotReloadEnabled: YES];   /* starts the timer */
+      [TRLoader setHotReloadEnabled: YES];   /* starts the timer */
     }
+#else
+  (void)box; (void)path; (void)owner;
 #endif
+}
+
++ (TRBoxView *)loadFile:(NSString *)path owner:(id)owner error:(NSError **)error
+{
+  TR_TRACE_BEGIN("Parse", trace);
+  TRMarkupDocument *doc = [TRMarkupDocument documentWithContentsOfFile: path error: error];
+  TR_TRACE_END("Parse", trace);
+  if (doc == nil) return nil;
+  TRBoxView *box = [self loadDocument: doc owner: owner error: error];
+  TRWatchLoadedFile(box, path, owner);
   return box;
+}
+
+/* The path an <image src=> refers to, relative to the document. */
+static NSString *TRImagePath(TRMarkupDocument *doc, NSString *src)
+{
+  if ([src isAbsolutePath]) return src;
+  return [[doc.name stringByDeletingLastPathComponent] stringByAppendingPathComponent: src];
+}
+
++ (void)loadFile:(NSString *)path owner:(id)owner
+ completionHandler:(void (^)(TRBoxView *box, NSError *error))handler
+{
+  TRCheckMainThreadEntry("+[TRLoader loadFile:owner:completionHandler:]");
+  NSString *p = [path copy];
+  void (^done)(TRBoxView *, NSError *) = [handler copy];
+  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+    /* Off the main thread: read and parse the file, decode its images
+       (bitmap reps are plain data; NSImages are made on the main thread). */
+    NSError *err = nil;
+    TRMarkupDocument *doc;
+    NSMutableDictionary *reps = [NSMutableDictionary dictionary];
+    @autoreleasepool
+      {
+        TR_TRACE_BEGIN("Parse", trace);
+        doc = [TRMarkupDocument documentWithContentsOfFile: p error: &err];
+        TR_TRACE_END("Parse", trace);
+        for (TRMarkupElement *e in doc ? [doc allElements] : @[])
+          {
+            NSString *src = [e.name isEqualToString: @"image"] ? e.attributes[@"src"] : nil;
+            if (src == nil) continue;
+            NSString *ip = TRImagePath(doc, src);
+            if (reps[ip] != nil) continue;
+            NSData *d = [NSData dataWithContentsOfFile: ip];
+            NSArray *r = d ? [NSBitmapImageRep imageRepsWithData: d] : nil;
+            if ([r count]) reps[ip] = r;
+          }
+      }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      TRBoxView *box = nil;
+      NSError *e2 = err;
+      if (doc != nil)
+        {
+          NSDictionary *saved = gTRPreloadedImageReps;
+          gTRPreloadedImageReps = reps;
+          box = [TRLoader loadDocument: doc owner: owner error: &e2];
+          gTRPreloadedImageReps = saved;
+          TRWatchLoadedFile(box, p, owner);
+        }
+      if (done) done(box, box ? nil : e2);
+    });
+  });
 }
 
 #ifndef TR_NO_HOT_RELOAD

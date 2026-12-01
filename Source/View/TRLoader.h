@@ -46,6 +46,14 @@ TR_MAIN_THREAD
 @interface TRLoader : NSObject
 
 + (nullable TRBoxView *)loadFile:(NSString *)path owner:(nullable id)owner error:(NSError **)error;
+/* The same without blocking the main thread (since 0.12): reading and
+   parsing the file and decoding its <image src=> files run on a
+   background queue; then the views are built on the main thread, and the
+   handler is called there with the box, or nil and the error. Call it on
+   the main thread; the owner is held until the handler runs. */
++ (void)loadFile:(NSString *)path owner:(nullable id)owner
+ completionHandler:(void (^)(TRBoxView * _Nullable box, NSError * _Nullable error))handler
+    TR_SWIFT_NAME(load(file:owner:completionHandler:));
 + (nullable TRBoxView *)loadDocument:(TRMarkupDocument *)document owner:(nullable id)owner
                                error:(NSError **)error;
 

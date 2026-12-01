@@ -15,6 +15,12 @@ version may change the API listed in docs/api.md, and says so here.
   Tab order only when it may have changed (not on every resize pass),
   and measures leaves without a weak-reference load each time. Setting a
   tab index now schedules a layout.
+- **Added (loading, 0.12 draft):** `+[TRLoader
+  loadFile:owner:completionHandler:]`: the file is read and parsed and its
+  `<image src=>` files decoded on a background queue; the views are built
+  on the main thread, which then calls the handler.
+- **Fixed (loading):** on GNUstep, loading a file that is missing or not
+  UTF-8 returned nil without an error; it now says which file and why.
 - **Changed (performance, 0.12 draft):** copies of a `<template>` (the
   rows of a `<virtual>`) match and parse each element's style once; later
   copies get a copy of the parsed style. Building a row of

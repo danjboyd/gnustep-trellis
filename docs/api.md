@@ -133,6 +133,12 @@ another thread is logged once with a backtrace; set
 The engine (`TRNode`, `TRStyle`, `TRVirtualLayout`) has no AppKit in it:
 a tree may be built and laid out on any one thread at a time.
 
+Loading without blocking (since 0.12): `+[TRLoader
+loadFile:owner:completionHandler:]` reads and parses the file and
+decodes its `<image src=>` files on a background queue, then builds the
+views on the main thread and calls the handler there (box, or nil and
+an error). Use it for screens opened while the app is running.
+
 Thread safety in detail (since 0.12): parsing a document
 (`TRMarkupDocument`) and laying out a `TRNode` tree may run on any
 thread, one tree at a time, with other trees on other threads; the

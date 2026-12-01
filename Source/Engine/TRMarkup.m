@@ -349,8 +349,19 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
 
 + (instancetype)documentWithContentsOfFile:(NSString *)path error:(NSError **)error
 {
-  NSString *src = [NSString stringWithContentsOfFile: path encoding: NSUTF8StringEncoding error: error];
-  if (src == nil) return nil;
+  NSError *readError = nil;
+  NSString *src = [NSString stringWithContentsOfFile: path encoding: NSUTF8StringEncoding error: &readError];
+  if (src == nil)
+    {
+      /* GNUstep can fail without an error; say what failed. */
+      if (readError == nil)
+        readError = [NSError errorWithDomain: NSCocoaErrorDomain code: NSFileReadUnknownError
+                                    userInfo: @{NSFilePathErrorKey: path ?: @"",
+                                                NSLocalizedDescriptionKey: [NSString stringWithFormat:
+                                                  @"%@: can't read the file (missing, unreadable or not UTF-8)", path]}];
+      if (error) *error = readError;
+      return nil;
+    }
   return [self documentWithString: src name: path error: error];
 }
 

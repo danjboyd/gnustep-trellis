@@ -212,7 +212,8 @@ int main(void)
         NSString *bs = @"<column class=\"c\"><row><button id=\"go\" class=\"go\">Ask</button>"
           @"<button id=\"plain\">Ask</button></row><row><label id=\"line\" class=\"go\">Ask</label></row></column>\n"
           @"<style> .c { background-color: #ffffff; padding: 0; } "
-          @".go { background-color: #ff0000; border-radius: 10px; padding: 6px 12px; } </style>\n";
+          @".go { background-color: #ff0000; border-radius: 10px; padding: 6px 12px; } "
+          @"#go { color: #ffffff; } </style>\n";
         err = nil;
         TRMarkupDocument *bdoc = [TRMarkupDocument documentWithString: bs name: @"btn.trellis" error: &err];
         TRBoxView *broot = bdoc ? [TRLoader loadDocument: bdoc owner: nil error: &err] : nil;
@@ -255,6 +256,16 @@ int main(void)
         [broot display];
         [broot cacheDisplayInRect: [broot bounds] toBitmapImageRep: rep];
         Expect("a new background-color repaints it", !IsRed(rep, (NSInteger)((NSMinX(f) + 3) * sc), midY));
+        /* A new title keeps the style's colour and re-sizes the button. */
+        [go setTitle: @"Ask a colleague"];
+        [broot layoutTrellis];
+        NSColor *tc = [[[go attributedTitle] attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL]
+                        colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        Expect("-setTitle: on a styled button keeps its colour",
+               tc != nil && [tc redComponent] > 0.95 && [tc greenComponent] > 0.95 && [tc blueComponent] > 0.95);
+        Expect("and the button follows the new title's width",
+               fabs(NSWidth([go frame]) - (ceil([[go attributedTitle] size].width) + 24)) <= 1
+               && NSWidth([go frame]) > NSWidth(f) + 20);
       }
     }
   printf(gFail ? "BOXPAINT FAIL (%d)\n" : "BOXPAINT OK\n", gFail);

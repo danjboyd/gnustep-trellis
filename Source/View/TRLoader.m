@@ -219,9 +219,21 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   return NSMakeSize(ceil(s.width) + 8, ceil(s.height) + 4);
 }
 
+- (void)setTitle:(NSString *)title
+{
+  if (_titleColor == nil) { [super setTitle: title]; return; }
+  NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
+  [ps setAlignment: NSTextAlignmentCenter];
+  NSDictionary *attrs = @{ NSForegroundColorAttributeName: _titleColor,
+                           NSFontAttributeName: [self font] ?: [NSFont systemFontOfSize: 0],
+                           NSParagraphStyleAttributeName: ps };
+  [self setAttributedTitle: [[NSAttributedString alloc] initWithString: title ?: @"" attributes: attrs]];
+}
+
 - (id)copyWithZone:(NSZone *)zone
 {
   TRFlatButtonCell *c = [super copyWithZone: zone];
+  c->_titleColor = _titleColor;
   c->_fillColor = _fillColor;
   c->_cornerRadius = _cornerRadius;
   c->_sizesToTitle = _sizesToTitle;

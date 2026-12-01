@@ -419,10 +419,13 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
   else if (v != nil && [ctl isKindOfClass: [NSButton class]])
     {
       /* Buttons have no text colour; colour the title instead (for flat,
-         bordered="no" buttons on a coloured bar). A later -setTitle:
-         drops it; set -attributedTitle, or call -invalidateSubview:. */
+         bordered="no" and styled buttons). A flat cell keeps the colour
+         for a later -setTitle:; on a bezel button a new title drops it
+         (set -attributedTitle, or call -invalidateSubview:). */
       NSColor *col = TRColorFromCSS(v);
       NSButton *b = (NSButton *)ctl;
+      if ([[b cell] isKindOfClass: [TRFlatButtonCell class]])
+        ((TRFlatButtonCell *)[b cell]).titleColor = col;
       if (col)
         {
           NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];

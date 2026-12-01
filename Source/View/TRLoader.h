@@ -117,6 +117,10 @@ TR_EXTERN void TRUpdateThemeTokens(void);
 @property (nonatomic) CGFloat cornerRadius;
 /* YES for a styled button: sized to its title alone, padding from CSS. */
 @property (nonatomic) BOOL sizesToTitle;
+/* The title colour from the style's `color`; -setTitle: keeps it (since
+   0.12; before, a new title came back in the default colour).
+   -setAttributedTitle: is left as given. */
+@property (nonatomic, copy, nullable) NSColor *titleColor;
 @end
 
 /* A <label> or <text> with inline markup: <b>/<strong>, <i>/<em>,

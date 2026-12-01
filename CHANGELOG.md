@@ -22,7 +22,10 @@ version may change the API listed in docs/api.md, and says so here.
   button that ignored both (and was taller), and trellis-lint warned
   (`leaf-box-style`, which still warns about borders on a button). Its
   cell is a TRFlatButtonCell with `fillColor`, `cornerRadius` and
-  `sizesToTitle`. Buttons without those properties are unchanged.
+  `sizesToTitle`. Buttons without those properties are unchanged. A
+  flat or styled button keeps its style's title colour across
+  `-setTitle:` (`titleColor`); before, a new title came back in the
+  default colour (black on a blue button).
 - **Added (text, 0.12 draft):** `letter-spacing` on labels and text (px
   or em; `normal`), as a kern between letters. Before, it was an unknown
   property and the stylesheet rule was rejected.

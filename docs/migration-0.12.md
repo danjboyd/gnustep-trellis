@@ -68,6 +68,13 @@ sed -i -E \
 - `TRLintFindings()` and `TRLintFinding` (typed lint results;
   `TRLintFrameTree` stays as the JSON form).
 - `TRLoaderOwner`, a protocol for `-trellisDidReload:`.
+- `+[TRNode nodeWithDeclarations:error:]` and `-[TRBoxView
+  addSubview:style:error:]`, completing the rule that every CSS-taking
+  call has an `...error:` form (docs/api.md, "Errors").
+- Thread safety: the engine's process-wide tables (interned min()/max()
+  expressions, the built-in `--tr-` tokens) are synchronized, so documents
+  parse and node trees lay out on any thread, one tree at a time.
+  `TRLoader` is main-thread only, like the views it builds.
 - Properties for existing getters (same selectors): `rootBox`,
   `inheritedLayoutDirection`, `animatingLayout`, `reducesMotion` (class),
   `hotReloadEnabled` (class), `visibleItemViews`, `dividerPositions`,
@@ -75,3 +82,30 @@ sed -i -E \
 
 Build with `-Wdeprecated-declarations` (on by default) and work through
 the warnings; each names its replacement.
+
+## Review status (draft)
+
+The Phase B commits on draft/api-0.12, in order: 0bfbfd2 (TRDefines.h,
+nullability, generics), 3d7a572 (TRStyle internals out of the header,
+error codes), a70cee0 (TRStyle renames), 8f48885 (TRBoxView error forms,
+renames, properties), a9b40d6 (NSView (Trellis)), e681e94
+(TRLintFinding), d403d7f (test hooks, TRLoaderOwner, this note),
+1e8a436 (threading and error contract).
+
+Compatibility is tested, not assumed: Tests/View/api-compat.m (APICOMPAT)
+calls every deprecated name and checks it behaves like its replacement;
+LOGICALSTYLE and A11Y do the same for the TRStyle and accessibility
+renames. The only source breaks are the two in "What may stop
+compiling".
+
+Checked so far:
+- Linux: make check, check-gui, check-reference, check-migration and
+  parity pass at 1e8a436.
+- macOS: d403d7f builds with 0 warnings with Apple clang 17, passes check
+  and check-view (22/22), and Swift 6.1 imports the annotations as
+  intended (TRBoxView @MainActor, `trellisTabIndex`,
+  `TRVirtualScrollPosition.top`, `try style.setCSSValue(_:forProperty:)`).
+
+Still to check on macOS: 1e8a436 (the synchronized tables, the two new
+error forms, APICOMPAT under check-view, TRLoader as main actor in
+Swift).

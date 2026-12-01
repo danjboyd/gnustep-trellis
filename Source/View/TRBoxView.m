@@ -522,7 +522,11 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
   if (bg == nil || [d[@"border-radius"] doubleValue] != 0) return NO;
   NSColor *c = TRColorFromCSS(bg);
   if (c == nil) return NO;
+#ifdef GNUSTEP
   NSColor *rgb = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+  NSColor *rgb = [c colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
   return (rgb ?: c).alphaComponent >= 1.0;
 }
 

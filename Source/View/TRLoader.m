@@ -1129,11 +1129,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
 + (TRBoxView *)loadFile:(NSString *)path owner:(id)owner error:(NSError **)error
 {
-  TR_TRACE_BEGIN("Load", trace);
+  TR_TRACE_BEGIN("Parse", trace);
   TRMarkupDocument *doc = [TRMarkupDocument documentWithContentsOfFile: path error: error];
-  TRBoxView *box = doc ? [self loadDocument: doc owner: owner error: error] : nil;
-  TR_TRACE_END("Load", trace);
+  TR_TRACE_END("Parse", trace);
   if (doc == nil) return nil;
+  TRBoxView *box = [self loadDocument: doc owner: owner error: error];
 #ifndef TR_NO_HOT_RELOAD
   if (box != nil && TRHotReloadOn())
     {
@@ -1263,6 +1263,14 @@ void TRUpdateThemeTokens(void)
 }
 
 + (TRBoxView *)loadDocument:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error
+{
+  TR_TRACE_BEGIN("Load", trace);
+  TRBoxView *box = [self buildDocument: doc owner: owner error: error];
+  TR_TRACE_END("Load", trace);
+  return box;
+}
+
++ (TRBoxView *)buildDocument:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error
 {
   TRUpdateThemeTokens();
   TRMarkupElement *root = doc.root;

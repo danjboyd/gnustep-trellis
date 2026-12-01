@@ -7,7 +7,8 @@
      Apply          pushing frames to views
      Draw           one box's -drawRect:
      VirtualUpdate  a virtual box realizing, measuring and placing items
-     Load           loading a .trellis file
+     Parse          reading and parsing a .trellis file (+loadFile:...)
+     Load           building views from a parsed document
 
    On Apple platforms they are os_signpost intervals in the subsystem
    "org.gnustep.trellis", category PointsOfInterest (Instruments shows

@@ -69,6 +69,80 @@ The resize target is better served by the main-thread costs:
 - label text, 1.42 ms (the NSImage cache, item 1, about 0.35 ms at best);
 - applying frames, 0.42 ms.
 
+## Display overhead, isolated (f65587d, Linux)
+
+What redraws in a resize step (counted by depth in trellis-gui-bench,
+local hooks):
+- the root once;
+- 14.8 of the 40 cards;
+- their 58.9 rows;
+- 117.8 of the 320 labels.
+
+GNUstep already redraws only the views whose frames changed. So the
+per-view work isn't a whole-window repaint, and there is nothing to skip
+at that level.
+
+**Redundant work found in Trellis's own box drawing.** A card cost 27 us
+per draw, and a row with nothing to paint cost 2 us. -drawBoxInRect:
+redid its CSS work on every draw:
+- it built 8 dictionary keys with -stringWithFormat:
+  (`border-left-color`...);
+- it lowercased `border-style`;
+- it parsed the background and border colours from their CSS text
+  (trim, lowercase, hex) each time.
+
+**Experiment** (local; not committed). The patch is
+~/handoff/phase-d/phase-d-paintcache.patch, 28 lines in TRBoxView.m:
+- static key arrays;
+- `border-style` lowercased once per draw;
+- a parsed-colour cache keyed by the CSS text, kept only for `#hex` and
+  `rgb()` forms. Those are pure functions of their text. System colours
+  (`canvas`, `accentcolor`...) are still looked up on every draw, because
+  they follow the appearance and theme.
+
+**Before/after,** gui-bench median of 7, base f65587d and the patch
+alternating. The host was busier than in the earlier table, so compare
+the columns, not the absolute times:
+
+| key | before | after |
+|---|---|---|
+| cards.resize_boxdraw_ms | 0.527 | **0.378** (-28%) |
+| cards.resize_ms | 5.326 | 5.183 (-0.14, within noise) |
+| cards.resize_labeldraw_ms | 1.467 | 1.485 |
+| cards.resize_layout_ms | 1.848 | 1.914 |
+| cards.first_ms | 4.746 | 4.316 |
+| cards.resize_draws | 74.693 | 74.693 |
+| list.scroll_ms | 0.903 | 0.866 |
+
+In the local depth breakdown, a card went from 27 to 19 us and a row
+from 2.0 to 0.6 us. What's left of a card's time is the rounded fill
+and border stroke in cairo.
+
+**Repaint correctness, with the patch:**
+- make check: 204/204 engine, conformance 4051/4051.
+- check-gui: every check OK, including REPAINT, BOXPAINT, APPEARANCE
+  (light and dark), RICHTEXT and APPLYSKIP.
+- check-reference: OK. check-html-parity: OK.
+- trellis-render PNGs at 900 px in light and dark: byte-identical before
+  and after for 22 renders (11 dogfood screens x 2 appearances).
+  dogfood/work/Work.trellis didn't render on either build, because
+  NSBitmapImageRep's initWithFocusedViewRect: fails. That is an existing
+  problem, unrelated to this change.
+
+**Conclusion:**
+- **Worth landing:** the box-drawing fix is safe and worth about
+  0.15 ms per step. It goes in as its own commit with a BOXPAINT case
+  that changes a system colour's appearance between draws, and a macOS
+  run.
+- **Not a Trellis cost:** the remaining per-view gap, about 0.7 ms
+  between -drawRect: calls, is libs-gui's display machinery (lockFocus,
+  clipping, gstate) for the ~190 views that redraw.
+- **What would reduce it inside Trellis:** fewer NSViews, for example
+  boxes drawing their plain labels themselves instead of hosting
+  NSTextFields. That changes the view tree apps see, so it needs its own
+  design and API review first.
+- **Label text:** still 1.4 ms, served by the NSImage cache (item 1).
+
 ## Items, in the order they pay off
 
 1. **Cached label painting.** Draw a label's text once into a bitmap

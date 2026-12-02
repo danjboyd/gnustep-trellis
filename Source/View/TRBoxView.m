@@ -937,6 +937,11 @@ static NSString *TRLayoutText(TRStyle *st)
 
 /* ------------------------------------------------------------------ */
 
+@interface TRScrollBox (TRBoxViewLayout)
+- (BOOL)trellisLayingOutContent;
+- (void)layoutContent;
+@end
+
 @implementation TRBoxView
 {
   TRNode *_node;
@@ -1556,6 +1561,18 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
 {
   TRBoxView *root = [self rootBox];
   if (root != self) { [root layoutTrellis]; return; }
+  /* The content of a <scroll>: its height comes from its content, which
+     the scroll view sets (-layoutContent) before laying it out. A layout
+     the content box runs itself (rows added after loading) goes through
+     there too, or rows past the old height are cut off and can't be
+     scrolled to (found by Mail AI). */
+  NSScrollView *sv = [self enclosingScrollView];
+  if ([sv isKindOfClass: [TRScrollBox class]] && [(TRScrollBox *)sv contentBox] == self
+      && ![(TRScrollBox *)sv trellisLayingOutContent])
+    {
+      [(TRScrollBox *)sv layoutContent];
+      return;
+    }
   TRCheckMainThread("-layoutTrellis");
   TR_TRACE_BEGIN("Layout", trace);
   [self layoutRoot];

@@ -113,7 +113,10 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   TRBoxView *_box;
   int _overlay;            /* -1 not known yet, 0 legacy, 1 overlay scrollers */
   BOOL _inSetFrame;        /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
+  BOOL _layingOut;         /* -layoutContent running */
 }
+
+- (BOOL)trellisLayingOutContent { return _layingOut; }
 
 - (instancetype)initWithFrame:(NSRect)frame
 {
@@ -136,6 +139,13 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 }
 
 - (void)layoutContent
+{
+  _layingOut = YES;
+  [self layoutContentNow];
+  _layingOut = NO;
+}
+
+- (void)layoutContentNow
 {
   /* Container queries in the content test the container outside the
      scroller (the content box is a separate Trellis root). */

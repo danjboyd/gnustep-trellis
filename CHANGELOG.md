@@ -27,6 +27,13 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Fixed (scroll):** rows added to a `<scroll>`'s content after loading
+  now grow the content box: a layout the content box runs itself (the
+  scheduled one, or `-layoutTrellis` on it or on the outer root) goes
+  through the scroll view, which sizes the content to its height first.
+  Before, the content kept its old height (the clip's), so rows past it
+  were cut off and couldn't be scrolled to (found by Mail AI). Test:
+  SCROLLGROW.
 - **Fixed (split):** a `<split>` pane sized by its CSS now follows that
   CSS as container queries change it (Mail AI: a list pane of 430 px,
   360 px below 1000, stayed at its load-time size), until the user drags

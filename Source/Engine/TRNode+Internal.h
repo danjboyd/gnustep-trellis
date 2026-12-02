@@ -56,6 +56,7 @@ typedef struct {
      node out anew (not from its cache), and whether its place on the
      pixel grid moved. */
   NSUInteger _treeStamp, _performStamp;
+  NSUInteger _prevTreeStamp;      /* _treeStamp before the last layout */
   TRFloat _lastAbsX, _lastAbsY, _lastScale;
   BOOL _gridMoved;
 
@@ -144,5 +145,13 @@ BOOL TRApplyContainerQueries(TRNode *root);
 void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale);
 /* The stamp of the layout running on this thread (one tree per thread). */
 NSUInteger TRCurrentLayoutStamp(void);
+/* For view layers that skip copying unchanged frames: the stamp of the
+   last layout of the node's tree, and whether the subtree is unchanged
+   since the layout with the given stamp. subtreeUnchangedInLastLayout
+   compares with the layout before the last one, which is wrong when that
+   layout's frames never reached the views (a measuring pass, or a second
+   layout before any frame pass): the views then hold an older layout. */
+TR_EXTERN NSUInteger TRNodeTreeStamp(TRNode *node);
+TR_EXTERN BOOL TRNodeSubtreeUnchangedSinceStamp(TRNode *node, NSUInteger stamp);
 void TRBeginLayoutStamp(void);
 TRFloat TRComputeBaseline(TRNode *node);

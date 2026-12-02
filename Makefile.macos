@@ -143,7 +143,9 @@ check-view: gui
 	@status=0; for t in $(VIEW_TESTS); do \
 	  log=$(B)/view-tests/$$t.log; \
 	  if [ $$t = virtual-bench ]; then z=NO; else z=YES; fi; \
-	  NSZombieEnabled=$$z $(TIMEOUT) 120 $(B)/view-tests/$$t > $$log 2>&1; rc=$$?; \
+	  args=; tmo=120; \
+	  if [ $$t = resize-fresh ]; then args="$$(find dogfood Examples -name '*.trellis' | sort)"; tmo=300; fi; \
+	  NSZombieEnabled=$$z $(TIMEOUT) $$tmo $(B)/view-tests/$$t $$args > $$log 2>&1; rc=$$?; \
 	  if [ $$rc -ne 0 ] || grep -q '^FAIL\| FAIL' $$log; then echo "$$t: FAIL (exit $$rc)"; grep 'FAIL' $$log | head -5; status=1; \
 	  elif grep -q 'deallocated instance' $$log; then echo "$$t: FAIL (message to a freed object)"; status=1; \
 	  else tail -1 $$log; fi; \

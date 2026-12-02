@@ -403,6 +403,15 @@ static TRFloat TRRootInset(TRValue v, TRFloat ref)
   return _treeStamp != 0 && _performStamp != _treeStamp && !_gridMoved;
 }
 - (TRDirection)layoutDirection { return _ldir; }
+
+NSUInteger TRNodeTreeStamp(TRNode *n) { return n->_treeStamp; }
+
+BOOL TRNodeSubtreeUnchangedSinceStamp(TRNode *n, NSUInteger stamp)
+{
+  /* Unchanged in the last layout, and the layout before it is the one
+     given: no layout in between whose changes the caller hasn't seen. */
+  return stamp != 0 && n->_prevTreeStamp == stamp && n.subtreeUnchangedInLastLayout;
+}
 - (TRSize)contentSize { return _contentSize; }
 - (TRFloat)layoutPaddingForEdge:(TREdge)e { return _lpad[e]; }
 - (TRFloat)layoutBorderForEdge:(TREdge)e { return _lborder[e]; }

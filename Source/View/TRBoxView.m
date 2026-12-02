@@ -8,6 +8,7 @@
 */
 
 #import "TRBoxView.h"
+#import "TRNode+Internal.h"
 #include "TRTrace.h"
 #import "TRViewMeasure.h"
 #import "TRVirtualBox.h"
@@ -916,6 +917,7 @@ static NSString *TRLayoutText(TRStyle *st)
   NSMapTable *_textCaches;        /* view -> TRTextMeasureCache */
   NSMapTable *_appliedStyles;     /* view -> style last pushed to the control */
   BOOL _applyingFrames;
+  NSUInteger _appliedStamp;       /* a tree root: the stamp of the last layout whose frames it applied */
   BOOL _layoutScheduled;
   /* The Tab order may have changed since it was last built: set by every
      scheduled layout (the tree, a style, a hidden flag or a tab index
@@ -1785,6 +1787,10 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
 /* `inherited` is the layout transition in effect from the boxes above
    (-1: none said). While the root collects an animated layout, views
    that move under a transition are recorded instead of jumping. */
+/* During a tree's frame pass, the layout its root applied before this
+   one (0 outside a root's pass: nothing is skipped). Main thread only. */
+static NSUInteger gTRAppliedStamp = 0;
+
 - (void)applyFramesInheriting:(double)inherited easing:(int)inheritedEasing
 {
   int easing = inheritedEasing;
@@ -1792,6 +1798,16 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
   double transition = own >= 0 ? own : inherited;
   if (own < 0) easing = inheritedEasing;
   _applyingFrames = YES;
+  /* The frame pass of a tree starts at its root: the layout it applied
+     last is the one every frame in the tree reflects (walked, or skipped
+     as unchanged since the one before). */
+  BOOL root = _node.parent == nil;
+  NSUInteger outerApplied = gTRAppliedStamp;
+  if (root)
+    {
+      gTRAppliedStamp = _appliedStamp;
+      _appliedStamp = TRNodeTreeStamp(_node);
+    }
   for (TRNode *c in _node.children)
     {
       NSView *v = c.context;
@@ -1841,13 +1857,19 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
           [_placed addObject: v];
         }
       /* A nested box whose subtree the engine didn't touch (served from
-         its cache, not moved on the pixel grid) has every frame below it
-         already applied: skip the walk. A local change (one label's text)
-         then re-applies only the path to it. */
+         its cache, not moved on the pixel grid) since the layout whose
+         frames it last applied has every frame below it already applied:
+         skip the walk. A local change (one label's text) then re-applies
+         only the path to it. Since the layout before this one, not just
+         in this one: a layout whose frames never reached the views (a
+         measuring pass, a content-height query) would otherwise leave the
+         views on an older size (Mail AI, 0.12.0). */
       if ([v isKindOfClass: [TRBoxView class]]
-          && !(c.subtreeUnchangedInLastLayout && !hidden && wasShown && gTRSkipUnchangedApply))
+          && !(!hidden && wasShown && gTRSkipUnchangedApply
+               && TRNodeSubtreeUnchangedSinceStamp(c, gTRAppliedStamp)))
         [(TRBoxView *)v applyFramesInheriting: transition easing: easing];
     }
+  if (root) gTRAppliedStamp = outerApplied;
   _applyingFrames = NO;
 }
 

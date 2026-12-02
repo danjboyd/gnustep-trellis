@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.12.0
+VERSION = 0.12.1
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 
@@ -223,6 +223,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/text-measure.m -o obj/gui-tests/text-measure $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/api-compat.m -o obj/gui-tests/api-compat $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/apply-skip.m -o obj/gui-tests/apply-skip $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/resize-fresh.m -o obj/gui-tests/resize-fresh $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/template-compile.m -o obj/gui-tests/template-compile $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/async-load.m -o obj/gui-tests/async-load $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split.m -o obj/gui-tests/split $(GUI_TEST_LIBS)
@@ -272,6 +273,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/apply-skip > obj/gui-tests/applyskip.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/applyskip.log; then echo "APPLYSKIP FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/applyskip.log | tail -1; \
+	  NSZombieEnabled=YES timeout 300 scripts/run-headless.sh obj/gui-tests/resize-fresh $$(find dogfood Examples -name "*.trellis" | sort) > obj/gui-tests/resizefresh.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/resizefresh.log; then echo "RESIZEFRESH FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -E "^FAIL|RESIZEFRESH" obj/gui-tests/resizefresh.log; \
 	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/template-compile > obj/gui-tests/templatecompile.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/templatecompile.log; then echo "TEMPLATECOMPILE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/templatecompile.log | tail -1; \

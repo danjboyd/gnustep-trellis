@@ -52,6 +52,8 @@ static NSString *Doc(int version)
     @"    <field id=\"subject\" no-outlet=\"yes\" placeholder=\"Subject\" style=\"border: none; background: transparent; font-size: 20px; font-weight: bold; flex-grow: 1\"/>\n"
     @"    <field id=\"tinted\" no-outlet=\"yes\" placeholder=\"x\" style=\"background-color: #ffeecc\"/>\n"
     @"    <field id=\"plain\" no-outlet=\"yes\" placeholder=\"Plain\"/>\n"
+    @"    <button id=\"pill\" no-outlet=\"yes\" style=\"background-color: #ffffff; border: 1px solid #cccccc; border-radius: 999px; padding: 4px 10px\">Shorter</button>\n"
+    @"    <button id=\"outline\" no-outlet=\"yes\" style=\"border: 1px solid #cccccc\">Check facts</button>\n"
     @"  </row>\n"
     @"  <scroll id=\"sc\" no-outlet=\"yes\" style=\"flex-grow: 1\">\n"
     @"    <column style=\"padding: 10px\">\n"
@@ -111,6 +113,12 @@ int main(void)
 #endif
       Expect("background-color draws that colour", [tinted drawsBackground] && fabs([tc redComponent] - 1) < 0.01
              && fabs([tc blueComponent] - 0.8) < 0.01);
+      TRFlatButtonCell *pc = (TRFlatButtonCell *)[(NSButton *)Find(box, @"pill") cell];
+      TRFlatButtonCell *oc = (TRFlatButtonCell *)[(NSButton *)Find(box, @"outline") cell];
+      Expect("a styled button's border draws an outline in border-color",
+             [pc isKindOfClass: [TRFlatButtonCell class]] && pc.borderColor != nil && pc.fillColor != nil);
+      Expect("a border alone makes a button styled (outline, no fill)",
+             [oc isKindOfClass: [TRFlatButtonCell class]] && oc.borderColor != nil && oc.fillColor == nil);
       NSTextField *plain = (NSTextField *)Find(box, @"plain");
       Expect("an unstyled field keeps its bezel", [plain isBezeled]);
       TRBoxView *hdr = (TRBoxView *)Find(box, @"hdr");

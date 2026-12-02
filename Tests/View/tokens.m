@@ -164,6 +164,9 @@ int main(void)
       Expect("the owner gets the editor's commands first (moveDown selects in the popover)",
              Command(to, @selector(moveDown:)) && sug.selectedIndex == 0);
       Command(to, @selector(insertNewline:));
+      id fr = [w firstResponder];
+      Expect("after the pick (addToken:), the inline editor still has the focus",
+             fr == [to editor] || ([fr isKindOfClass: [NSText class]] && [(NSText *)fr delegate] == (id)[to editor]));
       Expect("the pick adds the token and closes the popover", [[to tokens] count] == 4
              && [[to tokens][3] isEqual: @"Cy Placeholder <cy@example.invalid>"] && !sug.shown);
       [sug show];

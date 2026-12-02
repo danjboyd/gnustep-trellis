@@ -27,6 +27,13 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Added (buttons):** `border: 1px solid <colour>` on a `<button>` draws
+  a 1px outline in that colour (inside its rounded corners); a border
+  alone makes a button styled, as a background or radius does
+  (`TRFlatButtonCell.borderColor`). trellis-lint no longer warns about
+  borders on buttons.
+- **Fixed:** `-[TRTokenField addToken:]` (and any chip change) keeps the
+  inline editor's focus and puts the caret at the end.
 - **Added (tokens):** `<tokens>` (TRTokenField.h): a wrapping row of
   chips and an inline editor. Each token is a string kept exactly as
   given (`"Doe, J" <j@example.invalid>` round-trips); its chip shows the

@@ -199,6 +199,9 @@ TR_EXTERN void TRUpdateThemeTokens(void);
    own). Set from the style; nil and 0 for a plain flat button. */
 @interface TRFlatButtonCell : NSButtonCell
 @property (nonatomic, copy, nullable) NSColor *fillColor;
+/* A 1px outline in this colour (CSS border-color with a visible
+   border-style; since 0.13). */
+@property (nonatomic, copy, nullable) NSColor *borderColor;
 @property (nonatomic) CGFloat cornerRadius;
 /* YES for a styled button: sized to its title alone, padding from CSS. */
 @property (nonatomic) BOOL sizesToTitle;

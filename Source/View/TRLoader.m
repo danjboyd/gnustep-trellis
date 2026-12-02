@@ -232,6 +232,18 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
       if (r > 0) [[NSBezierPath bezierPathWithRoundedRect: frame xRadius: r yRadius: r] fill];
       else [[NSBezierPath bezierPathWithRect: frame] fill];
     }
+  if (_borderColor != nil)
+    {
+      /* A 1px outline inside the frame (CSS border on a styled button). */
+      NSRect b = NSInsetRect(frame, 0.5, 0.5);
+      CGFloat r = MIN(MAX(0, _cornerRadius - 0.5), MIN(NSWidth(b), NSHeight(b)) / 2);
+      NSBezierPath *p = r > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r]
+                              : [NSBezierPath bezierPathWithRect: b];
+      [p setLineWidth: 1];
+      NSColor *c = [self isEnabled] ? _borderColor : [_borderColor colorWithAlphaComponent: [_borderColor alphaComponent] * 0.5];
+      [c set];
+      [p stroke];
+    }
   [self drawInteriorWithFrame: frame inView: view];
 }
 
@@ -278,6 +290,7 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   TRFlatButtonCell *c = [super copyWithZone: zone];
   c->_titleColor = _titleColor;
   c->_fillColor = _fillColor;
+  c->_borderColor = _borderColor;
   c->_cornerRadius = _cornerRadius;
   c->_sizesToTitle = _sizesToTitle;
   return c;
@@ -344,6 +357,8 @@ static BOOL TRElementPaintsBox(TRMarkupDocument *doc, TRMarkupElement *e)
       [st applyDeclarations: m.declarations error: NULL];
       NSDictionary *o = st.otherDeclarations;
       if (o[@"background-color"] || o[@"background"] || o[@"border-radius"]) return YES;
+      NSString *bs = [o[@"border-style"] lowercaseString];
+      if (o[@"border-color"] && bs && ![bs isEqualToString: @"none"] && ![bs isEqualToString: @"hidden"]) return YES;
     }
   return NO;
 }

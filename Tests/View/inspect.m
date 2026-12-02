@@ -2,8 +2,9 @@
    - TRLintFindingsForDocument finds a clipped title and an overlapping
      row at each width, with the element's line and the width, and
      nothing in the clean version;
-   - linting several widths on one loaded tree gives what a fresh load
-     at each width gives (as trellis-render does), in either order;
+   - linting several widths in one call gives what one call per width
+     gives, in either order (Tests/View/inspect-parity.py compares the
+     findings with trellis-render's on real screens);
    - an unknown element, a missing outlet and a missing action come back
      as element, outlet and action findings with their line; the owner
      class is checked without binding anything;
@@ -144,7 +145,7 @@ int main(int argc, const char **argv)
       if ([gfs count]) printf("good plan: %s\n", [[Summary(gfs) componentsJoinedByString: @" | "] UTF8String]);
       Expect("clean plan: no findings at any width", [gfs count] == 0);
 
-      /* 3. One tree over several widths = a fresh load per width. */
+      /* 3. Several widths in one call = one call per width. */
       TRMarkupDocument *wd = Doc(kWidthy, @"widthy.trellis");
       NSMutableArray *fresh = [NSMutableArray array];
       for (NSNumber *w in widths) [fresh addObjectsFromArray: TRLintFindingsForDocument(wd, @[w], nil)];
@@ -154,7 +155,7 @@ int main(int argc, const char **argv)
       Expect("width-dependent finding present (overflow at 340 only)",
              [[Summary(fresh) componentsJoinedByString: @" "] rangeOfString: @"@340"].location != NSNotFound
              && [[Summary(fresh) componentsJoinedByString: @" "] rangeOfString: @"@800"].location == NSNotFound);
-      Expect("several widths on one tree = fresh load per width", [Summary(up) isEqual: Summary(fresh)]);
+      Expect("several widths in one call = one call per width", [Summary(up) isEqual: Summary(fresh)]);
       Expect("and in descending order too", [Summary(down) isEqual: Summary(fresh)]);
 
       /* 4. Load errors as findings, with lines; nothing bound. */

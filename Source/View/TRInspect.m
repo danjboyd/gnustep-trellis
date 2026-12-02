@@ -287,49 +287,57 @@ static void TRInspectDone(NSWindow *win)
   [win close];
 }
 
-/* Lays the box out at a width; returns the viewport height. */
-static CGFloat TRInspectLayout(TRBoxView *box, NSWindow *win, CGFloat W, CGFloat height)
+/* The viewport height at a width: the options' or the content's. */
+static CGFloat TRInspectHeight(TRBoxView *box, CGFloat W, CGFloat height)
 {
-  CGFloat H = height;
-  if (H <= 0)
-    {
-      [box.node layoutWithAvailableSize: TRSizeMake(W, NAN)];
-      H = ceil(box.node.layoutFrame.height);
-    }
-  if (win) [win setContentSize: NSMakeSize(W, H)];
+  if (height > 0) return height;
+  [box.node layoutWithAvailableSize: TRSizeMake(W, NAN)];
+  return ceil(box.node.layoutFrame.height);
+}
+
+/* Lays a freshly loaded box out at a width in trellis-render's order:
+   height first, then a window of exactly that size (GNUstep, made by the
+   caller), then the box's frame and a layout. A tree laid out at one size
+   and then resized can keep stale sizes in nested scroll and grid
+   content, so each width gets a fresh tree, as the tool gives it. */
+static void TRInspectLayoutAt(TRBoxView *box, CGFloat W, CGFloat H)
+{
   [box setFrame: NSMakeRect(0, 0, W, H)];
   [box layoutTrellis];
-  return H;
 }
 
 NSArray<TRLintFinding *> *TRLintFindingsForDocument(TRMarkupDocument *doc, NSArray<NSNumber *> *widths,
                                                     TRInspectOptions *options)
 {
   NSMutableArray *out = [NSMutableArray array];
-  NSError *err = nil;
-  TRBoxView *box = TRInspectLoad(doc, options, &err);
-  if (box == nil)
-    {
-      NSMutableDictionary *d = [NSMutableDictionary dictionaryWithDictionary: @{
-        @"rule": TRRuleForLoadError(err), @"severity": @"error", @"path": @"",
-        @"message": [err localizedDescription] ?: @"the document doesn't load"}];
-      if (err.userInfo[TRMarkupErrorLineKey]) d[@"line"] = err.userInfo[TRMarkupErrorLineKey];
-      [out addObject: [[TRLintFinding alloc] initWithDictionary: d]];
-      return out;
-    }
-  NSWindow *win = TRInspectWindow(box, NSMakeSize(480, 480));
   for (NSNumber *wn in widths)
     {
-      CGFloat W = [wn doubleValue];
-      CGFloat H = TRInspectLayout(box, win, W, options.height);
-      for (NSDictionary *f in TRLintFrameTree(TRFrameTreeForView(box), W, H))
+      @autoreleasepool
         {
-          NSMutableDictionary *d = [f mutableCopy];
-          d[@"width"] = wn;
-          [out addObject: [[TRLintFinding alloc] initWithDictionary: d]];
+          NSError *err = nil;
+          CGFloat W = [wn doubleValue];
+          TRBoxView *box = TRInspectLoad(doc, options, &err);
+          if (box == nil)
+            {
+              NSMutableDictionary *d = [NSMutableDictionary dictionaryWithDictionary: @{
+                @"rule": TRRuleForLoadError(err), @"severity": @"error", @"path": @"",
+                @"message": [err localizedDescription] ?: @"the document doesn't load"}];
+              if (err.userInfo[TRMarkupErrorLineKey]) d[@"line"] = err.userInfo[TRMarkupErrorLineKey];
+              [out addObject: [[TRLintFinding alloc] initWithDictionary: d]];
+              return out;   /* the same at every width */
+            }
+          CGFloat H = TRInspectHeight(box, W, options.height);
+          NSWindow *win = TRInspectWindow(box, NSMakeSize(W, H));
+          TRInspectLayoutAt(box, W, H);
+          for (NSDictionary *f in TRLintFrameTree(TRFrameTreeForView(box), W, H))
+            {
+              NSMutableDictionary *d = [f mutableCopy];
+              d[@"width"] = wn;
+              [out addObject: [[TRLintFinding alloc] initWithDictionary: d]];
+            }
+          TRInspectDone(win);
         }
     }
-  TRInspectDone(win);
   return out;
 }
 
@@ -432,8 +440,9 @@ static NSError *TRSnapshotError(TRSnapshotErrorCode code, NSString *msg, NSError
     [box setAppearance: [NSAppearance appearanceNamed:
       appearance == TRSnapshotAppearanceDark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua]];
 #endif
-  NSWindow *win = TRInspectWindow(box, NSMakeSize(width, 480));
-  TRInspectLayout(box, win, width, options.height);
+  CGFloat H = TRInspectHeight(box, width, options.height);
+  NSWindow *win = TRInspectWindow(box, NSMakeSize(width, H));
+  TRInspectLayoutAt(box, width, H);
   NSData *png = [self PNGForView: box error: error];
   TRInspectDone(win);
   return png;

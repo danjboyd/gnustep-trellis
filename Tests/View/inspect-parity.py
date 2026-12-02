@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""In-app lint agrees with trellis-render (INSPECTPARITY).
+
+For each .trellis screen under dogfood/ and Examples/, at 340, 900 and
+1280 px (height 900, the screen's .sample.json applied), the findings of
+TRLintFindingsForDocument (obj/gui-tests/inspect-dump; one call per width
+and one call for all widths) must equal trellis-render --lint's (rule and
+message). Found by Mail AI: a tree laid out at one size and then resized
+can keep stale sizes, so the lint has to lay out each width fresh, as the
+tool does. Run from the repository root, under the toolchain env."""
+import json, os, subprocess, sys, tempfile
+
+WIDTHS = ['340', '900', '1280']
+root = os.getcwd()
+env = dict(os.environ, LD_LIBRARY_PATH=os.path.join(root, 'obj') + ':' + os.environ.get('LD_LIBRARY_PATH', ''))
+headless = os.path.join(root, 'scripts', 'run-headless.sh')
+files = sorted(os.path.join(d, f) for top in ('dogfood', 'Examples')
+               for d, _, fs in os.walk(top) for f in fs if f.endswith('.trellis'))
+fails = checked = 0
+with tempfile.TemporaryDirectory() as tmp:
+    for f in files:
+        out = subprocess.run(['timeout', '120', headless, 'obj/gui-tests/inspect-dump', f] + WIDTHS,
+                             capture_output=True, text=True, env=env).stdout
+        if 'PARSEFAIL' in out:
+            continue
+        if 'DONE' not in out:
+            print('FAIL %s: inspect-dump did not finish' % f); fails += 1; continue
+        got = {}
+        for line in out.splitlines():
+            p = line.split('\t')
+            if len(p) == 3 and p[0][:1] in 'SM':
+                got.setdefault(p[0], []).append((p[1], p[2]))
+        for w in WIDTHS:
+            j = os.path.join(tmp, 'f.json')
+            if os.path.exists(j): os.remove(j)
+            subprocess.run(['timeout', '120', headless, 'obj/trellis-render', f, '--width', w,
+                            '--height', '900', '--json', j], capture_output=True, text=True, env=env)
+            if not os.path.exists(j):
+                continue   # the tool can't render it either (a load error): nothing to compare
+            cli = sorted((x['rule'], x['message']) for x in json.load(open(j))['lint'])
+            checked += 1
+            for kind in 'SM':
+                mine = sorted(got.get(kind + w, []))
+                if mine != cli:
+                    fails += 1
+                    print('FAIL %s @%s (%s): trellis-render %d, in-app %d' % (
+                        f, w, 'one call per width' if kind == 'S' else 'all widths in one call', len(cli), len(mine)))
+                    for x in sorted(set(mine) ^ set(cli))[:3]:
+                        print('   ', x)
+print('checked %d screen widths in %d files' % (checked, len(files)))
+print('INSPECTPARITY FAIL' if fails or not checked else 'INSPECTPARITY OK')
+sys.exit(1 if fails or not checked else 0)

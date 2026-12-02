@@ -42,8 +42,9 @@ TR_MAIN_THREAD
 @property (nonatomic) CGFloat height;
 @end
 
-/* Loads the document once and lints it at each width, laid out
-   offscreen: no window is shown and focus is left alone. Each finding
+/* Lints the document at each width as trellis-render does: loaded fresh
+   for each width and laid out offscreen at exactly that size (no window
+   is shown, focus is left alone), so the findings are the tool's. Each finding
    carries its width. A document that doesn't load gives one error
    finding instead (rule element, outlet, action or build, with line), as
    the loader stops at its first error. */

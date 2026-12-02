@@ -27,6 +27,14 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Added (swap in place):** `+[TRLoader replaceBox:withDocument:owner:options:error:]`
+  loads a new version of a document and puts it where the old box was
+  (a window's content view, a plain superview, or the same position in a
+  Trellis box), carrying over by id what the user had: focus and a
+  field's selection, editable text, check boxes, radio buttons, pop-ups,
+  segmented controls, sliders and scroll positions. Bound views take the
+  model's value. If the new version doesn't load, it returns nil with the
+  error and the old tree stays. Test: SWAP.
 - **Added (binding):** `TRLoadOptions.dataContext` and, in markup,
   `bind="key.path"` (label and field text, check-box state, slider and
   progress value), `format="name"` (formatters registered with

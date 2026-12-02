@@ -239,6 +239,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/components.m -o obj/gui-tests/components $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/agent-safety.m -o obj/gui-tests/agent-safety $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/binding.m -o obj/gui-tests/binding $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled.m -o obj/gui-tests/disabled $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/direction.m -o obj/gui-tests/direction $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
@@ -319,6 +320,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/binding > obj/gui-tests/binding.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/binding.log; then echo "BINDING FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/binding.log | grep -E "^FAIL|BINDING"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/swap > obj/gui-tests/swap.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/swap.log; then echo "SWAP FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/swap.log | grep -E "^FAIL|SWAP"; \
 	  $(LINT) obj/gui-tests/tokens-bad.trellis --tokens-only > obj/gui-tests/linttokens.log 2>&1; \
 	  if [ "$$(grep -c "error \[token\]" obj/gui-tests/linttokens.log)" = 3 ]; then echo "LINTTOKENS OK"; \
 	  else echo "LINTTOKENS FAIL"; cat obj/gui-tests/linttokens.log; status=1; fi; \

@@ -35,6 +35,11 @@ NSArray *TRBindingEndLoad(NSMutableArray *outer)
   return mine;
 }
 
+BOOL TRBindingIsBound(NSView *v)
+{
+  return objc_getAssociatedObject(v, &kTRBindingSpecKey) != nil;
+}
+
 BOOL TRBindingTruthy(id v)
 {
   if (v == nil || v == [NSNull null]) return NO;

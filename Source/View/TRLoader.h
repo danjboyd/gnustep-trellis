@@ -110,6 +110,18 @@ TR_MAIN_THREAD
 + (nullable TRBoxView *)loadDocument:(TRMarkupDocument *)document owner:(nullable id)owner
                              options:(nullable TRLoadOptions *)options error:(NSError **)error;
 
+/* Swap in place (since 0.13): loads the document and puts its box where
+   oldBox is (a window's content view, a plain superview, or another
+   Trellis box at the same position), carrying over by id what the user
+   had: the focused view (and a field's selection), editable fields'
+   text, check boxes, radio buttons, pop-ups, segmented controls and
+   sliders (unless bound: those follow the model), and scroll positions
+   (scroll views and virtual lists). Returns the new box; if the document
+   doesn't load, returns nil with the error and leaves oldBox in place. */
++ (nullable TRBoxView *)replaceBox:(TRBoxView *)oldBox withDocument:(TRMarkupDocument *)document
+                             owner:(nullable id)owner options:(nullable TRLoadOptions *)options
+                             error:(NSError **)error;
+
 /* Builds a fresh copy of a <template id="..."> element (for list rows). */
 + (nullable NSView *)instantiateTemplate:(NSString *)templateId
                               ofDocument:(TRMarkupDocument *)document

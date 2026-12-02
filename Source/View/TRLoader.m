@@ -1894,6 +1894,145 @@ void TRUpdateThemeTokens(void)
   return box;
 }
 
+/* ---- Swap in place ---- */
+
+static void TRCollectState(NSView *v, NSMutableDictionary *state)
+{
+  NSString *ident = [v identifier];
+  if ([ident length] && state[ident] == nil && !TRBindingIsBound(v))
+    {
+      NSMutableDictionary *s = [NSMutableDictionary dictionary];
+      if ([v isKindOfClass: [NSScrollView class]])
+        s[@"scroll"] = [NSValue valueWithPoint: [[(NSScrollView *)v contentView] bounds].origin];
+      else if ([v isKindOfClass: [NSPopUpButton class]])
+        s[@"index"] = @([(NSPopUpButton *)v indexOfSelectedItem]);
+      else if ([v isKindOfClass: [NSSegmentedControl class]])
+        s[@"segment"] = @([(NSSegmentedControl *)v selectedSegment]);
+      else if ([v isKindOfClass: [NSSlider class]])
+        s[@"double"] = @([(NSSlider *)v doubleValue]);
+      else if ([v isKindOfClass: [NSButton class]])
+        s[@"state"] = @([(NSButton *)v state]);
+      else if ([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
+        s[@"text"] = [(NSTextField *)v stringValue] ?: @"";
+      if ([s count]) state[ident] = s;
+    }
+  for (NSView *c in [v subviews]) TRCollectState(c, state);
+}
+
+static void TRRestoreState(NSView *v, NSDictionary *state)
+{
+  NSString *ident = [v identifier];
+  NSDictionary *s = [ident length] && !TRBindingIsBound(v) ? state[ident] : nil;
+  if (s)
+    {
+      if (s[@"scroll"] && [v isKindOfClass: [NSScrollView class]])
+        {
+          NSScrollView *sv = (NSScrollView *)v;
+          [[sv contentView] scrollToPoint: [[sv contentView] constrainScrollPoint: [s[@"scroll"] pointValue]]];
+          [sv reflectScrolledClipView: [sv contentView]];
+        }
+      else if (s[@"index"] && [v isKindOfClass: [NSPopUpButton class]])
+        {
+          NSInteger i = [s[@"index"] integerValue];
+          if (i >= 0 && i < [(NSPopUpButton *)v numberOfItems]) [(NSPopUpButton *)v selectItemAtIndex: i];
+        }
+      else if (s[@"segment"] && [v isKindOfClass: [NSSegmentedControl class]])
+        {
+          NSInteger i = [s[@"segment"] integerValue];
+          if (i >= 0 && i < [(NSSegmentedControl *)v segmentCount]) [(NSSegmentedControl *)v setSelectedSegment: i];
+        }
+      else if (s[@"double"] && [v isKindOfClass: [NSSlider class]])
+        [(NSSlider *)v setDoubleValue: [s[@"double"] doubleValue]];
+      else if (s[@"state"] && [v isKindOfClass: [NSButton class]])
+        [(NSButton *)v setState: [s[@"state"] integerValue]];
+      else if (s[@"text"] && [v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
+        [(NSTextField *)v setStringValue: s[@"text"]];
+    }
+  for (NSView *c in [v subviews]) TRRestoreState(c, state);
+}
+
+/* The view that has the keyboard focus in a window (a field, not its
+   field editor), and the field editor's selection. */
+static NSView *TRFocusedView(NSWindow *w, NSRange *selection)
+{
+  id fr = [w firstResponder];
+  if ([fr isKindOfClass: [NSText class]] && [(NSText *)fr isFieldEditor])
+    {
+      if (selection) *selection = [(NSText *)fr selectedRange];
+      fr = [(NSText *)fr delegate];
+    }
+  return [fr isKindOfClass: [NSView class]] ? fr : nil;
+}
+
+static BOOL TRViewIsInside(NSView *v, NSView *root)
+{
+  for (NSView *p = v; p != nil; p = [p superview]) if (p == root) return YES;
+  return NO;
+}
+
++ (TRBoxView *)replaceBox:(TRBoxView *)old withDocument:(TRMarkupDocument *)doc owner:(id)owner
+                  options:(TRLoadOptions *)options error:(NSError **)error
+{
+  TRCheckMainThreadEntry("+replaceBox:withDocument:");
+  TRBoxView *box = [self loadDocument: doc owner: owner options: options error: error];
+  if (box == nil) return nil;   /* the old tree stays */
+
+  NSMutableDictionary *state = [NSMutableDictionary dictionary];
+  TRCollectState(old, state);
+  NSWindow *win = [old window];
+  NSRange sel = NSMakeRange(NSNotFound, 0);
+  NSView *focused = win ? TRFocusedView(win, &sel) : nil;
+  NSString *focusId = focused && TRViewIsInside(focused, old) ? [focused identifier] : nil;
+
+  NSView *sv = [old superview];
+  if (win != nil && [win contentView] == old)
+    [win setContentView: box];
+  else if ([sv isKindOfClass: [TRBoxView class]])
+    {
+      TRBoxView *parent = (TRBoxView *)sv;
+      TRNode *oldNode = [parent nodeForSubview: old];
+      NSUInteger idx = oldNode ? [parent.node.children indexOfObject: oldNode] : NSNotFound;
+      NSString *css = [box.node.style cssText];
+      [old removeFromSuperview];
+      [parent addSubview: box style: css];
+      TRNode *nn = [parent nodeForSubview: box];
+      if (nn != nil && idx != NSNotFound && idx < [parent.node.children count])
+        {
+          [parent.node removeChild: nn];
+          [parent.node insertChild: nn atIndex: idx];
+        }
+      [parent setNeedsTrellisLayout];
+      [parent layoutTrellisIfNeeded];
+    }
+  else if (sv != nil)
+    {
+      [box setFrame: [old frame]];
+      [box setAutoresizingMask: [old autoresizingMask]];
+      [sv replaceSubview: old with: box];
+    }
+  else
+    [box setFrame: [old frame]];
+  [box layoutTrellis];
+
+  TRRestoreState(box, state);
+  if (focusId && win)
+    {
+      NSView *nf = [TRLoader viewWithIdentifier: focusId inView: box];
+      if (nf && [nf acceptsFirstResponder] && [win makeFirstResponder: nf])
+        {
+          id fe = [win firstResponder];
+          if (sel.location != NSNotFound && [fe isKindOfClass: [NSText class]])
+            {
+              NSUInteger len = [[(NSText *)fe string] length];
+              if (NSMaxRange(sel) <= len) [(NSText *)fe setSelectedRange: sel];
+            }
+        }
+    }
+  else if (win && focused && TRViewIsInside(focused, old))
+    [win makeFirstResponder: box];   /* the focused view is gone: keep focus in the new tree */
+  return box;
+}
+
 + (TRBoxView *)buildDocument:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error
 {
   TRUpdateThemeTokens();

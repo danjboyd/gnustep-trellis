@@ -199,7 +199,7 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
       if (e.attributes[@"label-for"]) [labelled addObject: e.attributes[@"label-for"]];
     }
   NSSet *ids = [NSSet setWithArray: [byId allKeys]];
-  NSSet *needsLabel = [NSSet setWithObjects: @"field", @"popup", @"slider", @"progress", @"image", @"view",
+  NSSet *needsLabel = [NSSet setWithObjects: @"field", @"textarea", @"popup", @"slider", @"progress", @"image", @"view",
                                              @"segmented", nil];
   NSSet *titled = [NSSet setWithObjects: @"button", @"checkbox", @"radio", nil];
   for (TRMarkupElement *e in [doc allElements])
@@ -285,7 +285,7 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
       NSString *n = e.name;
       if ([needsLabel containsObject: n])
         {
-          if ([n isEqualToString: @"field"] && [a[@"placeholder"] length]) continue;
+          if (([n isEqualToString: @"field"] || [n isEqualToString: @"textarea"]) && [a[@"placeholder"] length]) continue;
           NSString *ident = [e identifier];
           TRReport(where, @"warning", @"unlabeled", ident
             ? [NSString stringWithFormat: @"<%@ id=\"%@\"> has no accessible name: add a <label label-for=\"%@\">, a11y-label=\"...\", or role=\"none\" if it's decorative", n, ident, ident]

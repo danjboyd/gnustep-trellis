@@ -13,6 +13,7 @@
 #import "TRBinding.h"
 #import "TRTelemetry.h"
 #import "TRIcon.h"
+#import "TRTextArea.h"
 #import <objc/runtime.h>
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -1164,6 +1165,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     v = TRMakeLabel(a[@"text"] ?: text, TRYes(a[@"wraps"]));
   else if ([n isEqualToString: @"text"])
     v = TRMakeLabel(a[@"text"] ?: text, YES);
+  else if ([n isEqualToString: @"textarea"])
+    {
+      TRTextArea *ta = [[TRTextArea alloc] initWithFrame: NSMakeRect(0, 0, 200, 60)];
+      [ta setString: a[@"value"] ?: text ?: @""];
+      if (a[@"placeholder"]) ta.placeholderString = a[@"placeholder"];
+      if (a[@"rows"] && [a[@"rows"] integerValue] > 0) ta.minimumLines = (NSUInteger)[a[@"rows"] integerValue];
+      if (a[@"editable"] && !TRYes(a[@"editable"])) [ta setEditable: NO];
+      if (owner != nil && [owner respondsToSelector: @selector(textDidChange:)]) [ta setDelegate: owner];
+      [[ta undoManager] removeAllActions];
+      v = ta;
+    }
   else if ([n isEqualToString: @"field"])
     {
       NSTextField *f = TRYes(a[@"secure"]) ? [[NSSecureTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
@@ -1962,6 +1974,11 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state)
         s[@"state"] = @([(NSButton *)v state]);
       else if ([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
         s[@"text"] = [(NSTextField *)v stringValue] ?: @"";
+      else if ([v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isEditable])
+        {
+          s[@"textview"] = [[(NSTextView *)v string] copy] ?: @"";
+          s[@"range"] = [NSValue valueWithRange: [(NSTextView *)v selectedRange]];
+        }
       if ([s count]) state[ident] = s;
     }
   for (NSView *c in [v subviews]) TRCollectState(c, state);
@@ -2003,6 +2020,12 @@ static void TRRestoreState(NSView *v, NSDictionary *state)
         [(NSButton *)v setState: [s[@"state"] integerValue]];
       else if (s[@"text"] && [v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
         [(NSTextField *)v setStringValue: s[@"text"]];
+      else if (s[@"textview"] && [v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isEditable])
+        {
+          [(NSTextView *)v setString: s[@"textview"]];
+          NSRange r = [s[@"range"] rangeValue];
+          if (NSMaxRange(r) <= [s[@"textview"] length]) [(NSTextView *)v setSelectedRange: r];
+        }
     }
   for (NSView *c in [v subviews]) TRRestoreState(c, state);
 }

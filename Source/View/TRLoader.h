@@ -14,6 +14,7 @@
 #import "TRElementRegistry.h"
 #import "TRInteraction.h"
 #import "TRIcon.h"
+#import "TRTextArea.h"
 
 TR_ASSUME_NONNULL_BEGIN
 

@@ -226,6 +226,21 @@ Inside trellis-gui-bench (cards resize, 7 alternating runs):
   lookup in its glyph positions, would make a truncated draw cost about as
   much as an untruncated one. That is an upstream (libs-gui) change:
   candidate for upstream.propose, with a test, after the GCC check.
+- Prototyped outside libs-gui (copy of its tail truncation against
+  alternatives; 10 strings incl. ligatures, combining marks, Cyrillic,
+  Arabic, CJK; 4 fonts; plain and mixed-attribute runs; every 3 px):
+  - one text layout, prefix widths from glyph positions: 18.1 vs 23.9 us
+    per call, but 106 of 8,198 results differ (a cut inside an fi/ffl
+    ligature maps to the ligature glyph): not exact, rejected;
+  - the same search with a better first guess (the proportional cut
+    also makes room for the ellipsis, then steps to the exact boundary):
+    0 of 8,198 differ, 5.2 measurements against 6.2, 18.1 vs 20.9 us:
+    about 0.1 ms per resize step in the bench.
+  - The truncation needs several full-string measurements whatever the
+    search; a large win needs either cheaper measuring (not exact with
+    ligatures) or remembering each label's last cut point (new state in
+    NSCell, an ABI change upstream). Neither is worth an upstream patch
+    for 0.1-0.3 ms. Prototype: handoff notes (trunc-prototype.m).
 - macOS is untouched: its label drawing goes through layers already.
 
 ## Items, in the order they pay off

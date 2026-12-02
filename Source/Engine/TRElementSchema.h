@@ -63,7 +63,8 @@ typedef NS_ENUM(NSInteger, TRPropType) {
 /* The attributes every element takes, registered or not: id, class,
    style, hidden, no-outlet, a11y-label, role, tabindex, label-for,
    disabled, dir, slot (which slot of the enclosing component a child
-   fills) and arg (the argument a control's action reads; since 0.13). */
+   fills), arg (the argument a control's action reads), bind,
+   bind-hidden and format (since 0.13). */
 TR_EXTERN NSSet<NSString *> *TRCommonElementAttributes(void);
 
 @interface TRElementSchema : NSObject <NSCopying>

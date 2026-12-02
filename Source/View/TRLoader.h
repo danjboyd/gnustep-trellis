@@ -38,6 +38,18 @@ TR_MAIN_THREAD
    loads. Each such error is added to boundaryErrors. Off by default;
    the lint never uses it, so it still reports the failure. */
 @property (nonatomic) BOOL isolatesElementErrors;
+/* Bindings (since 0.13). bind="key.path" sets a label's or field's text,
+   a check box's state, or a slider's or progress indicator's value from
+   the data context, and keeps it current (KVO, main thread); format="name"
+   passes the value through a formatter registered with the registry;
+   bind-hidden="path" (or "!path") hides the element while the value is
+   true (false): yes, a non-empty string or collection. A missing key or
+   nil renders empty. <virtual items="path"> lists the array at path: each
+   row's bindings read its item, or, with template= naming a registered
+   component, each row is that component with props from the item. Inside
+   a component, bindings read its props, then what the registry's context
+   provider returned. One way, model to view. */
+@property (nonatomic, strong, nullable) id dataContext;
 @property (nonatomic, readonly, copy) NSArray<NSError *> *boundaryErrors;
 @end
 

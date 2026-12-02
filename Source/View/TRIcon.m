@@ -97,8 +97,8 @@ static void TRPolyline(NSBezierPath *p, int n, const CGFloat *xy)
 
   NSBezierPath *p = [NSBezierPath bezierPath];
   [p setLineWidth: 1.5];
-  [p setLineCapStyle: NSRoundLineCapStyle];
-  [p setLineJoinStyle: NSRoundLineJoinStyle];
+  [p setLineCapStyle: NSLineCapStyleRound];
+  [p setLineJoinStyle: NSLineJoinStyleRound];
   BOOL fill = NO;
   switch (_kind)
     {

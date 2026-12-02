@@ -133,7 +133,7 @@ NSSet<NSString *> *TRCommonElementAttributes(void)
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects: @"id", @"class", @"style", @"hidden", @"no-outlet", @"a11y-label",
                                  @"role", @"tabindex", @"label-for", @"disabled", @"dir", @"slot", @"arg",
-                                 @"bind", @"bind-hidden", @"format", nil];
+                                 @"bind", @"bind-hidden", @"format", @"icon", nil];
   });
   return set;
 }
@@ -643,4 +643,11 @@ NSArray *TRTokensOnlyFindings(TRMarkupDocument *doc)
       [stack addObjectsFromArray: e.children];
     }
   return out;
+}
+
+NSArray *TRIconNameList(void)
+{
+  return @[ @"close", @"pop-out", @"back", @"forward",
+            @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
+            @"search", @"more", @"check", @"plus", @"minus", @"attach" ];
 }

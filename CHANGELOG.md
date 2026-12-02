@@ -27,6 +27,19 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Added (icons):** `icon="close"` on `<button>` (image only without a
+  title, image left with one) and on an empty `<label>` (a decorative
+  image view). The set: close, pop-out, back, forward, chevron-up,
+  chevron-down, chevron-left, chevron-right, search, more, check, plus,
+  minus, attach. Trellis asks `[NSImage imageNamed:]` for the freedesktop
+  symbolic name first (close -> window-close-symbolic), so a theme such as
+  Adwaita supplies and tints the real icon; otherwise it draws its own
+  vector icon in the control text colour at 1em (a template image on
+  macOS). Font glyphs are never used. back, forward and chevron-left/-right
+  mirror right to left (dir="rtl" on the element or an ancestor, else the
+  app's direction; the theme's "-rtl" image first). An unknown name is a
+  load error and a lint error; an icon-only button without `a11y-label`
+  is a lint error (`icon-label`). TRIcon.h. Test: ICONS.
 - **Added (telemetry):** `TRLoadOptions.interactionObserver` (a
   `TRInteractionObserver`, held weakly) and `.documentIdentifier`.
   For elements with an id, the observer is told about actions sent

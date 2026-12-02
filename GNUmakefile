@@ -53,10 +53,11 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRInspect.m \
 	Source/View/TRElementRegistry.m \
 	Source/View/TRBinding.m \
-	Source/View/TRTelemetry.m
+	Source/View/TRTelemetry.m \
+	Source/View/TRIcon.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -242,6 +243,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/binding.m -o obj/gui-tests/binding $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icons.m -o obj/gui-tests/icons $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled.m -o obj/gui-tests/disabled $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/direction.m -o obj/gui-tests/direction $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
@@ -328,6 +330,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/telemetry > obj/gui-tests/telemetry.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/telemetry.log; then echo "TELEMETRY FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/telemetry.log | grep -E "^FAIL|TELEMETRY"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/icons > obj/gui-tests/icons.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/icons.log; then echo "ICONS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/icons.log | grep -E "^FAIL|ICONS"; \
 	  $(LINT) obj/gui-tests/tokens-bad.trellis --tokens-only > obj/gui-tests/linttokens.log 2>&1; \
 	  if [ "$$(grep -c "error \[token\]" obj/gui-tests/linttokens.log)" = 3 ]; then echo "LINTTOKENS OK"; \
 	  else echo "LINTTOKENS FAIL"; cat obj/gui-tests/linttokens.log; status=1; fi; \

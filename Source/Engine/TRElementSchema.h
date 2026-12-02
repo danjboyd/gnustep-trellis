@@ -118,6 +118,9 @@ TR_EXTERN NSSet<NSString *> *TRCommonElementAttributes(void);
      0, keywords, percentages and calc() of tokens are fine. */
 TR_EXTERN NSArray<NSDictionary<NSString *, id> *> *TRTokensOnlyFindings(TRMarkupDocument *document);
 
+/* The names icon= accepts (since 0.13; drawn by the view layer, TRIcon.h). */
+TR_EXTERN NSArray<NSString *> *TRIconNameList(void);
+
 TR_ASSUME_NONNULL_END
 
 #endif

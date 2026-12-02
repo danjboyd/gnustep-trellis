@@ -1,0 +1,174 @@
+/* Icons (icon=, TRIcon.h, headless):
+   - every icon draws ink, and no two icons draw the same;
+   - directional icons mirror (back mirrored = back flipped), others don't;
+   - the theme's symbolic image wins when there is one ("-rtl" first
+     when mirrored);
+   - <button icon> gets the image (image only without a title, image
+     left with one) and keeps its a11y-label; <label icon> is an image
+     view; dir="rtl" on an ancestor mirrors;
+   - unknown names, text in an icon label, icon on a check box: errors;
+   - the view layer's names match the engine's list (lint uses that).
+   Prints ICONS OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRIcon.h"
+#import "TRElementSchema.h"
+
+#ifdef GNUSTEP
+#define TRSourceOver NSCompositeSourceOver
+#define TRCopy NSCompositeCopy
+#else
+#define TRSourceOver NSCompositingOperationSourceOver
+#define TRCopy NSCompositingOperationCopy
+#endif
+
+static int gFail = 0;
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+/* The image drawn into a 32 x 32 canvas: alpha per pixel (0-255). */
+static NSData *Pixels(NSImage *img)
+{
+  NSImage *canvas = [[NSImage alloc] initWithSize: NSMakeSize(32, 32)];
+  [canvas lockFocus];
+  [img drawInRect: NSMakeRect(0, 0, 32, 32) fromRect: NSZeroRect operation: TRSourceOver fraction: 1];
+  NSBitmapImageRep *b = [[NSBitmapImageRep alloc] initWithFocusedViewRect: NSMakeRect(0, 0, 32, 32)];
+  [canvas unlockFocus];
+  NSMutableData *alpha = [NSMutableData dataWithLength: 32 * 32];
+  unsigned char *a = [alpha mutableBytes];
+  for (int y = 0; y < 32; y++)
+    for (int x = 0; x < 32; x++)
+      {
+        NSColor *c = [b colorAtX: x y: y];
+        a[y * 32 + x] = c ? (unsigned char)lround([c alphaComponent] * 255) : 0;
+      }
+  return alpha;
+}
+
+static int Ink(NSData *alpha)
+{
+  int n = 0;
+  const unsigned char *a = [alpha bytes];
+  for (NSUInteger i = 0; i < [alpha length]; i++) if (a[i] > 64) n++;
+  return n;
+}
+
+static NSData *FlipX(NSData *alpha)
+{
+  NSMutableData *o = [NSMutableData dataWithLength: [alpha length]];
+  const unsigned char *a = [alpha bytes];
+  unsigned char *b = [o mutableBytes];
+  for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) b[y * 32 + x] = a[y * 32 + (31 - x)];
+  return o;
+}
+
+/* Pixels that differ by more than a little (antialiasing at a flipped
+   edge can round differently). */
+static int Diff(NSData *x, NSData *y)
+{
+  int n = 0;
+  const unsigned char *a = [x bytes], *b = [y bytes];
+  for (NSUInteger i = 0; i < [x length]; i++) if (abs((int)a[i] - (int)b[i]) > 96) n++;
+  return n;
+}
+
+static NSView *Find(NSView *r, NSString *i) { return [TRLoader viewWithIdentifier: i inView: r]; }
+
+static TRBoxView *Load(NSString *src, NSError **err)
+{
+  TRMarkupDocument *d = [TRMarkupDocument documentWithString: src name: @"i.trellis" error: err];
+  return d ? [TRLoader loadDocument: d owner: nil error: err] : nil;
+}
+
+int main(void)
+{
+  @autoreleasepool
+    {
+      [NSApplication sharedApplication];
+      NSArray *names = TRIconNames();
+      Expect("the view layer's names match the engine's list", [names isEqual: TRIconNameList()] && [names count] == 14);
+
+      /* 1. Vector icons. */
+      NSMutableArray *drawn = [NSMutableArray array];
+      BOOL allInk = YES;
+      for (NSString *n in names)
+        {
+          NSData *px = Pixels(TRIconVectorImage(n, 16, NO));
+          if (Ink(px) < 8) { allInk = NO; printf("     no ink: %s\n", [n UTF8String]); }
+          [drawn addObject: px];
+        }
+      Expect("every icon draws ink", allInk);
+      BOOL distinct = YES;
+      for (NSUInteger i = 0; i < [drawn count]; i++)
+        for (NSUInteger j = i + 1; j < [drawn count]; j++)
+          if (Diff(drawn[i], drawn[j]) < 8) { distinct = NO; printf("     same: %s %s\n", [names[i] UTF8String], [names[j] UTF8String]); }
+      Expect("no two icons draw the same", distinct);
+      NSData *back = Pixels(TRIconVectorImage(@"back", 16, NO));
+      NSData *backM = Pixels(TRIconVectorImage(@"back", 16, YES));
+      Expect("back mirrored is back flipped", Diff(backM, FlipX(back)) <= 4 && Diff(backM, back) > 8);
+      Expect("close doesn't mirror", Diff(Pixels(TRIconVectorImage(@"close", 16, YES)), Pixels(TRIconVectorImage(@"close", 16, NO))) == 0);
+      Expect("an unknown name gives nil", TRIconImage(@"kitten", 16, NO) == nil && TRIconSymbolicName(@"kitten") == nil);
+      Expect("symbolic names follow freedesktop", [TRIconSymbolicName(@"close") isEqual: @"window-close-symbolic"]
+             && [TRIconSymbolicName(@"more") isEqual: @"view-more-symbolic"]);
+
+      /* 2. The theme's image first. A stand-in theme image: a solid square. */
+      /* A bitmap rep, as a theme's file-loaded image has (an image drawn
+         with lockFocus holds a window cache that doesn't travel). */
+      NSBitmapImageRep *opaque = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: 16 pixelsHigh: 16
+                                                                    bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                                                   colorSpaceName: NSDeviceRGBColorSpace bytesPerRow: 64 bitsPerPixel: 32];
+      unsigned char *px = [opaque bitmapData];
+      for (int i = 0; i < 16 * 16; i++) { px[4 * i] = px[4 * i + 1] = px[4 * i + 2] = 0; px[4 * i + 3] = 255; }
+      NSImage *solid = [[NSImage alloc] initWithSize: NSMakeSize(16, 16)];
+      [solid addRepresentation: opaque];
+      [solid setName: @"window-close-symbolic"];
+      Expect("a theme image named window-close-symbolic is used for close", Ink(Pixels(TRIconImage(@"close", 16, NO))) > 900);
+      Expect("an icon the theme lacks falls back to the vector one",
+             Diff(Pixels(TRIconImage(@"plus", 16, NO)), Pixels(TRIconVectorImage(@"plus", 16, NO))) == 0);
+      NSImage *rtl = [[NSImage alloc] initWithSize: NSMakeSize(16, 16)];
+      [rtl addRepresentation: opaque];
+      [rtl setName: @"go-previous-symbolic-rtl"];
+      Expect("mirrored: the theme's -rtl image first", Ink(Pixels(TRIconImage(@"back", 16, YES))) > 900
+             && Diff(Pixels(TRIconImage(@"back", 16, NO)), back) == 0);
+
+      /* 3. Markup. */
+      NSError *err = nil;
+      TRBoxView *box = Load(
+        @"<column>\n"
+        @"  <button id=\"x\" no-outlet=\"yes\" icon=\"plus\" a11y-label=\"Add\"/>\n"
+        @"  <button id=\"po\" no-outlet=\"yes\" icon=\"pop-out\">Pop out</button>\n"
+        @"  <label id=\"deco\" no-outlet=\"yes\" icon=\"search\" role=\"none\"/>\n"
+        @"  <row dir=\"rtl\"><button id=\"bk\" no-outlet=\"yes\" icon=\"back\" a11y-label=\"Back\"/></row>\n"
+        @"</column>", &err);
+      if (!box) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+      NSButton *x = (NSButton *)Find(box, @"x"), *po = (NSButton *)Find(box, @"po"), *bk = (NSButton *)Find(box, @"bk");
+      Expect("<button icon> without a title: image only, a11y-label kept",
+             [x image] != nil && [x imagePosition] == NSImageOnly && [[x tr_accessibilityLabel] isEqual: @"Add"]);
+      Expect("<button icon> with a title: image left", [po image] != nil && [po imagePosition] == NSImageLeft
+             && [[po title] isEqual: @"Pop out"]);
+      NSView *deco = Find(box, @"deco");
+      Expect("<label icon> is an image view with the icon", [deco isKindOfClass: [NSImageView class]] && [(NSImageView *)deco image] != nil);
+      Expect("dir=\"rtl\" on an ancestor mirrors back (theme -rtl image here)", Ink(Pixels([bk image])) > 900);
+
+      /* 4. Errors. */
+      struct { const char *src, *want; } bad[] = {
+        { "<row><button icon=\"kitten\" a11y-label=\"Pet\"/></row>", "is not a Trellis icon" },
+        { "<row><label icon=\"close\">Close</label></row>", "must be empty" },
+        { "<row><checkbox icon=\"check\" title=\"Done\"/></row>", "is for <button> and <label>" },
+      };
+      for (int i = 0; i < 3; i++)
+        {
+          NSError *e = nil;
+          TRBoxView *b = Load([NSString stringWithUTF8String: bad[i].src], &e);
+          NSString *msg = [NSString stringWithFormat: @"error: %s", bad[i].want];
+          Expect([msg UTF8String], b == nil && [[e localizedDescription] rangeOfString: [NSString stringWithUTF8String: bad[i].want]].location != NSNotFound);
+        }
+    }
+  printf("%s\n", gFail ? "ICONS FAIL" : "ICONS OK");
+  return gFail ? 1 : 0;
+}

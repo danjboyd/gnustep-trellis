@@ -1,0 +1,201 @@
+/* TRIcon.m - Trellis's icon set: theme symbolic images, vector fallback.
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import "TRIcon.h"
+
+typedef NS_ENUM(int, TRIconKind) {
+  TRIconClose, TRIconPopOut, TRIconBack, TRIconForward,
+  TRIconChevronUp, TRIconChevronDown, TRIconChevronLeft, TRIconChevronRight,
+  TRIconSearch, TRIconMore, TRIconCheck, TRIconPlus, TRIconMinus, TRIconAttach,
+  TRIconCount
+};
+
+static NSString *const kTRIconNames[TRIconCount] = {
+  @"close", @"pop-out", @"back", @"forward",
+  @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
+  @"search", @"more", @"check", @"plus", @"minus", @"attach"
+};
+
+static NSString *const kTRIconSymbolic[TRIconCount] = {
+  @"window-close-symbolic", @"window-new-symbolic", @"go-previous-symbolic", @"go-next-symbolic",
+  @"pan-up-symbolic", @"pan-down-symbolic", @"pan-start-symbolic", @"pan-end-symbolic",
+  @"edit-find-symbolic", @"view-more-symbolic", @"object-select-symbolic", @"list-add-symbolic",
+  @"list-remove-symbolic", @"mail-attachment-symbolic"
+};
+
+static int TRIconKindForName(NSString *name)
+{
+  for (int i = 0; i < TRIconCount; i++)
+    if ([kTRIconNames[i] isEqualToString: name]) return i;
+  return -1;
+}
+
+NSArray *TRIconNames(void)
+{
+  return [NSArray arrayWithObjects: kTRIconNames count: TRIconCount];
+}
+
+NSString *TRIconSymbolicName(NSString *icon)
+{
+  int k = TRIconKindForName(icon);
+  return k < 0 ? nil : kTRIconSymbolic[k];
+}
+
+static BOOL TRIconIsDirectional(int k)
+{
+  return k == TRIconBack || k == TRIconForward || k == TRIconChevronLeft || k == TRIconChevronRight;
+}
+
+/* Draws the icon in a 16 x 16 box (y up), in the current colour. Plain
+   ivars only: NSImageRep copies are bitwise on GNUstep. */
+@interface TRIconRep : NSImageRep
+{
+@public
+  int _kind;
+  BOOL _mirrored;
+}
+@end
+
+@implementation TRIconRep
+
+static void TRLine(NSBezierPath *p, CGFloat x0, CGFloat y0, CGFloat x1, CGFloat y1)
+{
+  [p moveToPoint: NSMakePoint(x0, y0)];
+  [p lineToPoint: NSMakePoint(x1, y1)];
+}
+
+static void TRPolyline(NSBezierPath *p, int n, const CGFloat *xy)
+{
+  [p moveToPoint: NSMakePoint(xy[0], xy[1])];
+  for (int i = 1; i < n; i++) [p lineToPoint: NSMakePoint(xy[2 * i], xy[2 * i + 1])];
+}
+
+- (BOOL)draw
+{
+  NSSize sz = [self size];
+  NSGraphicsContext *gc = [NSGraphicsContext currentContext];
+  [gc saveGraphicsState];
+  NSAffineTransform *t = [NSAffineTransform transform];
+  if (_mirrored)
+    {
+      [t translateXBy: sz.width yBy: 0];
+      [t scaleXBy: -1 yBy: 1];
+    }
+  [t scaleXBy: sz.width / 16.0 yBy: sz.height / 16.0];
+  [t concat];
+  /* Whatever operation the context was left in (a copy fill leaves Copy
+     behind on GNUstep), an icon composites over. */
+#ifdef GNUSTEP
+  [gc setCompositingOperation: NSCompositeSourceOver];
+#else
+  [gc setCompositingOperation: NSCompositingOperationSourceOver];
+#endif
+  [[NSColor controlTextColor] set];
+
+  NSBezierPath *p = [NSBezierPath bezierPath];
+  [p setLineWidth: 1.5];
+  [p setLineCapStyle: NSRoundLineCapStyle];
+  [p setLineJoinStyle: NSRoundLineJoinStyle];
+  BOOL fill = NO;
+  switch (_kind)
+    {
+      case TRIconClose:
+        TRLine(p, 4, 4, 12, 12); TRLine(p, 4, 12, 12, 4); break;
+      case TRIconPopOut:
+        {
+          const CGFloat box[] = { 8, 12, 3.5, 12, 3.5, 3.5, 12, 3.5, 12, 8 };
+          TRPolyline(p, 5, box);
+          TRLine(p, 8, 8, 13, 13);
+          const CGFloat head[] = { 9.5, 13, 13, 13, 13, 9.5 };
+          TRPolyline(p, 3, head);
+          break;
+        }
+      case TRIconBack:
+        {
+          TRLine(p, 13, 8, 3, 8);
+          const CGFloat head[] = { 7, 12, 3, 8, 7, 4 };
+          TRPolyline(p, 3, head);
+          break;
+        }
+      case TRIconForward:
+        {
+          TRLine(p, 3, 8, 13, 8);
+          const CGFloat head[] = { 9, 12, 13, 8, 9, 4 };
+          TRPolyline(p, 3, head);
+          break;
+        }
+      case TRIconChevronUp:    { const CGFloat c[] = { 4, 6, 8, 10, 12, 6 }; TRPolyline(p, 3, c); break; }
+      case TRIconChevronDown:  { const CGFloat c[] = { 4, 10, 8, 6, 12, 10 }; TRPolyline(p, 3, c); break; }
+      case TRIconChevronLeft:  { const CGFloat c[] = { 10, 4, 6, 8, 10, 12 }; TRPolyline(p, 3, c); break; }
+      case TRIconChevronRight: { const CGFloat c[] = { 6, 4, 10, 8, 6, 12 }; TRPolyline(p, 3, c); break; }
+      case TRIconSearch:
+        [p appendBezierPathWithOvalInRect: NSMakeRect(3, 5, 8, 8)];
+        TRLine(p, 9.8, 6.2, 13.5, 2.5);
+        break;
+      case TRIconMore:
+        fill = YES;
+        for (int i = 0; i < 3; i++)
+          [p appendBezierPathWithOvalInRect: NSMakeRect(2.25 + 4.5 * i, 6.75, 2.5, 2.5)];
+        break;
+      case TRIconCheck:
+        { const CGFloat c[] = { 3, 8.5, 6.5, 5, 13, 11.5 }; TRPolyline(p, 3, c); break; }
+      case TRIconPlus:
+        TRLine(p, 3, 8, 13, 8); TRLine(p, 8, 3, 8, 13); break;
+      case TRIconMinus:
+        TRLine(p, 3, 8, 13, 8); break;
+      case TRIconAttach:
+        [p moveToPoint: NSMakePoint(10.5, 6)];
+        [p lineToPoint: NSMakePoint(10.5, 11.5)];
+        [p appendBezierPathWithArcWithCenter: NSMakePoint(8.25, 11.5) radius: 2.25 startAngle: 0 endAngle: 180];
+        [p lineToPoint: NSMakePoint(6, 4.5)];
+        [p appendBezierPathWithArcWithCenter: NSMakePoint(7.5, 4.5) radius: 1.5 startAngle: 180 endAngle: 360];
+        [p lineToPoint: NSMakePoint(9, 10.5)];
+        break;
+      default:
+        break;
+    }
+  if (fill) [p fill]; else [p stroke];
+  [gc restoreGraphicsState];
+  return YES;
+}
+@end
+
+NSImage *TRIconVectorImage(NSString *icon, CGFloat size, BOOL mirrored)
+{
+  int k = TRIconKindForName(icon);
+  if (k < 0) return nil;
+  if (size <= 0) size = 13;
+  TRIconRep *rep = [[TRIconRep alloc] init];
+  rep->_kind = k;
+  rep->_mirrored = mirrored && TRIconIsDirectional(k);
+  [rep setSize: NSMakeSize(size, size)];
+  NSImage *img = [[NSImage alloc] initWithSize: NSMakeSize(size, size)];
+  [img addRepresentation: rep];
+  if ([img respondsToSelector: @selector(setTemplate:)]) [img setTemplate: YES];   /* macOS tints it */
+  return img;
+}
+
+NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
+{
+  int k = TRIconKindForName(icon);
+  if (k < 0) return nil;
+  NSString *sym = kTRIconSymbolic[k];
+  NSImage *themed = nil;
+  if (mirrored && TRIconIsDirectional(k)) themed = [NSImage imageNamed: [sym stringByAppendingString: @"-rtl"]];
+  if (themed == nil) themed = [NSImage imageNamed: sym];
+  if (themed != nil)
+    {
+      /* A new image sharing the theme's representations, at our size: a
+         copy of an image whose content is a cached rep is empty on GNUstep,
+         and resizing the named image itself would change it for everyone. */
+      NSSize sz = size > 0 ? NSMakeSize(size, size) : [themed size];
+      NSImage *c = [[NSImage alloc] initWithSize: sz];
+      [c addRepresentations: [themed representations]];
+      if ([themed respondsToSelector: @selector(isTemplate)] && [themed isTemplate]) [c setTemplate: YES];
+      return c;
+    }
+  return TRIconVectorImage(icon, size, mirrored);
+}

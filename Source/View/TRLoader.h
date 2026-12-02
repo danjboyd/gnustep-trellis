@@ -13,6 +13,7 @@
 #import "TRMarkup.h"
 #import "TRElementRegistry.h"
 #import "TRInteraction.h"
+#import "TRIcon.h"
 
 TR_ASSUME_NONNULL_BEGIN
 

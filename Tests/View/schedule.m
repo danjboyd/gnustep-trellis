@@ -109,10 +109,17 @@ int main(void)
       [root setStyleDeclarations: @"width: 90px; height: 50px" forSubview: a];   /* deferred */
       [b setNeedsDisplay: YES];
       [w displayIfNeeded];
+#ifdef GNUSTEP
+      /* GNUstep: the draw waits for the deadline. */
       Expect("a deferred tree doesn't draw", gDraws == 0 && [root needsTrellisLayout]);
       Wait(0.04);
       [w displayIfNeeded];
       Expect("at the deadline it lays out, then draws", gDraws > 0 && NSMinX([b frame]) == 90);
+#else
+      /* Cocoa: a draw that comes lays out first (-viewWillDraw). */
+      Expect("a draw during a deferred layout lays out first (no stale frame)",
+             NSMinX([b frame]) == 90 && ![root needsTrellisLayout]);
+#endif
 
       /* 6. Live resize lays out at once. */
       [root setStyleDeclarations: @"width: 100px; height: 50px" forSubview: a];   /* deferred */

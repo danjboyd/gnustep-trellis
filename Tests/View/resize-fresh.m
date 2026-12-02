@@ -4,7 +4,9 @@
    lay out; then load again and lay out at that size directly. Every
    visible view's frame must be the same both ways. A <virtual> list's
    content is left out (its height is an estimate that depends on what
-   was measured).
+   was measured), and so are the private subviews of controls and text
+   views, which AppKit lays out lazily (on display) on macOS; the
+   controls' own frames are compared.
 
    0.12.0's frame pass skipped a nested box when the engine served it
    from its cache in the last layout, but that layout's frames had not
@@ -21,6 +23,8 @@ static void Walk(NSView *v, NSString *p, NSMutableDictionary *out)
   if ([v isHiddenOrHasHiddenAncestor]) return;
   out[p] = NSStringFromRect([v frame]);
   if ([v isKindOfClass: [TRVirtualBox class]]) return;
+  /* AppKit lays out its controls' and text views' private subviews lazily */
+  if ([v isKindOfClass: [NSControl class]] || [v isKindOfClass: [NSTextView class]]) return;
   NSArray *s = [v subviews];
   for (NSUInteger i = 0; i < [s count]; i++)
     Walk(s[i], [p stringByAppendingFormat: @"/%lu", (unsigned long)i], out);

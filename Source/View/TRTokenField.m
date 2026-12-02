@@ -152,18 +152,31 @@ static NSString *TRStylePart(NSString *style, NSString *name)
   return nil;
 }
 
+/* +[NSTextField labelWithString:] is missing from some libs-gui 0.32 builds. */
+static NSTextField *TRChipLabel(NSString *text)
+{
+  NSTextField *t = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+  [t setStringValue: text ?: @""];
+  [t setEditable: NO];
+  [t setSelectable: NO];
+  [t setBezeled: NO];
+  [t setBordered: NO];
+  [t setDrawsBackground: NO];
+  return t;
+}
+
 - (NSView *)tr_chipForToken:(NSString *)token
 {
   NSString *chipStyle = _tokenStyle ?: @"background-color: #e6effb; border-radius: 999px";
   TRBoxView *chip = [TRBoxView boxWithStyle: @"flex-direction: row; align-items: center; gap: 6px; padding: 2px 10px 2px 2px"];
   NSString *avStyle = _avatarStyle ?: @"background-color: #6b6b72; color: #ffffff";
   TRBoxView *av = [TRBoxView boxWithStyle: @"width: 20px; height: 20px; border-radius: 10px; align-items: center; justify-content: center"];
-  NSTextField *ini = [NSTextField labelWithString: [TRTokenField initialsForToken: token]];
+  NSTextField *ini = TRChipLabel([TRTokenField initialsForToken: token]);
   [ini setFont: [NSFont boldSystemFontOfSize: 9]];
   NSString *avText = TRStylePart(avStyle, @"color");
   if (avText && TRColorFromCSS(avText)) [ini setTextColor: TRColorFromCSS(avText)];
   [av addSubview: ini style: @""];
-  NSTextField *name = [NSTextField labelWithString: [TRTokenField displayNameForToken: token]];
+  NSTextField *name = TRChipLabel([TRTokenField displayNameForToken: token]);
   NSString *chipText = TRStylePart(chipStyle, @"color");
   if (chipText && TRColorFromCSS(chipText)) [name setTextColor: TRColorFromCSS(chipText)];
   [chip addSubview: av style: avStyle];

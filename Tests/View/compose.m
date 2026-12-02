@@ -94,7 +94,12 @@ int main(void)
       Expect("font-size and font-weight reach the field's (editing) font",
              fabs([[subject font] pointSize] - 20) < 0.01 && ([fm traitsOfFont: [subject font]] & NSBoldFontMask));
       NSTextField *tinted = (NSTextField *)Find(box, @"tinted");
+#ifdef GNUSTEP
       NSColor *tc = [[tinted backgroundColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+      /* CSS colours are sRGB on Cocoa; Generic (calibrated) RGB shifts them by ~15/255. */
+      NSColor *tc = [[tinted backgroundColor] colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
       Expect("background-color draws that colour", [tinted drawsBackground] && fabs([tc redComponent] - 1) < 0.01
              && fabs([tc blueComponent] - 0.8) < 0.01);
       NSTextField *plain = (NSTextField *)Find(box, @"plain");

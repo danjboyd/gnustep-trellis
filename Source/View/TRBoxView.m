@@ -409,7 +409,13 @@ static void TRApplyFieldChrome(NSTextField *f, NSDictionary *decls)
       objc_setAssociatedObject(f, &kTRFieldChromeKey, orig, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
   if (noBorder) { [f setBezeled: NO]; [f setBordered: NO]; }
-  else { [f setBezeled: [orig[@"bezeled"] boolValue]]; [f setBordered: [orig[@"bordered"] boolValue]]; }
+  else
+    {
+      /* Bordered first: on Cocoa the cell has one border type, so
+         -setBordered: NO after -setBezeled: YES would drop the bezel again. */
+      [f setBordered: [orig[@"bordered"] boolValue]];
+      [f setBezeled: [orig[@"bezeled"] boolValue]];
+    }
   NSString *b = [[bg stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
   if ([b isEqualToString: @"transparent"] || [b isEqualToString: @"none"])
     [f setDrawsBackground: NO];

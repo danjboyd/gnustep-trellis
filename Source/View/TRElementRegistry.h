@@ -39,6 +39,13 @@ TR_MAIN_THREAD
    TRBoxView; the element's children are built into it. */
 typedef NSView * _Nullable (^TRElementFactory)(TRElementContext *context, NSError **error);
 
+/* format="name" on a bound element (since 0.13): the value in, an
+   NSString or NSAttributedString out (nil renders empty). */
+typedef id _Nullable (^TRFormatter)(id _Nullable value);
+/* The data a component's bindings see besides its props, for one use
+   (since 0.13): for example the rows a "query" prop selects. */
+typedef id _Nullable (^TRContextProvider)(TRElementContext *context);
+
 TR_MAIN_THREAD
 @interface TRElementRegistry : NSObject
 /* NO and an error for a bad name (lower-case letters, digits, '-'; not a
@@ -90,6 +97,15 @@ TR_MAIN_THREAD
    line) for a definition that doesn't check. */
 - (BOOL)registerComponentsFromString:(NSString *)source name:(NSString *)name error:(NSError **)error;
 - (BOOL)registerComponentsFromFile:(NSString *)path error:(NSError **)error;
+/* Formatters for format= (since 0.13). */
+- (void)registerFormatter:(TRFormatter)formatter forName:(NSString *)name;
+- (nullable TRFormatter)formatterForName:(NSString *)name;
+/* What a component's bind= paths see besides its props (since 0.13):
+   called for each use with its typed props; inside the component,
+   bind="rows" reads [provided valueForKeyPath:@"rows"] and follows its
+   changes (KVO) while bind="title" reads the title prop. */
+- (void)setContextProvider:(nullable TRContextProvider)provider forComponent:(NSString *)name;
+- (nullable TRContextProvider)contextProviderForComponent:(NSString *)name;
 /* The names of the components registered (a subset of elementNames). */
 @property (nonatomic, readonly, copy) NSSet<NSString *> *componentNames;
 /* The markup a component use expands to, with its library's <style>

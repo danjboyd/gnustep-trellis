@@ -165,7 +165,21 @@ static NSString *TRPropText(id v)
   TRElementSchema *_schema;
   NSMutableDictionary *_factories;
   NSMutableDictionary *_components;   /* name -> TRComponentDefinition */
+  NSMutableDictionary *_formatters, *_providers;
 }
+
+- (void)registerFormatter:(TRFormatter)f forName:(NSString *)name
+{
+  if (_formatters == nil) _formatters = [NSMutableDictionary dictionary];
+  if (f) _formatters[name] = [f copy]; else [_formatters removeObjectForKey: name];
+}
+- (TRFormatter)formatterForName:(NSString *)name { return _formatters[name]; }
+- (void)setContextProvider:(TRContextProvider)p forComponent:(NSString *)name
+{
+  if (_providers == nil) _providers = [NSMutableDictionary dictionary];
+  if (p) _providers[name] = [p copy]; else [_providers removeObjectForKey: name];
+}
+- (TRContextProvider)contextProviderForComponent:(NSString *)name { return _providers[name]; }
 
 - (instancetype)init
 {

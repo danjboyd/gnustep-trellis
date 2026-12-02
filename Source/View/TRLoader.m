@@ -10,6 +10,7 @@
 #import "TRVirtualBox.h"
 #import "TRViewMeasure.h"
 #import "TRAppKitCompat.h"
+#import "TRBinding.h"
 #import <objc/runtime.h>
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -856,11 +857,14 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
   BOOL _inspecting;
   NSSet *_allowedActions;
   BOOL _isolates;
+  id _dataContext;
 @public
   BOOL _componentBody;   /* loading a component's body: ids are not outlets */
   NSMutableArray *_boundaryErrors;
 }
 
+- (id)dataContext { return _dataContext; }
+- (void)setDataContext:(id)c { _dataContext = c; }
 - (NSSet *)allowedActions { return _allowedActions; }
 - (void)setAllowedActions:(NSSet *)a { _allowedActions = [a copy]; }
 - (BOOL)isolatesElementErrors { return _isolates; }
@@ -1417,6 +1421,20 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   if (a[@"arg"])
     objc_setAssociatedObject(v, &kTRActionArgumentKey, a[@"arg"], OBJC_ASSOCIATION_COPY_NONATOMIC);
 
+  /* Bindings: recorded now, bound to the data context once loaded. */
+  if (a[@"bind"] || a[@"bind-hidden"] || ([n isEqualToString: @"virtual"] && a[@"items"]))
+    {
+      if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
+        {
+          if (error) *error = TRLoadError(doc, e, @"format=\"%@\": no formatter by that name is registered", a[@"format"]);
+          return nil;
+        }
+      NSMutableDictionary *spec = [NSMutableDictionary dictionary];
+      for (NSString *k in @[@"bind", @"bind-hidden", @"format", @"items", @"template"])
+        if (a[k]) spec[k] = a[k];
+      TRBindingRecord(v, spec);
+    }
+
   /* Outlet (not for ids inside a component's body: each use would
      overwrite the last). */
   if (ident && owner != nil && !(gTRLoadOptions != nil && gTRLoadOptions->_componentBody))
@@ -1733,12 +1751,23 @@ void TRUpdateThemeTokens(void)
   /* Template copies made later (a <virtual>'s rows) use these options. */
   objc_setAssociatedObject(doc, &kTRDocumentOptionsKey, options, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   __block NSError *err = nil;
-  TRBoxView *box = TRWithLoadOptions(options, ^id {
-    NSError *e = nil;
-    TRBoxView *b = [self buildDocument: doc owner: owner error: &e];
-    err = e;
-    return b;
-  });
+  NSMutableArray *outerBindings = TRBindingBeginLoad();
+  TRBoxView *box = nil;
+  @try
+    {
+      box = TRWithLoadOptions(options, ^id {
+        NSError *e = nil;
+        TRBoxView *b = [self buildDocument: doc owner: owner error: &e];
+        err = e;
+        return b;
+      });
+    }
+  @finally
+    {
+      NSArray *bound = TRBindingEndLoad(outerBindings);
+      if (box != nil && options.dataContext != nil)
+        TRBindingActivate(bound, options.dataContext, options.registry, owner);
+    }
   if (box == nil && error) *error = err;
   TR_TRACE_END("Load", trace);
   return box;
@@ -1818,6 +1847,17 @@ void TRUpdateThemeTokens(void)
       TRLoadOptions *inner = [TRLoadOptions new];
       inner.registry = registry;          /* components may use components */
       inner.allowedActions = gTRLoadOptions.allowedActions;   /* the document's action allow-list holds inside */
+      TRComponentDataContext *dc = [TRComponentDataContext new];
+      dc->props = props;
+      TRContextProvider provider = [registry contextProviderForComponent: n];
+      if (provider)
+        {
+          TRElementContext *ctx = [[TRElementContext alloc] initWithProps: props name: n identifier: [e identifier]
+                                                                     owner: [gTRLoadOptions trellisInspecting] ? nil : owner
+                                                                inspecting: [gTRLoadOptions trellisInspecting] line: e.line];
+          dc->provided = provider(ctx);
+        }
+      inner.dataContext = dc;
       inner->_componentBody = YES;        /* the library is trusted: no allow-list inside */
       if ([gTRLoadOptions trellisInspecting]) [inner setTrellisInspecting: YES];
       gTRComponentDepth++;

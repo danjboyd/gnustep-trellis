@@ -27,6 +27,18 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Added (binding):** `TRLoadOptions.dataContext` and, in markup,
+  `bind="key.path"` (label and field text, check-box state, slider and
+  progress value), `format="name"` (formatters registered with
+  `-[TRElementRegistry registerFormatter:forName:]`, returning a string or
+  attributed string), `bind-hidden="path"` / `"!path"`, and
+  `<virtual items="path">` (rows bind to their item; with `template=`
+  naming a registered component, each row is that component with props
+  from the item). Values follow the model (KVO, main thread); a missing
+  key or nil renders empty. Inside a component, bindings read its props,
+  then what `-setContextProvider:forComponent:` returns for that use (for
+  example the rows a query prop selects); slot children bind to the using
+  document's context. One way, model to view. Test: BINDING.
 - **Added (agent documents):** `TRLoadOptions.allowedActions` (an
   action outside the list, on a control, a link or inside a component's
   body, is a load error of kind `action`); `arg=` on a control, read with

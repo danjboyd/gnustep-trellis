@@ -143,6 +143,54 @@ and border stroke in cairo.
   design and API review first.
 - **Label text:** still 1.4 ms, served by the NSImage cache (item 1).
 
+**Validation of the patch (goal 1159, 69d384e):**
+- **The exact patch:** ~/handoff/phase-d/phase-d-paintcache.patch, sha256
+  4bda9aef9d9be167..., which is 28 added and 6 removed lines in
+  Source/View/TRBoxView.m. It applies cleanly to f65587d and 69d384e. It
+  isn't committed.
+- **The new BOXPAINT case** (69d384e, committed: it guards the old code
+  as well as the new) has 9 checks:
+  - two boxes sharing a colour text;
+  - an upper-case spelling;
+  - a restyle to a new colour, while a box with the old text keeps it;
+  - rgb() after hex;
+  - going back to a colour text already cached;
+  - a border colour, and a per-side border colour change;
+  - `canvas` following a system colour change between draws. On GNUstep
+    this is the System colour list plus NSSystemColorsDidChangeNotification;
+    on Cocoa, Aqua to DarkAqua and back.
+- **Mutation checks:**
+  - A cache keyed wrongly (by the text's length) fails 15 BOXPAINT checks.
+  - A cache that also stores system colour names passes. Their NSColor
+    objects resolve dynamically on both platforms, so freezing the object
+    doesn't freeze the colour. The text-form limit in the patch is
+    therefore a precaution that the test can't demonstrate.
+- **Linux checks with the patch:** check-gui reports APPEARANCE OK
+  (Adwaita light and dark, every screen with no low-contrast finding),
+  BOXPAINT OK (all 9 new checks), REPAINT OK and PREVIEWEXPORT OK, and
+  the whole of check-gui passes. Running Tests/View/appearance.sh by hand
+  outside make fails to load the libraries (rc 127); run it through
+  `make check-gui`.
+- **Not checked yet:** macOS (the Cocoa branch of the canvas check has
+  only been compiled for GNUstep here), and Windows.
+
+**Limits of the benchmark result:**
+- **One scenario:** trellis-gui-bench cards, which has 40 cards with a
+  solid hex background, 1 px hex border and 4 px radius, in a borderless
+  window on Xvfb. Boxes with system colours or no paint gain less; boxes
+  with many per-side borders gain more.
+- **Linux only,** on a shared host under other agents' load. The whole
+  step moved 0.3-0.6 ms between sessions, more than the 0.15 ms gain, so
+  the resize total can't show the change. Only the box-draw key, which
+  times the changed code, does: 0.527 -> 0.378 ms, median of 7 runs,
+  alternating.
+- **The cache** is process-wide, main-thread only (like drawing), and
+  stops adding entries at 1,024. An app with more distinct colour texts
+  falls back to parsing for the extras. That is correct, just slower.
+- **The decision:** worth landing for the code-quality reason, since it
+  stops formatting strings during drawRect:, but it won't move the 4 ms
+  target on its own. It lands only together with a macOS run of BOXPAINT.
+
 ## Items, in the order they pay off
 
 1. **Cached label painting.** Draw a label's text once into a bitmap

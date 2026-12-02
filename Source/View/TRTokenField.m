@@ -188,6 +188,10 @@ static NSTextField *TRChipLabel(NSString *text)
 
 - (void)tr_rebuildChips
 {
+  /* Removing the editor drops its focus: note it, and give it back. */
+  NSWindow *win = [self window];
+  id fr = [win firstResponder];
+  BOOL hadFocus = fr == _editor || ([fr isKindOfClass: [NSText class]] && [(NSText *)fr delegate] == (id)_editor);
   for (NSView *c in _chips) [c removeFromSuperview];
   [_chips removeAllObjects];
   /* Chips go before the editor: remove it and add it back last. */
@@ -196,6 +200,11 @@ static NSTextField *TRChipLabel(NSString *text)
   [self addSubview: _editor style: @"flex-grow: 1; min-width: 80px"];
   [self tr_updatePlaceholder];
   [self invalidateSubview: _editor];
+  if (hadFocus && [_editor window] == win && [win makeFirstResponder: _editor])
+    {
+      NSText *ed = [_editor currentEditor];
+      [ed setSelectedRange: NSMakeRange([[ed string] length], 0)];
+    }
 }
 
 - (void)setTokenStyle:(NSString *)s { _tokenStyle = [s copy]; [self tr_rebuildChips]; }

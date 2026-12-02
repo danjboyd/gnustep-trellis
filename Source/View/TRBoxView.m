@@ -547,6 +547,9 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       [cell setFillColor: bg ? TRColorFromCSS(bg) : nil];
       NSString *r = decls[@"border-radius"];
       [cell setCornerRadius: r ? MAX(0, [r doubleValue]) : 0];
+      NSString *bs = [decls[@"border-style"] lowercaseString], *bc = decls[@"border-color"];
+      BOOL visible = bs && ![bs isEqualToString: @"none"] && ![bs isEqualToString: @"hidden"];
+      [cell setBorderColor: visible && bc ? TRColorFromCSS(bc) : nil];
       [ctl setNeedsDisplay: YES];
     }
   if ((v = decls[@"text-align"]) != nil)

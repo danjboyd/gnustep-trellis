@@ -361,7 +361,7 @@ static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
           NSString *val = [[d[k] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
           BOOL noBorder = [val isEqualToString: @"none"] || [val isEqualToString: @"hidden"] || [val isEqualToString: @"0"];
           if (d[k] && !([e.name isEqualToString: @"scroll"] && [k hasPrefix: @"background"])
-              && !(button && ([k hasPrefix: @"background"] || [k isEqualToString: @"border-radius"]))
+              && !(button && ([k hasPrefix: @"background"] || [k hasPrefix: @"border"]))
               && !(fieldLike && [k hasPrefix: @"background"])
               && !([e.name isEqualToString: @"field"] && ([k isEqualToString: @"border"] || [k isEqualToString: @"border-style"]) && noBorder))
             [found addObject: k];

@@ -49,6 +49,9 @@ typedef NS_ENUM(NSInteger, TRPropType) {
 + (instancetype)enumOf:(NSArray<NSString *> *)values default:(NSString *)value;
 + (instancetype)listOf:(NSArray<NSString *> *)values;
 + (instancetype)keyPath;
+/* From the schema JSON form ({"type", "values"?, "default"?, "required"?,
+   "min"?, "max"?, "description"?}); nil if it isn't valid. */
++ (nullable instancetype)propWithJSONObject:(id)json;
 /* A copy that must be given (its default, if any, is dropped). */
 @property (nonatomic, readonly) TRProp *required;
 /* A copy with a one-line summary. */
@@ -59,7 +62,8 @@ typedef NS_ENUM(NSInteger, TRPropType) {
 
 /* The attributes every element takes, registered or not: id, class,
    style, hidden, no-outlet, a11y-label, role, tabindex, label-for,
-   disabled, dir. */
+   disabled, dir, and slot (which slot of the enclosing component a child
+   fills; since 0.13). */
 TR_EXTERN NSSet<NSString *> *TRCommonElementAttributes(void);
 
 @interface TRElementSchema : NSObject <NSCopying>

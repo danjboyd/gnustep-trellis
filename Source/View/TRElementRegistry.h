@@ -60,6 +60,43 @@ TR_MAIN_THREAD
 /* The props and children flags, without factories (Foundation only). */
 @property (nonatomic, readonly, copy) TRElementSchema *schema;
 - (nullable TRElementFactory)factoryForElement:(NSString *)name;
+/* Components defined as data (since 0.13): a library document
+
+     <components>
+       <component name="mail-row" description="One thread in a lane">
+         <prop name="from" type="string" required="yes"/>
+         <prop name="unread" type="boolean" default="no"/>
+         <prop name="density" type="enum" values="comfortable, compact" default="comfortable"/>
+         <row class="mail-row {density}">
+           <label class="from">{from}</label>
+           <slot name="actions"/>
+           <slot name="empty"><label>Nothing here.</label></slot>
+         </row>
+       </component>
+     </components>
+     <style> .mail-row { gap: 6px } </style>
+
+   registers each <component> as an element: its <prop>s (type string,
+   boolean, number, enum, list or keyPath; values=, default=, required=,
+   min=, max=, description=) are checked like a registered element's, and
+   its body (one <column>, <row> or <box>) is expanded where it is used:
+   {name} in its text and attributes becomes the prop's value ({{ and }}
+   for literal braces), and each <slot> takes the use site's children with
+   slot="that name" (unnamed slot: children without slot=), or keeps its
+   own default content when there are none. The body is styled by the
+   library's <style>, ids in it are not outlets, its actions go to the
+   owner, and it may use other components. The use site's class= and
+   style= add to the body root's own style. NO and an error (with the
+   line) for a definition that doesn't check. */
+- (BOOL)registerComponentsFromString:(NSString *)source name:(NSString *)name error:(NSError **)error;
+- (BOOL)registerComponentsFromFile:(NSString *)path error:(NSError **)error;
+/* The names of the components registered (a subset of elementNames). */
+@property (nonatomic, readonly, copy) NSSet<NSString *> *componentNames;
+/* The markup a component use expands to, with its library's <style>
+   (for the loader; also handy to inspect what an agent's use produces). */
+- (nullable NSString *)expandedMarkupForComponent:(NSString *)name props:(NSDictionary<NSString *, id> *)props;
+/* The slot names of a component ("" is the unnamed slot). */
+- (nullable NSArray<NSString *> *)slotNamesForComponent:(NSString *)name;
 /* The schema as JSON for trellis-lint --schema, with an allow-list if
    given. */
 - (NSData *)schemaJSONWithAllowedElements:(nullable NSSet<NSString *> *)allowed;

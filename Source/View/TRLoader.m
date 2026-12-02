@@ -788,6 +788,8 @@ static TRLoadOptions *gTRLoadOptions;
 static TRElementSchema *gTRLoadSchema;
 static BOOL gTRLoadInspecting;
 static char kTRDocumentOptionsKey;
+static char kTRComponentBaseStyleKey;
+static int gTRComponentDepth = 0;
 
 @interface TRElementContext (TRLoader)
 - (instancetype)initWithProps:(NSDictionary *)props name:(NSString *)name identifier:(NSString *)ident
@@ -833,6 +835,8 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
   TRElementRegistry *_registry;
   NSSet *_allowed;
   BOOL _inspecting;
+@public
+  BOOL _componentBody;   /* loading a component's body: ids are not outlets */
 }
 
 static void TRCheckAllowedNames(NSSet *allowed, TRElementRegistry *registry)
@@ -928,8 +932,14 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
     }
   TRElementFactory factory = gTRLoadOptions.registry ? [gTRLoadOptions.registry factoryForElement: n] : nil;
+  BOOL component = gTRLoadOptions.registry != nil && [gTRLoadOptions.registry.componentNames containsObject: n];
 
-  if (factory)
+  if (component)
+    {
+      v = [self viewForComponentElement: e props: props ?: @{} document: doc owner: owner error: error];
+      if (v == nil) return nil;
+    }
+  else if (factory)
     {
       TRElementContext *ctx = [[TRElementContext alloc] initWithProps: props ?: @{} name: n
                                                            identifier: [e identifier]
@@ -1291,7 +1301,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       container = NO;
     }
 
-  if (!container && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"]
+  if (!container && !component && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"]
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"]
       && ![v isKindOfClass: [TRRichLabel class]] && [e.children count])
@@ -1344,8 +1354,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       [(NSControl *)v setAction: sel];
     }
 
-  /* Outlet. */
-  if (ident && owner != nil)
+  /* Outlet (not for ids inside a component's body: each use would
+     overwrite the last). */
+  if (ident && owner != nil && !(gTRLoadOptions != nil && gTRLoadOptions->_componentBody))
     {
       NSString *setter = [NSString stringWithFormat: @"set%@%@:", [[ident substringToIndex: 1] uppercaseString],
                                                      [ident substringFromIndex: 1]];
@@ -1424,6 +1435,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       return YES;
     }
   NSMutableArray *base = [NSMutableArray array];
+  /* A component's body root keeps its own style under the use site's. */
+  NSString *componentBase = objc_getAssociatedObject(v, &kTRComponentBaseStyleKey);
+  if ([componentBase length]) [base addObject: componentBase];
   NSArray *matched = [doc declarationsForElement: e];
   for (TRMatchedDeclarations *m in matched)
     if (m.condition == nil) [base addObject: m.declarations];
@@ -1663,6 +1677,81 @@ void TRUpdateThemeTokens(void)
   });
   if (box == nil && error) *error = err;
   TR_TRACE_END("Load", trace);
+  return box;
+}
+
+/* A component used in a document: its body expanded with the props,
+   loaded with the library's styles, and the use site's children put in
+   its slots (built and styled by the using document). */
++ (NSView *)viewForComponentElement:(TRMarkupElement *)e props:(NSDictionary *)props
+                           document:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error
+{
+  NSString *n = e.name;
+  TRElementRegistry *registry = gTRLoadOptions.registry;
+  if (gTRComponentDepth >= 16)
+    {
+      if (error) *error = TRLoadError(doc, e, @"<%@>: components nest more than 16 deep (a component uses itself?)", n);
+      return nil;
+    }
+  NSArray *slots = [registry slotNamesForComponent: n];
+  NSMutableDictionary *fill = [NSMutableDictionary dictionary];   /* slot -> children */
+  for (TRMarkupElement *c in e.children)
+    {
+      NSString *sn = c.attributes[@"slot"] ?: @"";
+      if (![slots containsObject: sn])
+        {
+          if (error)
+            *error = TRLoadErrorOfKind(doc, c, @"element", @"<%@ slot=\"%@\">: <%@> has no %@ (slots: %@)", c.name, sn, n,
+                                       [sn length] ? [NSString stringWithFormat: @"slot \"%@\"", sn] : @"unnamed slot",
+                                       [slots count] ? [slots componentsJoinedByString: @", "] : @"none");
+          return nil;
+        }
+      if (fill[sn] == nil) fill[sn] = [NSMutableArray array];
+      [fill[sn] addObject: c];
+    }
+  NSString *markup = [registry expandedMarkupForComponent: n props: props];
+  NSError *err = nil;
+  TRMarkupDocument *fdoc = [TRMarkupDocument documentWithString: markup
+                                                           name: [NSString stringWithFormat: @"component %@", n]
+                                                          error: &err];
+  TRBoxView *box = nil;
+  if (fdoc != nil)
+    {
+      TRLoadOptions *inner = [TRLoadOptions new];
+      inner.registry = registry;          /* components may use components */
+      inner->_componentBody = YES;        /* the library is trusted: no allow-list inside */
+      if ([gTRLoadOptions trellisInspecting]) [inner setTrellisInspecting: YES];
+      gTRComponentDepth++;
+      box = [TRLoader loadDocument: fdoc owner: owner options: inner error: &err];
+      gTRComponentDepth--;
+    }
+  if (box == nil)
+    {
+      if (error) *error = TRLoadError(doc, e, @"<%@>: %@", n, [err localizedDescription] ?: @"the component doesn't build");
+      return nil;
+    }
+  /* The body root's own declarations, kept under the use site's. */
+  NSMutableArray *rootDecl = [NSMutableArray array];
+  for (TRMatchedDeclarations *m in [fdoc declarationsForElement: fdoc.root])
+    if (m.condition == nil) [rootDecl addObject: m.declarations];
+  objc_setAssociatedObject(box, &kTRComponentBaseStyleKey, [rootDecl componentsJoinedByString: @"; "],
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  /* Slots. */
+  for (NSString *sn in slots)
+    {
+      NSArray *kids = fill[sn];
+      if ([kids count] == 0) continue;     /* the slot's own default content stays */
+      TRBoxView *ph = (TRBoxView *)[TRLoader viewWithIdentifier: [@"trslot-" stringByAppendingString: sn] inView: box];
+      if (![ph isKindOfClass: [TRBoxView class]]) continue;
+      for (NSView *old in [[ph subviews] copy]) [old removeFromSuperview];
+      for (TRMarkupElement *c in kids)
+        {
+          NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
+          if (cv == nil) return nil;
+          [ph addSubview: cv];
+          if (![self applyStylesOf: c toView: cv inBox: ph document: doc error: error]) return nil;
+        }
+    }
   return box;
 }
 

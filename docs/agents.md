@@ -434,7 +434,14 @@ it a row. Lint reports this as `stretched`.
     shown again, it comes back in its place at the size it had. Focus in
     a pane being hidden moves to the next view. Use it for a sidebar or
     inspector the user toggles. (`-setHidden:forSubview:` is for box
-    children; a pane belongs to the split.)
+    children; a pane belongs to the split.) While hidden, the pane is
+    out of the view tree (its `superview` is nil): to show it again keep
+    the split (an outlet) and call `-setHidden: NO forPane:`, never
+    `[pane superview]`.
+  - Until the user drags a divider (or autosave restores sizes), a pane
+    follows its CSS size as it changes, container queries included
+    (since 0.13), and a pane box fills the space the split gives it.
+    A dragged or restored size wins from then on.
   - `display: none` in a pane's style hides it the same way (since 0.7.1),
     so a container query can drop a sidebar at narrow widths:
     `@container (max-width: 500px) { .side { display: none; } }`. It comes

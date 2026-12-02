@@ -34,5 +34,7 @@ NSArray *TRBindingEndLoad(NSMutableArray *outer);
 void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner);
 /* Applies the specs in a subtree once, with no observing (a list row). */
 void TRBindingApplyOnce(NSView *root, id context, TRElementRegistry *registry);
+/* YES if the view has a binding (its value comes from the model). */
+BOOL TRBindingIsBound(NSView *view);
 /* Truthiness for bind-hidden. */
 BOOL TRBindingTruthy(id value);

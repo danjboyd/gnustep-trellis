@@ -27,6 +27,18 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Added (compose):** `<textarea>` (TRTextArea.h): multi-line plain text
+  that grows to its text's height at the width it's given (at least
+  `rows=` lines, 3 by default), so a `<scroll>` around it scrolls; undo;
+  `font-size`, `font-weight`, `font-style`, `color`, `line-height` and
+  `background-color` from CSS; `placeholder=`; the owner becomes its
+  delegate when it implements `-textDidChange:`; `bind=` sets the text;
+  swap in place keeps its text and selection. `<field>` takes
+  `border: none` (no bezel or border) and `background: transparent` or a
+  colour; what the field had comes back when the declarations are
+  overridden. Test: COMPOSE.
+- **Fixed:** TRIcon builds against libs-gui versions whose NSImage.h lacks
+  `-isTemplate`/`-setTemplate:`.
 - **Added (icons):** `icon="close"` on `<button>` (image only without a
   title, image left with one) and on an empty `<label>` (a decorative
   image view). The set: close, pop-out, back, forward, chevron-up,

@@ -6,6 +6,14 @@
 
 #import "TRIcon.h"
 
+/* -isTemplate/-setTemplate: exist on macOS and newer libs-gui only; older
+   NSImage.h doesn't declare them, and ARC refuses an undeclared selector
+   even behind respondsToSelector:. Declared here, called through a cast. */
+@protocol TRTemplateImage
+- (BOOL)isTemplate;
+- (void)setTemplate:(BOOL)isTemplate;
+@end
+
 typedef NS_ENUM(int, TRIconKind) {
   TRIconClose, TRIconPopOut, TRIconBack, TRIconForward,
   TRIconChevronUp, TRIconChevronDown, TRIconChevronLeft, TRIconChevronRight,
@@ -174,7 +182,7 @@ NSImage *TRIconVectorImage(NSString *icon, CGFloat size, BOOL mirrored)
   [rep setSize: NSMakeSize(size, size)];
   NSImage *img = [[NSImage alloc] initWithSize: NSMakeSize(size, size)];
   [img addRepresentation: rep];
-  if ([img respondsToSelector: @selector(setTemplate:)]) [img setTemplate: YES];   /* macOS tints it */
+  if ([img respondsToSelector: @selector(setTemplate:)]) [(id<TRTemplateImage>)img setTemplate: YES];   /* macOS tints it */
   return img;
 }
 
@@ -194,7 +202,9 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
       NSSize sz = size > 0 ? NSMakeSize(size, size) : [themed size];
       NSImage *c = [[NSImage alloc] initWithSize: sz];
       [c addRepresentations: [themed representations]];
-      if ([themed respondsToSelector: @selector(isTemplate)] && [themed isTemplate]) [c setTemplate: YES];
+      if ([themed respondsToSelector: @selector(isTemplate)] && [(id<TRTemplateImage>)themed isTemplate]
+          && [c respondsToSelector: @selector(setTemplate:)])
+        [(id<TRTemplateImage>)c setTemplate: YES];
       return c;
     }
   return TRIconVectorImage(icon, size, mirrored);

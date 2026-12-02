@@ -121,6 +121,13 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
       [(id)v setDoubleValue: d];
       return;
     }
+  if ([v isKindOfClass: [NSTextView class]])
+    {
+      NSString *str = value == nil || value == [NSNull null] ? @""
+        : ([value isKindOfClass: [NSAttributedString class]] ? [value string] : [value description]);
+      if (![[(NSTextView *)v string] isEqualToString: str]) [(NSTextView *)v setString: str];
+      return;
+    }
   if ([v isKindOfClass: [NSTextField class]])
     {
       NSTextField *t = (NSTextField *)v;

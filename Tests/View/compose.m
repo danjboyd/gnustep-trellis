@@ -1,0 +1,157 @@
+/* Compose-style controls (headless):
+   - <field style="border: none; background: transparent"> drops the bezel
+     and background; font-size/font-weight reach the editing font; a
+     background colour draws; the chrome comes back when the style goes;
+   - <textarea>: a reading column (max-width + margin: 0 auto) inside a
+     <scroll>; CSS font-size and line-height; rows= minimum height; grows
+     as text is typed and shrinks back; undo; the owner as delegate gets
+     textDidChange:; placeholder; bind= sets the text; swap in place keeps
+     the typed text and selection.
+   Prints COMPOSE OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRTextArea.h"
+
+static int gFail = 0;
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+@interface FocusWindow : NSWindow
+@end
+@implementation FocusWindow
+- (BOOL)canBecomeKeyWindow { return YES; }
+@end
+
+@interface Owner : NSObject
+@property (nonatomic) int changes;
+@property (nonatomic, copy) NSString *draftBody;
+@end
+@implementation Owner
+- (void)textDidChange:(NSNotification *)n { (void)n; self.changes++; }
+@end
+
+static void Turn(void)
+{
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 0.05];
+  while ([until timeIntervalSinceNow] > 0)
+    [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: until];
+}
+
+static NSView *Find(NSView *r, NSString *i) { return [TRLoader viewWithIdentifier: i inView: r]; }
+
+static NSString *Doc(int version)
+{
+  return [NSString stringWithFormat:
+    @"<column style=\"height: 100%%\">\n"
+    @"  <row id=\"hdr\" no-outlet=\"yes\" style=\"border-bottom: 1px solid #ccc; padding: 4px\">\n"
+    @"    <field id=\"subject\" no-outlet=\"yes\" placeholder=\"Subject\" style=\"border: none; background: transparent; font-size: 20px; font-weight: bold; flex-grow: 1\"/>\n"
+    @"    <field id=\"tinted\" no-outlet=\"yes\" placeholder=\"x\" style=\"background-color: #ffeecc\"/>\n"
+    @"    <field id=\"plain\" no-outlet=\"yes\" placeholder=\"Plain\"/>\n"
+    @"  </row>\n"
+    @"  <scroll id=\"sc\" no-outlet=\"yes\" style=\"flex-grow: 1\">\n"
+    @"    <column style=\"padding: 10px\">\n"
+    @"      <textarea id=\"body\" no-outlet=\"yes\" placeholder=\"Message\" rows=\"3\" bind=\"draftBody\"\n"
+    @"                style=\"max-width: 300px; margin: 0 auto; font-size: 16px; line-height: 24px\"/>\n"
+    @"      <textarea id=\"notes\" no-outlet=\"yes\" placeholder=\"Notes\"/>\n"
+    @"      %@\n"
+    @"    </column>\n"
+    @"  </scroll>\n"
+    @"</column>", version == 2 ? @"<label>Signature</label>" : @""];
+}
+
+int main(void)
+{
+  @autoreleasepool
+    {
+      [NSApplication sharedApplication];
+      Owner *owner = [Owner new];
+      owner.draftBody = @"";
+      TRLoadOptions *o = [TRLoadOptions new];
+      o.dataContext = owner;
+      NSError *err = nil;
+      TRMarkupDocument *doc = [TRMarkupDocument documentWithString: Doc(1) name: @"compose.trellis" error: &err];
+      TRBoxView *box = doc ? [TRLoader loadDocument: doc owner: owner options: o error: &err] : nil;
+      if (!box) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+      NSWindow *w = [[FocusWindow alloc] initWithContentRect: NSMakeRect(0, 0, 520, 500)
+                                                   styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+      [w setReleasedWhenClosed: NO];
+      [w setContentView: box];
+      [box setFrame: NSMakeRect(0, 0, 520, 500)];
+      [box layoutTrellis];
+      [w makeKeyAndOrderFront: nil];
+
+      /* 1. Fields. */
+      NSTextField *subject = (NSTextField *)Find(box, @"subject");
+      Expect("border: none drops the bezel and border", ![subject isBezeled] && ![subject isBordered]);
+      Expect("background: transparent stops drawing the background", ![subject drawsBackground]);
+      NSFontManager *fm = [NSFontManager sharedFontManager];
+      Expect("font-size and font-weight reach the field's (editing) font",
+             fabs([[subject font] pointSize] - 20) < 0.01 && ([fm traitsOfFont: [subject font]] & NSBoldFontMask));
+      NSTextField *tinted = (NSTextField *)Find(box, @"tinted");
+      NSColor *tc = [[tinted backgroundColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      Expect("background-color draws that colour", [tinted drawsBackground] && fabs([tc redComponent] - 1) < 0.01
+             && fabs([tc blueComponent] - 0.8) < 0.01);
+      NSTextField *plain = (NSTextField *)Find(box, @"plain");
+      Expect("an unstyled field keeps its bezel", [plain isBezeled]);
+      TRBoxView *hdr = (TRBoxView *)Find(box, @"hdr");
+      [hdr setStyleDeclarations: @"border-style: solid; background: initial" forSubview: subject];
+      [box layoutTrellis];
+      Expect("the bezel and background come back when the style is overridden", [subject isBezeled] && [subject drawsBackground]);
+      [hdr setStyleDeclarations: @"border: none; background: transparent; font-size: 20px; font-weight: bold; flex-grow: 1" forSubview: subject];
+      [box layoutTrellis];
+
+      /* 2. Textarea. */
+      TRTextArea *body = (TRTextArea *)Find(box, @"body");
+      Expect("<textarea> is a TRTextArea, plain text with undo", [body isKindOfClass: [TRTextArea class]]
+             && ![body isRichText] && [body allowsUndo]);
+      Expect("max-width + margin: 0 auto: a 300 px column, centred", fabs(NSWidth([body frame]) - 300) < 0.5
+             && fabs(NSMidX([body frame]) - NSMidX([[body superview] bounds])) < 1);
+      Expect("font-size from CSS", fabs([[body font] pointSize] - 16) < 0.01);
+      CGFloat h0 = NSHeight([body frame]);
+      Expect("rows=3 with line-height 24px: 3 lines tall when empty (72 + insets)", fabs(h0 - (72 + 4)) < 1);
+      Expect("placeholder kept", [body.placeholderString isEqual: @"Message"]);
+      Expect("the owner (it has -textDidChange:) is the delegate", [body delegate] == (id)owner);
+
+      [w makeFirstResponder: body];
+      for (int i = 0; i < 9; i++) [body insertText: i ? @"\nAnother line of the reply" : @"Hi Kim,"];
+      Turn();
+      CGFloat h1 = NSHeight([body frame]);
+      Expect("typing 9 lines grows it (to 9 x 24 + insets)", fabs(h1 - (9 * 24 + 4)) < 1);
+      Expect("the delegate got textDidChange:", owner.changes >= 9);
+      NSScrollView *sc = (NSScrollView *)Find(box, @"sc");
+      Expect("the scroll view's content grew with it", NSHeight([[sc documentView] frame]) >= h1 + 20);
+      [[body undoManager] undo];
+      Turn();
+      Expect("undo works", [[body string] length] < [@"Hi Kim," length] + 8 * 26);
+
+      [body setString: @""];
+      Turn();
+      Expect("emptied, it shrinks back to rows=3", fabs(NSHeight([body frame]) - h0) < 1);
+
+      /* 3. Binding sets it. */
+      owner.draftBody = @"Drafted by the agent.\nSecond line.";
+      Turn();
+      Expect("bind= sets the text", [[body string] isEqual: @"Drafted by the agent.\nSecond line."]);
+
+      /* 4. Swap keeps an (unbound) textarea's typed text and selection;
+            a bound one follows the model. */
+      TRTextArea *notes = (TRTextArea *)Find(box, @"notes");
+      [notes setString: @"Typed by the user"];
+      [notes setSelectedRange: NSMakeRange(6, 2)];
+      TRMarkupDocument *d2 = [TRMarkupDocument documentWithString: Doc(2) name: @"compose.trellis" error: &err];
+      TRBoxView *b2 = [TRLoader replaceBox: box withDocument: d2 owner: owner options: nil error: &err];
+      if (!b2) printf("     swap: %s\n", [[err localizedDescription] UTF8String]);
+      TRTextArea *notes2 = (TRTextArea *)Find(b2, @"notes");
+      Expect("swap in place keeps a textarea's text and selection",
+             [[notes2 string] isEqual: @"Typed by the user"] && NSEqualRanges([notes2 selectedRange], NSMakeRange(6, 2)));
+      [w close];
+    }
+  printf("%s\n", gFail ? "COMPOSE FAIL" : "COMPOSE OK");
+  return gFail ? 1 : 0;
+}

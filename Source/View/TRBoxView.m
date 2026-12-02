@@ -389,8 +389,52 @@ static CGFloat TRLetterSpacingFor(NSString *v, CGFloat fontSize)
   return n;
 }
 
+/* A field's own chrome from CSS (since 0.13): border: none (or
+   border-style: none/hidden) drops the bezel and border; background:
+   transparent stops drawing the background, a colour draws it. What the
+   field had is kept and put back when the declarations go away (a
+   conditional style that stops matching). Labels aren't touched. */
+static char kTRFieldChromeKey;
+static void TRApplyFieldChrome(NSTextField *f, NSDictionary *decls)
+{
+  NSString *bs = [decls[@"border-style"] lowercaseString];
+  NSString *bg = decls[@"background-color"] ?: decls[@"background"];
+  NSDictionary *orig = objc_getAssociatedObject(f, &kTRFieldChromeKey);
+  BOOL noBorder = [bs isEqualToString: @"none"] || [bs isEqualToString: @"hidden"];
+  if (orig == nil && !noBorder && bg == nil) return;
+  if (orig == nil && ![f isEditable] && ![f isBezeled]) return;   /* a label */
+  if (orig == nil)
+    {
+      orig = @{ @"bezeled": @([f isBezeled]), @"bordered": @([f isBordered]),
+                @"draws": @([f drawsBackground]), @"bg": [f backgroundColor] ?: [NSColor textBackgroundColor] };
+      objc_setAssociatedObject(f, &kTRFieldChromeKey, orig, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+  if (noBorder) { [f setBezeled: NO]; [f setBordered: NO]; }
+  else { [f setBezeled: [orig[@"bezeled"] boolValue]]; [f setBordered: [orig[@"bordered"] boolValue]]; }
+  NSString *b = [[bg stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+  if ([b isEqualToString: @"transparent"] || [b isEqualToString: @"none"])
+    [f setDrawsBackground: NO];
+  else if (b != nil && TRColorFromCSS(bg) != nil)
+    {
+      [f setBackgroundColor: TRColorFromCSS(bg)];
+      [f setDrawsBackground: YES];
+    }
+  else
+    {
+      [f setBackgroundColor: orig[@"bg"]];
+      [f setDrawsBackground: [orig[@"draws"] boolValue]];
+    }
+  [f setNeedsDisplay: YES];
+}
+
 static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 {
+  /* Views that style themselves (<textarea>). */
+  if ([view respondsToSelector: @selector(trellisApplyDeclarations:)])
+    {
+      [(id)view trellisApplyDeclarations: decls ?: @{}];
+      return;
+    }
   if ([view isKindOfClass: [NSScrollView class]])
     {
       NSString *bg = decls[@"background-color"] ?: decls[@"background"];
@@ -402,6 +446,7 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
         }
       return;
     }
+  if ([view isKindOfClass: [NSTextField class]]) TRApplyFieldChrome((NSTextField *)view, decls);
   if (![view isKindOfClass: [NSControl class]] || [decls count] == 0) return;
   NSControl *ctl = (NSControl *)view;
   NSString *v;

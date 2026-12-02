@@ -171,8 +171,12 @@ and border stroke in cairo.
   the whole of check-gui passes. Running Tests/View/appearance.sh by hand
   outside make fails to load the libraries (rc 127); run it through
   `make check-gui`.
-- **Not checked yet:** macOS (the Cocoa branch of the canvas check has
-  only been compiled for GNUstep here), and Windows.
+- **macOS** (trellis-conformance, mac-02 arm64, at 6f84ba5 and at
+  e56a36f without the cache): 0 build warnings, make check 4051/4051 and
+  engine 204/204, BOXPAINT OK in 10 of 10 runs under NSZombieEnabled both
+  ways. The canvas check reads 1.00 under Aqua and 0.12 under DarkAqua,
+  then back, every run.
+- **Not checked yet:** Windows.
 
 **Limits of the benchmark result:**
 - **One scenario:** trellis-gui-bench cards, which has 40 cards with a
@@ -189,7 +193,7 @@ and border stroke in cairo.
   falls back to parsing for the extras. That is correct, just slower.
 - **The decision:** worth landing for the code-quality reason, since it
   stops formatting strings during drawRect:, but it won't move the 4 ms
-  target on its own. It lands only together with a macOS run of BOXPAINT.
+  target on its own. Landed (6f84ba5) after the macOS run of BOXPAINT passed.
 
 ## Items, in the order they pay off
 

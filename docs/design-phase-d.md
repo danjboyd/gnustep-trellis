@@ -445,6 +445,48 @@ no drawing while deferred then drawn laid out, live resize at once, and
 the off switch. check-gui, make check, reference, parity and migration
 pass with it on.
 
+### Follow-ups: redraw union fixed, input measured apart (2026-12-02)
+
+**Redraw union.** Isolated: holding the draw lets a burst's scattered
+invalidations reach the root (the first opaque ancestor: rounded cards
+aren't opaque) and GNUstep merges them into one rect. Fix: while
+deferred, the root keeps invalidated rects apart (up to 48, then union)
+and, after the layout, merges only rects that contain or mostly overlap
+each other and draws each on its own. Box draws at 40 cards: 892 -> 267
+(today's per-turn layout: 251). SCHEDULE checks pixels after a scattered
+burst against a full redraw (0 differ; dropping the held rects makes
+288 differ).
+
+**Input latency, apart from the bench's event polling.** A 1 ms probe
+timer's lateness (how long an input event arriving then would wait for
+the main thread) and the time spent handling each click (hit-testing
+runs a deferred layout first). 7 runs per cell, median [min-max]:
+
+| clicks / cards | | layouts | busy ms | late ticks | worst tick ms | wait p50 ms | wait p95 ms | wait max ms | click mean ms | click max ms |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 100 ms / 40 | turn | 120 | 52.7 [50-70] | 0 [0-0] | 1.4 | 0.66 | 1.25 | 1.9 [1.7-10.3] | 0.45 | 1.5 |
+| | frame | 16 | 40.3 [31-47] | 0 [0-0] | 1.1 | 0.57 | 1.06 | 3.8 [2.7-4.4] | 0.87 | 2.0 |
+| 100 ms / 400 | turn | 120 | 449 [404-582] | 3 [0-12] | 13.3 [7.9-18.4] | 0.91 | 6.7 | 16.9 [8.0-18.8] | 0.51 | 1.4 |
+| | frame | 25 [21-27] | 206 [125-228] | 0 [0-0] | 1.1 [1.0-3.5] | 0.57 | 6.4 | 13.1 [9.0-14.1] | 5.0 [3.0-6.8] | 8.2 [4.8-12.2] |
+| 5 ms / 40 | turn | 120 | 53.4 | 0 | 1.3 | 0.68 | 1.31 | 2.2 | 0.11 | 1.2 |
+| | frame | 50 | 44.9 | 0 | 1.6 | 0.60 | 1.09 | 2.3 | 0.43 | 1.9 |
+| 5 ms / 400 | turn | 120 | 397 [365-431] | 0 [0-3] | 6.8 | 0.86 | 6.3 | 8.9 | 0.17 | 1.3 |
+| | frame | 79 [69-93] | 309 [247-432] | 0 [0-4] | 7.0 | 0.80 | 4.7 | 8.9 | 2.7 | 7.5 |
+
+- **Missed frames at 400 cards** (100 ms clicks): 3 [0-12] late ticks
+  -> 0 [0-0] in all 7 runs; worst tick 13.3 ms -> 1.1 ms.
+- **Busy time:** -23% (40), -54% (400).
+- **Waiting for the main thread:** about the same or a little better
+  (p95 1.25 -> 1.06 ms at 40, 6.7 -> 6.4 at 400); the worst wait is
+  higher at 40 (1.9 -> 3.8 ms) and lower at 400 (16.9 -> 13.1 ms).
+- **A click during a burst pays for the deferred layout** inside its
+  handling: 0.5 -> 5.0 ms mean (8.2 max) at 400 cards. Today that layout
+  already ran in an earlier turn. So click response gets up to one
+  layout slower while a burst is under way; that is the price of the
+  hit-test guarantee.
+- **Frequent clicks (every 5 ms)** keep flushing: 79 layouts instead of
+  120 at 400 cards, busy -22%, no late ticks either way.
+
 ## Rules
 
 - No layout result may change: make check, check-reference and

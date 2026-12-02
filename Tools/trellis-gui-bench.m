@@ -18,7 +18,8 @@
      list.scroll_ms, list.scroll_worst_ms, list.scroll_draws, list.scroll_layouts
      list.page_ms, list.page_layouts              (80 px steps: new rows)
      burst.<mode>.layouts, .box_draws, .busy_ms, .late_ticks, .worst_tick_ms,
-       .worst_input_ms, .mean_input_ms, .last_shown_ms
+       .input_wait_p50_ms/.p95/.max (a 1 ms probe's lateness: how long an
+       input event would wait), .click_handle_mean_ms/.max, .last_shown_ms
                                                   (120 text changes 2 ms apart, with
                                                    clicks every 5 ms and autodisplay;
                                                    mode turn = one layout per run-loop
@@ -241,6 +242,8 @@ static void Cards(int nCards, BOOL wrap)
   double nextTick, lastUpdateAt, worstTick;
   int lateTicks;
   double busy;
+  double nextProbe;
+  NSMutableArray *probeLate;   /* ms each 1 ms probe fired late */
 }
 @end
 
@@ -265,6 +268,16 @@ static void Cards(int nCards, BOOL wrap)
   if (late > 1.0 / 120) lateTicks++;
   nextTick += 1.0 / 60;
   while (nextTick < now) nextTick += 1.0 / 60;
+}
+/* A 1 ms timer: how late it fires is how long an input event arriving
+   then would wait for the main thread (independent of how the bench
+   polls its event queue). */
+- (void)probe:(NSTimer *)t
+{
+  double now = Now();
+  [probeLate addObject: @((now - nextProbe) * 1e3)];
+  nextProbe += 0.001;
+  while (nextProbe < now) nextProbe += 0.001;
 }
 - (void)post:(NSTimer *)t
 {
@@ -291,6 +304,9 @@ static void RunBurst(NSWindow *w, NSArray *labels, NSPoint click, BOOL coalesce,
   double layoutTime0 = gLayoutTime, boxDraw0 = gBoxDrawTime, labelDraw0 = gLabelDrawTime;
   double start = Now();
   d->nextTick = start + 1.0 / 60;
+  d->nextProbe = start + 0.001;
+  d->probeLate = [NSMutableArray array];
+  NSTimer *pr = [NSTimer scheduledTimerWithTimeInterval: 0.001 target: d selector: @selector(probe:) userInfo: nil repeats: YES];
   NSTimer *u = [NSTimer scheduledTimerWithTimeInterval: 0.002 target: d selector: @selector(update:) userInfo: nil repeats: YES];
   NSTimer *f = [NSTimer scheduledTimerWithTimeInterval: 1.0 / 60 target: d selector: @selector(tick:) userInfo: nil repeats: YES];
   /* Clicks every TRELLIS_BENCH_CLICK_MS ms (default 100: a fast user;
@@ -299,23 +315,25 @@ static void RunBurst(NSWindow *w, NSArray *labels, NSPoint click, BOOL coalesce,
   double clickEvery = (cms && atof(cms) > 0) ? atof(cms) / 1000.0 : 0.1;
   NSTimer *p = [NSTimer scheduledTimerWithTimeInterval: clickEvery target: d selector: @selector(post:) userInfo: nil repeats: YES];
   NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 0.6];
-  double worstInput = 0, sumInput = 0;
-  int inputs = 0;
+  double worstClick = 0, sumClick = 0;
+  int clicks = 0;
   while ([until timeIntervalSinceNow] > 0)
     {
       NSEvent *e = [NSApp nextEventMatchingMask: NSAnyEventMask untilDate: until
                                          inMode: NSDefaultRunLoopMode dequeue: YES];
       if (e == nil) continue;
+      double h0 = Now();
+      [NSApp sendEvent: e];
       if ([e type] == NSLeftMouseDown)
         {
-          double lat = Now() - [e timestamp];
-          if (lat > worstInput) worstInput = lat;
-          sumInput += lat;
-          inputs++;
+          /* Handling a click: hit-testing, which runs a pending layout. */
+          double h = Now() - h0;
+          if (h > worstClick) worstClick = h;
+          sumClick += h;
+          clicks++;
         }
-      [NSApp sendEvent: e];
     }
-  [p invalidate]; [u invalidate]; [f invalidate];
+  [p invalidate]; [u invalidate]; [f invalidate]; [pr invalidate];
   /* Drain the clicks still queued. */
   NSEvent *e;
   while ((e = [NSApp nextEventMatchingMask: NSAnyEventMask untilDate: [NSDate distantPast]
@@ -326,8 +344,15 @@ static void RunBurst(NSWindow *w, NSArray *labels, NSPoint click, BOOL coalesce,
   Out([NSString stringWithFormat: @"burst.%@.busy_ms", mode], busy * 1e3);
   Out([NSString stringWithFormat: @"burst.%@.late_ticks", mode], (double)d->lateTicks);
   Out([NSString stringWithFormat: @"burst.%@.worst_tick_ms", mode], d->worstTick * 1e3);
-  Out([NSString stringWithFormat: @"burst.%@.worst_input_ms", mode], worstInput * 1e3);
-  Out([NSString stringWithFormat: @"burst.%@.mean_input_ms", mode], inputs ? sumInput / inputs * 1e3 : -1);
+  NSArray *pl = [d->probeLate sortedArrayUsingSelector: @selector(compare:)];
+  double p50 = [pl count] ? [pl[[pl count] / 2] doubleValue] : -1;
+  double p95 = [pl count] ? [pl[([pl count] * 95) / 100] doubleValue] : -1;
+  double pmax = [pl count] ? [[pl lastObject] doubleValue] : -1;
+  Out([NSString stringWithFormat: @"burst.%@.input_wait_p50_ms", mode], p50);
+  Out([NSString stringWithFormat: @"burst.%@.input_wait_p95_ms", mode], p95);
+  Out([NSString stringWithFormat: @"burst.%@.input_wait_max_ms", mode], pmax);
+  Out([NSString stringWithFormat: @"burst.%@.click_handle_mean_ms", mode], clicks ? sumClick / clicks * 1e3 : -1);
+  Out([NSString stringWithFormat: @"burst.%@.click_handle_max_ms", mode], worstClick * 1e3);
   Out([NSString stringWithFormat: @"burst.%@.last_shown_ms", mode],
       gLastDraw > d->lastUpdateAt ? (gLastDraw - d->lastUpdateAt) * 1e3 : -1);
 }

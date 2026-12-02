@@ -8,6 +8,7 @@
    - the tree doesn't draw while its layout is deferred, and draws laid
      out at the deadline (no frame with new content in old places);
    - live resize lays out at once;
+   - after a scattered burst the window shows what a full redraw shows;
    - with coalescesLayoutToFrames = NO every turn lays out.
    Prints SCHEDULE OK. */
 #import <AppKit/AppKit.h>
@@ -117,6 +118,62 @@ int main(void)
       [root setStyleDeclarations: @"width: 100px; height: 50px" forSubview: a];   /* deferred */
       [w setContentSize: NSMakeSize(300, 200)];
       Expect("a window resize lays out at once", NSWidth([root frame]) == 300 && NSMinX([b frame]) == 100);
+
+      /* 6b. Pixels after a scattered burst equal a full redraw (the rects
+             held during the deferral are all drawn). GNUstep only: there
+             -cacheDisplayInRect: reads the window's backing store. */
+#ifdef GNUSTEP
+      {
+        NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 200)
+                                                   styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [pw setReleasedWhenClosed: NO];
+        CountBox *pr = [[CountBox alloc] initWithStyle:
+          @"flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 4px; align-content: flex-start; background-color: #f4f4f4"];
+        NSMutableArray *labels = [NSMutableArray array];
+        for (int c = 0; c < 6; c++)
+          {
+            CountBox *card = [[CountBox alloc] initWithStyle:
+              @"flex: 1 1 80px; flex-direction: column; padding: 3px; border-radius: 4px; background-color: #ffffff"];
+            [pr addSubview: card style: @""];
+            NSTextField *t = [NSTextField labelWithString: @"Value"];
+            [card addSubview: t style: @""];
+            [labels addObject: t];
+          }
+        [pw setContentView: pr];
+        [pw orderFront: nil];
+        [pr setFrame: NSMakeRect(0, 0, 300, 200)];
+        [pr layoutTrellis];
+        [pw display];
+        for (int i = 0; i < 6; i++)
+          {
+            NSTextField *t = labels[(i * 5) % 6];
+            [t setStringValue: (i & 1) ? @"A much longer value text" : @"Hi"];
+            [(TRBoxView *)[t superview] invalidateSubview: t];
+            Turn();
+          }
+        Wait(0.05);
+        [pw displayIfNeeded];
+        NSRect b = [pr bounds];
+        NSBitmapImageRep *shown = [pr bitmapImageRepForCachingDisplayInRect: b];
+        [pr cacheDisplayInRect: b toBitmapImageRep: shown];
+        [pr display];
+        NSBitmapImageRep *fresh = [pr bitmapImageRepForCachingDisplayInRect: b];
+        [pr cacheDisplayInRect: b toBitmapImageRep: fresh];
+        long diff = 0;
+        for (int y = 0; y < (int)NSHeight(b); y++)
+          for (int x = 0; x < (int)NSWidth(b); x++)
+            {
+              NSUInteger p1[4] = {0}, p2[4] = {0};
+              [shown getPixel: p1 atX: x y: y];
+              [fresh getPixel: p2 atX: x y: y];
+              if (p1[0] != p2[0] || p1[1] != p2[1] || p1[2] != p2[2]) diff++;
+            }
+        Expect("after a scattered burst the window shows a full redraw's pixels", diff == 0);
+        if (diff) printf("     %ld pixels differ\n", diff);
+        [pw orderOut: nil];
+      }
+#endif
 
       /* 7. Off: every turn lays out. */
       [TRBoxView setCoalescesLayoutToFrames: NO];

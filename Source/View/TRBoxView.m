@@ -941,6 +941,8 @@ static NSString *TRLayoutText(TRStyle *st)
   BOOL _layoutScheduled;
   BOOL _layoutDeferred;          /* scheduled for a frame deadline, not the next turn */
   double _lastLayoutTime;        /* monotonic seconds of the last root layout */
+  NSMutableArray *_heldDirty;    /* rects invalidated while a layout is deferred (NSValue) */
+  BOOL _replaying;               /* drawing the held rects one by one */
   /* The Tab order may have changed since it was last built: set by every
      scheduled layout (the tree, a style, a hidden flag or a tab index
      changed) and by a pass that shows or hides a view; a pass caused
@@ -1458,17 +1460,16 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   _layoutScheduled = NO;
   _layoutDeferred = NO;
   TRCancelTrigger(self, _trigger);
+  /* Rects held for the deferred layout go back to normal invalidation. */
+  NSArray *held = _heldDirty;
+  _heldDirty = nil;
+  for (NSValue *v in held) [super setNeedsDisplayInRect: [v rectValue]];
 }
 
 - (void)runScheduledLayout
 {
   if (!_layoutScheduled) return;
   _layoutScheduled = NO;
-  if (_layoutDeferred)
-    {
-      _layoutDeferred = NO;
-      TRCancelTrigger(self, _trigger);
-    }
   /* Scheduled while this box was a root, and it has since been nested:
      the root lays the tree out (a stale layout here used to run the whole
      tree again, once for every box built before it was added). */
@@ -1555,12 +1556,21 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
 
 - (void)layoutRoot
 {
-  _layoutScheduled = NO;
-  if (_layoutDeferred)
+  /* A layout that ends a deferral keeps holding invalidated rects while
+     it moves views, then draws everything held, rect by rect. */
+  BOOL holding = _layoutDeferred;
+  TRCancelTrigger(self, _trigger);
+  [self layoutRootBody];
+  if (holding)
     {
       _layoutDeferred = NO;
-      TRCancelTrigger(self, _trigger);
+      [self drawHeldDirtyRects];
     }
+}
+
+- (void)layoutRootBody
+{
+  _layoutScheduled = NO;
   _lastLayoutTime = TRMonotonicNow();
   BOOL animate = _animateNextLayout && ![[self class] reducesMotion] && [self window] != nil
                  && ![self inLiveResize];
@@ -1931,6 +1941,89 @@ static NSUInteger gTRAppliedStamp = 0;
 /* A deferred layout holds the tree's drawing until it runs (the window
    keeps its needs-display marks and draws at the frame deadline), so a
    frame never shows new content in old places. */
+/* While its layout is deferred, a root keeps each invalidated rect apart
+   instead of letting GNUstep grow one union rect at the opaque ancestor
+   (scattered changes in a burst would union to most of the window, and
+   every view inside it would redraw). They are drawn one by one after
+   the deferred layout. */
+static const NSUInteger TRHeldDirtyLimit = 48;
+
+- (void)setNeedsDisplayInRect:(NSRect)r
+{
+  if (_layoutDeferred && !_replaying && ![self isNestedBox] && !NSIsEmptyRect(r))
+    {
+      if (_heldDirty == nil) _heldDirty = [NSMutableArray array];
+      if ([_heldDirty count] < TRHeldDirtyLimit)
+        {
+          [_heldDirty addObject: [NSValue valueWithRect: r]];
+          [[self window] setViewsNeedDisplay: YES];
+          return;
+        }
+    }
+  [super setNeedsDisplayInRect: r];
+}
+
+- (void)setNeedsDisplay:(BOOL)flag
+{
+  if (flag && _layoutDeferred && !_replaying && ![self isNestedBox])
+    {
+      [self setNeedsDisplayInRect: [self bounds]];
+      return;
+    }
+  [super setNeedsDisplay: flag];
+}
+
+/* Draws the rects held during a deferred layout, each on its own. */
+- (void)drawHeldDirtyRects
+{
+  NSArray *rects = _heldDirty;
+  _heldDirty = nil;
+  NSWindow *w = [self window];
+  if (w == nil || [rects count] == 0)
+    {
+      for (NSValue *v in rects) [super setNeedsDisplayInRect: [v rectValue]];
+      return;
+    }
+  /* One change arrives as several rects (the label's own mark, its old
+     and new frames, its row's and card's): merge rects that contain or
+     mostly overlap each other, so each area draws once. */
+  NSMutableArray *merged = [NSMutableArray array];
+  for (NSValue *v in rects)
+    {
+      NSRect r = [v rectValue];
+      BOOL changed = YES;
+      while (changed)
+        {
+          changed = NO;
+          for (NSUInteger i = 0; i < [merged count]; i++)
+            {
+              NSRect m = [merged[i] rectValue];
+              NSRect x = NSIntersectionRect(m, r);
+              CGFloat small = MIN(NSWidth(m) * NSHeight(m), NSWidth(r) * NSHeight(r));
+              if (!NSIsEmptyRect(x) && NSWidth(x) * NSHeight(x) >= 0.5 * small)
+                {
+                  r = NSUnionRect(m, r);
+                  [merged removeObjectAtIndex: i];
+                  changed = YES;
+                  break;
+                }
+            }
+        }
+      [merged addObject: [NSValue valueWithRect: r]];
+    }
+  _replaying = YES;
+  [w disableFlushWindow];
+  [super displayIfNeeded];       /* what is already invalid draws first */
+  for (NSValue *v in merged)
+    {
+      [super setNeedsDisplayInRect: [v rectValue]];
+      [super displayIfNeeded];
+    }
+  [w enableFlushWindow];
+  [w flushWindowIfNeeded];
+  _replaying = NO;
+}
+
 - (void)displayIfNeeded
 {
   if (_layoutDeferred && ![self isNestedBox]) return;

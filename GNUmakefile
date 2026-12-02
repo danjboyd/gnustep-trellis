@@ -236,6 +236,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/registry.m -o obj/gui-tests/registry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-grow.m -o obj/gui-tests/scroll-grow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/components.m -o obj/gui-tests/components $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/agent-safety.m -o obj/gui-tests/agent-safety $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled.m -o obj/gui-tests/disabled $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/direction.m -o obj/gui-tests/direction $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
@@ -310,6 +311,12 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/components > obj/gui-tests/components.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/components.log; then echo "COMPONENTS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/components.log | grep -E "^FAIL|COMPONENTS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/agent-safety > obj/gui-tests/agentsafe.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/agentsafe.log; then echo "AGENTSAFE FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/agentsafe.log | grep -E "^FAIL|AGENTSAFE"; \
+	  $(LINT) obj/gui-tests/tokens-bad.trellis --tokens-only > obj/gui-tests/linttokens.log 2>&1; \
+	  if [ "$$(grep -c "error \[token\]" obj/gui-tests/linttokens.log)" = 3 ]; then echo "LINTTOKENS OK"; \
+	  else echo "LINTTOKENS FAIL"; cat obj/gui-tests/linttokens.log; status=1; fi; \
 	  $(LINT) obj/gui-tests/registry-bad.trellis --schema obj/gui-tests/registry-schema.json > obj/gui-tests/lintschema.log 2>&1; \
 	  if [ "$$(grep -c -E "error \[(prop|element)\]" obj/gui-tests/lintschema.log)" = 3 ]; then echo "LINTSCHEMA OK"; \
 	  else echo "LINTSCHEMA FAIL"; cat obj/gui-tests/lintschema.log; status=1; fi; \

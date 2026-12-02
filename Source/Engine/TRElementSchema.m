@@ -132,7 +132,7 @@ NSSet<NSString *> *TRCommonElementAttributes(void)
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects: @"id", @"class", @"style", @"hidden", @"no-outlet", @"a11y-label",
-                                 @"role", @"tabindex", @"label-for", @"disabled", @"dir", @"slot", nil];
+                                 @"role", @"tabindex", @"label-for", @"disabled", @"dir", @"slot", @"arg", nil];
   });
   return set;
 }
@@ -404,7 +404,9 @@ static id TRCheckValue(TRProp *p, NSString *raw, NSString *name, NSString *prop,
       if (error) *error = TRSchemaError(doc, e, @"element", [NSString stringWithFormat: @"unknown element <%@>", name]);
       return nil;
     }
-  if ([e.children count] && ![_children containsObject: name])
+  NSUInteger kids = 0;
+  for (TRMarkupElement *c in e.children) if (![c.name isEqualToString: @"fallback"]) kids++;   /* an error boundary's */
+  if (kids && ![_children containsObject: name])
     {
       if (error)
         *error = TRSchemaError(doc, e, @"element", [NSString stringWithFormat: @"<%@> has no children (register it with acceptsChildren)", name]);
@@ -452,7 +454,8 @@ static void TRCollectFindings(TRElementSchema *s, TRMarkupElement *e, TRMarkupDo
   NSString *n = e.name;
   /* Elements inside a view-building element that the view handles itself
      (rich-text runs, popup and segmented items, a virtual's templates). */
-  BOOL handled = [inlineNames containsObject: n] || [n isEqualToString: @"item"] || [n isEqualToString: @"template"];
+  BOOL handled = [inlineNames containsObject: n] || [n isEqualToString: @"item"] || [n isEqualToString: @"template"]
+                 || [n isEqualToString: @"fallback"];
   if (!handled)
     {
       NSError *err = nil;
@@ -483,3 +486,160 @@ static void TRCollectFindings(TRElementSchema *s, TRMarkupElement *e, TRMarkupDo
 }
 
 @end
+
+
+/* ---- Tokens only ---- */
+
+static NSSet *TRCSSColourNames(void)
+{
+  static NSSet *set;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    set = [NSSet setWithArray: [@"aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue "
+      @"blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue "
+      @"darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid "
+      @"darkred darksalmon darkseagreen darkslateblue darkslategray darkturquoise darkviolet deeppink deepskyblue "
+      @"dimgray dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green "
+      @"greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lawngreen lemonchiffon lightblue "
+      @"lightcoral lightcyan lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue "
+      @"lightslategray lightsteelblue lightyellow lime limegreen linen magenta maroon mediumblue mediumorchid "
+      @"mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue "
+      @"mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegreen "
+      @"paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown "
+      @"royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray snow "
+      @"springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen"
+      componentsSeparatedByString: @" "]];
+  });
+  return set;
+}
+
+static BOOL TRIsColourProperty(NSString *p)
+{
+  return [p isEqualToString: @"color"] || [p hasPrefix: @"background"] || [p hasSuffix: @"shadow"] /* any shadow colour, whether or not Trellis draws it */
+      || ([p hasPrefix: @"border"] && ([p hasSuffix: @"color"] || [p isEqualToString: @"border"]
+                                      || [@[@"border-top", @"border-right", @"border-bottom", @"border-left"] containsObject: p]))
+      || [p hasPrefix: @"outline"];
+}
+
+static BOOL TRIsTokenLengthProperty(NSString *p)
+{
+  return [p hasPrefix: @"padding"] || [p hasPrefix: @"margin"] || [p isEqualToString: @"gap"]
+      || [p isEqualToString: @"row-gap"] || [p isEqualToString: @"column-gap"] || [p hasPrefix: @"border-radius"]
+      || [p hasSuffix: @"-radius"] || [p isEqualToString: @"font-size"] || [p isEqualToString: @"line-height"]
+      || [p isEqualToString: @"letter-spacing"];
+}
+
+/* The value with every var(...) removed, lower case. */
+static NSString *TRWithoutVars(NSString *v)
+{
+  NSMutableString *out = [NSMutableString string];
+  NSString *l = [v lowercaseString];
+  NSUInteger i = 0, n = [l length];
+  while (i < n)
+    {
+      if (i + 4 <= n && [[l substringWithRange: NSMakeRange(i, 4)] isEqualToString: @"var("])
+        {
+          int depth = 0;
+          for (; i < n; i++)
+            {
+              unichar c = [l characterAtIndex: i];
+              if (c == '(') depth++;
+              else if (c == ')' && --depth == 0) { i++; break; }
+            }
+          [out appendString: @" "];
+          continue;
+        }
+      [out appendFormat: @"%C", [l characterAtIndex: i]];
+      i++;
+    }
+  return out;
+}
+
+static NSString *TRLiteralColour(NSString *value)
+{
+  NSString *v = TRWithoutVars(value);
+  if ([v rangeOfString: @"#"].location != NSNotFound) return @"a #hex colour";
+  for (NSString *f in @[@"rgb(", @"rgba(", @"hsl(", @"hsla("])
+    if ([v rangeOfString: f].location != NSNotFound) return [NSString stringWithFormat: @"%@)", f];
+  NSCharacterSet *sep = [NSCharacterSet characterSetWithCharactersInString: @" ,()/\t"];
+  for (NSString *w in [v componentsSeparatedByCharactersInSet: sep])
+    if ([TRCSSColourNames() containsObject: w]) return [NSString stringWithFormat: @"the colour name %@", w];
+  return nil;
+}
+
+static NSString *TRLiteralLength(NSString *value)
+{
+  NSString *v = TRWithoutVars(value);
+  NSUInteger i = 0, n = [v length];
+  while (i < n)
+    {
+      unichar c = [v characterAtIndex: i];
+      BOOL startsNumber = (c >= '0' && c <= '9')
+        || (c == '.' && i + 1 < n && [v characterAtIndex: i + 1] >= '0' && [v characterAtIndex: i + 1] <= '9');
+      if (!startsNumber) { i++; continue; }
+      /* Digits inside a name (a token like --space-2, h1) aren't lengths. */
+      BOOL inName = NO;
+      if (i > 0)
+        {
+          unichar prev = [v characterAtIndex: i - 1];
+          inName = (prev >= 'a' && prev <= 'z') || prev == '-' || prev == '_';
+        }
+      NSUInteger start = i;
+      while (i < n && ((([v characterAtIndex: i] >= '0') && ([v characterAtIndex: i] <= '9')) || [v characterAtIndex: i] == '.')) i++;
+      double d = [[v substringWithRange: NSMakeRange(start, i - start)] doubleValue];
+      NSUInteger us = i;
+      while (i < n && [v characterAtIndex: i] >= 'a' && [v characterAtIndex: i] <= 'z') i++;
+      NSString *unit = [v substringWithRange: NSMakeRange(us, i - us)];
+      if (inName) continue;
+      if (d != 0 && [@[@"px", @"pt", @"em", @"rem", @"ch", @"vw", @"vh", @"ex", @"cm", @"mm", @"in"] containsObject: unit])
+        return [NSString stringWithFormat: @"%g%@", d, unit];
+    }
+  return nil;
+}
+
+static void TRCheckDeclarations(NSString *decls, NSUInteger line, NSString *where, NSMutableArray *out)
+{
+  for (NSString *piece in [decls componentsSeparatedByString: @";"])
+    {
+      NSRange colon = [piece rangeOfString: @":"];
+      if (colon.location == NSNotFound) continue;
+      NSString *prop = [[[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet:
+                          [NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+      NSString *val = [[piece substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet:
+                        [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+      if ([prop hasPrefix: @"--"]) continue;   /* defining a token is fine */
+      NSString *lit = nil, *kind = nil;
+      if (TRIsColourProperty(prop) && (lit = TRLiteralColour(val)) != nil) kind = @"colour";
+      else if (TRIsTokenLengthProperty(prop) && (lit = TRLiteralLength(val)) != nil) kind = @"length";
+      if (kind)
+        [out addObject: @{@"rule": @"token", @"severity": @"error", @"path": where, @"line": @(line), @"column": @0,
+                          @"message": [NSString stringWithFormat: @"%@: %@ uses %@; use a design token, var(--name)",
+                                       prop, val, lit]}];
+    }
+}
+
+NSArray *TRTokensOnlyFindings(TRMarkupDocument *doc)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  if (doc == nil || doc.root == nil) return out;
+  NSMutableSet *seen = [NSMutableSet set];
+  /* As written (var() unresolved); includes the style="" attribute. */
+  NSMutableArray *stack = [NSMutableArray arrayWithObject: doc.root];
+  for (TRMarkupElement *t in [doc.templates allValues]) [stack addObject: t];
+  while ([stack count])
+    {
+      TRMarkupElement *e = [stack lastObject];
+      [stack removeLastObject];
+      for (TRMatchedDeclarations *m in [doc rawDeclarationsForElement: e])
+        {
+          if (m.line == 0) continue;   /* Trellis's element defaults, not the author's */
+          NSUInteger line = m.line ?: e.line;
+          NSString *key = [NSString stringWithFormat: @"%lu|%@", (unsigned long)line, m.declarations];
+          if ([seen containsObject: key]) continue;
+          [seen addObject: key];
+          TRCheckDeclarations(m.declarations, line, m.condition ? @"style @container" : @"style", out);
+        }
+      [stack addObjectsFromArray: e.children];
+    }
+  return out;
+}

@@ -261,11 +261,12 @@ static TRBoxView *TRInspectLoad(TRMarkupDocument *doc, TRInspectOptions *options
 {
   id owner = options.ownerClass ? [[TRInspectOwnerProbe alloc] initWithClass: options.ownerClass] : nil;
   TRLoadOptions *lo = nil;
-  if (options.registry || options.allowedElements)
+  if (options.registry || options.allowedElements || options.allowedActions)
     {
       lo = [TRLoadOptions new];
       lo.registry = options.registry;
       lo.allowedElements = options.allowedElements;
+      lo.allowedActions = options.allowedActions;
       [lo setTrellisInspecting: YES];
     }
   TRBoxView *box = [TRLoader loadDocument: doc owner: owner options: lo error: error];
@@ -323,6 +324,9 @@ NSArray<TRLintFinding *> *TRLintFindingsForDocument(TRMarkupDocument *doc, NSArr
                                                     TRInspectOptions *options)
 {
   NSMutableArray *out = [NSMutableArray array];
+  if (options.tokensOnly)
+    for (NSDictionary *f in TRTokensOnlyFindings(doc))
+      [out addObject: [[TRLintFinding alloc] initWithDictionary: f]];
   for (NSNumber *wn in widths)
     {
       @autoreleasepool

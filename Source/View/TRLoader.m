@@ -789,7 +789,26 @@ static TRElementSchema *gTRLoadSchema;
 static BOOL gTRLoadInspecting;
 static char kTRDocumentOptionsKey;
 static char kTRComponentBaseStyleKey;
+static char kTRActionArgumentKey;
+static char kTRErrorBoundaryKey;
+
+@implementation NSView (TRActionArgument)
+- (NSString *)tr_actionArgument { return objc_getAssociatedObject(self, &kTRActionArgumentKey); }
+@end
+
+static BOOL TRActionAllowed(NSString *action)
+{
+  NSSet *allowed = [gTRLoadOptions allowedActions];
+  return allowed == nil || [allowed containsObject: action];
+}
+static NSString *TRAllowedActionList(void)
+{
+  return [[[[gTRLoadOptions allowedActions] allObjects] sortedArrayUsingSelector: @selector(compare:)]
+           componentsJoinedByString: @", "];
+}
 static int gTRComponentDepth = 0;
+static BOOL gTRBoundaryActive = NO;
+static BOOL gTRSchemaSkipFallbackCheck = NO;
 
 @interface TRElementContext (TRLoader)
 - (instancetype)initWithProps:(NSDictionary *)props name:(NSString *)name identifier:(NSString *)ident
@@ -835,9 +854,18 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
   TRElementRegistry *_registry;
   NSSet *_allowed;
   BOOL _inspecting;
+  NSSet *_allowedActions;
+  BOOL _isolates;
 @public
   BOOL _componentBody;   /* loading a component's body: ids are not outlets */
+  NSMutableArray *_boundaryErrors;
 }
+
+- (NSSet *)allowedActions { return _allowedActions; }
+- (void)setAllowedActions:(NSSet *)a { _allowedActions = [a copy]; }
+- (BOOL)isolatesElementErrors { return _isolates; }
+- (void)setIsolatesElementErrors:(BOOL)f { _isolates = f; }
+- (NSArray *)boundaryErrors { return [_boundaryErrors copy] ?: @[]; }
 
 static void TRCheckAllowedNames(NSSet *allowed, TRElementRegistry *registry)
 {
@@ -921,6 +949,25 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* App-defined elements and the allow-list (TRLoadOptions). */
   NSDictionary *props = nil;
+  BOOL registeredElement = gTRLoadOptions.registry != nil && [gTRLoadOptions.registry.elementNames containsObject: n];
+  if (registeredElement && gTRLoadOptions.isolatesElementErrors && !gTRBoundaryActive)
+    {
+      /* Error boundary: build it; on failure, the fallback instead. */
+      gTRBoundaryActive = YES;
+      NSError *err = nil;
+      NSView *built = nil;
+      @try { built = [self viewForElement: e document: doc owner: owner error: &err]; }
+      @finally { gTRBoundaryActive = NO; }
+      if (built != nil) return built;
+      if (gTRLoadOptions->_boundaryErrors == nil) gTRLoadOptions->_boundaryErrors = [NSMutableArray array];
+      if (err) [gTRLoadOptions->_boundaryErrors addObject: err];
+      return [self fallbackForElement: e document: doc owner: owner error: error];
+    }
+  if (gTRSchemaSkipFallbackCheck == NO && [n isEqualToString: @"fallback"])
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"element", @"<fallback> belongs inside a registered element or component");
+      return nil;
+    }
   if (gTRLoadSchema)
     {
       NSError *err = nil;
@@ -1290,6 +1337,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       [[rl cell] setLineBreakMode: wraps ? NSLineBreakByWordWrapping : NSLineBreakByTruncatingTail];
       rl.linkTarget = owner;
       for (NSDictionary *r in runs)
+        if (r[@"action"] && !TRActionAllowed(r[@"action"]))
+          {
+            if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"<a action=\"%@\"> is not allowed here (allowed: %@)",
+                                                  r[@"action"], TRAllowedActionList());
+            return nil;
+          }
+      for (NSDictionary *r in runs)
         if (r[@"action"] && owner != nil && ![owner respondsToSelector: NSSelectorFromString(r[@"action"])])
           {
             if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"<a action=\"%@\">: %@ does not implement -%@",
@@ -1304,7 +1358,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   if (!container && !component && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"]
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"]
-      && ![v isKindOfClass: [TRRichLabel class]] && [e.children count])
+      && ![v isKindOfClass: [TRRichLabel class]] && [e.children count]
+      && !(registeredElement && [e.children count] == 1 && [[e.children[0] name] isEqualToString: @"fallback"]))
     {
       if (error) *error = TRLoadError(doc, e.children[0], @"<%@> cannot contain elements", n);
       return nil;
@@ -1343,6 +1398,12 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (error) *error = TRLoadError(doc, e, @"<%@> does not send actions", n);
           return nil;
         }
+      if (!TRActionAllowed(action))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@' is not allowed here (allowed: %@)",
+                                                action, TRAllowedActionList());
+          return nil;
+        }
       SEL sel = NSSelectorFromString(action);
       if (owner != nil && ![owner respondsToSelector: sel])
         {
@@ -1353,6 +1414,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       [(NSControl *)v setTarget: owner];
       [(NSControl *)v setAction: sel];
     }
+  if (a[@"arg"])
+    objc_setAssociatedObject(v, &kTRActionArgumentKey, a[@"arg"], OBJC_ASSOCIATION_COPY_NONATOMIC);
 
   /* Outlet (not for ids inside a component's body: each use would
      overwrite the last). */
@@ -1378,6 +1441,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   if (box)
     for (TRMarkupElement *c in e.children)
       {
+        if (registeredElement && [c.name isEqualToString: @"fallback"]) continue;   /* the error boundary's */
         NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
         if (cv == nil) return nil;
         [box addSubview: cv];
@@ -1680,6 +1744,39 @@ void TRUpdateThemeTokens(void)
   return box;
 }
 
+/* What an error boundary shows for an element that failed: its use
+   site's <fallback> child (built by the using document), or a one-line
+   placeholder. */
++ (NSView *)fallbackForElement:(TRMarkupElement *)e document:(TRMarkupDocument *)doc owner:(id)owner
+                         error:(NSError **)error
+{
+  TRBoxView *box = [TRBoxView boxWithStyle: @"flex-direction: column"];
+  [box setIdentifier: [e identifier] ?: @""];
+  TRMarkupElement *fb = nil;
+  for (TRMarkupElement *c in e.children)
+    if ([c.name isEqualToString: @"fallback"]) { fb = c; break; }
+  if (fb != nil)
+    {
+      for (TRMarkupElement *c in fb.children)
+        {
+          NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
+          if (cv == nil) return nil;
+          [box addSubview: cv];
+          if (![self applyStylesOf: c toView: cv inBox: box document: doc error: error]) return nil;
+        }
+      if ([fb.children count] == 0 && [fb.text length])
+        [box addSubview: TRMakeLabel(fb.text, YES) style: @""];
+    }
+  else
+    {
+      NSTextField *t = TRMakeLabel([NSString stringWithFormat: @"<%@> couldn't be shown", e.name], YES);
+      [t setTextColor: [NSColor disabledControlTextColor]];
+      [box addSubview: t style: @""];
+    }
+  objc_setAssociatedObject(box, &kTRErrorBoundaryKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  return box;
+}
+
 /* A component used in a document: its body expanded with the props,
    loaded with the library's styles, and the use site's children put in
    its slots (built and styled by the using document). */
@@ -1697,6 +1794,7 @@ void TRUpdateThemeTokens(void)
   NSMutableDictionary *fill = [NSMutableDictionary dictionary];   /* slot -> children */
   for (TRMarkupElement *c in e.children)
     {
+      if ([c.name isEqualToString: @"fallback"]) continue;   /* the error boundary's */
       NSString *sn = c.attributes[@"slot"] ?: @"";
       if (![slots containsObject: sn])
         {
@@ -1719,6 +1817,7 @@ void TRUpdateThemeTokens(void)
     {
       TRLoadOptions *inner = [TRLoadOptions new];
       inner.registry = registry;          /* components may use components */
+      inner.allowedActions = gTRLoadOptions.allowedActions;   /* the document's action allow-list holds inside */
       inner->_componentBody = YES;        /* the library is trusted: no allow-list inside */
       if ([gTRLoadOptions trellisInspecting]) [inner setTrellisInspecting: YES];
       gTRComponentDepth++;

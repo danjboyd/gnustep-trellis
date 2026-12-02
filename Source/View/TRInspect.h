@@ -45,6 +45,11 @@ TR_MAIN_THREAD
    0.13). Factories run with isInspecting set and no owner. */
 @property (nonatomic, strong, nullable) TRElementRegistry *registry;
 @property (nonatomic, copy, nullable) NSSet<NSString *> *allowedElements;
+/* As TRLoadOptions.allowedActions (since 0.13). */
+@property (nonatomic, copy, nullable) NSSet<NSString *> *allowedActions;
+/* Also report TRTokensOnlyFindings for the document (rule "token";
+   since 0.13): for documents an agent writes. */
+@property (nonatomic) BOOL tokensOnly;
 @end
 
 /* Lints the document at each width as trellis-render does: loaded fresh

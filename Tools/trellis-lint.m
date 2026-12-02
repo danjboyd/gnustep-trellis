@@ -23,6 +23,7 @@
 
 static int gErrors = 0, gWarnings = 0;
 static TRElementSchema *gSchema;   /* --schema */
+static BOOL gTokensOnly;            /* --tokens-only */
 
 static void TRReport(NSString *where, NSString *sev, NSString *rule, NSString *msg)
 {
@@ -400,6 +401,9 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
 /* Elements the loader knows (TRLoader.m); anything else fails to load. */
 static void TRLintElements(TRMarkupDocument *doc, NSString *path)
 {
+  if (gTokensOnly)
+    for (NSDictionary *f in TRTokensOnlyFindings(doc))
+      TRReport([NSString stringWithFormat: @"%@:%@", path, f[@"line"]], @"error", f[@"rule"], f[@"message"]);
   if (gSchema)
     {
       /* Registered elements, their props and the allow-list. */
@@ -587,6 +591,8 @@ int main(int argc, const char **argv)
           NSString *a = args[i];
           if ([a isEqualToString: @"--owner"] && i + 1 < argc)
             owner = args[++i];
+          else if ([a isEqualToString: @"--tokens-only"])
+            gTokensOnly = YES;
           else if ([a isEqualToString: @"--schema"] && i + 1 < argc)
             {
               NSString *sp = args[++i];
@@ -606,7 +612,7 @@ int main(int argc, const char **argv)
         }
       if ([inputs count] == 0)
         {
-          fprintf(stderr, "usage: trellis-lint frames.json... | Screen.trellis [--owner Owner.h] [--schema Schema.json]\n");
+          fprintf(stderr, "usage: trellis-lint frames.json... | Screen.trellis [--owner Owner.h] [--schema Schema.json] [--tokens-only]\n");
           return 2;
         }
       for (NSString *path in inputs)

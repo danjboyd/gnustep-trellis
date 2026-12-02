@@ -5,6 +5,7 @@
 */
 
 #import "TRTokenField.h"
+#import <objc/runtime.h>   /* sel_isEqual: AppKit.h does not bring it in on macOS */
 
 @interface TRTokenField () <NSTextFieldDelegate>
 @end

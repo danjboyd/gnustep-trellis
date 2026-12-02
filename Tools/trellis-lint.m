@@ -346,17 +346,26 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
    border. */
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
-  NSSet *boxes = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template", nil];
+  NSSet *boxes = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template", @"popover", nil];
   for (TRMarkupElement *e in [doc allElements])
     {
       if ([boxes containsObject: e.name] || [e.name isEqualToString: @"item"]) continue;
       NSDictionary *d = TRAllDecls(doc, e);
       NSMutableArray *found = [NSMutableArray array];
       BOOL button = [e.name isEqualToString: @"button"];
+      /* Fields and textareas draw a background (0.13), and a field takes
+         border: none (no bezel). */
+      BOOL fieldLike = [e.name isEqualToString: @"field"] || [e.name isEqualToString: @"textarea"];
       for (NSString *k in @[@"background", @"background-color", @"border", @"border-color", @"border-style", @"border-radius"])
-        if (d[k] && !([e.name isEqualToString: @"scroll"] && [k hasPrefix: @"background"])
-            && !(button && ([k hasPrefix: @"background"] || [k isEqualToString: @"border-radius"])))
-          [found addObject: k];
+        {
+          NSString *val = [[d[k] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+          BOOL noBorder = [val isEqualToString: @"none"] || [val isEqualToString: @"hidden"] || [val isEqualToString: @"0"];
+          if (d[k] && !([e.name isEqualToString: @"scroll"] && [k hasPrefix: @"background"])
+              && !(button && ([k hasPrefix: @"background"] || [k isEqualToString: @"border-radius"]))
+              && !(fieldLike && [k hasPrefix: @"background"])
+              && !([e.name isEqualToString: @"field"] && ([k isEqualToString: @"border"] || [k isEqualToString: @"border-style"]) && noBorder))
+            [found addObject: k];
+        }
       if ([found count] == 0) continue;
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
       TRReport(where, @"warning", @"leaf-box-style", [NSString stringWithFormat:
@@ -426,7 +435,7 @@ static void TRLintElements(TRMarkupDocument *doc, NSString *path)
   NSSet *known = [NSSet setWithObjects:
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
-    @"slider", @"progress", @"image", @"separator", @"spacer", @"view",
+    @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   for (TRMarkupElement *e in [doc allElements])
     if (![known containsObject: e.name])

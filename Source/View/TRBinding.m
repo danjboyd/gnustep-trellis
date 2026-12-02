@@ -8,6 +8,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import <objc/runtime.h>
+#import "TRPopover+Internal.h"
 
 static char kTRBindingSpecKey, kTRBindingObserversKey, kTRBoundListKey;
 static NSMutableArray *gTRPending;   /* the current load's bound views */
@@ -294,6 +295,22 @@ static void TRBindList(TRVirtualBox *vb, NSDictionary *spec, id context, TREleme
 
 static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegistry *registry, BOOL observe, id owner)
 {
+  if (spec[@"items"] && [v isKindOfClass: [TRPopover class]])
+    {
+      TRPopover *pop = (TRPopover *)v;
+      id iv = TRCurrentValue(context, spec[@"items"]);
+      [pop trellisSetItems: [iv isKindOfClass: [NSArray class]] ? iv : @[]];
+      if (observe)
+        {
+          __weak id weakContext = context;
+          NSString *path = spec[@"items"];
+          TRObserve(v, context, path, ^(NSView *view) {
+            id nv = TRCurrentValue(weakContext, path);
+            [(TRPopover *)view trellisSetItems: [nv isKindOfClass: [NSArray class]] ? nv : @[]];
+          });
+        }
+      return;
+    }
   if (spec[@"items"] && [v isKindOfClass: [TRVirtualBox class]])
     {
       if (observe) TRBindList((TRVirtualBox *)v, spec, context, registry, owner);

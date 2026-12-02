@@ -1,0 +1,72 @@
+/* TRPopover.h - the object <popover> creates (since 0.13).
+
+   <popover id="suggest" anchor="to" action="pickSuggestion:"
+            style="width: 380px; padding: 6px; background-color: var(--tr-window)">
+     ...rows...
+   </popover>
+
+   A floating box under (or above) its anchor element, in a borderless
+   child window, so no scroll view or window edge clips it. Trellis lays
+   its content out like any box; it takes no space where it's written.
+   It never becomes key: the keyboard stays in the anchor field. The owner
+   shows and closes it and forwards the field's key commands:
+
+     - (BOOL)control:(NSControl *)c textView:(NSTextView *)tv doCommandBySelector:(SEL)cmd
+     { return [self.suggest trellisHandleCommand: cmd]; }
+
+   moveUp:/moveDown: move the selection, insertNewline:/insertTab: send
+   the action (when a row is selected), cancelOperation: closes. A click
+   on a row selects it and sends the action. It also closes when the
+   anchor field ends editing and when its window stops being key.
+
+   Rows are the content's children: written in the markup, or, with
+   items="key.path" and template="component", one row per item of the
+   data context's array (props from each item), kept current. The
+   selected row gets selected-style= (default: the theme's highlight
+   colours; its color: goes to the row's text).
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import <AppKit/AppKit.h>
+
+@class TRBoxView;
+
+NS_ASSUME_NONNULL_BEGIN
+
+typedef NS_ENUM(NSInteger, TRPopoverPlacement) {
+  TRPopoverPlacementBelow = 0,
+  TRPopoverPlacementAbove
+};
+
+@interface TRPopover : NSView
+@property (nonatomic, readonly) TRBoxView *contentBox;
+/* The anchor: an element id in the same document (anchor=), or a view. */
+@property (nonatomic, copy, nullable) NSString *anchorIdentifier;
+@property (nonatomic, weak, nullable) NSView *anchorView;
+@property (nonatomic) TRPopoverPlacement placement;     /* placement="below|above" */
+@property (nonatomic) NSPoint offset;                   /* offset="x y"; default 0 4 */
+@property (nonatomic, copy, nullable) NSString *selectedStyle;
+@property (nonatomic, weak, nullable) id target;
+@property (nonatomic, nullable) SEL action;
+
+@property (nonatomic, readonly, getter=isShown) BOOL shown;
+- (void)show;
+- (void)close;
+
+@property (nonatomic, readonly) NSArray<NSView *> *rows;
+/* -1 for none. Setting it restyles the rows; out-of-range clamps to -1. */
+@property (nonatomic) NSInteger selectedIndex;
+/* With items=: the selected item (else nil). */
+@property (nonatomic, readonly, nullable) id selectedItem;
+@property (nonatomic, readonly, copy, nullable) NSArray *items;
+
+/* For the anchor field's -control:textView:doCommandBySelector:. YES if
+   the popover handled the command. */
+- (BOOL)trellisHandleCommand:(SEL)command;
+/* The panel's frame on screen while shown (tests, previews). */
+@property (nonatomic, readonly) NSRect screenFrame;
+@end
+
+NS_ASSUME_NONNULL_END

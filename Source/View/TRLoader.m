@@ -14,6 +14,7 @@
 #import "TRTelemetry.h"
 #import "TRIcon.h"
 #import "TRTextArea.h"
+#import "TRPopover+Internal.h"
 #import <objc/runtime.h>
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -1165,6 +1166,42 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     v = TRMakeLabel(a[@"text"] ?: text, TRYes(a[@"wraps"]));
   else if ([n isEqualToString: @"text"])
     v = TRMakeLabel(a[@"text"] ?: text, YES);
+  else if ([n isEqualToString: @"popover"])
+    {
+      if ([a[@"anchor"] length] == 0)
+        {
+          if (error) *error = TRLoadError(doc, e, @"<popover> needs anchor=\"id\" (the element it hangs from)");
+          return nil;
+        }
+      TRPopover *pop = [[TRPopover alloc] initWithFrame: NSZeroRect];
+      pop.anchorIdentifier = a[@"anchor"];
+      NSString *pl = a[@"placement"];
+      if (pl && ![pl isEqualToString: @"below"] && ![pl isEqualToString: @"above"])
+        {
+          if (error) *error = TRLoadError(doc, e, @"<popover placement=\"%@\">: use below or above", pl);
+          return nil;
+        }
+      if ([pl isEqualToString: @"above"]) pop.placement = TRPopoverPlacementAbove;
+      if (a[@"offset"])
+        {
+          NSArray *parts = [[a[@"offset"] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]
+                            componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+          pop.offset = NSMakePoint([parts[0] doubleValue], [parts count] > 1 ? [[parts lastObject] doubleValue] : 4);
+        }
+      pop.selectedStyle = TRResolveVars(a[@"selected-style"] ?: @"background-color: var(--tr-highlight); color: var(--tr-highlight-text)", doc, e);
+      if (a[@"items"])
+        {
+          NSString *tpl = a[@"template"];
+          TRElementRegistry *reg = gTRLoadOptions.registry;
+          if (tpl == nil || ![[reg componentNames] containsObject: tpl])
+            {
+              if (error) *error = TRLoadError(doc, e, @"<popover items=> needs template=\"name\" naming a registered component (one row per item)");
+              return nil;
+            }
+          [pop trellisSetRowComponent: tpl registry: reg owner: [gTRLoadOptions trellisInspecting] ? nil : owner];
+        }
+      v = pop;
+    }
   else if ([n isEqualToString: @"textarea"])
     {
       TRTextArea *ta = [[TRTextArea alloc] initWithFrame: NSMakeRect(0, 0, 200, 60)];
@@ -1417,7 +1454,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   if (!container && !component && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"]
       && ![n isEqualToString: @"scroll"]
-      && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"]
+      && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]
       && ![v isKindOfClass: [TRRichLabel class]] && [e.children count]
       && !(registeredElement && [e.children count] == 1 && [[e.children[0] name] isEqualToString: @"fallback"]))
     {
@@ -1451,6 +1488,25 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Action. */
   NSString *action = a[@"action"];
+  if (action && [v isKindOfClass: [TRPopover class]])
+    {
+      if (!TRActionAllowed(action))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@' is not allowed here (allowed: %@)",
+                                                action, TRAllowedActionList());
+          return nil;
+        }
+      SEL psel = NSSelectorFromString(action);
+      if (owner != nil && ![owner respondsToSelector: psel])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@': %@ does not implement -%@",
+                                                action, NSStringFromClass([owner class]), action);
+          return nil;
+        }
+      ((TRPopover *)v).target = owner;
+      ((TRPopover *)v).action = psel;
+      action = nil;
+    }
   if (action)
     {
       if (![v isKindOfClass: [NSControl class]])
@@ -1479,7 +1535,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     objc_setAssociatedObject(v, &kTRActionArgumentKey, a[@"arg"], OBJC_ASSOCIATION_COPY_NONATOMIC);
 
   /* Bindings: recorded now, bound to the data context once loaded. */
-  if (a[@"bind"] || a[@"bind-hidden"] || ([n isEqualToString: @"virtual"] && a[@"items"]))
+  if (a[@"bind"] || a[@"bind-hidden"] || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"]) && a[@"items"]))
     {
       if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
         {
@@ -1512,7 +1568,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Children. */
   TRBoxView *box = container ? (TRBoxView *)v
-                 : ([v isKindOfClass: [TRScrollBox class]] ? [(TRScrollBox *)v contentBox] : nil);
+                 : ([v isKindOfClass: [TRScrollBox class]] ? [(TRScrollBox *)v contentBox]
+                    : ([v isKindOfClass: [TRPopover class]] ? [(TRPopover *)v contentBox] : nil));
   if (box)
     for (TRMarkupElement *c in e.children)
       {
@@ -1553,7 +1610,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 + (BOOL)applyStylesOf:(TRMarkupElement *)e toView:(NSView *)v inBox:(TRBoxView *)box
              document:(TRMarkupDocument *)doc error:(NSError **)error
 {
-  TRCompiledStyle *cs = (gTRCompilingTemplate && gTRCompileTemplateStyles) ? TRCompiledStyleFor(e, doc) : nil;
+  TRCompiledStyle *cs = (gTRCompilingTemplate && gTRCompileTemplateStyles && ![v isKindOfClass: [TRPopover class]])
+    ? TRCompiledStyleFor(e, doc) : nil;
   if (cs != nil)
     {
       @try
@@ -1565,6 +1623,23 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               if (box == nil) [(TRBoxView *)v addConditionalStyle: m.declarations when: m.condition];
               else [box addConditionalStyle: m.declarations when: m.condition forSubview: v];
             }
+        }
+      @catch (NSException *ex)
+        {
+          if (error) *error = TRLoadError(doc, e, @"%@", [ex reason]);
+          return NO;
+        }
+      return YES;
+    }
+  if ([v isKindOfClass: [TRPopover class]])
+    {
+      NSMutableArray *ps = [NSMutableArray arrayWithObject: @"flex-direction: column"];   /* rows stack */
+      for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+        if (m.condition == nil) [ps addObject: m.declarations];
+      @try
+        {
+          [[(TRPopover *)v contentBox] setStyleDeclarations: [ps componentsJoinedByString: @"; "]];
+          if (box) [box setStyleDeclarations: @"display: none" forSubview: v];
         }
       @catch (NSException *ex)
         {
@@ -2129,6 +2204,35 @@ static BOOL TRIconRightToLeft(TRMarkupElement *e)
 #else
   return [NSApp userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionRightToLeft;
 #endif
+}
+
+/* var(--name[, fallback]) in a run-time style string, from the element's
+   custom properties (the theme's --tr-* tokens included). */
+static NSString *TRResolveVars(NSString *s, TRMarkupDocument *doc, TRMarkupElement *e)
+{
+  if ([s rangeOfString: @"var("].location == NSNotFound) return s;
+  NSMutableDictionary *vars = [[TRMarkupDocument builtinCustomProperties] mutableCopy] ?: [NSMutableDictionary dictionary];
+  NSDictionary *own = doc ? [doc customPropertiesForElement: e] : nil;
+  if (own) [vars addEntriesFromDictionary: own];
+  NSMutableString *out = [NSMutableString string];
+  NSUInteger i = 0, n = [s length];
+  while (i < n)
+    {
+      NSRange r = [s rangeOfString: @"var(" options: 0 range: NSMakeRange(i, n - i)];
+      if (r.location == NSNotFound) { [out appendString: [s substringFromIndex: i]]; break; }
+      [out appendString: [s substringWithRange: NSMakeRange(i, r.location - i)]];
+      NSRange close = [s rangeOfString: @")" options: 0 range: NSMakeRange(NSMaxRange(r), n - NSMaxRange(r))];
+      if (close.location == NSNotFound) { [out appendString: [s substringFromIndex: r.location]]; break; }
+      NSString *inner = [s substringWithRange: NSMakeRange(NSMaxRange(r), close.location - NSMaxRange(r))];
+      NSRange comma = [inner rangeOfString: @","];
+      NSString *name = [(comma.location == NSNotFound ? inner : [inner substringToIndex: comma.location])
+                        stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+      NSString *fb = comma.location == NSNotFound ? nil
+        : [[inner substringFromIndex: NSMaxRange(comma)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+      [out appendString: vars[name] ?: fb ?: @""];
+      i = NSMaxRange(close);
+    }
+  return out;
 }
 
 static NSError *TRUnknownIconError(TRMarkupDocument *doc, TRMarkupElement *e, NSString *name)

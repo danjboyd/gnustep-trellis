@@ -229,7 +229,8 @@ static NSString *TROrList(NSArray *values)
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"virtual", @"label", @"text",
                                  @"field", @"button", @"checkbox", @"radio", @"popup", @"image", @"slider",
-                                 @"progress", @"separator", @"spacer", @"view", @"split", @"segmented", nil];
+                                 @"progress", @"separator", @"spacer", @"view", @"split", @"segmented",
+                                 @"textarea", @"popover", nil];
   });
   return set;
 }

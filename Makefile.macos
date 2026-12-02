@@ -130,8 +130,10 @@ conformance-record: all
 # under NSZombieEnabled except the benchmark. A test fails on a non-zero
 # exit, a FAIL line, or a message to a freed object. preview-open-file is
 # GNUstep's alert check (it needs -finishLaunching in a GUI session), so it
-# is left out. Needs hot reload compiled in (no hot_reload=no) for HOTRELOAD.
-VIEW_TESTS := $(filter-out preview-open-file,$(basename $(notdir $(wildcard Tests/View/*.m))))
+# is left out, and so is inspect-dump (a helper of the Linux-only
+# Tests/View/inspect-parity.py). Needs hot reload compiled in (no
+# hot_reload=no) for HOTRELOAD.
+VIEW_TESTS := $(filter-out preview-open-file inspect-dump,$(basename $(notdir $(wildcard Tests/View/*.m))))
 TIMEOUT    := perl -e 'alarm shift; exec @ARGV or die'
 
 check-view: gui

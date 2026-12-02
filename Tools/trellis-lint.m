@@ -269,6 +269,17 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
       NSString *role = a[@"role"];
       if (role && ![role isEqualToString: @"group"] && ![role isEqualToString: @"none"])
         TRReport(where, @"error", @"role", [NSString stringWithFormat: @"role \"%@\" is not supported (use group or none)", role]);
+      if (a[@"icon"] && ![TRIconNameList() containsObject: a[@"icon"]])
+        TRReport(where, @"error", @"icon", [NSString stringWithFormat:
+          @"icon=\"%@\" is not a Trellis icon (icons: %@)", a[@"icon"], [TRIconNameList() componentsJoinedByString: @", "]]);
+      /* An icon-only button must say what it does. */
+      if (a[@"icon"] && [e.name isEqualToString: @"button"] && ![a[@"a11y-label"] length]
+          && [[(a[@"title"] ?: e.text ?: @"") stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length] == 0)
+        {
+          TRReport(where, @"error", @"icon-label", [NSString stringWithFormat:
+            @"<button icon=\"%@\"> has no accessible name: add a11y-label=\"...\" (what it does, e.g. \"Close\")", a[@"icon"]]);
+          continue;
+        }
       if ([role isEqualToString: @"none"] || [a[@"a11y-label"] length]) continue;
       if ([e identifier] && [labelled containsObject: [e identifier]]) continue;
       NSString *n = e.name;

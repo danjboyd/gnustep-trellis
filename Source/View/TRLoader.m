@@ -12,6 +12,7 @@
 #import "TRAppKitCompat.h"
 #import "TRBinding.h"
 #import "TRTelemetry.h"
+#import "TRIcon.h"
 #import <objc/runtime.h>
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -1139,6 +1140,26 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (a[@"autosave"]) sv.paneSizesAutosaveName = a[@"autosave"];
       v = sv;
     }
+  else if ([n isEqualToString: @"label"] && a[@"icon"])
+    {
+      /* A decorative icon: an image view 1em square. */
+      if ([[a[@"text"] ?: text ?: @"" stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length])
+        {
+          if (error) *error = TRLoadError(doc, e, @"<label icon=\"%@\"> must be empty: put the text in a sibling <label>", a[@"icon"]);
+          return nil;
+        }
+      CGFloat em = [[NSFont systemFontOfSize: 0] pointSize];
+      NSImage *img = TRIconImage(a[@"icon"], em, TRIconRightToLeft(e));
+      if (img == nil)
+        {
+          if (error) *error = TRUnknownIconError(doc, e, a[@"icon"]);
+          return nil;
+        }
+      NSImageView *iv = [[NSImageView alloc] initWithFrame: NSMakeRect(0, 0, em, em)];
+      [iv setImage: img];
+      [iv setImageScaling: NSImageScaleProportionallyUpOrDown];
+      v = iv;
+    }
   else if ([n isEqualToString: @"label"])
     v = TRMakeLabel(a[@"text"] ?: text, TRYes(a[@"wraps"]));
   else if ([n isEqualToString: @"text"])
@@ -1176,6 +1197,22 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       else if (!flat) [b setBezelStyle: NSBezelStyleRounded];
       if (flat) [b setBordered: NO];
       [b setTitle: a[@"title"] ?: text ?: @""];
+      if (a[@"icon"])
+        {
+          if (![n isEqualToString: @"button"])
+            {
+              if (error) *error = TRLoadError(doc, e, @"icon= is for <button> and <label>, not <%@>", n);
+              return nil;
+            }
+          NSImage *img = TRIconImage(a[@"icon"], [[b font] pointSize], TRIconRightToLeft(e));
+          if (img == nil)
+            {
+              if (error) *error = TRUnknownIconError(doc, e, a[@"icon"]);
+              return nil;
+            }
+          [b setImage: img];
+          [b setImagePosition: [[b title] length] ? NSImageLeft : NSImageOnly];
+        }
       if (a[@"state"]) [b setState: TRYes(a[@"state"]) ? NSControlStateValueOn : NSControlStateValueOff];
       if (TRYes(a[@"default"])) [b setKeyEquivalent: @"\r"];
       v = b;
@@ -2050,6 +2087,31 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
   else if (win && focused && TRViewIsInside(focused, old))
     [win makeFirstResponder: box];   /* the focused view is gone: keep focus in the new tree */
   return box;
+}
+
+/* icon=: right to left if the element or an ancestor says dir="rtl", or,
+   with no dir= at all, if the application lays out right to left. */
+static BOOL TRIconRightToLeft(TRMarkupElement *e)
+{
+  for (TRMarkupElement *p = e; p != nil; p = p.parent)
+    {
+      NSString *d = p.attributes[@"dir"];
+      if ([d isEqualToString: @"rtl"]) return YES;
+      if ([d isEqualToString: @"ltr"]) return NO;
+    }
+#ifdef GNUSTEP
+  /* No -userInterfaceLayoutDirection: the preferred language's direction. */
+  NSString *lang = [[NSLocale preferredLanguages] firstObject];
+  return lang != nil && [NSLocale characterDirectionForLanguage: lang] == NSLocaleLanguageDirectionRightToLeft;
+#else
+  return [NSApp userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionRightToLeft;
+#endif
+}
+
+static NSError *TRUnknownIconError(TRMarkupDocument *doc, TRMarkupElement *e, NSString *name)
+{
+  return TRLoadErrorOfKind(doc, e, @"icon", @"icon=\"%@\" is not a Trellis icon (icons: %@)",
+                           name, [TRIconNames() componentsJoinedByString: @", "]);
 }
 
 + (TRBoxView *)buildDocument:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error

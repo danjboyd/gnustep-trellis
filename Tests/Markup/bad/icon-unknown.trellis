@@ -1,0 +1,4 @@
+<!-- expect: is not a Trellis icon -->
+<row>
+  <button icon="kitten" a11y-label="Pet"/>
+</row>

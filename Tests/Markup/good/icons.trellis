@@ -1,0 +1,8 @@
+<!-- Icons: an icon-only button with an a11y-label, a button with icon
+     and title, and a decorative icon label. -->
+<row style="gap: 4px; align-items: center">
+  <button icon="close" a11y-label="Close"/>
+  <button icon="pop-out">Pop out</button>
+  <label icon="search" role="none"/>
+  <label>Search</label>
+</row>

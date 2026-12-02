@@ -199,7 +199,7 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
       if (e.attributes[@"label-for"]) [labelled addObject: e.attributes[@"label-for"]];
     }
   NSSet *ids = [NSSet setWithArray: [byId allKeys]];
-  NSSet *needsLabel = [NSSet setWithObjects: @"field", @"textarea", @"popup", @"slider", @"progress", @"image", @"view",
+  NSSet *needsLabel = [NSSet setWithObjects: @"field", @"textarea", @"tokens", @"popup", @"slider", @"progress", @"image", @"view",
                                              @"segmented", nil];
   NSSet *titled = [NSSet setWithObjects: @"button", @"checkbox", @"radio", nil];
   for (TRMarkupElement *e in [doc allElements])
@@ -285,7 +285,7 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
       NSString *n = e.name;
       if ([needsLabel containsObject: n])
         {
-          if (([n isEqualToString: @"field"] || [n isEqualToString: @"textarea"]) && [a[@"placeholder"] length]) continue;
+          if (([n isEqualToString: @"field"] || [n isEqualToString: @"textarea"] || [n isEqualToString: @"tokens"]) && [a[@"placeholder"] length]) continue;
           NSString *ident = [e identifier];
           TRReport(where, @"warning", @"unlabeled", ident
             ? [NSString stringWithFormat: @"<%@ id=\"%@\"> has no accessible name: add a <label label-for=\"%@\">, a11y-label=\"...\", or role=\"none\" if it's decorative", n, ident, ident]
@@ -346,7 +346,7 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
    border. */
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
-  NSSet *boxes = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template", @"popover", nil];
+  NSSet *boxes = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template", @"popover", @"tokens", nil];
   for (TRMarkupElement *e in [doc allElements])
     {
       if ([boxes containsObject: e.name] || [e.name isEqualToString: @"item"]) continue;
@@ -435,7 +435,7 @@ static void TRLintElements(TRMarkupDocument *doc, NSString *path)
   NSSet *known = [NSSet setWithObjects:
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
-    @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover",
+    @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"tokens",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   for (TRMarkupElement *e in [doc allElements])
     if (![known containsObject: e.name])

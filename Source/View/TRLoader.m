@@ -15,6 +15,7 @@
 #import "TRIcon.h"
 #import "TRTextArea.h"
 #import "TRPopover+Internal.h"
+#import "TRTokenField.h"
 #import <objc/runtime.h>
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -1202,6 +1203,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       v = pop;
     }
+  else if ([n isEqualToString: @"tokens"])
+    {
+      TRTokenField *tf = [[TRTokenField alloc] initWithFrame: NSMakeRect(0, 0, 200, 28)];
+      tf.tokenStyle = TRResolveVars(a[@"token-style"] ?: @"background-color: var(--tr-highlight); color: var(--tr-highlight-text); border-radius: 999px", doc, e);
+      if (a[@"avatar-style"]) tf.avatarStyle = TRResolveVars(a[@"avatar-style"], doc, e);
+      if (a[@"placeholder"]) tf.placeholderString = a[@"placeholder"];
+      NSString *initial = a[@"value"] ?: text;
+      if ([initial length]) tf.tokens = [TRTokenField tokensFromString: initial];
+      tf.owner = [gTRLoadOptions trellisInspecting] ? nil : owner;
+      v = tf;
+    }
   else if ([n isEqualToString: @"textarea"])
     {
       TRTextArea *ta = [[TRTextArea alloc] initWithFrame: NSMakeRect(0, 0, 200, 60)];
@@ -1488,7 +1500,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Action. */
   NSString *action = a[@"action"];
-  if (action && [v isKindOfClass: [TRPopover class]])
+  if (action && ([v isKindOfClass: [TRPopover class]] || [v isKindOfClass: [TRTokenField class]]))
     {
       if (!TRActionAllowed(action))
         {
@@ -1503,8 +1515,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                                                 action, NSStringFromClass([owner class]), action);
           return nil;
         }
-      ((TRPopover *)v).target = owner;
-      ((TRPopover *)v).action = psel;
+      [(id)v setTarget: owner];
+      [(id)v setAction: psel];
       action = nil;
     }
   if (action)
@@ -2049,6 +2061,11 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state)
         s[@"state"] = @([(NSButton *)v state]);
       else if ([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
         s[@"text"] = [(NSTextField *)v stringValue] ?: @"";
+      else if ([v isKindOfClass: [TRTokenField class]])
+        {
+          s[@"tokens"] = [(TRTokenField *)v tokens];
+          s[@"typed"] = [(TRTokenField *)v typedText];
+        }
       else if ([v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isEditable])
         {
           s[@"textview"] = [[(NSTextView *)v string] copy] ?: @"";
@@ -2095,6 +2112,11 @@ static void TRRestoreState(NSView *v, NSDictionary *state)
         [(NSButton *)v setState: [s[@"state"] integerValue]];
       else if (s[@"text"] && [v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
         [(NSTextField *)v setStringValue: s[@"text"]];
+      else if (s[@"tokens"] && [v isKindOfClass: [TRTokenField class]])
+        {
+          [(TRTokenField *)v setTokens: s[@"tokens"]];
+          [(TRTokenField *)v setTypedText: s[@"typed"]];
+        }
       else if (s[@"textview"] && [v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isEditable])
         {
           [(NSTextView *)v setString: s[@"textview"]];

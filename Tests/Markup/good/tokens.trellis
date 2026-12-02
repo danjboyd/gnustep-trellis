@@ -1,0 +1,5 @@
+<!-- A recipients row: tokens with a placeholder. -->
+<row style="gap: 8px; align-items: center">
+  <label>To</label>
+  <tokens id="to" placeholder="Add recipients" style="flex-grow: 1"/>
+</row>

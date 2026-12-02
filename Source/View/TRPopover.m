@@ -158,6 +158,10 @@ static char kTROriginalTextColorKey;
       [nc addObserver: self selector: @selector(tr_anchorEnded:) name: NSControlTextDidEndEditingNotification object: a];
       [nc addObserver: self selector: @selector(tr_windowResigned:) name: NSWindowDidResignKeyNotification object: pw];
       [nc addObserver: self selector: @selector(tr_windowResigned:) name: NSWindowWillCloseNotification object: pw];
+      /* Follow the anchor when it moves or grows (a token field wrapping). */
+      [a setPostsFrameChangedNotifications: YES];
+      [nc addObserver: self selector: @selector(tr_anchorMoved:) name: NSViewFrameDidChangeNotification object: a];
+      [nc addObserver: self selector: @selector(tr_anchorMoved:) name: NSWindowDidMoveNotification object: pw];
       _observing = YES;
     }
   [self tr_restyleRows];
@@ -178,6 +182,7 @@ static char kTROriginalTextColorKey;
 }
 
 - (void)tr_anchorEnded:(NSNotification *)n { (void)n; [self close]; }
+- (void)tr_anchorMoved:(NSNotification *)n { (void)n; if ([self isShown]) [self tr_place]; }
 - (void)tr_windowResigned:(NSNotification *)n { (void)n; [self close]; }
 
 /* ---- Selection ---- */
@@ -197,7 +202,13 @@ static NSString *TRDeclValue(NSString *decls, NSString *name)
 
 static NSString *TRCSSColor(NSColor *c)
 {
+  /* CSS colours are read back as sRGB on Cocoa, so convert to sRGB there
+     (Generic RGB would shift them by ~15/255). */
+#ifdef GNUSTEP
   NSColor *r = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+  NSColor *r = [c colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
   if (r == nil) return @"#3584e4";
   return [NSString stringWithFormat: @"rgba(%d, %d, %d, %.3f)", (int)lround([r redComponent] * 255),
           (int)lround([r greenComponent] * 255), (int)lround([r blueComponent] * 255), [r alphaComponent]];
@@ -214,7 +225,11 @@ static void TRTextFieldsIn(NSView *v, NSMutableArray *out)
   NSArray *rows = [self rows];
   /* Without selected-style: the system's selection colours. */
   NSString *sel = _selectedStyle ?: [NSString stringWithFormat: @"background-color: %@; color: %@",
+#ifdef GNUSTEP
                                        TRCSSColor([NSColor alternateSelectedControlColor]),
+#else
+                                       TRCSSColor([NSColor selectedContentBackgroundColor]),
+#endif
                                        TRCSSColor([NSColor alternateSelectedControlTextColor])];
   NSString *selText = TRDeclValue(sel, @"color");
   NSColor *selColor = selText ? TRColorFromCSS(selText) : nil;
@@ -285,6 +300,25 @@ static void TRTextFieldsIn(NSView *v, NSMutableArray *out)
       return YES;
     }
   return NO;
+}
+
+- (BOOL)trellisHandleKeyEvent:(NSEvent *)event
+{
+  if ([event type] != NSEventTypeKeyDown || ![self isShown]) return NO;
+  NSString *ch = [event charactersIgnoringModifiers];
+  if ([ch length] != 1) return NO;
+  unichar c = [ch characterAtIndex: 0];
+  SEL cmd = NULL;
+  switch (c)
+    {
+      case NSUpArrowFunctionKey: cmd = @selector(moveUp:); break;
+      case NSDownArrowFunctionKey: cmd = @selector(moveDown:); break;
+      case '\r': case 3: cmd = @selector(insertNewline:); break;
+      case '\t': cmd = @selector(insertTab:); break;
+      case 27: cmd = @selector(cancelOperation:); break;
+      default: return NO;
+    }
+  return [self trellisHandleCommand: cmd];
 }
 
 /* ---- Rows from items ---- */

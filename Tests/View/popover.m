@@ -147,6 +147,17 @@ int main(void)
              [sug trellisHandleCommand: @selector(insertNewline:)] && owner.picks == 1 && owner.pickedFrom == sug
              && [owner.picked[@"name"] isEqual: @"Ben Sample"]);
       Expect("a command it doesn't handle returns NO", ![sug trellisHandleCommand: @selector(deleteBackward:)]);
+      NSString *up = [NSString stringWithFormat: @"%C", (unichar)NSUpArrowFunctionKey];
+      NSEvent *key = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                                  windowNumber: [w windowNumber] context: nil characters: up charactersIgnoringModifiers: up
+                                     isARepeat: NO keyCode: 0];
+      NSInteger before = sug.selectedIndex;
+      Expect("trellisHandleKeyEvent: maps the Up arrow to moveUp:", [sug trellisHandleKeyEvent: key] && sug.selectedIndex == before - 1);
+      NSEvent *letter = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                                     windowNumber: [w windowNumber] context: nil characters: @"k" charactersIgnoringModifiers: @"k"
+                                        isARepeat: NO keyCode: 0];
+      Expect("and leaves other keys alone", ![sug trellisHandleKeyEvent: letter]);
+      sug.selectedIndex = before;
 
       /* 3. The data changes. */
       owner.suggestions = People(1);

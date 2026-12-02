@@ -279,7 +279,7 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/apply-skip > obj/gui-tests/applyskip.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/applyskip.log; then echo "APPLYSKIP FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/applyskip.log | tail -1; \
-	  NSZombieEnabled=YES timeout 300 scripts/run-headless.sh obj/gui-tests/resize-fresh $$(find dogfood Examples -name "*.trellis" | sort) > obj/gui-tests/resizefresh.log 2>&1 || status=1; \
+	  NSZombieEnabled=YES timeout 300 scripts/run-headless.sh obj/gui-tests/resize-fresh Tests/View/split-drawer.trellis $$(find dogfood Examples -name "*.trellis" | sort) > obj/gui-tests/resizefresh.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/resizefresh.log; then echo "RESIZEFRESH FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -E "^FAIL|RESIZEFRESH" obj/gui-tests/resizefresh.log; \
 	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/template-compile > obj/gui-tests/templatecompile.log 2>&1 || status=1; \

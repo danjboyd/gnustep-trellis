@@ -1,0 +1,48 @@
+<!-- A three-pane mail-style window (fake content): a list pane whose width
+     comes from a container query, a reading pane, and a drawer that is
+     shown and hidden. Tests/View/resize-fresh.m resizes it step by step
+     and compares every step with a fresh layout (RESIZEFRESH). -->
+<column class="root">
+  <row class="top">
+    <label class="title grow">Garden club inbox</label>
+    <button>Compose</button>
+  </row>
+  <split class="body">
+    <column class="listpane">
+      <scroll class="grow">
+        <column class="list">
+          <row class="item"><label class="from">Ada Finch</label><label class="when">9:12</label></row>
+          <text class="subject">Seed swap moved to Saturday, bring labelled packets</text>
+          <row class="item"><label class="from">Bo Marsh</label><label class="when">8:40</label></row>
+          <text class="subject">Compost bins: volunteers for the north corner</text>
+          <row class="item"><label class="from">Cy Rook</label><label class="when">Yesterday</label></row>
+          <text class="subject">Minutes from the spring planning meeting</text>
+        </column>
+      </scroll>
+    </column>
+    <column class="reading">
+      <label class="subject-big">Seed swap moved to Saturday, bring labelled packets</label>
+      <text>Hello all, the hall is booked on Saturday instead of Friday. Please label every packet with the variety and the year it was saved.</text>
+      <row class="actions"><button>Reply</button><button>Forward</button><spacer/><button>Done</button></row>
+    </column>
+    <column class="drawer">
+      <label class="drawer-title">Details</label>
+      <text>Three people in this thread. Two attachments: map.png, list.txt.</text>
+    </column>
+  </split>
+</column>
+<style>
+  .root { container-type: inline-size; padding: 8px; gap: 8px; }
+  .top { gap: 8px; align-items: center; }
+  .grow { flex: 1; }
+  .body { flex: 1; }
+  .listpane { width: 430px; min-width: 300px; max-width: 560px; flex: none; }
+  .list { gap: 4px; padding: 6px; }
+  .item { gap: 6px; }
+  .from { flex: 1; font-weight: bold; }
+  .reading { flex: 1; padding: 12px; gap: 8px; }
+  .actions { gap: 6px; }
+  .drawer { width: 240px; min-width: 200px; padding: 10px; gap: 6px; }
+  @container (max-width: 1199px) { .drawer { width: 200px; } }
+  @container (max-width: 999px) { .listpane { width: 360px; } }
+</style>

@@ -36,6 +36,11 @@
 #import "TRBoxView.h"
 #import "TRVirtualBox.h"
 #include <time.h>
+#ifdef GNUSTEP
+#define TRBenchAnyEventMask NSAnyEventMask
+#else
+#define TRBenchAnyEventMask NSEventMaskAny
+#endif
 
 static long gDraws = 0, gLayouts = 0;
 /* Time inside -layoutTrellis, box -drawRect: and label -drawRect:. */
@@ -72,6 +77,7 @@ static double gLastDraw;
   double t = Now();
   [super drawRect: r];
   gLabelDrawTime += Now() - t;
+  gLastDraw = Now();
 }
 @end
 
@@ -282,10 +288,10 @@ static void Cards(int nCards, BOOL wrap)
 - (void)post:(NSTimer *)t
 {
   NSTimeInterval ts = Now();
-  NSEvent *down = [NSEvent mouseEventWithType: NSLeftMouseDown location: click modifierFlags: 0
+  NSEvent *down = [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: click modifierFlags: 0
                                     timestamp: ts windowNumber: [win windowNumber] context: nil
                                   eventNumber: 0 clickCount: 1 pressure: 1];
-  NSEvent *up = [NSEvent mouseEventWithType: NSLeftMouseUp location: click modifierFlags: 0
+  NSEvent *up = [NSEvent mouseEventWithType: NSEventTypeLeftMouseUp location: click modifierFlags: 0
                                   timestamp: ts windowNumber: [win windowNumber] context: nil
                                 eventNumber: 0 clickCount: 1 pressure: 0];
   [NSApp postEvent: down atStart: NO];
@@ -319,12 +325,12 @@ static void RunBurst(NSWindow *w, NSArray *labels, NSPoint click, BOOL coalesce,
   int clicks = 0;
   while ([until timeIntervalSinceNow] > 0)
     {
-      NSEvent *e = [NSApp nextEventMatchingMask: NSAnyEventMask untilDate: until
+      NSEvent *e = [NSApp nextEventMatchingMask: TRBenchAnyEventMask untilDate: until
                                          inMode: NSDefaultRunLoopMode dequeue: YES];
       if (e == nil) continue;
       double h0 = Now();
       [NSApp sendEvent: e];
-      if ([e type] == NSLeftMouseDown)
+      if ([e type] == NSEventTypeLeftMouseDown)
         {
           /* Handling a click: hit-testing, which runs a pending layout. */
           double h = Now() - h0;
@@ -336,7 +342,7 @@ static void RunBurst(NSWindow *w, NSArray *labels, NSPoint click, BOOL coalesce,
   [p invalidate]; [u invalidate]; [f invalidate]; [pr invalidate];
   /* Drain the clicks still queued. */
   NSEvent *e;
-  while ((e = [NSApp nextEventMatchingMask: NSAnyEventMask untilDate: [NSDate distantPast]
+  while ((e = [NSApp nextEventMatchingMask: TRBenchAnyEventMask untilDate: [NSDate distantPast]
                                     inMode: NSDefaultRunLoopMode dequeue: YES]) != nil) ;
   double busy = d->busy + (gLayoutTime - layoutTime0) + (gBoxDrawTime - boxDraw0) + (gLabelDrawTime - labelDraw0);
   Out([NSString stringWithFormat: @"burst.%@.layouts", mode], (double)(gLayouts - layouts0));

@@ -604,8 +604,16 @@ static BOOL TRCoalesceOn(void)
 {
   if (gTRCoalesce < 0)
     {
+      /* Default on GNUstep (measured: busy -54% and no missed frames in
+         bursts at 400 cards); off on Cocoa, where its display cycle
+         already kept frames on time and coalescing added late ticks
+         (trellis-conformance, f7ad466). TRELLIS_FRAME_COALESCE=0/1. */
       const char *e = getenv("TRELLIS_FRAME_COALESCE");
+#ifdef GNUSTEP
       gTRCoalesce = (e && e[0] == '0') ? 0 : 1;
+#else
+      gTRCoalesce = (e && e[0] == '1') ? 1 : 0;
+#endif
     }
   return gTRCoalesce == 1;
 }
@@ -1956,7 +1964,9 @@ static const NSUInteger TRHeldDirtyLimit = 48;
       if ([_heldDirty count] < TRHeldDirtyLimit)
         {
           [_heldDirty addObject: [NSValue valueWithRect: r]];
+#ifdef GNUSTEP
           [[self window] setViewsNeedDisplay: YES];
+#endif
           return;
         }
     }
@@ -1979,6 +1989,13 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   NSArray *rects = _heldDirty;
   _heldDirty = nil;
   NSWindow *w = [self window];
+#ifndef GNUSTEP
+  /* Cocoa: layer-backed windows draw at the Core Animation commit; the
+     held rects simply go back to the normal invalidation. */
+  for (NSValue *v in rects) [super setNeedsDisplayInRect: [v rectValue]];
+  (void)w;
+  return;
+#else
   if (w == nil || [rects count] == 0)
     {
       for (NSValue *v in rects) [super setNeedsDisplayInRect: [v rectValue]];
@@ -2022,6 +2039,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   [w enableFlushWindow];
   [w flushWindowIfNeeded];
   _replaying = NO;
+#endif
 }
 
 - (void)displayIfNeeded

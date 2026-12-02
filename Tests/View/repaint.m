@@ -51,9 +51,12 @@ static long gMarks = 0;
 
 static void Frame(NSWindow *w)
 {
-  for (int i = 0; i < 3; i++)
-    [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode
-                             beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.01]];
+  /* Run the loop for 30 ms of wall time: -runMode:beforeDate: returns
+     after the first source it handles, so three calls can end before a
+     frame deadline (16.7 ms) fires a deferred layout. */
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 0.03];
+  while ([until timeIntervalSinceNow] > 0)
+    [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: until];
   [w displayIfNeeded];
 }
 

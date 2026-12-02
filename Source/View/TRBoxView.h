@@ -134,7 +134,8 @@ TR_MAIN_THREAD
    deferred layout runs the tree doesn't draw (no stale frames), and
    -layoutTrellisIfNeeded, -layoutTrellis, hit-testing and the key-view
    loop run it at once. NO: one layout per run-loop turn, as before.
-   Default YES; TRELLIS_FRAME_COALESCE=0 in the environment sets NO. */
+   Default YES on GNUstep, NO on macOS (whose display cycle already
+   keeps frames on time); TRELLIS_FRAME_COALESCE=0 or 1 overrides. */
 @property (class, nonatomic) BOOL coalescesLayoutToFrames;
 + (void)setReducesMotionOverride:(nullable NSNumber *)reduce;   /* nil: follow the system */
 /* Test hooks (a fixed animation clock, one animation frame) are in

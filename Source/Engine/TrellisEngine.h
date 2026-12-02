@@ -8,3 +8,4 @@
 #import "TRStyle.h"
 #import "TRNode.h"
 #import "TRVirtualLayout.h"
+#import "TRElementSchema.h"

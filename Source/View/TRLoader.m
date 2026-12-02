@@ -770,6 +770,23 @@ static NSString *const TRRunAttributeName = @"TRRunIndex";
 @end
 
 static int gTRCompilingTemplate = 0;
+
+/* The options of the load in progress (main thread only), and the schema
+   to check each element against (nil: no registry and no allow-list,
+   elements as before). */
+static TRLoadOptions *gTRLoadOptions;
+static TRElementSchema *gTRLoadSchema;
+static BOOL gTRLoadInspecting;
+static char kTRDocumentOptionsKey;
+
+@interface TRElementContext (TRLoader)
+- (instancetype)initWithProps:(NSDictionary *)props name:(NSString *)name identifier:(NSString *)ident
+                        owner:(id)owner inspecting:(BOOL)inspecting line:(NSUInteger)line;
+@end
+@interface TRLoadOptions (TRInspecting)
+- (BOOL)trellisInspecting;
+- (void)setTrellisInspecting:(BOOL)flag;
+@end
 /* Image reps decoded off the main thread for the load in progress
    (+loadFile:owner:completionHandler:), keyed by path. */
 static NSDictionary *gTRPreloadedImageReps;
@@ -801,6 +818,65 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
   return cs;
 }
 
+@implementation TRLoadOptions
+{
+  TRElementRegistry *_registry;
+  NSSet *_allowed;
+  BOOL _inspecting;
+}
+
+static void TRCheckAllowedNames(NSSet *allowed, TRElementRegistry *registry)
+{
+  NSSet *builtIn = [TRElementSchema builtInElementNames];
+  NSSet *registered = registry.elementNames ?: [NSSet set];
+  for (NSString *n in allowed)
+    if (![builtIn containsObject: n] && ![registered containsObject: n])
+      [NSException raise: NSInvalidArgumentException
+                  format: @"allowedElements: <%@> is neither a built-in element nor registered", n];
+}
+
+- (TRElementRegistry *)registry { return _registry; }
+- (void)setRegistry:(TRElementRegistry *)registry
+{
+  if (_allowed) TRCheckAllowedNames(_allowed, registry);
+  _registry = registry;
+}
+- (NSSet *)allowedElements { return _allowed; }
+- (void)setAllowedElements:(NSSet *)allowed
+{
+  if (allowed) TRCheckAllowedNames(allowed, _registry);
+  _allowed = [allowed copy];
+}
+- (BOOL)trellisInspecting { return _inspecting; }
+- (void)setTrellisInspecting:(BOOL)flag { _inspecting = flag; }
+@end
+
+/* Runs block with the options of a load in place (nested loads restore
+   the outer ones). */
+static id TRWithLoadOptions(TRLoadOptions *options, id (^block)(void))
+{
+  TRLoadOptions *outerOptions = gTRLoadOptions;
+  TRElementSchema *outerSchema = gTRLoadSchema;
+  BOOL outerInspecting = gTRLoadInspecting;
+  gTRLoadOptions = options;
+  gTRLoadSchema = nil;
+  gTRLoadInspecting = [options trellisInspecting];
+  if (options.registry || options.allowedElements)
+    {
+      gTRLoadSchema = options.registry ? options.registry.schema : [TRElementSchema new];
+      gTRLoadSchema.allowedElements = options.allowedElements;
+    }
+  id result = nil;
+  @try { result = block(); }
+  @finally
+    {
+      gTRLoadOptions = outerOptions;
+      gTRLoadSchema = outerSchema;
+      gTRLoadInspecting = outerInspecting;
+    }
+  return result;
+}
+
 @implementation TRLoader
 
 static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
@@ -829,7 +905,46 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   NSView *v = nil;
   BOOL container = NO;
 
-  if ([n isEqualToString: @"column"] || [n isEqualToString: @"row"] || [n isEqualToString: @"box"])
+  /* App-defined elements and the allow-list (TRLoadOptions). */
+  NSDictionary *props = nil;
+  if (gTRLoadSchema)
+    {
+      NSError *err = nil;
+      props = [gTRLoadSchema checkElement: e inDocument: doc error: &err];
+      if (props == nil)
+        {
+          if (error) *error = err;
+          return nil;
+        }
+    }
+  TRElementFactory factory = gTRLoadOptions.registry ? [gTRLoadOptions.registry factoryForElement: n] : nil;
+
+  if (factory)
+    {
+      TRElementContext *ctx = [[TRElementContext alloc] initWithProps: props ?: @{} name: n
+                                                           identifier: [e identifier]
+                                                                owner: gTRLoadInspecting ? nil : owner
+                                                           inspecting: gTRLoadInspecting line: e.line];
+      NSError *ferr = nil;
+      v = factory(ctx, &ferr);
+      if (v == nil)
+        {
+          if (error)
+            *error = ferr ? TRLoadError(doc, e, @"<%@>: %@", n, [ferr localizedDescription])
+                          : TRLoadError(doc, e, @"<%@>: the factory returned no view", n);
+          return nil;
+        }
+      if ([gTRLoadSchema.elementsAcceptingChildren containsObject: n])
+        {
+          if (![v isKindOfClass: [TRBoxView class]])
+            {
+              if (error) *error = TRLoadError(doc, e, @"<%@> accepts children, so its factory must return a TRBoxView", n);
+              return nil;
+            }
+          container = YES;
+        }
+    }
+  else if ([n isEqualToString: @"column"] || [n isEqualToString: @"row"] || [n isEqualToString: @"box"])
     {
       v = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
       container = YES;
@@ -1522,8 +1637,23 @@ void TRUpdateThemeTokens(void)
 
 + (TRBoxView *)loadDocument:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error
 {
+  return [self loadDocument: doc owner: owner options: nil error: error];
+}
+
++ (TRBoxView *)loadDocument:(TRMarkupDocument *)doc owner:(id)owner options:(TRLoadOptions *)options
+                      error:(NSError **)error
+{
   TR_TRACE_BEGIN("Load", trace);
-  TRBoxView *box = [self buildDocument: doc owner: owner error: error];
+  /* Template copies made later (a <virtual>'s rows) use these options. */
+  objc_setAssociatedObject(doc, &kTRDocumentOptionsKey, options, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  __block NSError *err = nil;
+  TRBoxView *box = TRWithLoadOptions(options, ^id {
+    NSError *e = nil;
+    TRBoxView *b = [self buildDocument: doc owner: owner error: &e];
+    err = e;
+    return b;
+  });
+  if (box == nil && error) *error = err;
   TR_TRACE_END("Load", trace);
   return box;
 }
@@ -1568,16 +1698,25 @@ void TRUpdateThemeTokens(void)
   NSView *v = nil;
   BOOL styled = NO;
   gTRCompilingTemplate++;
+  TRLoadOptions *options = gTRLoadOptions ?: objc_getAssociatedObject(doc, &kTRDocumentOptionsKey);
+  __block NSError *err = nil;
   @try
     {
-      v = [self viewForElement: e document: doc owner: nil error: error];
-      styled = v != nil && (![v isKindOfClass: [TRBoxView class]]
-                            || [self applyStylesOf: e toView: v inBox: nil document: doc error: error]);
+      v = TRWithLoadOptions(options, ^id {
+        NSError *e1 = nil;
+        NSView *made = [self viewForElement: e document: doc owner: nil error: &e1];
+        BOOL ok = made != nil && (![made isKindOfClass: [TRBoxView class]]
+                                  || [self applyStylesOf: e toView: made inBox: nil document: doc error: &e1]);
+        err = e1;
+        return ok ? made : nil;
+      });
+      styled = v != nil;
     }
   @finally
     {
       gTRCompilingTemplate--;
     }
+  if (v == nil && error) *error = err;
   if (v == nil || !styled) return nil;
   if ([v isKindOfClass: [TRBoxView class]])
     ;   /* styled above */

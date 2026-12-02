@@ -300,6 +300,7 @@ TRLintRule const TRLintRuleElement = @"element";
 TRLintRule const TRLintRuleOutlet = @"outlet";
 TRLintRule const TRLintRuleAction = @"action";
 TRLintRule const TRLintRuleBuild = @"build";
+TRLintRule const TRLintRuleProp = @"prop";
 
 @implementation TRLintFinding
 {

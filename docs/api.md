@@ -136,7 +136,11 @@ trellis-render does, as library calls. All main thread only.
 | `TRLintFindingsForDocument()`, `TRInspectOptions` (`ownerClass`, `sample`, `height`) | TRInspect.h | Lint at each width as trellis-render does (a fresh load laid out offscreen at that size) (no window shown, focus untouched). Findings carry `width` and `line`. A document that doesn't load gives one `element`, `outlet`, `action` or `build` finding. Outlets and actions are checked against `ownerClass` without making an instance. |
 | `TRSnapshot` (`+bitmapForView:error:`, `+PNGForView:error:`, `+PNGForDocument:width:appearance:options:error:`), `TRSnapshotAppearance`, `TRSnapshotErrorDomain`/`TRSnapshotErrorCode` | TRInspect.h | PNG of a view or of a document at a width. Light and dark are forced on macOS only; GNUstep gives `TRSnapshotErrorAppearanceUnavailable` for them. |
 | `TRLintFinding.line`, `.width`; `TRLintRuleElement`, `TRLintRuleOutlet`, `TRLintRuleAction`, `TRLintRuleBuild` | TRLint.h | |
-| `TRMarkupErrorLineKey`, `TRMarkupErrorColumnKey`, `TRMarkupErrorKindKey` | TRMarkup.h | userInfo of syntax and build errors; the kind is `element`, `outlet` or `action`. |
+| `TRMarkupErrorLineKey`, `TRMarkupErrorColumnKey`, `TRMarkupErrorKindKey` | TRMarkup.h | userInfo of syntax and build errors; the kind is `element`, `outlet`, `action` or `prop`. |
+| `TRElementRegistry` (`-registerElement:props:acceptsChildren:factory:error:`, `-registerElement:props:factory:`, `elementNames`, `-setSummary:forElement:`, `schema`, `-factoryForElement:`, `-schemaJSONWithAllowedElements:`), `TRElementContext` (`props`, `elementName`, `identifier`, `owner`, `isInspecting`, `line`), `TRElementFactory` | TRElementRegistry.h | App-defined elements: `<mail-lane kind="fyi" .../>` built by the app's factory, with props checked and typed first. id, class, style and the other common attributes work as on any element. |
+| `TRLoadOptions` (`registry`, `allowedElements`), `+[TRLoader loadDocument:owner:options:error:]` | TRLoader.h | Load with registered elements and an allow-list. An element outside the list, or unknown, is an `element` error; a bad prop is a `prop` error. An allow-list name that is neither built in nor registered raises. Template copies made later use the options the document was loaded with. |
+| `TRProp` (`string`, `boolean:`, `number`, `numberFrom:to:`, `enumOf:`, `listOf:`, `keyPath` and their `default:` forms; `required`, `describedAs:`), `TRElementSchema`, `TRCommonElementAttributes()` | TRElementSchema.h | Foundation only: the props and allow-list without factories, as JSON (`JSONObject`, `+schemaWithJSONObject:error:`) and checked per element or per document. |
+| `TRInspectOptions.registry`, `.allowedElements`; `TRLintRuleProp` | TRInspect.h, TRLint.h | The lint and snapshots build registered elements (factories run with `isInspecting` and no owner). |
 
 ## Threading and performance
 
@@ -200,6 +204,10 @@ measures frame time, box draws and layouts for live resize, restyles and
 virtual-list scrolling with real text; its output format may change.
 
 ## Tools
+
+- `trellis-lint Screen.trellis --schema Schema.json` (since 0.13) checks
+  a document against an exported element schema: every unknown or
+  disallowed element and every bad prop, not only the first.
 
 `trellis-lint`, `trellis-render` (`--widths`, `--height`, `--theme`,
 `--sample`, `--png`, `--json`, `--lint`, and since 0.1.1 `--appearance

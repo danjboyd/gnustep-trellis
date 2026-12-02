@@ -16,6 +16,17 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** `TRLintFinding.line` and `.width`; build and syntax errors
   carry `TRMarkupErrorLineKey`/`TRMarkupErrorColumnKey`, and build
   errors `TRMarkupErrorKindKey`.
+- **Added (app-defined elements, TRElementRegistry.h):** register an
+  element name with typed props (string, boolean, number with an optional
+  range, enum, list, key path; required or with a default; a one-line
+  description) and a factory; load with `TRLoadOptions` (`registry`,
+  `allowedElements`). Props are checked before the factory runs: missing,
+  unknown or invalid ones are load errors of kind `prop`, and elements
+  that are unknown or outside the allow-list of kind `element`, each at
+  its line. The schema exports as JSON (`TRElementSchema`, Foundation
+  only), and `trellis-lint --schema` checks a plan against it headless.
+  The lint and snapshots take the registry too. Requested by Mail AI for
+  agent-written screens.
 - **Changed (tools):** trellis-render's frames.json nodes and lint
   findings gain `line` (the element's source line) when built from a
   .trellis file. trellis-render's frame dump and PNG now come from

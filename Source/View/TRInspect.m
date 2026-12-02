@@ -242,10 +242,15 @@ NSArray<TRLintFinding *> *TRLintFindingsForView(NSView *root, NSSize viewport)
 - (void)setValue:(id)value forKey:(NSString *)key { (void)value; (void)key; }
 @end
 
+@interface TRLoadOptions (TRInspecting)
+- (void)setTrellisInspecting:(BOOL)flag;
+@end
+
 static NSString *TRRuleForLoadError(NSError *err)
 {
   NSString *kind = err.userInfo[TRMarkupErrorKindKey];
   if ([kind isEqualToString: @"element"]) return TRLintRuleElement;
+  if ([kind isEqualToString: @"prop"]) return TRLintRuleProp;
   if ([kind isEqualToString: @"outlet"]) return TRLintRuleOutlet;
   if ([kind isEqualToString: @"action"]) return TRLintRuleAction;
   return TRLintRuleBuild;
@@ -255,7 +260,15 @@ static NSString *TRRuleForLoadError(NSError *err)
 static TRBoxView *TRInspectLoad(TRMarkupDocument *doc, TRInspectOptions *options, NSError **error)
 {
   id owner = options.ownerClass ? [[TRInspectOwnerProbe alloc] initWithClass: options.ownerClass] : nil;
-  TRBoxView *box = [TRLoader loadDocument: doc owner: owner error: error];
+  TRLoadOptions *lo = nil;
+  if (options.registry || options.allowedElements)
+    {
+      lo = [TRLoadOptions new];
+      lo.registry = options.registry;
+      lo.allowedElements = options.allowedElements;
+      [lo setTrellisInspecting: YES];
+    }
+  TRBoxView *box = [TRLoader loadDocument: doc owner: owner options: lo error: error];
   if (box == nil) return nil;
   if (options.sample && ![TRLoader applySample: options.sample toView: box error: error]) return nil;
   return box;

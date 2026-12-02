@@ -52,8 +52,8 @@ typedef NS_ENUM(NSInteger, TRMarkupErrorCode) {
 };
 /* userInfo keys (since 0.13): the source line and column (NSNumber) of
    syntax and build errors, and for build errors what went wrong
-   (TRMarkupErrorKindKey: @"element", @"outlet" or @"action"; absent for
-   other build errors). */
+   (TRMarkupErrorKindKey: @"element", @"outlet", @"action" or @"prop";
+   absent for other build errors). */
 TR_EXTERN NSString *const TRMarkupErrorLineKey;
 TR_EXTERN NSString *const TRMarkupErrorColumnKey;
 TR_EXTERN NSString *const TRMarkupErrorKindKey;

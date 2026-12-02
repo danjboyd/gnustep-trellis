@@ -5,6 +5,10 @@
                                                  every id must be an outlet and
                                                  every action a method of the
                                                  owner class declared in X.h
+                 [--schema S.json]               app-defined elements and the
+                                                 allow-list, as exported by
+                                                 TRElementRegistry: every
+                                                 element and prop error
 
    Copyright (C) 2026 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
@@ -15,8 +19,10 @@
 #import "TRLint.h"
 #import "TRMarkup.h"
 #import "TRStyle.h"
+#import "TRElementSchema.h"
 
 static int gErrors = 0, gWarnings = 0;
+static TRElementSchema *gSchema;   /* --schema */
 
 static void TRReport(NSString *where, NSString *sev, NSString *rule, NSString *msg)
 {
@@ -394,6 +400,14 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
 /* Elements the loader knows (TRLoader.m); anything else fails to load. */
 static void TRLintElements(TRMarkupDocument *doc, NSString *path)
 {
+  if (gSchema)
+    {
+      /* Registered elements, their props and the allow-list. */
+      for (NSDictionary *f in [gSchema findingsForDocument: doc])
+        TRReport([NSString stringWithFormat: @"%@:%@:%@", path, f[@"line"], f[@"column"]],
+                 @"error", f[@"rule"], f[@"message"]);
+      return;
+    }
   NSSet *known = [NSSet setWithObjects:
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
@@ -573,12 +587,26 @@ int main(int argc, const char **argv)
           NSString *a = args[i];
           if ([a isEqualToString: @"--owner"] && i + 1 < argc)
             owner = args[++i];
+          else if ([a isEqualToString: @"--schema"] && i + 1 < argc)
+            {
+              NSString *sp = args[++i];
+              NSData *sd = [NSData dataWithContentsOfFile: sp];
+              id json = sd ? [NSJSONSerialization JSONObjectWithData: sd options: 0 error: NULL] : nil;
+              NSError *serr = nil;
+              gSchema = json ? [TRElementSchema schemaWithJSONObject: json error: &serr] : nil;
+              if (gSchema == nil)
+                {
+                  fprintf(stderr, "trellis-lint: %s: %s\n", [sp UTF8String],
+                          serr ? [[serr localizedDescription] UTF8String] : "not a JSON schema");
+                  return 2;
+                }
+            }
           else
             [inputs addObject: a];
         }
       if ([inputs count] == 0)
         {
-          fprintf(stderr, "usage: trellis-lint frames.json... | Screen.trellis [--owner Owner.h]\n");
+          fprintf(stderr, "usage: trellis-lint frames.json... | Screen.trellis [--owner Owner.h] [--schema Schema.json]\n");
           return 2;
         }
       for (NSString *path in inputs)

@@ -12,6 +12,7 @@
 #import <AppKit/AppKit.h>
 #import "TRMarkup.h"
 #import "TRLint.h"
+#import "TRElementRegistry.h"
 
 TR_ASSUME_NONNULL_BEGIN
 
@@ -40,6 +41,10 @@ TR_MAIN_THREAD
 /* The viewport height; 0 (the default) is the content's height at each
    width, as trellis-render does without --height. */
 @property (nonatomic) CGFloat height;
+/* App-defined elements and the allow-list, as TRLoadOptions (since
+   0.13). Factories run with isInspecting set and no owner. */
+@property (nonatomic, strong, nullable) TRElementRegistry *registry;
+@property (nonatomic, copy, nullable) NSSet<NSString *> *allowedElements;
 @end
 
 /* Lints the document at each width as trellis-render does: loaded fresh

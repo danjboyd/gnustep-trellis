@@ -11,8 +11,23 @@
 #import "TRBoxView.h"
 #import "TRViewMeasure.h"
 #import "TRMarkup.h"
+#import "TRElementRegistry.h"
 
 TR_ASSUME_NONNULL_BEGIN
+
+/* Options for loading a document (since 0.13). */
+TR_MAIN_THREAD
+@interface TRLoadOptions : NSObject
+/* App-defined elements and their factories. */
+@property (nonatomic, strong, nullable) TRElementRegistry *registry;
+/* The only elements the document may use (built-in and registered
+   names); any other is a load error (kind element). Nil: any element.
+   Raises NSInvalidArgumentException if a name is neither built in nor in
+   the registry (set the registry first): a typo here is a programming
+   error, not a document error. Inline markup inside labels, <item> and
+   <template> follow their parent element. */
+@property (nonatomic, copy, nullable) NSSet<NSString *> *allowedElements;
+@end
 
 /* Elements and what they build:
 
@@ -56,6 +71,14 @@ TR_MAIN_THREAD
     TR_SWIFT_NAME(load(file:owner:completionHandler:));
 + (nullable TRBoxView *)loadDocument:(TRMarkupDocument *)document owner:(nullable id)owner
                                error:(NSError **)error;
+/* The same with app-defined elements and an allow-list (since 0.13).
+   Each element is checked first: a registered element's props are
+   checked and typed (errors: kind prop) and its factory builds the view;
+   an element outside allowedElements, or unknown, is an error (kind
+   element). Template copies made later (a <virtual>'s rows) use the
+   options the document was last loaded with. */
++ (nullable TRBoxView *)loadDocument:(TRMarkupDocument *)document owner:(nullable id)owner
+                             options:(nullable TRLoadOptions *)options error:(NSError **)error;
 
 /* Builds a fresh copy of a <template id="..."> element (for list rows). */
 + (nullable NSView *)instantiateTemplate:(NSString *)templateId

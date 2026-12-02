@@ -37,10 +37,11 @@ libTrellisEngine_OBJC_FILES = \
 	Source/Engine/TRMarkup.m \
 	Source/Engine/TRGrid.m \
 	Source/Engine/TRVirtualLayout.m \
-	Source/Engine/TRTrace.m
+	Source/Engine/TRTrace.m \
+	Source/Engine/TRElementSchema.m
 libTrellisEngine_HEADER_FILES_DIR = Source/Engine
 libTrellisEngine_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellisEngine_HEADER_FILES = TRDefines.h TRTypes.h TRStyle.h TRNode.h TRLint.h TRMarkup.h TRVirtualLayout.h TrellisEngine.h
+libTrellisEngine_HEADER_FILES = TRDefines.h TRTypes.h TRStyle.h TRNode.h TRLint.h TRMarkup.h TRVirtualLayout.h TRElementSchema.h TrellisEngine.h
 
 # --- The view layer: AppKit (GNUstep or Apple) --------------------------------
 libTrellis_OBJC_FILES = \
@@ -49,10 +50,11 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRLoader.m \
 	Source/View/TRVirtualBox.m \
 	Source/View/TRSplitView.m \
-	Source/View/TRInspect.m
+	Source/View/TRInspect.m \
+	Source/View/TRElementRegistry.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRSplitView.h TRInspect.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRSplitView.h TRInspect.h TRElementRegistry.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -231,6 +233,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented.m -o obj/gui-tests/segmented $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/inspect.m -o obj/gui-tests/inspect $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/inspect-dump.m -o obj/gui-tests/inspect-dump $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/registry.m -o obj/gui-tests/registry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled.m -o obj/gui-tests/disabled $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/direction.m -o obj/gui-tests/direction $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
@@ -296,6 +299,12 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/inspect.log | grep -E "^timing|INSPECT"; \
 	  python3 -I Tests/View/inspect-parity.py > obj/gui-tests/inspectparity.log 2>&1 || status=1; \
 	  grep -E "^FAIL|INSPECTPARITY" obj/gui-tests/inspectparity.log; \
+	  NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/registry > obj/gui-tests/registry.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/registry.log; then echo "REGISTRY FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/registry.log | grep -E "^FAIL|REGISTRY"; \
+	  $(LINT) obj/gui-tests/registry-bad.trellis --schema obj/gui-tests/registry-schema.json > obj/gui-tests/lintschema.log 2>&1; \
+	  if [ "$$(grep -c -E "error \[(prop|element)\]" obj/gui-tests/lintschema.log)" = 3 ]; then echo "LINTSCHEMA OK"; \
+	  else echo "LINTSCHEMA FAIL"; cat obj/gui-tests/lintschema.log; status=1; fi; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/disabled > obj/gui-tests/disabled.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/disabled.log; then echo "DISABLED FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/disabled.log | tail -1; \

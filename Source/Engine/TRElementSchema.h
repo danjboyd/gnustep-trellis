@@ -1,0 +1,104 @@
+/* TRElementSchema.h - app-defined elements: their props and which
+   elements a document may use (since 0.13). Foundation only, so
+   trellis-lint checks a plan against an exported schema headless; the
+   view layer's TRElementRegistry adds the factories.
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#ifndef TRELLIS_TRELEMENTSCHEMA_H
+#define TRELLIS_TRELEMENTSCHEMA_H
+
+#import <Foundation/Foundation.h>
+#import "TRDefines.h"
+#import "TRMarkup.h"
+
+TR_ASSUME_NONNULL_BEGIN
+
+typedef NS_ENUM(NSInteger, TRPropType) {
+  TRPropTypeString = 0,
+  TRPropTypeBoolean,    /* yes/no/true/false; an NSNumber (BOOL) */
+  TRPropTypeNumber,     /* a CSS number without a unit; an NSNumber (double) */
+  TRPropTypeEnum,       /* one of values; an NSString */
+  TRPropTypeList,       /* comma-separated, each one of values, no repeats; an NSArray of NSString */
+  TRPropTypeKeyPath     /* identifiers joined by dots; the NSString */
+};
+
+/* One prop of an element: its type, allowed values, default, and whether
+   it is required. Immutable; -required returns a required copy. */
+@interface TRProp : NSObject <NSCopying>
+@property (nonatomic, readonly) TRPropType type;
+@property (nonatomic, readonly, copy, nullable) NSArray<NSString *> *values;
+@property (nonatomic, readonly, nullable) id defaultValue;
+@property (nonatomic, readonly) BOOL isRequired;
+/* A number's bounds (inclusive), if any. */
+@property (nonatomic, readonly, nullable) NSNumber *minimum, *maximum;
+/* One line saying what the prop is for (exported with the schema, for
+   whoever writes documents: a person or an agent). */
+@property (nonatomic, readonly, copy, nullable) NSString *summary;
++ (instancetype)string;
++ (instancetype)stringWithDefault:(NSString *)value;
++ (instancetype)boolean:(BOOL)defaultValue;
++ (instancetype)booleanWithoutDefault;
++ (instancetype)number;
++ (instancetype)numberWithDefault:(double)value;
++ (instancetype)numberFrom:(double)minimum to:(double)maximum;
++ (instancetype)numberFrom:(double)minimum to:(double)maximum default:(double)value;
++ (instancetype)enumOf:(NSArray<NSString *> *)values;
++ (instancetype)enumOf:(NSArray<NSString *> *)values default:(NSString *)value;
++ (instancetype)listOf:(NSArray<NSString *> *)values;
++ (instancetype)keyPath;
+/* A copy that must be given (its default, if any, is dropped). */
+@property (nonatomic, readonly) TRProp *required;
+/* A copy with a one-line summary. */
+- (TRProp *)describedAs:(NSString *)summary;
+- (instancetype)init TR_UNAVAILABLE;
++ (instancetype)new TR_UNAVAILABLE;
+@end
+
+/* The attributes every element takes, registered or not: id, class,
+   style, hidden, no-outlet, a11y-label, role, tabindex, label-for,
+   disabled, dir. */
+TR_EXTERN NSSet<NSString *> *TRCommonElementAttributes(void);
+
+@interface TRElementSchema : NSObject <NSCopying>
+- (instancetype)init;
+/* name -> prop name -> TRProp. Names are lower case with letters,
+   digits and '-', and must not be a built-in element's. */
+@property (nonatomic, readonly, copy) NSDictionary<NSString *, NSDictionary<NSString *, TRProp *> *> *elements;
+@property (nonatomic, readonly, copy) NSSet<NSString *> *elementsAcceptingChildren;
+/* One line per element, exported with the schema. */
+@property (nonatomic, readonly, copy) NSDictionary<NSString *, NSString *> *elementSummaries;
+- (void)setSummary:(NSString *)summary forElement:(NSString *)name;
+/* The elements a document may use (registered and built-in); nil: any. */
+@property (nonatomic, copy, nullable) NSSet<NSString *> *allowedElements;
+- (BOOL)addElement:(NSString *)name props:(NSDictionary<NSString *, TRProp *> *)props
+   acceptsChildren:(BOOL)acceptsChildren error:(NSError **)error;
+
+/* The built-in element names (column, row, label, ...). */
++ (NSSet<NSString *> *)builtInElementNames;
+
+/* {"elements": {name: {"description"?, "props": {p: {"type", "values"?,
+   "default"?, "required"?, "min"?, "max"?, "description"?}},
+   "children"?: true}}, "allowed"?: [...]}. */
+- (NSDictionary<NSString *, id> *)JSONObject;
++ (nullable instancetype)schemaWithJSONObject:(NSDictionary<NSString *, id> *)json error:(NSError **)error;
+
+/* For one element of a document: nil and an error (TRMarkupErrorBuild,
+   kind element or prop, line and column) if the element isn't allowed,
+   isn't known (registered or built in), or a registered element's props
+   don't check; otherwise the typed props of a registered element
+   (defaults filled in), or an empty dictionary for a built-in one. */
+- (nullable NSDictionary<NSString *, id> *)checkElement:(TRMarkupElement *)element
+                                             inDocument:(TRMarkupDocument *)document
+                                                  error:(NSError **)error;
+/* Every element and prop error in a document, as lint findings
+   ({rule, severity: error, path, message, line, column}; the message
+   without the file:line:col prefix); trellis-lint --schema. */
+- (NSArray<NSDictionary<NSString *, id> *> *)findingsForDocument:(TRMarkupDocument *)document;
+@end
+
+TR_ASSUME_NONNULL_END
+
+#endif

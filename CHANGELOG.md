@@ -20,6 +20,17 @@ version may change the API listed in docs/api.md, and says so here.
   findings gain `line` (the element's source line) when built from a
   .trellis file. trellis-render's frame dump and PNG now come from
   libTrellis, so the tool and the API give the same findings.
+- **Fixed (layout):** after a window resize, views inside nested boxes
+  could keep frames from the old size (0.12.0 regression). The frame
+  pass skipped a nested box the engine had served from its cache in the
+  last layout, but when a layout ran whose frames never reached the views
+  (a measuring pass, a content-height query), "unchanged since the last
+  layout" was not "unchanged since the frames were applied". The skip now
+  compares with the layout the tree's frame pass last applied. Found by
+  Mail AI; on dogfood/work/Work.trellis 88 views were wrong after a
+  resize. Tests: RESIZEFRESH (each dogfood/Examples screen resized from
+  480 px to 1280 and 340 px must match a fresh layout) and a measuring
+  layout step in APPLYSKIP.
 
 ## 0.12.0 (2026-12-01)
 

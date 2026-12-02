@@ -1670,6 +1670,7 @@ void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat s
   node->_lastAbsX = absX;
   node->_lastAbsY = absY;
   node->_lastScale = scale;
+  node->_prevTreeStamp = node->_treeStamp;
   node->_treeStamp = gTRStamp;
   if (scale <= 0)
     node->_frame = r;

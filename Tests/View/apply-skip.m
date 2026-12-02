@@ -1,7 +1,8 @@
 /* Skipping unchanged subtrees in the frame pass (headless). After every
    layout, each visible view's frame must equal its node's layout frame,
    whatever changed: one label's text, a style, a hidden flag, a view
-   added or removed, the window resized, a fractional move. Runs a fixed
+   added or removed, the window resized, a fractional move, a measuring
+   layout between passes. Runs a fixed
    pseudo-random sequence of 400 changes over nested boxes, and counts
    how many nested boxes the frame pass actually walked, to show that a
    local change re-applies only the path to it. Prints APPLYSKIP OK. */
@@ -66,7 +67,7 @@ int main(void)
       long localWalks = 0, localPasses = 0;
       for (int step = 0; step < 400; step++)
         {
-          unsigned k = Rand(7);
+          unsigned k = Rand(8);
           NSTextField *t = labels[Rand((unsigned)[labels count])];
           TRBoxView *row = (TRBoxView *)[t superview];
           WalkBox *card = cards[Rand((unsigned)[cards count])];
@@ -93,6 +94,17 @@ int main(void)
                 break;
               case 6:
                 [root setStyleDeclarations: Rand(2) ? @"padding: 7.25px" : @"padding: 7.5px"];
+                break;
+              case 7:
+                {
+                  /* A layout whose frames never reach the views (a measuring
+                     pass), then the real one at that size: the engine serves
+                     it from the cache the measuring pass filled, but the
+                     views still hold the size before (0.12.0 skipped them). */
+                  CGFloat w = 500 + Rand(500);
+                  [root.node layoutWithAvailableSize: TRSizeMake(w, NAN)];
+                  [root setFrame: NSMakeRect(0, 0, w, 600)];
+                }
                 break;
             }
           gWalks = 0;

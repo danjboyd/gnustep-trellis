@@ -110,7 +110,7 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
       NSButton *b = (NSButton *)v;
       /* A number (check boxes, radio buttons): state; anything else: the title. */
       if ([value isKindOfClass: [NSNumber class]])
-        { [b setState: [value boolValue] ? NSOnState : NSOffState]; return; }
+        { [b setState: [value boolValue] ? NSControlStateValueOn : NSControlStateValueOff]; return; }
       [b setTitle: value ? [value description] : @""];
       TRInvalidate(v);
       return;

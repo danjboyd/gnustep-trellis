@@ -8,6 +8,7 @@
    - no observer: controls keep their own target and action.
    Prints TELEMETRY OK. */
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>   /* sel_isEqual: AppKit.h does not bring it in on macOS */
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRElementRegistry.h"

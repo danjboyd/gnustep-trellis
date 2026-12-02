@@ -1,0 +1,135 @@
+/* Frame-budget scheduling (TRBoxView.coalescesLayoutToFrames, headless):
+   - a lone change (no layout in the last frame) lays out on the next
+     run-loop turn, as before;
+   - a change within a frame of the last layout waits for the frame's
+     deadline: one layout for a burst;
+   - -layoutTrellisIfNeeded gives current frames at once, deferred or not;
+   - a hit test during a deferred layout finds the view at its new place;
+   - the tree doesn't draw while its layout is deferred, and draws laid
+     out at the deadline (no frame with new content in old places);
+   - live resize lays out at once;
+   - with coalescesLayoutToFrames = NO every turn lays out.
+   Prints SCHEDULE OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#include <time.h>
+
+static int gFail = 0;
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+static int gLayouts = 0, gDraws = 0;
+@interface CountBox : TRBoxView
+@end
+@implementation CountBox
+- (void)layoutTrellis { gLayouts++; [super layoutTrellis]; }
+- (void)drawRect:(NSRect)r { gDraws++; [super drawRect: r]; }
+@end
+
+static void Turn(void)
+{
+  [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate distantPast]];
+}
+
+static void Wait(double seconds)
+{
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: seconds];
+  while ([until timeIntervalSinceNow] > 0)
+    [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: until];
+}
+
+int main(void)
+{
+  @autoreleasepool
+    {
+      [NSApplication sharedApplication];
+      [TRBoxView setCoalescesLayoutToFrames: YES];
+      NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 200)
+                                                styleMask: NSWindowStyleMaskBorderless
+                                                  backing: NSBackingStoreBuffered defer: NO];
+      [w setReleasedWhenClosed: NO];
+      CountBox *root = [[CountBox alloc] initWithStyle: @"flex-direction: row; gap: 0; padding: 0"];
+      CountBox *a = [[CountBox alloc] initWithStyle: @"width: 100px; height: 50px; background-color: #ff0000"];
+      CountBox *b = [[CountBox alloc] initWithStyle: @"width: 100px; height: 50px; background-color: #0000ff"];
+      [root addSubview: a style: @"width: 100px; height: 50px"];
+      [root addSubview: b style: @"width: 100px; height: 50px"];
+      [w setContentView: root];
+      [w orderFront: nil];
+      [root setFrame: NSMakeRect(0, 0, 400, 200)];
+      [root layoutTrellis];
+      [w display];
+
+      /* 1. A lone change: next turn. */
+      Wait(0.05);
+      gLayouts = 0;
+      [root setStyleDeclarations: @"width: 150px; height: 50px" forSubview: a];
+      Turn();
+      Expect("a lone change lays out on the next turn", gLayouts == 1 && NSMinX([b frame]) == 150);
+
+      /* 2. A change right after a layout is deferred, and a burst of them
+            lays out once. */
+      gLayouts = 0;
+      [root setStyleDeclarations: @"width: 120px; height: 50px" forSubview: a];
+      Turn();
+      Expect("a change within the frame waits (no layout on the next turn)",
+             gLayouts == 0 && [root needsTrellisLayout] && NSMinX([b frame]) == 150);
+      for (int i = 0; i < 5; i++)
+        {
+          [root setStyleDeclarations: [NSString stringWithFormat: @"width: %dpx; height: 50px", 121 + i] forSubview: a];
+          Turn();
+        }
+      Wait(0.04);
+      Expect("a burst lays out once, at the deadline, with the last values",
+             gLayouts == 1 && NSMinX([b frame]) == 125 && ![root needsTrellisLayout]);
+
+      /* 3. -layoutTrellisIfNeeded during a deferred layout. */
+      [root setStyleDeclarations: @"width: 160px; height: 50px" forSubview: a];   /* within the frame */
+      Expect("deferred after a recent layout", [root needsTrellisLayout]);
+      [root layoutTrellisIfNeeded];
+      Expect("-layoutTrellisIfNeeded gives current frames at once", NSMinX([b frame]) == 160 && ![root needsTrellisLayout]);
+
+      /* 4. Hit testing during a deferred layout. */
+      [root setStyleDeclarations: @"width: 50px; height: 50px" forSubview: a];   /* b moves to x 50 */
+      Expect("deferred again", [root needsTrellisLayout] && NSMinX([b frame]) == 160);
+      NSView *hit = [root hitTest: [root convertPoint: NSMakePoint(60, 25) toView: [root superview]]];
+      if (hit != b) printf("     hit %s at b.x %g, root flipped %d, a %s\n", [NSStringFromClass([hit class]) UTF8String],
+                           NSMinX([b frame]), [root isFlipped], [NSStringFromRect([a frame]) UTF8String]);
+      Expect("a hit test lays out first and finds b at its new place (x 50)", hit == b && NSMinX([b frame]) == 50);
+
+      /* 5. No drawing while deferred; drawn laid out at the deadline. */
+      Wait(0.05);
+      [root setStyleDeclarations: @"width: 70px; height: 50px" forSubview: a];
+      Turn();   /* lone: lays out now */
+      gDraws = 0;
+      [root setStyleDeclarations: @"width: 90px; height: 50px" forSubview: a];   /* deferred */
+      [b setNeedsDisplay: YES];
+      [w displayIfNeeded];
+      Expect("a deferred tree doesn't draw", gDraws == 0 && [root needsTrellisLayout]);
+      Wait(0.04);
+      [w displayIfNeeded];
+      Expect("at the deadline it lays out, then draws", gDraws > 0 && NSMinX([b frame]) == 90);
+
+      /* 6. Live resize lays out at once. */
+      [root setStyleDeclarations: @"width: 100px; height: 50px" forSubview: a];   /* deferred */
+      [w setContentSize: NSMakeSize(300, 200)];
+      Expect("a window resize lays out at once", NSWidth([root frame]) == 300 && NSMinX([b frame]) == 100);
+
+      /* 7. Off: every turn lays out. */
+      [TRBoxView setCoalescesLayoutToFrames: NO];
+      gLayouts = 0;
+      for (int i = 0; i < 4; i++)
+        {
+          [root setStyleDeclarations: [NSString stringWithFormat: @"width: %dpx; height: 50px", 101 + i] forSubview: a];
+          Turn();
+        }
+      Expect("coalescesLayoutToFrames = NO: one layout per turn", gLayouts == 4 && NSMinX([b frame]) == 104);
+      [TRBoxView setCoalescesLayoutToFrames: YES];
+      [w orderOut: nil];
+    }
+  printf("%s\n", gFail ? "SCHEDULE FAIL" : "SCHEDULE OK");
+  return gFail ? 1 : 0;
+}

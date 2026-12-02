@@ -16,6 +16,7 @@
 #import "TRLoader.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
+#include <time.h>
 
 static char kTRTabIndexKey, kTRA11yLabelKey, kTRA11yTitleKey, kTRA11yRoleKey, kTRA11yCollectionKey, kTRA11yPositionKey;
 static char kTRLineHeightKey;   /* NSNumber: the CSS line-height in points, on a text control */
@@ -590,6 +591,25 @@ static NSArray *TRLayoutRunLoopModes(void)
 }
 static const NSUInteger TRLayoutPerformOrder = 500000;
 
+/* Frame-budget scheduling. */
+static int gTRCoalesce = -1;   /* -1: not decided yet */
+static const double TRFrameInterval = 1.0 / 60;
+static double TRMonotonicNow(void)
+{
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+static BOOL TRCoalesceOn(void)
+{
+  if (gTRCoalesce < 0)
+    {
+      const char *e = getenv("TRELLIS_FRAME_COALESCE");
+      gTRCoalesce = (e && e[0] == '0') ? 0 : 1;
+    }
+  return gTRCoalesce == 1;
+}
+
 /* The target of a box's animation timer, holding the box weakly (an
    NSTimer retains its target). */
 @interface TRAnimationTicker : NSObject
@@ -919,6 +939,8 @@ static NSString *TRLayoutText(TRStyle *st)
   BOOL _applyingFrames;
   NSUInteger _appliedStamp;       /* a tree root: the stamp of the last layout whose frames it applied */
   BOOL _layoutScheduled;
+  BOOL _layoutDeferred;          /* scheduled for a frame deadline, not the next turn */
+  double _lastLayoutTime;        /* monotonic seconds of the last root layout */
   /* The Tab order may have changed since it was last built: set by every
      scheduled layout (the tree, a style, a hidden flag or a tab index
      changed) and by a pass that shows or hides a view; a pass caused
@@ -1131,8 +1153,7 @@ static NSString *TRLayoutText(TRStyle *st)
   TRBoxView *root = [self rootBox];
   if (!root->_layoutScheduled) return;
   /* The performer would find nothing to do; take it off the run loop. */
-  if (root->_trigger != nil)
-    [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: root->_trigger];
+  TRCancelTrigger(root, root->_trigger);
   [root runScheduledLayout];
 }
 
@@ -1402,6 +1423,16 @@ static NSView *TRFocusedViewIn(NSView *box)
       _trigger = [TRLayoutTrigger new];
       _trigger->box = self;
     }
+  double since = TRMonotonicNow() - _lastLayoutTime;
+  if (TRCoalesceOn() && _lastLayoutTime > 0 && since >= 0 && since < TRFrameInterval && [self window] != nil)
+    {
+      /* A burst: lay out at this frame's deadline, once. */
+      _layoutDeferred = YES;
+      [_trigger performSelector: @selector(fire) withObject: nil
+                     afterDelay: TRFrameInterval - since
+                        inModes: TRLayoutRunLoopModes()];
+      return;
+    }
   [[NSRunLoop currentRunLoop] performSelector: @selector(fire)
                                        target: _trigger
                                      argument: nil
@@ -1409,18 +1440,35 @@ static NSView *TRFocusedViewIn(NSView *box)
                                         modes: TRLayoutRunLoopModes()];
 }
 
+/* Takes a scheduled layout's performer off the run loop (next turn or
+   frame deadline). */
+static void TRCancelTrigger(TRBoxView *b, id trigger)
+{
+  if (trigger == nil) return;
+  [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: trigger];
+  [NSObject cancelPreviousPerformRequestsWithTarget: trigger];
+}
+
++ (BOOL)coalescesLayoutToFrames { return TRCoalesceOn(); }
++ (void)setCoalescesLayoutToFrames:(BOOL)flag { gTRCoalesce = flag ? 1 : 0; }
+
 - (void)cancelScheduledLayout
 {
   if (!_layoutScheduled) return;
   _layoutScheduled = NO;
-  if (_trigger != nil)
-    [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: _trigger];
+  _layoutDeferred = NO;
+  TRCancelTrigger(self, _trigger);
 }
 
 - (void)runScheduledLayout
 {
   if (!_layoutScheduled) return;
   _layoutScheduled = NO;
+  if (_layoutDeferred)
+    {
+      _layoutDeferred = NO;
+      TRCancelTrigger(self, _trigger);
+    }
   /* Scheduled while this box was a root, and it has since been nested:
      the root lays the tree out (a stale layout here used to run the whole
      tree again, once for every box built before it was added). */
@@ -1508,6 +1556,12 @@ static NSView *TRFocusedViewIn(NSView *box)
 - (void)layoutRoot
 {
   _layoutScheduled = NO;
+  if (_layoutDeferred)
+    {
+      _layoutDeferred = NO;
+      TRCancelTrigger(self, _trigger);
+    }
+  _lastLayoutTime = TRMonotonicNow();
   BOOL animate = _animateNextLayout && ![[self class] reducesMotion] && [self window] != nil
                  && ![self inLiveResize];
   _animateNextLayout = NO;
@@ -1715,6 +1769,7 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
 
 - (void)recalculateTrellisKeyViewLoop
 {
+  [self layoutTrellisIfNeeded];
   if (!_managesKeyViewLoop) return;
   /* Only the outermost Trellis box (scrolled content joins its loop): a
      box inside another one, such as scrolled content laid out on its own,
@@ -1871,6 +1926,50 @@ static NSUInteger gTRAppliedStamp = 0;
     }
   if (root) gTRAppliedStamp = outerApplied;
   _applyingFrames = NO;
+}
+
+/* A deferred layout holds the tree's drawing until it runs (the window
+   keeps its needs-display marks and draws at the frame deadline), so a
+   frame never shows new content in old places. */
+- (void)displayIfNeeded
+{
+  if (_layoutDeferred && ![self isNestedBox]) return;
+  [super displayIfNeeded];
+}
+
+- (void)displayIfNeededInRect:(NSRect)r
+{
+  if (_layoutDeferred && ![self isNestedBox]) return;
+  [super displayIfNeededInRect: r];
+}
+
+- (void)displayIfNeededInRectIgnoringOpacity:(NSRect)r
+{
+  if (_layoutDeferred && ![self isNestedBox]) return;
+  [super displayIfNeededInRectIgnoringOpacity: r];
+}
+
+- (void)displayIfNeededIgnoringOpacity
+{
+  if (_layoutDeferred && ![self isNestedBox]) return;
+  [super displayIfNeededIgnoringOpacity];
+}
+
+#ifndef GNUSTEP
+- (void)viewWillDraw
+{
+  /* A draw that comes anyway (Cocoa's display cycle, -display) lays out
+     first. */
+  if (_layoutScheduled && ![self isNestedBox]) [self layoutTrellisIfNeeded];
+  [super viewWillDraw];
+}
+#endif
+
+- (NSView *)hitTest:(NSPoint)p
+{
+  /* A click during a burst lands where things are going to be drawn. */
+  if (![self isNestedBox]) { if (_layoutDeferred) [self layoutTrellisIfNeeded]; }
+  return [super hitTest: p];
 }
 
 - (void)setFrameSize:(NSSize)size

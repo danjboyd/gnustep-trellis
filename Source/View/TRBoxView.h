@@ -127,6 +127,15 @@ TR_MAIN_THREAD
 - (void)layoutTrellisAnimated;          /* this layout animates (if the style says) */
 @property (nonatomic, readonly, getter=isAnimatingLayout) BOOL animatingLayout;
 @property (class, nonatomic, readonly) BOOL reducesMotion;
+/* Frame-budget scheduling (draft, Phase D). YES: a change that comes
+   within one frame (1/60 s) of the tree's last layout waits for that
+   frame's deadline, so a burst of changes lays out once per frame; a
+   lone change still lays out on the next run-loop turn. Until the
+   deferred layout runs the tree doesn't draw (no stale frames), and
+   -layoutTrellisIfNeeded, -layoutTrellis, hit-testing and the key-view
+   loop run it at once. NO: one layout per run-loop turn, as before.
+   Default YES; TRELLIS_FRAME_COALESCE=0 in the environment sets NO. */
+@property (class, nonatomic) BOOL coalescesLayoutToFrames;
 + (void)setReducesMotionOverride:(nullable NSNumber *)reduce;   /* nil: follow the system */
 /* Test hooks (a fixed animation clock, one animation frame) are in
    TRBoxView+Testing.h since 0.12. */

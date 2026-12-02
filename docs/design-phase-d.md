@@ -390,6 +390,61 @@ the resize target, and it should not delay a lone change.
 - check-gui, check-view (macOS) and the RESIZEFRESH/APPLYSKIP family
   unchanged.
 
+### Draft implementation, measured (2026-12-02)
+
+`TRBoxView.coalescesLayoutToFrames` (default YES; `TRELLIS_FRAME_COALESCE=0`
+turns it off) on draft/phase-d. A change within one frame of the root's
+last layout is moved to that frame's deadline (performSelector afterDelay
+in the layout's run-loop modes); a lone change still lays out on the next
+turn. While deferred the root skips -displayIfNeeded* (GNUstep draws every
+window each run-loop turn; flushing the layout before each draw would
+defeat coalescing, so the draw waits instead and nothing draws stale);
+Cocoa's -viewWillDraw lays out first. -layoutTrellisIfNeeded,
+-layoutTrellis, -hitTest: on the root and the key-view loop run a deferred
+layout at once; -setFrameSize: (live resize) lays out at once.
+
+The burst scenario now uses the real scheduler, autodisplay (no drawing
+on the tick) and real mouse-down/up events through NSApp (hit-testing),
+every 100 ms (a fast user). Linux, median of 5 (min-max):
+
+| | 40 turn | 40 frame | 400 turn | 400 frame |
+|---|---|---|---|---|
+| layouts | 120 | 17 | 120 | 24 (21-32) |
+| busy ms | 57.8 | 41.3 | 489 (409-596) | 179 (131-334) |
+| late ticks | 0 | 0 | 6 (0-19) | 0 (0-7) |
+| worst tick ms | 1.5 | 1.2 | 14.9 | 1.3 (1.1-27.7) |
+| mean input ms | 10.1 | 9.9 | 2.6 (0.0-4.8) | 6.7 (0.9-7.0) |
+| worst input ms | 17.2 | 17.2 | 6.6 (0.1-17.3) | 17.1 (2.1-17.3) |
+| last change shown ms | 0.4 | 9.7 | - | - |
+| box draws | 251 | 892 | 15 | 99 |
+
+- **Busy time:** -29% at 40 cards, -63% at 400.
+- **Missed frames:** none at 40 either way; at 400 cards the median goes
+  from 6 late ticks (worst ~15 ms late) to 0 (one run of 5 had 7).
+- **Input latency:** not improved. At 40 cards both modes sit at the same
+  ~10 ms (the measuring loop's own floor); at 400 cards the coalesced
+  mode is worse in the median and noisy (an event that arrives while a
+  deferred layout is due waits for that layout). Needs a better input
+  measure before it can be called neutral.
+- **Showing a change** in a burst waits up to a frame (median 9.7 ms),
+  as designed; a lone change is unaffected (cards.text_ms 0.133 -> 0.124,
+  restyle, resize, scroll and page unchanged, 5 alternating runs).
+- **Draws go up** (251 -> 892 box draws at 40 cards): GNUstep keeps one
+  invalid rectangle per view, so a coalesced layout that moves things in
+  distant cards invalidates their union and redraws everything between.
+  The busy time includes this and still falls, but a scheduler that
+  lands should invalidate per moved view without unions growing (or be
+  off on GNUstep for scattered changes).
+- **Hit-test flush:** with clicks every 5 ms each click runs the pending
+  layout and coalescing mostly goes (120 -> 50 layouts at 40 cards).
+  Normal click rates leave it intact.
+
+SCHEDULE (check-gui) covers: lone change next turn, burst deferred and
+laid out once, -layoutTrellisIfNeeded current, hit test at the new place,
+no drawing while deferred then drawn laid out, live resize at once, and
+the off switch. check-gui, make check, reference, parity and migration
+pass with it on.
+
 ## Rules
 
 - No layout result may change: make check, check-reference and

@@ -12,6 +12,7 @@
 #import "TRViewMeasure.h"
 #import "TRMarkup.h"
 #import "TRElementRegistry.h"
+#import "TRInteraction.h"
 
 TR_ASSUME_NONNULL_BEGIN
 
@@ -50,6 +51,13 @@ TR_MAIN_THREAD
    a component, bindings read its props, then what the registry's context
    provider returned. One way, model to view. */
 @property (nonatomic, strong, nullable) id dataContext;
+/* Telemetry (since 0.13; TRInteraction.h): told about actions, focus,
+   scrolling and visibility for the elements with an id. Held weakly.
+   With an observer, a control's target and action are a relay that
+   sends the action on unchanged, then reports it. */
+@property (nonatomic, weak, nullable) id<TRInteractionObserver> interactionObserver;
+/* The document id events carry (default: the document's name). */
+@property (nonatomic, copy, nullable) NSString *documentIdentifier;
 @property (nonatomic, readonly, copy) NSArray<NSError *> *boundaryErrors;
 @end
 

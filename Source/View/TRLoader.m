@@ -11,6 +11,7 @@
 #import "TRViewMeasure.h"
 #import "TRAppKitCompat.h"
 #import "TRBinding.h"
+#import "TRTelemetry.h"
 #import <objc/runtime.h>
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -858,11 +859,17 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
   NSSet *_allowedActions;
   BOOL _isolates;
   id _dataContext;
+  __weak id<TRInteractionObserver> _interactionObserver;
+  NSString *_documentIdentifier;
 @public
   BOOL _componentBody;   /* loading a component's body: ids are not outlets */
   NSMutableArray *_boundaryErrors;
 }
 
+- (id<TRInteractionObserver>)interactionObserver { return _interactionObserver; }
+- (void)setInteractionObserver:(id<TRInteractionObserver>)o { _interactionObserver = o; }
+- (NSString *)documentIdentifier { return _documentIdentifier; }
+- (void)setDocumentIdentifier:(NSString *)d { _documentIdentifier = [d copy]; }
 - (id)dataContext { return _dataContext; }
 - (void)setDataContext:(id)c { _dataContext = c; }
 - (NSSet *)allowedActions { return _allowedActions; }
@@ -1417,6 +1424,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       [(NSControl *)v setTarget: owner];
       [(NSControl *)v setAction: sel];
+      if (gTRLoadOptions.interactionObserver != nil) TRTelemetryRelayAction((NSControl *)v);
     }
   if (a[@"arg"])
     objc_setAssociatedObject(v, &kTRActionArgumentKey, a[@"arg"], OBJC_ASSOCIATION_COPY_NONATOMIC);
@@ -1767,6 +1775,8 @@ void TRUpdateThemeTokens(void)
       NSArray *bound = TRBindingEndLoad(outerBindings);
       if (box != nil && options.dataContext != nil)
         TRBindingActivate(bound, options.dataContext, options.registry, owner);
+      if (box != nil && options.interactionObserver != nil && !options->_componentBody)
+        TRTelemetryStart(box, options.interactionObserver, options.documentIdentifier ?: [doc name]);
     }
   if (box == nil && error) *error = err;
   TR_TRACE_END("Load", trace);
@@ -1858,6 +1868,7 @@ void TRUpdateThemeTokens(void)
           dc->provided = provider(ctx);
         }
       inner.dataContext = dc;
+      inner.interactionObserver = gTRLoadOptions.interactionObserver;   /* actions inside report to the document */
       inner->_componentBody = YES;        /* the library is trusted: no allow-list inside */
       if ([gTRLoadOptions trellisInspecting]) [inner setTrellisInspecting: YES];
       gTRComponentDepth++;

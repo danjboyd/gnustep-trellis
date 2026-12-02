@@ -27,6 +27,17 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Added (telemetry):** `TRLoadOptions.interactionObserver` (a
+  `TRInteractionObserver`, held weakly) and `.documentIdentifier`.
+  For elements with an id, the observer is told about actions sent
+  (selector and arg=, including from inside components), focus moving to
+  an element, scrolling (at most once per run-loop turn per scroll view,
+  with the offset) and elements coming into or leaving a scroll view's
+  visible area. Each `TRInteraction` names the element and the document
+  and has a JSON-ready `dictionaryRepresentation`. Events arrive on the
+  main thread; nothing leaves the process. With an observer, a control's
+  target and action are a relay that sends the action on unchanged.
+  Test: TELEMETRY.
 - **Added (swap in place):** `+[TRLoader replaceBox:withDocument:owner:options:error:]`
   loads a new version of a document and puts it where the old box was
   (a window's content view, a plain superview, or the same position in a

@@ -45,7 +45,11 @@ TR_MAIN_THREAD
    the other panes take its space. Shown again, it comes back in its
    place at the size it had, taken from the others. Focus inside a pane
    being hidden moves to the next view. Divider positions count only the
-   panes shown; autosave keeps every pane's size, hidden ones too. */
+   panes shown; autosave keeps every pane's size, hidden ones too.
+   A pane is out while either half says so: this API's (and markup
+   hidden=) state, or display: none in the pane's own resolved style (a
+   rule or container query). Style wins: -setHidden:NO can't show a pane
+   whose style says display: none; change the style instead. */
 - (void)setHidden:(BOOL)hidden forPane:(NSView *)pane;
 - (BOOL)isPaneHidden:(NSView *)pane;
 

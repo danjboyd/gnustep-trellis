@@ -394,6 +394,44 @@ static CGFloat TRLetterSpacingFor(NSString *v, CGFloat fontSize)
    field had is kept and put back when the declarations go away (a
    conditional style that stops matching). Labels aren't touched. */
 static char kTRFieldChromeKey;
+
+/* A field cell whose field editor doesn't paint over a transparent field
+   (GNUstep's paints controlColor across the field while editing). Swapped
+   in with object_setClass, so it adds no ivars. */
+@interface TRTransparentFieldCell : NSTextFieldCell
+@end
+@implementation TRTransparentFieldCell
+- (NSText *)setUpFieldEditorAttributes:(NSText *)text
+{
+  NSText *t = [super setUpFieldEditorAttributes: text];
+  if (![self drawsBackground] && [t respondsToSelector: @selector(setDrawsBackground:)])
+    [(NSTextView *)t setDrawsBackground: NO];
+  return t;
+}
+@end
+@interface TRTransparentSecureFieldCell : NSSecureTextFieldCell
+@end
+@implementation TRTransparentSecureFieldCell
+- (NSText *)setUpFieldEditorAttributes:(NSText *)text
+{
+  NSText *t = [super setUpFieldEditorAttributes: text];
+  if (![self drawsBackground] && [t respondsToSelector: @selector(setDrawsBackground:)])
+    [(NSTextView *)t setDrawsBackground: NO];
+  return t;
+}
+@end
+
+void TRMakeFieldEditorFollowBackground(NSTextField *f)
+{
+  id cell = [f cell];
+  if ([cell class] == [NSTextFieldCell class]) object_setClass(cell, [TRTransparentFieldCell class]);
+  else if ([cell class] == [NSSecureTextFieldCell class]) object_setClass(cell, [TRTransparentSecureFieldCell class]);
+  /* Already editing: the editor is set up; fix it now. */
+  NSText *ed = [f currentEditor];
+  if (ed && ![f drawsBackground] && [ed respondsToSelector: @selector(setDrawsBackground:)])
+    [(NSTextView *)ed setDrawsBackground: NO];
+}
+
 static void TRApplyFieldChrome(NSTextField *f, NSDictionary *decls)
 {
   NSString *bs = [decls[@"border-style"] lowercaseString];
@@ -418,7 +456,10 @@ static void TRApplyFieldChrome(NSTextField *f, NSDictionary *decls)
     }
   NSString *b = [[bg stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
   if ([b isEqualToString: @"transparent"] || [b isEqualToString: @"none"])
-    [f setDrawsBackground: NO];
+    {
+      [f setDrawsBackground: NO];
+      TRMakeFieldEditorFollowBackground(f);
+    }
   else if (b != nil && TRColorFromCSS(bg) != nil)
     {
       [f setBackgroundColor: TRColorFromCSS(bg)];

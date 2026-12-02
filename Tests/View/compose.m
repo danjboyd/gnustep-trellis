@@ -93,6 +93,15 @@ int main(void)
       NSFontManager *fm = [NSFontManager sharedFontManager];
       Expect("font-size and font-weight reach the field's (editing) font",
              fabs([[subject font] pointSize] - 20) < 0.01 && ([fm traitsOfFont: [subject font]] & NSBoldFontMask));
+      [w makeFirstResponder: subject];
+      NSText *fe = [subject currentEditor];
+      /* Newer libs-gui copies the cell's background to the editor anyway;
+         older ones paint controlColor unless Trellis's cell says otherwise. */
+      Expect("a transparent field gets Trellis's field cell (editor follows its background)",
+             [NSStringFromClass([[subject cell] class]) isEqual: @"TRTransparentFieldCell"]);
+      Expect("while editing, the field editor doesn't paint over the transparent field",
+             fe != nil && [fe respondsToSelector: @selector(drawsBackground)] && ![(NSTextView *)fe drawsBackground]);
+      [w makeFirstResponder: nil];
       NSTextField *tinted = (NSTextField *)Find(box, @"tinted");
 #ifdef GNUSTEP
       NSColor *tc = [[tinted backgroundColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];

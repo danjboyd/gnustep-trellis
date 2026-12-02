@@ -9,6 +9,7 @@
 #import "TRLoader.h"
 #import <objc/runtime.h>
 #import "TRPopover+Internal.h"
+#import "TRTokenField.h"
 
 static char kTRBindingSpecKey, kTRBindingObserversKey, kTRBoundListKey;
 static NSMutableArray *gTRPending;   /* the current load's bound views */
@@ -120,6 +121,13 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
     {
       double d = [value respondsToSelector: @selector(doubleValue)] ? [value doubleValue] : 0;
       [(id)v setDoubleValue: d];
+      return;
+    }
+  if ([v isKindOfClass: [TRTokenField class]])
+    {
+      NSArray *t = [value isKindOfClass: [NSArray class]] ? value
+        : ([value isKindOfClass: [NSString class]] ? [TRTokenField tokensFromString: value] : @[]);
+      if (![[(TRTokenField *)v tokens] isEqual: t]) [(TRTokenField *)v setTokens: t];
       return;
     }
   if ([v isKindOfClass: [NSTextView class]])

@@ -27,6 +27,29 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Added (tokens):** `<tokens>` (TRTokenField.h): a wrapping row of
+  chips and an inline editor. Each token is a string kept exactly as
+  given (`"Doe, J" <j@example.invalid>` round-trips); its chip shows the
+  name, or the address, after an initials circle. A comma outside quotes
+  and `<>`, Return, or leaving the field commits typed text; Backspace in
+  an empty editor removes the last token. The owner gets the inline
+  editor's `-control:textView:doCommandBySelector:` and
+  `-controlTextDidChange:` first (so a `<popover>` anchored on the field
+  works) and can normalise or refuse a token
+  (`-tokenField:shouldAddToken:`); `-addToken:` adds a picked one;
+  `action=` is sent on each change; `bind=` takes an array or a
+  comma-separated string; swap in place keeps the tokens. Chips:
+  `token-style=` and `avatar-style=` (var() allowed; default the theme's
+  highlight colours). Test: TOKENS.
+- **Fixed:** a `background: transparent` field (and a token field's
+  editor) stays transparent while being edited: on libs-gui versions whose
+  field editor paints controlColor, Trellis's field cell turns the editor's
+  background off. `-[TRPopover trellisHandleKeyEvent:]` maps arrow, Return,
+  Tab and Escape key events to the popover's commands, for libs-gui
+  versions whose field editor doesn't pass moveUp:/moveDown: on.
+- **Fixed:** a shown `<popover>` follows its anchor when the anchor moves
+  or grows; on Cocoa its default selection colour is sRGB and uses
+  `selectedContentBackgroundColor` (0 warnings).
 - **Added (popover):** `<popover anchor="id">` (TRPopover.h): a floating
   box under (`placement="above"`: over) its anchor, `offset="x y"`, in a
   borderless child window that never becomes key, so the keyboard stays

@@ -65,6 +65,11 @@ typedef NS_ENUM(NSInteger, TRPopoverPlacement) {
 /* For the anchor field's -control:textView:doCommandBySelector:. YES if
    the popover handled the command. */
 - (BOOL)trellisHandleCommand:(SEL)command;
+/* The same for a key event: Up/Down arrows, Return, Tab and Escape map to
+   the commands above. For libs-gui versions whose field editor doesn't
+   pass moveUp:/moveDown: to the delegate, call it from your window's
+   -sendEvent: (return without passing the event on when it says YES). */
+- (BOOL)trellisHandleKeyEvent:(NSEvent *)event;
 /* The panel's frame on screen while shown (tests, previews). */
 @property (nonatomic, readonly) NSRect screenFrame;
 @end

@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+## 0.12.1 (2026-12-02)
+
+A fix for a 0.12.0 layout regression; no API change.
+
 - **Fixed (layout):** after a window resize, views inside nested boxes
   could keep frames from the old size (0.12.0 regression). The frame
   pass skipped a nested box the engine had served from its cache in the

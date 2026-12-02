@@ -79,7 +79,10 @@ static void Type(TRTokenField *f, NSString *s)
 
 static BOOL Command(TRTokenField *f, SEL cmd)
 {
-  return [(id)f control: [f editor] textView: nil doCommandBySelector: cmd];
+  /* AppKit declares textView nonnull; a throwaway text view keeps -Wnonnull quiet. */
+  static NSTextView *tv;
+  if (tv == nil) tv = [NSTextView new];
+  return [(id)f control: [f editor] textView: tv doCommandBySelector: cmd];
 }
 
 int main(void)

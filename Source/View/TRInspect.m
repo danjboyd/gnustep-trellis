@@ -1,0 +1,442 @@
+/* TRInspect.m - frame tree, lint and snapshots from inside an app.
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import "TRInspect.h"
+#import "TRBoxView.h"
+#import "TRViewMeasure.h"
+#import "TRLoader.h"
+#import "TRVirtualBox.h"
+#import "TRSplitView.h"
+#import "TRAppKitCompat.h"
+#import <objc/runtime.h>
+
+/* TRLoader.m */
+extern NSUInteger TRSourceLineOfView(NSView *v);
+
+@interface TRLintFinding (TRInspect)
+- (instancetype)initWithDictionary:(NSDictionary *)d;
+@end
+
+NSErrorDomain const TRSnapshotErrorDomain = @"TRSnapshotErrorDomain";
+
+/* ---- Frame tree ---- */
+
+#ifndef GNUSTEP
+static NSAppearance *gAppearance;   /* the dumped tree's appearance (macOS) */
+#endif
+
+/* A colour as #rrggbb[aa], resolved now (dynamic colours under the
+   tree's appearance and the theme). */
+static NSString *TRHexOfColor(NSColor *c)
+{
+  if (c == nil) return nil;
+#ifdef GNUSTEP
+  NSColor *rgb = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+  if (rgb == nil) rgb = [c colorUsingColorSpaceName: NSDeviceRGBColorSpace];
+#else
+  __block NSColor *rgb = nil;
+  void (^resolve)(void) = ^{ rgb = [c colorUsingColorSpace: [NSColorSpace sRGBColorSpace]]; };
+  if (gAppearance) [gAppearance performAsCurrentDrawingAppearance: resolve];
+  else resolve();
+#endif
+  if (rgb == nil) return nil;
+  int r = (int)lround([rgb redComponent] * 255), g = (int)lround([rgb greenComponent] * 255);
+  int b = (int)lround([rgb blueComponent] * 255), a = (int)lround([rgb alphaComponent] * 255);
+  return a == 255 ? [NSString stringWithFormat: @"#%02x%02x%02x", r, g, b]
+                  : [NSString stringWithFormat: @"#%02x%02x%02x%02x", r, g, b, a];
+}
+
+/* Controls a pointer or finger acts on (for the touch-target lint). */
+static BOOL TRIsInteractive(NSView *v)
+{
+  if ([v isHidden]) return NO;
+  if ([v isKindOfClass: [NSTextField class]]) return [(NSTextField *)v isEditable];
+  if ([v isKindOfClass: [NSButton class]] || [v isKindOfClass: [NSSlider class]]
+      || [v isKindOfClass: [NSStepper class]] || [v isKindOfClass: [NSSegmentedControl class]]
+      || [v isKindOfClass: [NSColorWell class]])
+    return [(NSControl *)v isEnabled];
+  return NO;
+}
+
+static NSDictionary *TRDumpView(NSView *v, TRNode *node)
+{
+  NSMutableDictionary *d = [NSMutableDictionary dictionary];
+  NSString *ident = [v respondsToSelector: @selector(identifier)] ? [(id)v identifier] : nil;
+  if ([ident length]) d[@"id"] = ident;
+  NSUInteger line = TRSourceLineOfView(v);
+  if (line) d[@"line"] = @(line);
+  d[@"class"] = NSStringFromClass([v class]);
+  if (TRIsInteractive(v)) d[@"interactive"] = @YES;
+  NSRect f = [v frame];
+  d[@"x"] = @(f.origin.x);
+  d[@"y"] = @(f.origin.y);
+  d[@"width"] = @(f.size.width);
+  d[@"height"] = @(f.size.height);
+  /* Hidden by the view, or by its node (hidden, display: none) even when
+     it hasn't been laid out yet, as inside a parked split pane. */
+  if ([v isHidden] || node.hidden || node.style.display == TRDisplayNone) d[@"hidden"] = @YES;
+  /* A measured leaf's first baseline, from its top edge, as the engine
+     reads it for align-items: baseline (check-reference.py replays it). */
+  if (node.baselineBlock != nil)
+    d[@"baseline"] = @(node.baselineBlock(TRSizeMake(f.size.width, f.size.height)));
+  /* What the engine's measure block returns with no constraint (max-content):
+     a control that sizes itself (-trellisSizeForWidth:) can differ from its
+     cell's intrinsic size. check-reference.py replays it. */
+  if (node.measureBlock != nil)
+    {
+      TRSize ms = node.measureBlock(TRSizeMake(TRUndefined, TRUndefined),
+                                    TRMeasureModeUndefined, TRMeasureModeUndefined);
+      if (!isnan(ms.width) && !isnan(ms.height))
+        d[@"measured"] = @{@"width": @(ceil(ms.width)), @"height": @(ceil(ms.height))};
+    }
+  if (node)
+    {
+      NSString *decl = [node.style cssText];
+      if ([decl length]) d[@"style"] = decl;
+      if (node.style.position == TRPositionAbsolute) d[@"position"] = @"absolute";
+      TROverflow ov = node.style.overflow;
+      if (ov != TROverflowVisible)
+        d[@"overflow"] = ov == TROverflowHidden ? @"hidden" : (ov == TROverflowScroll ? @"scroll" : @"auto");
+      NSArray *m = node.matchedConditions;
+      if ([m count]) d[@"container"] = @{@"matched": m};
+      NSString *bg = node.style.otherDeclarations[@"background-color"] ?: node.style.otherDeclarations[@"background"];
+      NSString *hex = bg ? TRHexOfColor(TRColorFromCSS(bg)) : nil;
+      if (hex) d[@"background"] = hex;
+    }
+  /* Text drawn straight onto the parent's background (labels, check boxes,
+     radio buttons): its resolved colour, for the contrast lint. */
+  if ([v isKindOfClass: [NSTextField class]] && ![(NSTextField *)v drawsBackground]
+      && ![(NSTextField *)v isBezeled])
+    {
+      NSString *hex = TRHexOfColor([(NSTextField *)v textColor]);
+      if (hex) d[@"textColor"] = hex;
+    }
+  /* Editable fields: Cocoa's intrinsic width is the placeholder's, which
+     the lint shouldn't hold a field to. */
+  if ([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable]) d[@"editable"] = @YES;
+  else if ([v isKindOfClass: [NSButton class]] && ![(NSButton *)v isBordered])
+    {
+      /* A flat button's title colour: its attributed title's, if set. */
+      NSAttributedString *t = [(NSButton *)v attributedTitle];
+      NSColor *c = [t length] ? [t attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL] : nil;
+      NSString *hex = TRHexOfColor(c ?: [NSColor controlTextColor]);
+      if (hex) d[@"textColor"] = hex;
+    }
+  if ([v isKindOfClass: [NSControl class]] && [(NSControl *)v cell] != nil)
+    {
+      NSCell *cell = [(NSControl *)v cell];
+      NSSize ic = TRCellSize(cell);
+      d[@"intrinsic"] = @{@"width": @(ceil(ic.width)), @"height": @(ceil(ic.height))};
+      if ([cell type] == NSTextCellType && ![v isKindOfClass: [NSButton class]]
+          && ![v isKindOfClass: [NSPopUpButton class]])
+        {
+          NSString *text = [cell stringValue];
+          if ([text length])
+            {
+              d[@"text"] = text;
+              NSSize need;
+              TRViewIsClipped(v, &need);
+              d[@"needed"] = @{@"width": @(ceil(need.width)), @"height": @(ceil(need.height))};
+            }
+        }
+      else if ([v isKindOfClass: [NSButton class]])
+        d[@"title"] = [(NSButton *)v title];
+    }
+  if ([v isKindOfClass: [TRScrollBox class]])
+    {
+      TRBoxView *cb = [(TRScrollBox *)v contentBox];
+      d[@"overflow"] = @"scroll";
+      d[@"children"] = @[TRDumpView(cb, cb.node)];
+    }
+  if ([v isKindOfClass: [TRSplitView class]])
+    {
+      NSMutableArray *kids = [NSMutableArray array];
+      for (NSView *pv in [(TRSplitView *)v panes])
+        {
+          NSMutableDictionary *k = [TRDumpView(pv, [pv isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)pv).node : nil) mutableCopy];
+          /* A hidden pane (hidden, or display: none) is out of the split. */
+          if ([(TRSplitView *)v isPaneHidden: pv]) k[@"hidden"] = @YES;
+          [kids addObject: k];
+        }
+      d[@"split"] = [(TRSplitView *)v direction] == TRSplitDirectionRow ? @"row" : @"column";
+      d[@"children"] = kids;
+    }
+  if ([v isKindOfClass: [TRVirtualBox class]])
+    {
+      /* The visible items, in the box's coordinates. */
+      TRVirtualBox *vb = (TRVirtualBox *)v;
+      CGFloat top = [[vb contentView] bounds].origin.y;
+      NSMutableArray *kids = [NSMutableArray array];
+      for (NSView *iv in [vb visibleItemViews])
+        {
+          NSMutableDictionary *k = [TRDumpView(iv, [iv isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)iv).node : nil) mutableCopy];
+          k[@"y"] = @([iv frame].origin.y - top);
+          k[@"item"] = @([vb indexOfItemView: iv]);
+          [kids addObject: k];
+        }
+      d[@"overflow"] = @"scroll";
+      d[@"virtual"] = @{@"count": @(vb.virtualLayout.itemCount), @"columns": @(vb.virtualLayout.columnCount),
+                        @"contentHeight": @(vb.virtualLayout.contentHeight)};
+      if ([kids count]) d[@"children"] = kids;
+    }
+  if ([v isKindOfClass: [TRBoxView class]])
+    {
+      TRBoxView *box = (TRBoxView *)v;
+      NSMutableArray *kids = [NSMutableArray array];
+      for (TRNode *c in box.node.children)
+        {
+          NSView *cv = c.context;
+          if (cv) [kids addObject: TRDumpView(cv, c)];
+        }
+      if ([kids count]) d[@"children"] = kids;
+    }
+  return d;
+}
+
+NSDictionary *TRFrameTreeForView(NSView *root)
+{
+#ifndef GNUSTEP
+  NSAppearance *saved = gAppearance;
+  gAppearance = [root effectiveAppearance];
+#endif
+  TRNode *node = [root isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)root).node : nil;
+  NSMutableDictionary *tree = [TRDumpView(root, node) mutableCopy];
+  NSString *winBg = TRHexOfColor([NSColor windowBackgroundColor]);
+  if (winBg) tree[@"windowBackground"] = winBg;
+#ifndef GNUSTEP
+  gAppearance = saved;
+#endif
+  return tree;
+}
+
+NSArray<TRLintFinding *> *TRLintFindingsForView(NSView *root, NSSize viewport)
+{
+  return TRLintFindings(TRFrameTreeForView(root), viewport.width, viewport.height);
+}
+
+/* ---- Checking a document ---- */
+
+@implementation TRInspectOptions
+@end
+
+/* Stands in for an owner of a class when checking outlets and actions:
+   answers as an instance of the class would, and binds nothing. */
+@interface TRInspectOwnerProbe : NSObject
+{
+  Class _cls;
+}
+- (instancetype)initWithClass:(Class)cls;
+@end
+
+@implementation TRInspectOwnerProbe
+- (instancetype)initWithClass:(Class)cls
+{
+  if ((self = [super init]) != nil) _cls = cls;
+  return self;
+}
+- (Class)class { return _cls; }
+- (BOOL)respondsToSelector:(SEL)sel { return [_cls instancesRespondToSelector: sel]; }
+- (void)setValue:(id)value forKey:(NSString *)key { (void)value; (void)key; }
+@end
+
+static NSString *TRRuleForLoadError(NSError *err)
+{
+  NSString *kind = err.userInfo[TRMarkupErrorKindKey];
+  if ([kind isEqualToString: @"element"]) return TRLintRuleElement;
+  if ([kind isEqualToString: @"outlet"]) return TRLintRuleOutlet;
+  if ([kind isEqualToString: @"action"]) return TRLintRuleAction;
+  return TRLintRuleBuild;
+}
+
+/* Builds the document's views, owner probe and sample applied. */
+static TRBoxView *TRInspectLoad(TRMarkupDocument *doc, TRInspectOptions *options, NSError **error)
+{
+  id owner = options.ownerClass ? [[TRInspectOwnerProbe alloc] initWithClass: options.ownerClass] : nil;
+  TRBoxView *box = [TRLoader loadDocument: doc owner: owner error: error];
+  if (box == nil) return nil;
+  if (options.sample && ![TRLoader applySample: options.sample toView: box error: error]) return nil;
+  return box;
+}
+
+/* An offscreen home for drawing and layout on GNUstep (never ordered
+   front, so it takes no focus); nil on macOS, where views draw without
+   a window. */
+static NSWindow *TRInspectWindow(NSView *content, NSSize size)
+{
+#ifdef GNUSTEP
+  NSWindow *win = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, size.width, size.height)
+                                              styleMask: NSBorderlessWindowMask
+                                                backing: NSBackingStoreBuffered
+                                                  defer: NO];
+  [win setReleasedWhenClosed: NO];
+  [win setContentView: content];
+  return win;
+#else
+  (void)content; (void)size;
+  return nil;
+#endif
+}
+
+static void TRInspectDone(NSWindow *win)
+{
+  if (win == nil) return;
+  [win setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
+  [win close];
+}
+
+/* Lays the box out at a width; returns the viewport height. */
+static CGFloat TRInspectLayout(TRBoxView *box, NSWindow *win, CGFloat W, CGFloat height)
+{
+  CGFloat H = height;
+  if (H <= 0)
+    {
+      [box.node layoutWithAvailableSize: TRSizeMake(W, NAN)];
+      H = ceil(box.node.layoutFrame.height);
+    }
+  if (win) [win setContentSize: NSMakeSize(W, H)];
+  [box setFrame: NSMakeRect(0, 0, W, H)];
+  [box layoutTrellis];
+  return H;
+}
+
+NSArray<TRLintFinding *> *TRLintFindingsForDocument(TRMarkupDocument *doc, NSArray<NSNumber *> *widths,
+                                                    TRInspectOptions *options)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  NSError *err = nil;
+  TRBoxView *box = TRInspectLoad(doc, options, &err);
+  if (box == nil)
+    {
+      NSMutableDictionary *d = [NSMutableDictionary dictionaryWithDictionary: @{
+        @"rule": TRRuleForLoadError(err), @"severity": @"error", @"path": @"",
+        @"message": [err localizedDescription] ?: @"the document doesn't load"}];
+      if (err.userInfo[TRMarkupErrorLineKey]) d[@"line"] = err.userInfo[TRMarkupErrorLineKey];
+      [out addObject: [[TRLintFinding alloc] initWithDictionary: d]];
+      return out;
+    }
+  NSWindow *win = TRInspectWindow(box, NSMakeSize(480, 480));
+  for (NSNumber *wn in widths)
+    {
+      CGFloat W = [wn doubleValue];
+      CGFloat H = TRInspectLayout(box, win, W, options.height);
+      for (NSDictionary *f in TRLintFrameTree(TRFrameTreeForView(box), W, H))
+        {
+          NSMutableDictionary *d = [f mutableCopy];
+          d[@"width"] = wn;
+          [out addObject: [[TRLintFinding alloc] initWithDictionary: d]];
+        }
+    }
+  TRInspectDone(win);
+  return out;
+}
+
+/* ---- Snapshots ---- */
+
+static NSError *TRSnapshotError(TRSnapshotErrorCode code, NSString *msg, NSError *under)
+{
+  NSMutableDictionary *info = [NSMutableDictionary dictionaryWithObject: msg forKey: NSLocalizedDescriptionKey];
+  if (under) info[NSUnderlyingErrorKey] = under;
+  return [NSError errorWithDomain: TRSnapshotErrorDomain code: code userInfo: info];
+}
+
+@implementation TRSnapshot
+
++ (NSBitmapImageRep *)bitmapForView:(NSView *)view error:(NSError **)error
+{
+  NSWindow *temp = nil;
+#ifdef GNUSTEP
+  /* GNUstep draws only views in a window. */
+  if ([view window] == nil)
+    {
+      if ([view superview] != nil)
+        {
+          if (error) *error = TRSnapshotError(TRSnapshotErrorNotDrawable,
+            @"the view is in no window but has a superview: snapshot its window's view", nil);
+          return nil;
+        }
+      NSRect f = [view frame];
+      temp = TRInspectWindow(view, f.size);
+      [view setFrame: NSMakeRect(0, 0, f.size.width, f.size.height)];
+    }
+  [view display];
+#endif
+  NSRect b = [view bounds];
+  NSBitmapImageRep *rep = [view bitmapImageRepForCachingDisplayInRect: b];
+  if (rep) [view cacheDisplayInRect: b toBitmapImageRep: rep];
+  if (temp)
+    {
+      NSRect f = [view frame];
+      TRInspectDone(temp);
+      [view setFrame: f];
+    }
+  if (rep == nil)
+    {
+      if (error) *error = TRSnapshotError(TRSnapshotErrorEncode, @"no bitmap for the view", nil);
+      return nil;
+    }
+  /* Where the screen paints no background, show the window background
+     (as a window on screen would), drawn under what's there. */
+  NSGraphicsContext *ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep: rep];
+  [NSGraphicsContext saveGraphicsState];
+  [NSGraphicsContext setCurrentContext: ctx];
+  void (^fill)(void) = ^{
+    [[NSColor windowBackgroundColor] set];
+#ifdef GNUSTEP
+    NSRectFillUsingOperation(b, NSCompositeDestinationOver);
+#else
+    NSRectFillUsingOperation(b, NSCompositingOperationDestinationOver);
+#endif
+  };
+#ifndef GNUSTEP
+  [[view effectiveAppearance] performAsCurrentDrawingAppearance: fill];
+#else
+  fill();
+#endif
+  [NSGraphicsContext restoreGraphicsState];
+  return rep;
+}
+
++ (NSData *)PNGForView:(NSView *)view error:(NSError **)error
+{
+  NSBitmapImageRep *rep = [self bitmapForView: view error: error];
+  if (rep == nil) return nil;
+  NSData *png = [rep representationUsingType: NSBitmapImageFileTypePNG properties: @{}];
+  if (png == nil && error) *error = TRSnapshotError(TRSnapshotErrorEncode, @"PNG encoding failed", nil);
+  return png;
+}
+
++ (NSData *)PNGForDocument:(TRMarkupDocument *)doc width:(CGFloat)width
+                appearance:(TRSnapshotAppearance)appearance options:(TRInspectOptions *)options
+                     error:(NSError **)error
+{
+#ifdef GNUSTEP
+  if (appearance != TRSnapshotAppearanceCurrent)
+    {
+      if (error) *error = TRSnapshotError(TRSnapshotErrorAppearanceUnavailable,
+        @"GNUstep can't force light or dark for one snapshot: use TRSnapshotAppearanceCurrent", nil);
+      return nil;
+    }
+#endif
+  NSError *err = nil;
+  TRBoxView *box = TRInspectLoad(doc, options, &err);
+  if (box == nil)
+    {
+      if (error) *error = TRSnapshotError(TRSnapshotErrorLoad, [err localizedDescription] ?: @"the document doesn't load", err);
+      return nil;
+    }
+#ifndef GNUSTEP
+  if (appearance != TRSnapshotAppearanceCurrent)
+    [box setAppearance: [NSAppearance appearanceNamed:
+      appearance == TRSnapshotAppearanceDark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua]];
+#endif
+  NSWindow *win = TRInspectWindow(box, NSMakeSize(width, 480));
+  TRInspectLayout(box, win, width, options.height);
+  NSData *png = [self PNGForView: box error: error];
+  TRInspectDone(win);
+  return png;
+}
+
+@end

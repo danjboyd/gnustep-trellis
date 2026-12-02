@@ -50,6 +50,13 @@ typedef NS_ENUM(NSInteger, TRMarkupErrorCode) {
   TRMarkupErrorTemplate = 11,           /* no such <template>, or not exactly one child */
   TRMarkupErrorSample = 12              /* sample content names a view that isn't there */
 };
+/* userInfo keys (since 0.13): the source line and column (NSNumber) of
+   syntax and build errors, and for build errors what went wrong
+   (TRMarkupErrorKindKey: @"element", @"outlet" or @"action"; absent for
+   other build errors). */
+TR_EXTERN NSString *const TRMarkupErrorLineKey;
+TR_EXTERN NSString *const TRMarkupErrorColumnKey;
+TR_EXTERN NSString *const TRMarkupErrorKindKey;
 
 @interface TRMarkupElement : NSObject
 @property (nonatomic, readonly) NSString *name;

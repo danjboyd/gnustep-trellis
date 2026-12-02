@@ -23,6 +23,7 @@ static void TRAdd(NSMutableArray *out, NSString *rule, NSString *sev, NSDictiona
   NSMutableDictionary *d = [NSMutableDictionary dictionaryWithDictionary: @{
     @"rule": rule, @"severity": sev, @"path": path, @"message": msg}];
   if (n[@"id"]) d[@"id"] = n[@"id"];
+  if (n[@"line"]) d[@"line"] = n[@"line"];
   [out addObject: d];
 }
 
@@ -295,6 +296,10 @@ TRLintRule const TRLintRuleOverflow = @"overflow";
 TRLintRule const TRLintRuleOffscreen = @"offscreen";
 TRLintRule const TRLintRuleLowContrast = @"low-contrast";
 TRLintRule const TRLintRuleTouchTarget = @"touch-target";
+TRLintRule const TRLintRuleElement = @"element";
+TRLintRule const TRLintRuleOutlet = @"outlet";
+TRLintRule const TRLintRuleAction = @"action";
+TRLintRule const TRLintRuleBuild = @"build";
 
 @implementation TRLintFinding
 {
@@ -316,6 +321,8 @@ TRLintRule const TRLintRuleTouchTarget = @"touch-target";
 - (NSString *)identifier { id i = _dict[@"id"]; return [i isKindOfClass: [NSString class]] ? i : nil; }
 - (NSString *)path { return _dict[@"path"] ?: @""; }
 - (NSString *)message { return _dict[@"message"] ?: @""; }
+- (NSUInteger)line { return [_dict[@"line"] unsignedIntegerValue]; }
+- (double)width { return [_dict[@"width"] doubleValue]; }
 - (NSDictionary *)dictionaryRepresentation { return _dict; }
 - (NSString *)description { return [NSString stringWithFormat: @"<TRLintFinding %@ %@: %@>", self.rule, self.path, self.message]; }
 @end

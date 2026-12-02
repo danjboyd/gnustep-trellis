@@ -37,6 +37,14 @@ TR_EXTERN TRLintRule const TRLintRuleOverflow;
 TR_EXTERN TRLintRule const TRLintRuleOffscreen;
 TR_EXTERN TRLintRule const TRLintRuleLowContrast;
 TR_EXTERN TRLintRule const TRLintRuleTouchTarget;
+/* Load errors reported as findings by TRLintFindingsForDocument (since
+   0.13): an element the loader doesn't know or doesn't allow, an id with
+   no outlet on the owner class, an action the owner class doesn't
+   implement, and any other build error. */
+TR_EXTERN TRLintRule const TRLintRuleElement;
+TR_EXTERN TRLintRule const TRLintRuleOutlet;
+TR_EXTERN TRLintRule const TRLintRuleAction;
+TR_EXTERN TRLintRule const TRLintRuleBuild;
 
 typedef NS_ENUM(NSInteger, TRLintSeverity) {
   TRLintSeverityWarning = 0,
@@ -51,7 +59,14 @@ typedef NS_ENUM(NSInteger, TRLintSeverity) {
 /* Where the node is in the tree ("root/2/0"). */
 @property (nonatomic, readonly, copy) NSString *path;
 @property (nonatomic, readonly, copy) NSString *message;
-/* {rule, severity, id, path, message}, as TRLintFrameTree returns. */
+/* The source line of the node's element, when the tree was built by the
+   loader (since 0.13); 0 if unknown. */
+@property (nonatomic, readonly) NSUInteger line;
+/* The viewport width the finding was found at, from
+   TRLintFindingsForDocument (since 0.13); 0 otherwise. */
+@property (nonatomic, readonly) double width;
+/* {rule, severity, id, path, message}, as TRLintFrameTree returns, plus
+   line and width when known. */
 @property (nonatomic, readonly) NSDictionary<NSString *, id> *dictionaryRepresentation;
 - (instancetype)init TR_UNAVAILABLE;
 + (instancetype)new TR_UNAVAILABLE;

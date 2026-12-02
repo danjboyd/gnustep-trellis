@@ -18,6 +18,7 @@
 #import "TRLoader.h"
 #import "TRVirtualBox.h"
 #import "TRSplitView.h"
+#import "TRInspect.h"
 #import "TRAppKitCompat.h"
 #import "TRIsolation.h"
 #ifdef GNUSTEP
@@ -101,178 +102,7 @@ static void TRCheckIsolation(void)
 #endif
 }
 
-/* ---- Frame dump ---- */
-
-/* A colour as #rrggbb[aa], resolved now (dynamic colours under the current
-   appearance and theme). */
-#ifndef GNUSTEP
-static NSAppearance *gAppearance;   /* --appearance on Cocoa */
-#endif
-
-static NSString *TRHexOfColor(NSColor *c)
-{
-  if (c == nil) return nil;
-#ifdef GNUSTEP
-  NSColor *rgb = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
-  if (rgb == nil) rgb = [c colorUsingColorSpaceName: NSDeviceRGBColorSpace];
-#else
-  /* sRGB, resolved under the rendered appearance (dynamic colours). */
-  __block NSColor *rgb = nil;
-  void (^resolve)(void) = ^{ rgb = [c colorUsingColorSpace: [NSColorSpace sRGBColorSpace]]; };
-  if (gAppearance) [gAppearance performAsCurrentDrawingAppearance: resolve];
-  else resolve();
-#endif
-  if (rgb == nil) return nil;
-  int r = (int)lround([rgb redComponent] * 255), g = (int)lround([rgb greenComponent] * 255);
-  int b = (int)lround([rgb blueComponent] * 255), a = (int)lround([rgb alphaComponent] * 255);
-  return a == 255 ? [NSString stringWithFormat: @"#%02x%02x%02x", r, g, b]
-                  : [NSString stringWithFormat: @"#%02x%02x%02x%02x", r, g, b, a];
-}
-
-/* Controls a pointer or finger acts on (for the touch-target lint). */
-static BOOL TRIsInteractive(NSView *v)
-{
-  if ([v isHidden]) return NO;
-  if ([v isKindOfClass: [NSTextField class]]) return [(NSTextField *)v isEditable];
-  if ([v isKindOfClass: [NSButton class]] || [v isKindOfClass: [NSSlider class]]
-      || [v isKindOfClass: [NSStepper class]] || [v isKindOfClass: [NSSegmentedControl class]]
-      || [v isKindOfClass: [NSColorWell class]])
-    return [(NSControl *)v isEnabled];
-  return NO;
-}
-
-static NSDictionary *TRDumpView(NSView *v, TRNode *node)
-{
-  NSMutableDictionary *d = [NSMutableDictionary dictionary];
-  NSString *ident = [v respondsToSelector: @selector(identifier)] ? [(id)v identifier] : nil;
-  if ([ident length]) d[@"id"] = ident;
-  d[@"class"] = NSStringFromClass([v class]);
-  if (TRIsInteractive(v)) d[@"interactive"] = @YES;
-  NSRect f = [v frame];
-  d[@"x"] = @(f.origin.x);
-  d[@"y"] = @(f.origin.y);
-  d[@"width"] = @(f.size.width);
-  d[@"height"] = @(f.size.height);
-  /* Hidden by the view, or by its node (hidden, display: none) even when
-     it hasn't been laid out yet, as inside a parked split pane. */
-  if ([v isHidden] || node.hidden || node.style.display == TRDisplayNone) d[@"hidden"] = @YES;
-  /* A measured leaf's first baseline, from its top edge, as the engine
-     reads it for align-items: baseline (check-reference.py replays it). */
-  if (node.baselineBlock != nil)
-    d[@"baseline"] = @(node.baselineBlock(TRSizeMake(f.size.width, f.size.height)));
-  /* What the engine's measure block returns with no constraint (max-content):
-     a control that sizes itself (-trellisSizeForWidth:) can differ from its
-     cell's intrinsic size. check-reference.py replays it. */
-  if (node.measureBlock != nil)
-    {
-      TRSize ms = node.measureBlock(TRSizeMake(TRUndefined, TRUndefined),
-                                    TRMeasureModeUndefined, TRMeasureModeUndefined);
-      if (!isnan(ms.width) && !isnan(ms.height))
-        d[@"measured"] = @{@"width": @(ceil(ms.width)), @"height": @(ceil(ms.height))};
-    }
-  if (node)
-    {
-      NSString *decl = [node.style cssText];
-      if ([decl length]) d[@"style"] = decl;
-      if (node.style.position == TRPositionAbsolute) d[@"position"] = @"absolute";
-      TROverflow ov = node.style.overflow;
-      if (ov != TROverflowVisible)
-        d[@"overflow"] = ov == TROverflowHidden ? @"hidden" : (ov == TROverflowScroll ? @"scroll" : @"auto");
-      NSArray *m = node.matchedConditions;
-      if ([m count]) d[@"container"] = @{@"matched": m};
-      NSString *bg = node.style.otherDeclarations[@"background-color"] ?: node.style.otherDeclarations[@"background"];
-      NSString *hex = bg ? TRHexOfColor(TRColorFromCSS(bg)) : nil;
-      if (hex) d[@"background"] = hex;
-    }
-  /* Text drawn straight onto the parent's background (labels, check boxes,
-     radio buttons): its resolved colour, for the contrast lint. */
-  if ([v isKindOfClass: [NSTextField class]] && ![(NSTextField *)v drawsBackground]
-      && ![(NSTextField *)v isBezeled])
-    {
-      NSString *hex = TRHexOfColor([(NSTextField *)v textColor]);
-      if (hex) d[@"textColor"] = hex;
-    }
-  /* Editable fields: Cocoa's intrinsic width is the placeholder's, which
-     the lint shouldn't hold a field to. */
-  if ([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable]) d[@"editable"] = @YES;
-  else if ([v isKindOfClass: [NSButton class]] && ![(NSButton *)v isBordered])
-    {
-      /* A flat button's title colour: its attributed title's, if set. */
-      NSAttributedString *t = [(NSButton *)v attributedTitle];
-      NSColor *c = [t length] ? [t attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL] : nil;
-      NSString *hex = TRHexOfColor(c ?: [NSColor controlTextColor]);
-      if (hex) d[@"textColor"] = hex;
-    }
-  if ([v isKindOfClass: [NSControl class]] && [(NSControl *)v cell] != nil)
-    {
-      NSCell *cell = [(NSControl *)v cell];
-      NSSize ic = TRCellSize(cell);
-      d[@"intrinsic"] = @{@"width": @(ceil(ic.width)), @"height": @(ceil(ic.height))};
-      if ([cell type] == NSTextCellType && ![v isKindOfClass: [NSButton class]]
-          && ![v isKindOfClass: [NSPopUpButton class]])
-        {
-          NSString *text = [cell stringValue];
-          if ([text length])
-            {
-              d[@"text"] = text;
-              NSSize need;
-              TRViewIsClipped(v, &need);
-              d[@"needed"] = @{@"width": @(ceil(need.width)), @"height": @(ceil(need.height))};
-            }
-        }
-      else if ([v isKindOfClass: [NSButton class]])
-        d[@"title"] = [(NSButton *)v title];
-    }
-  if ([v isKindOfClass: [TRScrollBox class]])
-    {
-      TRBoxView *cb = [(TRScrollBox *)v contentBox];
-      d[@"overflow"] = @"scroll";
-      d[@"children"] = @[TRDumpView(cb, cb.node)];
-    }
-  if ([v isKindOfClass: [TRSplitView class]])
-    {
-      NSMutableArray *kids = [NSMutableArray array];
-      for (NSView *pv in [(TRSplitView *)v panes])
-        {
-          NSMutableDictionary *k = [TRDumpView(pv, [pv isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)pv).node : nil) mutableCopy];
-          /* A hidden pane (hidden, or display: none) is out of the split. */
-          if ([(TRSplitView *)v isPaneHidden: pv]) k[@"hidden"] = @YES;
-          [kids addObject: k];
-        }
-      d[@"split"] = [(TRSplitView *)v direction] == TRSplitDirectionRow ? @"row" : @"column";
-      d[@"children"] = kids;
-    }
-  if ([v isKindOfClass: [TRVirtualBox class]])
-    {
-      /* The visible items, in the box's coordinates. */
-      TRVirtualBox *vb = (TRVirtualBox *)v;
-      CGFloat top = [[vb contentView] bounds].origin.y;
-      NSMutableArray *kids = [NSMutableArray array];
-      for (NSView *iv in [vb visibleItemViews])
-        {
-          NSMutableDictionary *k = [TRDumpView(iv, [iv isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)iv).node : nil) mutableCopy];
-          k[@"y"] = @([iv frame].origin.y - top);
-          k[@"item"] = @([vb indexOfItemView: iv]);
-          [kids addObject: k];
-        }
-      d[@"overflow"] = @"scroll";
-      d[@"virtual"] = @{@"count": @(vb.virtualLayout.itemCount), @"columns": @(vb.virtualLayout.columnCount),
-                        @"contentHeight": @(vb.virtualLayout.contentHeight)};
-      if ([kids count]) d[@"children"] = kids;
-    }
-  if ([v isKindOfClass: [TRBoxView class]])
-    {
-      TRBoxView *box = (TRBoxView *)v;
-      NSMutableArray *kids = [NSMutableArray array];
-      for (TRNode *c in box.node.children)
-        {
-          NSView *cv = c.context;
-          if (cv) [kids addObject: TRDumpView(cv, c)];
-        }
-      if ([kids count]) d[@"children"] = kids;
-    }
-  return d;
-}
+/* The frame dump is TRFrameTreeForView (TRInspect.h). */
 
 /* ---- Outlines overlay ---- */
 
@@ -294,34 +124,11 @@ static void TROutline(NSView *v, NSPoint origin)
 
 static NSData *TRRenderPNG(TRBoxView *box, BOOL outlines)
 {
-  NSRect b = [box bounds];
-#ifdef GNUSTEP
-  [box display];
-#endif
-  NSBitmapImageRep *rep = [box bitmapImageRepForCachingDisplayInRect: b];
-  [box cacheDisplayInRect: b toBitmapImageRep: rep];
-  {
-    /* Where the screen paints no background, show the window background
-       (as a window on screen would), drawn under what's there. */
-    NSGraphicsContext *ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep: rep];
-    [NSGraphicsContext saveGraphicsState];
-    [NSGraphicsContext setCurrentContext: ctx];
-    void (^fill)(void) = ^{
-      [[NSColor windowBackgroundColor] set];
-#ifdef GNUSTEP
-      NSRectFillUsingOperation(b, NSCompositeDestinationOver);
-#else
-      NSRectFillUsingOperation(b, NSCompositingOperationDestinationOver);
-#endif
-    };
-#ifndef GNUSTEP
-    if (gAppearance) [gAppearance performAsCurrentDrawingAppearance: fill]; else
-#endif
-    fill();
-    [NSGraphicsContext restoreGraphicsState];
-  }
+  NSBitmapImageRep *rep = [TRSnapshot bitmapForView: box error: NULL];
+  if (rep == nil) return nil;
   if (outlines)
     {
+      NSRect b = [box bounds];
       NSGraphicsContext *ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep: rep];
       [NSGraphicsContext saveGraphicsState];
       [NSGraphicsContext setCurrentContext: ctx];
@@ -485,16 +292,13 @@ int main(int argc, const char **argv)
             {
               NSAppearance *ap = [NSAppearance appearanceNamed:
                 [appearance isEqualToString: @"dark"] ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
-              [box setAppearance: ap];
-              gAppearance = ap;   /* dynamic colours in the dump resolve under it */
+              [box setAppearance: ap];   /* dynamic colours in the dump resolve under it */
             }
 #endif
           [box setFrame: NSMakeRect(0, 0, W, H)];
           [box layoutTrellis];
 
-          NSMutableDictionary *tree = [TRDumpView(box, box.node) mutableCopy];
-          NSString *winBg = TRHexOfColor([NSColor windowBackgroundColor]);   /* resolved under the appearance */
-          if (winBg) tree[@"windowBackground"] = winBg;
+          NSDictionary *tree = TRFrameTreeForView(box);
           NSArray *lint = TRLintFrameTree(tree, W, H);
           for (NSDictionary *f in lint)
             {

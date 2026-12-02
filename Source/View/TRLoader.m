@@ -12,17 +12,44 @@
 #import "TRAppKitCompat.h"
 #import <objc/runtime.h>
 
+static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
+{
+  NSString *m = [[NSString alloc] initWithFormat: fmt arguments: ap];
+  NSString *full = [NSString stringWithFormat: @"%@:%lu:%lu: %@", doc.name,
+                     (unsigned long)e.line, (unsigned long)e.column, m];
+  NSMutableDictionary *info = [NSMutableDictionary dictionaryWithDictionary: @{
+    NSLocalizedDescriptionKey: full, TRMarkupErrorLineKey: @(e.line), TRMarkupErrorColumnKey: @(e.column)}];
+  if (kind) info[TRMarkupErrorKindKey] = kind;
+  return [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: info];
+}
+
 static NSError *TRLoadError(TRMarkupDocument *doc, TRMarkupElement *e, NSString *fmt, ...) NS_FORMAT_FUNCTION(3,4);
 static NSError *TRLoadError(TRMarkupDocument *doc, TRMarkupElement *e, NSString *fmt, ...)
 {
   va_list ap;
   va_start(ap, fmt);
-  NSString *m = [[NSString alloc] initWithFormat: fmt arguments: ap];
+  NSError *err = TRLoadErrorV(doc, e, nil, fmt, ap);
   va_end(ap);
-  NSString *full = [NSString stringWithFormat: @"%@:%lu:%lu: %@", doc.name,
-                     (unsigned long)e.line, (unsigned long)e.column, m];
-  return [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild
-                         userInfo: @{NSLocalizedDescriptionKey: full}];
+  return err;
+}
+
+/* The same, tagged with what went wrong: element, outlet or action. */
+static NSError *TRLoadErrorOfKind(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, ...) NS_FORMAT_FUNCTION(4,5);
+static NSError *TRLoadErrorOfKind(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, ...)
+{
+  va_list ap;
+  va_start(ap, fmt);
+  NSError *err = TRLoadErrorV(doc, e, kind, fmt, ap);
+  va_end(ap);
+  return err;
+}
+
+/* The element each loaded view was built from (for file:line in lint). */
+static char kTRSourceElementKey;
+NSUInteger TRSourceLineOfView(NSView *v)
+{
+  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
+  return e ? e.line : 0;
 }
 
 static char kTRPendingLabelFor, kTRPendingLabelForElement;
@@ -1110,7 +1137,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else
     {
-      if (error) *error = TRLoadError(doc, e, @"unknown element <%@>", n);
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"element", @"unknown element <%@>", n);
       return nil;
     }
 
@@ -1132,7 +1159,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       for (NSDictionary *r in runs)
         if (r[@"action"] && owner != nil && ![owner respondsToSelector: NSSelectorFromString(r[@"action"])])
           {
-            if (error) *error = TRLoadError(doc, e, @"<a action=\"%@\">: %@ does not implement -%@",
+            if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"<a action=\"%@\">: %@ does not implement -%@",
                                             r[@"action"], NSStringFromClass([owner class]), r[@"action"]);
             return nil;
           }
@@ -1172,6 +1199,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       objc_setAssociatedObject(v, &kTRPendingLabelForElement, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
+  objc_setAssociatedObject(v, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
   /* Action. */
   NSString *action = a[@"action"];
   if (action)
@@ -1184,7 +1213,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       SEL sel = NSSelectorFromString(action);
       if (owner != nil && ![owner respondsToSelector: sel])
         {
-          if (error) *error = TRLoadError(doc, e, @"action '%@': %@ does not implement -%@",
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@': %@ does not implement -%@",
                                           action, NSStringFromClass([owner class]), action);
           return nil;
         }
@@ -1203,7 +1232,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         [owner setValue: v forKey: ident];
       else if (!TRYes(a[@"no-outlet"]))
         {
-          if (error) *error = TRLoadError(doc, e, @"id '%@': %@ has no outlet named '%@' (add a property, or no-outlet=\"yes\")",
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"outlet", @"id '%@': %@ has no outlet named '%@' (add a property, or no-outlet=\"yes\")",
                                           ident, NSStringFromClass([owner class]), ident);
           return nil;
         }

@@ -8,6 +8,9 @@
 #import "TRStyle.h"
 
 NSErrorDomain const TRMarkupErrorDomain = @"TRMarkupErrorDomain";
+NSString *const TRMarkupErrorLineKey = @"line";
+NSString *const TRMarkupErrorColumnKey = @"column";
+NSString *const TRMarkupErrorKindKey = @"kind";
 
 /* ------------------------------------------------------------------ */
 #pragma mark Elements

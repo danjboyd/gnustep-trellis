@@ -5,6 +5,22 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (in-app checks, TRInspect.h):** `TRLintFindingsForDocument()`
+  lints a document at several widths offscreen, with each finding's
+  width and source line, and reports load errors as `element`, `outlet`
+  and `action` findings (outlets and actions checked against an owner
+  class, nothing bound); `TRLintFindingsForView()` lints a live tree;
+  `TRFrameTreeForView()` gives the frame tree; `TRSnapshot` draws a
+  view or a document at a width to a PNG (light and dark forced on
+  macOS; GNUstep draws the current appearance only).
+- **Added:** `TRLintFinding.line` and `.width`; build and syntax errors
+  carry `TRMarkupErrorLineKey`/`TRMarkupErrorColumnKey`, and build
+  errors `TRMarkupErrorKindKey`.
+- **Changed (tools):** trellis-render's frames.json nodes and lint
+  findings gain `line` (the element's source line) when built from a
+  .trellis file. trellis-render's frame dump and PNG now come from
+  libTrellis, so the tool and the API give the same findings.
+
 ## 0.12.0 (2026-12-01)
 
 A Cocoa-style API (nullability, Apple naming with the 0.11 names

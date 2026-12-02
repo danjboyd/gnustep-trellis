@@ -299,10 +299,96 @@ Inside trellis-gui-bench (cards resize, 7 alternating runs):
      worse (the median of 7, old and new alternating).
 3. **Frame-budget scheduler.** Coalesce layout requests to one per frame
    and, during live resize, apply the newest finished background result
-   instead of queueing every size.
+   instead of queueing every size. Design and evidence below ("Frame-
+   budget scheduler"); implementation waits on that evidence.
 4. **Typed style API.** Typed setters (`TRLength`, `TRColor` values) next
    to the CSS-string ones, so code-built styles skip parsing. Independent
    of 1-3; last because it doesn't move the resize number.
+
+## Frame-budget scheduler: design and evidence (2026-12-02)
+
+**Today.** Any change (style, subview added or removed, hidden flag,
+`-invalidateSubview:`) schedules one layout for the next run-loop turn
+(-performSelector:target:argument:order:modes: in the default, modal and
+event-tracking modes). Changes in one turn coalesce; changes in separate
+turns (timers, network callbacks, one per event) each get a layout. A
+burst of updates arriving a few ms apart therefore lays the tree out far
+more often than the screen can show.
+
+**Benchmark scenario** (trellis-gui-bench `burst.*`, added here): the
+cards screen; 120 label text changes 2 ms apart (each followed by
+-invalidateSubview:, as app code does), a 60 Hz frame tick that draws
+(-displayIfNeeded, as a display link would) and a 5 ms probe timer
+standing in for input events. Mode `turn` is today's scheduling; mode
+`frame` emulates a frame-budget scheduler in the bench (the change
+cancels the scheduled layout; the tick lays out once, then draws).
+Keys: layouts, main-thread busy time, ticks late by more than half a
+frame, worst tick lateness, worst probe lateness, and the time from the
+last update to the frame that shows it. Linux, 2 runs each:
+
+| cards | mode | layouts | busy ms | late ticks | worst tick ms | worst input ms | last shown ms |
+|---|---|---|---|---|---|---|---|
+| 40 | turn | 120 | 43-54 | 0 | 1.1-1.5 | 1.8-2.0 | 9.7-10.7 |
+| 40 | frame | 15 | 24.2-24.7 | 0 | 1.0-1.5 | 2.4-4.2 | 5.6-7.6 |
+| 150 | turn | 120 | 141-149 | 0 | 1.8-2.5 | 2.9-4.8 | 6.3-10.3 |
+| 150 | frame | 16 | 42-57 | 0 | 1.0-1.1 | 2.3-5.7 | 6.4-16.8 |
+| 400 | turn | 120 | 386-387 | 1 | 8.6-9.3 | 8.9-12.2 | 9.2-10.4 |
+| 400 | frame | 21-24 | 146-210 | 0 | 1.1-1.8 | 7.4-13.2 | 12.4-14.0 |
+
+**What it shows.**
+- Coalescing to the frame halves the main thread's work during a burst
+  at every size (−45% to −70%), because 120 layouts become one per frame.
+- Missed frames only appear once the per-update layouts add up to more
+  than the frame budget: at 400 cards (386 ms of work in a 240 ms burst)
+  ticks run up to 9 ms late; with frame coalescing none do. At 40-150
+  cards neither mode misses a frame on this machine.
+- Input latency does not improve: what an input event waits for is the
+  one layout block in front of it, and a 400-card layout is a block of
+  several ms either way. A scheduler doesn't shorten a layout; background
+  layout (item 2) is what would.
+- Latency to show the last change stays within one frame either way.
+
+So the scheduler is worth building for bursty apps with large trees
+(dashboards, mail lists with live updates), but it is not the route to
+the resize target, and it should not delay a lone change.
+
+**Design (pending implementation).**
+- **Adaptive, not a fixed frame clock.** The first change after the tree
+  last drew schedules a layout for the next run-loop turn, as today, so a
+  single change shows as soon as now. A change that arrives within one
+  frame interval (1/60 s, or the screen's refresh) of the last layout is
+  coalesced: the layout is moved to that frame's deadline (a timer at
+  last layout + interval, in the same run-loop modes). Live resize is
+  unchanged (-setFrameSize: lays out synchronously).
+- **Guarantees kept.**
+  - `-layoutTrellis` and `-layoutTrellisIfNeeded` stay synchronous: a
+    pending, deferred layout runs at once, so code that reads frames
+    right after a change (as documented) still sees them.
+  - **Nothing draws stale.** The root runs a pending layout before the
+    window draws it: `-viewWillDraw` on the root (Cocoa) and the same
+    hook in GNUstep's -displayIfNeeded path; a deferred layout is never
+    skipped by a draw.
+  - **Input sees current frames.** A pending layout runs before hit
+    testing (`-hitTest:` on the root box) and before the key-view loop is
+    walked, so a click or Tab during a burst lands on what the user sees.
+  - Event tracking (a slider drag, an open menu) keeps working: the
+    deadline timer is in the tracking modes too.
+  - Animations (CSS transitions) start from the coalesced layout, as now.
+- **Off switch.** A class property (`TRBoxView.coalescesLayoutToFrames`,
+  default YES once it lands; NO restores today's per-turn layout) and an
+  environment variable for comparisons.
+
+**What must pass before it lands.**
+- `burst.*` at 400 cards: 0 late ticks and busy time down at least 40%;
+  at 40 cards, `cards.text_ms`, `cards.restyle_ms` and
+  `burst.turn.last_shown_ms` (lone changes) no worse (median of 7,
+  alternating).
+- A view test (SCHEDULE): during a burst, `-layoutTrellisIfNeeded` gives
+  current frames; a click through `-hitTest:` hits the view at its new
+  place; a draw never shows a frame older than the last change before
+  it; a lone change lays out on the next turn.
+- check-gui, check-view (macOS) and the RESIZEFRESH/APPLYSKIP family
+  unchanged.
 
 ## Rules
 

@@ -1,5 +1,7 @@
 name: scratch-windows-qualification
 
+# One-off qualification run 6: WinUITheme PR #224 (slider first paint), otherwise as run 5.
+# Run 4/5 header kept below.
 # One-off qualification run 4 (ask to Dan pending): TrellisPreview's MSI and the
 # Windows parity matrix, both on gnustep-cli v0.1.11's patched toolchain (which
 # adds the Command-key bindings fix, #94), with gnustep-cssbox's harness fixes
@@ -13,7 +15,7 @@ on:
 env:
   CLI_BASE: https://github.com/danjboyd/gnustep-cli-new/releases/download/v0.1.11
   CLI_PS1_SHA256: 9fe0a9fe2742f36cc3efd5c8e7a73528e4f325df78b1d54749a8336fdc5bf700
-  WINUITHEME_REF: 72f2a10743e5a441a2d4b4e36e03ce150da3caab
+  WINUITHEME_REF: 46ddb09454752391a365a4118778a4b9cc5770ab   # PR #224 head (slider first paint)
 
 jobs:
   msi:

@@ -27,6 +27,18 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Added (components as data):** `-[TRElementRegistry
+  registerComponentsFromString:name:error:]` (and `...FromFile:`) reads
+  a `<components>` library: each `<component name=…>` declares `<prop>`s
+  (the registry's types, with defaults, ranges and descriptions) and one
+  body (`<column>`, `<row>` or `<box>`) built from base primitives and
+  other components. Where it is used, `{prop}` in the body's text and
+  attributes takes the prop's value, `<slot name=…>` takes the use site's
+  children with `slot=` (or keeps its default content), the library's
+  stylesheet styles the body, and the use site's class/style add to the
+  body root's. Components join the schema JSON, the allow-list, the lint
+  and snapshots. For apps (Mail AI) that let an agent draft components:
+  no rebuild. Test: COMPONENTS.
 - **Fixed (scroll):** rows added to a `<scroll>`'s content after loading
   now grow the content box: a layout the content box runs itself (the
   scheduled one, or `-layoutTrellis` on it or on the outer root) goes

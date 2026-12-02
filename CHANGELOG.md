@@ -27,6 +27,17 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Added (agent documents):** `TRLoadOptions.allowedActions` (an
+  action outside the list, on a control, a link or inside a component's
+  body, is a load error of kind `action`); `arg=` on a control, read with
+  `-tr_actionArgument`; error boundaries (`isolatesElementErrors`: a
+  registered element or component that fails shows its use site's
+  `<fallback>` or a placeholder, the rest loads, and the errors are in
+  `boundaryErrors`); tokens-only checks (`TRTokensOnlyFindings`,
+  `TRInspectOptions.tokensOnly`, `trellis-lint --tokens-only`): literal
+  colours and spacing, radius and type lengths must be `var(--…)` tokens.
+  `-[TRMarkupDocument rawDeclarationsForElement:]` is public. Tests:
+  AGENTSAFE, LINTTOKENS.
 - **Added (components as data):** `-[TRElementRegistry
   registerComponentsFromString:name:error:]` (and `...FromFile:`) reads
   a `<components>` library: each `<component name=…>` declares `<prop>`s

@@ -107,6 +107,9 @@ TR_EXTERN NSString *const TRMarkupErrorKindKey;
    are resolved: declarations come back without --name entries and with
    var() replaced. */
 - (NSArray<TRMatchedDeclarations *> *)declarationsForElement:(TRMarkupElement *)element;
+/* The same as written (since 0.13): var() and --name entries left as
+   they are, Trellis's own element defaults first (line 0). */
+- (NSArray<TRMatchedDeclarations *> *)rawDeclarationsForElement:(TRMarkupElement *)element;
 
 /* Custom properties in effect at an element (built-ins included). */
 - (NSDictionary<NSString *, NSString *> *)customPropertiesForElement:(TRMarkupElement *)element;

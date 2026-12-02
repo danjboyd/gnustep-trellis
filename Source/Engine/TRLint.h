@@ -47,6 +47,9 @@ TR_EXTERN TRLintRule const TRLintRuleAction;
 TR_EXTERN TRLintRule const TRLintRuleBuild;
 /* A registered element's prop missing, unknown or invalid (since 0.13). */
 TR_EXTERN TRLintRule const TRLintRuleProp;
+/* A literal colour or length where a design token is required (tokens-only
+   mode, since 0.13). */
+TR_EXTERN TRLintRule const TRLintRuleToken;
 
 typedef NS_ENUM(NSInteger, TRLintSeverity) {
   TRLintSeverityWarning = 0,

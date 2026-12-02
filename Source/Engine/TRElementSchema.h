@@ -62,8 +62,8 @@ typedef NS_ENUM(NSInteger, TRPropType) {
 
 /* The attributes every element takes, registered or not: id, class,
    style, hidden, no-outlet, a11y-label, role, tabindex, label-for,
-   disabled, dir, and slot (which slot of the enclosing component a child
-   fills; since 0.13). */
+   disabled, dir, slot (which slot of the enclosing component a child
+   fills) and arg (the argument a control's action reads; since 0.13). */
 TR_EXTERN NSSet<NSString *> *TRCommonElementAttributes(void);
 
 @interface TRElementSchema : NSObject <NSCopying>
@@ -102,6 +102,20 @@ TR_EXTERN NSSet<NSString *> *TRCommonElementAttributes(void);
    without the file:line:col prefix); trellis-lint --schema. */
 - (NSArray<NSDictionary<NSString *, id> *> *)findingsForDocument:(TRMarkupDocument *)document;
 @end
+
+/* Tokens only (since 0.13): for documents an agent writes, every colour
+   and every spacing, radius and type length must come from a design token
+   (var(--name)), so drafted screens stay consistent. Findings (rule
+   "token", error, with line) for each declaration, in the document's
+   stylesheet or a style="" attribute, that sets
+   - a colour (color, background, border and outline colours, box-shadow)
+     to a literal: #hex, rgb()/rgba()/hsl()/hsla(), or a CSS colour name
+     (system colour names like textColor, transparent and currentColor are
+     fine);
+   - padding, margin, gap, border-radius, font-size, line-height or
+     letter-spacing to a literal length (px, pt, em, rem, ch, vw, vh);
+     0, keywords, percentages and calc() of tokens are fine. */
+TR_EXTERN NSArray<NSDictionary<NSString *, id> *> *TRTokensOnlyFindings(TRMarkupDocument *document);
 
 TR_ASSUME_NONNULL_END
 

@@ -27,6 +27,24 @@ TR_MAIN_THREAD
    error, not a document error. Inline markup inside labels, <item> and
    <template> follow their parent element. */
 @property (nonatomic, copy, nullable) NSSet<NSString *> *allowedElements;
+/* The only action selectors the document may name ("openMessage:"),
+   on controls and links, components' own markup included; any other is
+   a load error (kind action). Nil: any action the owner implements. */
+@property (nonatomic, copy, nullable) NSSet<NSString *> *allowedActions;
+/* Error boundaries: a registered element or component that fails to
+   build (bad props, a failing factory, a broken expansion) is replaced
+   by its use site's <fallback> child, if it has one, or a one-line
+   placeholder (class tr-error-boundary), and the rest of the document
+   loads. Each such error is added to boundaryErrors. Off by default;
+   the lint never uses it, so it still reports the failure. */
+@property (nonatomic) BOOL isolatesElementErrors;
+@property (nonatomic, readonly, copy) NSArray<NSError *> *boundaryErrors;
+@end
+
+/* arg="..." on a control (since 0.13): the value an action reads to know
+   what it acts on (a message id). */
+@interface NSView (TRActionArgument)
+@property (nonatomic, readonly, copy, nullable) NSString *tr_actionArgument;
 @end
 
 /* Elements and what they build:

@@ -133,7 +133,10 @@ static NSScrollView *TRScrollOfClip(NSView *clip)
   if (!flushQueued)
     {
       flushQueued = YES;
-      [self performSelector: @selector(flushScroll) withObject: nil afterDelay: 0];
+      /* The next pass of the run loop, not a 0 s timer: on macOS a timer can
+         fire 50 ms or more late while the window is on screen. */
+      [[NSRunLoop currentRunLoop] performSelector: @selector(flushScroll) target: self argument: nil
+                                            order: 0 modes: @[NSDefaultRunLoopMode]];
     }
 }
 

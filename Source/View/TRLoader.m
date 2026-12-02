@@ -1939,7 +1939,15 @@ static void TRRestoreState(NSView *v, NSDictionary *state)
       if (s[@"scroll"] && [v isKindOfClass: [NSScrollView class]])
         {
           NSScrollView *sv = (NSScrollView *)v;
-          [[sv contentView] scrollToPoint: [[sv contentView] constrainScrollPoint: [s[@"scroll"] pointValue]]];
+          NSClipView *cv = [sv contentView];
+#ifdef GNUSTEP
+          NSPoint p = [cv constrainScrollPoint: [s[@"scroll"] pointValue]];
+#else
+          NSRect r = [cv bounds];
+          r.origin = [s[@"scroll"] pointValue];
+          NSPoint p = [cv constrainBoundsRect: r].origin;
+#endif
+          [cv scrollToPoint: p];
           [sv reflectScrolledClipView: [sv contentView]];
         }
       else if (s[@"index"] && [v isKindOfClass: [NSPopUpButton class]])

@@ -1,0 +1,8 @@
+<!-- Compose controls: a borderless field, a textarea, a popover. -->
+<column style="gap: 4px">
+  <field id="to" placeholder="To" style="border: none; background: transparent"/>
+  <popover id="suggest" anchor="to" style="width: 300px; padding: 6px">
+    <label>Suggestion</label>
+  </popover>
+  <textarea id="body" placeholder="Write your message" rows="6"/>
+</column>

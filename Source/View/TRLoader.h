@@ -15,6 +15,7 @@
 #import "TRInteraction.h"
 #import "TRIcon.h"
 #import "TRTextArea.h"
+#import "TRPopover.h"
 
 TR_ASSUME_NONNULL_BEGIN
 

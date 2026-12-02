@@ -27,6 +27,24 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Added (popover):** `<popover anchor="id">` (TRPopover.h): a floating
+  box under (`placement="above"`: over) its anchor, `offset="x y"`, in a
+  borderless child window that never becomes key, so the keyboard stays
+  in the anchor field and nothing clips it. Its content is laid out by
+  Trellis with the element's style (a column); it takes no space where
+  it's written. Rows are its children, or, with `items="key.path"` and
+  `template="component"`, one component per item of a bound array, kept
+  current. The owner shows and closes it and forwards the field's key
+  commands to `-trellisHandleCommand:` (up/down select, Return/Tab send
+  `action=` with the popover as sender, Escape closes); a click on a row
+  selects it and sends the action; it closes when the anchor field ends
+  editing or the window stops being key. The selected row takes
+  `selected-style=` (default: the theme's highlight colours). Test:
+  POPOVER.
+- **Fixed:** `<textarea>` and `<popover>` load with a registry set (the
+  registry's schema knew only the older built-ins) and pass trellis-lint;
+  `<field>`/`<textarea>` backgrounds and a field's `border: none` no
+  longer warn `leaf-box-style`.
 - **Added (compose):** `<textarea>` (TRTextArea.h): multi-line plain text
   that grows to its text's height at the width it's given (at least
   `rows=` lines, 3 by default), so a `<scroll>` around it scrolls; undo;

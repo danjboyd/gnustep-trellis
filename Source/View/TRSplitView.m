@@ -5,6 +5,7 @@
 */
 
 #import "TRSplitView.h"
+#import "TRNode+Internal.h"
 
 @interface TRSplitPane : NSObject
 {
@@ -17,6 +18,7 @@
   BOOL hidden;         /* out of the split's subviews until shown */
   BOOL userHidden;     /* hidden by markup or -setHidden:forPane: */
   BOOL styleHidden;    /* display: none in its resolved style (a container query) */
+  BOOL fromStyle;      /* sizes from the pane's style (re-read as it changes) */
   NSView *parked;      /* holds the view while it's out */
 }
 @end
@@ -97,6 +99,9 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   [_panes addObject: p];
   [self addSubview: pane];
   [pane setAutoresizingMask: NSViewNotSizable];
+  /* The split decides a pane box's size (from its style); the box fills
+     what it is given. */
+  if ([pane isKindOfClass: [TRBoxView class]]) TRNodeSetFillsAvailable(((TRBoxView *)pane).node, YES);
   _sized = NO;
   [self applySizes];
 }
@@ -227,6 +232,7 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   TRSplitPane *p = [self infoForPane: pane];
   if (p == nil) return;
   p->initial = size;
+  p->fromStyle = NO;
   _sized = NO;
   [self applySizes];
 }
@@ -237,6 +243,7 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   if (p == nil) return;
   p->min = MAX(0, min);
   p->max = max > 0 ? max : CGFLOAT_MAX;
+  p->fromStyle = NO;
   [self applySizes];
 }
 
@@ -251,17 +258,22 @@ static CGFloat TRPoints(TRValue v, CGFloat unset)
   return v.unit == TRUnitPoint ? v.value : unset;
 }
 
-- (void)setSizingFromStyle:(TRStyle *)st forPane:(NSView *)pane
+static void TRReadPaneSizing(TRSplitPane *p, TRStyle *st, BOOL row)
 {
-  TRSplitPane *p = [self infoForPane: pane];
-  if (p == nil || st == nil) return;
-  BOOL row = (_direction == TRSplitDirectionRow);
   p->initial = TRPoints(row ? st.width : st.height, NAN);
   if (isnan(p->initial)) p->initial = TRPoints(st.flexBasis, NAN);
   p->min = MAX(0, TRPoints(row ? st.minWidth : st.minHeight, 0));
   p->max = TRPoints(row ? st.maxWidth : st.maxHeight, CGFLOAT_MAX);
   if (p->max <= 0) p->max = CGFLOAT_MAX;
   if (st.flexGrow > 0) p->grow = st.flexGrow;
+}
+
+- (void)setSizingFromStyle:(TRStyle *)st forPane:(NSView *)pane
+{
+  TRSplitPane *p = [self infoForPane: pane];
+  if (p == nil || st == nil) return;
+  TRReadPaneSizing(p, st, _direction == TRSplitDirectionRow);
+  p->fromStyle = YES;
   _sized = NO;
   [self applySizes];
 }
@@ -374,7 +386,17 @@ static CGFloat TRPoints(TRValue v, CGFloat unset)
   NSArray<TRSplitPane *> *shown = [self shown];
   NSUInteger n = [shown count];
   if ([_panes count] == 0 || [self length] <= 0) return;
-  if (!_sized) [self assignInitialSizes];
+  if (!_sized)
+    {
+      /* Until the user picks sizes, a pane box sized by its style follows
+         that style as container queries change it (syncStyleHidden just
+         resolved them against the container outside the split). */
+      BOOL row = (_direction == TRSplitDirectionRow);
+      for (TRSplitPane *p in _panes)
+        if (p->fromStyle && [p->view isKindOfClass: [TRBoxView class]])
+          TRReadPaneSizing(p, ((TRBoxView *)p->view).node.style, row);
+      [self assignInitialSizes];
+    }
   else
     {
       CGFloat sum = 0;
@@ -397,6 +419,12 @@ static CGFloat TRPoints(TRValue v, CGFloat unset)
       NSRect f = _direction == TRSplitDirectionRow ? NSMakeRect(pos, 0, sz, s.height)
                                                    : NSMakeRect(0, pos, s.width, sz);
       if (!NSEqualRects([p->view frame], f)) [p->view setFrame: f];
+      else if ([p->view isKindOfClass: [TRBoxView class]] && !_syncing
+               && !((TRBoxView *)p->view).node.subtreeUnchangedInLastLayout)
+        /* Same frame, but resolving its container queries above (against
+           the container outside the split) changed its layout: apply it.
+           Nothing changed (the usual resize step): nothing to do. */
+        [(TRBoxView *)p->view layoutTrellis];
       pos += sz + thick;
     }
   _applying = NO;

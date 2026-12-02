@@ -2,7 +2,9 @@
    flex-grow on resize), divider positions set in code and clamped, kept
    across loads with autosave=, stacked panes, the Tab loop through the
    panes, hidden panes (markup and code: their space goes to the others,
-   they come back at their size, focus moves out), and load errors.
+   they come back at their size, focus moves out), panes that follow a
+   container query on their width until the user drags (and fill the
+   frame the split gives them), and load errors.
    Prints SPLIT OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -36,6 +38,46 @@ static NSString *const kHideSpec =
   @"  </split>\n"
   @"</column>\n"
   @"<style> .nav { width: 200px; } .content { flex-grow: 1; } .insp { width: 180px; } </style>\n";
+
+/* Mail AI's case: the list pane is 430 px, 360 px below 1000. */
+static NSString *const kQuerySpec =
+  @"<column class=\"root\">\n"
+  @"  <split id=\"qs\" class=\"body\">\n"
+  @"    <column id=\"list\" class=\"listpane\"><label id=\"ll\">Threads</label></column>\n"
+  @"    <column id=\"read\" class=\"reading\"><label>Reading pane</label></column>\n"
+  @"  </split>\n"
+  @"</column>\n"
+  @"<style>\n"
+  @"  .root { container-type: inline-size; }\n"
+  @"  .body { flex: 1; }\n"
+  @"  .listpane { width: 430px; min-width: 300px; max-width: 560px; flex: none; }\n"
+  @"  .reading { flex: 1; }\n"
+  @"  @container (max-width: 999px) { .listpane { width: 360px; } }\n"
+  @"</style>\n";
+
+/* The list pane's width and its label's after laying out at `first` and
+   then resizing the window to `w` (first == w: a fresh layout). */
+static void QueryWidths(double first, double w, CGFloat *pane, CGFloat *label, TRBoxView **keep, NSWindow **kwin)
+{
+  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: kQuerySpec name: @"q.trellis" error: NULL];
+  TRBoxView *root = [TRLoader loadDocument: doc owner: nil error: NULL];
+  NSWindow *win = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, first, 400)
+                                              styleMask: NSWindowStyleMaskBorderless
+                                                backing: NSBackingStoreBuffered defer: NO];
+  [win setReleasedWhenClosed: NO];
+  [win setContentView: root];
+  [root setFrame: NSMakeRect(0, 0, first, 400)];
+  [root layoutTrellis];
+  if (first != w)
+    {
+      [win setContentSize: NSMakeSize(w, 400)];
+      [root layoutTrellis];
+    }
+  *pane = NSWidth([[TRLoader viewWithIdentifier: @"list" inView: root] frame]);
+  *label = NSWidth([[TRLoader viewWithIdentifier: @"ll" inView: root] frame]);
+  if (keep) { *keep = root; *kwin = win; }
+  else { [win setContentView: [[NSView alloc] initWithFrame: NSZeroRect]]; [win close]; }
+}
 
 static NSView *Focused(NSWindow *win)
 {
@@ -329,6 +371,33 @@ int main(void)
       }
       Expect("hidden=\"maybe\" on a pane is an error",
              Load(@"<column><split><box hidden=\"maybe\"/><box/></split></column>", &err) == nil);
+
+      /* A pane width from a container query, until the user drags. */
+      {
+        CGFloat pw, lw;
+        QueryWidths(1280, 1280, &pw, &lw, NULL, NULL);
+        Expect("container query: 430 px at 1280 (fresh)", pw == 430 && lw == 430);
+        QueryWidths(900, 900, &pw, &lw, NULL, NULL);
+        Expect("container query: 360 px at 900 (fresh), and the pane's content fills it", pw == 360 && lw == 360);
+        QueryWidths(1280, 900, &pw, &lw, NULL, NULL);
+        Expect("resized 1280 -> 900: the pane follows the query to 360", pw == 360 && lw == 360);
+        QueryWidths(480, 1280, &pw, &lw, NULL, NULL);
+        Expect("resized 480 -> 1280: back to 430, content too", pw == 430 && lw == 430);
+        TRBoxView *qr = nil;
+        NSWindow *qw = nil;
+        QueryWidths(1280, 1280, &pw, &lw, &qr, &qw);
+        TRSplitView *qs = (TRSplitView *)[TRLoader viewWithIdentifier: @"qs" inView: qr];
+        [qs setDividerPositions: @[@500]];
+        [qr layoutTrellis];
+        [qw setContentSize: NSMakeSize(900, 400)];
+        [qr layoutTrellis];
+        NSView *list = [TRLoader viewWithIdentifier: @"list" inView: qr];
+        NSView *ll = [TRLoader viewWithIdentifier: @"ll" inView: qr];
+        Expect("a dragged divider wins over the query (500 px kept at 900), content fills",
+               NSWidth([list frame]) == 500 && NSWidth([ll frame]) == 500);
+        [qw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
+        [qw close];
+      }
 
       /* Errors. */
       Expect("direction=\"diagonal\" is an error",

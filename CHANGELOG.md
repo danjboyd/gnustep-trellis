@@ -27,6 +27,15 @@ version may change the API listed in docs/api.md, and says so here.
   only), and `trellis-lint --schema` checks a plan against it headless.
   The lint and snapshots take the registry too. Requested by Mail AI for
   agent-written screens.
+- **Fixed (split):** a `<split>` pane sized by its CSS now follows that
+  CSS as container queries change it (Mail AI: a list pane of 430 px,
+  360 px below 1000, stayed at its load-time size), until the user drags
+  a divider or autosave restores sizes, which still win. A pane box now
+  fills the frame the split gives it; before, a container query's width
+  on a pane also sized the pane's own content, so it could be narrower
+  than the pane. Panes whose frame doesn't change are laid out again only
+  when resolving their container queries changed something (resize cost
+  unchanged). Tests: container-query cases in SPLIT.
 - **Changed (tools):** trellis-render's frames.json nodes and lint
   findings gain `line` (the element's source line) when built from a
   .trellis file. trellis-render's frame dump and PNG now come from

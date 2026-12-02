@@ -201,8 +201,10 @@ static TRFloat TRRootInset(TRValue v, TRFloat ref)
   TRMeasureMode hm = isnan(ah) ? TRMeasureModeUndefined : TRMeasureModeExactly;
 
   /* The root's own definite size wins over the available size. Margins
-     of the root are honoured by offsetting it. */
-  if (s->width.unit == TRUnitPoint || (TRIsPct(s->width.unit) && !isnan(aw)))
+     of the root are honoured by offsetting it. A root that fills the
+     available size (a split pane) ignores its own size and limits. */
+  BOOL fills = _fillsAvailable;
+  if (!fills && (s->width.unit == TRUnitPoint || (TRIsPct(s->width.unit) && !isnan(aw))))
     {
       TRFloat pb = 0;
       for (int k = 0; k < 4; k += 2)
@@ -228,7 +230,7 @@ static TRFloat TRRootInset(TRValue v, TRFloat ref)
       else if (s->position == TRPositionAbsolute)
         aw = MAX(0, aw - TRRootInset(s->inset[TREdgeLeft], available.width) - TRRootInset(s->inset[TREdgeRight], available.width));
     }
-  if (s->height.unit == TRUnitPoint || (TRIsPct(s->height.unit) && !isnan(ah)))
+  if (!fills && (s->height.unit == TRUnitPoint || (TRIsPct(s->height.unit) && !isnan(ah))))
     {
       TRFloat pb = 0;
       for (int k = 1; k < 4; k += 2)
@@ -255,6 +257,7 @@ static TRFloat TRRootInset(TRValue v, TRFloat ref)
         ah = MAX(0, ah - TRRootInset(s->inset[TREdgeTop], available.height) - TRRootInset(s->inset[TREdgeBottom], available.height));
     }
   /* min/max win over the root's own width/height (definite sizes only). */
+  if (!fills)
   {
     TRFloat pbs[2] = {0, 0};
     for (int k = 0; k < 4; k++)
@@ -405,6 +408,13 @@ static TRFloat TRRootInset(TRValue v, TRFloat ref)
 - (TRDirection)layoutDirection { return _ldir; }
 
 NSUInteger TRNodeTreeStamp(TRNode *n) { return n->_treeStamp; }
+
+void TRNodeSetFillsAvailable(TRNode *n, BOOL fills)
+{
+  if (n->_fillsAvailable == fills) return;
+  n->_fillsAvailable = fills;
+  [n markDirty];
+}
 
 BOOL TRNodeSubtreeUnchangedSinceStamp(TRNode *n, NSUInteger stamp)
 {

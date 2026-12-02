@@ -57,6 +57,7 @@ typedef struct {
      pixel grid moved. */
   NSUInteger _treeStamp, _performStamp;
   NSUInteger _prevTreeStamp;      /* _treeStamp before the last layout */
+  BOOL _fillsAvailable;           /* as a root: own width/height/min/max ignored */
   TRFloat _lastAbsX, _lastAbsY, _lastScale;
   BOOL _gridMoved;
 
@@ -152,6 +153,10 @@ NSUInteger TRCurrentLayoutStamp(void);
    layout's frames never reached the views (a measuring pass, or a second
    layout before any frame pass): the views then hold an older layout. */
 TR_EXTERN NSUInteger TRNodeTreeStamp(TRNode *node);
+/* A root laid out at exactly the available size, whatever its own
+   width, height, min and max say: a split pane, whose size the split
+   decides from those properties (TRSplitView). */
+TR_EXTERN void TRNodeSetFillsAvailable(TRNode *node, BOOL fills);
 TR_EXTERN BOOL TRNodeSubtreeUnchangedSinceStamp(TRNode *node, NSUInteger stamp);
 void TRBeginLayoutStamp(void);
 TRFloat TRComputeBaseline(TRNode *node);

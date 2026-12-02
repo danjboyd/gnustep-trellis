@@ -1048,11 +1048,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                   if (error) *error = TRLoadError(doc, c, @"%@", [x reason]);
                   return nil;
                 }
-              TRStyle *own = pb.style;
-              own.width = TRAuto; own.height = TRAuto; own.flexBasis = TRAuto;
-              own.minWidth = TRAuto; own.minHeight = TRAuto;
-              own.maxWidth = TRNoneValue(); own.maxHeight = TRNoneValue();
-              pb.style = own;
+              /* The box keeps its sizing declarations: as a split pane it
+                 fills its frame (TRNodeSetFillsAvailable), and the split
+                 reads them, container queries included, to size it. */
               for (TRMatchedDeclarations *m in matched)
                 if (m.condition != nil) [pb addConditionalStyle: m.declarations when: m.condition];
             }

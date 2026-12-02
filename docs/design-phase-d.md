@@ -195,9 +195,43 @@ and border stroke in cairo.
   stops formatting strings during drawRect:, but it won't move the 4 ms
   target on its own. Landed (6f84ba5) after the macOS run of BOXPAINT passed.
 
+## Label image cache: measured, dropped (2026-12-02)
+
+Built and measured, not landed: a GNUstep text-field cell (loader labels
+and the bench's labels) that draws a label's text once into an NSImage
+(-lockFocus, so GNUstep keeps a backend surface) and draws the image
+while string, font, colour, alignment, enabled, highlight, height and the
+system colour generation are unchanged; a left-aligned label whose text
+fits (single-line, or wrapping but fitting on one line) used "fits" in
+place of its width. Pixels were identical to a direct draw.
+
+Inside trellis-gui-bench (cards resize, 7 alternating runs):
+
+| | per call | share of label draws |
+|---|---|---|
+| cache hit (image draw) | 4.3 us | 73% |
+| truncated label (text, can't be cached) | 18.4 us | 26% |
+| image built (miss) | (first draws) | 1.7% |
+
+- A hit costs about what drawing a short label's text costs here (~5 us);
+  the earlier 1.8 us figure came from a micro-benchmark outside a real
+  frame pass. Label draw per step: 1.37 ms without the cache, 1.40-1.46
+  ms with it. No gain on GNUstep, so the cache stays out (patches in the
+  handoff notes).
+- The real cost is truncation: about 60% of label drawing time in this
+  bench goes to truncated labels at 18 us each. libs-gui's
+  -[NSCell _resizeAttributedString:forRect:] cuts one character at a time
+  and re-measures the whole string (-size, ~4 us) after each cut, plus two
+  full-string -size calls around it. A layout of the string once, then a
+  lookup in its glyph positions, would make a truncated draw cost about as
+  much as an untruncated one. That is an upstream (libs-gui) change:
+  candidate for upstream.propose, with a test, after the GCC check.
+- macOS is untouched: its label drawing goes through layers already.
+
 ## Items, in the order they pay off
 
-1. **Cached label painting.** Draw a label's text once into a bitmap
+1. **Cached label painting** (measured and dropped on GNUstep: see
+   "Label image cache" above; the cost is truncation in libs-gui). Draw a label's text once into a bitmap
    keyed by what its pixels depend on (string and attributes, the size the
    text is laid out at, appearance, backing scale, enabled state), and
    blit it while the key holds. During a resize a label's width changes

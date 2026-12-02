@@ -2009,6 +2009,23 @@ static void TRStrokeBorder(NSRect r, CGFloat bw, CGFloat radius, NSString *style
   TR_TRACE_END("Draw", trace);
 }
 
+/* Parsed colours by CSS text. Only hex and rgb() forms are kept: they
+   are pure functions of the text. System colours (canvas, accentcolor...)
+   are looked up every time, since they follow the appearance and theme. */
+static NSColor *TRPaintColor(NSString *css)
+{
+  if (css == nil) return nil;
+  static NSMutableDictionary *cache;
+  if (cache == nil) cache = [NSMutableDictionary new];
+  NSColor *c = cache[css];
+  if (c != nil) return c;
+  c = TRColorFromCSS(css);
+  unichar first = [css length] ? [css characterAtIndex: 0] : 0;
+  if (c != nil && (first == '#' || first == 'r' || first == 'R') && [cache count] < 1024)
+    cache[css] = c;
+  return c;
+}
+
 - (void)drawBoxInRect:(NSRect)dirty
 {
   NSDictionary *d = _node.style.otherDeclarations;
@@ -2019,7 +2036,7 @@ static void TRStrokeBorder(NSRect r, CGFloat bw, CGFloat radius, NSString *style
   NSRect r = [self bounds];
   if (bg)
     {
-      NSColor *c = TRColorFromCSS(bg);
+      NSColor *c = TRPaintColor(bg);
       if (c)
         {
           [c set];
@@ -2027,15 +2044,20 @@ static void TRStrokeBorder(NSRect r, CGFloat bw, CGFloat radius, NSString *style
         }
     }
   /* Per-side widths, colours and styles (border-right: ... and friends). */
-  static NSString *const sides[4] = { @"left", @"top", @"right", @"bottom" };
+  static NSString *const colorKeys[4] = { @"border-left-color", @"border-top-color",
+                                          @"border-right-color", @"border-bottom-color" };
+  static NSString *const styleKeys[4] = { @"border-left-style", @"border-top-style",
+                                          @"border-right-style", @"border-bottom-style" };
+  NSString *allStyle = d[@"border-style"];
+  if (allStyle != nil) allStyle = [allStyle lowercaseString];
   CGFloat w[4];
   NSString *col[4], *sty[4];
   BOOL uniform = YES;
   for (int e = 0; e < 4; e++)
     {
       w[e] = [_node layoutBorderForEdge: (TREdge)e];
-      col[e] = d[[NSString stringWithFormat: @"border-%@-color", sides[e]]] ?: bc;
-      sty[e] = d[[NSString stringWithFormat: @"border-%@-style", sides[e]]] ?: [d[@"border-style"] lowercaseString];
+      col[e] = d[colorKeys[e]] ?: bc;
+      sty[e] = d[styleKeys[e]] ?: allStyle;
       if (e > 0 && (w[e] != w[0] || !TRSameString(col[e], col[0]) || !TRSameString(sty[e], sty[0])))
         uniform = NO;
     }
@@ -2043,7 +2065,7 @@ static void TRStrokeBorder(NSRect r, CGFloat bw, CGFloat radius, NSString *style
     {
       if (bw > 0)
         {
-          NSColor *c = bc ? TRColorFromCSS(bc) : [NSColor grayColor];
+          NSColor *c = bc ? TRPaintColor(bc) : [NSColor grayColor];
           if (c)
             {
               [c set];
@@ -2055,7 +2077,7 @@ static void TRStrokeBorder(NSRect r, CGFloat bw, CGFloat radius, NSString *style
   for (int e = 0; e < 4; e++)
     {
       if (w[e] <= 0) continue;
-      NSColor *c = col[e] ? TRColorFromCSS(col[e]) : [NSColor grayColor];
+      NSColor *c = col[e] ? TRPaintColor(col[e]) : [NSColor grayColor];
       if (c == nil) continue;
       [c set];
       TRStrokeEdge(r, (TREdge)e, w[e], sty[e]);

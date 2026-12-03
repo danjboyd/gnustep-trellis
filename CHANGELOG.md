@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Changed:** an icon asked for at more than 1.25× the theme's largest raster (a 16px symbolic in a
+  64px empty state) uses Trellis's vector icon, which stays crisp. Theme vectors and icons at
+  their own size are kept. From adwaita.
 - **Fixed:** a `border-radius` larger than the box (such as `999px` for a pill) drew an ellipse.
   It's now clamped to half the shorter side, as CSS scales it, which gives a stadium. From adwaita.
 - **Added (forms in dialogs):** a dialog button's action can keep the dialog up, with

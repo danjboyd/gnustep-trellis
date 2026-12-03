@@ -180,6 +180,26 @@ int main(void)
           Expect([msg UTF8String], b == nil && [[e localizedDescription] rangeOfString: [NSString stringWithUTF8String: bad[i].want]].location != NSNotFound);
         }
     }
+  {
+    /* A theme's 16px raster for a large icon: our vector instead (crisp);
+       at its own size the theme's raster stays. */
+    NSBitmapImageRep *br = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: 16 pixelsHigh: 16
+                                                              bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                                             colorSpaceName: NSCalibratedRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
+    NSImage *small = [[NSImage alloc] initWithSize: NSMakeSize(16, 16)];
+    [small addRepresentation: br];
+    NSImage *prev = [NSImage imageNamed: @"edit-find-symbolic"];
+    [prev setName: nil];
+    [small setName: @"edit-find-symbolic"];
+    NSImage *big = TRIconImage(@"search", 64, NO);
+    NSImage *at16 = TRIconImage(@"search", 16, NO);
+    BOOL bigVector = [[big representations] count] > 0 && ![[[big representations] firstObject] isKindOfClass: [NSBitmapImageRep class]];
+    BOOL smallTheme = [[at16 representations] containsObject: br];
+    Expect("a theme's 16px raster isn't scaled up to 64: the vector icon is used", bigVector && NSEqualSizes([big size], NSMakeSize(64, 64)));
+    Expect("...and at 16 the theme's own raster stays", smallTheme);
+    [small setName: nil];
+    if (prev) [prev setName: @"edit-find-symbolic"];
+  }
   printf("%s\n", gFail ? "ICONS FAIL" : "ICONS OK");
   return gFail ? 1 : 0;
 }

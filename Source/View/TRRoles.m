@@ -94,7 +94,7 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-nav-item-badge { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
   @"  .tr-nav-item-badge- { display: none; }\n"
   @"  .tr-nav-item-key { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
-  @"  .tr-entry-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-xs) var(--tr-space-m); }\n"
+  @"  .tr-entry-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }\n"
   @"  .tr-entry-row-label { color: var(--tr-muted); flex-shrink: 0; }\n"
   @"  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
   @"  .tr-entry-row-end { align-items: center; gap: var(--tr-space-xs); }\n"

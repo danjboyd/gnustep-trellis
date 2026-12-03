@@ -1155,6 +1155,16 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
       if (v == nil) return nil;
+      if ([n isEqualToString: @"entry-row"] && [rp[@"label"] length])
+        {
+          /* The row's label names its control (assistive tech, lint). */
+          for (TRMarkupElement *c in e.children)
+            if (c.attributes[@"slot"] == nil && c.attributes[@"a11y-label"] == nil && [c identifier])
+              {
+                NSView *cv = [TRLoader viewWithIdentifier: [c identifier] inView: v];
+                if (cv != nil && [[cv tr_accessibilityLabel] length] == 0) [cv tr_setAccessibilityLabel: rp[@"label"]];
+              }
+        }
       if ([n isEqualToString: @"dialog"])
         {
           v = [self dialogFromContent: (TRBoxView *)v element: e document: doc error: error];

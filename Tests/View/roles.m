@@ -129,6 +129,7 @@ int main(void)
       NSView *er = Find(box, @"er");
       Expect("entry-row: the label, and the field (an outlet) inside it",
              [TextsIn(er) containsObject: @"To"] && owner.toField != nil && [owner.toField isDescendantOf: er]);
+      Expect("entry-row: its label names the control for assistive tech", [[owner.toField tr_accessibilityLabel] isEqualToString: @"To"]);
       Expect("entry-row: the field fills the row after the label",
              NSWidth([owner.toField frame]) > NSWidth([er frame]) / 2);
       NSView *lr = Find(box, @"lr");

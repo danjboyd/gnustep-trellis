@@ -16,6 +16,20 @@
 - (void)setSubtitle:(NSString *)subtitle;
 @end
 
+/* Theme-neutral hooks a theme's NSWindow category may provide
+   (WinUITheme): the subtitle where the window has no -setSubtitle:, and a
+   view for the title bar (the search field, centred in WinUI's caption). */
+@protocol TRThemeWindowHooks
+- (void)setGSThemeSubtitle:(NSString *)subtitle;
+- (void)setGSThemeTitlebarAccessoryView:(NSView *)view;
+@end
+
+static void TRSetWindowSubtitle(NSWindow *w, NSString *subtitle)
+{
+  if ([w respondsToSelector: @selector(setSubtitle:)]) [(id<TRWindowSubtitle>)w setSubtitle: subtitle ?: @""];
+  else if ([w respondsToSelector: @selector(setGSThemeSubtitle:)]) [(id<TRThemeWindowHooks>)w setGSThemeSubtitle: subtitle ?: @""];
+}
+
 static NSUInteger gTRHeaderSerial;
 
 @interface TRWindowHeader () <NSToolbarDelegate>
@@ -30,6 +44,7 @@ static NSUInteger gTRHeaderSerial;
   __weak NSWindow *_installed;
   NSArray<NSString *> *_order;     /* toolbar item identifiers, placed */
   NSString *_prefix;               /* this header's item identifiers */
+  NSView *_titlebarItem;           /* the search, when the window hosts it in its title bar */
   NSString *_title, *_subtitle;
 }
 
@@ -40,7 +55,7 @@ static NSUInteger gTRHeaderSerial;
       _items = [NSMutableArray array];
       _kinds = [NSMutableArray array];
       _slots = [NSMutableArray array];
-      _prefix = [NSString stringWithFormat: @"trellis-header-%lu", (unsigned long)++gTRHeaderSerial];
+      _prefix = [NSString stringWithFormat: @"%lu", (unsigned long)++gTRHeaderSerial];
     }
   return self;
 }
@@ -73,8 +88,7 @@ static NSUInteger gTRHeaderSerial;
 - (void)setSubtitle:(NSString *)subtitle
 {
   _subtitle = [subtitle copy];
-  if (_installed && [_installed respondsToSelector: @selector(setSubtitle:)])
-    [(id<TRWindowSubtitle>)_installed setSubtitle: _subtitle ?: @""];
+  if (_installed) TRSetWindowSubtitle(_installed, _subtitle);
 }
 
 - (NSArray *)items { return [_items copy]; }
@@ -117,15 +131,22 @@ static NSUInteger gTRHeaderSerial;
         if ([slot isEqualToString: @"end"] ? [_slots[i] isEqualToString: @"end"]
                                            : (![_slots[i] isEqualToString: @"end"] && [_kinds[i] isEqualToString: slot]))
           {
-            [ids addObject: [NSString stringWithFormat: @"%@-%lu", _prefix, (unsigned long)i]];
+            [ids addObject: [self tr_identifierForItem: i]];
             [placed addIndex: i];
           }
     }
   for (NSUInteger i = 0; i < [_items count]; i++)
     if (![placed containsIndex: i])
-      [ids addObject: [NSString stringWithFormat: @"%@-%lu", _prefix, (unsigned long)i]];
+      [ids addObject: [self tr_identifierForItem: i]];
   while ([[ids lastObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [ids removeLastObject];
   return ids;
+}
+
+/* TRHeader.<kind>.<header>.<index>: a theme reads the kind to draw the
+   item (AppBarButton chrome for secondary, AccentButton for primary). */
+- (NSString *)tr_identifierForItem:(NSUInteger)i
+{
+  return [NSString stringWithFormat: @"TRHeader.%@.%@.%lu", _kinds[i], _prefix, (unsigned long)i];
 }
 
 - (void)tr_install
@@ -134,6 +155,17 @@ static NSUInteger gTRHeaderSerial;
   if (w == nil) return;
   [self tr_uninstall];
   _order = [self tr_placedIdentifiers];
+  /* A theme that hosts a view in its title bar takes the search there. */
+  _titlebarItem = nil;
+  if ([w respondsToSelector: @selector(setGSThemeTitlebarAccessoryView:)])
+    for (NSUInteger i = 0; i < [_items count]; i++)
+      if ([_kinds[i] isEqualToString: @"search"])
+        {
+          _titlebarItem = _items[i];
+          NSMutableArray *o = [_order mutableCopy];
+          [o removeObject: [self tr_identifierForItem: i]];
+          _order = o;
+        }
   /* Each item at its natural size, its styles applied. */
   for (NSView *item in _items)
     if ([item isKindOfClass: [TRBoxView class]])
@@ -144,15 +176,26 @@ static NSUInteger gTRHeaderSerial;
         [wrap setFrame: NSMakeRect(0, 0, ceil(f.width), ceil(f.height))];
         [wrap layoutTrellis];
       }
-  _toolbar = [[NSToolbar alloc] initWithIdentifier: _prefix];
+  _toolbar = [[NSToolbar alloc] initWithIdentifier: [@"TRHeader." stringByAppendingString: _prefix]];
   [_toolbar setDelegate: self];
   [_toolbar setAllowsUserCustomization: NO];
   [_toolbar setAutosavesConfiguration: NO];
   [_toolbar setDisplayMode: NSToolbarDisplayModeIconOnly];
   [w setToolbar: _toolbar];
   if (_title) [w setTitle: _title];
-  if (_subtitle && [w respondsToSelector: @selector(setSubtitle:)])
-    [(id<TRWindowSubtitle>)w setSubtitle: _subtitle];
+  if (_subtitle) TRSetWindowSubtitle(w, _subtitle);
+  if (_titlebarItem)
+    {
+      TRBoxView *wrap = (TRBoxView *)_titlebarItem;
+      if ([wrap isKindOfClass: [TRBoxView class]])
+        {
+          [wrap.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+          TRRect f = wrap.node.layoutFrame;
+          [wrap setFrame: NSMakeRect(0, 0, ceil(f.width), ceil(f.height))];
+          [wrap layoutTrellis];
+        }
+      [(id<TRThemeWindowHooks>)w setGSThemeTitlebarAccessoryView: _titlebarItem];
+    }
   _installed = w;
 }
 
@@ -160,6 +203,9 @@ static NSUInteger gTRHeaderSerial;
 {
   NSWindow *w = _installed;
   if (w != nil && [w toolbar] == _toolbar) [w setToolbar: nil];
+  if (w != nil && _titlebarItem != nil && [w respondsToSelector: @selector(setGSThemeTitlebarAccessoryView:)])
+    [(id<TRThemeWindowHooks>)w setGSThemeTitlebarAccessoryView: nil];
+  _titlebarItem = nil;
   [_toolbar setDelegate: nil];
   _toolbar = nil;
   _installed = nil;
@@ -171,8 +217,9 @@ static NSUInteger gTRHeaderSerial;
  willBeInsertedIntoToolbar:(BOOL)flag
 {
   (void)toolbar; (void)flag;
-  if (![ident hasPrefix: _prefix]) return nil;
-  NSUInteger i = (NSUInteger)[[ident substringFromIndex: [_prefix length] + 1] integerValue];
+  NSArray *parts = [ident componentsSeparatedByString: @"."];
+  if ([parts count] != 4 || ![parts[0] isEqualToString: @"TRHeader"] || ![parts[2] isEqualToString: _prefix]) return nil;
+  NSUInteger i = (NSUInteger)[parts[3] integerValue];
   if (i >= [_items count]) return nil;
   NSView *v = _items[i];
   NSToolbarItem *it = [[NSToolbarItem alloc] initWithItemIdentifier: ident];

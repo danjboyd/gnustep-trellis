@@ -399,6 +399,22 @@ int main(void)
                  && [Find(wh.items[0], @"ok") isKindOfClass: [NSButton class]] == ([wh.itemKinds[0] isEqualToString: @"primary"]));
           [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         }
+        {
+          /* A pack's group footer collects its entry-rows' help lines (AdwPreferencesGroup's caption). */
+          TRRolePack *gp = [TRRolePack packWithComponentsString:
+            @"<components roles-version=\"1\"><component name=\"group\"><prop name=\"heading\" type=\"string\" default=\"\"/>"
+            @"<prop name=\"description\" type=\"string\" default=\"\"/><column><column id=\"gbody\"><slot/></column>"
+            @"<column id=\"tr-group-footer\"/></column></component></components>" name: @"footer pack" error: &err];
+          [TRRolePack registerPack: gp forTheme: [TRRolePack activeThemeName]];
+          TRBoxView *gfb = Load(@"<column><group><entry-row id=\"gr1\" no-outlet=\"yes\" label=\"Name\" help=\"Letters only\"><field no-outlet=\"yes\"/></entry-row></group></column>", nil, &err);
+          NSView *footer = Find(gfb, @"tr-group-footer"), *gr1 = Find(gfb, @"gr1");
+          NSTextField *movedHelp = (NSTextField *)Find(footer, @"tr-entry-row-help");
+          BOOL moved = movedHelp != nil && Find(gr1, @"tr-entry-row-help") == nil && [[movedHelp stringValue] isEqualToString: @"Letters only"];
+          [gr1 tr_setEntryRowInvalid: @"Taken"];
+          Expect("group footer: an entry-row's help line moves under the group, and invalid still reaches it",
+                 moved && [[movedHelp stringValue] isEqualToString: @"Taken"]);
+          [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+        }
         Expect("&#x...; and &#...; decode in text and attributes",
                [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]
                && [[(NSTextField *)Find(Find(cr, @"c2"), @"tr-entry-row-status") stringValue] isEqualToString: want2]);

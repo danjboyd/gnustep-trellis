@@ -29,7 +29,7 @@
 }
 - (void)tr_matchFieldTextInset
 {
-  [[self textContainer] setLineFragmentPadding: _bareFieldInset ? 2 : 5];
+  [[self textContainer] setLineFragmentPadding: _bareFieldInset ? 0 : 5];
   [self setNeedsDisplay: YES];
 }
 

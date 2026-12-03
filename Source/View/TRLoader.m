@@ -1089,6 +1089,8 @@ static void TRHideEmptyTemplateParts(NSView *v)
     }
 }
 void TRRegisterFocusWithinRoot(TRBoxView *root, NSString *css);
+void TRMarkEntryRowRoot(NSView *row);
+void TRGroupCollectEntryMeta(NSView *group);
 
 /* A group's entry-rows share a label column: every row label (the pack's
    id tr-entry-row-label) gets the widest one's width as its min-width,
@@ -1297,7 +1299,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (([n isEqualToString: @"entry-row"] || [n isEqualToString: @"list-row"]) && [v isKindOfClass: [TRBoxView class]])
         TRRegisterFocusWithinRoot((TRBoxView *)v, TRResolveVars(TRKindCSS(n, @"focus"), doc, e));
       if ([n isEqualToString: @"group"])
-        TRAlignEntryRowLabels(v);
+        {
+          TRAlignEntryRowLabels(v);
+          TRGroupCollectEntryMeta(v);
+        }
       if ([n isEqualToString: @"form-actions"])
         {
           /* Buttons in the pack's dialog order (cancel/primary), Return
@@ -1410,6 +1415,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             }
       if ([n isEqualToString: @"entry-row"])
         {
+          TRMarkEntryRowRoot(v);
           [v tr_setEntryRowHelp: rp[@"help"]];          /* hides an empty help line */
           [v tr_setEntryRowInvalid: rp[@"invalid"]];
         }

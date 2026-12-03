@@ -5,6 +5,16 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:**
+  - `-tr-system(key[, fallback])` colours: a colour from the System colour list by key, where
+    the theme defines it, else the fallback. Packs use it for surfaces that follow light, dark
+    and high contrast (Adwaita's card, toast and banner colours). The lints treat it as
+    appearance-following.
+  - `<kind element="header-button" name=…>` with `-tr-image-position: above|left|only` and
+    `-tr-bordered: no`, so a pack sets up command-bar buttons (WinUI's AppBarButton) inside
+    `<window-header>`.
+- **Changed:** `-setGSThemeTitlebarAccessoryView:` returns BOOL. On NO (the theme has no caption
+  to host it), the search stays in the toolbar.
 - **Added (header hooks for themes):**
   - toolbar item identifiers are `TRHeader.<kind>.<header>.<index>`;
   - a window that answers `-setGSThemeTitlebarAccessoryView:` gets the search field for its

@@ -15,8 +15,14 @@
    Themes can read and host it:
      - toolbar item identifiers are TRHeader.<kind>.<header>.<index>, so a
        theme can draw each kind its own way;
-     - a window answering -setGSThemeTitlebarAccessoryView: gets the
-       search field for its title bar (and nil when the header leaves);
+     - a window answering -(BOOL)setGSThemeTitlebarAccessoryView: is
+       offered the search field for its title bar; YES means it took it
+       (the search leaves the toolbar), NO keeps it in the toolbar; nil
+       when the header leaves;
+     - buttons in the header take <kind element="header-button" name=...>
+       from the pack on top of their kind: -tr-image-position: above|left|
+       only and -tr-bordered: no set up the button (WinUI's AppBarButton:
+       icon over label), and its CSS styles it;
      - the subtitle goes to -setSubtitle:, else -setGSThemeSubtitle:.
    It takes the toolbar away again when the view leaves the window, so a
    swap in place (+replaceBox:...) puts the new document's header up.

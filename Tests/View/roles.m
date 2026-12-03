@@ -352,6 +352,18 @@ int main(void)
                && Contains(ErrorText(@"<column><field id=\"f\" no-outlet=\"yes\"/><popover anchor=\"f\" kind=\"menu\"/></column>"), @"suggestions"));
       }
 
+      /* -tr-system(key, fallback). */
+      {
+        NSColorList *sys = [NSColorList colorListNamed: @"System"];
+        NSString *anyKey = [[sys allKeys] firstObject];
+        NSColor *fb = TRColorFromCSS(@"-tr-system(noSuchThemeColour, #ff0000)");
+        NSColor *fbRGB = [fb colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        Expect("-tr-system: a key the theme lacks gives the fallback", fbRGB != nil && [fbRGB redComponent] > 0.99 && [fbRGB greenComponent] < 0.01);
+        Expect("-tr-system: a key the list has gives its colour (case kept)",
+               anyKey == nil || [TRColorFromCSS([NSString stringWithFormat: @"-tr-system(%@)", anyKey]) isEqual: [sys colorWithKey: anyKey]]);
+        Expect("-tr-system without a fallback for a missing key is nil", TRColorFromCSS(@"-tr-system(noSuchThemeColour)") == nil);
+      }
+
       /* The roles lint. */
       {
         TRMarkupDocument *rd = [TRMarkupDocument documentWithString:

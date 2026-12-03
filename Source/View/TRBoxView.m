@@ -193,7 +193,28 @@ static NSColor *TRSRGB(CGFloat r, CGFloat g, CGFloat b, CGFloat a)
 
 NSColor *TRColorFromCSS(NSString *css)
 {
-  NSString *c = [[css stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+  /* -tr-system(key[, fallback]): a colour from the System colour list by
+     its key (case kept), where the theme defines it, else the fallback.
+     Packs use it for colours that follow light, dark and high contrast. */
+  NSString *raw = [css stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+  if ([[raw lowercaseString] hasPrefix: @"-tr-system("] && [raw hasSuffix: @")"])
+    {
+      NSString *inner = [raw substringWithRange: NSMakeRange(11, [raw length] - 12)];
+      NSRange comma = [inner rangeOfString: @","];
+      NSCharacterSet *ws = [NSCharacterSet whitespaceCharacterSet];
+      NSString *key = [(comma.location == NSNotFound ? inner : [inner substringToIndex: comma.location])
+                        stringByTrimmingCharactersInSet: ws];
+      NSString *fallback = comma.location == NSNotFound ? nil
+        : [[inner substringFromIndex: NSMaxRange(comma)] stringByTrimmingCharactersInSet: ws];
+      NSColorList *system = [NSColorList colorListNamed: @"System"];
+      if ([key length] && [[system allKeys] containsObject: key])
+        {
+          NSColor *col = [system colorWithKey: key];
+          if (col != nil) return col;
+        }
+      return [fallback length] ? TRColorFromCSS(fallback) : nil;
+    }
+  NSString *c = [raw lowercaseString];
   if ([c hasPrefix: @"#"])
     {
       NSString *h = [c substringFromIndex: 1];

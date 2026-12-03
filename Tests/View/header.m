@@ -39,10 +39,11 @@ static void Expect(const char *what, BOOL ok)
 @property (nonatomic, copy) NSString *themeSubtitle;
 @property (nonatomic, strong) NSView *titlebarView;
 @property (nonatomic) int titlebarCalls;
+@property (nonatomic) BOOL refuse;
 @end
 @implementation HookWindow
 - (void)setGSThemeSubtitle:(NSString *)s { self.themeSubtitle = s; }
-- (void)setGSThemeTitlebarAccessoryView:(NSView *)v { self.titlebarView = v; self.titlebarCalls++; }
+- (BOOL)setGSThemeTitlebarAccessoryView:(NSView *)v { if (self.refuse && v) return NO; self.titlebarView = v; self.titlebarCalls++; return YES; }
 @end
 
 static void Turn(void)
@@ -211,7 +212,33 @@ int main(void)
           Expect("no -setSubtitle:: the subtitle goes to -setGSThemeSubtitle:", [hw.themeSubtitle isEqualToString: @"3 unread"]);
         [hw setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
         Expect("leaving the window takes the title-bar view back (nil)", hw.titlebarView == nil && [hw toolbar] == nil);
+        /* A theme that can't host it says NO: the search stays in the toolbar. */
+        HookWindow *nw = [[HookWindow alloc] initWithContentRect: NSMakeRect(0, 0, 600, 200) styleMask: NSWindowStyleMaskTitled
+                                                         backing: NSBackingStoreBuffered defer: NO];
+        nw.refuse = YES;
+        [nw setReleasedWhenClosed: NO];
+        TRBoxView *nb = [TRLoader loadDocument: [TRMarkupDocument documentWithString: Doc(@"Inbox") name: @"h.trellis" error: NULL]
+                                         owner: [Owner new] options: nil error: &err];
+        [nw setContentView: nb];
+        BOOL inBar = NO;
+        for (NSToolbarItem *it in [[nw toolbar] items]) if ([[it itemIdentifier] hasPrefix: @"TRHeader.search."]) inBar = YES;
+        Expect("a theme that refuses the title-bar view (NO): the search stays in the toolbar", inBar && nw.titlebarView == nil);
+        [nw close];
         [hw close];
+      }
+
+      /* The pack's header-button kind: icon over label, borderless. */
+      {
+        TRRolePack *hp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><kind element=\"header-button\" name=\"secondary\">"
+          @"-tr-image-position: above; -tr-bordered: no</kind></components>" name: @"hdr pack" error: &err];
+        [TRRolePack registerPack: hp forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *pb = [TRLoader loadDocument: [TRMarkupDocument documentWithString: Doc(@"Inbox") name: @"h.trellis" error: NULL]
+                                         owner: [Owner new] options: nil error: &err];
+        NSButton *find = (NSButton *)[TRLoader viewWithIdentifier: @"find" inView: pb];
+        Expect("header-button kind: the secondary with an icon goes icon-over-label, borderless",
+               [find imagePosition] == NSImageAbove && ![find isBordered]);
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
 
       /* Errors. */

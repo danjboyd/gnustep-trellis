@@ -21,7 +21,7 @@
    view for the title bar (the search field, centred in WinUI's caption). */
 @protocol TRThemeWindowHooks
 - (void)setGSThemeSubtitle:(NSString *)subtitle;
-- (void)setGSThemeTitlebarAccessoryView:(NSView *)view;
+- (BOOL)setGSThemeTitlebarAccessoryView:(NSView *)view;   /* YES: the theme took it */
 @end
 
 static void TRSetWindowSubtitle(NSWindow *w, NSString *subtitle)
@@ -155,17 +155,7 @@ static NSUInteger gTRHeaderSerial;
   if (w == nil) return;
   [self tr_uninstall];
   _order = [self tr_placedIdentifiers];
-  /* A theme that hosts a view in its title bar takes the search there. */
   _titlebarItem = nil;
-  if ([w respondsToSelector: @selector(setGSThemeTitlebarAccessoryView:)])
-    for (NSUInteger i = 0; i < [_items count]; i++)
-      if ([_kinds[i] isEqualToString: @"search"])
-        {
-          _titlebarItem = _items[i];
-          NSMutableArray *o = [_order mutableCopy];
-          [o removeObject: [self tr_identifierForItem: i]];
-          _order = o;
-        }
   /* Each item at its natural size, its styles applied. */
   for (NSView *item in _items)
     if ([item isKindOfClass: [TRBoxView class]])
@@ -176,6 +166,20 @@ static NSUInteger gTRHeaderSerial;
         [wrap setFrame: NSMakeRect(0, 0, ceil(f.width), ceil(f.height))];
         [wrap layoutTrellis];
       }
+  /* A theme that hosts a view in its title bar may take the search (it
+     says NO when it can't: no caption to host it); otherwise the search
+     stays in the toolbar. */
+  if ([w respondsToSelector: @selector(setGSThemeTitlebarAccessoryView:)])
+    for (NSUInteger i = 0; i < [_items count]; i++)
+      if ([_kinds[i] isEqualToString: @"search"]
+          && [(id<TRThemeWindowHooks>)w setGSThemeTitlebarAccessoryView: _items[i]])
+        {
+          _titlebarItem = _items[i];
+          NSMutableArray *o = [_order mutableCopy];
+          [o removeObject: [self tr_identifierForItem: i]];
+          _order = o;
+          break;
+        }
   _toolbar = [[NSToolbar alloc] initWithIdentifier: [@"TRHeader." stringByAppendingString: _prefix]];
   [_toolbar setDelegate: self];
   [_toolbar setAllowsUserCustomization: NO];
@@ -184,18 +188,6 @@ static NSUInteger gTRHeaderSerial;
   [w setToolbar: _toolbar];
   if (_title) [w setTitle: _title];
   if (_subtitle) TRSetWindowSubtitle(w, _subtitle);
-  if (_titlebarItem)
-    {
-      TRBoxView *wrap = (TRBoxView *)_titlebarItem;
-      if ([wrap isKindOfClass: [TRBoxView class]])
-        {
-          [wrap.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
-          TRRect f = wrap.node.layoutFrame;
-          [wrap setFrame: NSMakeRect(0, 0, ceil(f.width), ceil(f.height))];
-          [wrap layoutTrellis];
-        }
-      [(id<TRThemeWindowHooks>)w setGSThemeTitlebarAccessoryView: _titlebarItem];
-    }
   _installed = w;
 }
 

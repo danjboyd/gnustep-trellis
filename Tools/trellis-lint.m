@@ -121,6 +121,7 @@ static BOOL TRIsFixedColour(NSString *v)
       @"accentcolor", @"accentcolortext", @"linktext", @"mark", @"marktext",
       @"-tr-window-background", @"-tr-separator", @"-tr-secondary-text", @"-tr-error", @"-tr-success",
       @"-tr-warning-background", @"-tr-warning-text", nil];
+  if ([v hasPrefix: @"-tr-system("]) return NO;   /* the theme's colour list: follows the appearance */
   return ![dynamic containsObject: v];
 }
 

@@ -405,6 +405,18 @@ int main(void)
       }
     BOOL bottomClear = !IsRed(rep, x, [rep pixelsHigh] - 2) && !IsRed(rep, x, 1);
     Expect("-tr-separators: two lines between three rows, none at the ends", reds == 2 && bottomClear);
+    /* A translucent colour blends over the background (it isn't copied). */
+    [list setStyleDeclarations: @"-tr-separators: 2px solid rgba(255, 0, 0, 0.6)"];
+    [outer display];
+    NSBitmapImageRep *rep2 = [outer bitmapImageRepForCachingDisplayInRect: [outer bounds]];
+    [outer cacheDisplayInRect: [outer bounds] toBitmapImageRep: rep2];
+    NSInteger tinted = 0;
+    for (NSInteger y = 0; y < [rep2 pixelsHigh]; y++)
+      {
+        NSColor *pc = [[rep2 colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        if ([pc redComponent] > 0.9 && [pc greenComponent] > 0.2 && [pc greenComponent] < 0.7 && [pc alphaComponent] > 0.99) tinted++;
+      }
+    Expect("-tr-separators with a translucent colour blends over the background (pink, opaque pixels)", tinted >= 2);
     if (reds != 2) printf("     separator runs: %ld\n", (long)reds);
     [win close];
   }

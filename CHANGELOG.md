@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** `-tr-separators` copied its colour instead of blending it, so translucent colours
+  such as the theme's `-tr-separator` (and `var(--tr-border)`, which uses it) drew nothing
+  visible. The lines now also run across the content box, inside the padding. Reported by
+  Mail AI.
 - **Changed:**
   - a role pack that uses a style property this Trellis doesn't know loads anyway, with the
     property dropped and logged ("role pack X: dropping unknown property …"). Before, the

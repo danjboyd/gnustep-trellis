@@ -1179,6 +1179,20 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                 if (error) *error = TRLoadErrorOfKind(doc, c, @"element", @"<toast> holds <button>s (an undo), not <%@>", c.name);
                 return nil;
               }
+          /* The pack's toast-button kind styles the toast's buttons (the
+             undo in the toast's own foreground colour). */
+          for (TRMarkupElement *c in e.children)
+            {
+              NSView *bv = [c identifier] ? [TRLoader viewWithIdentifier: [c identifier] inView: v] : nil;
+              if (bv == nil)
+                for (NSView *s in [TRLoader tr_allButtonsIn: v]) if ([[(NSButton *)s title] isEqualToString: c.text ?: @""]) bv = s;
+              NSString *tk = c.attributes[@"kind"] ?: @"secondary";
+              NSString *tcss = TRKindCSS(@"toast-button", tk);
+              NSString *tb = TRKindDirective(@"toast-button", tk, @"bordered");
+              if ([bv isKindOfClass: [NSButton class]] && tb && !TRYes(tb)) [(NSButton *)bv setBordered: NO];
+              if ([bv isKindOfClass: [NSButton class]] && [tcss length] && [[bv superview] isKindOfClass: [TRBoxView class]])
+                [(TRBoxView *)[bv superview] setStyleDeclarations: TRResolveVars(tcss, doc, c) forSubview: bv];
+            }
           TRToast *t = [[TRToast alloc] initWithContent: (TRBoxView *)v];
           t.timeout = [rp[@"timeout"] doubleValue];
           if (rp[@"text"]) t.text = rp[@"text"];
@@ -2325,6 +2339,14 @@ void TRUpdateThemeTokens(void)
       [h addItem: wrap kind: isSearch ? @"search" : (c.attributes[@"kind"] ?: @"secondary") slot: slot];
     }
   return h;
+}
+
++ (NSArray *)tr_allButtonsIn:(NSView *)v
+{
+  NSMutableArray *out = [NSMutableArray array];
+  if ([v isKindOfClass: [NSButton class]]) [out addObject: v];
+  for (NSView *s in [v subviews]) [out addObjectsFromArray: [self tr_allButtonsIn: s]];
+  return out;
 }
 
 /* <dialog>: the pack's dialog built with every child in its slot; the

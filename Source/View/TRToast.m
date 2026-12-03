@@ -36,6 +36,7 @@
   NSTimeInterval _timeout;
   TRToastPanel *_panel;
   NSMutableArray<TRToastRelay *> *_relays;
+  __weak NSView *_overlayHost;   /* GNUstep: shown inside the window, over its content */
 }
 
 - (instancetype)initWithContent:(TRBoxView *)content
@@ -58,8 +59,18 @@
 - (TRBoxView *)contentBox { return _content; }
 - (NSTimeInterval)timeout { return _timeout; }
 - (void)setTimeout:(NSTimeInterval)t { _timeout = t; }
-- (BOOL)isShown { return _panel != nil && [_panel isVisible]; }
-- (NSRect)screenFrame { return [self isShown] ? [_panel frame] : NSZeroRect; }
+- (BOOL)isShown
+{
+  if (_overlayHost != nil && [_content superview] == _overlayHost) return YES;
+  return _panel != nil && [_panel isVisible];
+}
+- (NSRect)screenFrame
+{
+  if (![self isShown]) return NSZeroRect;
+  if (_overlayHost != nil && [_content superview] == _overlayHost)
+    return [[_content window] convertRectToScreen: [_overlayHost convertRect: [_content frame] toView: nil]];
+  return [_panel frame];
+}
 - (NSArray *)trellisAuxiliaryViews { return @[ _content ]; }
 
 - (NSString *)text { return _text; }
@@ -116,6 +127,34 @@
   [_content.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
   TRRect f = _content.node.layoutFrame;
   NSSize size = NSMakeSize(ceil(f.width), ceil(f.height));
+  CGFloat m = 16;
+  NSString *place = [TRRolePack toastPlacementForActiveTheme];
+#ifdef GNUSTEP
+  /* GNUstep's X11 backend has no see-through child windows (a rounded
+     toast shows black corners), so the toast goes inside the window, over
+     its content, as libadwaita's AdwToastOverlay does. */
+  NSView *cv = [parent contentView], *host = [cv superview];
+  if (host != nil)
+    {
+      NSRect cf = [cv frame];
+      CGFloat x = [place isEqualToString: @"bottom-end"] ? NSMaxX(cf) - size.width - m : NSMidX(cf) - size.width / 2;
+      BOOL top = [place isEqualToString: @"top"];
+      CGFloat y = [host isFlipped] ? (top ? NSMinY(cf) + m : NSMaxY(cf) - size.height - m)
+                                   : (top ? NSMaxY(cf) - size.height - m : NSMinY(cf) + m);
+      if ([_content superview] != host)
+        {
+          [_content removeFromSuperview];
+          [host addSubview: _content positioned: NSWindowAbove relativeTo: cv];
+        }
+      [_content setFrame: NSMakeRect(round(x), round(y), size.width, size.height)];
+      [_content layoutTrellis];
+      [_content setNeedsDisplay: YES];
+      _overlayHost = host;
+      [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(hide) object: nil];
+      if (_timeout > 0) [self performSelector: @selector(hide) withObject: nil afterDelay: _timeout];
+      return;
+    }
+#endif
   if (_panel == nil)
     {
       _panel = [[TRToastPanel alloc] initWithContentRect: NSMakeRect(0, 0, size.width, size.height)
@@ -129,8 +168,7 @@
     }
   /* Where the pack puts toasts, a margin in from the window's content. */
   NSRect pr = [parent contentRectForFrameRect: [parent frame]];
-  CGFloat m = 16, x, y;
-  NSString *place = [TRRolePack toastPlacementForActiveTheme];
+  CGFloat x, y;
   if ([place isEqualToString: @"bottom-end"]) x = NSMaxX(pr) - size.width - m;
   else x = NSMidX(pr) - size.width / 2;
   if ([place isEqualToString: @"top"]) y = NSMaxY(pr) - size.height - m;
@@ -146,6 +184,12 @@
 
 - (void)tr_takeDown
 {
+  if (_overlayHost != nil && [_content superview] == _overlayHost)
+    {
+      [_overlayHost setNeedsDisplayInRect: [_content frame]];
+      [_content removeFromSuperview];
+    }
+  _overlayHost = nil;
   if (_panel == nil) return;
   NSWindow *parent = [_panel parentWindow];
   if (parent) [parent removeChildWindow: _panel];

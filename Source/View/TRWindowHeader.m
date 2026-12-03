@@ -223,6 +223,13 @@ static NSUInteger gTRHeaderSerial;
 #ifdef GNUSTEP
   [it setMinSize: [v frame].size];
   [it setMaxSize: [v frame].size];
+  /* libs-gui keeps it (its toolbar ignores it); a theme drawing the bar
+     can overflow by it, as Cocoa does: the search first, the primary last. */
+  if ([it respondsToSelector: @selector(setVisibilityPriority:)])
+    {
+      if ([_kinds[i] isEqualToString: @"primary"]) [it setVisibilityPriority: NSToolbarItemVisibilityPriorityHigh];
+      else if ([_kinds[i] isEqualToString: @"search"]) [it setVisibilityPriority: NSToolbarItemVisibilityPriorityLow];
+    }
 #else
   [v setTranslatesAutoresizingMaskIntoConstraints: NO];
   [v removeConstraints: [v constraints]];   /* a header put up again */

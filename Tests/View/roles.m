@@ -55,6 +55,13 @@ static void Expect(const char *what, BOOL ok)
 - (void)switchView:(id)sender { self.view = [(NSSegmentedControl *)sender selectedSegment]; }
 @end
 
+static NSTextField *FindText(NSView *v, NSString *text)
+{
+  if ([v isKindOfClass: [NSTextField class]] && [[(NSTextField *)v stringValue] isEqualToString: text]) return (NSTextField *)v;
+  for (NSView *c in [v subviews]) { NSTextField *t = FindText(c, text); if (t) return t; }
+  return nil;
+}
+
 static TRBoxView *Load(NSString *src, id owner, NSError **err)
 {
   TRMarkupDocument *doc = [TRMarkupDocument documentWithString: src name: @"roles.trellis" error: err];
@@ -258,6 +265,38 @@ int main(void)
                ![bt drawsFieldBezel] && [bt bareFieldInset] && [[bt textContainer] lineFragmentPadding] <= 2);
         [fw close];
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
+      {
+        /* Empty template parts take no space: an unnamed empty label (a group
+           with no description), an empty slot (a list-row with no start). */
+        TRBoxView *eg = Load(@"<column><group id=\"g0\" no-outlet=\"yes\" heading=\"Setup\">"
+                             @"<entry-row label=\"Name\"><field id=\"en\" no-outlet=\"yes\"/></entry-row>"
+                             @"<list-row id=\"lr\" no-outlet=\"yes\" title=\"Web server\"/></group></column>", nil, &err);
+        [eg setFrame: NSMakeRect(0, 0, 460, 300)];
+        [eg layoutTrellis];
+        __block int visibleEmpty = 0;
+        __block void (^walk)(NSView *);
+        __block __weak void (^weakWalk)(NSView *);
+        walk = ^(NSView *v) {
+          for (NSView *c in [v subviews])
+            {
+              BOOL hidden = [v isKindOfClass: [TRBoxView class]] && [(TRBoxView *)v isSubviewHidden: c];
+              if (hidden) continue;
+              if ([c isKindOfClass: [NSTextField class]] && ![(NSTextField *)c isEditable] && [[(NSTextField *)c stringValue] length] == 0
+                  && [c identifier] == nil) visibleEmpty++;
+              weakWalk(c);
+            }
+        };
+        weakWalk = walk;
+        walk(Find(eg, @"g0"));
+        Expect("a group with no description shows no empty label", visibleEmpty == 0);
+        NSTextField *nameLabel = (NSTextField *)Find(eg, @"tr-entry-row-label");
+        NSTextField *rowTitle = nil;
+        rowTitle = FindText(Find(eg, @"lr"), @"Web server");
+        CGFloat nx = [nameLabel convertRect: [nameLabel bounds] toView: eg].origin.x;
+        CGFloat tx = [rowTitle convertRect: [rowTitle bounds] toView: eg].origin.x;
+        Expect("a list-row with nothing in start lines its title up with an entry-row's label", fabs(nx - tx) < 1.5);
+        if (fabs(nx - tx) >= 1.5) printf("     name x %.0f, title x %.0f\n", nx, tx);
       }
       {
         /* Type ramp, keycaps, banner title, success text token. */

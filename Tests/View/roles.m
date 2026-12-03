@@ -59,6 +59,19 @@ static void Expect(const char *what, BOOL ok)
 - (void)switchView:(id)sender { self.view = [(NSSegmentedControl *)sender selectedSegment]; }
 @end
 
+/* Is a box holding a slot placeholder visible under v? */
+static BOOL VisibleSlotHolder(NSView *v)
+{
+  for (NSView *c in [v subviews])
+    {
+      if ([v isKindOfClass: [TRBoxView class]] && [(TRBoxView *)v isSubviewHidden: c]) continue;
+      for (NSView *g in [c subviews])
+        if ([[g identifier] hasPrefix: @"trslot-"]) return YES;
+      if (VisibleSlotHolder(c)) return YES;
+    }
+  return NO;
+}
+
 static NSTextField *FindText(NSView *v, NSString *text)
 {
   if ([v isKindOfClass: [NSTextField class]] && [[(NSTextField *)v stringValue] isEqualToString: text]) return (NSTextField *)v;
@@ -294,6 +307,9 @@ int main(void)
         weakWalk = walk;
         walk(Find(eg, @"g0"));
         Expect("a group with no description shows no empty label", visibleEmpty == 0);
+        TRBoxView *eg2 = Load(@"<column><group id=\"g9\" no-outlet=\"yes\" heading=\"Nothing yet\"/></column>", nil, &err);
+        BOOL bodyShown = VisibleSlotHolder(Find(eg2, @"g9"));
+        Expect("a group with no rows hides its (bordered) body", !bodyShown);
         /* Character references decode in text and attributes. */
         TRBoxView *cr = Load(@"<column><label id=\"c1\" no-outlet=\"yes\">&#x2713; A &amp; B &#10003;&lt;</label>"
                              @"<entry-row id=\"c2\" no-outlet=\"yes\" label=\"N\" status=\"&#x2713; Available\"><field no-outlet=\"yes\"/></entry-row></column>", nil, &err);

@@ -8,8 +8,9 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** a pack's group template can hold `<column id="tr-group-footer">`. Its entry-rows' help
   lines (help, status, count) then move there, under the boxed list, as in
   AdwPreferencesGroup. Help, invalid, status and count updates still reach them. A bare
-  textarea's text now starts exactly where a bare field's does (line-fragment padding 0). From
-  adwaita.
+  textarea's text now starts exactly where a bare field's does (line-fragment padding 0). A box
+  that held only an empty slot is hidden even when it has a border, so a group with no rows draws no
+  empty card. From adwaita.
 - **Added (roles):**
   - `<form-actions>`: commit buttons with a `hint` slot, ordered by the pack's dialog-order, with
     Return on the primary and Escape on the cancel. A pack's `form-actions-placement="header"`

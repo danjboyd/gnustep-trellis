@@ -5,6 +5,20 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (roles, from Mail's compose trial):**
+  - `<button kind="flat">` (borderless) and `kind="pill"` (a small
+    rounded chip that acts);
+  - `<field kind="title">` (a large, unframed title entry);
+  - `checked="yes|no"` on `<button>`, which makes it a toggle that shows
+    pressed while on;
+  - `slot="end"` children of `<entry-row>`, placed after the field;
+  - a `sidebar-show` icon;
+  - live window titles: setting a `TRWindowHeader`'s `title` or
+    `subtitle` while it's up changes the window's.
+- **Changed (icons):** an `icon=` name Trellis doesn't draw is looked up
+  in the theme (as written, then with `-symbolic`). If the theme lacks it,
+  the button shows its title and the name is logged once; it's no longer
+  a load error. trellis-lint reports it as a warning.
 - **Added (roles):** `<toast text= timeout=>` with an undo `<button>`
   (TRToast.h). It takes no space in the document. `-show` (or
   `-showWithText:`, so one outlet serves every message) puts it up over

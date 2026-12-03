@@ -26,6 +26,8 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @interface TRWindowHeader : NSView
+/* Setting them while the header is up changes the window's (an app that
+   retitles as the user types sets them from code). */
 @property (nonatomic, copy, nullable) NSString *title;
 @property (nonatomic, copy, nullable) NSString *subtitle;
 /* The items as built (each wrapped in a box), in markup order. */

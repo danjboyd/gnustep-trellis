@@ -1302,11 +1302,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       CGFloat em = [[NSFont systemFontOfSize: 0] pointSize];
       NSImage *img = TRIconImage(a[@"icon"], em, TRIconRightToLeft(e));
-      if (img == nil)
-        {
-          if (error) *error = TRUnknownIconError(doc, e, a[@"icon"]);
-          return nil;
-        }
+      if (img == nil) TRWarnMissingIcon(a[@"icon"]);   /* the theme lacks it: an empty square */
       NSImageView *iv = [[NSImageView alloc] initWithFrame: NSMakeRect(0, 0, em, em)];
       [iv setImage: img];
       [iv setImageScaling: NSImageScaleProportionallyUpOrDown];
@@ -1429,13 +1425,26 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               return nil;
             }
           NSImage *img = TRIconImage(a[@"icon"], [[b font] pointSize], TRIconRightToLeft(e));
-          if (img == nil)
+          if (img == nil) TRWarnMissingIcon(a[@"icon"]);   /* the theme lacks it: the title only */
+          else
             {
-              if (error) *error = TRUnknownIconError(doc, e, a[@"icon"]);
+              [b setImage: img];
+              [b setImagePosition: [[b title] length] ? NSImageLeft : NSImageOnly];
+            }
+        }
+      if (a[@"checked"])
+        {
+          /* A toggle (since 0.13): pressed while on. */
+          BOOL on = NO;
+          if (![n isEqualToString: @"button"] || !TRFlag(a[@"checked"], @"checked", &on))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", [n isEqualToString: @"button"]
+                                                      ? @"checked=\"%@\": use yes or no" : @"checked= is for <button> (a toggle), not <%@>",
+                                                    [n isEqualToString: @"button"] ? a[@"checked"] : n);
               return nil;
             }
-          [b setImage: img];
-          [b setImagePosition: [[b title] length] ? NSImageLeft : NSImageOnly];
+          [b setButtonType: NSButtonTypePushOnPushOff];
+          [b setState: on ? NSControlStateValueOn : NSControlStateValueOff];
         }
       if (a[@"state"]) [b setState: TRYes(a[@"state"]) ? NSControlStateValueOn : NSControlStateValueOff];
       if (TRYes(a[@"default"])) [b setKeyEquivalent: @"\r"];
@@ -2487,10 +2496,15 @@ static NSString *TRResolveVars(NSString *s, TRMarkupDocument *doc, TRMarkupEleme
   return out;
 }
 
-static NSError *TRUnknownIconError(TRMarkupDocument *doc, TRMarkupElement *e, NSString *name)
+/* An icon= that's neither one of Trellis's nor in the theme: logged once
+   per name; the button keeps its title. */
+static void TRWarnMissingIcon(NSString *name)
 {
-  return TRLoadErrorOfKind(doc, e, @"icon", @"icon=\"%@\" is not a Trellis icon (icons: %@)",
-                           name, [TRIconNames() componentsJoinedByString: @", "]);
+  static NSMutableSet *warned;
+  if (warned == nil) warned = [NSMutableSet set];
+  if ([warned containsObject: name]) return;
+  [warned addObject: name];
+  NSLog(@"Trellis: icon=\"%@\" isn't a Trellis icon and the theme has no image by that name (or %@-symbolic)", name, name);
 }
 
 + (TRBoxView *)buildDocument:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error

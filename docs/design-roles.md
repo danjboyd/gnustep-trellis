@@ -7,7 +7,10 @@ role schemas, the fallback pack for tag, badge, card, group,
 empty-state, banner, row-list, list-row and entry-row, and button and
 field kinds, step 3, the roles lint, and the window-header part of
 step 4 (TRWindowHeader.h; the pack's `headerOrder`). The toast is
-built too (TRToast.h; the pack's `toastPlacement`). Still to come:
+built too (TRToast.h; the pack's `toastPlacement`), and so are Mail's
+compose-trial additions: `kind="flat"` and `kind="pill"` buttons,
+`<field kind="title">`, `checked` toggles, the entry-row `end` slot,
+theme-resolved icon names and live header titles. Still to come:
 dialog, nav-sidebar, view-switcher, row-list
 `items=`/`selection=`, `checked` toggles and `@theme`.
 

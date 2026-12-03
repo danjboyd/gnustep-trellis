@@ -115,6 +115,10 @@ int main(void)
              ![[owner.composeButton cell] isMemberOfClass: [NSButtonCell class]]);
       Expect("the search field has the pack's width", NSWidth([owner.query frame]) > 150);
 
+      h.title = @"Re: Quarterly plan";
+      h.subtitle = @"Saved 11:21";
+      Expect("setting the header's title while it's up retitles the window", [[w title] isEqualToString: @"Re: Quarterly plan"]);
+
       /* Swap in place. */
       [owner.query setStringValue: @"budget"];
       NSButton *oldCompose = owner.composeButton;

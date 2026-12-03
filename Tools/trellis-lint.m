@@ -270,9 +270,10 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
       NSString *role = a[@"role"];
       if (role && ![role isEqualToString: @"group"] && ![role isEqualToString: @"none"])
         TRReport(where, @"error", @"role", [NSString stringWithFormat: @"role \"%@\" is not supported (use group or none)", role]);
-      if (a[@"icon"] && ![TRIconNameList() containsObject: a[@"icon"]])
-        TRReport(where, @"error", @"icon", [NSString stringWithFormat:
-          @"icon=\"%@\" is not a Trellis icon (icons: %@)", a[@"icon"], [TRIconNameList() componentsJoinedByString: @", "]]);
+      if ([a[@"icon"] length] && ![TRIconNameList() containsObject: a[@"icon"]])
+        TRReport(where, @"warning", @"icon", [NSString stringWithFormat:
+          @"icon=\"%@\" is not a Trellis icon, so the theme must have it (as \"%@\" or \"%@-symbolic\"); "
+          @"Trellis's: %@", a[@"icon"], a[@"icon"], a[@"icon"], [TRIconNameList() componentsJoinedByString: @", "]]);
       /* An icon-only button must say what it does. */
       if (a[@"icon"] && [e.name isEqualToString: @"button"] && ![a[@"a11y-label"] length]
           && [[(a[@"title"] ?: e.text ?: @"") stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length] == 0)

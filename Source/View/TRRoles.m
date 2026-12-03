@@ -13,8 +13,8 @@
 
 const NSInteger TRRolesVersion = 1;
 
-NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo" ]; }
-NSArray *TRFieldKinds(void) { return @[ @"search" ]; }
+NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo", @"flat", @"pill" ]; }
+NSArray *TRFieldKinds(void) { return @[ @"search", @"title" ]; }
 
 /* The fallback pack: plain boxes and labels drawn from the theme's
    --tr-* tokens, so every role renders under any theme. */
@@ -77,6 +77,7 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-entry-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-xs) var(--tr-space-m); }\n"
   @"  .tr-entry-row-label { color: var(--tr-muted); flex-shrink: 0; }\n"
   @"  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
+  @"  .tr-entry-row-end { align-items: center; gap: var(--tr-space-xs); }\n"
   @"</style>\n"
   @"<component name=\"tag\" description=\"A short status label on a row\">\n"
   @"  <prop name=\"kind\" type=\"enum\" values=\"neutral, accent, warning, success, error\" default=\"neutral\"/>\n"
@@ -153,6 +154,7 @@ static NSString *const kTRFallbackRoles =
   @"  <row class=\"tr-entry-row\">\n"
   @"    <label class=\"tr-entry-row-label\">{label}</label>\n"
   @"    <column class=\"tr-entry-row-field\"><slot/></column>\n"
+  @"    <row class=\"tr-entry-row-end\"><slot name=\"end\"/></row>\n"
   @"  </row>\n"
   @"</component>\n"
   @"</components>\n";
@@ -284,10 +286,19 @@ static NSMutableSet *gTRVersionWarned;
                                  @"padding: var(--tr-space-xs) var(--tr-space-m)"
                      forElement: @"button" kind: @"destructive"];
       [fallback setDeclarations: @"width: 220px" forElement: @"field" kind: @"search"];
+      [fallback setDeclarations: @"background-color: transparent; border-radius: var(--tr-radius); "
+                                 @"padding: var(--tr-space-xs) var(--tr-space-s)"
+                     forElement: @"button" kind: @"flat"];
+      [fallback setDeclarations: @"background-color: var(--tr-surface); border: 1px solid var(--tr-border); "
+                                 @"border-radius: 999px; padding: 2px var(--tr-space-m); font-size: var(--tr-small-font-size)"
+                     forElement: @"button" kind: @"pill"];
+      [fallback setDeclarations: @"border: none; background-color: transparent; "
+                                 @"font-size: var(--tr-title-font-size); font-weight: bold"
+                     forElement: @"field" kind: @"title"];
       /* Navigation first, the search in the middle, what the window is
          for at the end. */
       fallback.toastPlacement = @"bottom";
-      fallback.headerOrder = @[ @"close", @"secondary", @"flexible-space", @"search", @"flexible-space",
+      fallback.headerOrder = @[ @"close", @"secondary", @"flat", @"flexible-space", @"search", @"flexible-space",
                                 @"undo", @"destructive", @"primary" ];
     }
   return fallback;

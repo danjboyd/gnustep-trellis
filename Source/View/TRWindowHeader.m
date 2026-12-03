@@ -29,6 +29,7 @@ static NSUInteger gTRHeaderSerial;
   __weak NSWindow *_installed;
   NSArray<NSString *> *_order;     /* toolbar item identifiers, placed */
   NSString *_prefix;               /* this header's item identifiers */
+  NSString *_title, *_subtitle;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -51,6 +52,21 @@ static NSUInteger gTRHeaderSerial;
 {
   [_items addObject: item];
   [_kinds addObject: kind];
+}
+
+- (NSString *)title { return _title; }
+- (void)setTitle:(NSString *)title
+{
+  _title = [title copy];
+  if (_installed && _title) [_installed setTitle: _title];
+}
+
+- (NSString *)subtitle { return _subtitle; }
+- (void)setSubtitle:(NSString *)subtitle
+{
+  _subtitle = [subtitle copy];
+  if (_installed && [_installed respondsToSelector: @selector(setSubtitle:)])
+    [(id<TRWindowSubtitle>)_installed setSubtitle: _subtitle ?: @""];
 }
 
 - (NSArray *)items { return [_items copy]; }

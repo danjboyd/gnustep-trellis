@@ -175,6 +175,33 @@ int main(void)
       for (TRLintFinding *f in fs) if (f.severity == TRLintSeverityError) { errors++; printf("     lint: %s\n", [f.message UTF8String]); }
       Expect("lint finds no errors in a roles document", errors == 0);
 
+      /* Mail's compose trial: flat and pill buttons, a title field, the
+         entry-row end slot, toggles. */
+      {
+        TRBoxView *cb = Load(@"<column>"
+          @"<entry-row id=\"to\" no-outlet=\"yes\" label=\"To\"><tokens id=\"rcpt\" no-outlet=\"yes\"/>"
+          @"<button id=\"cc\" no-outlet=\"yes\" slot=\"end\" kind=\"flat\">Cc</button></entry-row>"
+          @"<field id=\"subj\" no-outlet=\"yes\" kind=\"title\" placeholder=\"Subject\"/>"
+          @"<row><button id=\"pl\" no-outlet=\"yes\" kind=\"pill\" action=\"relaunch:\">Shorter</button>"
+          @"<button id=\"tg\" no-outlet=\"yes\" checked=\"yes\">Agent</button></row></column>", owner, &err);
+        if (cb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        NSView *to = Find(cb, @"to"), *cc = Find(cb, @"cc"), *rcpt = Find(cb, @"rcpt");
+        Expect("entry-row: a slot=end child sits after the field, inside the row", [cc isDescendantOf: to]
+               && NSMinX([cc convertRect: [cc bounds] toView: to]) >= NSMaxX([rcpt convertRect: [rcpt bounds] toView: to]) - 1);
+        Expect("kind=flat and kind=pill paint (styled cells)",
+               ![[(NSButton *)cc cell] isMemberOfClass: [NSButtonCell class]]
+               && ![[(NSButton *)Find(cb, @"pl") cell] isMemberOfClass: [NSButtonCell class]]);
+        NSTextField *subj = (NSTextField *)Find(cb, @"subj");
+        Expect("kind=title: a large unframed field", [subj isKindOfClass: [NSTextField class]] && ![subj isBezeled]
+               && [[subj font] pointSize] > [NSFont systemFontSize]);
+        NSButton *tg = (NSButton *)Find(cb, @"tg");
+        [tg performClick: nil];
+        Expect("checked=: a toggle, on then off after a click", [tg state] == NSControlStateValueOff);
+        [tg performClick: nil];
+        Expect("...and on again", [tg state] == NSControlStateValueOn);
+        Expect("checked= on a checkbox is an error", Contains(ErrorText(@"<column><checkbox checked=\"yes\"/></column>"), @"checked="));
+      }
+
       /* The roles lint. */
       {
         TRMarkupDocument *rd = [TRMarkupDocument documentWithString:

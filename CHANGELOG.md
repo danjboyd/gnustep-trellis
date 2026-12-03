@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (GNUstep):** `AccentColorText` (`--tr-accent-text`) resolves to the theme's System
+  colour `accentTextColor` where the theme defines one, and falls back to
+  `alternateSelectedControlTextColor` as before. Text on an accent fill now stays readable under
+  WinUITheme's dark mode, where selection text and text on the accent differ.
 - **Fixed:**
   - a role inside a `<template>` (a `<card>` row added in code) lost its pack's style, because the
     compiled template path didn't know the component's own root style;

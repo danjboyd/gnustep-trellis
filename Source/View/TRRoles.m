@@ -10,6 +10,8 @@
 #import "TRElementSchema.h"
 #import "TRLoader.h"
 #import "TRBoxView.h"
+#import "TRStyle.h"
+#import "TRNode.h"
 #import "TRToast.h"
 #import "TRDialog.h"
 #ifdef GNUSTEP
@@ -698,10 +700,69 @@ static char kTREntryHelpKey, kTREntryInvalidKey, kTREntryColoursKey;
 - (void)setGSThemeStyle:(NSString *)style;
 @end
 
+static char kTREntryPartsKey, kTREntryRowRootKey;
+
+/* A row's meta parts, also after a group moved them to its footer. */
+static NSView *TREntryPart(NSView *row, NSString *ident)
+{
+  NSDictionary *parts = objc_getAssociatedObject(row, &kTREntryPartsKey);
+  NSView *v = parts[ident];
+  return v ?: [TRLoader viewWithIdentifier: ident inView: row];
+}
+
 static NSTextField *TREntryLabel(NSView *row, NSString *ident)
 {
-  NSView *v = [TRLoader viewWithIdentifier: ident inView: row];
+  NSView *v = TREntryPart(row, ident);
   return [v isKindOfClass: [NSTextField class]] ? (NSTextField *)v : nil;
+}
+
+@interface TRBoxView (TRParsedStyle)
+- (void)trellisSetParsedStyle:(TRStyle *)style forSubview:(NSView *)view;
+@end
+
+void TRMarkEntryRowRoot(NSView *row)
+{
+  objc_setAssociatedObject(row, &kTREntryRowRootKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void TRCollectEntryRows(NSView *v, NSMutableArray *out)
+{
+  for (NSView *s in [v subviews])
+    {
+      if (objc_getAssociatedObject(s, &kTREntryRowRootKey)) { [out addObject: s]; continue; }
+      TRCollectEntryRows(s, out);
+    }
+}
+
+/* A pack's group with a footer (id tr-group-footer: AdwPreferencesGroup's
+   caption under the boxed list): its entry-rows' meta lines (help,
+   status, count) move there, in row order, keeping their style; the rows
+   find them through kTREntryPartsKey, so help/invalid/status still work. */
+void TRGroupCollectEntryMeta(NSView *group)
+{
+  TRBoxView *footer = (TRBoxView *)[TRLoader viewWithIdentifier: @"tr-group-footer" inView: group];
+  if (![footer isKindOfClass: [TRBoxView class]]) return;
+  NSMutableArray *rows = [NSMutableArray array];
+  TRCollectEntryRows(group, rows);
+  for (NSView *row in rows)
+    {
+      NSView *meta = [TRLoader viewWithIdentifier: @"tr-entry-row-meta" inView: row];
+      TRBoxView *from = (TRBoxView *)[meta superview];
+      if (meta == nil || ![from isKindOfClass: [TRBoxView class]]) continue;
+      NSMutableDictionary *parts = [NSMutableDictionary dictionary];
+      for (NSString *ident in @[ @"tr-entry-row-meta", @"tr-entry-row-help", @"tr-entry-row-status", @"tr-entry-row-count" ])
+        {
+          NSView *p = [TRLoader viewWithIdentifier: ident inView: row];
+          if (p) parts[ident] = p;
+        }
+      objc_setAssociatedObject(row, &kTREntryPartsKey, parts, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      TRStyle *st = [[from nodeForSubview: meta].style copy];
+      BOOL hidden = [from isSubviewHidden: meta];
+      [meta removeFromSuperview];
+      [footer addSubview: meta];
+      if (st) [footer trellisSetParsedStyle: st forSubview: meta];
+      if (hidden) [footer setHidden: YES forSubview: meta];
+    }
 }
 
 static void TREntryShow(NSView *v, BOOL show)
@@ -735,7 +796,7 @@ static void TREntryRefreshMeta(NSView *row)
       TREntryShow(l, has);
       any |= has;
     }
-  NSView *meta = [TRLoader viewWithIdentifier: @"tr-entry-row-meta" inView: row];
+  NSView *meta = TREntryPart(row, @"tr-entry-row-meta");
   if (meta != nil) TREntryShow(meta, any);
 }
 

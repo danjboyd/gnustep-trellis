@@ -356,6 +356,17 @@ int main(void)
                  offOK && [[ol stringValue] isEqualToString: @"On"] && Find(ob, @"ic") != nil);
           [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         }
+        {
+          /* font-family on a label: a list, the first that resolves. */
+          TRBoxView *fb2 = Load(@"<column><label id=\"m1\" no-outlet=\"yes\" style=\"font-family: monospace\">mono</label>"
+                                @"<label id=\"m2\" no-outlet=\"yes\" style=\"font-family: 'No Such Font', monospace; font-size: 20px\">fb</label>"
+                                @"<label id=\"m3\" no-outlet=\"yes\" style=\"font-family: NoSuchFontAtAll\">sys</label></column>", nil, &err);
+          NSFont *mono = [NSFont userFixedPitchFontOfSize: 0];
+          NSFont *f1 = [(NSTextField *)Find(fb2, @"m1") font], *f2 = [(NSTextField *)Find(fb2, @"m2") font], *f3 = [(NSTextField *)Find(fb2, @"m3") font];
+          Expect("font-family: monospace gives the fixed-pitch font; a list falls through to the first that resolves; unknown gives the system font",
+                 [[f1 familyName] isEqualToString: [mono familyName]] && [[f2 familyName] isEqualToString: [mono familyName]]
+                 && fabs([f2 pointSize] - 20) < 0.5 && [[f3 familyName] isEqualToString: [[NSFont systemFontOfSize: 0] familyName]]);
+        }
         Expect("&#x...; and &#...; decode in text and attributes",
                [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]
                && [[(NSTextField *)Find(Find(cr, @"c2"), @"tr-entry-row-status") stringValue] isEqualToString: want2]);

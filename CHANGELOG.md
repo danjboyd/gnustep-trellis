@@ -11,7 +11,8 @@ version may change the API listed in docs/api.md, and says so here.
   sends its action (`-[TRBoxView tr_setClickTarget:handler:]`), and the row's title names it.
   From app-starter-kit, adwaita and winuitheme. switch-row also has a `start` slot (for an icon), and
   a state label (id `tr-switch-row-state`) that shows the pack's
-  `-tr-on-text`/`-tr-off-text` (kind switch-row/default) in step with the switch.
+  `-tr-on-text`/`-tr-off-text` (kind switch-row/default) in step with the switch. A new switch is
+  enabled; libs-gui 0.32 starts NSSwitch disabled.
 - **Fixed:** numeric character references (`&#10003;`, `&#x2713;`) decode in markup text and
   attributes. The decoder is now a single pass, so `&amp;lt;` stays `&lt;`. From winuitheme.
 - **Changed (GNUstep):** `-tr-success-text` (`--tr-success-text`) takes the theme's `successTextColor` or

@@ -318,6 +318,7 @@ int main(void)
           Expect("<switch state=yes>: a TRSwitch, on, measured at a usable size",
                  [sw isKindOfClass: [TRSwitch class]] && sw.on && NSWidth([sw frame]) >= 30 && NSHeight([sw frame]) >= 16);
           Expect("switch-row: its title names the switch", [[sw tr_accessibilityLabel] isEqualToString: @"Web server"]);
+          Expect("a new switch is enabled (libs-gui 0.32 starts NSSwitch disabled)", [sw isEnabled]);
           NSView *stl = Find(Find(swb, @"sr"), @"tr-switch-row-state");
           Expect("switch-row: no pack On/Off text: the state label is hidden",
                  stl != nil && [(TRBoxView *)[stl superview] isSubviewHidden: stl]);

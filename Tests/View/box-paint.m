@@ -417,6 +417,30 @@ int main(void)
         if ([pc redComponent] > 0.9 && [pc greenComponent] > 0.2 && [pc greenComponent] < 0.7 && [pc alphaComponent] > 0.99) tinted++;
       }
     Expect("-tr-separators with a translucent colour blends over the background (pink, opaque pixels)", tinted >= 2);
+
+    {
+      /* border-radius: 999px is a pill (radius = half the height), not an
+         ellipse: on a 200x40 box the point 30px in on the middle line is
+         inside, and so is (25, 6); an ellipse would leave (25, 6) out. */
+      TRBoxView *pill = [[TRBoxView alloc] initWithStyle: @"background-color: #ff0000; border-radius: 999px"];
+      NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 200, 40)
+                                                 styleMask: NSWindowStyleMaskBorderless
+                                                   backing: NSBackingStoreBuffered defer: NO];
+      [pw setReleasedWhenClosed: NO];
+      [pw setContentView: pill];
+      [pill setFrame: NSMakeRect(0, 0, 200, 40)];
+      [pill display];
+      NSBitmapImageRep *pr = [pill bitmapImageRepForCachingDisplayInRect: [pill bounds]];
+      [pill cacheDisplayInRect: [pill bounds] toBitmapImageRep: pr];
+      NSColor *mid = [[pr colorAtX: 30 y: 20] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      NSColor *nearTop = [[pr colorAtX: 25 y: 6] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      NSColor *corner = [[pr colorAtX: 1 y: 1] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      Expect("border-radius: 999px draws a pill (radius clamped to half the height), not an ellipse",
+             [mid redComponent] > 0.9 && [mid alphaComponent] > 0.9
+             && [nearTop redComponent] > 0.9 && [nearTop alphaComponent] > 0.9
+             /* the window shows through the corner (GNUstep reads back the window) */
+             && !([corner redComponent] > 0.9 && [corner greenComponent] < 0.2 && [corner alphaComponent] > 0.9));
+    }
     if (reds != 2) printf("     separator runs: %ld\n", (long)reds);
     [win close];
   }

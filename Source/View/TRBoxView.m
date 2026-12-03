@@ -2490,9 +2490,12 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
   NSDictionary *d = _node.style.otherDeclarations;
   NSString *bg = d[@"background-color"] ?: d[@"background"];
   NSString *bc = d[@"border-color"];
-  CGFloat radius = [d[@"border-radius"] doubleValue];
   CGFloat bw = [_node layoutBorderForEdge: TREdgeTop];
   NSRect r = [self bounds];
+  /* CSS scales radii that don't fit down to fit (css-backgrounds 5.5):
+     one radius for every corner, so at most half the shorter side;
+     999px gives a pill, not an ellipse. */
+  CGFloat radius = MIN(MAX(0, [d[@"border-radius"] doubleValue]), MIN(NSWidth(r), NSHeight(r)) / 2);
   if (bg)
     {
       NSColor *c = TRPaintColor(bg);

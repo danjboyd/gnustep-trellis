@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a `border-radius` larger than the box (such as `999px` for a pill) drew an ellipse.
+  It's now clamped to half the shorter side, as CSS scales it, which gives a stadium. From adwaita.
 - **Added (forms in dialogs):** a dialog button's action can keep the dialog up, with
   `[[TRDialog dialogForButton: sender] keepOpen]`, or its target can answer NO to
   `-trellisDialog:shouldEndWithButton:`. Dialog and toast panels no longer hide when the app

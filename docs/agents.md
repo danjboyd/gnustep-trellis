@@ -80,7 +80,11 @@ the user's settings. trellis-render refuses to run without it.
 - **Text:** put a label's or button's text in its content:
   `<button>Save</button>`.
 - **Outlets:** `id="search"` sets the owner's `search` property. Every id
-  must have a matching property, unless you write `no-outlet="yes"`.
+  must have a matching object property or ivar (`search` or `_search`),
+  unless you write `no-outlet="yes"`, which means the id is never
+  assigned. An id whose `-set<Id>:` is some other method, or whose
+  property is a scalar, is an `outlet` load error that names the method:
+  rename the id rather than let the loader hand that method a view.
 - **Actions:** `action="compose:"` sends `compose:` to the owner, which
   must implement it.
 - **Flat buttons:** `<button bordered="no">` draws the title only (chips

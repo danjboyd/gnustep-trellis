@@ -629,7 +629,7 @@ NSSet<NSString *> *TRUnsupportedProperties(void)
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects:
       @"font", @"text-overflow",
-      @"box-shadow", @"visibility", @"z-index", @"opacity", @"cursor",
+      @"visibility", @"z-index", @"opacity", @"cursor",
       @"container-name", nil];
   });
   return set;

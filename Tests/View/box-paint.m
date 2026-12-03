@@ -460,6 +460,36 @@ int main(void)
       Expect("border-top-left-radius rounds only that corner (top-right, bottom corners square)",
              !Red(1, 1) && Red(198, 1) && Red(1, 38) && Red(198, 38) && Red(30, 20));
     }
+    {
+      /* box-shadow: painted by the parent, outside the child's box. */
+      TRBoxView *outer2 = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; padding: 20px"];
+      TRBoxView *card = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; width: 100px; height: 40px; box-shadow: 4px 4px 0 0 #ff0000"];
+      TRBoxView *soft = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; width: 100px; height: 40px; margin-top: 20px; box-shadow: 0 6px 8px 0 rgba(0, 0, 0, 0.6)"];
+      [outer2 addSubview: card];
+      [outer2 addSubview: soft];
+      NSWindow *sw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 160, 160)
+                                                 styleMask: NSWindowStyleMaskBorderless
+                                                   backing: NSBackingStoreBuffered defer: NO];
+      [sw setReleasedWhenClosed: NO];
+      [sw setContentView: outer2];
+      [outer2 setFrame: NSMakeRect(0, 0, 160, 160)];
+      [outer2 layoutTrellis];
+      [outer2 display];
+      NSBitmapImageRep *sr = [outer2 bitmapImageRepForCachingDisplayInRect: [outer2 bounds]];
+      [outer2 cacheDisplayInRect: [outer2 bounds] toBitmapImageRep: sr];
+      NSColor *(^At)(NSInteger, NSInteger) = ^NSColor *(NSInteger x, NSInteger y) {
+        return [[sr colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      };
+      NSRect cf = [card frame], sf = [soft frame];
+      NSColor *below = At((NSInteger)NSMidX(cf), (NSInteger)NSMaxY(cf) + 2);
+      NSColor *inside = At((NSInteger)NSMidX(cf), (NSInteger)NSMidY(cf));
+      NSColor *softBelow = At((NSInteger)NSMidX(sf), (NSInteger)NSMaxY(sf) + 3);
+      NSColor *softFar = At((NSInteger)NSMidX(sf), (NSInteger)NSMaxY(sf) + 18);
+      Expect("box-shadow: a hard offset shadow shows outside the box, not inside it",
+             [below redComponent] > 0.9 && [below greenComponent] < 0.2 && [inside greenComponent] > 0.9);
+      Expect("box-shadow: a blurred one darkens just below the box and fades out",
+             [softBelow redComponent] < 0.85 && [softFar redComponent] > [softBelow redComponent]);
+    }
     if (reds != 2) printf("     separator runs: %ld\n", (long)reds);
     [win close];
   }

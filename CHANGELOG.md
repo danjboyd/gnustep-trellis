@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `box-shadow`: offset, blur, spread and colour, in comma-separated layers (inset layers
+  are skipped). A box's shadow is painted by its parent box, outside the box, as CSS clips it. On
+  GNUstep the blur is drawn as stacked fills, because libs-back ignores NSShadow's blur. Cards and
+  groups can take libadwaita's three-layer card shadow. A root box has no parent box, so its
+  shadow isn't drawn.
 - **Added:** `border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius` and
   `border-bottom-left-radius`. Each falls back to `border-radius` and is clamped like it. A pack
   can round only a boxed list's outer corners on its first and last rows.

@@ -416,8 +416,14 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
   for (TRMarkupElement *e in [doc allElements])
     {
       NSMutableArray *found = [NSMutableArray array];
+      /* box-shadow is drawn for boxes (and roles, which are boxes), not
+         for controls and labels. */
+      static NSSet *boxes;
+      if (boxes == nil) boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", nil]
+                                  setByAddingObjectsFromSet: TRRoleElementNames()];
       for (NSString *k in [[TRAllDecls(doc, e) allKeys] sortedArrayUsingSelector: @selector(compare:)])
-        if ([unsupported containsObject: k]) [found addObject: k];
+        if ([unsupported containsObject: k] || ([k isEqualToString: @"box-shadow"] && ![boxes containsObject: e.name]))
+          [found addObject: k];
       if ([found count] == 0) continue;
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
       TRReport(where, @"warning", @"unsupported", [NSString stringWithFormat:

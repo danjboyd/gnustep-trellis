@@ -516,6 +516,18 @@ int main(void)
           Expect("a flat icon-only button (a person's remove) measures and draws its icon", NSWidth(rf) >= 12 && dark > 4);
           [pw close];
         }
+        {
+          /* The shared App Starter fixture loads, with its parts in place. */
+          NSError *fe = nil;
+          TRMarkupDocument *fd = [TRMarkupDocument documentWithContentsOfFile: @"Tests/Markup/good/app-starter-form.trellis" error: &fe];
+          TRBoxView *ff = fd ? [TRLoader loadDocument: fd owner: nil options: nil error: &fe] : nil;
+          NSView *prob = Find(ff, @"problem");
+          Expect("the App Starter fixture loads: fields, switches, a hidden banner, form-actions",
+                 ff != nil && [Find(ff, @"appName") isKindOfClass: [NSTextField class]] && [Find(ff, @"purpose") isKindOfClass: [TRTextArea class]]
+                 && [Find(ff, @"needsServer") isKindOfClass: [TRSwitch class]] && ((TRSwitch *)Find(ff, @"windowsPackage")).on
+                 && [(TRBoxView *)[prob superview] isSubviewHidden: prob]);
+          if (ff == nil) printf("     fixture: %s\n", [[fe localizedDescription] UTF8String]);
+        }
         Expect("&#x...; and &#...; decode in text and attributes",
                [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]
                && [[(NSTextField *)Find(Find(cr, @"c2"), @"tr-entry-row-status") stringValue] isEqualToString: want2]);

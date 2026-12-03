@@ -1,0 +1,39 @@
+<!-- The shared roles fixture (App Starter's "New app" form): every role a
+     form uses, written once. Trellis lints it (Tests/Markup/run.sh) and
+     loads it (check-gui, ROLES); theme packs
+     render the same file to compare against their HIG. Fake data only. -->
+<column>
+  <window-header title="New app" subtitle="App Starter"/>
+  <page>
+    <empty-state compact="yes" icon="plus" title="New app"
+                 text="Tell us a little about it. The app's agent asks you for the rest."/>
+    <banner id="problem" kind="error" title="Can't create the app" text="" hidden="yes"/>
+    <group heading="About the app" description="A short description is enough.">
+      <entry-row id="nameRow" label="Name" help="Letters, numbers and spaces"
+                 status="Available" status-kind="success">
+        <field id="appName" placeholder="Invoice Tracker"/>
+      </entry-row>
+      <entry-row id="purposeRow" label="What it does" help="A few sentences" count="0 / 500">
+        <textarea id="purpose" rows="3"/>
+      </entry-row>
+      <list-row title="Who it's for" subtitle="People who'll use it">
+        <person slot="end" name="Example Team"/>
+      </list-row>
+    </group>
+    <group heading="Setup">
+      <switch-row title="Needs a web server" subtitle="An API, a browser front end or a webhook">
+        <switch id="needsServer"/>
+      </switch-row>
+      <switch-row title="Package for Windows">
+        <switch id="windowsPackage" state="yes"/>
+      </switch-row>
+    </group>
+  </page>
+  <form-actions>
+    <row slot="hint" style="gap: 4px; align-items: center">
+      <kbd>Ctrl</kbd><label>+</label><kbd>Enter</kbd><label kind="caption">to create</label>
+    </row>
+    <button kind="secondary" action="cancel:">Cancel</button>
+    <button kind="primary" action="createApp:">Create app</button>
+  </form-actions>
+</column>

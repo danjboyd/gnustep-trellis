@@ -318,6 +318,9 @@ int main(void)
           Expect("<switch state=yes>: a TRSwitch, on, measured at a usable size",
                  [sw isKindOfClass: [TRSwitch class]] && sw.on && NSWidth([sw frame]) >= 30 && NSHeight([sw frame]) >= 16);
           Expect("switch-row: its title names the switch", [[sw tr_accessibilityLabel] isEqualToString: @"Web server"]);
+          NSView *stl = Find(Find(swb, @"sr"), @"tr-switch-row-state");
+          Expect("switch-row: no pack On/Off text: the state label is hidden",
+                 stl != nil && [(TRBoxView *)[stl superview] isSubviewHidden: stl]);
           owner.toggles = 0;
           TRBoxView *sr = (TRBoxView *)Find(swb, @"sr");
           NSTextField *title = FindText(sr, @"Web server");
@@ -337,6 +340,20 @@ int main(void)
           Expect("...and turns on with a truthy value", sbound.on);
           owner.problem = @"";
           [sww close];
+          /* A pack's On/Off text follows the switch. */
+          TRRolePack *op = [TRRolePack packWithComponentsString:
+            @"<components roles-version=\"1\"><kind element=\"switch-row\" name=\"default\">-tr-on-text: On; -tr-off-text: Off</kind></components>"
+                                                           name: @"onoff" error: NULL];
+          [TRRolePack registerPack: op forTheme: [TRRolePack activeThemeName]];
+          TRBoxView *ob = Load(@"<column><switch-row id=\"or\" no-outlet=\"yes\" title=\"T\"><label slot=\"start\" id=\"ic\" no-outlet=\"yes\">I</label>"
+                               @"<switch id=\"os\" no-outlet=\"yes\"/></switch-row></column>", nil, &err);
+          TRSwitch *os = (TRSwitch *)Find(ob, @"os");
+          NSTextField *ol = (NSTextField *)Find(Find(ob, @"or"), @"tr-switch-row-state");
+          BOOL offOK = [[ol stringValue] isEqualToString: @"Off"];
+          os.on = YES;
+          Expect("switch-row: the pack's On/Off text follows the switch; start slot holds an icon",
+                 offOK && [[ol stringValue] isEqualToString: @"On"] && Find(ob, @"ic") != nil);
+          [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         }
         Expect("&#x...; and &#...; decode in text and attributes",
                [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]

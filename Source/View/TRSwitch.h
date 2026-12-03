@@ -22,6 +22,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface TRSwitch : NSSwitch <TRSizeForWidth>
 @property (nonatomic, getter=isOn) BOOL on;
+/* Called whenever the state changes (a click, -toggle, a binding, code). */
+@property (nonatomic, copy, nullable) void (^tr_stateDidChange)(TRSwitch *sw);
 /* Flips it and sends its action, as a click does (a switch-row's click). */
 - (void)toggle;
 @end

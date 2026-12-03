@@ -72,6 +72,13 @@ static BOOL VisibleSlotHolder(NSView *v)
   return NO;
 }
 
+static NSButton *FindButton(NSView *v, NSString *title)
+{
+  if ([v isKindOfClass: [NSButton class]] && [[(NSButton *)v title] isEqualToString: title]) return (NSButton *)v;
+  for (NSView *c in [v subviews]) { NSButton *b = FindButton(c, title); if (b) return b; }
+  return nil;
+}
+
 static NSTextField *FindText(NSView *v, NSString *text)
 {
   if ([v isKindOfClass: [NSTextField class]] && [[(NSTextField *)v stringValue] isEqualToString: text]) return (NSTextField *)v;
@@ -522,11 +529,17 @@ int main(void)
           TRMarkupDocument *fd = [TRMarkupDocument documentWithContentsOfFile: @"Tests/Markup/good/app-starter-form.trellis" error: &fe];
           TRBoxView *ff = fd ? [TRLoader loadDocument: fd owner: nil options: nil error: &fe] : nil;
           NSView *prob = Find(ff, @"problem");
-          Expect("the App Starter fixture loads: fields, switches, a hidden banner, form-actions",
+          Expect("the App Starter fixture loads: the real form's fields, switch, hidden banner; coverage parts",
                  ff != nil && [Find(ff, @"appName") isKindOfClass: [NSTextField class]] && [Find(ff, @"purpose") isKindOfClass: [TRTextArea class]]
+                 && [Find(ff, @"owner") isKindOfClass: [NSTextField class]]
                  && [Find(ff, @"needsServer") isKindOfClass: [TRSwitch class]] && ((TRSwitch *)Find(ff, @"windowsPackage")).on
                  && [(TRBoxView *)[prob superview] isSubviewHidden: prob]);
           if (ff == nil) printf("     fixture: %s\n", [[fe localizedDescription] UTF8String]);
+          [ff setFrame: NSMakeRect(0, 0, 640, 900)];
+          [ff layoutTrellis];
+          NSButton *create = FindButton(ff, @"Create app");
+          NSRect cr = [create convertRect: [create bounds] toView: ff];
+          Expect("form-actions with no hint: the buttons sit at the end (right), not the start", create != nil && NSMaxX(cr) > 560);
         }
         Expect("&#x...; and &#...; decode in text and attributes",
                [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]

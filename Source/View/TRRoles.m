@@ -62,7 +62,7 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-empty-state-actions { gap: var(--tr-space-s); }\n"
   @"  .tr-empty-state-compact-yes { flex-grow: 0; gap: var(--tr-space-s); padding: var(--tr-space-m) 0; }\n"
   @"  .tr-empty-state-compact-yes .tr-empty-state-icon { width: 24px; height: 24px; }\n"
-  @"  .tr-form-actions { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-m); }\n"
+  @"  .tr-form-actions { align-items: center; justify-content: flex-end; gap: var(--tr-space-m); padding: var(--tr-space-m); }\n"
   @"  .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: var(--tr-space-xs); }\n"
   @"  .tr-form-actions-buttons { align-items: center; gap: var(--tr-space-s); flex-shrink: 0; }\n"
   @"  .tr-person { align-items: center; gap: var(--tr-space-s); align-self: flex-start; }\n"

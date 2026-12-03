@@ -203,7 +203,7 @@ static NSString *const kTRFallbackRoles =
   @"<component name=\"entry-row\" description=\"A labelled field (a field, tokens or textarea child)\">\n"
   @"  <prop name=\"label\" type=\"string\" default=\"\"/>\n"
   @"  <row class=\"tr-entry-row\">\n"
-  @"    <label class=\"tr-entry-row-label\">{label}</label>\n"
+  @"    <label id=\"tr-entry-row-label\" class=\"tr-entry-row-label\">{label}</label>\n"
   @"    <column class=\"tr-entry-row-field\"><slot/></column>\n"
   @"    <row class=\"tr-entry-row-end\"><slot name=\"end\"/></row>\n"
   @"  </row>\n"

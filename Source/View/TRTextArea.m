@@ -7,10 +7,31 @@
 #import "TRTextArea.h"
 #import "TRBoxView.h"
 
+@interface TRTextArea ()
+- (void)tr_heightMayHaveChanged;
+@end
+
 @implementation TRTextArea
 {
   CGFloat _lineHeight;   /* CSS line-height in points, 0 for normal */
   CGFloat _lastHeight;
+  NSTextFieldCell *_bezelCell;
+}
+
+- (void)setDrawsFieldBezel:(BOOL)flag
+{
+  if (flag == _drawsFieldBezel) return;
+  _drawsFieldBezel = flag;
+  if (flag)
+    {
+      [self setDrawsBackground: NO];
+      [self setTextContainerInset: NSMakeSize(4, 5)];   /* about a field's text inset */
+    }
+  else
+    [self setTextContainerInset: NSMakeSize(0, 2)];
+  _lastHeight = 0;
+  [self tr_heightMayHaveChanged];
+  [self setNeedsDisplay: YES];
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -134,6 +155,20 @@
 
 - (void)drawRect:(NSRect)rect
 {
+  if (_drawsFieldBezel)
+    {
+      /* The theme's text field, behind the text. */
+      if (_bezelCell == nil)
+        {
+          _bezelCell = [[NSTextFieldCell alloc] initTextCell: @""];
+          [_bezelCell setBezeled: YES];
+          [_bezelCell setEditable: YES];
+          [_bezelCell setDrawsBackground: YES];
+          [_bezelCell setBackgroundColor: [NSColor textBackgroundColor]];
+        }
+      [_bezelCell setShowsFirstResponder: [[self window] firstResponder] == self];
+      [_bezelCell drawWithFrame: [self bounds] inView: self];
+    }
   [super drawRect: rect];
   if ([_placeholderString length] && [[self string] length] == 0)
     {
@@ -177,7 +212,12 @@ static CGFloat TRLineHeightValue(NSString *v, CGFloat size)
   NSString *bg = decls[@"background-color"] ?: decls[@"background"];
   NSString *b = [[bg stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
   if ([b isEqualToString: @"transparent"] || [b isEqualToString: @"none"]) [self setDrawsBackground: NO];
-  else if (bg && TRColorFromCSS(bg)) { [self setBackgroundColor: TRColorFromCSS(bg)]; [self setDrawsBackground: YES]; }
+  else if (bg && TRColorFromCSS(bg))
+    {
+      self.drawsFieldBezel = NO;   /* the app's own look */
+      [self setBackgroundColor: TRColorFromCSS(bg)];
+      [self setDrawsBackground: YES];
+    }
   [self tr_restyle];
 }
 @end

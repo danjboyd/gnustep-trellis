@@ -13,6 +13,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
+#import "TRTextArea.h"
 #import "TRInspect.h"
 #import "TRLint.h"
 #import "TRNode.h"
@@ -146,6 +147,22 @@ int main(void)
       Expect("entry-row: the label, and the field (an outlet) inside it",
              [TextsIn(er) containsObject: @"To"] && owner.toField != nil && [owner.toField isDescendantOf: er]);
       Expect("entry-row: its label names the control for assistive tech", [[owner.toField tr_accessibilityLabel] isEqualToString: @"To"]);
+      {
+        /* A group's rows share a label column; a textarea row looks like a field. */
+        TRBoxView *g = Load(@"<column><group id=\"fg\" no-outlet=\"yes\" heading=\"About\">"
+                            @"<entry-row label=\"Name\"><field id=\"f1\" no-outlet=\"yes\"/></entry-row>"
+                            @"<entry-row label=\"What it does\"><textarea id=\"f2\" no-outlet=\"yes\"/></entry-row>"
+                            @"<entry-row label=\"Who\"><field id=\"f3\" no-outlet=\"yes\"/></entry-row>"
+                            @"</group></column>", nil, &err);
+        [g setFrame: NSMakeRect(0, 0, 500, 300)];
+        [g layoutTrellis];
+        CGFloat x1 = [Find(g, @"f1") convertRect: [Find(g, @"f1") bounds] toView: g].origin.x;
+        CGFloat x2 = [Find(g, @"f2") convertRect: [Find(g, @"f2") bounds] toView: g].origin.x;
+        CGFloat x3 = [Find(g, @"f3") convertRect: [Find(g, @"f3") bounds] toView: g].origin.x;
+        Expect("group: entry-row fields line up (shared label column)", fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1 && x1 > 20);
+        if (!(fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1)) printf("     x: %.0f %.0f %.0f\n", x1, x2, x3);
+        Expect("entry-row: a textarea draws as a field", [(TRTextArea *)Find(g, @"f2") drawsFieldBezel]);
+      }
       Expect("entry-row: the field fills the row after the label",
              NSWidth([owner.toField frame]) > NSWidth([er frame]) / 2);
       NSView *lr = Find(box, @"lr");

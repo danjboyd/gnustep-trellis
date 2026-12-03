@@ -5,6 +5,14 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `TRLoadOptions.bindsOutlets` (default YES) and the same on
+  `TRInspectOptions`. With NO, a document's ids aren't outlets: nothing
+  is assigned to the owner or checked against it, and the ids still name
+  views for `+viewWithIdentifier:inView:`. It's for documents an app
+  loads as data, such as an agent-written screen whose ids are slots,
+  with itself as the target of actions. Apps that made such ids load by
+  answering `-respondsToSelector:` for any setter need it since the
+  outlet change below. Requested by Mail AI.
 - **Fixed (split panes):** container queries in a `<split>`'s panes
   tested the pane's own width when the split wasn't inside a TRBoxView
   (an app placed it in a plain view or made it a window's content view).

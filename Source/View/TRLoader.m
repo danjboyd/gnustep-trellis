@@ -928,6 +928,7 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
   id _dataContext;
   __weak id<TRInteractionObserver> _interactionObserver;
   NSString *_documentIdentifier;
+  BOOL _noOutlets;       /* bindsOutlets, inverted so the default is YES */
 @public
   BOOL _componentBody;   /* loading a component's body: ids are not outlets */
   NSMutableArray *_boundaryErrors;
@@ -944,6 +945,8 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
 - (BOOL)isolatesElementErrors { return _isolates; }
 - (void)setIsolatesElementErrors:(BOOL)f { _isolates = f; }
 - (NSArray *)boundaryErrors { return [_boundaryErrors copy] ?: @[]; }
+- (BOOL)bindsOutlets { return !_noOutlets; }
+- (void)setBindsOutlets:(BOOL)f { _noOutlets = !f; }
 
 static void TRCheckAllowedNames(NSSet *allowed, TRElementRegistry *registry)
 {
@@ -1625,7 +1628,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Outlet (not for ids inside a component's body: each use would
      overwrite the last). */
-  if (ident && owner != nil && !TRYes(a[@"no-outlet"]) && !(gTRLoadOptions != nil && gTRLoadOptions->_componentBody))
+  if (ident && owner != nil && !TRYes(a[@"no-outlet"])
+      && !(gTRLoadOptions != nil && (gTRLoadOptions->_componentBody || !gTRLoadOptions.bindsOutlets)))
     {
       TROutletMatch m = TROutletMatchForOwner(owner, ident);
       if (m == TROutletMatchOutlet)

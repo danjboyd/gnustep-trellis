@@ -220,6 +220,11 @@ NSArray<TRLintFinding *> *TRLintFindingsForView(NSView *root, NSSize viewport)
 /* ---- Checking a document ---- */
 
 @implementation TRInspectOptions
+{
+  BOOL _noOutlets;
+}
+- (BOOL)bindsOutlets { return !_noOutlets; }
+- (void)setBindsOutlets:(BOOL)f { _noOutlets = !f; }
 @end
 
 /* Stands in for an owner of a class when checking outlets and actions:
@@ -261,9 +266,10 @@ static TRBoxView *TRInspectLoad(TRMarkupDocument *doc, TRInspectOptions *options
 {
   id owner = options.ownerClass ? [[TRInspectOwnerProbe alloc] initWithClass: options.ownerClass] : nil;
   TRLoadOptions *lo = nil;
-  if (options.registry || options.allowedElements || options.allowedActions)
+  if (options.registry || options.allowedElements || options.allowedActions || !options.bindsOutlets)
     {
       lo = [TRLoadOptions new];
+      lo.bindsOutlets = options.bindsOutlets;
       lo.registry = options.registry;
       lo.allowedElements = options.allowedElements;
       lo.allowedActions = options.allowedActions;

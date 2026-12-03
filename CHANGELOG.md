@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `font-family` on labels and controls. It takes a comma list and uses the first that
+  resolves: a font name (`SegoeFluentIcons`), then a family (`"Segoe Fluent Icons"`); `monospace`,
+  `system-ui` and `sans-serif` map to the user's fonts. It's no longer an accepted-but-ignored
+  property (HTML gap G2). From winuitheme, for Fluent icon glyphs in its pack.
 - **Added:** `<switch state= action= bind=>` (TRSwitch, an NSSwitch the theme draws; it's measured at
   the pack's `<kind element="switch" name="default">-tr-size: W H</kind>`, else 40x22) and
   `<switch-row title= subtitle=>` holding one. A click anywhere on the row toggles the switch and

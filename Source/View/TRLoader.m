@@ -1228,6 +1228,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         TRRegisterFocusWithinRoot((TRBoxView *)v, TRResolveVars(TRKindCSS(n, @"focus"), doc, e));
       if ([n isEqualToString: @"group"])
         TRAlignEntryRowLabels(v);
+      if ([n isEqualToString: @"banner"])
+        {
+          /* No title: no title label (or its gap). */
+          NSView *bt = [TRLoader viewWithIdentifier: @"tr-banner-title" inView: v];
+          if (bt != nil && [rp[@"title"] length] == 0 && [[bt superview] isKindOfClass: [TRBoxView class]])
+            [(TRBoxView *)[bt superview] setHidden: YES forSubview: bt];
+        }
       if ([n isEqualToString: @"list-row"])
         for (TRMarkupElement *c in e.children)
           if ([c.attributes[@"slot"] isEqualToString: @"end"] && [c identifier])

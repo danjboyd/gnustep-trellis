@@ -97,7 +97,7 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", nil];
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", nil];
       Expect("the fallback pack has the in-flow roles, toast, dialog and nav, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 
@@ -237,6 +237,25 @@ int main(void)
           printf("     on=%s off=%s fr=%s\n", [bgOn UTF8String], [bgOff UTF8String], [NSStringFromClass([[fw firstResponder] class]) UTF8String]);
         [fw close];
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
+      {
+        /* Type ramp, keycaps, banner title, success text token. */
+        TRBoxView *tb = Load(@"<column><label id=\"lt\" no-outlet=\"yes\" kind=\"title\">New app</label>"
+                             @"<label id=\"lc\" no-outlet=\"yes\" kind=\"caption\">Small</label><label id=\"lb\" no-outlet=\"yes\">Body</label>"
+                             @"<kbd id=\"k\" no-outlet=\"yes\">Ctrl</kbd>"
+                             @"<banner id=\"b1\" no-outlet=\"yes\" title=\"Heads up\" text=\"Body\"/><banner id=\"b2\" no-outlet=\"yes\" text=\"Only text\"/></column>", nil, &err);
+        NSTextField *lt = (NSTextField *)Find(tb, @"lt"), *lc = (NSTextField *)Find(tb, @"lc"), *lbody = (NSTextField *)Find(tb, @"lb");
+        Expect("label kind=title: larger and bold; caption: smaller than body",
+               [[lt font] pointSize] > [[lbody font] pointSize] + 3
+               && ([[NSFontManager sharedFontManager] traitsOfFont: [lt font]] & NSBoldFontMask)
+               && [[lc font] pointSize] < [[lbody font] pointSize]);
+        Expect("<kbd>: a keycap box with its text", [[Find(tb, @"k") tr_roleText] length] == 0
+               && [[(NSTextField *)Find(Find(tb, @"k"), @"tr-kbd-text") stringValue] isEqualToString: @"Ctrl"]);
+        NSView *t1 = Find(Find(tb, @"b1"), @"tr-banner-title"), *t2 = Find(Find(tb, @"b2"), @"tr-banner-title");
+        Expect("banner title=: shown before the text; no title: hidden",
+               [[(NSTextField *)t1 stringValue] isEqualToString: @"Heads up"] && ![(TRBoxView *)[t1 superview] isSubviewHidden: t1]
+               && [(TRBoxView *)[t2 superview] isSubviewHidden: t2]);
+        Expect("--tr-success-text is a built-in token", [TRMarkupDocument builtinCustomProperties][@"--tr-success-text"] != nil);
       }
       Expect("entry-row: the field fills the row after the label",
              NSWidth([owner.toField frame]) > NSWidth([er frame]) / 2);

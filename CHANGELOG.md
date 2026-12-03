@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (roles):** label kinds for a type ramp, `<label kind="title|subtitle|body-strong|caption">`,
+  which packs restyle with `<kind element="label" name=…>`. `<kbd>Ctrl</kbd>` is a keycap role
+  (text id `tr-kbd-text`), and `<banner title=…>` puts a bold title before the text (id
+  `tr-banner-title`, hidden when empty). `--tr-success-text` is a built-in token. From winuitheme
+  and app-starter-kit.
 - **Added (packs):** `<kind element="entry-row" name="focus">` (and `list-row`) is CSS a pack's row
   takes while one of its controls has focus (focus-within). The engine gains state conditions,
   `addConditionalStyle:… when: @"(-tr-state: focus-within)"`, and `-[TRNode setTrellisState:active:]`.

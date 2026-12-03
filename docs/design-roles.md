@@ -101,8 +101,10 @@ plain GNUstep theme and for any theme without a pack of its own.
 | tag | kind=neutral, accent, warning, success or error | small tinted pill | rounded label in the accent or system colour | rounded label | rounded label |
 | badge | count | pill at the row's end | InfoBadge | count capsule | rounded count |
 | view-switcher, view-item | selected; title, icon | AdwViewSwitcher | SelectorBar | segmented control | segmented control |
-| banner | kind, text; buttons (the first is the banner's button; on Adwaita the rest fold into a menu button, WinUI shows them all) | AdwBanner | InfoBar (severity from kind) | a tinted bar under the toolbar | a tinted row |
+| banner | kind, title (bold, before the text; id `tr-banner-title`), text; buttons (the first is the banner's button; on Adwaita the rest fold into a menu button, WinUI shows them all) | AdwBanner | InfoBar (severity from kind) | a tinted bar under the toolbar | a tinted row |
 | toast | text (bindable), timeout; a `button kind=undo`; `-showWithText:` for one outlet serving every message | AdwToast at the bottom centre | InfoBar in a corner | a small panel at the top centre | a bottom row |
+| kbd | text: a keycap (`<kbd>Ctrl</kbd>`) | a keycap | a keycap | a keycap | a bordered box |
+| label kind | title, subtitle, body-strong, caption: the type ramp | title-1..4, heading, caption | Title, Subtitle, BodyStrong, Caption | Mac text styles | sizes from the tokens |
 | empty-state | icon, title, text; buttons | AdwStatusPage | a centred icon, title and text | the same, with Mac metrics | the same |
 | card | (children) | `.card` | Card (layer fill, stroke, radius) | a rounded box with a material-like fill | a rounded box |
 | dialog | title, text; one content child (field, textarea, tokens or a box) under the text; buttons | AdwAlertDialog: cancel left of the default, default at the end | ContentDialog: primary first, Close last | NSAlert order: default at the right | a sheet |

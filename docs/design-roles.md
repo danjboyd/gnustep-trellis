@@ -71,6 +71,16 @@ window under WinUITheme, and a Mac window on macOS.
   lint catches a typo, and the shared vocabulary isn't cut down to what
   every platform has.
 
+## Row focus and bare fields (packs)
+
+- `<kind element="entry-row" name="focus">CSS</kind>` (also `list-row`): applied to the row's root
+  while one of its controls is first responder, and removed after. Trellis checks on every window
+  update (`TRUpdateFocusWithin(window)` forces it). Use it for AdwEntryRow's accent ring or a
+  focused list row.
+- `<kind element="entry-field" name="default">CSS</kind>`: applied to the field in an
+  entry-row. `-tr-bordered: no` turns off its bezel and fill, and the textarea's field bezel, so
+  the row itself can be the entry.
+
 ## The roles
 
 Props are typed: string, boolean, number, enum or key path, as for

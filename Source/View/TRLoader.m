@@ -1035,6 +1035,7 @@ static id TRWithLoadOptions(TRLoadOptions *options, id (^block)(void))
 }
 
 NSTextField *TRRoleTextLabel(NSView *v);
+void TRRegisterFocusWithinRoot(TRBoxView *root, NSString *css);
 
 /* A group's entry-rows share a label column: every row label (the pack's
    id tr-entry-row-label) gets the widest one's width as its min-width,
@@ -1197,10 +1198,34 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           a = ma;
         }
       if ([n isEqualToString: @"entry-row"])
-        for (TRMarkupElement *c in e.children)
-          if ([c.name isEqualToString: @"textarea"] && c.attributes[@"slot"] == nil)
-            for (NSView *tv in [TRLoader tr_allViewsOfClass: [TRTextArea class] in: v])
-              [(TRTextArea *)tv setDrawsFieldBezel: YES];
+        {
+          /* The pack's entry-field kind on the row's own field(s): CSS,
+             and -tr-bordered: no for a bare field (AdwEntryRow). */
+          NSString *fcss = TRKindCSS(@"entry-field", @"default");
+          NSString *fb = TRKindDirective(@"entry-field", @"default", @"bordered");
+          BOOL bare = fb != nil && !TRYes(fb);
+          for (TRMarkupElement *c in e.children)
+            {
+              if (c.attributes[@"slot"] != nil) continue;
+              NSMutableArray *fields = [NSMutableArray array];
+              if ([c identifier]) { NSView *fv = [TRLoader viewWithIdentifier: [c identifier] inView: v]; if (fv) [fields addObject: fv]; }
+              else if ([c.name isEqualToString: @"textarea"]) [fields addObjectsFromArray: [TRLoader tr_allViewsOfClass: [TRTextArea class] in: v]];
+              for (NSView *fv in fields)
+                {
+                  if ([fv isKindOfClass: [TRTextArea class]]) [(TRTextArea *)fv setDrawsFieldBezel: !bare];
+                  else if (bare && [fv isKindOfClass: [NSTextField class]])
+                    {
+                      [(NSTextField *)fv setBezeled: NO];
+                      [(NSTextField *)fv setBordered: NO];
+                      [(NSTextField *)fv setDrawsBackground: NO];
+                    }
+                  if ([fcss length] && [[fv superview] isKindOfClass: [TRBoxView class]])
+                    [(TRBoxView *)[fv superview] setStyleDeclarations: TRResolveVars(fcss, doc, c) forSubview: fv];
+                }
+            }
+        }
+      if (([n isEqualToString: @"entry-row"] || [n isEqualToString: @"list-row"]) && [v isKindOfClass: [TRBoxView class]])
+        TRRegisterFocusWithinRoot((TRBoxView *)v, TRResolveVars(TRKindCSS(n, @"focus"), doc, e));
       if ([n isEqualToString: @"group"])
         TRAlignEntryRowLabels(v);
       if ([n isEqualToString: @"list-row"])

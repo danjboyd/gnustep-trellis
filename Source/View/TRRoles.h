@@ -144,6 +144,14 @@ TR_MAIN_THREAD
 - (void)tr_setEntryRowHelp:(nullable NSString *)help;
 @end
 
+/* Focus-within (since 0.13): a role root whose pack has
+   <kind element="ROLE" name="focus">CSS</kind> (entry-row, list-row)
+   gets that CSS while one of its controls is first responder. Trellis
+   checks on each window update; call this after changing the first
+   responder outside the event loop (tests). */
+TR_EXTERN void TRUpdateFocusWithin(NSWindow *window);
+
+
 
 
 TR_ASSUME_NONNULL_END

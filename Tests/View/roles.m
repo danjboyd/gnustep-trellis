@@ -204,6 +204,40 @@ int main(void)
                && [[Find(lb, @"lc") tr_accessibilityLabel] isEqualToString: @"Web server"]);
         Expect("list-row: an end field gets a usable width", NSWidth([Find(lb, @"lf") frame]) >= 80);
       }
+      {
+        /* Focus-within and bare entry fields, from a pack's kinds. */
+        TRRolePack *fp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\">"
+          @"<kind element=\"entry-row\" name=\"focus\">background-color: #ff0000</kind>"
+          @"<kind element=\"entry-field\" name=\"default\">-tr-bordered: no</kind></components>"
+                                                         name: @"focus pack" error: NULL];
+        [TRRolePack registerPack: fp forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *fb = Load(@"<column><entry-row id=\"frow\" no-outlet=\"yes\" label=\"Name\"><field id=\"ff\" no-outlet=\"yes\"/></entry-row>"
+                             @"<field id=\"other\" no-outlet=\"yes\"/></column>", nil, &err);
+        NSWindow *fw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 200) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [fw setReleasedWhenClosed: NO];
+        [fw setContentView: fb];
+        [fw orderFront: nil];
+        TRBoxView *frow = (TRBoxView *)Find(fb, @"frow");
+        NSTextField *ff = (NSTextField *)Find(fb, @"ff");
+        Expect("entry-field kind -tr-bordered: no: the row's field draws bare", ![ff isBezeled] && ![ff drawsBackground]);
+        Expect("...a field outside entry-rows keeps its bezel", [(NSTextField *)Find(fb, @"other") isBezeled]);
+        [fw makeFirstResponder: ff];
+        TRUpdateFocusWithin(fw);
+        [fb layoutTrellisIfNeeded];
+        NSString *bgOn = frow.node.style.otherDeclarations[@"background-color"];
+        [fw makeFirstResponder: Find(fb, @"other")];
+        TRUpdateFocusWithin(fw);
+        [fb layoutTrellisIfNeeded];
+        NSString *bgOff = frow.node.style.otherDeclarations[@"background-color"];
+        Expect("focus-within: the pack's focus CSS while the row's field has focus, and not after",
+               [bgOn isEqualToString: @"#ff0000"] && ![bgOff isEqualToString: @"#ff0000"]);
+        if (!([bgOn isEqualToString: @"#ff0000"] && ![bgOff isEqualToString: @"#ff0000"]))
+          printf("     on=%s off=%s fr=%s\n", [bgOn UTF8String], [bgOff UTF8String], [NSStringFromClass([[fw firstResponder] class]) UTF8String]);
+        [fw close];
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
       Expect("entry-row: the field fills the row after the label",
              NSWidth([owner.toField frame]) > NSWidth([er frame]) / 2);
       NSView *lr = Find(box, @"lr");

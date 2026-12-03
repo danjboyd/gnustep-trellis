@@ -13,6 +13,7 @@
   NSString *declarations;
   TRFloat min, max;          /* NAN = unbounded */
   BOOL minStrict, maxStrict;
+  NSString *state;           /* "(-tr-state: focus-within)": a state, not a width */
 }
 @end
 @implementation TRCondition
@@ -52,6 +53,14 @@ static TRCondition *TRParseCondition(NSString *cond, NSError **error)
         {
           NSString *k = [[part substringToIndex: colon.location]
             stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+          if ([k isEqualToString: @"-tr-state"])
+            {
+              NSString *st = [[part substringFromIndex: NSMaxRange(colon)]
+                stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+              if ([st length] == 0) goto bad;
+              c->state = st;
+              continue;
+            }
           if (!TRParsePx([part substringFromIndex: NSMaxRange(colon)], &v)) goto bad;
           if ([k isEqualToString: @"min-width"]) c->min = v;
           else if ([k isEqualToString: @"max-width"]) c->max = v;
@@ -67,7 +76,7 @@ static TRCondition *TRParseCondition(NSString *cond, NSError **error)
       else if ([rest hasPrefix: @"<"]) { if (!TRParsePx([rest substringFromIndex: 1], &v)) goto bad; c->max = v; c->maxStrict = YES; }
       else goto bad;
     }
-  if (isnan(c->min) && isnan(c->max)) goto bad;
+  if (isnan(c->min) && isnan(c->max) && c->state == nil) goto bad;
   return c;
 bad:
   if (error) *error = TRCQError([NSString stringWithFormat: @"cannot parse container condition \"%@\"", cond]);
@@ -113,6 +122,17 @@ static BOOL TRConditionMatches(TRCondition *c, TRFloat w)
   return YES;
 }
 
+- (void)setTrellisState:(NSString *)state active:(BOOL)active
+{
+  if (state == nil || active == [_states containsObject: state]) return;
+  if (_states == nil) _states = [NSMutableSet set];
+  if (active) [_states addObject: state];
+  else [_states removeObject: state];
+  [self markDirty];
+}
+
+- (BOOL)hasTrellisState:(NSString *)state { return [_states containsObject: state]; }
+
 - (NSArray<NSString *> *)matchedConditions
 {
   NSMutableArray *out = [NSMutableArray array];
@@ -154,7 +174,13 @@ static BOOL TRApply(TRNode *n, TRNode *root)
                 - c->_lborder[TREdgeLeft] - c->_lborder[TREdgeRight];
       uint64_t mask = 0;
       for (NSUInteger i = 0; i < [n->_conditions count]; i++)
-        if (TRConditionMatches(n->_conditions[i], w)) mask |= (1ULL << i);
+        {
+          TRCondition *cd = n->_conditions[i];
+          BOOL m = cd->state ? [n->_states containsObject: cd->state]
+                               && ((isnan(cd->min) && isnan(cd->max)) || TRConditionMatches(cd, w))
+                             : TRConditionMatches(cd, w);
+          if (m) mask |= (1ULL << i);
+        }
       if (mask != n->_matchedMask)
         {
           n->_matchedMask = mask;

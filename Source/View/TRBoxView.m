@@ -1214,6 +1214,42 @@ static char kTRClickHandlerKey, kTRClickTargetKey;
   __unsafe_unretained TRStyle *_opaqueStyle;
 }
 
+/* A light/dark flip (or a palette reload) without a theme switch: box
+   fills and borders resolve their colours at every draw, but text colours
+   were set once on the controls. On NSSystemColorsDidChangeNotification,
+   every Trellis tree re-applies its controls' text styles and redraws. */
+static void TRRefreshColours(NSView *v)
+{
+  if ([v isKindOfClass: [TRBoxView class]])
+    {
+      TRBoxView *b = (TRBoxView *)v;
+      for (NSView *s in [b subviews])
+        {
+          TRNode *n = [b nodeForSubview: s];
+          if (n != nil && ![s isKindOfClass: [TRBoxView class]]) TRApplyTextStyle(s, n.style.otherDeclarations);
+        }
+      [b setNeedsDisplay: YES];
+    }
+  for (NSView *s in [v subviews]) TRRefreshColours(s);
+}
+
++ (void)tr_systemColoursChanged:(NSNotification *)note
+{
+  (void)note;
+  for (NSWindow *w in [NSApp windows])
+    {
+      NSView *root = [[w contentView] superview] ?: [w contentView];
+      if (root) TRRefreshColours(root);
+    }
+}
+
++ (void)initialize
+{
+  if (self != [TRBoxView class]) return;
+  [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(tr_systemColoursChanged:)
+                                               name: NSSystemColorsDidChangeNotification object: nil];
+}
+
 - (void)tr_setClickTarget:(NSView *)target handler:(void (^)(void))handler
 {
   TRWeakBox *w = nil;

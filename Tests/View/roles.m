@@ -554,6 +554,24 @@ int main(void)
           NSColor *got = [TRColorFromCSS(@"-tr-error") colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
           Expect("-tr-error takes the theme's systemRedColor from the System list",
                  !editable || (got != nil && fabs([got redComponent] - 0.76) < 0.02));
+          if (editable)
+            {
+              /* A live palette change (light/dark flip, no theme switch):
+                 text colours already applied follow it on the notification. */
+              TRBoxView *lb2 = Load(@"<column><label id=\"er\" no-outlet=\"yes\" style=\"color: -tr-error\">x</label></column>", nil, &err);
+              NSWindow *cw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 100, 40) styleMask: NSWindowStyleMaskBorderless
+                                                           backing: NSBackingStoreBuffered defer: NO];
+              [cw setReleasedWhenClosed: NO];
+              [cw setContentView: lb2];
+              [cw orderFront: nil];
+              NSColor *before = [[(NSTextField *)Find(lb2, @"er") textColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+              [sys setColor: [NSColor colorWithCalibratedRed: 0.2 green: 0.4 blue: 0.9 alpha: 1] forKey: @"systemRedColor"];
+              [[NSNotificationCenter defaultCenter] postNotificationName: NSSystemColorsDidChangeNotification object: nil];
+              NSColor *after = [[(NSTextField *)Find(lb2, @"er") textColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+              Expect("NSSystemColorsDidChangeNotification: a label's text colour follows the new palette",
+                     fabs([before redComponent] - 0.76) < 0.02 && fabs([after blueComponent] - 0.9) < 0.02);
+              [cw close];
+            }
           if (editable) [sys removeColorWithKey: @"systemRedColor"];
           if (!editable) printf("     (System list not editable here: skipped)\n");
         }

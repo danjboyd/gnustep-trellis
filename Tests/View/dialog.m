@@ -1,0 +1,126 @@
+/* <dialog> and confirm= (roles; headless):
+   - it takes no space; -beginForWindow:completion: shows it over the
+     window with its title, text, content and buttons, the buttons in the
+     pack's order (cancel first, the default last) whatever the markup's;
+   - the primary button has Return, the cancel Escape;
+   - a button sends its action, then the dialog ends and the completion
+     gets it; Cancel (no action) just ends; -end gives nil;
+   - confirm= on a button asks first: the action only on yes;
+   - errors: two content children; confirm= off a button.
+   Prints DIALOG OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRDialog.h"
+
+static int gFail = 0;
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+@interface Owner : NSObject
+@property (nonatomic, strong) TRDialog *sendBack;
+@property (nonatomic, strong) NSTextField *note;
+@property (nonatomic) int sent, deleted;
+@end
+@implementation Owner
+- (void)doSendBack:(id)sender { (void)sender; self.sent++; }
+- (void)deleteAll:(id)sender { (void)sender; self.deleted++; }
+@end
+
+static NSArray *Titles(NSArray *buttons)
+{
+  NSMutableArray *t = [NSMutableArray array];
+  for (NSButton *b in buttons) [t addObject: [b title]];
+  return t;
+}
+
+static NSString *ErrorText(NSString *src)
+{
+  NSError *err = nil;
+  TRMarkupDocument *d = [TRMarkupDocument documentWithString: src name: @"d.trellis" error: &err];
+  TRBoxView *b = d ? [TRLoader loadDocument: d owner: nil options: nil error: &err] : nil;
+  return b ? nil : ([err localizedDescription] ?: @"(no message)");
+}
+static BOOL Contains(NSString *s, NSString *p) { return s && [s rangeOfString: p].location != NSNotFound; }
+
+int main(void)
+{
+  @autoreleasepool
+    {
+     @try {
+      [NSApplication sharedApplication];
+      Owner *owner = [Owner new];
+      NSError *err = nil;
+      NSString *src =
+        @"<column>\n"
+        @"  <label id=\"body\" no-outlet=\"yes\">Body</label>\n"
+        @"  <dialog id=\"sendBack\" title=\"Send back to the agent?\" text=\"Say what to change.\">\n"
+        @"    <button id=\"go\" no-outlet=\"yes\" kind=\"primary\" action=\"doSendBack:\">Send back</button>\n"
+        @"    <field id=\"note\" placeholder=\"Note\"/>\n"
+        @"    <button id=\"cancel\" no-outlet=\"yes\" kind=\"secondary\">Cancel</button>\n"
+        @"  </dialog>\n"
+        @"  <button id=\"del\" no-outlet=\"yes\" kind=\"destructive\" confirm=\"Delete 3 messages?\" action=\"deleteAll:\">Delete</button>\n"
+        @"</column>";
+      TRMarkupDocument *doc = [TRMarkupDocument documentWithString: src name: @"d.trellis" error: &err];
+      TRBoxView *box = doc ? [TRLoader loadDocument: doc owner: owner options: nil error: &err] : nil;
+      if (box == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+      TRDialog *d = owner.sendBack;
+      Expect("<dialog> is a TRDialog outlet, not shown; the field inside is an outlet",
+             [d isKindOfClass: [TRDialog class]] && !d.shown && [owner.note isDescendantOf: d.contentBox]);
+      Expect("buttons in the pack's order: Cancel, then Send back", [Titles(d.buttons) isEqual: (@[ @"Cancel", @"Send back" ])]);
+      Expect("Return on the primary, Escape on the cancel",
+             [[d.buttons[1] keyEquivalent] isEqualToString: @"\r"] && [[d.buttons[0] keyEquivalent] isEqualToString: @"\e"]);
+      NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 600, 400)
+                                                styleMask: NSWindowStyleMaskTitled
+                                                  backing: NSBackingStoreBuffered defer: NO];
+      [w setReleasedWhenClosed: NO];
+      [w setContentView: box];
+      [box setFrame: NSMakeRect(0, 0, 600, 400)];
+      [box layoutTrellis];
+      [w orderFront: nil];
+      Expect("it takes no space", NSWidth([d frame]) == 0);
+      __block NSButton *got = nil;
+      __block int calls = 0;
+      [d beginForWindow: w completion: ^(NSButton *p) { got = p; calls++; }];
+      NSRect pr = [w contentRectForFrameRect: [w frame]], df = d.screenFrame;
+      Expect("shown over the window, centred across it", d.shown && [TRDialog shownDialogForWindow: w] == d
+             && fabs(NSMidX(df) - NSMidX(pr)) < 1.5 && NSContainsRect(pr, df));
+      [d.buttons[1] performClick: nil];
+      Expect("Send back: its action, then it ends with that button", owner.sent == 1 && !d.shown && got == d.buttons[1] && calls == 1);
+      [d beginForWindow: w completion: ^(NSButton *p) { got = p; calls++; }];
+      [d.buttons[0] performClick: nil];
+      Expect("Cancel: no action, ends with Cancel", owner.sent == 1 && !d.shown && got == d.buttons[0] && calls == 2);
+      [d beginForWindow: w completion: ^(NSButton *p) { got = p; calls++; }];
+      [d end];
+      Expect("-end: the completion gets nil", !d.shown && got == nil && calls == 3 && [TRDialog shownDialogForWindow: w] == nil);
+
+      /* confirm= */
+      NSButton *del = (NSButton *)[TRLoader viewWithIdentifier: @"del" inView: box];
+      [del performClick: nil];
+      TRDialog *c = [TRDialog shownDialogForWindow: w];
+      Expect("confirm=: a click asks first, no action yet", c != nil && c.shown && owner.deleted == 0
+             && [Titles(c.buttons) isEqual: (@[ @"Cancel", @"Delete" ])]);
+      [c.buttons[0] performClick: nil];
+      Expect("Cancel: still no action", owner.deleted == 0 && [TRDialog shownDialogForWindow: w] == nil);
+      [del performClick: nil];
+      c = [TRDialog shownDialogForWindow: w];
+      [c.buttons[1] performClick: nil];
+      Expect("Delete: now the action", owner.deleted == 1);
+      [w close];
+
+      Expect("two content children are an error", Contains(ErrorText(
+        @"<column><dialog><field/><field/><button>OK</button></dialog></column>"), @"one content element"));
+      Expect("confirm= off a button is an error", Contains(ErrorText(
+        @"<column><field confirm=\"Sure?\"/></column>"), @"confirm= is for <button>"));
+     } @catch (NSException *x) {
+      printf("FAIL exception: %s: %s\n", [[x name] UTF8String], [[x reason] UTF8String]);
+      gFail++;
+     }
+    }
+  printf("%s\n", gFail ? "DIALOG FAIL" : "DIALOG OK");
+  return gFail ? 1 : 0;
+}

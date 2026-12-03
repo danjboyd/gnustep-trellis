@@ -74,6 +74,10 @@ static NSString *const kTRFallbackRoles =
   @"              border-radius: var(--tr-radius-l); background-color: var(--tr-text); }\n"
   @"  .tr-toast-text { color: var(--tr-window); }\n"
   @"  .tr-toast-actions { gap: var(--tr-space-s); }\n"
+  @"  .tr-dialog { width: 380px; gap: var(--tr-space-m); padding: var(--tr-space-l);\n"
+  @"               background-color: var(--tr-window); border: 1px solid var(--tr-border); border-radius: var(--tr-radius-l); }\n"
+  @"  .tr-dialog-title { font-size: var(--tr-title-font-size); font-weight: bold; }\n"
+  @"  .tr-dialog-actions { justify-content: flex-end; gap: var(--tr-space-s); }\n"
   @"  .tr-entry-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-xs) var(--tr-space-m); }\n"
   @"  .tr-entry-row-label { color: var(--tr-muted); flex-shrink: 0; }\n"
   @"  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
@@ -149,6 +153,16 @@ static NSString *const kTRFallbackRoles =
   @"    <row class=\"tr-toast-actions\"><slot/></row>\n"
   @"  </row>\n"
   @"</component>\n"
+  @"<component name=\"dialog\" description=\"A question the window asks\">\n"
+  @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <column class=\"tr-dialog\">\n"
+  @"    <label class=\"tr-dialog-title\" wraps=\"yes\">{title}</label>\n"
+  @"    <label class=\"tr-dialog-text\" wraps=\"yes\">{text}</label>\n"
+  @"    <column class=\"tr-dialog-content\"><slot/></column>\n"
+  @"    <row id=\"tr-dialog-actions\" class=\"tr-dialog-actions\"/>\n"
+  @"  </column>\n"
+  @"</component>\n"
   @"<component name=\"entry-row\" description=\"A labelled field (a field, tokens or textarea child)\">\n"
   @"  <prop name=\"label\" type=\"string\" default=\"\"/>\n"
   @"  <row class=\"tr-entry-row\">\n"
@@ -167,6 +181,17 @@ static NSString *const kTRFallbackRoles =
   NSMutableDictionary<NSString *, NSString *> *_kinds;   /* "element kind" -> declarations */
   NSArray *_headerOrder;
   NSString *_toastPlacement;
+  NSArray *_dialogOrder;
+}
+
+- (NSArray *)dialogOrder { return _dialogOrder; }
+- (void)setDialogOrder:(NSArray *)order { _dialogOrder = [order copy]; }
+
++ (NSArray *)dialogOrderForActiveTheme
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    if (p.dialogOrder) return p.dialogOrder;
+  return @[];
 }
 
 - (NSString *)toastPlacement { return _toastPlacement; }
@@ -298,6 +323,7 @@ static NSMutableSet *gTRVersionWarned;
       /* Navigation first, the search in the middle, what the window is
          for at the end. */
       fallback.toastPlacement = @"bottom";
+      fallback.dialogOrder = @[ @"close", @"secondary", @"flat", @"undo", @"destructive", @"primary" ];
       fallback.headerOrder = @[ @"close", @"secondary", @"flat", @"flexible-space", @"search", @"flexible-space",
                                 @"undo", @"destructive", @"primary" ];
     }

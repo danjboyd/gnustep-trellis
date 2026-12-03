@@ -1,0 +1,56 @@
+/* TRDialog.h - what <dialog> creates, and confirm= (since 0.13; roles,
+   docs/design-roles.md).
+
+   <dialog id="sendBack" title="Send back to the agent?" text="Say what to change.">
+     <textarea id="note" placeholder="Note"/>
+     <button kind="secondary">Cancel</button>
+     <button kind="primary" action="sendBack:">Send back</button>
+   </dialog>
+
+   A question the window asks. It takes no space where it's written;
+   -beginForWindow:completion: shows it over the window (in a key child
+   window) with its buttons in the order the active theme's role pack
+   gives (TRRolePack.dialogOrder: cancel first and the default last in
+   the fallback, Adwaita and macOS; WinUI puts primary first). Return
+   presses the primary button and Escape the secondary or close one. A
+   button sends its own action (if it has one), then the dialog ends and
+   the completion gets the button.
+
+   confirm="Delete 3 messages?" on a <button> asks first, with a dialog
+   built from the same pack: the button's action is sent only when the
+   person confirms.
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import <AppKit/AppKit.h>
+
+@class TRBoxView;
+
+NS_ASSUME_NONNULL_BEGIN
+
+typedef void (^TRDialogCompletion)(NSButton * _Nullable pressed);
+
+@interface TRDialog : NSView
+/* content: the pack's dialog, with its actions row (id
+   "tr-dialog-actions") still empty; buttons with their kinds. */
+- (instancetype)initWithContent:(TRBoxView *)content buttons:(NSArray<NSButton *> *)buttons
+                          kinds:(NSArray<NSString *> *)kinds;
+/* A confirmation in the active pack's dialog: Cancel and actionTitle
+   (destructive or primary). */
++ (nullable TRDialog *)confirmationWithText:(NSString *)text actionTitle:(NSString *)actionTitle
+                                destructive:(BOOL)destructive;
+@property (nonatomic, readonly) TRBoxView *contentBox;
+/* In the pack's order. */
+@property (nonatomic, readonly) NSArray<NSButton *> *buttons;
+@property (nonatomic, readonly, getter=isShown) BOOL shown;
+- (void)beginForWindow:(NSWindow *)window completion:(nullable TRDialogCompletion)completion;
+/* Ends it as if no button was pressed (the completion gets nil). */
+- (void)end;
+/* The dialog showing over a window, if any (tests, previews). */
++ (nullable TRDialog *)shownDialogForWindow:(NSWindow *)window;
+@property (nonatomic, readonly) NSRect screenFrame;
+@end
+
+NS_ASSUME_NONNULL_END

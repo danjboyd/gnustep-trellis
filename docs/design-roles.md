@@ -10,8 +10,9 @@ step 4 (TRWindowHeader.h; the pack's `headerOrder`). The toast is
 built too (TRToast.h; the pack's `toastPlacement`), and so are Mail's
 compose-trial additions: `kind="flat"` and `kind="pill"` buttons,
 `<field kind="title">`, `checked` toggles, the entry-row `end` slot,
-theme-resolved icon names and live header titles. Still to come:
-dialog, nav-sidebar, view-switcher, row-list
+theme-resolved icon names and live header titles. `<dialog>` and
+`confirm=` are built (TRDialog.h; the pack's `dialogOrder`). Still to
+come: nav-sidebar, view-switcher, row-list
 `items=`/`selection=`, `checked` toggles and `@theme`.
 
 ## Why

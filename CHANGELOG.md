@@ -5,6 +5,16 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (roles):** `<dialog title= text=>` with one content element
+  (field, textarea, tokens or box) and `<button>`s (TRDialog.h). It takes
+  no space in the document. `-beginForWindow:completion:` shows it over
+  the window in a key child window, buttons in the pack's `dialogOrder`
+  (fallback: cancel first, the default last) whatever the markup's
+  order. Return presses the primary, Escape the secondary or close. A
+  button sends its action, then the dialog ends and the completion gets
+  the button.
+- **Added:** `confirm="..."` on `<button>` asks first, in the pack's
+  dialog, and sends the action only on yes.
 - **Added (roles, from Mail's compose trial):**
   - `<button kind="flat">` (borderless) and `kind="pill"` (a small
     rounded chip that acts);

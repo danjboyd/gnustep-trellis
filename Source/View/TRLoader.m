@@ -19,6 +19,7 @@
 #import "TRRoles.h"
 #import "TRWindowHeader.h"
 #import "TRToast.h"
+#import "TRDialog.h"
 #import <objc/runtime.h>
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -161,6 +162,7 @@ static NSArray *TRSubviewsAndAuxiliary(NSView *v)
 
 /* The roles' props are Trellis's: the fallback pack's schema. */
 void TRRolesInstallKindProvider(void);
+void TRAttachConfirmation(NSButton *button, NSString *text, BOOL destructive);
 static TRElementSchema *TRRoleSchema(void)
 {
   static TRElementSchema *schema;
@@ -1129,6 +1131,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
       if (v == nil) return nil;
+      if ([n isEqualToString: @"dialog"])
+        {
+          v = [self dialogFromContent: (TRBoxView *)v element: e document: doc error: error];
+          if (v == nil) return nil;
+        }
       if ([n isEqualToString: @"toast"])
         {
           /* Its content shows over the window, in a child window. */
@@ -1715,6 +1722,16 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       [(NSControl *)v setAction: sel];
       if (gTRLoadOptions.interactionObserver != nil) TRTelemetryRelayAction((NSControl *)v);
     }
+  if (a[@"confirm"])
+    {
+      /* confirm="...": ask first (TRDialog.h); the action only on yes. */
+      if (![v isKindOfClass: [NSButton class]] || ![n isEqualToString: @"button"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"confirm= is for <button>, not <%@>", n);
+          return nil;
+        }
+      TRAttachConfirmation((NSButton *)v, a[@"confirm"], [a[@"kind"] isEqualToString: @"destructive"]);
+    }
   if (a[@"arg"])
     objc_setAssociatedObject(v, &kTRActionArgumentKey, a[@"arg"], OBJC_ASSOCIATION_COPY_NONATOMIC);
 
@@ -1823,7 +1840,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       return YES;
     }
-  if ([v isKindOfClass: [TRWindowHeader class]] || [v isKindOfClass: [TRToast class]])
+  if ([v isKindOfClass: [TRWindowHeader class]] || [v isKindOfClass: [TRToast class]] || [v isKindOfClass: [TRDialog class]])
     {
       /* It takes no space where it's written: it shows over the window. */
       if (box) [box setStyleDeclarations: @"display: none" forSubview: v];
@@ -2189,6 +2206,63 @@ void TRUpdateThemeTokens(void)
       [h addItem: wrap kind: isSearch ? @"search" : (c.attributes[@"kind"] ?: @"secondary")];
     }
   return h;
+}
+
+/* <dialog>: the pack's dialog built with every child in its slot; the
+   buttons move to its actions row, in the pack's order, styled there. */
++ (NSView *)dialogFromContent:(TRBoxView *)content element:(TRMarkupElement *)e
+                     document:(TRMarkupDocument *)doc error:(NSError **)error
+{
+  NSMutableArray *buttonEls = [NSMutableArray array];
+  NSUInteger others = 0;
+  for (TRMarkupElement *c in e.children)
+    {
+      if ([c.name isEqualToString: @"button"]) [buttonEls addObject: c];
+      else if (++others > 1)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"element", @"<dialog> holds one content element (a field, textarea, tokens or box) and <button>s");
+          return nil;
+        }
+    }
+  TRBoxView *actions = (TRBoxView *)[TRLoader viewWithIdentifier: @"tr-dialog-actions" inView: content];
+  TRBoxView *slot = (TRBoxView *)[TRLoader viewWithIdentifier: @"trslot-" inView: content];
+  if (![actions isKindOfClass: [TRBoxView class]] || ![slot isKindOfClass: [TRBoxView class]])
+    {
+      if (error) *error = TRLoadError(doc, e, @"<dialog>: the theme's role pack has no row with id \"tr-dialog-actions\" and slot");
+      return nil;
+    }
+  /* The slot's subviews are the children in order. */
+  NSArray *built = [slot subviews];
+  NSMutableArray *pairs = [NSMutableArray array];
+  NSUInteger k = 0;
+  for (TRMarkupElement *c in e.children)
+    {
+      if (k >= [built count]) break;
+      NSView *cv = built[k++];
+      if ([c.name isEqualToString: @"button"]) [pairs addObject: @[ c, cv ]];
+    }
+  NSArray *order = [TRRolePack dialogOrderForActiveTheme];
+  /* Stable: by the order's kinds, markup order within a kind; kinds it
+     doesn't name last. */
+  NSMutableArray *sorted = [NSMutableArray array];
+  for (NSString *kind in order)
+    for (NSArray *p in pairs)
+      if ([(((TRMarkupElement *)p[0]).attributes[@"kind"] ?: @"secondary") isEqualToString: kind]) [sorted addObject: p];
+  for (NSArray *p in pairs)
+    if (![sorted containsObject: p]) [sorted addObject: p];
+  pairs = sorted;
+  NSMutableArray *buttons = [NSMutableArray array], *kinds = [NSMutableArray array];
+  for (NSArray *p in pairs)
+    {
+      TRMarkupElement *c = p[0];
+      NSView *bv = p[1];
+      [bv removeFromSuperview];
+      [actions addSubview: bv];
+      if (![self applyStylesOf: c toView: bv inBox: actions document: doc error: error]) return nil;
+      [buttons addObject: bv];
+      [kinds addObject: c.attributes[@"kind"] ?: @"secondary"];
+    }
+  return [[TRDialog alloc] initWithContent: content buttons: buttons kinds: kinds];
 }
 
 /* A component used in a document: its body expanded with the props,

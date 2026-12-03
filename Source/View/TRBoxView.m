@@ -243,7 +243,8 @@ NSColor *TRColorFromCSS(NSString *css)
                @"-tr-window-background": @"windowBackgroundColor",
                @"-tr-separator": @"separatorColor|gridColor",
                @"-tr-secondary-text": @"secondaryLabelColor|disabledControlTextColor",
-               @"-tr-error": @"systemRedColor|redColor" };
+               @"-tr-error": @"systemRedColor|redColor",
+               @"-tr-success": @"systemGreenColor|greenColor" };
     });
     /* Soft warning tint: like Mark, a light pair that reads the same in
        both appearances (fixed, so it never flips to a dark brown). */

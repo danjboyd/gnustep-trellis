@@ -5,6 +5,24 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (role packs in markup):** a theme's `roles.trellis` can now carry its own:
+  - kind declarations: `<kind element="button" name="primary">…</kind>`;
+  - placement: `header-order=`, `dialog-order=` and `toast-placement=` on `<components>`;
+  - token values: `<theme-tokens>--tr-radius: 4px; …</theme-tokens>`. These apply while that
+    theme is active, so an app's `var(--tr-space-m)` matches the theme.
+
+  Packs no longer need code (`TRRolePack.themeTokens`, `setValue:forThemeToken:`).
+- **Added:** `--tr-error` and `--tr-success` colour tokens.
+- **Added:** `slot="end"` on `<window-header>` buttons, which puts them in the trailing group
+  with the primary (`"end"` in `headerOrder`).
+- **Added:** settable `TRDialog.title` and `.text`. `-beginForWindow:` now measures text set
+  before it is shown.
+- **Changed:**
+  - the fallback card has a visible outline on any background;
+  - the roles lint doesn't warn about a destructive button inside a `<dialog>`, since the
+    dialog is the confirmation.
+
+  All from Mail's compose move and the WinUITheme pack's first read.
 - **Added (roles):**
   - `<nav-sidebar>` with `<nav-item title= icon= badge= key= selected= action= arg=>`: an item's title is its control, and `action=` and `arg=` go to it;
   - `<view-switcher action=>` with `<view-item title= selected=>`: a segmented control.

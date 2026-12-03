@@ -13,6 +13,8 @@
 
 const NSInteger TRRolesVersion = 1;
 
+void TRUpdateThemeTokens(void);   /* TRLoader.m */
+
 NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo", @"flat", @"pill" ]; }
 NSArray *TRFieldKinds(void) { return @[ @"search", @"title" ]; }
 
@@ -36,7 +38,7 @@ static NSString *const kTRFallbackRoles =
   @"              background-color: var(--tr-muted); }\n"
   @"  .tr-badge-label { color: var(--tr-window); font-size: var(--tr-small-font-size); }\n"
   @"  .tr-card { gap: var(--tr-space-s); padding: var(--tr-space-m); border-radius: var(--tr-radius-l);\n"
-  @"             background-color: var(--tr-surface); border: 1px solid var(--tr-border); }\n"
+  @"             background-color: var(--tr-surface); border: 1px solid var(--tr-muted); }\n"
   @"  .tr-group { gap: var(--tr-space-s); }\n"
   @"  .tr-group-heading { font-weight: bold; }\n"
   @"  .tr-group-description { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
@@ -168,8 +170,8 @@ static NSString *const kTRFallbackRoles =
   @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
   @"  <column class=\"tr-dialog\">\n"
-  @"    <label class=\"tr-dialog-title\" wraps=\"yes\">{title}</label>\n"
-  @"    <label class=\"tr-dialog-text\" wraps=\"yes\">{text}</label>\n"
+  @"    <label id=\"tr-dialog-title\" class=\"tr-dialog-title\" wraps=\"yes\">{title}</label>\n"
+  @"    <label id=\"tr-dialog-text\" class=\"tr-dialog-text\" wraps=\"yes\">{text}</label>\n"
   @"    <column class=\"tr-dialog-content\"><slot/></column>\n"
   @"    <row id=\"tr-dialog-actions\" class=\"tr-dialog-actions\"/>\n"
   @"  </column>\n"
@@ -210,6 +212,22 @@ static NSString *const kTRFallbackRoles =
   NSArray *_headerOrder;
   NSString *_toastPlacement;
   NSArray *_dialogOrder;
+  NSMutableDictionary<NSString *, NSString *> *_tokens;
+}
+
+- (NSDictionary *)themeTokens { return [_tokens copy] ?: @{}; }
+- (void)setValue:(NSString *)value forThemeToken:(NSString *)token
+{
+  if (_tokens == nil) _tokens = [NSMutableDictionary dictionary];
+  if (value) _tokens[token] = value; else [_tokens removeObjectForKey: token];
+}
+
++ (NSDictionary *)themeTokensForActiveTheme
+{
+  NSMutableDictionary *t = [NSMutableDictionary dictionary];
+  for (TRRolePack *p in [[self packsForTheme: [self activeThemeName]] reverseObjectEnumerator])
+    [t addEntriesFromDictionary: p.themeTokens];
+  return t;
 }
 
 - (NSArray *)dialogOrder { return _dialogOrder; }
@@ -257,7 +275,17 @@ static NSMutableSet *gTRVersionWarned;
     }
   /* Only role names: a pack can't add elements. */
   for (TRMarkupElement *c in doc.root.children)
-    if ([c.name isEqualToString: @"component"] && ![TRRoleElementNames() containsObject: c.attributes[@"name"] ?: @""])
+    if ([c.name isEqualToString: @"kind"]
+        && (![c.attributes[@"element"] length] || ![c.attributes[@"name"] length]))
+      {
+        if (error)
+          *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
+            NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu: <kind> needs element= and name= "
+                                         @"(<kind element=\"button\" name=\"primary\">declarations</kind>)",
+                                         name, (unsigned long)c.line]}];
+        return nil;
+      }
+    else if ([c.name isEqualToString: @"component"] && ![TRRoleElementNames() containsObject: c.attributes[@"name"] ?: @""])
       {
         if (error)
           *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
@@ -267,13 +295,51 @@ static NSMutableSet *gTRVersionWarned;
                                            componentsJoinedByString: @", "]]}];
         return nil;
       }
+  /* <kind> elements are the pack's, not components: out before the
+     library is registered. */
+  NSRegularExpression *kindRE = [NSRegularExpression regularExpressionWithPattern:
+    @"<(kind|theme-tokens)\\b[^>]*?(/>|>.*?</(kind|theme-tokens)\\s*>)" options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
+  NSString *library = [kindRE stringByReplacingMatchesInString: source options: 0
+                                                         range: NSMakeRange(0, [source length]) withTemplate: @""];
   TRElementRegistry *reg = [TRElementRegistry new];
-  if (![reg registerComponentsFromString: source name: name error: error]) return nil;
+  if (![reg registerComponentsFromString: library name: name error: error]) return nil;
   TRRolePack *p = [self new];
   p->_name = [name copy];
-  p->_version = [doc.root.attributes[@"roles-version"] integerValue];
+  NSDictionary *ra = doc.root.attributes;
+  p->_version = [ra[@"roles-version"] integerValue];
   p->_registry = reg;
   p->_kinds = [NSMutableDictionary dictionary];
+  p->_tokens = [NSMutableDictionary dictionary];
+  for (TRMarkupElement *c in doc.root.children)
+    if ([c.name isEqualToString: @"kind"])
+      [p setDeclarations: [c.text stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]
+              forElement: c.attributes[@"element"] kind: c.attributes[@"name"]];
+  NSArray *(^list)(NSString *) = ^NSArray *(NSString *v) {
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *w in [v componentsSeparatedByString: @","])
+      {
+        NSString *t = [w stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+        if ([t length]) [out addObject: t];
+      }
+    return out;
+  };
+  if (ra[@"header-order"]) p.headerOrder = list(ra[@"header-order"]);
+  if (ra[@"dialog-order"]) p.dialogOrder = list(ra[@"dialog-order"]);
+  if (ra[@"toast-placement"]) p.toastPlacement = ra[@"toast-placement"];
+  /* <theme-tokens>--tr-radius: 4px; --tr-space-m: 8px</theme-tokens>: the
+     --tr-* values while this pack's theme is active. */
+  for (TRMarkupElement *c in doc.root.children)
+    if ([c.name isEqualToString: @"theme-tokens"])
+      for (NSString *piece in [c.text componentsSeparatedByString: @";"])
+        {
+          NSRange colon = [piece rangeOfString: @":"];
+          if (colon.location == NSNotFound) continue;
+          NSString *k = [[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          NSString *v = [[piece substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if ([k hasPrefix: @"--tr-"] && [v length]) p->_tokens[k] = v;
+          else if ([k length])
+            NSLog(@"Trellis: role pack %@: <theme-tokens> sets only --tr-* tokens, not %@", name, k);
+        }
   return p;
 }
 
@@ -309,6 +375,7 @@ static NSMutableSet *gTRVersionWarned;
 {
   if (gTRRegisteredPacks == nil) gTRRegisteredPacks = [NSMutableDictionary dictionary];
   if (pack) gTRRegisteredPacks[themeName] = pack; else [gTRRegisteredPacks removeObjectForKey: themeName];
+  TRUpdateThemeTokens();   /* documents parsed from now on see its tokens */
 }
 
 + (NSString *)activeThemeName
@@ -353,7 +420,7 @@ static NSMutableSet *gTRVersionWarned;
       fallback.toastPlacement = @"bottom";
       fallback.dialogOrder = @[ @"close", @"secondary", @"flat", @"undo", @"destructive", @"primary" ];
       fallback.headerOrder = @[ @"close", @"secondary", @"flat", @"flexible-space", @"search", @"flexible-space",
-                                @"undo", @"destructive", @"primary" ];
+                                @"end", @"undo", @"destructive", @"primary" ];
     }
   return fallback;
 }

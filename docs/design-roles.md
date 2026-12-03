@@ -143,6 +143,11 @@ plain GNUstep theme and for any theme without a pack of its own.
 
 ### Packs
 
+In a theme bundle all of it is markup: `<components roles-version="1"
+header-order= dialog-order= toast-placement=>` holding `<kind element=
+name=>declarations</kind>`, `<theme-tokens>--tr-*: values</theme-tokens>`
+(the token values while that theme is active) and the components.
+
 A pack is three things, keyed by theme name:
 
 1. **A components library:** `roles.trellis`, components-as-data, one

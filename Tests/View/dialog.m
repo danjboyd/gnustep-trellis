@@ -98,6 +98,20 @@ int main(void)
       [d end];
       Expect("-end: the completion gets nil", !d.shown && got == nil && calls == 3 && [TRDialog shownDialogForWindow: w] == nil);
 
+      /* Text set before showing is measured; title/text are settable. */
+      {
+        [d beginForWindow: w completion: nil];
+        CGFloat h0 = NSHeight(d.screenFrame);
+        [d end];
+        d.text = @"These three messages couldn't be sent: the first has no recipient, the second is too large for "
+                 @"the server, and the third has an attachment that was moved after you added it. Fix them and try again.";
+        d.title = @"Some messages weren't sent";
+        [d beginForWindow: w completion: nil];
+        Expect("text set before -beginForWindow: is measured (the dialog grows)", NSHeight(d.screenFrame) > h0 + 15
+               && [d.title isEqualToString: @"Some messages weren't sent"]);
+        [d end];
+      }
+
       /* confirm= */
       NSButton *del = (NSButton *)[TRLoader viewWithIdentifier: @"del" inView: box];
       [del performClick: nil];

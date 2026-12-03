@@ -158,6 +158,40 @@ int main(void)
       Expect("props are still Trellis's under another pack", Contains(ErrorText(@"<column><tag kind=\"purple\"/></column>"), @"kind"));
       [TRRolePack registerPack: nil forTheme: theme];
 
+      /* The pack file's own kinds, placement and tokens. */
+      {
+        TRRolePack *fp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\" header-order=\"primary, secondary, flexible-space, search\" "
+          @"dialog-order=\"primary, secondary\" toast-placement=\"bottom-end\">\n"
+          @"<kind element=\"button\" name=\"secondary\">background-color: #123456; border-radius: 4px</kind>\n"
+          @"<theme-tokens>--tr-radius: 3px; --tr-space-m: 9px; color: red</theme-tokens>\n"
+          @"<component name=\"badge\"><prop name=\"count\" type=\"string\" default=\"\"/><row><label>#{count}</label></row></component>\n"
+          @"</components>" name: @"file pack" error: &err];
+        if (fp == nil) printf("     pack: %s\n", [[err localizedDescription] UTF8String]);
+        Expect("a pack file sets kinds, header and dialog order, toast placement and tokens",
+               fp != nil && [[fp declarationsForElement: @"button" kind: @"secondary"] hasPrefix: @"background-color: #123456"]
+               && [fp.headerOrder isEqual: (@[ @"primary", @"secondary", @"flexible-space", @"search" ])]
+               && [fp.dialogOrder isEqual: (@[ @"primary", @"secondary" ])] && [fp.toastPlacement isEqual: @"bottom-end"]
+               && [fp.themeTokens isEqual: (@{ @"--tr-radius": @"3px", @"--tr-space-m": @"9px" })]
+               && [fp.roleNames isEqualToSet: [NSSet setWithObject: @"badge"]]);
+        [TRRolePack registerPack: fp forTheme: theme];
+        TRBoxView *fb2 = Load(@"<column><button id=\"s\" no-outlet=\"yes\" kind=\"secondary\">Later</button>"
+                              @"<row id=\"r\" no-outlet=\"yes\" style=\"gap: var(--tr-space-m)\"><label>a</label><label>b</label></row></column>", nil, &err);
+        NSView *r = Find(fb2, @"r");
+        Expect("...its kinds style buttons, its tokens reach documents",
+               ![[(NSButton *)Find(fb2, @"s") cell] isMemberOfClass: [NSButtonCell class]]
+               && fabs(NSMinX([[r subviews][1] frame]) - NSMaxX([[r subviews][0] frame]) - 9) < 0.6);
+        Expect("...and the active theme's order and placement come from it",
+               [[TRRolePack headerOrderForActiveTheme] isEqual: fp.headerOrder]
+               && [[TRRolePack toastPlacementForActiveTheme] isEqual: @"bottom-end"]);
+        [TRRolePack registerPack: nil forTheme: theme];
+        TRBoxView *fb3 = Load(@"<column><row id=\"r\" no-outlet=\"yes\" style=\"gap: var(--tr-space-m)\"><label>a</label><label>b</label></row></column>", nil, &err);
+        NSView *r3 = Find(fb3, @"r");
+        Expect("...and stop when it's unregistered", fabs(NSMinX([[r3 subviews][1] frame]) - NSMaxX([[r3 subviews][0] frame]) - 8) < 0.6);
+        Expect("<kind> without element= or name= is an error", [TRRolePack packWithComponentsString:
+          @"<components><kind name=\"primary\">color: red</kind></components>" name: @"bad" error: NULL] == nil);
+      }
+
       /* Kinds. */
       TRBoxView *kb = Load(@"<column><button id=\"p\" no-outlet=\"yes\" kind=\"primary\">Send</button>"
                            @"<button id=\"s\" no-outlet=\"yes\" kind=\"secondary\">Later</button>"
@@ -238,6 +272,7 @@ int main(void)
           @"  <button kind=\"primary\" style=\"border-radius: 0; flex-grow: 1\">Send</button>\n"
           @"  <button kind=\"destructive\">Delete</button>\n"
           @"  <button kind=\"destructive\" confirm=\"Delete 3 messages?\">Delete</button>\n"
+          @"  <dialog title=\"Unsaved\"><button kind=\"destructive\">Close without saving</button></dialog>\n"
           @"  <window-header title=\"Inbox\"><button kind=\"secondary\">Find</button>"
           @"<button kind=\"primary\" style=\"order: 2\">New</button></window-header>\n"
           @"  <card style=\"gap: 4px; width: 200px\"/>\n"

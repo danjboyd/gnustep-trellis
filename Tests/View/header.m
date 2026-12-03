@@ -152,6 +152,28 @@ int main(void)
       Expect("leaving the window takes the toolbar away", [w toolbar] == nil && h2.toolbar == nil);
       [w close];
 
+      /* slot="end": a secondary or toggle at the trailing group. */
+      {
+        TRMarkupDocument *ed = [TRMarkupDocument documentWithString:
+          @"<column><window-header id=\"eh\" no-outlet=\"yes\" title=\"Re: Plan\">"
+          @"<button id=\"closeB\" no-outlet=\"yes\" kind=\"close\">Close</button>"
+          @"<button id=\"agentB\" no-outlet=\"yes\" slot=\"end\" checked=\"no\">Agent</button>"
+          @"<button id=\"sendB\" no-outlet=\"yes\" kind=\"primary\">Send</button></window-header></column>" name: @"e.trellis" error: NULL];
+        TRBoxView *eb = [TRLoader loadDocument: ed owner: nil options: nil error: &err];
+        NSWindow *ew = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 500, 200) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [ew setReleasedWhenClosed: NO];
+        [ew setContentView: eb];
+        NSMutableArray *eo = [NSMutableArray array];
+        for (NSToolbarItem *it in [[ew toolbar] items])
+          [eo addObject: [[it itemIdentifier] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier] ? @"|"
+                         : ([[[[it view] subviews] firstObject] identifier] ?: @"?")];
+        Expect("slot=end puts an item in the trailing group, before the primary",
+               [eo isEqual: (@[ @"closeB", @"|", @"agentB", @"sendB" ])]);
+        if (![eo isEqual: (@[ @"closeB", @"|", @"agentB", @"sendB" ])]) printf("     order: %s\n", [[eo componentsJoinedByString: @" "] UTF8String]);
+        [ew close];
+      }
+
       /* Errors. */
       Expect("a second header is an error", Contains(ErrorText(
         @"<column><window-header title=\"a\"/><window-header title=\"b\"/></column>"), @"one <window-header>"));

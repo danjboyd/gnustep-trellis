@@ -2102,6 +2102,8 @@ void TRUpdateThemeTokens(void)
   sw = [NSScroller scrollerWidthForControlSize: NSControlSizeRegular scrollerStyle: [NSScroller preferredScrollerStyle]];
 #endif
   t[@"--tr-scroller-width"] = TRPxString(sw);
+  /* The active theme's role packs may set token values (radius, spacing). */
+  [t addEntriesFromDictionary: [TRRolePack themeTokensForActiveTheme]];
   [TRMarkupDocument setBuiltinCustomProperties: t];
 }
 
@@ -2222,7 +2224,13 @@ void TRUpdateThemeTokens(void)
       [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
       [wrap addSubview: cv];
       if (![self applyStylesOf: c toView: cv inBox: wrap document: doc error: error]) return nil;
-      [h addItem: wrap kind: isSearch ? @"search" : (c.attributes[@"kind"] ?: @"secondary")];
+      NSString *slot = c.attributes[@"slot"];
+      if (slot && ![slot isEqualToString: @"end"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"slot=\"%@\" in <window-header>: use end", slot);
+          return nil;
+        }
+      [h addItem: wrap kind: isSearch ? @"search" : (c.attributes[@"kind"] ?: @"secondary") slot: slot];
     }
   return h;
 }

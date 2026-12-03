@@ -9,6 +9,16 @@
    roles' props: a pack implements them and can't change them, so a
    document stays portable.
 
+   A theme's pack file (Resources/Trellis/roles.trellis):
+
+     <components roles-version="1" header-order="close, secondary, flexible-space, search,
+                 flexible-space, primary" dialog-order="secondary, primary" toast-placement="bottom">
+       <style> ... </style>
+       <kind element="button" name="primary">background-color: var(--tr-accent); ...</kind>
+       <theme-tokens>--tr-radius: 4px; --tr-radius-l: 8px</theme-tokens>
+       <component name="tag"> ... </component>
+     </components>
+
    For theme T, a role comes from the first of these that has it:
      1. a pack the app registered for T (+registerPack:forTheme:);
      2. Resources/Trellis/roles.trellis in the active GSTheme's bundle;
@@ -61,8 +71,8 @@ TR_MAIN_THREAD
 - (nullable NSString *)declarationsForElement:(NSString *)element kind:(NSString *)kind;
 
 /* Where <window-header> puts its items: kinds (primary, secondary,
-   destructive, close, undo, search) and "flexible-space", in toolbar
-   order. Items of one kind keep markup order; kinds left out go last.
+   destructive, close, undo, search), "end" (items written slot="end")
+   and "flexible-space", in toolbar order. Items of one kind keep markup order; kinds left out go last.
    nil: the next pack's. */
 @property (nonatomic, copy, nullable) NSArray<NSString *> *headerOrder;
 + (NSArray<NSString *> *)headerOrderForActiveTheme;
@@ -75,6 +85,13 @@ TR_MAIN_THREAD
    the next pack's. */
 @property (nonatomic, copy, nullable) NSString *toastPlacement;
 + (NSString *)toastPlacementForActiveTheme;
+
+/* Token values while this pack's theme is active (--tr-radius,
+   --tr-space-m, ...; the file form is <theme-tokens>). Packs earlier in
+   the lookup win. */
+@property (nonatomic, readonly, copy) NSDictionary<NSString *, NSString *> *themeTokens;
+- (void)setValue:(nullable NSString *)value forThemeToken:(NSString *)token;
++ (NSDictionary<NSString *, NSString *> *)themeTokensForActiveTheme;
 
 /* nil unregisters. Documents loaded afterwards use it. */
 + (void)registerPack:(nullable TRRolePack *)pack forTheme:(NSString *)themeName;

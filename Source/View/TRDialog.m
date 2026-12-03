@@ -80,6 +80,32 @@ static NSMapTable *gTRShownDialogs;   /* window -> dialog, both weak */
 }
 
 - (TRBoxView *)contentBox { return _content; }
+
+- (NSString *)tr_labelText:(NSString *)ident
+{
+  NSView *l = [TRLoader viewWithIdentifier: ident inView: _content];
+  return [l isKindOfClass: [NSTextField class]] ? [(NSTextField *)l stringValue] : nil;
+}
+- (void)tr_setLabel:(NSString *)ident text:(NSString *)text
+{
+  NSView *l = [TRLoader viewWithIdentifier: ident inView: _content];
+  if ([l isKindOfClass: [NSTextField class]]) [(NSTextField *)l setStringValue: text ?: @""];
+}
+- (NSString *)title { return [self tr_labelText: @"tr-dialog-title"]; }
+- (void)setTitle:(NSString *)t { [self tr_setLabel: @"tr-dialog-title" text: t]; }
+- (NSString *)text { return [self tr_labelText: @"tr-dialog-text"]; }
+- (void)setText:(NSString *)t { [self tr_setLabel: @"tr-dialog-text" text: t]; }
+
+/* Everything is measured afresh before showing: text set while the
+   content wasn't in a window isn't noticed otherwise. */
+static void TRInvalidateTree(NSView *v)
+{
+  for (NSView *s in [v subviews])
+    {
+      if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v invalidateSubview: s];
+      TRInvalidateTree(s);
+    }
+}
 - (NSArray *)buttons { return _buttons; }
 - (BOOL)isShown { return _panel != nil && [_panel isVisible]; }
 - (NSRect)screenFrame { return [self isShown] ? [_panel frame] : NSZeroRect; }
@@ -122,6 +148,7 @@ static NSString *TRXMLEscape(NSString *s)
   if (window == nil || [self isShown]) return;
   _completion = [completion copy];
   _parent = window;
+  TRInvalidateTree(_content);
   [_content.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
   TRRect f = _content.node.layoutFrame;
   NSSize size = NSMakeSize(ceil(f.width), ceil(f.height));

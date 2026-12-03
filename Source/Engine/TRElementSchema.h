@@ -127,6 +127,17 @@ TR_EXTERN BOOL TRIsThemeSpecificAttribute(NSString *name);
      0, keywords, percentages and calc() of tokens are fine. */
 TR_EXTERN NSArray<NSDictionary<NSString *, id> *> *TRTokensOnlyFindings(TRMarkupDocument *document);
 
+/* Roles lint (since 0.13; docs/design-roles.md): findings (rule "role",
+   with line) for documents written with roles:
+   - error: a look property (colour, background, border, radius, padding,
+     font, shadow) set by the author on a role element or a kinded
+     button or field; their look is the theme pack's. Layout properties
+     (flex, gap, sizes, margin, order, display) are fine.
+   - warning: <button kind="destructive"> without confirm=; a secondary
+     button in <window-header> without icon=; order: on a button in
+     <window-header> or <dialog> (the pack places them by kind). */
+TR_EXTERN NSArray<NSDictionary<NSString *, id> *> *TRRolesFindings(TRMarkupDocument *document);
+
 /* The names icon= accepts (since 0.13; drawn by the view layer, TRIcon.h). */
 TR_EXTERN NSArray<NSString *> *TRIconNameList(void);
 

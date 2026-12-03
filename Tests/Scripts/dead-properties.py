@@ -43,12 +43,13 @@ if s2 is None:
     sys.exit(1)
 unsupported = names_in(style[s2:e2])
 
-# Every source file, with the two lists themselves (and the view layer's
-# paint-only list, which only classifies names) cut out.
+# Every source file, with the two lists themselves (and the functions that
+# only classify names: the view layer's paint-only list and the roles
+# lint's look properties) cut out.
 code = []
 for path in sorted((ROOT / 'Source').rglob('*.m')):
     text = path.read_text()
-    for fn in ('TRVisualProperties', 'TRUnsupportedProperties', 'TRIsPaintOnlyProperty'):
+    for fn in ('TRVisualProperties', 'TRUnsupportedProperties', 'TRIsPaintOnlyProperty', 'TRIsLookProperty'):
         a, b = function_body(text, fn)
         if a is not None:
             text = text[:a] + text[b:]

@@ -669,6 +669,83 @@ NSArray *TRTokensOnlyFindings(TRMarkupDocument *doc)
   return out;
 }
 
+/* Roles lint: the look of a role (or a kinded button or field) is its
+   pack's. */
+static BOOL TRIsLookProperty(NSString *p)
+{
+  static NSSet *exact;
+  if (exact == nil)
+    exact = [NSSet setWithObjects: @"color", @"background", @"background-color", @"box-shadow", @"outline",
+                                   @"outline-color", @"opacity", @"text-shadow", nil];
+  return [exact containsObject: p] || [p hasPrefix: @"border"] || [p hasPrefix: @"padding"] || [p hasPrefix: @"font"]
+      || [p isEqualToString: @"line-height"] || [p isEqualToString: @"letter-spacing"];
+}
+
+static void TRRoleFinding(NSMutableArray *out, NSString *severity, NSUInteger line, NSString *msg)
+{
+  [out addObject: @{@"rule": @"role", @"severity": severity, @"path": @"", @"line": @(line), @"column": @0, @"message": msg}];
+}
+
+NSArray *TRRolesFindings(TRMarkupDocument *doc)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  if (doc == nil || doc.root == nil) return out;
+  NSMutableSet *seen = [NSMutableSet set];
+  NSMutableArray *stack = [NSMutableArray arrayWithObject: doc.root];
+  for (TRMarkupElement *t in [doc.templates allValues]) [stack addObject: t];
+  while ([stack count])
+    {
+      TRMarkupElement *e = [stack lastObject];
+      [stack removeLastObject];
+      [stack addObjectsFromArray: e.children];
+      NSString *n = e.name;
+      NSString *kind = e.attributes[@"kind"];
+      BOOL role = [TRRoleElementNames() containsObject: n];
+      BOOL kinded = kind != nil && ([n isEqualToString: @"button"] || [n isEqualToString: @"field"]);
+      if (role || kinded)
+        for (TRMatchedDeclarations *m in [doc rawDeclarationsForElement: e])
+          {
+            if (m.line == 0) continue;   /* Trellis's defaults and the pack's kind declarations */
+            NSUInteger line = m.line;
+            for (NSString *piece in [m.declarations componentsSeparatedByString: @";"])
+              {
+                NSRange colon = [piece rangeOfString: @":"];
+                if (colon.location == NSNotFound) continue;
+                NSString *prop = [[[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet:
+                                    [NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+                if (!TRIsLookProperty(prop)) continue;
+                NSString *key = [NSString stringWithFormat: @"%lu|%@|%@", (unsigned long)line, n, prop];
+                if ([seen containsObject: key]) continue;
+                [seen addObject: key];
+                TRRoleFinding(out, @"error", line, [NSString stringWithFormat:
+                  @"<%@%@>: %@ is the theme's to choose (the role pack draws it); keep layout properties only",
+                  n, kinded ? [NSString stringWithFormat: @" kind=\"%@\"", kind] : @"", prop]);
+              }
+          }
+      if (kinded && [n isEqualToString: @"button"] && [kind isEqualToString: @"destructive"] && e.attributes[@"confirm"] == nil)
+        TRRoleFinding(out, @"warning", e.line,
+          @"<button kind=\"destructive\"> without confirm=: under WinUI it looks like any other button, so ask first "
+          @"(confirm=\"...\") unless the action can be undone");
+      if ([n isEqualToString: @"window-header"] || [n isEqualToString: @"dialog"])
+        for (TRMarkupElement *c in e.children)
+          {
+            if (![c.name isEqualToString: @"button"]) continue;
+            if ([n isEqualToString: @"window-header"] && [c.attributes[@"kind"] isEqualToString: @"secondary"]
+                && [c.attributes[@"icon"] length] == 0)
+              TRRoleFinding(out, @"warning", c.line,
+                @"a secondary button in <window-header> without icon=: WinUI command bars show an icon on every command");
+            for (TRMatchedDeclarations *m in [doc rawDeclarationsForElement: c])
+              if (m.line != 0 && [m.declarations rangeOfString: @"order"].location != NSNotFound)
+                {
+                  TRRoleFinding(out, @"warning", c.line, [NSString stringWithFormat:
+                    @"order: on a button in <%@>: the theme places these by kind, so order has no effect", n]);
+                  break;
+                }
+          }
+    }
+  return out;
+}
+
 NSArray *TRIconNameList(void)
 {
   return @[ @"close", @"pop-out", @"back", @"forward",

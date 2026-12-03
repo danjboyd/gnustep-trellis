@@ -174,6 +174,57 @@ int main(void)
       NSUInteger errors = 0;
       for (TRLintFinding *f in fs) if (f.severity == TRLintSeverityError) { errors++; printf("     lint: %s\n", [f.message UTF8String]); }
       Expect("lint finds no errors in a roles document", errors == 0);
+
+      /* The roles lint. */
+      {
+        TRMarkupDocument *rd = [TRMarkupDocument documentWithString:
+          @"<column>\n"
+          @"  <tag kind=\"accent\" style=\"background-color: #ff0000; margin: 4px\">x</tag>\n"
+          @"  <button kind=\"primary\" style=\"border-radius: 0; flex-grow: 1\">Send</button>\n"
+          @"  <button kind=\"destructive\">Delete</button>\n"
+          @"  <button kind=\"destructive\" confirm=\"Delete 3 messages?\">Delete</button>\n"
+          @"  <window-header title=\"Inbox\"><button kind=\"secondary\">Find</button>"
+          @"<button kind=\"primary\" style=\"order: 2\">New</button></window-header>\n"
+          @"  <card style=\"gap: 4px; width: 200px\"/>\n"
+          @"</column>" name: @"lint.trellis" error: NULL];
+        NSArray *rf = TRRolesFindings(rd);
+        NSMutableArray *msgs = [NSMutableArray array];
+        NSUInteger errs = 0, warns = 0;
+        for (NSDictionary *f in rf)
+          {
+            [msgs addObject: [NSString stringWithFormat: @"%@:%@ %@", f[@"line"], f[@"severity"], f[@"message"]]];
+            if ([f[@"severity"] isEqual: @"error"]) errs++; else warns++;
+          }
+        BOOL bg = NO, radius = NO, margin = NO, cardLayout = NO, packKind = NO;
+        for (NSString *m in msgs)
+          {
+            if (Contains(m, @"<tag>: background-color")) bg = YES;
+            if (Contains(m, @"kind=\"primary\">: border-radius")) radius = YES;
+            if (Contains(m, @"margin")) margin = YES;
+            if (Contains(m, @"<card>")) cardLayout = YES;
+            if (Contains(m, @"padding")) packKind = YES;   /* the pack's own declarations aren't the author's */
+          }
+        Expect("roles lint: look properties on a role and a kinded button are errors; layout ones aren't",
+               bg && radius && !margin && !cardLayout && !packKind && errs == 2);
+        Expect("roles lint: destructive without confirm=, header secondary without icon=, order: in a header (3 warnings)",
+               warns == 3);
+        if (errs != 2 || warns != 3) for (NSString *m in msgs) printf("     %s\n", [m UTF8String]);
+        TRInspectOptions *ro = [TRInspectOptions new];
+        ro.roles = YES;
+        TRElementRegistry *sh = [TRElementRegistry new];
+        [sh registerComponentsFromString: @"<component name=\"badge\"><row/></component>" name: @"app" error: NULL];
+        ro.registry = sh;
+        TRMarkupDocument *od = [TRMarkupDocument documentWithString: @"<column><tag kind=\"accent\" style=\"color: red\">x</tag></column>"
+                                                               name: @"o.trellis" error: NULL];
+        NSUInteger roleErr = 0, shadow = 0;
+        for (TRLintFinding *f in TRLintFindingsForDocument(od, @[ @400 ], ro))
+          {
+            if ([f.rule isEqual: @"role"] && f.severity == TRLintSeverityError) roleErr++;
+            if ([f.message rangeOfString: @"shadows the role"].location != NSNotFound) shadow++;
+          }
+        Expect("TRInspectOptions.roles: role findings, and a warning for a registry element shadowing a role",
+               roleErr == 1 && shadow == 1);
+      }
      } @catch (NSException *x) {
       printf("FAIL exception: %s: %s\n", [[x name] UTF8String], [[x reason] UTF8String]);
       gFail++;

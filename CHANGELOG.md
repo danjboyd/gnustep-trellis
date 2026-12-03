@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius` and
+  `border-bottom-left-radius`. Each falls back to `border-radius` and is clamped like it. A pack
+  can round only a boxed list's outer corners on its first and last rows.
 - **Added (packs):** a role in another role's slot matches selectors across the boundary. Its root
   takes descendant rules from the enclosing template (`.tr-group-body .tr-list-row`), and
   `:first-child`/`:last-child` count it among the slot's children

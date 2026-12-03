@@ -928,6 +928,8 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
   NSDictionary *d = st.otherDeclarations;
   NSString *bg = d[@"background-color"] ?: d[@"background"];
   if (bg == nil || [d[@"border-radius"] doubleValue] != 0) return NO;
+  for (NSString *k in @[ @"border-top-left-radius", @"border-top-right-radius", @"border-bottom-right-radius", @"border-bottom-left-radius" ])
+    if ([d[k] doubleValue] != 0) return NO;
   NSColor *c = TRColorFromCSS(bg);
   if (c == nil) return NO;
 #ifdef GNUSTEP
@@ -1131,6 +1133,7 @@ static BOOL TRIsPaintOnlyProperty(NSString *name)
              @"border-color", @"border-left-color", @"border-top-color", @"border-right-color",
              @"border-bottom-color", @"border-style", @"border-left-style", @"border-top-style",
              @"border-right-style", @"border-bottom-style", @"border-radius", @"box-shadow",
+             @"border-top-left-radius", @"border-top-right-radius", @"border-bottom-right-radius", @"border-bottom-left-radius",
              @"cursor", @"outline", @"outline-color", @"outline-style", @"-tr-layout-transition", nil];
   });
   return [paint containsObject: name];
@@ -2487,7 +2490,33 @@ static void TRStrokeEdge(NSRect r, TREdge e, CGFloat bw, NSString *style)
    with gaps of 2bw (roughly what browsers draw); dotted: round dots one
    bw across, a dot's width apart; double: two lines of bw/3 with a bw/3
    gap. Other styles (groove, ridge, inset, outset) draw solid. */
-static void TRStrokeBorder(NSRect r, CGFloat bw, CGFloat radius, NSString *style)
+/* A rounded rect with its own radius per corner (top-left, top-right,
+   bottom-right, bottom-left; the box is flipped: top is minY). */
+static void TRCorner(NSBezierPath *p, NSPoint corner, NSPoint next, CGFloat r)
+{
+  if (r <= 0) [p lineToPoint: corner];
+  else [p appendBezierPathWithArcFromPoint: corner toPoint: next radius: r];
+}
+static NSBezierPath *TRCornerPath(NSRect r, const CGFloat rad[4])
+{
+  if (rad[0] == rad[1] && rad[1] == rad[2] && rad[2] == rad[3])
+    return [NSBezierPath bezierPathWithRoundedRect: r xRadius: rad[0] yRadius: rad[0]];
+  CGFloat x0 = NSMinX(r), x1 = NSMaxX(r), top = NSMinY(r), bot = NSMaxY(r);
+  NSBezierPath *p = [NSBezierPath bezierPath];
+  [p moveToPoint: NSMakePoint(x0 + rad[0], top)];
+  [p lineToPoint: NSMakePoint(x1 - rad[1], top)];
+  TRCorner(p, NSMakePoint(x1, top), NSMakePoint(x1, top + rad[1]), rad[1]);
+  [p lineToPoint: NSMakePoint(x1, bot - rad[2])];
+  TRCorner(p, NSMakePoint(x1, bot), NSMakePoint(x1 - rad[2], bot), rad[2]);
+  [p lineToPoint: NSMakePoint(x0 + rad[3], bot)];
+  TRCorner(p, NSMakePoint(x0, bot), NSMakePoint(x0, bot - rad[3]), rad[3]);
+  [p lineToPoint: NSMakePoint(x0, top + rad[0])];
+  TRCorner(p, NSMakePoint(x0, top), NSMakePoint(x0 + rad[0], top), rad[0]);
+  [p closePath];
+  return p;
+}
+
+static void TRStrokeBorder(NSRect r, CGFloat bw, const CGFloat radii[4], NSString *style)
 {
   if ([style isEqualToString: @"double"] && bw >= 3)
     {
@@ -2495,16 +2524,15 @@ static void TRStrokeBorder(NSRect r, CGFloat bw, CGFloat radius, NSString *style
       for (int i = 0; i < 2; i++)
         {
           CGFloat inset = (i == 0) ? t / 2 : bw - t / 2;
-          CGFloat rr = MAX(0, radius - (inset - bw / 2));
-          NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(r, inset, inset)
-                                                            xRadius: rr yRadius: rr];
+          CGFloat rr[4];
+          for (int k = 0; k < 4; k++) rr[k] = MAX(0, radii[k] - (inset - bw / 2));
+          NSBezierPath *p = TRCornerPath(NSInsetRect(r, inset, inset), rr);
           [p setLineWidth: t];
           [p stroke];
         }
       return;
     }
-  NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(r, bw / 2, bw / 2)
-                                                    xRadius: radius yRadius: radius];
+  NSBezierPath *p = TRCornerPath(NSInsetRect(r, bw / 2, bw / 2), radii);
   [p setLineWidth: bw];
   if ([style isEqualToString: @"dashed"])
     {
@@ -2634,13 +2662,19 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
      one radius for every corner, so at most half the shorter side;
      999px gives a pill, not an ellipse. */
   CGFloat radius = MIN(MAX(0, [d[@"border-radius"] doubleValue]), MIN(NSWidth(r), NSHeight(r)) / 2);
+  /* Per-corner radii (border-top-left-radius...), each clamped the same way. */
+  CGFloat radii[4];
+  static NSString *const cornerKeys[4] = { @"border-top-left-radius", @"border-top-right-radius",
+                                           @"border-bottom-right-radius", @"border-bottom-left-radius" };
+  for (int k = 0; k < 4; k++)
+    radii[k] = d[cornerKeys[k]] ? MIN(MAX(0, [d[cornerKeys[k]] doubleValue]), MIN(NSWidth(r), NSHeight(r)) / 2) : radius;
   if (bg)
     {
       NSColor *c = TRPaintColor(bg);
       if (c)
         {
           [c set];
-          [[NSBezierPath bezierPathWithRoundedRect: r xRadius: radius yRadius: radius] fill];
+          [TRCornerPath(r, radii) fill];
         }
     }
   NSString *seps = d[@"-tr-separators"];
@@ -2671,7 +2705,7 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
           if (c)
             {
               [c set];
-              TRStrokeBorder(r, bw, radius, sty[0]);
+              TRStrokeBorder(r, bw, radii, sty[0]);
             }
         }
       return;

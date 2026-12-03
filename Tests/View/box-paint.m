@@ -441,6 +441,25 @@ int main(void)
              /* the window shows through the corner (GNUstep reads back the window) */
              && !([corner redComponent] > 0.9 && [corner greenComponent] < 0.2 && [corner alphaComponent] > 0.9));
     }
+    {
+      /* Per-corner radii: only the top-left rounded (a first row in a boxed list). */
+      TRBoxView *pc = [[TRBoxView alloc] initWithStyle: @"background-color: #ff0000; border-top-left-radius: 16px"];
+      NSWindow *pw2 = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 200, 40)
+                                                  styleMask: NSWindowStyleMaskBorderless
+                                                    backing: NSBackingStoreBuffered defer: NO];
+      [pw2 setReleasedWhenClosed: NO];
+      [pw2 setContentView: pc];
+      [pc setFrame: NSMakeRect(0, 0, 200, 40)];
+      [pc display];
+      NSBitmapImageRep *pr2 = [pc bitmapImageRepForCachingDisplayInRect: [pc bounds]];
+      [pc cacheDisplayInRect: [pc bounds] toBitmapImageRep: pr2];
+      BOOL (^Red)(NSInteger, NSInteger) = ^BOOL (NSInteger x, NSInteger y) {
+        NSColor *c = [[pr2 colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        return [c redComponent] > 0.9 && [c greenComponent] < 0.2 && [c alphaComponent] > 0.9;
+      };
+      Expect("border-top-left-radius rounds only that corner (top-right, bottom corners square)",
+             !Red(1, 1) && Red(198, 1) && Red(1, 38) && Red(198, 38) && Red(30, 20));
+    }
     if (reds != 2) printf("     separator runs: %ld\n", (long)reds);
     [win close];
   }

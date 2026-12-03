@@ -5,9 +5,9 @@ WinUI boards (checked against all 15; no corrections to the table).
 Step 2 of the order below is built (TRRoles.h): the theme name, the
 role schemas, the fallback pack for tag, badge, card, group,
 empty-state, banner, row-list, list-row and entry-row, and button and
-field kinds. Still to come: nav-sidebar, view-switcher, row-list
-`items=`/`selection=`, the roles lint, window-time placement (header,
-toast, dialog) and `@theme`.
+field kinds, and step 3, the roles lint. Still to come: nav-sidebar,
+view-switcher, row-list `items=`/`selection=`, window-time placement
+(header, toast, dialog) and `@theme`.
 
 ## Why
 

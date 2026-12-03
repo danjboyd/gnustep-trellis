@@ -1065,7 +1065,7 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
         {
           TRMatchedDeclarations *m = [TRMatchedDeclarations new];
           m->_declarations = kd;
-          m->_line = e->_line;
+          /* line 0: Trellis's (the pack's), not the author's, like element defaults */
           [out addObject: m];
         }
     }

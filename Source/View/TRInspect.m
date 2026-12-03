@@ -333,6 +333,18 @@ NSArray<TRLintFinding *> *TRLintFindingsForDocument(TRMarkupDocument *doc, NSArr
   if (options.tokensOnly)
     for (NSDictionary *f in TRTokensOnlyFindings(doc))
       [out addObject: [[TRLintFinding alloc] initWithDictionary: f]];
+  if (options.roles)
+    {
+      for (NSDictionary *f in TRRolesFindings(doc))
+        [out addObject: [[TRLintFinding alloc] initWithDictionary: f]];
+      /* An app's own element or component named like a role shadows it. */
+      for (NSString *n in options.registry.elementNames)
+        if ([TRRoleElementNames() containsObject: n])
+          [out addObject: [[TRLintFinding alloc] initWithDictionary: @{
+            @"rule": @"role", @"severity": @"warning", @"path": @"", @"line": @0, @"column": @0,
+            @"message": [NSString stringWithFormat: @"the registry's own <%@> shadows the role of that name; rename it, "
+                                                     @"or drop it to get the theme's", n]}]];
+    }
   for (NSNumber *wn in widths)
     {
       @autoreleasepool

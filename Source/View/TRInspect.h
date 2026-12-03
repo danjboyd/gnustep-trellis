@@ -50,6 +50,9 @@ TR_MAIN_THREAD
 /* Also report TRTokensOnlyFindings for the document (rule "token";
    since 0.13): for documents an agent writes. */
 @property (nonatomic) BOOL tokensOnly;
+/* Also report TRRolesFindings (rule "role"; since 0.13), and a warning
+   for each registry element that shadows a role. */
+@property (nonatomic) BOOL roles;
 /* As TRLoadOptions.bindsOutlets (default YES): NO checks actions against
    ownerClass but not outlets. */
 @property (nonatomic) BOOL bindsOutlets;

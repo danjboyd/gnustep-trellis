@@ -5,6 +5,15 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (roles lint):** `trellis-lint --roles`, `TRRolesFindings()` and
+  `TRInspectOptions.roles`. Errors: a look property (colour, background,
+  border, radius, padding, font, shadow) set by the author on a role or
+  a kinded button or field. Warnings: a destructive button without
+  `confirm=`; a secondary `<window-header>` button without `icon=`;
+  `order:` on a button the theme places; with `TRInspectOptions`, a
+  registry element that shadows a role. A pack's `kind=` declarations
+  count as Trellis's, not the author's, so `--tokens-only` doesn't
+  report them either.
 - **Added (roles, step 1; TRRoles.h, docs/design-roles.md):** markup
   that says what something is, drawn by the active theme's role pack:
   `<tag>`, `<badge>`, `<card>`, `<group>`, `<empty-state>`, `<banner>`,

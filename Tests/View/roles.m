@@ -163,6 +163,47 @@ int main(void)
         if (!(fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1)) printf("     x: %.0f %.0f %.0f\n", x1, x2, x3);
         Expect("entry-row: a textarea draws as a field", [(TRTextArea *)Find(g, @"f2") drawsFieldBezel]);
       }
+      {
+        /* entry-row help= and invalid=, and bind-invalid=. */
+        owner.problem = @"";
+        TRLoadOptions *lo = [TRLoadOptions new];
+        lo.dataContext = owner;
+        TRBoxView *eb = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+          @"<column><entry-row id=\"h1\" no-outlet=\"yes\" label=\"Name\" help=\"Letters only\" bind-invalid=\"problem\"><field no-outlet=\"yes\"/></entry-row>"
+          @"<entry-row id=\"h2\" no-outlet=\"yes\" label=\"Plain\"><field no-outlet=\"yes\"/></entry-row>"
+          @"<entry-row id=\"h3\" no-outlet=\"yes\" label=\"Static\" invalid=\"Taken\"><field no-outlet=\"yes\"/></entry-row></column>"
+                                                                                   name: @"h.trellis" error: NULL]
+                                         owner: owner options: lo error: &err];
+        NSView *h1 = Find(eb, @"h1"), *h2 = Find(eb, @"h2"), *h3 = Find(eb, @"h3");
+        NSTextField *help1 = (NSTextField *)Find(h1, @"tr-entry-row-help");
+        NSTextField *help2 = (NSTextField *)Find(h2, @"tr-entry-row-help");
+        NSTextField *help3 = (NSTextField *)Find(h3, @"tr-entry-row-help");
+        TRBoxView *(^Sup)(NSView *) = ^TRBoxView *(NSView *v) { return (TRBoxView *)[v superview]; };
+        NSString *(^Col)(NSView *) = ^NSString *(NSView *v) { return [Sup(v) nodeForSubview: v].style.otherDeclarations[@"color"]; };
+        Expect("entry-row help=: shown under the field; no help: the line is hidden",
+               [[help1 stringValue] isEqualToString: @"Letters only"] && ![Sup(help1) isSubviewHidden: help1]
+               && [Sup(help2) isSubviewHidden: help2]);
+        Expect("entry-row invalid=: the message in the error colour, and the label too",
+               [[help3 stringValue] isEqualToString: @"Taken"] && [Col(help3) isEqualToString: @"-tr-error"]
+               && [Col(Find(h3, @"tr-entry-row-label")) isEqualToString: @"-tr-error"]);
+        owner.problem = @"Letters only, please";
+        Expect("bind-invalid=: a message from the model puts the row in error",
+               [[help1 stringValue] isEqualToString: @"Letters only, please"] && [Col(help1) isEqualToString: @"-tr-error"]
+               && [[h1 tr_entryRowInvalid] isEqualToString: @"Letters only, please"]);
+        owner.problem = @"";
+        Expect("...and clearing it brings the help and its colour back",
+               [[help1 stringValue] isEqualToString: @"Letters only"] && ![Col(help1) isEqualToString: @"-tr-error"]
+               && [h1 tr_entryRowInvalid] == nil);
+        /* list-row: an end control takes the row's title as its name; an end field gets a width. */
+        TRBoxView *lb = Load(@"<column><group><list-row title=\"Who it's for\"><field id=\"lf\" no-outlet=\"yes\" slot=\"end\"/></list-row>"
+                             @"<list-row title=\"Web server\"><checkbox id=\"lc\" no-outlet=\"yes\" slot=\"end\"/></list-row></group></column>", nil, &err);
+        [lb setFrame: NSMakeRect(0, 0, 500, 200)];
+        [lb layoutTrellis];
+        Expect("list-row: end controls are named by the row's title",
+               [[Find(lb, @"lf") tr_accessibilityLabel] isEqualToString: @"Who it's for"]
+               && [[Find(lb, @"lc") tr_accessibilityLabel] isEqualToString: @"Web server"]);
+        Expect("list-row: an end field gets a usable width", NSWidth([Find(lb, @"lf") frame]) >= 80);
+      }
       Expect("entry-row: the field fills the row after the label",
              NSWidth([owner.toField frame]) > NSWidth([er frame]) / 2);
       NSView *lr = Find(box, @"lr");

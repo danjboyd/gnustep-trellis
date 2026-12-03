@@ -64,6 +64,13 @@ TR_EXTERN NSString *const TRMarkupErrorKindKey;
 @property (nonatomic, readonly) NSArray<NSString *> *attributeOrder;
 @property (nonatomic, readonly) NSArray<TRMarkupElement *> *children;
 @property (nonatomic, readonly, weak, nullable) TRMarkupElement *parent;
+/* Since 0.13 (roles): a component body's root, used in another
+   component's slot, matches selectors as if it sat there. `host` stands in
+   for its parent (the slot's element in the enclosing body, so descendant
+   selectors reach that body's elements), and :first-child/:last-child
+   count `use` among `siblings` (the slot's children at the use site). */
+- (void)setHostParent:(nullable TRMarkupElement *)host siblings:(nullable NSArray<TRMarkupElement *> *)siblings
+                  use:(nullable TRMarkupElement *)use;
 /* Text content directly inside the element, whitespace-collapsed. */
 @property (nonatomic, readonly) NSString *text;
 /* The element's text pieces (NSString, not collapsed) and child elements

@@ -23,6 +23,9 @@ NSString *const TRMarkupErrorKindKey = @"kind";
   NSMutableArray *_attributeOrder;
   NSMutableArray *_children;
   __weak TRMarkupElement *_parent;
+  TRMarkupElement *_host;        /* a body root's stand-in parent (roles) */
+  NSArray *_hostSiblings;
+  __weak TRMarkupElement *_hostUse;
   NSMutableString *_text;
   NSMutableArray *_content;     /* NSString and TRMarkupElement, in order */
   NSUInteger _line, _column;
@@ -57,6 +60,12 @@ void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider provider)
 - (NSArray *)attributeOrder { return _attributeOrder; }
 - (NSArray *)children { return _children; }
 - (TRMarkupElement *)parent { return _parent; }
+- (void)setHostParent:(TRMarkupElement *)host siblings:(NSArray *)siblings use:(TRMarkupElement *)use
+{
+  _host = host;
+  _hostSiblings = [siblings copy];
+  _hostUse = use;
+}
 - (NSUInteger)line { return _line; }
 - (NSUInteger)column { return _column; }
 - (NSString *)identifier { return _attributes[@"id"]; }
@@ -173,16 +182,23 @@ static BOOL TRCompoundMatches(TRCompound *c, TRMarkupElement *e);
 static BOOL TRPseudoMatches(TRPseudo *p, TRMarkupElement *e)
 {
   if (p->kind == TRPseudoNot) return !TRCompoundMatches(p->negated, e);
-  /* The root element is the only child of nothing. */
+  /* The root element is the only child of nothing, unless it's a body
+     root in a slot: then it counts as its use site among the slot's. */
   NSArray *sibs = e->_parent ? e->_parent->_children : @[e];
+  TRMarkupElement *me = e;
+  if (e->_parent == nil && e->_hostSiblings != nil && e->_hostUse != nil)
+    {
+      sibs = e->_hostSiblings;
+      me = e->_hostUse;
+    }
   BOOL ofType = p->kind == TRPseudoNthOfType || p->kind == TRPseudoNthLastOfType
                 || p->kind == TRPseudoOnlyOfType;
   NSInteger before = 0, after = 0;
   BOOL seen = NO;
   for (TRMarkupElement *s in sibs)
     {
-      if (s == e) { seen = YES; continue; }
-      if (ofType && ![s->_name isEqualToString: e->_name]) continue;
+      if (s == me) { seen = YES; continue; }
+      if (ofType && ![s->_name isEqualToString: me->_name]) continue;
       if (seen) after++; else before++;
     }
   switch (p->kind)
@@ -244,9 +260,10 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   TRCompound *c = compounds[idx];
   if (!TRCompoundMatches(c, e)) return NO;
   if (idx == 0) return YES;
+  TRMarkupElement *up = e->_parent ?: e->_host;
   if (c->child)
-    return e->_parent != nil && TRMatchFrom(compounds, idx - 1, e->_parent);
-  for (TRMarkupElement *p = e->_parent; p != nil; p = p->_parent)
+    return up != nil && TRMatchFrom(compounds, idx - 1, up);
+  for (TRMarkupElement *p = up; p != nil; p = p->_parent ?: p->_host)
     if (TRMatchFrom(compounds, idx - 1, p)) return YES;
   return NO;
 }

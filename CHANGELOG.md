@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (packs):** a role in another role's slot matches selectors across the boundary. Its root
+  takes descendant rules from the enclosing template (`.tr-group-body .tr-list-row`), and
+  `:first-child`/`:last-child` count it among the slot's children
+  (`-[TRMarkupElement setHostParent:siblings:use:]`). From winuitheme (a SettingsCard group) and
+  adwaita (focus rings rounded on the first and last rows).
 - **Added:** a pack's group template can hold `<column id="tr-group-footer">`. Its entry-rows' help
   lines (help, status, count) then move there, under the boxed list, as in
   AdwPreferencesGroup. Help, invalid, status and count updates still reach them. A bare

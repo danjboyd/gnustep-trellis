@@ -303,7 +303,9 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
 {
-  if (_fillColor != nil)
+  /* A transparent fill draws nothing (on GNUstep, setting clearColor and
+     filling erased what came next). */
+  if (_fillColor != nil && [[_fillColor colorUsingColorSpaceName: NSCalibratedRGBColorSpace] alphaComponent] > 0)
     {
       NSColor *c = _fillColor;
       if ([self isHighlighted]) c = [c blendedColorWithFraction: 0.2 ofColor: [NSColor blackColor]] ?: c;
@@ -329,11 +331,24 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   [self drawInteriorWithFrame: frame inView: view];
 }
 
+/* The image (icon=) before the title, or alone (icon-only flat buttons:
+   a toast's close, a person's remove); 4pt between them. */
+- (NSSize)tr_imageSize
+{
+  NSImage *img = [self image];
+  if (img == nil || [self imagePosition] == NSNoImage) return NSZeroSize;
+  return [img size];
+}
+
 - (void)drawInteriorWithFrame:(NSRect)frame inView:(NSView *)view
 {
   NSAttributedString *t = [self attributedTitle];
-  if ([t length] == 0) return;
-  if (![self isEnabled] || [self isHighlighted])
+  BOOL imageOnly = [self imagePosition] == NSImageOnly;
+  if (imageOnly) t = nil;
+  NSSize is = [self tr_imageSize];
+  if ([t length] == 0 && is.width <= 0) return;
+  BOOL dim = ![self isEnabled] || [self isHighlighted];
+  if ([t length] && dim)
     {
       NSMutableAttributedString *m = [t mutableCopy];
       NSColor *c = [t attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL]
@@ -342,18 +357,35 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
                 range: NSMakeRange(0, [m length])];
       t = m;
     }
-  NSSize s = [t size];
-  NSRect r = NSMakeRect(NSMidX(frame) - s.width / 2, NSMidY(frame) - s.height / 2, s.width, s.height);
-  /* drawAtPoint: never wraps; drawInRect: with the text's exact width
-     can wrap the last word onto a clipped second line after rounding. */
-  [t drawAtPoint: [view centerScanRect: r].origin];
+  NSSize s = [t length] ? [t size] : NSZeroSize;
+  CGFloat gap = (is.width > 0 && s.width > 0) ? 4 : 0;
+  CGFloat total = is.width + gap + s.width;
+  CGFloat x = NSMidX(frame) - total / 2;
+  if (is.width > 0)
+    {
+      NSRect ir = [view centerScanRect: NSMakeRect(x, NSMidY(frame) - is.height / 2, is.width, is.height)];
+      [[self image] drawInRect: ir fromRect: NSZeroRect operation: NSCompositeSourceOver
+                      fraction: dim ? 0.5 : 1.0 respectFlipped: YES hints: nil];
+      x += is.width + gap;
+    }
+  if ([t length])
+    {
+      NSRect r = NSMakeRect(x, NSMidY(frame) - s.height / 2, s.width, s.height);
+      /* drawAtPoint: never wraps; drawInRect: with the text's exact width
+         can wrap the last word onto a clipped second line after rounding. */
+      [t drawAtPoint: [view centerScanRect: r].origin];
+    }
 }
 
 - (NSSize)cellSize
 {
-  NSSize s = [[self attributedTitle] size];
-  if (_sizesToTitle) return NSMakeSize(ceil(s.width), ceil(s.height));
-  return NSMakeSize(ceil(s.width) + 8, ceil(s.height) + 4);
+  NSAttributedString *t = [self imagePosition] == NSImageOnly ? nil : [self attributedTitle];
+  NSSize s = [t length] ? [t size] : NSZeroSize;
+  NSSize is = [self tr_imageSize];
+  CGFloat w = ceil(s.width) + ceil(is.width) + ((is.width > 0 && s.width > 0) ? 4 : 0);
+  CGFloat h = MAX(ceil(s.height), ceil(is.height));
+  if (_sizesToTitle) return NSMakeSize(w, h);
+  return NSMakeSize(w + 8, h + 4);
 }
 
 - (void)setTitle:(NSString *)title
@@ -1260,9 +1292,26 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           m[@"text"] = body;
           rp = m;
         }
+      if ([n isEqualToString: @"person"] && [rp[@"initials"] length] == 0 && [rp[@"name"] length])
+        {
+          /* Initials from the name, as a token chip shows them. */
+          NSMutableDictionary *m = [rp mutableCopy];
+          m[@"initials"] = [TRTokenField initialsForToken: rp[@"name"]];
+          rp = m;
+        }
       v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
       if (v == nil) return nil;
       TRHideEmptyTemplateParts(v);
+      if ([n isEqualToString: @"person"])
+        {
+          /* The picture when there is one, else the initials. */
+          NSImageView *pic = (NSImageView *)[TRLoader viewWithIdentifier: @"tr-person-image" inView: v];
+          NSView *ini = [TRLoader viewWithIdentifier: @"tr-person-initials" inView: v];
+          BOOL hasPicture = [pic isKindOfClass: [NSImageView class]] && [pic image] != nil;
+          NSView *gone = hasPicture ? ini : pic;
+          if ([[gone superview] isKindOfClass: [TRBoxView class]]) [(TRBoxView *)[gone superview] setHidden: YES forSubview: gone];
+          if ([rp[@"name"] length] && [v tr_accessibilityLabel] == nil) [v tr_setAccessibilityLabel: rp[@"name"]];
+        }
       /* bind= on a role with text binds that text (its pack's label). */
       if (a[@"bind"] && TRRoleTextLabel(v) != nil)
         {
@@ -1331,7 +1380,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               if (bi < [btns count]) bv = btns[bi];
               if (bv) [pairs addObject: @[ bv, c ]];
             }
-          NSArray *order = [TRRolePack dialogOrderForActiveTheme];
+          NSArray *order = [TRRolePack formActionsOrderForActiveTheme];
           NSUInteger (^rank)(NSString *) = ^NSUInteger (NSString *k) {
             NSUInteger r = [order indexOfObject: k ?: @"secondary"];
             return r == NSNotFound ? [order count] : r;
@@ -1930,7 +1979,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           else
             img = [[NSImage alloc] initWithContentsOfFile: path];
         }
-      else if (a[@"name"])
+      else if ([a[@"name"] length])   /* empty: no picture (a role's unset image prop) */
         img = [NSImage imageNamed: a[@"name"]];
       [iv setImage: img];
       [iv setImageScaling: NSImageScaleProportionallyUpOrDown];
@@ -2824,6 +2873,18 @@ void TRUpdateThemeTokens(void)
           gTRPendingHostSiblings = nil;
           if (cv == nil) return nil;
           [ph addSubview: cv];
+          /* hidden= on what fills a slot, as on any child. */
+          NSString *h = c.attributes[@"hidden"];
+          if (h)
+            {
+              BOOL hide = NO;
+              if (!TRFlag(h, @"hidden", &hide))
+                {
+                  if (error) *error = TRLoadError(doc, c, @"hidden=\"%@\": use yes or no", h);
+                  return nil;
+                }
+              [ph setHidden: hide forSubview: cv];
+            }
           if (![self applyStylesOf: c toView: cv inBox: ph document: doc error: error]) return nil;
         }
     }

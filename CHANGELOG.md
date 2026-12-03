@@ -5,6 +5,18 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (forms and roles):**
+  - `<person name= initials= image= removable=>`, with a picture or initials (derived from the name)
+    and a `remove` slot.
+  - A pack's `form-actions-order`, which falls back to dialog-order.
+  - `-[TRBoxView sizeWindowToFitWidth:]`, which allows for a command bar in the content area.
+- **Fixed:**
+  - `hidden=` on what fills a role's slot (a banner in a `<page>`).
+  - A window-header left with no commands installs no toolbar; it only sets the title and subtitle.
+  - Flat and borderless buttons measured and drew without their image, and a `kind="flat"`
+    icon-only button drew nothing at all: its transparent fill erased it on GNUstep.
+  - Two warnings: no `imageNamed:` with an empty name, and a Cocoa build warning for the
+    shadow clip's winding rule (diff from trellis-conformance).
 - **Added:** `box-shadow`: offset, blur, spread and colour, in comma-separated layers (inset layers
   are skipped). A box's shadow is painted by its parent box, outside the box, as CSS clips it. On
   GNUstep the blur is drawn as stacked fills, because libs-back ignores NSShadow's blur. Cards and

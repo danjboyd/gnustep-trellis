@@ -2405,6 +2405,25 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   /* Trellis positions the subviews; nothing to do here. */
 }
 
+- (void)sizeWindowToFitWidth:(CGFloat)width
+{
+  NSWindow *w = [self window];
+  if (w == nil) return;
+  NSSize fit = [self fittingSizeForWidth: width];
+  [w setContentSize: fit];
+  [self layoutTrellisIfNeeded];
+  /* A toolbar (a command bar) may take part of the content area: grow the
+     window by what this box came up short, keeping its top edge. */
+  CGFloat shortBy = fit.height - NSHeight([self frame]);
+  if (shortBy > 0.5)
+    {
+      NSRect f = [w frame];
+      f.size.height += ceil(shortBy);
+      f.origin.y -= ceil(shortBy);
+      [w setFrame: f display: YES];
+    }
+}
+
 - (NSSize)fittingSizeForWidth:(CGFloat)width
 {
   /* The box's own min/max width and height apply as in any layout. */
@@ -2630,7 +2649,11 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
       /* Clip to outside the child: the bounds with the child's shape cut out. */
       NSBezierPath *outside = [NSBezierPath bezierPathWithRect: NSInsetRect(f, -200, -200)];
       [outside appendBezierPath: boxPath];
+#ifdef GNUSTEP
       [outside setWindingRule: NSEvenOddWindingRule];
+#else
+      [outside setWindingRule: NSWindingRuleEvenOdd];   /* NSEvenOddWindingRule is deprecated since macOS 11 */
+#endif
       NSArray *layers = TRShadowLayers(sv);
       for (NSInteger li = (NSInteger)[layers count] - 1; li >= 0; li--)   /* the first layer on top */
         {

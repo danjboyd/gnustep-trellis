@@ -15,10 +15,10 @@
      3. Trellis's built-in pack for T;
      4. the fallback pack (Trellis's own, drawn from the --tr-* tokens).
 
-   Step 1 (this release) has tag, badge, card, group, empty-state,
-   banner, row-list, list-row and entry-row, and button and field kinds.
-   window-header, nav-sidebar, nav-item, view-switcher, view-item, toast
-   and dialog are known but not built yet (a load error). An app's own
+   Built: tag, badge, card, group, empty-state, banner, row-list,
+   list-row, entry-row and window-header (TRWindowHeader.h), and button
+   and field kinds. nav-sidebar, nav-item, view-switcher, view-item,
+   toast and dialog are known but not built yet (a load error). An app's own
    registered element or component of a role's name shadows the role.
 
    Copyright (C) 2026 Dan Boyd
@@ -58,6 +58,13 @@ TR_MAIN_THREAD
    rules); nil removes them. */
 - (void)setDeclarations:(nullable NSString *)declarations forElement:(NSString *)element kind:(NSString *)kind;
 - (nullable NSString *)declarationsForElement:(NSString *)element kind:(NSString *)kind;
+
+/* Where <window-header> puts its items: kinds (primary, secondary,
+   destructive, close, undo, search) and "flexible-space", in toolbar
+   order. Items of one kind keep markup order; kinds left out go last.
+   nil: the next pack's. */
+@property (nonatomic, copy, nullable) NSArray<NSString *> *headerOrder;
++ (NSArray<NSString *> *)headerOrderForActiveTheme;
 
 /* nil unregisters. Documents loaded afterwards use it. */
 + (void)registerPack:(nullable TRRolePack *)pack forTheme:(NSString *)themeName;

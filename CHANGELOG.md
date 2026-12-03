@@ -5,6 +5,16 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (roles):** `<window-header title= subtitle=>` with `<button>`s
+  and one `<field kind="search">` (TRWindowHeader.h). It takes no space
+  in the document. In a window it sets the title (and the subtitle where
+  the window has `-setSubtitle:`), and puts up a toolbar of its items
+  placed by kind in the pack's `headerOrder`. The fallback order is
+  close, secondary, search between flexible spaces, then undo,
+  destructive, primary. The toolbar comes down when the view leaves the
+  window, so a swap in place puts the new header up and keeps a typed
+  search. Items keep outlets, actions and kind styles, and
+  `+viewWithIdentifier:inView:` finds them. Toolbars no longer need code.
 - **Added (roles lint):** `trellis-lint --roles`, `TRRolesFindings()` and
   `TRInspectOptions.roles`. Errors: a look property (colour, background,
   border, radius, padding, font, shadow) set by the author on a role or

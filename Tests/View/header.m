@@ -1,0 +1,151 @@
+/* <window-header> (roles; headless):
+   - it takes no space in the document;
+   - in a window it sets the title and puts up a toolbar whose items are
+     the header's buttons and search field, placed by kind (secondary,
+     search, primary) with flexible spaces between;
+   - items keep their outlets and actions, are found by id, and kinded
+     ones keep their pack's styles;
+   - a swap in place puts the new header up (title, items) and keeps a
+     typed search; leaving the window takes the toolbar away;
+   - errors: a second header, a child that isn't a button or search
+     field, an unknown prop.
+   Prints HEADER OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRWindowHeader.h"
+#import "TRRoles.h"
+
+static int gFail = 0;
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+@interface Owner : NSObject
+@property (nonatomic, strong) NSButton *composeButton;
+@property (nonatomic, strong) NSTextField *query;
+@property (nonatomic) int composed;
+@end
+@implementation Owner
+- (void)compose:(id)sender { (void)sender; self.composed++; }
+- (void)find:(id)sender { (void)sender; }
+@end
+
+static void Turn(void)
+{
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 0.05];
+  while ([until timeIntervalSinceNow] > 0)
+    [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: until];
+}
+
+static NSString *Doc(NSString *title)
+{
+  return [NSString stringWithFormat:
+    @"<column style=\"padding: 0\">\n"
+    @"  <window-header id=\"hdr\" no-outlet=\"yes\" title=\"%@\" subtitle=\"3 unread\" gnome-search=\"end\">\n"
+    @"    <button id=\"composeButton\" kind=\"primary\" action=\"compose:\">New</button>\n"
+    @"    <button id=\"find\" no-outlet=\"yes\" kind=\"secondary\" icon=\"search\" action=\"find:\">Find</button>\n"
+    @"    <field id=\"query\" kind=\"search\" placeholder=\"Search\"/>\n"
+    @"  </window-header>\n"
+    @"  <label id=\"body\" no-outlet=\"yes\">Body</label>\n"
+    @"</column>", title];
+}
+
+static NSString *ErrorText(NSString *src)
+{
+  NSError *err = nil;
+  TRMarkupDocument *d = [TRMarkupDocument documentWithString: src name: @"h.trellis" error: &err];
+  TRBoxView *b = d ? [TRLoader loadDocument: d owner: nil options: nil error: &err] : nil;
+  return b ? nil : ([err localizedDescription] ?: @"(no message)");
+}
+static BOOL Contains(NSString *s, NSString *p) { return s && [s rangeOfString: p].location != NSNotFound; }
+
+int main(void)
+{
+  @autoreleasepool
+    {
+     @try {
+      [NSApplication sharedApplication];
+      Owner *owner = [Owner new];
+      NSError *err = nil;
+      TRMarkupDocument *doc = [TRMarkupDocument documentWithString: Doc(@"Inbox") name: @"h.trellis" error: &err];
+      TRBoxView *box = doc ? [TRLoader loadDocument: doc owner: owner options: nil error: &err] : nil;
+      if (box == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+      Expect("a document with a window-header loads", box != nil);
+      TRWindowHeader *h = (TRWindowHeader *)[TRLoader viewWithIdentifier: @"hdr" inView: box];
+      Expect("the header is a TRWindowHeader with 3 items, kinds as written",
+             [h isKindOfClass: [TRWindowHeader class]]
+             && [h.itemKinds isEqual: (@[ @"primary", @"secondary", @"search" ])]);
+      Expect("outlets inside the header are set", [owner.composeButton isKindOfClass: [NSButton class]]
+             && [owner.query isKindOfClass: [NSTextField class]]);
+      [box setFrame: NSMakeRect(0, 0, 500, 300)];
+      [box layoutTrellis];
+      NSView *body = [TRLoader viewWithIdentifier: @"body" inView: box];
+      Expect("it takes no space: the body is at the top", NSMaxY([body frame]) > 300 - 30 || NSMinY([body frame]) < 30);
+      Expect("before a window: no toolbar", h.toolbar == nil);
+
+      NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 500, 300)
+                                                styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                                  backing: NSBackingStoreBuffered defer: NO];
+      [w setReleasedWhenClosed: NO];
+      [w setContentView: box];
+      Turn();
+      NSToolbar *tb = [w toolbar];
+      Expect("in a window: the header's toolbar is up, and the title is set",
+             tb != nil && tb == h.toolbar && [[w title] isEqualToString: @"Inbox"]);
+      NSMutableArray *order = [NSMutableArray array];
+      for (NSToolbarItem *it in [tb items])
+        {
+          NSView *inner = [[[it view] subviews] firstObject];
+          if ([[it itemIdentifier] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [order addObject: @"|"];
+          else [order addObject: [inner identifier] ?: @"?"];
+        }
+      Expect("placed by kind: secondary, space, search, space, primary",
+             [order isEqual: (@[ @"find", @"|", @"query", @"|", @"composeButton" ])]);
+      if (![order isEqual: (@[ @"find", @"|", @"query", @"|", @"composeButton" ])])
+        printf("     order: %s\n", [[order componentsJoinedByString: @" "] UTF8String]);
+      Expect("the items are in the window, found by id from the root",
+             [owner.composeButton window] == w && [TRLoader viewWithIdentifier: @"query" inView: box] == owner.query);
+      [owner.composeButton performClick: nil];
+      Expect("an item's action reaches the owner", owner.composed == 1);
+      Expect("a primary item keeps its pack's styling (a styled cell)",
+             ![[owner.composeButton cell] isMemberOfClass: [NSButtonCell class]]);
+      Expect("the search field has the pack's width", NSWidth([owner.query frame]) > 150);
+
+      /* Swap in place. */
+      [owner.query setStringValue: @"budget"];
+      NSButton *oldCompose = owner.composeButton;
+      TRMarkupDocument *d2 = [TRMarkupDocument documentWithString: Doc(@"Sent") name: @"h.trellis" error: NULL];
+      TRBoxView *b2 = [TRLoader replaceBox: box withDocument: d2 owner: owner options: nil error: &err];
+      Turn();
+      TRWindowHeader *h2 = (TRWindowHeader *)[TRLoader viewWithIdentifier: @"hdr" inView: b2];
+      Expect("after a swap: the new header's toolbar and title",
+             b2 != nil && [w toolbar] == h2.toolbar && h2.toolbar != nil && [[w title] isEqualToString: @"Sent"]);
+      Expect("...with the new items in it", owner.composeButton != oldCompose && [owner.composeButton window] == w
+             && [oldCompose window] == nil);
+      Expect("...and the typed search kept", [[owner.query stringValue] isEqualToString: @"budget"]);
+
+      /* Leaving the window. */
+      [w setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 500, 300)]];
+      Turn();
+      Expect("leaving the window takes the toolbar away", [w toolbar] == nil && h2.toolbar == nil);
+      [w close];
+
+      /* Errors. */
+      Expect("a second header is an error", Contains(ErrorText(
+        @"<column><window-header title=\"a\"/><window-header title=\"b\"/></column>"), @"one <window-header>"));
+      Expect("a child that isn't a button or search field is an error", Contains(ErrorText(
+        @"<column><window-header><label>x</label></window-header></column>"), @"holds <button>s"));
+      Expect("an unknown prop is an error", Contains(ErrorText(
+        @"<column><window-header colour=\"red\"/></column>"), @"unknown prop"));
+     } @catch (NSException *x) {
+      printf("FAIL exception: %s: %s\n", [[x name] UTF8String], [[x reason] UTF8String]);
+      gFail++;
+     }
+    }
+  printf("%s\n", gFail ? "HEADER FAIL" : "HEADER OK");
+  return gFail ? 1 : 0;
+}

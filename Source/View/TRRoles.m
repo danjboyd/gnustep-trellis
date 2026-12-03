@@ -151,6 +151,17 @@ static NSString *const kTRFallbackRoles =
   NSInteger _version;
   TRElementRegistry *_registry;
   NSMutableDictionary<NSString *, NSString *> *_kinds;   /* "element kind" -> declarations */
+  NSArray *_headerOrder;
+}
+
+- (NSArray *)headerOrder { return _headerOrder; }
+- (void)setHeaderOrder:(NSArray *)order { _headerOrder = [order copy]; }
+
++ (NSArray *)headerOrderForActiveTheme
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    if (p.headerOrder) return p.headerOrder;
+  return @[];
 }
 
 static NSMutableDictionary<NSString *, TRRolePack *> *gTRRegisteredPacks;
@@ -249,6 +260,11 @@ static NSMutableSet *gTRVersionWarned;
                                  @"border: 1px solid var(--tr-danger); border-radius: var(--tr-radius); "
                                  @"padding: var(--tr-space-xs) var(--tr-space-m)"
                      forElement: @"button" kind: @"destructive"];
+      [fallback setDeclarations: @"width: 220px" forElement: @"field" kind: @"search"];
+      /* Navigation first, the search in the middle, what the window is
+         for at the end. */
+      fallback.headerOrder = @[ @"close", @"secondary", @"flexible-space", @"search", @"flexible-space",
+                                @"undo", @"destructive", @"primary" ];
     }
   return fallback;
 }

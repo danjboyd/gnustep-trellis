@@ -5,6 +5,13 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Changed (toast on GNUstep):** the toast shows inside its window, over the content, rather than
+  in a borderless child window. X11 has no see-through child windows, so a rounded toast showed
+  black corners. macOS keeps the child window.
+- **Added:** `<kind element="toast-button" name=…>` styles the buttons in a `<toast>`, such as the
+  undo in the toast's foreground colour. On GNUstep, header toolbar items also get visibility
+  priorities where libs-gui has the method, so a theme that draws the bar can overflow
+  secondaries first. From adwaita.
 - **Fixed:** a `<textarea>` with no width reported its max-content width as CGFLOAT_MAX, so a
   growing column squeezed it to 0 (one inside an `<entry-row>`, say). Its natural width is now
   its longest line, at least about 20 characters.

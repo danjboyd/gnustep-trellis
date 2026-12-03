@@ -11,6 +11,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRToast.h"
+#import "TRRoles.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -61,6 +62,18 @@ int main(void)
       TRBoxView *box = doc ? [TRLoader loadDocument: doc owner: owner options: nil error: &err] : nil;
       if (box == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
       TRToast *t = owner.undoToast;
+      {
+        /* The pack's toast-button kind reaches the toast's buttons. */
+        TRRolePack *tp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><kind element=\"toast-button\" name=\"undo\">-tr-bordered: no</kind></components>"
+                                                         name: @"toast pack" error: NULL];
+        [TRRolePack registerPack: tp forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *tb = [TRLoader loadDocument: [TRMarkupDocument documentWithString: kDoc name: @"t2.trellis" error: NULL]
+                                         owner: [Owner new] options: nil error: &err];
+        NSButton *u = (NSButton *)[TRLoader viewWithIdentifier: @"undo" inView: tb];
+        Expect("toast-button kind: the pack's directives reach the toast's undo button", u != nil && ![u isBordered]);
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
       Expect("<toast> is a TRToast outlet with its text, not shown", [t isKindOfClass: [TRToast class]]
              && [TextOf(t) isEqualToString: @"Moved to FYI"] && !t.shown);
       NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 500, 300)
@@ -78,6 +91,10 @@ int main(void)
       NSRect pr = [w contentRectForFrameRect: [w frame]], tf = t.screenFrame;
       Expect("-show: over the window, bottom centre", t.shown && NSWidth(tf) > 20
              && fabs(NSMidX(tf) - NSMidX(pr)) < 1.5 && NSMinY(tf) >= NSMinY(pr) && NSMinY(tf) - NSMinY(pr) < 40);
+#ifdef GNUSTEP
+      Expect("on GNUstep the toast is inside the window (no see-through child window)",
+             [t.contentBox window] == w && [[w childWindows] count] == 0);
+#endif
       [t showWithText: @"Marked done"];
       Expect("-showWithText: changes the text", [TextOf(t) isEqualToString: @"Marked done"] && t.shown);
       NSButton *undo = (NSButton *)[TRLoader viewWithIdentifier: @"undo" inView: box];

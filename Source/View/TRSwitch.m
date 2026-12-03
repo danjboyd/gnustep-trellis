@@ -12,6 +12,13 @@ NSString *TRKindDirective(NSString *element, NSString *kind, NSString *name);   
 @implementation TRSwitch
 
 - (BOOL)isOn { return [self state] == NSControlStateValueOn; }
+
+- (void)setState:(NSControlStateValue)state
+{
+  BOOL changed = state != [self state];
+  [super setState: state];
+  if (changed && self.tr_stateDidChange) self.tr_stateDidChange(self);
+}
 - (void)setOn:(BOOL)on { [self setState: on ? NSControlStateValueOn : NSControlStateValueOff]; }
 
 - (void)toggle

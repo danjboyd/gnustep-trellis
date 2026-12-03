@@ -1306,6 +1306,30 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             {
               __weak TRSwitch *weakSwitch = sw;
               [(TRBoxView *)v tr_setClickTarget: sw handler: ^{ [weakSwitch toggle]; }];
+              /* The pack's On/Off text (WinUI's ToggleSwitch), kept in step:
+                 <kind element="switch-row" name="default">-tr-on-text: On;
+                 -tr-off-text: Off</kind>, shown in the label tr-switch-row-state. */
+              NSTextField *stateLabel = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-switch-row-state" inView: v];
+              NSString *onText = TRKindDirective(@"switch-row", @"default", @"on-text");
+              NSString *offText = TRKindDirective(@"switch-row", @"default", @"off-text");
+              if ([stateLabel isKindOfClass: [NSTextField class]])
+                {
+                  __weak NSTextField *weakLabel = stateLabel;
+                  void (^update)(TRSwitch *) = ^(TRSwitch *s) {
+                    NSTextField *l = weakLabel;
+                    if (l == nil) return;
+                    NSString *t = s.on ? onText : offText;
+                    [l setStringValue: t ?: @""];
+                    if ([[l superview] isKindOfClass: [TRBoxView class]])
+                      {
+                        TRBoxView *sup = (TRBoxView *)[l superview];
+                        if ([sup isSubviewHidden: l] == ([t length] > 0)) [sup setHidden: [t length] == 0 forSubview: l];
+                        [sup invalidateSubview: l];
+                      }
+                  };
+                  sw.tr_stateDidChange = update;
+                  update(sw);
+                }
               if ([rp[@"title"] length] && ([sw tr_accessibilityLabel] == nil || [[sw tr_accessibilityLabel] length] == 0))
                 [sw tr_setAccessibilityLabel: rp[@"title"]];
             }

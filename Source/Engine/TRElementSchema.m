@@ -133,7 +133,7 @@ NSSet<NSString *> *TRRoleElementNames(void)
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects: @"window-header", @"nav-sidebar", @"nav-item", @"row-list", @"list-row",
                                  @"group", @"entry-row", @"tag", @"badge", @"view-switcher", @"view-item",
-                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", nil];
+                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", nil];
   });
   return set;
 }
@@ -247,7 +247,7 @@ static NSString *TROrList(NSArray *values)
     set = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"virtual", @"label", @"text",
                                  @"field", @"button", @"checkbox", @"radio", @"popup", @"image", @"slider",
                                  @"progress", @"separator", @"spacer", @"view", @"split", @"segmented",
-                                 @"textarea", @"popover", @"tokens", nil];
+                                 @"textarea", @"popover", @"tokens", @"switch", nil];
   });
   return set;
 }

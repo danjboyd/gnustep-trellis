@@ -5,6 +5,7 @@
 */
 
 #import "TRBinding.h"
+#import "TRSwitch.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import <objc/runtime.h>
@@ -106,6 +107,11 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
     {
       TRFormatter f = [registry formatterForName: format];
       if (f) value = f(value);
+    }
+  if ([v isKindOfClass: [TRSwitch class]])
+    {
+      ((TRSwitch *)v).on = TRBindingTruthy(value);
+      return;
     }
   if ([v isKindOfClass: [NSButton class]])
     {

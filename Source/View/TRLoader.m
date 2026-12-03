@@ -14,6 +14,7 @@
 #import "TRTelemetry.h"
 #import "TRIcon.h"
 #import "TRTextArea.h"
+#import "TRSwitch.h"
 #import "TRPopover+Internal.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
@@ -1296,6 +1297,19 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         TRRegisterFocusWithinRoot((TRBoxView *)v, TRResolveVars(TRKindCSS(n, @"focus"), doc, e));
       if ([n isEqualToString: @"group"])
         TRAlignEntryRowLabels(v);
+      if ([n isEqualToString: @"switch-row"])
+        {
+          /* The whole row is the switch's click target; its title names it. */
+          TRSwitch *sw = nil;
+          for (NSView *s in [TRLoader tr_allViewsOfClass: [TRSwitch class] in: v]) { sw = (TRSwitch *)s; break; }
+          if (sw != nil && [v isKindOfClass: [TRBoxView class]])
+            {
+              __weak TRSwitch *weakSwitch = sw;
+              [(TRBoxView *)v tr_setClickTarget: sw handler: ^{ [weakSwitch toggle]; }];
+              if ([rp[@"title"] length] && ([sw tr_accessibilityLabel] == nil || [[sw tr_accessibilityLabel] length] == 0))
+                [sw tr_setAccessibilityLabel: rp[@"title"]];
+            }
+        }
       if ([n isEqualToString: @"banner"])
         {
           /* No title: no title label (or its gap). */
@@ -1829,6 +1843,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       [iv setImage: img];
       [iv setImageScaling: NSImageScaleProportionallyUpOrDown];
       v = iv;
+    }
+  else if ([n isEqualToString: @"switch"])
+    {
+      TRSwitch *sw = [[TRSwitch alloc] initWithFrame: NSMakeRect(0, 0, 40, 22)];
+      NSString *st = a[@"state"] ?: a[@"checked"];
+      if (st) sw.on = TRYes(st);
+      v = sw;
     }
   else if ([n isEqualToString: @"slider"])
     {

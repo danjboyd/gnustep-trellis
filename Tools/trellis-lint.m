@@ -202,7 +202,7 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
     }
   NSSet *ids = [NSSet setWithArray: [byId allKeys]];
   NSSet *needsLabel = [NSSet setWithObjects: @"field", @"textarea", @"tokens", @"popup", @"slider", @"progress", @"image", @"view",
-                                             @"segmented", nil];
+                                             @"segmented", @"switch", nil];
   NSSet *titled = [NSSet setWithObjects: @"button", @"checkbox", @"radio", nil];
   for (TRMarkupElement *e in [doc allElements])
     {
@@ -288,6 +288,7 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
       /* A control in an <entry-row label=...> is named by the row (roles). */
       if ([e.parent.name isEqualToString: @"entry-row"] && [e.parent.attributes[@"label"] length]) continue;
       if ([e.parent.name isEqualToString: @"list-row"] && [a[@"slot"] isEqualToString: @"end"] && [e.parent.attributes[@"title"] length]) continue;
+      if ([e.parent.name isEqualToString: @"switch-row"] && [e.parent.attributes[@"title"] length]) continue;
       NSString *n = e.name;
       if ([needsLabel containsObject: n])
         {
@@ -446,7 +447,7 @@ static void TRLintElements(TRMarkupDocument *doc, NSString *path)
   NSSet *known = [NSSet setWithObjects:
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
-    @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"tokens",
+    @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"tokens", @"switch",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   known = [known setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])

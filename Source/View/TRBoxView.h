@@ -78,6 +78,10 @@ TR_MAIN_THREAD
    view doesn't last: the next layout shows or hides views by their
    style.) isSubviewHidden: is YES for either hidden or display: none. */
 - (void)setHidden:(BOOL)hidden forSubview:(NSView *)view;
+/* A click anywhere in the box (outside `target` itself, which handles its
+   own) calls the handler: a switch-row's whole row toggles its switch
+   (since 0.13). nil removes it. */
+- (void)tr_setClickTarget:(nullable NSView *)target handler:(nullable void (^)(void))handler;
 - (BOOL)isSubviewHidden:(NSView *)view;
 
 /* Container queries (see TRNode). */

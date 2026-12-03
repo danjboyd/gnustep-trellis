@@ -1089,6 +1089,17 @@ static NSString *TRLayoutText(TRStyle *st)
 - (void)layoutContent;
 @end
 
+static char kTRClickHandlerKey, kTRClickTargetKey;
+
+@interface TRWeakBox : NSObject
+{
+@public
+  __weak NSView *view;
+}
+@end
+@implementation TRWeakBox
+@end
+
 @implementation TRBoxView
 {
   TRNode *_node;
@@ -1126,6 +1137,42 @@ static NSString *TRLayoutText(TRStyle *st)
   BOOL _opaqueKnown, _opaque;
   BOOL _inSetFrame;               /* -setFrame: is running (Cocoa calls -setFrameSize: from it) */
   __unsafe_unretained TRStyle *_opaqueStyle;
+}
+
+- (void)tr_setClickTarget:(NSView *)target handler:(void (^)(void))handler
+{
+  TRWeakBox *w = nil;
+  if (target) { w = [TRWeakBox new]; w->view = target; }
+  objc_setAssociatedObject(self, &kTRClickTargetKey, w, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  objc_setAssociatedObject(self, &kTRClickHandlerKey, handler, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+
+- (NSView *)hitTest:(NSPoint)point
+{
+  NSView *hit = [super hitTest: point];
+  if (hit == nil || objc_getAssociatedObject(self, &kTRClickHandlerKey) == nil) return hit;
+  TRWeakBox *w = objc_getAssociatedObject(self, &kTRClickTargetKey);
+  NSView *target = w ? w->view : nil;
+  /* The target, and any other control the app put in the row, keep their clicks. */
+  if (target != nil && (hit == target || [hit isDescendantOf: target])) return hit;
+  if ([hit isKindOfClass: [NSControl class]] && [(NSControl *)hit isEnabled]
+      && !([hit isKindOfClass: [NSTextField class]] && ![(NSTextField *)hit isEditable] && ![(NSTextField *)hit isSelectable]))
+    return hit;
+  return self;
+}
+
+- (void)mouseDown:(NSEvent *)event
+{
+  if (objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil) return;   /* acted on at mouse-up */
+  [super mouseDown: event];
+}
+
+- (void)mouseUp:(NSEvent *)event
+{
+  void (^h)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+  if (h == nil) { [super mouseUp: event]; return; }
+  NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
+  if (NSPointInRect(p, [self bounds])) h();
 }
 
 + (BOOL)reducesMotion

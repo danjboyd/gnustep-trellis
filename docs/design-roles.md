@@ -103,6 +103,7 @@ plain GNUstep theme and for any theme without a pack of its own.
 | view-switcher, view-item | selected; title, icon | AdwViewSwitcher | SelectorBar | segmented control | segmented control |
 | banner | kind, title (bold, before the text; id `tr-banner-title`), text; buttons (the first is the banner's button; on Adwaita the rest fold into a menu button, WinUI shows them all) | AdwBanner | InfoBar (severity from kind) | a tinted bar under the toolbar | a tinted row |
 | toast | text (bindable), timeout; a `button kind=undo`; `-showWithText:` for one outlet serving every message | AdwToast at the bottom centre | InfoBar in a corner | a small panel at the top centre | a bottom row |
+| switch-row | title, subtitle; one `<switch>` child (state, action, bind); the whole row toggles it, and its title names it | AdwSwitchRow | a SettingsCard with a ToggleSwitch | a row with an NSSwitch | a row with the switch at the end |
 | kbd | text: a keycap (`<kbd>Ctrl</kbd>`) | a keycap | a keycap | a keycap | a bordered box |
 | label kind | title, subtitle, body-strong, caption: the type ramp | title-1..4, heading, caption | Title, Subtitle, BodyStrong, Caption | Mac text styles | sizes from the tokens |
 | empty-state | icon, title, text; buttons | AdwStatusPage | a centred icon, title and text | the same, with Mac metrics | the same |

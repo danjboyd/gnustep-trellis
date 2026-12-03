@@ -5,6 +5,13 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (forms in dialogs):** a dialog button's action can keep the dialog up, with
+  `[[TRDialog dialogForButton: sender] keepOpen]`, or its target can answer NO to
+  `-trellisDialog:shouldEndWithButton:`. Dialog and toast panels no longer hide when the app
+  goes inactive (NSPanel's default), as a sheet doesn't.
+- **Added:** `-tr_roleText` / `-tr_setRoleText:` on a role's view, and `bind=` on a banner,
+  empty-state or tag binds its text. Packs name the text label `tr-<role>-text`. From
+  app-starter-kit.
 - **Changed (toast on GNUstep):** the toast shows inside its window, over the content, rather than
   in a borderless child window. X11 has no see-through child windows, so a rounded toast showed
   black corners. macOS keeps the child window.

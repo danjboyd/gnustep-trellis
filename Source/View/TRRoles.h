@@ -122,6 +122,17 @@ TR_MAIN_THREAD
 + (nullable TRRolePack *)packForRole:(NSString *)role;
 @end
 
+/* The text of a role with a text prop (banner, empty-state, tag, toast,
+   dialog), without knowing its pack's structure: packs give the text
+   label the id tr-<role>-text (tr-banner-text, tr-empty-state-text,
+   tr-tag-text, tr-toast-text, tr-dialog-text). Setting it re-measures.
+   bind= on such a role binds the same text. */
+@interface NSView (TRRoleText)
+- (nullable NSString *)tr_roleText;
+- (void)tr_setRoleText:(nullable NSString *)text;
+@end
+
+
 TR_ASSUME_NONNULL_END
 
 #endif

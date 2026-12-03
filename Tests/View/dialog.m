@@ -25,9 +25,15 @@ static void Expect(const char *what, BOOL ok)
 @property (nonatomic, strong) TRDialog *sendBack;
 @property (nonatomic, strong) NSTextField *note;
 @property (nonatomic) int sent, deleted;
+@property (nonatomic) BOOL invalid, invalidByAnswer;
 @end
 @implementation Owner
-- (void)doSendBack:(id)sender { (void)sender; self.sent++; }
+- (void)doSendBack:(id)sender
+{
+  self.sent++;
+  if (self.invalid) [[TRDialog dialogForButton: sender] keepOpen];
+}
+- (BOOL)trellisDialog:(TRDialog *)d shouldEndWithButton:(NSButton *)b { (void)d; (void)b; return !self.invalidByAnswer; }
 - (void)deleteAll:(id)sender { (void)sender; self.deleted++; }
 @end
 
@@ -97,6 +103,20 @@ int main(void)
       [d beginForWindow: w completion: ^(NSButton *p) { got = p; calls++; }];
       [d end];
       Expect("-end: the completion gets nil", !d.shown && got == nil && calls == 3 && [TRDialog shownDialogForWindow: w] == nil);
+
+      /* A form that isn't valid keeps the dialog up. */
+      owner.invalid = YES;
+      [d beginForWindow: w completion: ^(NSButton *p) { got = p; calls++; }];
+      [d.buttons[1] performClick: nil];
+      Expect("-keepOpen from the action: the action ran, the dialog stays, no completion",
+             owner.sent == 2 && d.shown && calls == 3);
+      owner.invalid = NO;
+      owner.invalidByAnswer = YES;
+      [d.buttons[1] performClick: nil];
+      Expect("-trellisDialog:shouldEndWithButton: NO keeps it up too", owner.sent == 3 && d.shown && calls == 3);
+      owner.invalidByAnswer = NO;
+      [d.buttons[1] performClick: nil];
+      Expect("...and once valid it ends with the button", owner.sent == 4 && !d.shown && calls == 4 && got == d.buttons[1]);
 
       /* Text set before showing is measured; title/text are settable. */
       {

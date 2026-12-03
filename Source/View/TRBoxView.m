@@ -1179,9 +1179,9 @@ static char kTRClickHandlerKey, kTRClickTargetKey;
   objc_setAssociatedObject(self, &kTRClickHandlerKey, handler, OBJC_ASSOCIATION_COPY_NONATOMIC);
 }
 
-- (NSView *)hitTest:(NSPoint)point
+/* A switch-row's click target: what -hitTest: hands on (below). */
+- (NSView *)tr_clickTargetHit:(NSView *)hit
 {
-  NSView *hit = [super hitTest: point];
   if (hit == nil || objc_getAssociatedObject(self, &kTRClickHandlerKey) == nil) return hit;
   TRWeakBox *w = objc_getAssociatedObject(self, &kTRClickTargetKey);
   NSView *target = w ? w->view : nil;
@@ -2319,7 +2319,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 {
   /* A click during a burst lands where things are going to be drawn. */
   if (![self isNestedBox]) { if (_layoutDeferred) [self layoutTrellisIfNeeded]; }
-  return [super hitTest: p];
+  return [self tr_clickTargetHit: [super hitTest: p]];
 }
 
 - (void)setFrameSize:(NSSize)size

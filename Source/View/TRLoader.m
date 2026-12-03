@@ -1035,6 +1035,57 @@ static id TRWithLoadOptions(TRLoadOptions *options, id (^block)(void))
 }
 
 NSTextField *TRRoleTextLabel(NSView *v);
+
+/* A role's template parts with nothing in them take no space (CSS's
+   :empty, which packs can't write): an unnamed label whose text is empty,
+   an empty slot, and a plain box (no fill or border) left holding only
+   hidden things. Named labels (ids) are their owners' to show. */
+static BOOL TRBoxPaints(TRBoxView *b, NSView *sub)
+{
+  TRNode *n = [b nodeForSubview: sub];
+  NSDictionary *d = n.style.otherDeclarations;
+  if (d[@"background-color"] || d[@"background"]) return YES;
+  for (TREdge e = TREdgeLeft; e <= TREdgeBottom; e++)
+    if ([n layoutBorderForEdge: e] > 0) return YES;
+  return NO;
+}
+static BOOL TRHideIfEmpty(NSView *v)
+{
+  NSView *sup = [v superview];
+  if (![sup isKindOfClass: [TRBoxView class]]) return NO;
+  if (![(TRBoxView *)sup isSubviewHidden: v]) [(TRBoxView *)sup setHidden: YES forSubview: v];
+  return YES;
+}
+static BOOL TRAllHidden(TRBoxView *b)
+{
+  for (NSView *s in [b subviews])
+    if (![b isSubviewHidden: s]) return NO;
+  return YES;
+}
+static void TRHideEmptyTemplateParts(NSView *v)
+{
+  for (NSView *s in [[v subviews] copy])
+    {
+      if ([[s identifier] hasPrefix: @"trslot-"])
+        {
+          if ([[s subviews] count] == 0) TRHideIfEmpty(s);
+          continue;                         /* the app's content: its own */
+        }
+      if ([s isKindOfClass: [NSTextField class]] && ![(NSTextField *)s isEditable]
+          && [[(NSTextField *)s stringValue] length] == 0 && [s identifier] == nil)
+        {
+          TRHideIfEmpty(s);
+          continue;
+        }
+      if ([s isKindOfClass: [TRBoxView class]])
+        {
+          TRHideEmptyTemplateParts(s);
+          if ([[s subviews] count] > 0 && TRAllHidden((TRBoxView *)s) && [v isKindOfClass: [TRBoxView class]]
+              && !TRBoxPaints((TRBoxView *)v, s))
+            TRHideIfEmpty(s);
+        }
+    }
+}
 void TRRegisterFocusWithinRoot(TRBoxView *root, NSString *css);
 
 /* A group's entry-rows share a label column: every row label (the pack's
@@ -1197,6 +1248,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
       if (v == nil) return nil;
+      TRHideEmptyTemplateParts(v);
       /* bind= on a role with text binds that text (its pack's label). */
       if (a[@"bind"] && TRRoleTextLabel(v) != nil)
         {

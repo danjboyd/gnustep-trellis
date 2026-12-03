@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Changed (roles):** empty template parts take no space. An unnamed label with no text (a group
+  with no description), an empty slot, and a plain box left with only hidden children are
+  hidden, like CSS's `:empty`. Named labels (ids) stay under their owners' control. From adwaita
+  and App Starter's render.
 - **Added:** `<entry-row layout="stacked|inline">` (default stacked) is a prop a pack selects on
   (fallback class `tr-entry-row-layout-{layout}`). Adwaita draws stacked as AdwEntryRow's floating
   title and inline as side labels, as in Mail's To/Cc rows. A group's shared label column now

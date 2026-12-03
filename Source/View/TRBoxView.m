@@ -260,8 +260,14 @@ NSColor *TRColorFromCSS(NSString *css)
        which a theme may not pair with its accent. */
     if ([c isEqualToString: @"accentcolortext"])
       {
-        NSColor *t = [NSColor colorWithCatalogName: @"System" colorName: @"accentTextColor"];
-        if (t != nil) return t;
+        /* Ask only when the list has it: libs-gui logs every miss. The
+           list changes with the theme, so it's checked each time (cheap). */
+        NSColorList *system = [NSColorList colorListNamed: @"System"];
+        if ([[system allKeys] containsObject: @"accentTextColor"])
+          {
+            NSColor *t = [system colorWithKey: @"accentTextColor"];
+            if (t != nil) return t;
+          }
       }
 #endif
 #ifdef GNUSTEP

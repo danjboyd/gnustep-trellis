@@ -1,0 +1,77 @@
+/* TRRoles.h - roles: one markup file, native under every theme (since
+   0.13; docs/design-roles.md).
+
+   A role element says what something is (<tag kind="accent">,
+   <banner kind="warning">, <list-row title=...>); the active theme's role
+   pack decides what it looks like. A pack is a components library (one
+   <component> per role, named after the role) plus declarations for
+   elements written with kind= (<button kind="primary">). Trellis owns the
+   roles' props: a pack implements them and can't change them, so a
+   document stays portable.
+
+   For theme T, a role comes from the first of these that has it:
+     1. a pack the app registered for T (+registerPack:forTheme:);
+     2. Resources/Trellis/roles.trellis in the active GSTheme's bundle;
+     3. Trellis's built-in pack for T;
+     4. the fallback pack (Trellis's own, drawn from the --tr-* tokens).
+
+   Step 1 (this release) has tag, badge, card, group, empty-state,
+   banner, row-list, list-row and entry-row, and button and field kinds.
+   window-header, nav-sidebar, nav-item, view-switcher, view-item, toast
+   and dialog are known but not built yet (a load error). An app's own
+   registered element or component of a role's name shadows the role.
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#ifndef TRELLIS_TRROLES_H
+#define TRELLIS_TRROLES_H
+
+#import <AppKit/AppKit.h>
+#import "TRElementRegistry.h"
+
+TR_ASSUME_NONNULL_BEGIN
+
+/* The role schema version this Trellis implements. A pack declares the
+   one it implements as <components roles-version="1">; a mismatch is
+   logged once. */
+TR_EXTERN const NSInteger TRRolesVersion;
+
+/* kind= values: <button kind=...> and <field kind=...>. */
+TR_EXTERN NSArray<NSString *> *TRButtonKinds(void);   /* primary, secondary, destructive, close, undo */
+TR_EXTERN NSArray<NSString *> *TRFieldKinds(void);    /* search */
+
+TR_MAIN_THREAD
+@interface TRRolePack : NSObject
+/* A components library whose component names are role names (other
+   names are an error). */
++ (nullable instancetype)packWithComponentsString:(NSString *)source name:(NSString *)name error:(NSError **)error;
++ (nullable instancetype)packWithComponentsFile:(NSString *)path error:(NSError **)error;
+@property (nonatomic, readonly, copy) NSString *name;
+/* From <components roles-version="N">; 0 when not given. */
+@property (nonatomic, readonly) NSInteger rolesVersion;
+@property (nonatomic, readonly) TRElementRegistry *registry;
+@property (nonatomic, readonly, copy) NSSet<NSString *> *roleNames;
+
+/* Declarations for <element kind="kind"> (under the document's own
+   rules); nil removes them. */
+- (void)setDeclarations:(nullable NSString *)declarations forElement:(NSString *)element kind:(NSString *)kind;
+- (nullable NSString *)declarationsForElement:(NSString *)element kind:(NSString *)kind;
+
+/* nil unregisters. Documents loaded afterwards use it. */
++ (void)registerPack:(nullable TRRolePack *)pack forTheme:(NSString *)themeName;
+/* [[GSTheme theme] name] on GNUstep ("GNUstep" when it has none); "Aqua"
+   on macOS. */
++ (NSString *)activeThemeName;
++ (TRRolePack *)fallbackPack;
+/* The lookup order above, for a theme (registered, theme bundle,
+   built in, fallback; the ones that exist). */
++ (NSArray<TRRolePack *> *)packsForTheme:(NSString *)themeName;
+/* The pack that draws a role under the active theme. */
++ (nullable TRRolePack *)packForRole:(NSString *)role;
+@end
+
+TR_ASSUME_NONNULL_END
+
+#endif

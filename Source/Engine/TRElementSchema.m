@@ -126,6 +126,23 @@ static NSString *TRPropTypeName(TRPropType t)
 }
 @end
 
+NSSet<NSString *> *TRRoleElementNames(void)
+{
+  static NSSet *set;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    set = [NSSet setWithObjects: @"window-header", @"nav-sidebar", @"nav-item", @"row-list", @"list-row",
+                                 @"group", @"entry-row", @"tag", @"badge", @"view-switcher", @"view-item",
+                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", nil];
+  });
+  return set;
+}
+
+BOOL TRIsThemeSpecificAttribute(NSString *name)
+{
+  return [name hasPrefix: @"gnome-"] || [name hasPrefix: @"winui-"] || [name hasPrefix: @"mac-"];
+}
+
 NSSet<NSString *> *TRCommonElementAttributes(void)
 {
   static NSSet *set;
@@ -392,7 +409,8 @@ static id TRCheckValue(TRProp *p, NSString *raw, NSString *name, NSString *prop,
 {
   NSString *name = e.name;
   NSDictionary *props = _elements[name];
-  BOOL builtIn = [[TRElementSchema builtInElementNames] containsObject: name];
+  /* A role is known too, unless a registered element of that name shadows it. */
+  BOOL builtIn = [[TRElementSchema builtInElementNames] containsObject: name] || [TRRoleElementNames() containsObject: name];
   if (_allowed && ![_allowed containsObject: name])
     {
       if (error)
@@ -419,6 +437,11 @@ static id TRCheckValue(TRProp *p, NSString *raw, NSString *name, NSString *prop,
   for (NSString *attr in e.attributeOrder)
     {
       if ([TRCommonElementAttributes() containsObject: attr]) continue;
+      if (TRIsThemeSpecificAttribute(attr) && [TRRoleElementNames() containsObject: name])
+        {
+          out[attr] = a[attr];
+          continue;
+        }
       TRProp *p = props[attr];
       if (p == nil)
         {

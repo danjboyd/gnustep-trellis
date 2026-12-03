@@ -31,6 +31,13 @@ NSString *const TRMarkupErrorKindKey = @"kind";
 }
 @end
 
+
+static TRKindDeclarationsProvider gTRKindProvider;
+void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider provider)
+{
+  gTRKindProvider = [provider copy];
+}
+
 @implementation TRMarkupElement
 - (instancetype)init
 {
@@ -1049,6 +1056,18 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
       TRMatchedDeclarations *m = [TRMatchedDeclarations new];
       m->_declarations = def;
       [out addObject: m];
+    }
+  NSString *kind = e->_attributes[@"kind"];
+  if (kind != nil && gTRKindProvider != nil)
+    {
+      NSString *kd = gTRKindProvider(e->_name, kind);
+      if ([kd length])
+        {
+          TRMatchedDeclarations *m = [TRMatchedDeclarations new];
+          m->_declarations = kd;
+          m->_line = e->_line;
+          [out addObject: m];
+        }
     }
   /* dir="rtl" (HTML): direction for the element and, by inheritance, its
      content; style rules and inline styles still override it. */

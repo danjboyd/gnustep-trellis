@@ -1,0 +1,184 @@
+/* Roles, step 1 (headless; docs/design-roles.md):
+   - the active theme's name; the fallback pack has the in-flow roles;
+   - each role builds from its props, children fill its slots, an
+     element's text is a tag's text;
+   - props are Trellis's: unknown or invalid ones are errors, gnome-/
+     winui-/mac- ones pass; a reserved role not built yet is an error;
+   - an app-registered pack overrides one role, the rest fall through;
+     a pack can only define roles; an app can't register a role name;
+   - button and field kinds: primary paints, unknown kinds are errors;
+   - lint finds nothing wrong in a roles document.
+   Prints ROLES OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRRoles.h"
+#import "TRInspect.h"
+#import "TRLint.h"
+
+static int gFail = 0;
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+@interface Owner : NSObject
+@property (nonatomic, strong) NSTextField *toField;
+- (void)relaunch:(id)sender;
+@end
+@implementation Owner
+- (void)relaunch:(id)sender { (void)sender; }
+@end
+
+static TRBoxView *Load(NSString *src, id owner, NSError **err)
+{
+  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: src name: @"roles.trellis" error: err];
+  TRBoxView *b = doc ? [TRLoader loadDocument: doc owner: owner options: nil error: err] : nil;
+  if (b)
+    {
+      [b setFrame: NSMakeRect(0, 0, 600, 800)];
+      [b layoutTrellis];
+    }
+  return b;
+}
+
+static NSView *Find(NSView *r, NSString *i) { return [TRLoader viewWithIdentifier: i inView: r]; }
+
+/* The texts of the labels under a view, in order. */
+static void Texts(NSView *v, NSMutableArray *out)
+{
+  if ([v isKindOfClass: [NSTextField class]] && ![(NSTextField *)v isEditable] && [[(NSTextField *)v stringValue] length])
+    [out addObject: [(NSTextField *)v stringValue]];
+  for (NSView *s in [v subviews]) Texts(s, out);
+}
+static NSArray *TextsIn(NSView *v) { NSMutableArray *a = [NSMutableArray array]; Texts(v, a); return a; }
+
+static NSString *ErrorText(NSString *src)
+{
+  NSError *err = nil;
+  TRBoxView *b = Load(src, nil, &err);
+  return b ? nil : ([err localizedDescription] ?: @"(no message)");
+}
+
+static BOOL Contains(NSString *s, NSString *part) { return s != nil && [s rangeOfString: part].location != NSNotFound; }
+
+int main(void)
+{
+  @autoreleasepool
+    {
+     @try {
+      [NSApplication sharedApplication];
+      NSString *theme = [TRRolePack activeThemeName];
+      Expect("the active theme has a name", [theme length] > 0);
+      TRRolePack *fb = [TRRolePack fallbackPack];
+      NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
+                                           @"row-list", @"list-row", @"entry-row", nil];
+      Expect("the fallback pack has the in-flow roles, at roles-version 1",
+             [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
+
+      Owner *owner = [Owner new];
+      NSError *err = nil;
+      NSString *src =
+        @"<column style=\"padding: 10px; gap: 8px\">\n"
+        @"  <banner id=\"bn\" no-outlet=\"yes\" kind=\"warning\" text=\"A new build is ready\">\n"
+        @"    <button id=\"relaunch\" no-outlet=\"yes\" kind=\"primary\" action=\"relaunch:\">Relaunch</button>\n"
+        @"  </banner>\n"
+        @"  <group id=\"grp\" no-outlet=\"yes\" heading=\"Message\" description=\"Who it goes to\">\n"
+        @"    <entry-row id=\"er\" no-outlet=\"yes\" label=\"To\"><field id=\"toField\" placeholder=\"Recipients\"/></entry-row>\n"
+        @"  </group>\n"
+        @"  <row-list id=\"rl\" no-outlet=\"yes\" heading=\"Needs me\" count=\"2\" gnome-style=\"boxed\">\n"
+        @"    <list-row id=\"lr\" no-outlet=\"yes\" title=\"Quarterly plan\" subtitle=\"Jordan Lee\" meta=\"11:21\" unread=\"yes\">\n"
+        @"      <tag id=\"tg\" no-outlet=\"yes\" slot=\"end\" kind=\"accent\">Reply</tag>\n"
+        @"    </list-row>\n"
+        @"    <list-row title=\"Team offsite\" winui-density=\"compact\"><badge slot=\"start\" count=\"3\"/></list-row>\n"
+        @"  </row-list>\n"
+        @"  <card id=\"cd\" no-outlet=\"yes\"><label>Inside the card</label></card>\n"
+        @"  <empty-state id=\"es\" no-outlet=\"yes\" title=\"Nothing here\" text=\"Mail you're asked about shows up here.\"/>\n"
+        @"</column>";
+      TRBoxView *box = Load(src, owner, &err);
+      if (box == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+      Expect("a document with every in-flow role loads", box != nil);
+      Expect("banner: its text, and the button in its slot",
+             [TextsIn(Find(box, @"bn")) containsObject: @"A new build is ready"]
+             && [Find(Find(box, @"bn"), @"relaunch") isKindOfClass: [NSButton class]]);
+      Expect("group: heading and description", [TextsIn(Find(box, @"grp")) containsObject: @"Message"]
+             && [TextsIn(Find(box, @"grp")) containsObject: @"Who it goes to"]);
+      NSView *er = Find(box, @"er");
+      Expect("entry-row: the label, and the field (an outlet) inside it",
+             [TextsIn(er) containsObject: @"To"] && owner.toField != nil && [owner.toField isDescendantOf: er]);
+      Expect("entry-row: the field fills the row after the label",
+             NSWidth([owner.toField frame]) > NSWidth([er frame]) / 2);
+      NSView *lr = Find(box, @"lr");
+      NSArray *lt = TextsIn(lr);
+      Expect("list-row: title, subtitle, meta, and a tag in its end slot",
+             [lt containsObject: @"Quarterly plan"] && [lt containsObject: @"Jordan Lee"] && [lt containsObject: @"11:21"]
+             && [Find(lr, @"tg") isDescendantOf: lr] && [lt containsObject: @"Reply"]);
+      Expect("list-row: the end slot is after the text", NSMinX([Find(lr, @"tg") convertRect: [Find(lr, @"tg") bounds] toView: lr])
+             > NSMaxX([[lr subviews][1] frame]) - 1);
+      Expect("tag: the element's text is its text", [TextsIn(Find(box, @"tg")) isEqual: @[ @"Reply" ]]);
+      Expect("row-list: heading and count", [TextsIn(Find(box, @"rl")) containsObject: @"Needs me"]
+             && [TextsIn(Find(box, @"rl")) containsObject: @"2"] && [TextsIn(Find(box, @"rl")) containsObject: @"3"]);
+      Expect("card and empty-state", [TextsIn(Find(box, @"cd")) containsObject: @"Inside the card"]
+             && [TextsIn(Find(box, @"es")) containsObject: @"Nothing here"]);
+
+      /* Props are Trellis's. */
+      Expect("an invalid kind is a prop error", Contains(ErrorText(@"<column><tag kind=\"purple\">x</tag></column>"), @"kind"));
+      Expect("an unknown prop is an error", Contains(ErrorText(@"<column><badge colour=\"red\"/></column>"), @"unknown prop"));
+      Expect("gnome-, winui- and mac- props pass", ErrorText(@"<column><card gnome-x=\"1\" winui-y=\"2\" mac-z=\"3\"/></column>") == nil);
+      Expect("a reserved role not built yet is an error", Contains(ErrorText(@"<column><toast text=\"Moved\"/></column>"), @"isn't built yet"));
+      TRElementRegistry *appReg = [TRElementRegistry new];
+      BOOL regOK = [appReg registerComponentsFromString: @"<component name=\"card\"><prop name=\"what\" type=\"string\"/>"
+                                                         @"<row><label>mine: {what}</label></row></component>" name: @"app" error: NULL];
+      TRLoadOptions *ao = [TRLoadOptions new];
+      ao.registry = appReg;
+      TRMarkupDocument *ad = [TRMarkupDocument documentWithString: @"<column><card id=\"c\" no-outlet=\"yes\" what=\"x\"/><tag id=\"t\" no-outlet=\"yes\">y</tag></column>"
+                                                             name: @"app.trellis" error: NULL];
+      TRBoxView *ab = [TRLoader loadDocument: ad owner: nil options: ao error: &err];
+      Expect("an app's own component named like a role shadows it; other roles still work",
+             regOK && [TextsIn(Find(ab, @"c")) isEqual: @[ @"mine: x" ]] && [TextsIn(Find(ab, @"t")) isEqual: @[ @"y" ]]);
+
+      /* A pack for the active theme overrides one role. */
+      TRRolePack *mine = [TRRolePack packWithComponentsString:
+        @"<components roles-version=\"1\"><component name=\"tag\">"
+        @"<prop name=\"kind\" type=\"string\" default=\"neutral\"/><prop name=\"text\" type=\"string\" default=\"\"/>"
+        @"<row class=\"mytag\"><label>[{text}]</label></row></component></components>" name: @"test pack" error: &err];
+      Expect("a pack of roles loads", mine != nil && mine.rolesVersion == 1);
+      Expect("a pack can only define roles", [TRRolePack packWithComponentsString:
+        @"<components><component name=\"mail-row\"><row/></component></components>" name: @"bad" error: NULL] == nil);
+      [TRRolePack registerPack: mine forTheme: theme];
+      TRBoxView *ob = Load(@"<column><tag id=\"t\" no-outlet=\"yes\" kind=\"accent\">Reply</tag><badge id=\"b\" no-outlet=\"yes\" count=\"4\"/></column>", nil, &err);
+      Expect("the registered pack draws tag", [TextsIn(Find(ob, @"t")) isEqual: @[ @"[Reply]" ]]);
+      Expect("...and badge falls through to the fallback", [TextsIn(Find(ob, @"b")) isEqual: @[ @"4" ]]);
+      Expect("props are still Trellis's under another pack", Contains(ErrorText(@"<column><tag kind=\"purple\"/></column>"), @"kind"));
+      [TRRolePack registerPack: nil forTheme: theme];
+
+      /* Kinds. */
+      TRBoxView *kb = Load(@"<column><button id=\"p\" no-outlet=\"yes\" kind=\"primary\">Send</button>"
+                           @"<button id=\"s\" no-outlet=\"yes\" kind=\"secondary\">Later</button>"
+                           @"<field id=\"q\" no-outlet=\"yes\" kind=\"search\"/></column>", nil, &err);
+      Expect("button and field kinds load", kb != nil);
+      Expect("a primary button paints (the pack's declarations: a styled cell)",
+             ![[(NSButton *)Find(kb, @"p") cell] isMemberOfClass: [NSButtonCell class]]);
+      Expect("a secondary button stays a native button", [[(NSButton *)Find(kb, @"s") cell] isMemberOfClass: [NSButtonCell class]]);
+      Expect("an unknown button kind is an error", Contains(ErrorText(@"<column><button kind=\"loud\">x</button></column>"), @"use primary"));
+      Expect("kind= on a checkbox is an error", Contains(ErrorText(@"<column><checkbox kind=\"primary\"/></column>"), @"kind="));
+      Expect("an unknown field kind is an error", Contains(ErrorText(@"<column><field kind=\"phone\"/></column>"), @"search"));
+
+      /* Lint. */
+      TRMarkupDocument *ld = [TRMarkupDocument documentWithString: src name: @"roles.trellis" error: NULL];
+      TRInspectOptions *io = [TRInspectOptions new];
+      io.ownerClass = [Owner class];
+      NSArray *fs = TRLintFindingsForDocument(ld, @[ @360, @800 ], io);
+      NSUInteger errors = 0;
+      for (TRLintFinding *f in fs) if (f.severity == TRLintSeverityError) { errors++; printf("     lint: %s\n", [f.message UTF8String]); }
+      Expect("lint finds no errors in a roles document", errors == 0);
+     } @catch (NSException *x) {
+      printf("FAIL exception: %s: %s\n", [[x name] UTF8String], [[x reason] UTF8String]);
+      gFail++;
+     }
+    }
+  printf("%s\n", gFail ? "ROLES FAIL" : "ROLES OK");
+  return gFail ? 1 : 0;
+}

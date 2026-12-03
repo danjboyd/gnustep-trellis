@@ -1,0 +1,328 @@
+/* TRRoles.m - role packs and the fallback pack (since 0.13).
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import "TRRoles.h"
+#import "TRMarkup.h"
+#import "TRElementSchema.h"
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+#endif
+
+const NSInteger TRRolesVersion = 1;
+
+NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo" ]; }
+NSArray *TRFieldKinds(void) { return @[ @"search" ]; }
+
+/* The fallback pack: plain boxes and labels drawn from the theme's
+   --tr-* tokens, so every role renders under any theme. */
+static NSString *const kTRFallbackRoles =
+  @"<components roles-version=\"1\">\n"
+  @"<style>\n"
+  @"  .tr-tag { align-self: flex-start; align-items: center; padding: 1px var(--tr-space-s); border-radius: 999px;\n"
+  @"            background-color: var(--tr-surface); border: 1px solid var(--tr-border); }\n"
+  @"  .tr-tag-label { font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-tag-accent { background-color: var(--tr-accent); border-color: var(--tr-accent); }\n"
+  @"  .tr-tag-accent .tr-tag-label { color: var(--tr-accent-text); }\n"
+  @"  .tr-tag-warning { background-color: var(--tr-warning); border-color: var(--tr-warning); }\n"
+  @"  .tr-tag-warning .tr-tag-label { color: var(--tr-warning-text); }\n"
+  @"  .tr-tag-success { border-color: var(--tr-accent); }\n"
+  @"  .tr-tag-success .tr-tag-label { color: var(--tr-accent); }\n"
+  @"  .tr-tag-error { border-color: var(--tr-danger); }\n"
+  @"  .tr-tag-error .tr-tag-label { color: var(--tr-danger); }\n"
+  @"  .tr-badge { align-self: center; align-items: center; padding: 0 var(--tr-space-s); border-radius: 999px;\n"
+  @"              background-color: var(--tr-muted); }\n"
+  @"  .tr-badge-label { color: var(--tr-window); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-card { gap: var(--tr-space-s); padding: var(--tr-space-m); border-radius: var(--tr-radius-l);\n"
+  @"             background-color: var(--tr-surface); border: 1px solid var(--tr-border); }\n"
+  @"  .tr-group { gap: var(--tr-space-s); }\n"
+  @"  .tr-group-heading { font-weight: bold; }\n"
+  @"  .tr-group-description { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-group-body { border: 1px solid var(--tr-border); border-radius: var(--tr-radius); background-color: var(--tr-surface); }\n"
+  @"  .tr-empty-state { flex-grow: 1; align-items: center; justify-content: center; gap: var(--tr-space-m);\n"
+  @"                    padding: var(--tr-space-xl); }\n"
+  @"  .tr-empty-state-icon { width: 32px; height: 32px; }\n"
+  @"  .tr-empty-state-icon- { display: none; }\n"
+  @"  .tr-empty-state-title { font-size: var(--tr-title-font-size); font-weight: bold; }\n"
+  @"  .tr-empty-state-text { color: var(--tr-muted); text-align: center; }\n"
+  @"  .tr-empty-state-actions { gap: var(--tr-space-s); }\n"
+  @"  .tr-banner { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);\n"
+  @"               background-color: var(--tr-surface); border-bottom: 1px solid var(--tr-border); }\n"
+  @"  .tr-banner-text { flex-grow: 1; flex-shrink: 1; }\n"
+  @"  .tr-banner-actions { gap: var(--tr-space-s); }\n"
+  @"  .tr-banner-warning { background-color: var(--tr-warning); }\n"
+  @"  .tr-banner-warning .tr-banner-text { color: var(--tr-warning-text); }\n"
+  @"  .tr-banner-error .tr-banner-text { color: var(--tr-danger); }\n"
+  @"  .tr-row-list { gap: var(--tr-space-xs); }\n"
+  @"  .tr-row-list-head { align-items: baseline; gap: var(--tr-space-s); }\n"
+  @"  .tr-row-list-heading { font-weight: bold; }\n"
+  @"  .tr-row-list-count { color: var(--tr-muted); }\n"
+  @"  .tr-row-list-rows { border: 1px solid var(--tr-border); border-radius: var(--tr-radius); background-color: var(--tr-surface); }\n"
+  @"  .tr-list-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m);\n"
+  @"                 border-bottom: 1px solid var(--tr-border); }\n"
+  @"  .tr-list-row-start { align-items: center; gap: var(--tr-space-xs); }\n"
+  @"  .tr-list-row-end { align-items: center; gap: var(--tr-space-xs); }\n"
+  @"  .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
+  @"  .tr-list-row-subtitle { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-list-row-meta { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }\n"
+  @"  .tr-list-row-selected-yes { background-color: var(--tr-highlight); }\n"
+  @"  .tr-list-row-selected-yes .tr-list-row-title { color: var(--tr-highlight-text); }\n"
+  @"  .tr-entry-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-xs) var(--tr-space-m); }\n"
+  @"  .tr-entry-row-label { color: var(--tr-muted); flex-shrink: 0; }\n"
+  @"  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
+  @"</style>\n"
+  @"<component name=\"tag\" description=\"A short status label on a row\">\n"
+  @"  <prop name=\"kind\" type=\"enum\" values=\"neutral, accent, warning, success, error\" default=\"neutral\"/>\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-tag tr-tag-{kind}\"><label class=\"tr-tag-label\">{text}</label></row>\n"
+  @"</component>\n"
+  @"<component name=\"badge\" description=\"A count\">\n"
+  @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-badge\"><label class=\"tr-badge-label\">{count}</label></row>\n"
+  @"</component>\n"
+  @"<component name=\"card\" description=\"A grouped block of content\">\n"
+  @"  <column class=\"tr-card\"><slot/></column>\n"
+  @"</component>\n"
+  @"<component name=\"group\" description=\"A titled set of rows\">\n"
+  @"  <prop name=\"heading\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"description\" type=\"string\" default=\"\"/>\n"
+  @"  <column class=\"tr-group\">\n"
+  @"    <label class=\"tr-group-heading\">{heading}</label>\n"
+  @"    <label class=\"tr-group-description\" wraps=\"yes\">{description}</label>\n"
+  @"    <column class=\"tr-group-body\"><slot/></column>\n"
+  @"  </column>\n"
+  @"</component>\n"
+  @"<component name=\"empty-state\" description=\"Nothing to show yet\">\n"
+  @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <column class=\"tr-empty-state\">\n"
+  @"    <label class=\"tr-empty-state-icon tr-empty-state-icon-{icon}\" icon=\"{icon}\"/>\n"
+  @"    <label class=\"tr-empty-state-title\">{title}</label>\n"
+  @"    <label class=\"tr-empty-state-text\" wraps=\"yes\">{text}</label>\n"
+  @"    <row class=\"tr-empty-state-actions\"><slot/></row>\n"
+  @"  </column>\n"
+  @"</component>\n"
+  @"<component name=\"banner\" description=\"A lasting message across the window\">\n"
+  @"  <prop name=\"kind\" type=\"enum\" values=\"info, warning, error, success\" default=\"info\"/>\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-banner tr-banner-{kind}\">\n"
+  @"    <label class=\"tr-banner-text\" wraps=\"yes\">{text}</label>\n"
+  @"    <row class=\"tr-banner-actions\"><slot/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"row-list\" description=\"A list of things to act on\">\n"
+  @"  <prop name=\"heading\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
+  @"  <column class=\"tr-row-list\">\n"
+  @"    <row class=\"tr-row-list-head\"><label class=\"tr-row-list-heading\">{heading}</label>"
+  @"<label class=\"tr-row-list-count\">{count}</label></row>\n"
+  @"    <column class=\"tr-row-list-rows\"><slot/></column>\n"
+  @"  </column>\n"
+  @"</component>\n"
+  @"<component name=\"list-row\" description=\"One row of a row-list\">\n"
+  @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"subtitle\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"meta\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"unread\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <prop name=\"selected\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <row class=\"tr-list-row tr-list-row-unread-{unread} tr-list-row-selected-{selected}\">\n"
+  @"    <row class=\"tr-list-row-start\"><slot name=\"start\"/></row>\n"
+  @"    <column class=\"tr-list-row-text\"><label class=\"tr-list-row-title\">{title}</label>"
+  @"<label class=\"tr-list-row-subtitle\">{subtitle}</label></column>\n"
+  @"    <label class=\"tr-list-row-meta\">{meta}</label>\n"
+  @"    <row class=\"tr-list-row-end\"><slot name=\"end\"/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"entry-row\" description=\"A labelled field (a field, tokens or textarea child)\">\n"
+  @"  <prop name=\"label\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-entry-row\">\n"
+  @"    <label class=\"tr-entry-row-label\">{label}</label>\n"
+  @"    <column class=\"tr-entry-row-field\"><slot/></column>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"</components>\n";
+
+@implementation TRRolePack
+{
+  NSString *_name;
+  NSInteger _version;
+  TRElementRegistry *_registry;
+  NSMutableDictionary<NSString *, NSString *> *_kinds;   /* "element kind" -> declarations */
+}
+
+static NSMutableDictionary<NSString *, TRRolePack *> *gTRRegisteredPacks;
+static NSMutableDictionary *gTRThemeBundlePacks;   /* theme name -> pack or NSNull */
+static NSMutableSet *gTRVersionWarned;
+
++ (instancetype)packWithComponentsString:(NSString *)source name:(NSString *)name error:(NSError **)error
+{
+  NSError *err = nil;
+  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: source name: name error: &err];
+  if (doc == nil)
+    {
+      if (error) *error = err;
+      return nil;
+    }
+  /* Only role names: a pack can't add elements. */
+  for (TRMarkupElement *c in doc.root.children)
+    if ([c.name isEqualToString: @"component"] && ![TRRoleElementNames() containsObject: c.attributes[@"name"] ?: @""])
+      {
+        if (error)
+          *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
+            NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu: <component name=\"%@\"> in a role pack: not a role (roles: %@)",
+                                         name, (unsigned long)c.line, c.attributes[@"name"],
+                                         [[[TRRoleElementNames() allObjects] sortedArrayUsingSelector: @selector(compare:)]
+                                           componentsJoinedByString: @", "]]}];
+        return nil;
+      }
+  TRElementRegistry *reg = [TRElementRegistry new];
+  if (![reg registerComponentsFromString: source name: name error: error]) return nil;
+  TRRolePack *p = [self new];
+  p->_name = [name copy];
+  p->_version = [doc.root.attributes[@"roles-version"] integerValue];
+  p->_registry = reg;
+  p->_kinds = [NSMutableDictionary dictionary];
+  return p;
+}
+
++ (instancetype)packWithComponentsFile:(NSString *)path error:(NSError **)error
+{
+  NSError *err = nil;
+  NSString *src = [NSString stringWithContentsOfFile: path encoding: NSUTF8StringEncoding error: &err];
+  if (src == nil)
+    {
+      if (error) *error = err;
+      return nil;
+    }
+  return [self packWithComponentsString: src name: path error: error];
+}
+
+- (NSString *)name { return _name; }
+- (NSInteger)rolesVersion { return _version; }
+- (TRElementRegistry *)registry { return _registry; }
+- (NSSet *)roleNames { return _registry.componentNames; }
+
+- (void)setDeclarations:(NSString *)declarations forElement:(NSString *)element kind:(NSString *)kind
+{
+  NSString *key = [NSString stringWithFormat: @"%@ %@", element, kind];
+  if (declarations) _kinds[key] = [declarations copy]; else [_kinds removeObjectForKey: key];
+}
+
+- (NSString *)declarationsForElement:(NSString *)element kind:(NSString *)kind
+{
+  return _kinds[[NSString stringWithFormat: @"%@ %@", element, kind]];
+}
+
++ (void)registerPack:(TRRolePack *)pack forTheme:(NSString *)themeName
+{
+  if (gTRRegisteredPacks == nil) gTRRegisteredPacks = [NSMutableDictionary dictionary];
+  if (pack) gTRRegisteredPacks[themeName] = pack; else [gTRRegisteredPacks removeObjectForKey: themeName];
+}
+
++ (NSString *)activeThemeName
+{
+#ifdef GNUSTEP
+  NSString *n = [[GSTheme theme] name];
+  return [n length] ? n : @"GNUstep";
+#else
+  return @"Aqua";
+#endif
+}
+
++ (TRRolePack *)fallbackPack
+{
+  static TRRolePack *fallback;
+  if (fallback == nil)
+    {
+      NSError *err = nil;
+      fallback = [self packWithComponentsString: kTRFallbackRoles name: @"Trellis fallback roles" error: &err];
+      if (fallback == nil)
+        [NSException raise: NSInternalInconsistencyException format: @"the fallback role pack doesn't load: %@",
+                                                                      [err localizedDescription]];
+      [fallback setDeclarations: @"background-color: var(--tr-accent); color: var(--tr-accent-text); "
+                                 @"border-radius: var(--tr-radius); padding: var(--tr-space-xs) var(--tr-space-m)"
+                     forElement: @"button" kind: @"primary"];
+      [fallback setDeclarations: @"background-color: var(--tr-surface); color: var(--tr-danger); "
+                                 @"border: 1px solid var(--tr-danger); border-radius: var(--tr-radius); "
+                                 @"padding: var(--tr-space-xs) var(--tr-space-m)"
+                     forElement: @"button" kind: @"destructive"];
+    }
+  return fallback;
+}
+
+/* Resources/Trellis/roles.trellis in the active theme's bundle, read once
+   per theme name. */
++ (TRRolePack *)themeBundlePackForTheme:(NSString *)themeName
+{
+#ifdef GNUSTEP
+  if (![themeName isEqualToString: [self activeThemeName]]) return nil;
+  if (gTRThemeBundlePacks == nil) gTRThemeBundlePacks = [NSMutableDictionary dictionary];
+  id cached = gTRThemeBundlePacks[themeName];
+  if (cached) return cached == [NSNull null] ? nil : cached;
+  NSString *path = [[[GSTheme theme] bundle] pathForResource: @"roles" ofType: @"trellis" inDirectory: @"Trellis"];
+  TRRolePack *p = nil;
+  if (path)
+    {
+      NSError *err = nil;
+      p = [self packWithComponentsFile: path error: &err];
+      if (p == nil) NSLog(@"Trellis: the %@ theme's role pack doesn't load: %@", themeName, [err localizedDescription]);
+    }
+  gTRThemeBundlePacks[themeName] = p ?: (id)[NSNull null];
+  return p;
+#else
+  (void)themeName;
+  return nil;
+#endif
+}
+
++ (NSArray *)packsForTheme:(NSString *)themeName
+{
+  NSMutableArray *out = [NSMutableArray array];
+  TRRolePack *p = gTRRegisteredPacks[themeName];
+  if (p) [out addObject: p];
+  p = [self themeBundlePackForTheme: themeName];
+  if (p) [out addObject: p];
+  /* Built-in packs per theme come with later steps; the fallback serves. */
+  [out addObject: [self fallbackPack]];
+  for (TRRolePack *q in out)
+    if (q != [self fallbackPack] && q.rolesVersion != TRRolesVersion)
+      {
+        if (gTRVersionWarned == nil) gTRVersionWarned = [NSMutableSet set];
+        if (![gTRVersionWarned containsObject: q.name])
+          {
+            [gTRVersionWarned addObject: q.name];
+            NSLog(@"Trellis: role pack %@ implements roles-version %ld; this Trellis implements %ld",
+                  q.name, (long)q.rolesVersion, (long)TRRolesVersion);
+          }
+      }
+  return out;
+}
+
++ (TRRolePack *)packForRole:(NSString *)role
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    if ([p.roleNames containsObject: role]) return p;
+  return nil;
+}
+
+@end
+
+/* kind= declarations come from the active theme's packs, first that has
+   them. Installed by the loader before its first load. */
+void TRRolesInstallKindProvider(void)
+{
+  static BOOL done;
+  if (done) return;
+  done = YES;
+  TRSetKindDeclarationsProvider(^NSString *(NSString *element, NSString *kind) {
+    for (TRRolePack *p in [TRRolePack packsForTheme: [TRRolePack activeThemeName]])
+      {
+        NSString *d = [p declarationsForElement: element kind: kind];
+        if (d) return d;
+      }
+    return nil;
+  });
+}

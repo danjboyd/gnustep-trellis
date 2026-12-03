@@ -251,6 +251,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/compose.m -o obj/gui-tests/compose $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popover.m -o obj/gui-tests/popover $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tokens.m -o obj/gui-tests/tokens $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/outlets.m -o obj/gui-tests/outlets $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled.m -o obj/gui-tests/disabled $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/direction.m -o obj/gui-tests/direction $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
@@ -353,6 +354,8 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/tokens > obj/gui-tests/tokens.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/tokens.log; then echo "TOKENS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/tokens.log | grep -E "^FAIL|TOKENS"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/outlets > obj/gui-tests/outlets.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/outlets.log | grep -E "^FAIL|OUTLETS"; \
 	  $(LINT) obj/gui-tests/tokens-bad.trellis --tokens-only > obj/gui-tests/linttokens.log 2>&1; \
 	  if [ "$$(grep -c "error \[token\]" obj/gui-tests/linttokens.log)" = 3 ]; then echo "LINTTOKENS OK"; \
 	  else echo "LINTTOKENS FAIL"; cat obj/gui-tests/linttokens.log; status=1; fi; \

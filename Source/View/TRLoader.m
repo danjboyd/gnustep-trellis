@@ -95,6 +95,54 @@ static BOOL TRResolveLabelFor(NSView *root, TRMarkupDocument *doc, NSError **err
   return YES;
 }
 
+/* Is the owner's <id> an outlet? Only an object property or an object ivar
+   (<id> or _<id>) is. A -set<Id>: of some other kind (a method that does
+   something else, or a scalar property) is a clash: handing it the view
+   used to crash far from the cause. */
+typedef NS_ENUM(NSInteger, TROutletMatch) {
+  TROutletMatchNone = 0,
+  TROutletMatchOutlet,
+  TROutletMatchOtherSetter
+};
+
+static NSString *TROutletSetterName(NSString *ident)
+{
+  return [NSString stringWithFormat: @"set%@%@:", [[ident substringToIndex: 1] uppercaseString],
+                                       [ident substringFromIndex: 1]];
+}
+
+static TROutletMatch TROutletMatchForOwner(id owner, NSString *ident)
+{
+  Class cls = [owner class];
+  const char *name = [ident UTF8String];
+  BOOL scalarSeen = NO;
+  for (Class c = cls; c != Nil; c = class_getSuperclass(c))
+    {
+      objc_property_t p = class_getProperty(c, name);
+      if (p != NULL)
+        {
+          const char *attrs = property_getAttributes(p);
+          if (attrs != NULL && strncmp(attrs, "T@", 2) == 0) return TROutletMatchOutlet;
+          scalarSeen = YES;
+          break;
+        }
+    }
+  if (!scalarSeen)
+    {
+      Ivar iv = class_getInstanceVariable(cls, name);
+      if (iv == NULL) iv = class_getInstanceVariable(cls, [[@"_" stringByAppendingString: ident] UTF8String]);
+      if (iv != NULL)
+        {
+          const char *t = ivar_getTypeEncoding(iv);
+          if (t != NULL && t[0] == '@') return TROutletMatchOutlet;
+          scalarSeen = YES;
+        }
+    }
+  if (scalarSeen || [owner respondsToSelector: NSSelectorFromString(TROutletSetterName(ident))])
+    return TROutletMatchOtherSetter;
+  return TROutletMatchNone;
+}
+
 static BOOL TRYes(NSString *v)
 {
   return v && ([v isEqualToString: @"yes"] || [v isEqualToString: @"true"] || [v isEqualToString: @"on"]
@@ -1577,15 +1625,22 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Outlet (not for ids inside a component's body: each use would
      overwrite the last). */
-  if (ident && owner != nil && !(gTRLoadOptions != nil && gTRLoadOptions->_componentBody))
+  if (ident && owner != nil && !TRYes(a[@"no-outlet"]) && !(gTRLoadOptions != nil && gTRLoadOptions->_componentBody))
     {
-      NSString *setter = [NSString stringWithFormat: @"set%@%@:", [[ident substringToIndex: 1] uppercaseString],
-                                                     [ident substringFromIndex: 1]];
-      BOOL hasIvar = class_getInstanceVariable([owner class], [ident UTF8String]) != NULL
-        || class_getInstanceVariable([owner class], [[@"_" stringByAppendingString: ident] UTF8String]) != NULL;
-      if ([owner respondsToSelector: NSSelectorFromString(setter)] || hasIvar)
+      TROutletMatch m = TROutletMatchForOwner(owner, ident);
+      if (m == TROutletMatchOutlet)
         [owner setValue: v forKey: ident];
-      else if (!TRYes(a[@"no-outlet"]))
+      else if (m == TROutletMatchOtherSetter)
+        {
+          /* A -set<Id>: that isn't an object property or ivar is some
+             other method; handing it the view crashes later, far away. */
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"outlet",
+                                                @"id '%@': %@ has a -%@ method or a non-object '%@', but no object property or ivar by that name, "
+                                                @"so it isn't an outlet (rename the id, declare an object property, or no-outlet=\"yes\")",
+                                                ident, NSStringFromClass([owner class]), TROutletSetterName(ident), ident);
+          return nil;
+        }
+      else
         {
           if (error) *error = TRLoadErrorOfKind(doc, e, @"outlet", @"id '%@': %@ has no outlet named '%@' (add a property, or no-outlet=\"yes\")",
                                           ident, NSStringFromClass([owner class]), ident);

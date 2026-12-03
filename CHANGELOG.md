@@ -5,6 +5,14 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Changed (outlets):** only an object property or object ivar named
+  like the id is an outlet. An id whose `-set<Id>:` is an unrelated
+  method, or whose property is a scalar, is now a load error of kind
+  `outlet` naming the method (and an `outlet` lint finding against the
+  owner class) instead of handing that method the view, which crashed
+  later far from the cause. `no-outlet="yes"` now means the id is never
+  assigned; before, it only silenced the missing-outlet error. Reported
+  by Mail AI.
 - **Added (in-app checks, TRInspect.h):** `TRLintFindingsForDocument()`
   lints a document at several widths offscreen, with each finding's
   width and source line, and reports load errors as `element`, `outlet`

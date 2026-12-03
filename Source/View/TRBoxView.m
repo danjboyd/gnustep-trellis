@@ -2340,11 +2340,150 @@ static void TRStrokeBorder(NSRect r, CGFloat bw, const CGFloat radii[4], NSStrin
   [p stroke];
 }
 
+/* box-shadow (since 0.13): "x y [blur [spread]] colour", comma-separated
+   layers; inset layers are skipped. A view can't draw outside its frame,
+   so a box's shadow is painted by its parent box, under the child and
+   outside the child's border box (as CSS clips it). */
+static NSArray *TRShadowLayers(NSString *v)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  NSMutableString *cur = [NSMutableString string];
+  int depth = 0;
+  for (NSUInteger i = 0; i < [v length]; i++)
+    {
+      unichar c = [v characterAtIndex: i];
+      if (c == '(') depth++;
+      else if (c == ')') depth--;
+      if (c == ',' && depth == 0) { [out addObject: [cur copy]]; [cur setString: @""]; continue; }
+      [cur appendFormat: @"%C", c];
+    }
+  if ([cur length]) [out addObject: [cur copy]];
+  return out;
+}
+
+static BOOL TRParseShadow(NSString *layer, CGFloat len[4], NSUInteger *count, NSString **colour)
+{
+  NSMutableArray *tokens = [NSMutableArray array];
+  NSMutableString *cur = [NSMutableString string];
+  int depth = 0;
+  for (NSUInteger i = 0; i < [layer length]; i++)
+    {
+      unichar c = [layer characterAtIndex: i];
+      if (c == '(') depth++;
+      else if (c == ')') depth--;
+      if ((c == ' ' || c == '\t') && depth == 0) { if ([cur length]) [tokens addObject: [cur copy]]; [cur setString: @""]; continue; }
+      [cur appendFormat: @"%C", c];
+    }
+  if ([cur length]) [tokens addObject: [cur copy]];
+  *count = 0;
+  NSMutableArray *rest = [NSMutableArray array];
+  for (NSString *t in tokens)
+    {
+      if ([t isEqualToString: @"inset"]) return NO;
+      unichar f = [t characterAtIndex: 0];
+      BOOL num = (f >= '0' && f <= '9') || f == '.' || (f == '-' && [t length] > 1 && ([t characterAtIndex: 1] >= '0' && [t characterAtIndex: 1] <= '9'));
+      if (num && *count < 4 && [rest count] == 0) len[(*count)++] = [t doubleValue];
+      else [rest addObject: t];
+    }
+  if (*count < 2) return NO;
+  *colour = [rest count] ? [rest componentsJoinedByString: @" "] : @"rgba(0, 0, 0, 0.3)";
+  return YES;
+}
+
+static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
+{
+  for (NSView *s in [box subviews])
+    {
+      if (![s isKindOfClass: [TRBoxView class]] || [box isSubviewHidden: s]) continue;
+      TRBoxView *b = (TRBoxView *)s;
+      if (b.node.style.display == TRDisplayContents) { TRCollectShadowed(b, out); continue; }
+      if (b.node.style.otherDeclarations[@"box-shadow"] != nil) [out addObject: b];
+    }
+}
+
+- (void)tr_drawChildShadows
+{
+  NSMutableArray *kids = [NSMutableArray array];
+  TRCollectShadowed(self, kids);
+  for (TRBoxView *k in kids)
+    {
+      NSDictionary *d = k.node.style.otherDeclarations;
+      NSString *sv = d[@"box-shadow"];
+      if ([[sv lowercaseString] isEqualToString: @"none"]) continue;
+      NSRect f = [self convertRect: [k bounds] fromView: k];
+      CGFloat base = MIN(MAX(0, [d[@"border-radius"] doubleValue]), MIN(NSWidth(f), NSHeight(f)) / 2);
+      static NSString *const ck[4] = { @"border-top-left-radius", @"border-top-right-radius",
+                                       @"border-bottom-right-radius", @"border-bottom-left-radius" };
+      CGFloat rad[4];
+      for (int i = 0; i < 4; i++) rad[i] = d[ck[i]] ? MIN(MAX(0, [d[ck[i]] doubleValue]), MIN(NSWidth(f), NSHeight(f)) / 2) : base;
+      NSBezierPath *boxPath = TRCornerPath(f, rad);
+      /* Clip to outside the child: the bounds with the child's shape cut out. */
+      NSBezierPath *outside = [NSBezierPath bezierPathWithRect: NSInsetRect(f, -200, -200)];
+      [outside appendBezierPath: boxPath];
+      [outside setWindingRule: NSEvenOddWindingRule];
+      NSArray *layers = TRShadowLayers(sv);
+      for (NSInteger li = (NSInteger)[layers count] - 1; li >= 0; li--)   /* the first layer on top */
+        {
+          CGFloat len[4] = { 0, 0, 0, 0 };
+          NSUInteger n = 0;
+          NSString *colour = nil;
+          if (!TRParseShadow(layers[li], len, &n, &colour)) continue;
+          NSColor *c = TRColorFromCSS(colour);
+          if (c == nil) continue;
+          CGFloat dx = len[0], dy = len[1], blur = n > 2 ? MAX(0, len[2]) : 0, spread = n > 3 ? len[3] : 0;
+          CGFloat sr[4];
+          for (int i = 0; i < 4; i++) sr[i] = MAX(0, rad[i] + spread);
+          NSRect shape = NSOffsetRect(NSInsetRect(f, -spread, -spread), dx, dy);
+          [NSGraphicsContext saveGraphicsState];
+          [outside addClip];
+          if (blur <= 0)
+            {
+              [c set];
+              [TRCornerPath(shape, sr) fill];
+            }
+          else
+            {
+#ifdef GNUSTEP
+              /* libs-back draws NSShadow without its blur: a soft edge from
+                 stacked fills, each a little smaller and as faint as the
+                 colour over the steps, so the middle is the colour and the
+                 edge fades out over `blur`. */
+              int steps = (int)MIN(12, MAX(3, ceil(blur)));
+              NSColor *rgb = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace] ?: c;
+              CGFloat a = [rgb alphaComponent];
+              NSColor *faint = [rgb colorWithAlphaComponent: 1 - pow(1 - a, 1.0 / steps)];
+              [faint set];
+              for (int k = 0; k < steps; k++)
+                {
+                  CGFloat grow = blur / 2 - blur * k / steps;   /* from +blur/2 out to -blur/2 in */
+                  CGFloat gr[4];
+                  for (int i = 0; i < 4; i++) gr[i] = MAX(0, sr[i] + grow);
+                  [TRCornerPath(NSInsetRect(shape, -grow, -grow), gr) fill];
+                }
+#else
+              /* The shape far off to the side casts its shadow back here. */
+              CGFloat away = 10000;
+              NSShadow *sh = [NSShadow new];
+              [sh setShadowColor: c];
+              [sh setShadowBlurRadius: blur];
+              /* NSShadow offsets are in unflipped units; this box is flipped. */
+              [sh setShadowOffset: NSMakeSize(away, 0)];
+              [sh set];
+              [[NSColor blackColor] set];
+              [TRCornerPath(NSOffsetRect(shape, -away, 0), sr) fill];
+#endif
+            }
+          [NSGraphicsContext restoreGraphicsState];
+        }
+    }
+}
+
 - (void)drawRect:(NSRect)dirty
 {
   if (_node.style.display == TRDisplayContents) return;   /* no box to draw */
   TR_TRACE_BEGIN("Draw", trace);
   [self drawBoxInRect: dirty];
+  [self tr_drawChildShadows];
   TR_TRACE_END("Draw", trace);
 }
 

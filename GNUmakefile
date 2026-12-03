@@ -98,10 +98,12 @@ TrellisPreview_OBJC_FILES = Tools/TrellisPreview/TPController.m
 TrellisPreview_GUI_LIBS = -lTrellis -lTrellisEngine
 TrellisPreview_MAIN_MODEL_FILE =
 
-ADDITIONAL_OBJCFLAGS += -fobjc-arc -fblocks -Wall -Wno-unused-function
+# override: a command-line ADDITIONAL_OBJCFLAGS (packagers pass -D flags that
+# way) would otherwise replace these, giving a non-ARC build that fails.
+override ADDITIONAL_OBJCFLAGS += -fobjc-arc -fblocks -Wall -Wno-unused-function
 # make hot_reload=no compiles TRLoader's dev hot-reload out (release builds).
 ifeq ($(hot_reload),no)
-ADDITIONAL_OBJCFLAGS += -DTR_NO_HOT_RELOAD
+override ADDITIONAL_OBJCFLAGS += -DTR_NO_HOT_RELOAD
 endif
 ADDITIONAL_INCLUDE_DIRS += -ISource/Engine -ISource/View
 ADDITIONAL_LIB_DIRS += -L./obj -L./$(GNUSTEP_OBJ_DIR)

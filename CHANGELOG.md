@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (tests):** `Tests/Markup/good/app-starter-form.trellis` is the shared roles fixture, App
+  Starter's "New app" form with every form role. It's linted by `make check` and loaded by ROLES;
+  theme packs render it to compare against their HIG.
 - **Added:** on `NSSystemColorsDidChangeNotification` (a light/dark flip or a palette reload without a
   theme switch), every Trellis tree re-applies its controls' text colours and redraws. Box fills and
   borders already resolved their colours at each draw. Themes that reload a palette should post it.

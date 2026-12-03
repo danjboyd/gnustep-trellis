@@ -892,7 +892,12 @@ static TRElementSchema *gTRLoadSchema;
 static BOOL gTRLoadInspecting;
 static char kTRDocumentOptionsKey;
 static char kTRComponentBaseStyleKey;
-static char kTRFormActionsKey;   /* a <form-actions> box: its @[button, element] pairs */
+static char kTRFormActionsKey;
+/* The slot a component's body is about to be built into (roles' selectors
+   across bodies): set around building each slot child. */
+static TRMarkupElement *gTRPendingHostParent;
+static NSArray *gTRPendingHostSiblings;
+static __weak TRMarkupElement *gTRPendingHostUse;   /* a <form-actions> box: its @[button, element] pairs */
 static char kTRActionArgumentKey;
 static char kTRErrorBoundaryKey;
 
@@ -2757,6 +2762,11 @@ void TRUpdateThemeTokens(void)
   TRMarkupDocument *fdoc = [TRMarkupDocument documentWithString: markup
                                                            name: [NSString stringWithFormat: @"component %@", n]
                                                           error: &err];
+  /* Used in another body's slot: the root matches selectors from there
+     (.tr-group-body .tr-list-row, :first-child among the slot's rows). */
+  if (fdoc != nil && gTRPendingHostUse == e)
+    [fdoc.root setHostParent: gTRPendingHostParent siblings: gTRPendingHostSiblings use: e];
+  gTRPendingHostUse = nil;
   TRBoxView *box = nil;
   if (fdoc != nil)
     {
@@ -2800,9 +2810,18 @@ void TRUpdateThemeTokens(void)
       TRBoxView *ph = (TRBoxView *)[TRLoader viewWithIdentifier: [@"trslot-" stringByAppendingString: sn] inView: box];
       if (![ph isKindOfClass: [TRBoxView class]]) continue;
       for (NSView *old in [[ph subviews] copy]) [old removeFromSuperview];
+      TRMarkupElement *slotElement = nil;
+      for (TRMarkupElement *fe in [fdoc allElements])
+        if ([[fe identifier] isEqualToString: [@"trslot-" stringByAppendingString: sn]]) { slotElement = fe; break; }
       for (TRMarkupElement *c in kids)
         {
+          gTRPendingHostParent = slotElement;
+          gTRPendingHostSiblings = kids;
+          gTRPendingHostUse = c;
           NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
+          gTRPendingHostUse = nil;
+          gTRPendingHostParent = nil;
+          gTRPendingHostSiblings = nil;
           if (cv == nil) return nil;
           [ph addSubview: cv];
           if (![self applyStylesOf: c toView: cv inBox: ph document: doc error: error]) return nil;

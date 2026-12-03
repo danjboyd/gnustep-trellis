@@ -431,6 +431,30 @@ int main(void)
                  moved && [[movedHelp stringValue] isEqualToString: @"Taken"]);
           [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         }
+        {
+          /* Selectors across role bodies: a nested role's root matches the
+             enclosing body's descendant rules, and :first-child/:last-child
+             among the slot's rows. */
+          TRRolePack *xp = [TRRolePack packWithComponentsString:
+            @"<components roles-version=\"1\"><style>"
+            @".x-body .x-row { background-color: #00ff00; } .x-row { background-color: #0000ff; }"
+            @".x-row:first-child { color: #111111; } .x-row:last-child { color: #222222; }</style>"
+            @"<component name=\"group\"><prop name=\"heading\" type=\"string\" default=\"\"/><prop name=\"description\" type=\"string\" default=\"\"/>"
+            @"<column class=\"x-body\"><slot/></column></component>"
+            @"<component name=\"list-row\"><prop name=\"title\" type=\"string\" default=\"\"/><row class=\"x-row\"><label>{title}</label></row></component>"
+            @"</components>" name: @"cross pack" error: &err];
+          [TRRolePack registerPack: xp forTheme: [TRRolePack activeThemeName]];
+          TRBoxView *xb = Load(@"<column><group><list-row id=\"r1\" no-outlet=\"yes\" title=\"a\"/><list-row id=\"r2\" no-outlet=\"yes\" title=\"b\"/>"
+                               @"<list-row id=\"r3\" no-outlet=\"yes\" title=\"c\"/></group><list-row id=\"r4\" no-outlet=\"yes\" title=\"d\"/></column>", nil, &err);
+          NSDictionary *(^D)(NSString *) = ^NSDictionary *(NSString *i) { return [(TRBoxView *)Find(xb, i) node].style.otherDeclarations; };
+          Expect("nested role: the enclosing body's descendant rule beats a less specific one",
+                 [D(@"r2")[@"background-color"] isEqualToString: @"#00ff00"] && [D(@"r4")[@"background-color"] isEqualToString: @"#0000ff"]);
+          Expect("nested role: :first-child and :last-child count the slot's rows",
+                 [D(@"r1")[@"color"] isEqualToString: @"#111111"] && [D(@"r3")[@"color"] isEqualToString: @"#222222"]
+                 && D(@"r2")[@"color"] == nil);
+          if (![D(@"r1")[@"color"] isEqualToString: @"#111111"]) printf("     r1=%s r2=%s r3=%s\n", [[D(@"r1") description] UTF8String], [[D(@"r2") description] UTF8String], [[D(@"r3") description] UTF8String]);
+          [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+        }
         Expect("&#x...; and &#...; decode in text and attributes",
                [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]
                && [[(NSTextField *)Find(Find(cr, @"c2"), @"tr-entry-row-status") stringValue] isEqualToString: want2]);

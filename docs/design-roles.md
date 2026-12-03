@@ -71,6 +71,17 @@ window under WinUITheme, and a Mac window on macOS.
   lint catches a typo, and the shared vocabulary isn't cut down to what
   every platform has.
 
+## Selectors across roles (packs)
+
+A role used in another role's slot (an entry-row in a group) has its own
+template, but its root matches the pack's selectors as if it sat in the
+enclosing template, which is ordinary CSS in a single document:
+`.adw-group-body .adw-entry-row` reaches it, and `:first-child`,
+`:last-child` and `:nth-child()` count it among the slot's children at the
+use site (AdwPreferencesGroup's rounded first and last rows, a SettingsCard
+group drawn as one card). Selectors don't reach *into* a nested role's
+template, only its root.
+
 ## Row focus and bare fields (packs)
 
 - `<kind element="entry-row" name="focus">CSS</kind>` (also `list-row`): applied to the row's root

@@ -369,6 +369,38 @@ int main(void)
         Expect("shown in code but display: none: still out", [cs isPaneHidden: side]);
         [cw close];
       }
+      /* Outside a TRBoxView (an app put the split in a plain view), the
+         split itself is the query container: its width decides. */
+      {
+        TRBoxView *pr = Load(@"<column class=\"wrap\"><split id=\"ps\"><box id=\"pside\" class=\"side\"/><box id=\"pmain\"/></split></column>"
+                             @"<style> .wrap { container-type: inline-size; } .side { width: 120px; }"
+                             @" @container (max-width: 500px) { .side { display: none; } } </style>", &err);
+        if (pr == nil) { printf("plain spec: %s\n", [[err localizedDescription] UTF8String]); return 2; }
+        [pr setFrame: NSMakeRect(0, 0, 800, 200)];
+        [pr layoutTrellis];
+        TRSplitView *ps = (TRSplitView *)[TRLoader viewWithIdentifier: @"ps" inView: pr];
+        NSView *pside = [TRLoader viewWithIdentifier: @"pside" inView: pr];
+        Expect("(the side pane is found)", pside != nil);
+        NSView *plain = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 800, 200)];
+        NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 800, 200)
+                                                   styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [pw setReleasedWhenClosed: NO];
+        [pw setContentView: plain];
+        [ps removeFromSuperview];
+        [plain addSubview: ps];
+        [ps setFrame: NSMakeRect(0, 0, 800, 200)];
+        [ps layoutSubtreeIfNeeded];
+        [ps adjustSubviews];
+        Expect("split in a plain view, 800 wide: the side pane is shown", ![ps isPaneHidden: pside]);
+        [ps setFrame: NSMakeRect(0, 0, 400, 200)];
+        [ps adjustSubviews];
+        Expect("split in a plain view, 400 wide: the query on the split's width hides it", [ps isPaneHidden: pside]);
+        [ps setFrame: NSMakeRect(0, 0, 800, 200)];
+        [ps adjustSubviews];
+        Expect("...and wider again brings it back", ![ps isPaneHidden: pside]);
+        [pw close];
+      }
       Expect("hidden=\"maybe\" on a pane is an error",
              Load(@"<column><split><box hidden=\"maybe\"/><box/></split></column>", &err) == nil);
 

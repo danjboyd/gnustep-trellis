@@ -49,7 +49,10 @@ TR_MAIN_THREAD
    A pane is out while either half says so: this API's (and markup
    hidden=) state, or display: none in the pane's own resolved style (a
    rule or container query). Style wins: -setHidden:NO can't show a pane
-   whose style says display: none; change the style instead. */
+   whose style says display: none; change the style instead.
+   Container queries in a pane test the nearest container outside the
+   split; when the split isn't in a TRBoxView, the split itself is the
+   container (its width). */
 - (void)setHidden:(BOOL)hidden forPane:(NSView *)pane;
 - (BOOL)isPaneHidden:(NSView *)pane;
 

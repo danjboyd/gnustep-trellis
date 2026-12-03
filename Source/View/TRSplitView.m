@@ -54,6 +54,7 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   NSInteger _keyDivider; /* the divider the keyboard moves */
   BOOL _disabled;        /* no dragging, no keyboard */
   BOOL _syncing;         /* re-reading the panes' display: none */
+  TRNode *_ownQueryNode; /* the query container when the split isn't in a box */
 }
 
 - (instancetype)initWithDirection:(TRSplitDirection)direction
@@ -204,13 +205,31 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
    tests the container around the split) is out like a hidden one. Each
    pane's own tree is laid out once to re-evaluate its conditions. YES if
    any pane came or went. */
+/* The node container queries in a pane test: the split's own node in the
+   box around it, or, when the split isn't in a TRBoxView (an app placed
+   it in a plain view or made it a window's content view), a stand-in
+   query container the split's size. */
+- (TRNode *)tr_queryContainerNode
+{
+  NSView *sv = [self superview];
+  if ([sv isKindOfClass: [TRBoxView class]])
+    {
+      _ownQueryNode = nil;
+      return [(TRBoxView *)sv nodeForSubview: self];
+    }
+  if (_ownQueryNode == nil)
+    _ownQueryNode = [TRNode nodeWithDeclarations: @"container-type: inline-size" error: NULL];
+  NSSize s = [self bounds].size;
+  [_ownQueryNode layoutWithAvailableSize: TRSizeMake(s.width, s.height)];
+  return _ownQueryNode;
+}
+
 - (BOOL)syncStyleHidden
 {
   if (_syncing) return NO;
   _syncing = YES;
   BOOL changed = NO;
-  NSView *sv = [self superview];
-  TRNode *cq = [sv isKindOfClass: [TRBoxView class]] ? [(TRBoxView *)sv nodeForSubview: self] : nil;
+  TRNode *cq = [self tr_queryContainerNode];
   for (TRSplitPane *p in [_panes copy])
     {
       NSView *v = p->view ?: p->parked;
@@ -404,8 +423,7 @@ static void TRReadPaneSizing(TRSplitPane *p, TRStyle *st, BOOL row)
       [self distribute: [self available] - sum];
     }
   /* Container queries in a pane test the container outside the split. */
-  NSView *sv = [self superview];
-  TRNode *cq = [sv isKindOfClass: [TRBoxView class]] ? [(TRBoxView *)sv nodeForSubview: self] : nil;
+  TRNode *cq = [self tr_queryContainerNode];
   for (TRSplitPane *p in _panes)
     if ([p->view isKindOfClass: [TRBoxView class]]) ((TRBoxView *)p->view).node.containerQueryParent = cq;
   NSSize s = [self bounds].size;

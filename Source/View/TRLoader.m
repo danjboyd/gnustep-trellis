@@ -1036,6 +1036,33 @@ static id TRWithLoadOptions(TRLoadOptions *options, id (^block)(void))
 
 NSTextField *TRRoleTextLabel(NSView *v);
 
+/* A group's entry-rows share a label column: every row label (the pack's
+   id tr-entry-row-label) gets the widest one's width as its min-width,
+   so the fields line up. */
+static void TRCollectIdentified(NSView *v, NSString *ident, NSMutableArray *out)
+{
+  if ([[v identifier] isEqualToString: ident]) [out addObject: v];
+  for (NSView *s in [v subviews]) TRCollectIdentified(s, ident, out);
+}
+static void TRAlignEntryRowLabels(NSView *group)
+{
+  NSMutableArray *labels = [NSMutableArray array];
+  TRCollectIdentified(group, @"tr-entry-row-label", labels);
+  if ([labels count] < 2) return;
+  CGFloat w = 0;
+  for (NSView *l in labels)
+    if ([l isKindOfClass: [NSControl class]]) w = MAX(w, ceil([[(NSControl *)l cell] cellSize].width));
+  if (w <= 0) return;
+  for (NSView *l in labels)
+    {
+      NSView *sup = [l superview];
+      TRNode *node = [sup isKindOfClass: [TRBoxView class]] ? [(TRBoxView *)sup nodeForSubview: l] : nil;
+      if (node == nil) continue;
+      node.style.minWidth = TRPx(w);
+      [node markDirty];
+    }
+}
+
 @implementation TRLoader
 
 static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
@@ -1169,6 +1196,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           [ma removeObjectForKey: @"format"];
           a = ma;
         }
+      if ([n isEqualToString: @"entry-row"])
+        for (TRMarkupElement *c in e.children)
+          if ([c.name isEqualToString: @"textarea"] && c.attributes[@"slot"] == nil)
+            for (NSView *tv in [TRLoader tr_allViewsOfClass: [TRTextArea class] in: v])
+              [(TRTextArea *)tv setDrawsFieldBezel: YES];
+      if ([n isEqualToString: @"group"])
+        TRAlignEntryRowLabels(v);
       if ([n isEqualToString: @"entry-row"] && [rp[@"label"] length])
         {
           /* The row's label names its control (assistive tech, lint). */
@@ -2353,6 +2387,14 @@ void TRUpdateThemeTokens(void)
       [h addItem: wrap kind: isSearch ? @"search" : (c.attributes[@"kind"] ?: @"secondary") slot: slot];
     }
   return h;
+}
+
++ (NSArray *)tr_allViewsOfClass:(Class)cls in:(NSView *)v
+{
+  NSMutableArray *out = [NSMutableArray array];
+  if ([v isKindOfClass: cls]) [out addObject: v];
+  for (NSView *s in [v subviews]) [out addObjectsFromArray: [self tr_allViewsOfClass: cls in: s]];
+  return out;
 }
 
 + (NSArray *)tr_allButtonsIn:(NSView *)v

@@ -123,7 +123,9 @@ static NSUInteger gTRHeaderSerial;
     {
       if ([slot isEqualToString: @"flexible-space"])
         {
-          if ([ids count] && ![[ids lastObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier])
+          /* A leading one counts too: with only the end group present (a
+             lone primary), it still pushes that group to the end. */
+          if (![[ids lastObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier])
             [ids addObject: NSToolbarFlexibleSpaceItemIdentifier];
           continue;
         }
@@ -139,6 +141,7 @@ static NSUInteger gTRHeaderSerial;
     if (![placed containsIndex: i])
       [ids addObject: [self tr_identifierForItem: i]];
   while ([[ids lastObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [ids removeLastObject];
+  if ([ids count] == 0) return ids;
   return ids;
 }
 

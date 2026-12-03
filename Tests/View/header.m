@@ -184,6 +184,24 @@ int main(void)
                [eo isEqual: (@[ @"closeB", @"|", @"agentB", @"sendB" ])]);
         if (![eo isEqual: (@[ @"closeB", @"|", @"agentB", @"sendB" ])]) printf("     order: %s\n", [[eo componentsJoinedByString: @" "] UTF8String]);
         [ew close];
+
+        /* A lone primary still goes to the end: the order's leading
+           flexible space is kept. */
+        TRMarkupDocument *ld = [TRMarkupDocument documentWithString:
+          @"<column><window-header title=\"New app\"><button id=\"createB\" no-outlet=\"yes\" kind=\"primary\">Create app</button>"
+          @"</window-header></column>" name: @"l.trellis" error: NULL];
+        TRBoxView *lb = [TRLoader loadDocument: ld owner: nil options: nil error: &err];
+        NSWindow *lw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 500, 200) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [lw setReleasedWhenClosed: NO];
+        [lw setContentView: lb];
+        NSMutableArray *lo = [NSMutableArray array];
+        for (NSToolbarItem *it in [[lw toolbar] items])
+          [lo addObject: [[it itemIdentifier] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier] ? @"|"
+                         : ([[[[it view] subviews] firstObject] identifier] ?: @"?")];
+        Expect("a lone primary is pushed to the end (leading flexible space kept)", [lo isEqual: (@[ @"|", @"createB" ])]);
+        if (![lo isEqual: (@[ @"|", @"createB" ])]) printf("     order: %s\n", [[lo componentsJoinedByString: @" "] UTF8String]);
+        [lw close];
       }
 
       /* Theme hooks: item kinds in identifiers, search in the title bar, subtitle. */

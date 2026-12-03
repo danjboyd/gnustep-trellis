@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (from App Starter's first render):** a header with only a primary button put it at the
+  start, because the pack order's leading flexible space was dropped. It now goes to the end. In
+  a `<group>`, entry-row labels share one column, so the fields line up; packs name the row
+  label `tr-entry-row-label`. A `<textarea>` in an `<entry-row>` draws like the theme's text
+  field, with its bezel, fill and text inset.
 - **Changed:** an icon asked for at more than 1.25× the theme's largest raster (a 16px symbolic in a
   64px empty state) uses Trellis's vector icon, which stays crisp. Theme vectors and icons at
   their own size are kept. From adwaita.

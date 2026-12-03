@@ -162,6 +162,23 @@ int main(void)
         Expect("group: entry-row fields line up (shared label column)", fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1 && x1 > 20);
         if (!(fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1)) printf("     x: %.0f %.0f %.0f\n", x1, x2, x3);
         Expect("entry-row: a textarea draws as a field", [(TRTextArea *)Find(g, @"f2") drawsFieldBezel]);
+        /* layout="inline" is a prop (packs select on it); a stacked title
+           (a pack's label above its field) stays out of the shared column. */
+        TRRolePack *sp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><component name=\"entry-row\">"
+          @"<prop name=\"label\" type=\"string\" default=\"\"/><prop name=\"layout\" type=\"enum\" values=\"stacked, inline\" default=\"stacked\"/>"
+          @"<column class=\"t-{layout}\"><label id=\"tr-entry-row-label\">{label}</label><column><slot/></column></column>"
+          @"</component></components>" name: @"stacked pack" error: &err];
+        [TRRolePack registerPack: sp forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *sg = Load(@"<column><group><entry-row id=\"er1\" no-outlet=\"yes\" label=\"A\" layout=\"inline\"><field id=\"s1\" no-outlet=\"yes\"/></entry-row>"
+                             @"<entry-row label=\"A much longer label\"><field id=\"s2\" no-outlet=\"yes\"/></entry-row></group></column>", nil, &err);
+        [sg setFrame: NSMakeRect(0, 0, 500, 300)];
+        [sg layoutTrellis];
+        NSView *shortLabel = Find(Find(sg, @"er1"), @"tr-entry-row-label");
+        TRValue mw = [(TRBoxView *)[shortLabel superview] nodeForSubview: shortLabel].style.minWidth;
+        Expect("layout= loads; stacked labels (above the field) get no shared-column min-width",
+               sg != nil && shortLabel != nil && mw.unit != TRUnitPoint);
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
       {
         /* entry-row help= and invalid=, and bind-invalid=. */
@@ -235,6 +252,10 @@ int main(void)
                [bgOn isEqualToString: @"#ff0000"] && ![bgOff isEqualToString: @"#ff0000"]);
         if (!([bgOn isEqualToString: @"#ff0000"] && ![bgOff isEqualToString: @"#ff0000"]))
           printf("     on=%s off=%s fr=%s\n", [bgOn UTF8String], [bgOff UTF8String], [NSStringFromClass([[fw firstResponder] class]) UTF8String]);
+        TRBoxView *tab = Load(@"<column><entry-row label=\"What\"><textarea id=\"bt\" no-outlet=\"yes\"/></entry-row></column>", nil, &err);
+        TRTextArea *bt = (TRTextArea *)Find(tab, @"bt");
+        Expect("bare entry-field: a textarea drops its bezel and starts its text where a bare field does",
+               ![bt drawsFieldBezel] && [bt bareFieldInset] && [[bt textContainer] lineFragmentPadding] <= 2);
         [fw close];
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
@@ -255,6 +276,20 @@ int main(void)
         Expect("banner title=: shown before the text; no title: hidden",
                [[(NSTextField *)t1 stringValue] isEqualToString: @"Heads up"] && ![(TRBoxView *)[t1 superview] isSubviewHidden: t1]
                && [(TRBoxView *)[t2 superview] isSubviewHidden: t2]);
+#ifdef GNUSTEP
+        {
+          /* A theme's System-list value for a system colour wins (Adwaita's error red). */
+          NSColorList *sys = [NSColorList colorListNamed: @"System"];
+          NSColor *mine = [NSColor colorWithCalibratedRed: 0.76 green: 0 blue: 0 alpha: 1];
+          BOOL editable = [sys isEditable];
+          if (editable) [sys setColor: mine forKey: @"systemRedColor"];
+          NSColor *got = [TRColorFromCSS(@"-tr-error") colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          Expect("-tr-error takes the theme's systemRedColor from the System list",
+                 !editable || (got != nil && fabs([got redComponent] - 0.76) < 0.02));
+          if (editable) [sys removeColorWithKey: @"systemRedColor"];
+          if (!editable) printf("     (System list not editable here: skipped)\n");
+        }
+#endif
         Expect("--tr-success-text is a built-in token", [TRMarkupDocument builtinCustomProperties][@"--tr-success-text"] != nil);
         /* entry-row status= / status-kind= / count=. */
         TRBoxView *sb = Load(@"<column><entry-row id=\"s1\" no-outlet=\"yes\" label=\"Name\" status=\"Available\" status-kind=\"success\"><field no-outlet=\"yes\"/></entry-row>"

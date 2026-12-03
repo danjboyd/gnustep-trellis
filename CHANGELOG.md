@@ -5,6 +5,14 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<entry-row layout="stacked|inline">` (default stacked) is a prop a pack selects on
+  (fallback class `tr-entry-row-layout-{layout}`). Adwaita draws stacked as AdwEntryRow's floating
+  title and inline as side labels, as in Mail's To/Cc rows. A group's shared label column now
+  applies only to labels beside their field. From adwaita and mail-client.
+- **Fixed (GNUstep):** system colour keywords (`-tr-error`, `-tr-success`, `-tr-separator`, …) take
+  the theme's value from the System colour list when it has one. libs-gui's `+systemRedColor`
+  is plain red, so invalid fields were `#ff0000` under every theme. A bare entry-row's textarea
+  now starts its text where a bare field does. From adwaita.
 - **Added:** `<entry-row status=… status-kind="success|error" count=…>` puts trailing items on the
   help line (ids `tr-entry-row-status`, `tr-entry-row-count`; the line's id is `tr-entry-row-meta`).
   Each is hidden when empty. Code can use `-tr_setEntryRowStatus:kind:` and `-tr_setEntryRowCount:`.

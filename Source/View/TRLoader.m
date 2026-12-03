@@ -1051,6 +1051,18 @@ static void TRAlignEntryRowLabels(NSView *group)
   TRCollectIdentified(group, @"tr-entry-row-label", labels);
   if ([labels count] < 2) return;
   CGFloat w = 0;
+  /* Only labels beside their field share a column; a pack's stacked
+     (floating) title sits above it and keeps its own width. */
+  NSMutableArray *side = [NSMutableArray array];
+  for (NSView *l in labels)
+    {
+      NSView *sup = [l superview];
+      if (![sup isKindOfClass: [TRBoxView class]]) continue;
+      TRFlexDirection d = [(TRBoxView *)sup node].style.flexDirection;
+      if (d == TRFlexDirectionRow || d == TRFlexDirectionRowReverse) [side addObject: l];
+    }
+  labels = side;
+  if ([labels count] < 2) return;
   for (NSView *l in labels)
     if ([l isKindOfClass: [NSControl class]]) w = MAX(w, ceil([[(NSControl *)l cell] cellSize].width));
   if (w <= 0) return;
@@ -1212,7 +1224,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               else if ([c.name isEqualToString: @"textarea"]) [fields addObjectsFromArray: [TRLoader tr_allViewsOfClass: [TRTextArea class] in: v]];
               for (NSView *fv in fields)
                 {
-                  if ([fv isKindOfClass: [TRTextArea class]]) [(TRTextArea *)fv setDrawsFieldBezel: !bare];
+                  if ([fv isKindOfClass: [TRTextArea class]])
+                    {
+                      [(TRTextArea *)fv setDrawsFieldBezel: !bare];
+                      [(TRTextArea *)fv setBareFieldInset: bare];
+                    }
                   else if (bare && [fv isKindOfClass: [NSTextField class]])
                     {
                       [(NSTextField *)fv setBezeled: NO];

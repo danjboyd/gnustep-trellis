@@ -307,6 +307,30 @@ NSColor *TRColorFromCSS(NSString *css)
 #endif
     if (names != nil)
       {
+#ifdef GNUSTEP
+        /* A theme's own value for a system colour, by its name in the
+           System list (Adwaita sets systemRedColor to libadwaita's error
+           red; libs-gui's +systemRedColor is plain red). Asked only when the
+           list has the key: libs-gui logs every miss. */
+        {
+          NSColorList *system = [NSColorList colorListNamed: @"System"];
+          NSArray *keys = [system allKeys];
+          for (NSString *name in [names componentsSeparatedByString: @"|"])
+            if ([keys containsObject: name])
+              {
+                NSColor *t = [system colorWithKey: name];
+                if (t == nil) continue;
+                if (wantsHue)
+                  {
+                    /* The same rule as below: a grey or white accent isn't one. */
+                    NSColor *rgb = [t colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+                    CGFloat r = [rgb redComponent], g = [rgb greenComponent], b = [rgb blueComponent];
+                    if (rgb == nil || MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)) < 0.15) continue;
+                  }
+                return t;
+              }
+        }
+#endif
         for (NSString *name in [names componentsSeparatedByString: @"|"])
           {
             SEL sel = NSSelectorFromString(name);

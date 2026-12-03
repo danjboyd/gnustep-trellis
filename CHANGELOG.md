@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `-tr-separators: 1px solid <colour>` on a box draws a hairline between consecutive
+  children along its main axis, and none after the last. It looks through `display: contents`
+  boxes, such as a component's slots. That's a boxed list's row separators without per-row
+  borders, which can't skip the last row from inside a component. The fallback pack's row-list
+  and group use it. Requested by adwaita.
 - **Added:**
   - `-tr-system(key[, fallback])` colours: a colour from the System colour list by key, where
     the theme defines it, else the fallback. Packs use it for surfaces that follow light, dark

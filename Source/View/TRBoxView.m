@@ -2409,6 +2409,74 @@ static NSColor *TRPaintColor(NSString *css)
   return c;
 }
 
+/* The children as laid out, looking through display: contents boxes (a
+   component's slots), in this box's coordinates. */
+static void TRCollectLaidOutChildren(TRBoxView *box, NSView *origin, NSMutableArray *out)
+{
+  for (NSView *s in [box subviews])
+    {
+      if ([s isHidden]) continue;
+      if ([s isKindOfClass: [TRBoxView class]] && ((TRBoxView *)s).node.style.display == TRDisplayContents)
+        {
+          TRCollectLaidOutChildren((TRBoxView *)s, origin, out);
+          continue;
+        }
+      if (((TRBoxView *)box).node != nil && [box nodeForSubview: s].style.display == TRDisplayNone) continue;
+      NSRect f = [origin convertRect: [s bounds] fromView: s];
+      if (NSWidth(f) <= 0 || NSHeight(f) <= 0) continue;
+      [out addObject: [NSValue valueWithRect: f]];
+    }
+}
+
+static NSInteger TRCompareByMinY(id x, id y, void *ctx)
+{
+  (void)ctx;
+  CGFloat a = NSMinY([x rectValue]), b = NSMinY([y rectValue]);
+  return a < b ? NSOrderedAscending : (a > b ? NSOrderedDescending : NSOrderedSame);
+}
+static NSInteger TRCompareByMinX(id x, id y, void *ctx)
+{
+  (void)ctx;
+  CGFloat a = NSMinX([x rectValue]), b = NSMinX([y rectValue]);
+  return a < b ? NSOrderedAscending : (a > b ? NSOrderedDescending : NSOrderedSame);
+}
+
+/* -tr-separators: 1px solid <colour> (since 0.13): a hairline between
+   consecutive children along the main axis, none after the last (a boxed
+   list's rows; GtkListBox.boxed-list draws the same). */
+- (void)tr_drawSeparators:(NSString *)spec
+{
+  NSArray *parts = [[spec stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]
+                     componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+  NSMutableArray *words = [NSMutableArray array];
+  for (NSString *p in parts) if ([p length]) [words addObject: p];
+  if ([words count] == 0 || [[words[0] lowercaseString] isEqualToString: @"none"]) return;
+  CGFloat width = MAX(0.5, [words[0] doubleValue]);
+  NSString *colourText = [words count] >= 3 ? [[words subarrayWithRange: NSMakeRange(2, [words count] - 2)] componentsJoinedByString: @" "]
+                       : ([words count] == 2 ? words[1] : nil);
+  NSColor *c = colourText ? TRColorFromCSS(colourText) : [NSColor gridColor];
+  if (c == nil) return;
+  NSMutableArray *kids = [NSMutableArray array];
+  TRCollectLaidOutChildren(self, self, kids);
+  if ([kids count] < 2) return;
+  NSRect a = [kids[0] rectValue], b = [kids[1] rectValue];
+  BOOL vertical = fabs(NSMidY(b) - NSMidY(a)) >= fabs(NSMidX(b) - NSMidX(a));   /* children stacked top to bottom */
+  [kids sortUsingFunction: vertical ? TRCompareByMinY : TRCompareByMinX context: NULL];
+  NSRect inner = NSInsetRect([self bounds], [_node layoutBorderForEdge: TREdgeLeft], [_node layoutBorderForEdge: TREdgeTop]);
+  [c set];
+  for (NSUInteger i = 0; i + 1 < [kids count]; i++)
+    {
+      NSRect p = [kids[i] rectValue], q = [kids[i + 1] rectValue];
+      if (vertical)
+        {
+          CGFloat y = (NSMaxY(p) + NSMinY(q)) / 2;   /* sorted by minY: the gap is above p either way */
+          NSRectFill(NSMakeRect(NSMinX(inner), round(y - width / 2), NSWidth(inner), width));
+        }
+      else
+        NSRectFill(NSMakeRect(round((NSMaxX(p) + NSMinX(q)) / 2 - width / 2), NSMinY(inner), width, NSHeight(inner)));
+    }
+}
+
 - (void)drawBoxInRect:(NSRect)dirty
 {
   NSDictionary *d = _node.style.otherDeclarations;
@@ -2426,6 +2494,8 @@ static NSColor *TRPaintColor(NSString *css)
           [[NSBezierPath bezierPathWithRoundedRect: r xRadius: radius yRadius: radius] fill];
         }
     }
+  NSString *seps = d[@"-tr-separators"];
+  if ([seps length]) [self tr_drawSeparators: seps];
   /* Per-side widths, colours and styles (border-right: ... and friends). */
   static NSString *const colorKeys[4] = { @"border-left-color", @"border-top-color",
                                           @"border-right-color", @"border-bottom-color" };

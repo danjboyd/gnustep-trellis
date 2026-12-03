@@ -42,6 +42,9 @@ typedef void (^TRDialogCompletion)(NSButton * _Nullable pressed);
 + (nullable TRDialog *)confirmationWithText:(NSString *)text actionTitle:(NSString *)actionTitle
                                 destructive:(BOOL)destructive;
 @property (nonatomic, readonly) TRBoxView *contentBox;
+/* The pack's title and text labels (ids tr-dialog-title, tr-dialog-text). */
+@property (nonatomic, copy, nullable) NSString *title;
+@property (nonatomic, copy, nullable) NSString *text;
 /* In the pack's order. */
 @property (nonatomic, readonly) NSArray<NSButton *> *buttons;
 @property (nonatomic, readonly, getter=isShown) BOOL shown;

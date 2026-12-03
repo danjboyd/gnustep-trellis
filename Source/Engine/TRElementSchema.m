@@ -722,7 +722,11 @@ NSArray *TRRolesFindings(TRMarkupDocument *doc)
                   n, kinded ? [NSString stringWithFormat: @" kind=\"%@\"", kind] : @"", prop]);
               }
           }
-      if (kinded && [n isEqualToString: @"button"] && [kind isEqualToString: @"destructive"] && e.attributes[@"confirm"] == nil)
+      BOOL inDialog = NO;
+      for (TRMarkupElement *p = e.parent; p != nil && !inDialog; p = p.parent)
+        inDialog = [p.name isEqualToString: @"dialog"];
+      if (kinded && [n isEqualToString: @"button"] && [kind isEqualToString: @"destructive"] && e.attributes[@"confirm"] == nil
+          && !inDialog)   /* a dialog is the confirmation */
         TRRoleFinding(out, @"warning", e.line,
           @"<button kind=\"destructive\"> without confirm=: under WinUI it looks like any other button, so ask first "
           @"(confirm=\"...\") unless the action can be undone");

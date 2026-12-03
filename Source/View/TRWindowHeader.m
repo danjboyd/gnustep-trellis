@@ -25,6 +25,7 @@ static NSUInteger gTRHeaderSerial;
 {
   NSMutableArray<NSView *> *_items;
   NSMutableArray<NSString *> *_kinds;
+  NSMutableArray<NSString *> *_slots;
   NSToolbar *_toolbar;
   __weak NSWindow *_installed;
   NSArray<NSString *> *_order;     /* toolbar item identifiers, placed */
@@ -38,6 +39,7 @@ static NSUInteger gTRHeaderSerial;
     {
       _items = [NSMutableArray array];
       _kinds = [NSMutableArray array];
+      _slots = [NSMutableArray array];
       _prefix = [NSString stringWithFormat: @"trellis-header-%lu", (unsigned long)++gTRHeaderSerial];
     }
   return self;
@@ -50,8 +52,14 @@ static NSUInteger gTRHeaderSerial;
 
 - (void)addItem:(NSView *)item kind:(NSString *)kind
 {
+  [self addItem: item kind: kind slot: nil];
+}
+
+- (void)addItem:(NSView *)item kind:(NSString *)kind slot:(NSString *)slot
+{
   [_items addObject: item];
   [_kinds addObject: kind];
+  [_slots addObject: slot ?: @""];
 }
 
 - (NSString *)title { return _title; }
@@ -106,7 +114,8 @@ static NSUInteger gTRHeaderSerial;
           continue;
         }
       for (NSUInteger i = 0; i < [_items count]; i++)
-        if ([_kinds[i] isEqualToString: slot])
+        if ([slot isEqualToString: @"end"] ? [_slots[i] isEqualToString: @"end"]
+                                           : (![_slots[i] isEqualToString: @"end"] && [_kinds[i] isEqualToString: slot]))
           {
             [ids addObject: [NSString stringWithFormat: @"%@-%lu", _prefix, (unsigned long)i]];
             [placed addIndex: i];

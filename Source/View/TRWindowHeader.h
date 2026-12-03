@@ -37,6 +37,9 @@ NS_ASSUME_NONNULL_BEGIN
 /* The toolbar it put on its window, while it's there. */
 @property (nonatomic, readonly, nullable) NSToolbar *toolbar;
 - (void)addItem:(NSView *)item kind:(NSString *)kind;
+/* slot "end": placed at the order's "end" (the trailing group), whatever
+   its kind. */
+- (void)addItem:(NSView *)item kind:(NSString *)kind slot:(nullable NSString *)slot;
 @end
 
 NS_ASSUME_NONNULL_END

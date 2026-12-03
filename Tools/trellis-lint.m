@@ -285,6 +285,8 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
         }
       if ([role isEqualToString: @"none"] || [a[@"a11y-label"] length]) continue;
       if ([e identifier] && [labelled containsObject: [e identifier]]) continue;
+      /* A control in an <entry-row label=...> is named by the row (roles). */
+      if ([e.parent.name isEqualToString: @"entry-row"] && [e.parent.attributes[@"label"] length]) continue;
       NSString *n = e.name;
       if ([needsLabel containsObject: n])
         {

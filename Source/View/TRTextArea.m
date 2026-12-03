@@ -84,9 +84,19 @@
   [lm addTextContainer: tc];
   [ts addLayoutManager: lm];
   [lm glyphRangeForTextContainer: tc];
-  CGFloat h = ceil([lm usedRectForTextContainer: tc].size.height);
+  NSRect used = [lm usedRectForTextContainer: tc];
+  CGFloat h = ceil(used.size.height);
   CGFloat minH = [self tr_oneLineHeight] * MAX((NSUInteger)1, _minimumLines);
-  return NSMakeSize(width, MAX(h, minH) + 2 * inset.height);
+  /* Max-content (a width like CGFLOAT_MAX): the longest line, at least
+     about 20 characters as an HTML <textarea> (cols=20) is, not the
+     width offered, which a flex container would squeeze to nothing. */
+  CGFloat outW = width;
+  if (width >= 1e6)
+    {
+      CGFloat em = [([self font] ?: [NSFont systemFontOfSize: 0]) pointSize];
+      outW = MAX(ceil(used.size.width) + 2 * pad, 10 * em) + 2 * inset.width;
+    }
+  return NSMakeSize(outW, MAX(h, minH) + 2 * inset.height);
 }
 
 - (void)tr_heightMayHaveChanged

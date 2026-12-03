@@ -5,6 +5,13 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a `<textarea>` with no width reported its max-content width as CGFLOAT_MAX, so a
+  growing column squeezed it to 0 (one inside an `<entry-row>`, say). Its natural width is now
+  its longest line, at least about 20 characters.
+- **Changed:** `<entry-row label=>` gives its label to its control as the accessible name (if the
+  control has none), and trellis-lint no longer reports such controls as unlabeled. The
+  fallback's entry-rows have more vertical padding, which clears the touch-target lint between
+  rows. Found building a starter form.
 - **Fixed:** `-tr-separators` copied its colour instead of blending it, so translucent colours
   such as the theme's `-tr-separator` (and `var(--tr-border)`, which uses it) drew nothing
   visible. The lines now also run across the content box, inside the padding. Reported by

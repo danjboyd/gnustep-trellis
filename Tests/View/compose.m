@@ -173,6 +173,19 @@ int main(void)
       Expect("swap in place keeps a textarea's text and selection",
              [[notes2 string] isEqual: @"Typed by the user"] && NSEqualRanges([notes2 selectedRange], NSMakeRange(6, 2)));
       [w close];
+      /* Max-content: a textarea with no width given gets a real width
+         (about 20 characters), not CGFLOAT_MAX squeezed to nothing. */
+      TRTextArea *bare = [[TRTextArea alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+      NSSize mc = [bare trellisSizeForWidth: CGFLOAT_MAX];
+      Expect("max-content: a textarea's natural width is finite and at least ~20 characters",
+             mc.width < 2000 && mc.width >= 10 * [[bare font] pointSize]);
+      TRMarkupDocument *rd = [TRMarkupDocument documentWithString:
+        @"<row style=\"width: 400px\"><column style=\"flex-grow: 1; min-width: 0\"><textarea id=\"t\" no-outlet=\"yes\" rows=\"3\"/></column></row>"
+                                                             name: @"r.trellis" error: NULL];
+      TRBoxView *rb = [TRLoader loadDocument: rd owner: nil options: nil error: &err];
+      [rb setFrame: NSMakeRect(0, 0, 400, 100)];
+      [rb layoutTrellis];
+      Expect("a textarea in a growing column fills it (not 0 wide)", NSWidth([Find(rb, @"t") frame]) > 300);
     }
   printf("%s\n", gFail ? "COMPOSE FAIL" : "COMPOSE OK");
   return gFail ? 1 : 0;

@@ -360,7 +360,12 @@ int main(void)
         NSColorList *sys = [NSColorList colorListNamed: @"System"];
         NSString *anyKey = [[sys allKeys] firstObject];
         NSColor *fb = TRColorFromCSS(@"-tr-system(noSuchThemeColour, #ff0000)");
+#ifdef GNUSTEP
         NSColor *fbRGB = [fb colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+        /* CSS colours are sRGB; in Generic RGB #ff0000's red is 0.986. */
+        NSColor *fbRGB = [fb colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
         Expect("-tr-system: a key the theme lacks gives the fallback", fbRGB != nil && [fbRGB redComponent] > 0.99 && [fbRGB greenComponent] < 0.01);
         Expect("-tr-system: a key the list has gives its colour (case kept)",
                anyKey == nil || [TRColorFromCSS([NSString stringWithFormat: @"-tr-system(%@)", anyKey]) isEqual: [sys colorWithKey: anyKey]]);

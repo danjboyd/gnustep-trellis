@@ -70,6 +70,10 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }\n"
   @"  .tr-list-row-selected-yes { background-color: var(--tr-highlight); }\n"
   @"  .tr-list-row-selected-yes .tr-list-row-title { color: var(--tr-highlight-text); }\n"
+  @"  .tr-toast { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);\n"
+  @"              border-radius: var(--tr-radius-l); background-color: var(--tr-text); }\n"
+  @"  .tr-toast-text { color: var(--tr-window); }\n"
+  @"  .tr-toast-actions { gap: var(--tr-space-s); }\n"
   @"  .tr-entry-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-xs) var(--tr-space-m); }\n"
   @"  .tr-entry-row-label { color: var(--tr-muted); flex-shrink: 0; }\n"
   @"  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
@@ -136,6 +140,14 @@ static NSString *const kTRFallbackRoles =
   @"    <row class=\"tr-list-row-end\"><slot name=\"end\"/></row>\n"
   @"  </row>\n"
   @"</component>\n"
+  @"<component name=\"toast\" description=\"A passing message with an undo\">\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"timeout\" type=\"number\" min=\"0\" default=\"5\"/>\n"
+  @"  <row class=\"tr-toast\">\n"
+  @"    <label id=\"tr-toast-text\" class=\"tr-toast-text\">{text}</label>\n"
+  @"    <row class=\"tr-toast-actions\"><slot/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
   @"<component name=\"entry-row\" description=\"A labelled field (a field, tokens or textarea child)\">\n"
   @"  <prop name=\"label\" type=\"string\" default=\"\"/>\n"
   @"  <row class=\"tr-entry-row\">\n"
@@ -152,6 +164,17 @@ static NSString *const kTRFallbackRoles =
   TRElementRegistry *_registry;
   NSMutableDictionary<NSString *, NSString *> *_kinds;   /* "element kind" -> declarations */
   NSArray *_headerOrder;
+  NSString *_toastPlacement;
+}
+
+- (NSString *)toastPlacement { return _toastPlacement; }
+- (void)setToastPlacement:(NSString *)p { _toastPlacement = [p copy]; }
+
++ (NSString *)toastPlacementForActiveTheme
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    if (p.toastPlacement) return p.toastPlacement;
+  return @"bottom";
 }
 
 - (NSArray *)headerOrder { return _headerOrder; }
@@ -263,6 +286,7 @@ static NSMutableSet *gTRVersionWarned;
       [fallback setDeclarations: @"width: 220px" forElement: @"field" kind: @"search"];
       /* Navigation first, the search in the middle, what the window is
          for at the end. */
+      fallback.toastPlacement = @"bottom";
       fallback.headerOrder = @[ @"close", @"secondary", @"flexible-space", @"search", @"flexible-space",
                                 @"undo", @"destructive", @"primary" ];
     }

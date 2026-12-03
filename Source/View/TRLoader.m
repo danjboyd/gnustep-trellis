@@ -18,6 +18,7 @@
 #import "TRTokenField.h"
 #import "TRRoles.h"
 #import "TRWindowHeader.h"
+#import "TRToast.h"
 #import <objc/runtime.h>
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -147,10 +148,14 @@ static TROutletMatch TROutletMatchForOwner(id owner, NSString *ident)
 
 /* Views that belong to a document but live elsewhere (a window header's
    items, in the window's toolbar). */
+@protocol TRAuxiliaryViews
+- (NSArray *)trellisAuxiliaryViews;
+@end
+
 static NSArray *TRSubviewsAndAuxiliary(NSView *v)
 {
-  if ([v isKindOfClass: [TRWindowHeader class]])
-    return [[v subviews] arrayByAddingObjectsFromArray: [(TRWindowHeader *)v items]];
+  if ([v respondsToSelector: @selector(trellisAuxiliaryViews)])
+    return [[v subviews] arrayByAddingObjectsFromArray: [(id<TRAuxiliaryViews>)v trellisAuxiliaryViews]];
   return [v subviews];
 }
 
@@ -1124,6 +1129,20 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
       if (v == nil) return nil;
+      if ([n isEqualToString: @"toast"])
+        {
+          /* Its content shows over the window, in a child window. */
+          for (TRMarkupElement *c in e.children)
+            if (![c.name isEqualToString: @"button"])
+              {
+                if (error) *error = TRLoadErrorOfKind(doc, c, @"element", @"<toast> holds <button>s (an undo), not <%@>", c.name);
+                return nil;
+              }
+          TRToast *t = [[TRToast alloc] initWithContent: (TRBoxView *)v];
+          t.timeout = [rp[@"timeout"] doubleValue];
+          if (rp[@"text"]) t.text = rp[@"text"];
+          v = t;
+        }
     }
   else if (component)
     {
@@ -1795,9 +1814,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       return YES;
     }
-  if ([v isKindOfClass: [TRWindowHeader class]])
+  if ([v isKindOfClass: [TRWindowHeader class]] || [v isKindOfClass: [TRToast class]])
     {
-      /* It takes no space where it's written: its items go to the window. */
+      /* It takes no space where it's written: it shows over the window. */
       if (box) [box setStyleDeclarations: @"display: none" forSubview: v];
       return YES;
     }

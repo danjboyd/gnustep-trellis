@@ -195,7 +195,19 @@ static void TRLintContrast(NSDictionary *n, NSString *path, NSString *under, NSM
   if ([n[@"hidden"] boolValue]) return;
   NSString *bg = n[@"background"];
   double b[4];
-  if (bg && TRParseHex(bg, b) && b[3] > 0.5) under = bg;   /* translucent: keep what's below */
+  if (bg && TRParseHex(bg, b) && b[3] > 0)
+    {
+      /* A translucent background (Cocoa's GrayText is black at 50%) is
+         blended over what's below it, as it is drawn. */
+      double u[4];
+      if (b[3] < 1 && under && TRParseHex(under, u))
+        under = [NSString stringWithFormat: @"#%02x%02x%02x",
+                  (int)lround(255 * (b[0] * b[3] + u[0] * (1 - b[3]))),
+                  (int)lround(255 * (b[1] * b[3] + u[1] * (1 - b[3]))),
+                  (int)lround(255 * (b[2] * b[3] + u[2] * (1 - b[3])))];
+      else
+        under = bg;
+    }
   NSString *fg = n[@"textColor"];
   NSString *text = n[@"text"] ?: n[@"title"];
   if (fg && under && [text length] > 0)

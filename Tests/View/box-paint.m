@@ -352,6 +352,26 @@ int main(void)
              !Red(1, 1) && Red(198, 1) && Red(1, 38) && Red(198, 38) && Red(30, 20));
     }
     {
+      /* Uneven border widths keep their rounded corners (a keycap). */
+      TRBoxView *kc = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; border: 2px solid #ff0000; border-bottom-width: 6px; border-radius: 12px"];
+      NSWindow *kw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 100, 50)
+                                                 styleMask: NSWindowStyleMaskBorderless
+                                                   backing: NSBackingStoreBuffered defer: NO];
+      [kw setReleasedWhenClosed: NO];
+      [kw setContentView: kc];
+      [kc setFrame: NSMakeRect(0, 0, 100, 50)];
+      [kc display];
+      NSBitmapImageRep *kr = [kc bitmapImageRepForCachingDisplayInRect: [kc bounds]];
+      [kc cacheDisplayInRect: [kc bounds] toBitmapImageRep: kr];
+      NSColor *(^K)(NSInteger, NSInteger) = ^NSColor *(NSInteger x, NSInteger y) {
+        return [[kr colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      };
+      NSColor *corner = K(0, 0), *bottom = K(50, 46), *top = K(50, 0);
+      Expect("uneven border widths keep rounded corners; the bottom edge is the heavier one",
+             !([corner redComponent] > 0.9 && [corner greenComponent] < 0.2 && [corner alphaComponent] > 0.9)
+             && [bottom redComponent] > 0.9 && [bottom greenComponent] < 0.2 && [top redComponent] > 0.9 && [top greenComponent] < 0.2);
+    }
+    {
       /* box-shadow: painted by the parent, outside the child's box. */
       TRBoxView *outer2 = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; padding: 20px"];
       TRBoxView *card = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; width: 100px; height: 40px; box-shadow: 4px 4px 0 0 #ff0000"];

@@ -2687,6 +2687,36 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
         }
       return;
     }
+  /* Widths differ but colour and style match, with rounded corners (a
+     keycap's heavier bottom edge): the ring between the rounded outer
+     edge and an inner edge inset by each side's width, so the corners
+     stay round. Solid only; other styles take the per-side path. */
+  BOOL rounded = radii[0] > 0 || radii[1] > 0 || radii[2] > 0 || radii[3] > 0;
+  BOOL sameLook = YES;
+  for (int e = 1; e < 4; e++)
+    if (!TRSameString(col[e], col[0]) || !TRSameString(sty[e], sty[0])) sameLook = NO;
+  if (rounded && sameLook && (sty[0] == nil || [sty[0] isEqualToString: @"solid"]))
+    {
+      NSColor *c = col[0] ? TRColorFromCSS(col[0]) : [NSColor grayColor];
+      if (c)
+        {
+          /* Flipped: top is minY. w[] is left, top, right, bottom. */
+          NSRect in = NSMakeRect(NSMinX(r) + w[0], NSMinY(r) + w[1],
+                                 MAX(0, NSWidth(r) - w[0] - w[2]), MAX(0, NSHeight(r) - w[1] - w[3]));
+          CGFloat ir[4] = { MAX(0, radii[0] - MAX(w[0], w[1])), MAX(0, radii[1] - MAX(w[2], w[1])),
+                            MAX(0, radii[2] - MAX(w[2], w[3])), MAX(0, radii[3] - MAX(w[0], w[3])) };
+          NSBezierPath *ring = TRCornerPath(r, radii);
+          [ring appendBezierPath: TRCornerPath(in, ir)];
+#ifdef GNUSTEP
+          [ring setWindingRule: NSEvenOddWindingRule];
+#else
+          [ring setWindingRule: NSWindingRuleEvenOdd];
+#endif
+          [c set];
+          [ring fill];
+        }
+      return;
+    }
   for (int e = 0; e < 4; e++)
     {
       if (w[e] <= 0) continue;

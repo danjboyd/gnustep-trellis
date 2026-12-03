@@ -16,9 +16,10 @@
      4. the fallback pack (Trellis's own, drawn from the --tr-* tokens).
 
    Built: tag, badge, card, group, empty-state, banner, row-list,
-   list-row, entry-row and window-header (TRWindowHeader.h), and button
-   and field kinds. nav-sidebar, nav-item, view-switcher, view-item,
-   toast and dialog are known but not built yet (a load error). An app's own
+   list-row, entry-row, window-header (TRWindowHeader.h) and toast
+   (TRToast.h), and button and field kinds. nav-sidebar, nav-item,
+   view-switcher, view-item and dialog are known but not built yet (a
+   load error). An app's own
    registered element or component of a role's name shadows the role.
 
    Copyright (C) 2026 Dan Boyd
@@ -65,6 +66,10 @@ TR_MAIN_THREAD
    nil: the next pack's. */
 @property (nonatomic, copy, nullable) NSArray<NSString *> *headerOrder;
 + (NSArray<NSString *> *)headerOrderForActiveTheme;
+/* Where <toast> shows: "bottom" (centred), "bottom-end" or "top". nil:
+   the next pack's. */
+@property (nonatomic, copy, nullable) NSString *toastPlacement;
++ (NSString *)toastPlacementForActiveTheme;
 
 /* nil unregisters. Documents loaded afterwards use it. */
 + (void)registerPack:(nullable TRRolePack *)pack forTheme:(NSString *)themeName;

@@ -5,6 +5,14 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (roles):** `<toast text= timeout=>` with an undo `<button>`
+  (TRToast.h). It takes no space in the document. `-show` (or
+  `-showWithText:`, so one outlet serves every message) puts it up over
+  its window in a child window, where the pack's `toastPlacement` says:
+  bottom centre in the fallback, `bottom-end` or `top` for other packs.
+  It goes after its timeout (0 keeps it), when one of its buttons is
+  clicked (after that button's action), on `-hide`, and when its view
+  leaves the window. Apps need no overlay box.
 - **Added (roles):** `<window-header title= subtitle=>` with `<button>`s
   and one `<field kind="search">` (TRWindowHeader.h). It takes no space
   in the document. In a window it sets the title (and the subtitle where

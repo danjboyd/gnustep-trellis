@@ -2283,6 +2283,24 @@ void TRUpdateThemeTokens(void)
       [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
       [wrap addSubview: cv];
       if (![self applyStylesOf: c toView: cv inBox: wrap document: doc error: error]) return nil;
+      if ([cv isKindOfClass: [NSButton class]])
+        {
+          /* The pack's header-button kind: a command-bar look (WinUI's
+             AppBarButton, icon over label), set up and measured here. */
+          NSString *hk = c.attributes[@"kind"] ?: @"secondary";
+          NSButton *hb = (NSButton *)cv;
+          NSString *pos = TRKindDirective(@"header-button", hk, @"image-position");
+          if ([hb image] != nil && pos)
+            {
+              if ([pos isEqualToString: @"above"]) [hb setImagePosition: NSImageAbove];
+              else if ([pos isEqualToString: @"left"]) [hb setImagePosition: NSImageLeft];
+              else if ([pos isEqualToString: @"only"]) [hb setImagePosition: NSImageOnly];
+            }
+          NSString *hbord = TRKindDirective(@"header-button", hk, @"bordered");
+          if (hbord && !TRYes(hbord)) [hb setBordered: NO];
+          NSString *hcss = TRKindCSS(@"header-button", hk);
+          if ([hcss length]) [wrap setStyleDeclarations: TRResolveVars(hcss, doc, c) forSubview: cv];
+        }
       NSString *slot = c.attributes[@"slot"];
       if (slot && ![slot isEqualToString: @"end"])
         {

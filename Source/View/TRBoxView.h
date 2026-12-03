@@ -245,6 +245,10 @@ TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleGrid;    /* set by TR
 @end
 
 /* nil for an unknown colour. */
+/* CSS colours: #hex, rgb()/rgba()/hsl()/hsla(), names, CSS system colours
+   (Canvas, AccentColor, ...), Trellis's -tr-* names, and (since 0.13)
+   -tr-system(key[, fallback]): the System colour list's colour for key
+   where the theme defines it, else the fallback. */
 TR_EXTERN NSColor *_Nullable TRColorFromCSS(NSString *css);
 
 TR_ASSUME_NONNULL_END

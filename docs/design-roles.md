@@ -1,19 +1,20 @@
 # Design: roles (one markup file, native under every theme)
 
-Status: proposed for 0.13 (2026-12-03), from Mail AI's spec and its
-WinUI boards (checked against all 15; no corrections to the table).
-Step 2 of the order below is built (TRRoles.h): the theme name, the
-role schemas, the fallback pack for tag, badge, card, group,
-empty-state, banner, row-list, list-row and entry-row, and button and
-field kinds, step 3, the roles lint, and the window-header part of
-step 4 (TRWindowHeader.h; the pack's `headerOrder`). The toast is
-built too (TRToast.h; the pack's `toastPlacement`), and so are Mail's
-compose-trial additions: `kind="flat"` and `kind="pill"` buttons,
-`<field kind="title">`, `checked` toggles, the entry-row `end` slot,
-theme-resolved icon names and live header titles. `<dialog>` and
-`confirm=` are built (TRDialog.h; the pack's `dialogOrder`). Still to
-come: nav-sidebar, view-switcher, row-list
-`items=`/`selection=`, `checked` toggles and `@theme`.
+Status: built on the 0.13 drafts (2026-12-03), from Mail AI's spec and
+its WinUI boards (checked against all 15). Every role is built:
+- **In-flow roles:** in the fallback pack (TRRoles.h), with button and
+  field kinds and the roles lint.
+- **window-header:** TRWindowHeader.h; the pack's `headerOrder`.
+- **toast:** TRToast.h; the pack's `toastPlacement`.
+- **dialog and `confirm=`:** TRDialog.h; the pack's `dialogOrder`.
+- **nav-sidebar** and **view-switcher**, the latter as a segmented
+  control.
+- **Mail's compose-trial additions:** flat and pill buttons, the title
+  field, `checked` toggles, the entry-row `end` slot, theme-resolved
+  icon names and live header titles.
+
+Still to come: row-list `items=`/`selection=`, `@theme`, and the theme
+packs themselves (Adwaita, WinUITheme, Gumdrop, GNUstep, Aqua).
 
 ## Why
 

@@ -16,6 +16,8 @@
 #import "TRTokenField.h"
 #import "TRPopover.h"
 #import "TRElementRegistry.h"
+#import "TRNode.h"
+#import "TRStyle.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -40,6 +42,11 @@ static void Expect(const char *what, BOOL ok)
 @end
 @implementation Owner
 - (void)changed:(id)sender { (void)sender; self.changes++; }
+- (NSString *)tokenField:(TRTokenField *)f avatarStyleForToken:(NSString *)t
+{
+  (void)f;
+  return [t hasPrefix: @"Ada"] ? @"background-color: #26a269; color: #ffffff" : nil;
+}
 - (void)controlTextDidChange:(NSNotification *)n { (void)n; self.textChanges++; }
 - (NSString *)tokenField:(TRTokenField *)f shouldAddToken:(NSString *)t
 {
@@ -138,6 +145,14 @@ int main(void)
       Expect("<tokens> is a TRTokenField; bind= gives 2 chips holding the exact strings",
              [to isKindOfClass: [TRTokenField class]] && Chips(to) == 2 && [[to tokens] isEqual: owner.recipients]
              && [[[to subviews][0] toolTip] isEqual: owner.recipients[0]]);
+      {
+        /* Per-token avatar colour from the owner. */
+        TRBoxView *adaChip = [to subviews][1], *doeChip = [to subviews][0];
+        NSDictionary *ada = [[adaChip nodeForSubview: [adaChip subviews][0]] style].otherDeclarations;
+        NSDictionary *doe = [[doeChip nodeForSubview: [doeChip subviews][0]] style].otherDeclarations;
+        Expect("tokenField:avatarStyleForToken: colours one token's initials circle, the others keep the field's",
+               [ada[@"background-color"] isEqual: @"#26a269"] && ![doe[@"background-color"] isEqual: @"#26a269"]);
+      }
       CGFloat h0 = NSHeight([to frame]);
 
       /* 3. Typing. */

@@ -170,6 +170,11 @@ static NSTextField *TRChipLabel(NSString *text)
   NSString *chipStyle = _tokenStyle ?: @"background-color: #e6effb; border-radius: 999px";
   TRBoxView *chip = [TRBoxView boxWithStyle: @"flex-direction: row; align-items: center; gap: 6px; padding: 2px 10px 2px 2px"];
   NSString *avStyle = _avatarStyle ?: @"background-color: #6b6b72; color: #ffffff";
+  if ([_owner respondsToSelector: @selector(tokenField:avatarStyleForToken:)])
+    {
+      NSString *per = [(id<TRTokenFieldDelegate>)_owner tokenField: self avatarStyleForToken: token];
+      if ([per length]) avStyle = [NSString stringWithFormat: @"%@; %@", avStyle, per];
+    }
   TRBoxView *av = [TRBoxView boxWithStyle: @"width: 20px; height: 20px; border-radius: 10px; align-items: center; justify-content: center"];
   NSTextField *ini = TRChipLabel([TRTokenField initialsForToken: token]);
   [ini setFont: [NSFont boldSystemFontOfSize: 9]];

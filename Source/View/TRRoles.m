@@ -17,6 +17,8 @@ void TRUpdateThemeTokens(void);   /* TRLoader.m */
 
 NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo", @"flat", @"pill" ]; }
 NSArray *TRFieldKinds(void) { return @[ @"search", @"title" ]; }
+NSArray *TRSplitKinds(void) { return @[ @"sidebar", @"inspector" ]; }
+NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
 
 /* The fallback pack: plain boxes and labels drawn from the theme's
    --tr-* tokens, so every role renders under any theme. */
@@ -408,6 +410,16 @@ static NSMutableSet *gTRVersionWarned;
                                  @"padding: var(--tr-space-xs) var(--tr-space-m)"
                      forElement: @"button" kind: @"destructive"];
       [fallback setDeclarations: @"width: 220px" forElement: @"field" kind: @"search"];
+      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-right: 1px solid var(--tr-border)"
+                     forElement: @"split-pane" kind: @"sidebar"];
+      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-left: 1px solid var(--tr-border)"
+                     forElement: @"split-pane" kind: @"inspector"];
+      [fallback setDeclarations: @"background-color: var(--tr-window); border: 1px solid var(--tr-border); "
+                                 @"border-radius: var(--tr-radius); padding: var(--tr-space-xs)"
+                     forElement: @"popover" kind: @"suggestions"];
+      [fallback setDeclarations: @"background-color: var(--tr-highlight); color: var(--tr-highlight-text); "
+                                 @"border-radius: var(--tr-radius-s)"
+                     forElement: @"popover-selected" kind: @"suggestions"];
       [fallback setDeclarations: @"background-color: transparent; border-radius: var(--tr-radius); "
                                  @"padding: var(--tr-space-xs) var(--tr-space-s)"
                      forElement: @"button" kind: @"flat"];
@@ -522,16 +534,21 @@ NSString *TRKindDirective(NSString *element, NSString *kind, NSString *name)
   return nil;
 }
 
+NSString *TRKindCSS(NSString *element, NSString *kind)
+{
+  NSMutableArray *css = [NSMutableArray array];
+  for (NSString *piece in TRSplitDeclarations(TRActiveKindDeclarations(element, kind)))
+    if (![[piece stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] hasPrefix: @"-tr-"])
+      [css addObject: piece];
+  return [css count] ? [css componentsJoinedByString: @";"] : nil;
+}
+
 void TRRolesInstallKindProvider(void)
 {
   static BOOL done;
   if (done) return;
   done = YES;
   TRSetKindDeclarationsProvider(^NSString *(NSString *element, NSString *kind) {
-    NSMutableArray *css = [NSMutableArray array];
-    for (NSString *piece in TRSplitDeclarations(TRActiveKindDeclarations(element, kind)))
-      if (![[piece stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] hasPrefix: @"-tr-"])
-        [css addObject: piece];
-    return [css count] ? [css componentsJoinedByString: @";"] : nil;
+    return TRKindCSS(element, kind);
   });
 }

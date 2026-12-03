@@ -5,6 +5,15 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (roles):**
+  - `<split kind="sidebar|inspector">`: the side pane (first or last) gets the theme's side-pane
+    look (the pack's `<kind element="split-pane" name=…>`; fallback: the new `--tr-sidebar`
+    token and a hairline). `collapse-below="560px"` folds it away when its container is narrower.
+  - `<popover kind="suggestions">`: the theme's suggestion-list look (`popover`) and selected-row
+    style (`popover-selected`), unless `selected-style=` is given.
+  - `TRKindCSS()`.
+
+  From Mail's compose-versus-mockup review.
 - **Fixed (GNUstep):** `AccentColorText` (`--tr-accent-text`) resolves to the theme's System
   colour `accentTextColor` where the theme defines one, and falls back to
   `alternateSelectedControlTextColor` as before. Text on an accent fill now stays readable under

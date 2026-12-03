@@ -1262,6 +1262,20 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       TRSplitView *sv = [[TRSplitView alloc] initWithDirection: [dir isEqualToString: @"column"]
                                                                 ? TRSplitDirectionColumn : TRSplitDirectionRow];
+      /* kind="sidebar|inspector" (roles): the side pane (first or last)
+         gets the theme's look; collapse-below= hides it when narrow. */
+      NSString *splitKind = a[@"kind"];
+      if (splitKind && ![TRSplitKinds() containsObject: splitKind])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split kind=\"%@\">: use sidebar or inspector", splitKind);
+          return nil;
+        }
+      if (a[@"collapse-below"] && !splitKind)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split collapse-below=> needs kind=\"sidebar\" or \"inspector\"");
+          return nil;
+        }
+      NSUInteger paneIndex = 0, paneCount = [e.children count];
       NSString *divider = a[@"divider"];
       if (divider)
         {
@@ -1289,6 +1303,14 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           /* The pane's sizing declarations go to the split; the rest style
              the pane itself, which the split sizes. */
           NSMutableArray *base = [NSMutableArray array];
+          BOOL side = splitKind != nil && (([splitKind isEqualToString: @"sidebar"] && paneIndex == 0)
+                                           || ([splitKind isEqualToString: @"inspector"] && paneIndex == paneCount - 1));
+          paneIndex++;
+          if (side)
+            {
+              NSString *kc = TRKindCSS(@"split-pane", splitKind);
+              if ([kc length]) [base addObject: TRResolveVars(kc, doc, c)];
+            }
           NSArray *matched = [doc declarationsForElement: c];
           for (TRMatchedDeclarations *m in matched)
             if (m.condition == nil) [base addObject: m.declarations];
@@ -1315,6 +1337,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                  reads them, container queries included, to size it. */
               for (TRMatchedDeclarations *m in matched)
                 if (m.condition != nil) [pb addConditionalStyle: m.declarations when: m.condition];
+              if (side && a[@"collapse-below"])
+                [pb addConditionalStyle: @"display: none"
+                                   when: [NSString stringWithFormat: @"(max-width: %@)", a[@"collapse-below"]]];
             }
           else
             [pv tr_applyLeafStyle: joined];
@@ -1365,7 +1390,14 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                             componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
           pop.offset = NSMakePoint([parts[0] doubleValue], [parts count] > 1 ? [[parts lastObject] doubleValue] : 4);
         }
-      pop.selectedStyle = TRResolveVars(a[@"selected-style"] ?: @"background-color: var(--tr-highlight); color: var(--tr-highlight-text)", doc, e);
+      if (a[@"kind"] && ![TRPopoverKinds() containsObject: a[@"kind"]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<popover kind=\"%@\">: use suggestions", a[@"kind"]);
+          return nil;
+        }
+      NSString *kindSelected = a[@"kind"] ? TRKindCSS(@"popover-selected", a[@"kind"]) : nil;
+      pop.selectedStyle = TRResolveVars(a[@"selected-style"] ?: kindSelected
+                                        ?: @"background-color: var(--tr-highlight); color: var(--tr-highlight-text)", doc, e);
       if (a[@"items"])
         {
           NSString *tpl = a[@"template"];

@@ -65,6 +65,12 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-form-actions { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-m); }\n"
   @"  .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: var(--tr-space-xs); }\n"
   @"  .tr-form-actions-buttons { align-items: center; gap: var(--tr-space-s); flex-shrink: 0; }\n"
+  @"  .tr-person { align-items: center; gap: var(--tr-space-s); align-self: flex-start; }\n"
+  @"  .tr-person-picture { width: 28px; height: 28px; border-radius: 999px; background-color: var(--tr-accent);\n"
+  @"                       align-items: center; justify-content: center; flex-shrink: 0; }\n"
+  @"  .tr-person-initials { color: var(--tr-accent-text); font-size: var(--tr-small-font-size); font-weight: bold; }\n"
+  @"  .tr-person-image { width: 28px; height: 28px; }\n"
+  @"  .tr-person-remove-no { display: none; }\n"
   @"  .tr-page { flex-grow: 1; align-items: center; padding: var(--tr-space-l) var(--tr-space-m); }\n"
   @"  .tr-page-body { width: 100%; max-width: 640px; gap: var(--tr-space-l); }\n"
   @"  .tr-banner { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);\n"
@@ -242,6 +248,20 @@ static NSString *const kTRFallbackRoles =
   @"    <row class=\"tr-form-actions-buttons\"><slot/></row>\n"
   @"  </row>\n"
   @"</component>\n"
+  @"<component name=\"person\" description=\"A person: their picture (or initials) and name, optionally removable\">\n"
+  @"  <prop name=\"name\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"initials\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"image\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"removable\" type=\"enum\" values=\"no, yes\" default=\"no\"/>\n"
+  @"  <row class=\"tr-person\">\n"
+  @"    <row class=\"tr-person-picture\">\n"
+  @"      <label id=\"tr-person-initials\" class=\"tr-person-initials\">{initials}</label>\n"
+  @"      <image id=\"tr-person-image\" class=\"tr-person-image\" name=\"{image}\"/>\n"
+  @"    </row>\n"
+  @"    <label id=\"tr-person-name\" class=\"tr-person-name\">{name}</label>\n"
+  @"    <row class=\"tr-person-remove-{removable}\"><slot name=\"remove\"/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
   @"<component name=\"page\" description=\"A page of content, centred at a readable width (AdwClamp)\">\n"
   @"  <column class=\"tr-page\"><column class=\"tr-page-body\"><slot/></column></column>\n"
   @"</component>\n"
@@ -292,6 +312,7 @@ static NSString *const kTRFallbackRoles =
   NSMutableDictionary<NSString *, NSString *> *_kinds;   /* "element kind" -> declarations */
   NSArray *_headerOrder;
   NSString *_formActionsPlacement;
+  NSArray *_formActionsOrder;
   NSString *_toastPlacement;
   NSArray *_dialogOrder;
   NSMutableDictionary<NSString *, NSString *> *_tokens;
@@ -320,6 +341,16 @@ static NSString *const kTRFallbackRoles =
   for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
     if (p.dialogOrder) return p.dialogOrder;
   return @[];
+}
+
+- (NSArray *)formActionsOrder { return _formActionsOrder; }
+- (void)setFormActionsOrder:(NSArray *)o { _formActionsOrder = [o copy]; }
+
++ (NSArray *)formActionsOrderForActiveTheme
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    if (p.formActionsOrder) return p.formActionsOrder;
+  return [self dialogOrderForActiveTheme];
 }
 
 - (NSString *)formActionsPlacement { return _formActionsPlacement; }
@@ -442,6 +473,7 @@ static NSMutableSet *gTRVersionWarned;
   if (ra[@"dialog-order"]) p.dialogOrder = list(ra[@"dialog-order"]);
   if (ra[@"toast-placement"]) p.toastPlacement = ra[@"toast-placement"];
   if (ra[@"form-actions-placement"]) p.formActionsPlacement = ra[@"form-actions-placement"];
+  if (ra[@"form-actions-order"]) p.formActionsOrder = list(ra[@"form-actions-order"]);
   /* <theme-tokens>--tr-radius: 4px; --tr-space-m: 8px</theme-tokens>: the
      --tr-* values while this pack's theme is active. */
   for (TRMarkupElement *c in doc.root.children)

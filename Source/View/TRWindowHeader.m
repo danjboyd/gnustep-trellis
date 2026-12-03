@@ -183,6 +183,15 @@ static NSUInteger gTRHeaderSerial;
           _order = o;
           break;
         }
+  /* No items left (a header whose commands went to a footer, or one
+     that has none): the title and subtitle only, no empty command bar. */
+  if ([_order count] == 0)
+    {
+      if (_title) [w setTitle: _title];
+      if (_subtitle) TRSetWindowSubtitle(w, _subtitle);
+      _installed = w;
+      return;
+    }
   _toolbar = [[NSToolbar alloc] initWithIdentifier: [@"TRHeader." stringByAppendingString: _prefix]];
   [_toolbar setDelegate: self];
   [_toolbar setAllowsUserCustomization: NO];

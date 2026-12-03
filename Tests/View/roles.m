@@ -121,7 +121,7 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", nil];
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", nil];
       Expect("the fallback pack has the in-flow roles, toast, dialog and nav, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 
@@ -410,6 +410,38 @@ int main(void)
           TRBoxView *hb = Load(fsrc, nil, &err);
           TRWindowHeader *wh = (TRWindowHeader *)Find(hb, @"wh");
           NSView *fav = Find(hb, @"fa");
+          {
+            /* A header with no commands installs no toolbar; sizeWindowToFitWidth: gives the root its fitting height. */
+            NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 500, 120) styleMask: NSWindowStyleMaskTitled
+                                                         backing: NSBackingStoreBuffered defer: NO];
+            [tw setReleasedWhenClosed: NO];
+            TRBoxView *nb = Load(@"<column><window-header title=\"Plain\"/><label>Body</label></column>", nil, &err);
+            [tw setContentView: nb];
+            Expect("window-header with no commands: the title, no toolbar", [tw toolbar] == nil && [[tw title] isEqualToString: @"Plain"]);
+            TRBoxView *cb = Load(@"<column><window-header title=\"Cmd\"><button kind=\"primary\">Go</button></window-header>"
+                                 @"<label>One</label><label>Two</label><label>Three</label></column>", nil, &err);
+            [tw setContentView: cb];
+            NSSize want = [cb fittingSizeForWidth: 400];
+            [cb sizeWindowToFitWidth: 400];
+            Expect("sizeWindowToFitWidth: the root gets its fitting height, toolbar or not", NSHeight([cb frame]) >= want.height - 0.5);
+            [tw close];
+          }
+          {
+            TRBoxView *hs = Load(@"<column><page><banner id=\"hb\" no-outlet=\"yes\" text=\"\" hidden=\"yes\"/></page></column>", nil, &err);
+            NSView *hbv = Find(hs, @"hb");
+            Expect("hidden=\"yes\" holds for what fills a role's slot (a banner in a page)", [(TRBoxView *)[hbv superview] isSubviewHidden: hbv]);
+            TRRolePack *op2 = [TRRolePack packWithComponentsString:
+              @"<components roles-version=\"1\" dialog-order=\"primary, secondary\" form-actions-order=\"secondary, primary\"/>" name: @"orders" error: NULL];
+            [TRRolePack registerPack: op2 forTheme: [TRRolePack activeThemeName]];
+            TRBoxView *ob2 = Load(@"<column><form-actions><button id=\"o1\" no-outlet=\"yes\" kind=\"primary\">Create</button>"
+                                  @"<button id=\"o2\" no-outlet=\"yes\" kind=\"secondary\">Cancel</button></form-actions></column>", nil, &err);
+            [ob2 setFrame: NSMakeRect(0, 0, 400, 100)];
+            [ob2 layoutTrellis];
+            CGFloat x1 = [Find(ob2, @"o1") convertRect: [Find(ob2, @"o1") bounds] toView: ob2].origin.x;
+            CGFloat x2 = [Find(ob2, @"o2") convertRect: [Find(ob2, @"o2") bounds] toView: ob2].origin.x;
+            Expect("form-actions-order wins over dialog-order for the footer", x2 < x1);
+            [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+          }
           Expect("form-actions-placement=header: the buttons join the window-header (by kind) and the row hides",
                  [wh.items count] == 2 && [wh.itemKinds containsObject: @"primary"] && [(TRBoxView *)[fav superview] isSubviewHidden: fav]
                  && [Find(wh.items[0], @"ok") isKindOfClass: [NSButton class]] == ([wh.itemKinds[0] isEqualToString: @"primary"]));
@@ -454,6 +486,35 @@ int main(void)
                  && D(@"r2")[@"color"] == nil);
           if (![D(@"r1")[@"color"] isEqualToString: @"#111111"]) printf("     r1=%s r2=%s r3=%s\n", [[D(@"r1") description] UTF8String], [[D(@"r2") description] UTF8String], [[D(@"r3") description] UTF8String]);
           [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+        }
+        {
+          /* <person>: initials from the name, picture or initials, a remove slot;
+             a flat icon-only button measures and draws its icon. */
+          TRBoxView *pb = Load(@"<column style=\"background-color: #ffffff\"><person id=\"p1\" no-outlet=\"yes\" name=\"Jordan Example\"/>"
+                               @"<person id=\"p2\" no-outlet=\"yes\" name=\"Sam\" removable=\"yes\">"
+                               @"<button slot=\"remove\" id=\"rm\" no-outlet=\"yes\" kind=\"flat\" icon=\"close\" a11y-label=\"Remove Sam\"/></person></column>", nil, &err);
+          NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 100) styleMask: NSWindowStyleMaskBorderless
+                                                       backing: NSBackingStoreBuffered defer: NO];
+          [pw setReleasedWhenClosed: NO];
+          [pw setContentView: pb];
+          [pb setFrame: NSMakeRect(0, 0, 300, 100)];
+          [pb layoutTrellis];
+          [pb display];
+          NSTextField *ini = (NSTextField *)Find(Find(pb, @"p1"), @"tr-person-initials");
+          NSView *pic = Find(Find(pb, @"p1"), @"tr-person-image");
+          Expect("<person>: initials from the name; no picture: the initials show",
+                 [[ini stringValue] isEqualToString: @"JE"] && [(TRBoxView *)[pic superview] isSubviewHidden: pic]
+                 && ![(TRBoxView *)[ini superview] isSubviewHidden: ini] && [[Find(pb, @"p1") tr_accessibilityLabel] isEqualToString: @"Jordan Example"]);
+          NSView *rm = Find(pb, @"rm");
+          NSBitmapImageRep *pr = [pb bitmapImageRepForCachingDisplayInRect: [pb bounds]];
+          [pb cacheDisplayInRect: [pb bounds] toBitmapImageRep: pr];
+          NSRect rf = [rm convertRect: [rm bounds] toView: pb];
+          int dark = 0;
+          for (NSInteger yy = (NSInteger)NSMinY(rf); yy < (NSInteger)NSMaxY(rf); yy++)
+            for (NSInteger xx = (NSInteger)NSMinX(rf); xx < (NSInteger)NSMaxX(rf); xx++)
+              if ([[[pr colorAtX: xx y: yy] colorUsingColorSpaceName: NSCalibratedRGBColorSpace] redComponent] < 0.5) dark++;
+          Expect("a flat icon-only button (a person's remove) measures and draws its icon", NSWidth(rf) >= 12 && dark > 4);
+          [pw close];
         }
         Expect("&#x...; and &#...; decode in text and attributes",
                [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]

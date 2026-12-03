@@ -107,6 +107,11 @@ TR_MAIN_THREAD
    (GNOME's suggested action in the header bar), when it has one. */
 @property (nonatomic, copy, nullable) NSString *formActionsPlacement;
 + (NSString *)formActionsPlacementForActiveTheme;
+/* form-actions-order="…" on <components>: a footer's button order, when it
+   differs from the dialog's (WinUI: a ContentDialog puts the primary first,
+   a page's footer puts it last). Absent: the dialog order. */
+@property (nonatomic, copy, nullable) NSArray<NSString *> *formActionsOrder;
++ (NSArray<NSString *> *)formActionsOrderForActiveTheme;
 
 /* Token values while this pack's theme is active (--tr-radius,
    --tr-space-m, ...; the file form is <theme-tokens>). Packs earlier in

@@ -106,6 +106,11 @@ TR_MAIN_THREAD
    0 for the width gives the natural (max-content) width too. The box's
    current layout is restored. */
 - (NSSize)fittingSizeForWidth:(CGFloat)width;
+/* Sizes this box's window so the box gets its fitting size at `width`,
+   allowing for what else the window puts in its content area (a
+   window-header's command bar on some themes). The box must be in a
+   window. */
+- (void)sizeWindowToFitWidth:(CGFloat)width;
 - (void)layoutTrellis;
 /* Coalesced layout, like AppKit's needsLayout (since 0.12). Changes
    (styles, subviews, content, hidden flags) mark the tree, and it is

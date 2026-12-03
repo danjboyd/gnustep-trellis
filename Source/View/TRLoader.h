@@ -60,6 +60,12 @@ TR_MAIN_THREAD
    With an observer, a control's target and action are a relay that
    sends the action on unchanged, then reports it. */
 @property (nonatomic, weak, nullable) id<TRInteractionObserver> interactionObserver;
+/* NO (default YES; since 0.13): ids aren't outlets. Nothing is assigned
+   to the owner or checked against it, and ids still name views for
+   +viewWithIdentifier:inView:. For documents an app loads as data (an
+   agent-written screen whose ids are slots) with itself as the target of
+   actions. */
+@property (nonatomic) BOOL bindsOutlets;
 /* The document id events carry (default: the document's name). */
 @property (nonatomic, copy, nullable) NSString *documentIdentifier;
 @property (nonatomic, readonly, copy) NSArray<NSError *> *boundaryErrors;

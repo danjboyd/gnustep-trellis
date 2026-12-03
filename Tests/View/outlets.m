@@ -85,6 +85,27 @@ int main(void)
       Expect("lint against the owner class reports the clash as an outlet finding at its line",
              [fs count] == 1 && [f.rule isEqual: TRLintRuleOutlet] && f.line == 2
              && [f.message rangeOfString: @"setStatus:"].location != NSNotFound);
+
+      /* bindsOutlets = NO: a document used as data, the owner only the
+         target of actions. */
+      {
+        Owner *d = [Owner new];
+        TRLoadOptions *lo = [TRLoadOptions new];
+        Expect("bindsOutlets defaults to YES", lo.bindsOutlets && [TRInspectOptions new].bindsOutlets);
+        lo.bindsOutlets = NO;
+        NSError *e2 = nil;
+        TRMarkupDocument *dd = [TRMarkupDocument documentWithString:
+          @"<column><label id=\"status\">Saved</label><field id=\"subject\"/><label id=\"briefTitle\">Brief</label></column>"
+                                                               name: @"data.trellis" error: NULL];
+        TRBoxView *db = [TRLoader loadDocument: dd owner: d options: lo error: &e2];
+        Expect("bindsOutlets NO: clashing, matching and unknown ids all load", db != nil);
+        Expect("...nothing is assigned or called", d.subject == nil && d.statusCalls == 0);
+        Expect("...and the ids still name the views", [[TRLoader viewWithIdentifier: @"briefTitle" inView: db] isKindOfClass: [NSTextField class]]);
+        TRInspectOptions *no = [TRInspectOptions new];
+        no.ownerClass = [Owner class];
+        no.bindsOutlets = NO;
+        Expect("lint with bindsOutlets NO reports no outlet finding", [TRLintFindingsForDocument(dd, @[ @400 ], no) count] == 0);
+      }
      } @catch (NSException *x) {
       printf("FAIL exception: %s: %s\n", [[x name] UTF8String], [[x reason] UTF8String]);
       gFail++;

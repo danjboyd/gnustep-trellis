@@ -62,3 +62,9 @@
 - Split panes aren't mirrored in rtl: the first pane stays on the left.
 - Logical properties assume horizontal writing (`writing-mode` isn't
   supported): inline is left/right, block is top/bottom.
+- **Outlets need real properties (since 0.13).** The loader assigns an
+  id to the owner only when the owner's class declares an object
+  property or object ivar by that name. Answering `-respondsToSelector:`
+  for a setter at run time no longer makes an id an outlet. For a
+  document whose ids are only names for views (an agent-written screen),
+  load with `TRLoadOptions.bindsOutlets = NO`.

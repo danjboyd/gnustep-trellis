@@ -50,6 +50,9 @@ TR_MAIN_THREAD
 /* Also report TRTokensOnlyFindings for the document (rule "token";
    since 0.13): for documents an agent writes. */
 @property (nonatomic) BOOL tokensOnly;
+/* As TRLoadOptions.bindsOutlets (default YES): NO checks actions against
+   ownerClass but not outlets. */
+@property (nonatomic) BOOL bindsOutlets;
 @end
 
 /* Lints the document at each width as trellis-render does: loaded fresh

@@ -1,8 +1,8 @@
 # Design: roles (one markup file, native under every theme)
 
 Status: proposed for 0.13 (2026-12-03), from Mail AI's spec and its
-WinUI boards. Nothing here is built yet. The open questions are at the
-end.
+WinUI boards (checked against all 15; no corrections to the table).
+Nothing here is built yet.
 
 ## Why
 
@@ -69,18 +69,18 @@ plain GNUstep theme and for any theme without a pack of its own.
 | window-header | title, subtitle; children: buttons, `field kind=search`, view-switcher | header bar: title and subtitle centred, primary at the end, search in the bar | title bar text and a CommandBar below it, primary first | unified toolbar with the title and subtitle in the titlebar, primary at the trailing end | a top row: title on the left, buttons on the right |
 | button kind | kind, confirm, icon, key | suggested (accent pill), flat, destructive (red), header close | AccentButton, Button or AppBarButton, plain with a confirm flyout | default button (Return), bordered, destructive role | accent, plain, red text |
 | field kind=search | placeholder | search entry | AutoSuggestBox | NSSearchField | search field |
-| nav-sidebar, nav-item | title, icon, badge, selected, action | sidebar rows with a count pill | NavigationView pane, InfoBadge | source-list sidebar | a column of rows |
-| row-list, list-row | heading, count, items, template; title, subtitle, meta, unread, icon; children as accessories | boxed list, AdwActionRow | ListView; a card per row at wide widths | inset rows with separators | rows with separators |
+| nav-sidebar, nav-item | title, icon, badge, key, selected, action; `key` shows as dim text at the end (Adwaita) or a KeyboardAccelerator (WinUI) | sidebar rows with a count pill | NavigationView pane, InfoBadge | source-list sidebar | a column of rows |
+| row-list, list-row | heading, count, items, template, selection (none or single); title, subtitle, meta, unread, icon, selected, action; slots `start` and `end` for accessories | boxed list, AdwActionRow | ListView; a card per row at wide widths | inset rows with separators | rows with separators |
 | group | heading, description | AdwPreferencesGroup | a settings group with a header | a grouped form section | a titled column |
 | entry-row | label; one field, tokens or textarea child | AdwEntryRow | TextBox with a header | a labelled row | a label and the field in a row |
 | tag | kind=neutral, accent, warning, success or error | small tinted pill | rounded label in the accent or system colour | rounded label | rounded label |
 | badge | count | pill at the row's end | InfoBadge | count capsule | rounded count |
 | view-switcher, view-item | selected; title, icon | AdwViewSwitcher | SelectorBar | segmented control | segmented control |
-| banner | kind, text; buttons | AdwBanner | InfoBar (severity from kind) | a tinted bar under the toolbar | a tinted row |
-| toast | text, timeout; a `button kind=undo` | AdwToast at the bottom centre | InfoBar in a corner | a small panel at the top centre | a bottom row |
+| banner | kind, text; buttons (the first is the banner's button; on Adwaita the rest fold into a menu button, WinUI shows them all) | AdwBanner | InfoBar (severity from kind) | a tinted bar under the toolbar | a tinted row |
+| toast | text (bindable), timeout; a `button kind=undo`; `-showWithText:` for one outlet serving every message | AdwToast at the bottom centre | InfoBar in a corner | a small panel at the top centre | a bottom row |
 | empty-state | icon, title, text; buttons | AdwStatusPage | a centred icon, title and text | the same, with Mac metrics | the same |
 | card | (children) | `.card` | Card (layer fill, stroke, radius) | a rounded box with a material-like fill | a rounded box |
-| dialog | title, text; buttons | AdwAlertDialog: cancel left of the default, default at the end | ContentDialog: primary first, Close last | NSAlert order: default at the right | a sheet |
+| dialog | title, text; one content child (field, textarea, tokens or a box) under the text; buttons | AdwAlertDialog: cancel left of the default, default at the end | ContentDialog: primary first, Close last | NSAlert order: default at the right | a sheet |
 | split kind | kind=sidebar or inspector | AdwNavigationSplitView or OverlaySplitView; collapses when narrow | NavigationView pane; folds to a rail of icons | NSSplitView sidebar and inspector | TRSplitView, as now |
 
 ### Decisions taken with Mail
@@ -104,6 +104,17 @@ plain GNUstep theme and for any theme without a pack of its own.
   there's no icon. Roles lint warns about a secondary button inside
   window-header without icon=, citing WinUI. A primary button keeps its
   label everywhere.
+
+- **window-header with a search field and a title.** When a `field
+  kind=search` is present and `gnome-search` isn't set to `start` or
+  `end`, the field takes the centre and the title goes only to the
+  window title (Adwaita). WinUI puts the search in the title bar, and
+  macOS puts it in the toolbar's trailing search slot.
+- **Banner buttons.** Markup order decides which button is the banner's
+  own; this is the one placed role where order matters.
+- **Keyboard lists.** `row-list selection="single"` gives J/K and arrow
+  movement and Return for the row's `action`. The pack draws the
+  selected state: Adwaita's selected row, WinUI's selection pill.
 
 ### Order and placement
 
@@ -243,16 +254,17 @@ This builds on `--tokens-only`.
    didn't fit.
 8. The WinUITheme pack, once WinUITheme passes the Windows matrix.
 
-## Open questions
+## Settled with Mail (2026-12-03)
 
-- **Icon names.** TRIcon takes GNOME symbolic names and tries the
-  theme's image first. A WinUI pack would map those names to Segoe Fluent
-  glyphs. Does that map belong in the pack or in WinUITheme's image
-  lookup? Leaning towards the theme, so plain `icon=` benefits too.
-- **Density.** Is compact or comfortable a pack setting, a window prop,
-  or both?
-- **Where packs live.** In each theme's repo (its bundle), or in
-  Trellis? Leaning towards the theme's repo, with Aqua and the fallback
-  in Trellis.
-- **list-row accessories.** Are they an unnamed slot, or named slots
-  (`start`, `end`)? WinUI and Adwaita both have a prefix and a suffix.
+- **Icon names** map in the theme's image lookup, not in the pack, so
+  plain `icon=` works everywhere.
+- **Density** is set two ways. The pack sets the default, and
+  `density="compact|comfortable"` on a window or box overrides it.
+- **Where packs live.** Each theme's pack lives in the theme's repo and
+  is owned by that theme's maintainers; Aqua and the fallback live in
+  Trellis. A theme Trellis doesn't control gets the fallback, or a pack
+  supplied by the app or by Trellis (the lookup order above), without
+  changes to the theme. Each pack declares the role-schema version it
+  implements (`<components roles-version="1">`), and the loader warns
+  on a mismatch.
+- **list-row accessories** go in named slots, `start` and `end`.

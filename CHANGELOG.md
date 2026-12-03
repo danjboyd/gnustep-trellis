@@ -5,6 +5,12 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (forms):** `<entry-row help=… invalid=… bind-invalid=keypath>`. The help line goes under the
+  field (label id `tr-entry-row-help`). An invalid message replaces it, and the message and the row's label
+  take the theme's `--tr-error` colour. The field gets `-setGSThemeStyle: @"invalid"`, for the
+  theme's error ring. Code can use `-tr_setEntryRowInvalid:` and `-tr_setEntryRowHelp:`. In a
+  static `<list-row>`, an `end` control takes the row's title as its accessible name, and an end
+  field gets a 180px width. From App Starter.
 - **Fixed (from App Starter's first render):** a header with only a primary button put it at the
   start, because the pack order's leading flexible space was dropped. It now goes to the end. In
   a `<group>`, entry-row labels share one column, so the fields line up; packs name the row

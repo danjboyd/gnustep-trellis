@@ -325,6 +325,20 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
       return;
     }
   NSString *bind = spec[@"bind"], *format = spec[@"format"], *hidden = spec[@"bind-hidden"];
+  NSString *invalidPath = spec[@"bind-invalid"];
+  if (invalidPath && [v respondsToSelector: @selector(tr_setEntryRowInvalid:)])
+    {
+      id iv = TRCurrentValue(context, invalidPath);
+      [v performSelector: @selector(tr_setEntryRowInvalid:) withObject: [iv isKindOfClass: [NSString class]] ? iv : nil];
+      if (observe)
+        {
+          __weak id weakContext = context;
+          TRObserve(v, context, invalidPath, ^(NSView *view) {
+            id nv = TRCurrentValue(weakContext, invalidPath);
+            [view performSelector: @selector(tr_setEntryRowInvalid:) withObject: [nv isKindOfClass: [NSString class]] ? nv : nil];
+          });
+        }
+    }
   if (bind)
     {
       TRSetContent(v, TRCurrentValue(context, bind), format, registry);

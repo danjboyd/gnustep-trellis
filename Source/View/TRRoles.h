@@ -132,6 +132,19 @@ TR_MAIN_THREAD
 - (void)tr_setRoleText:(nullable NSString *)text;
 @end
 
+/* An <entry-row>'s help and invalid state (help=, invalid=,
+   bind-invalid=). A non-empty message puts the row in its error look:
+   the message replaces the help (label id tr-entry-row-help) in the
+   theme's --tr-error colour, so does the row's label, and the row's
+   field gets -setGSThemeStyle: @"invalid" where the theme has it (for
+   its error ring); nil or empty restores the help and the normal look. */
+@interface NSView (TREntryRowState)
+- (nullable NSString *)tr_entryRowInvalid;
+- (void)tr_setEntryRowInvalid:(nullable NSString *)message;
+- (void)tr_setEntryRowHelp:(nullable NSString *)help;
+@end
+
+
 
 TR_ASSUME_NONNULL_END
 

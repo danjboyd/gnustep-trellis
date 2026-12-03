@@ -5,6 +5,7 @@
 */
 
 #import "TRRoles.h"
+#import <objc/runtime.h>
 #import "TRMarkup.h"
 #import "TRElementSchema.h"
 #import "TRLoader.h"
@@ -102,6 +103,7 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-entry-row-label { color: var(--tr-muted); flex-shrink: 0; }\n"
   @"  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
   @"  .tr-entry-row-end { align-items: center; gap: var(--tr-space-xs); }\n"
+  @"  .tr-entry-row-help { color: var(--tr-muted); font-size: 11px; margin: 0 var(--tr-space-m) var(--tr-space-s) var(--tr-space-m); }\n"
   @"</style>\n"
   @"<component name=\"tag\" description=\"A short status label on a row\">\n"
   @"  <prop name=\"kind\" type=\"enum\" values=\"neutral, accent, warning, success, error\" default=\"neutral\"/>\n"
@@ -202,11 +204,16 @@ static NSString *const kTRFallbackRoles =
   @"</component>\n"
   @"<component name=\"entry-row\" description=\"A labelled field (a field, tokens or textarea child)\">\n"
   @"  <prop name=\"label\" type=\"string\" default=\"\"/>\n"
-  @"  <row class=\"tr-entry-row\">\n"
-  @"    <label id=\"tr-entry-row-label\" class=\"tr-entry-row-label\">{label}</label>\n"
-  @"    <column class=\"tr-entry-row-field\"><slot/></column>\n"
-  @"    <row class=\"tr-entry-row-end\"><slot name=\"end\"/></row>\n"
-  @"  </row>\n"
+  @"  <prop name=\"help\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"invalid\" type=\"string\" default=\"\"/>\n"
+  @"  <column class=\"tr-entry-row-wrap\">\n"
+  @"    <row class=\"tr-entry-row\">\n"
+  @"      <label id=\"tr-entry-row-label\" class=\"tr-entry-row-label\">{label}</label>\n"
+  @"      <column class=\"tr-entry-row-field\"><slot/></column>\n"
+  @"      <row class=\"tr-entry-row-end\"><slot name=\"end\"/></row>\n"
+  @"    </row>\n"
+  @"    <label id=\"tr-entry-row-help\" class=\"tr-entry-row-help\" wraps=\"yes\">{help}</label>\n"
+  @"  </column>\n"
   @"</component>\n"
   @"</components>\n";
 
@@ -605,5 +612,92 @@ NSTextField *TRRoleTextLabel(NSView *v)
   [l setStringValue: text ?: @""];
   for (NSView *v = l; [v superview] != nil; v = [v superview])
     if ([[v superview] isKindOfClass: [TRBoxView class]]) [(TRBoxView *)[v superview] invalidateSubview: v];
+}
+@end
+
+static char kTREntryHelpKey, kTREntryInvalidKey, kTREntryColoursKey;
+
+@protocol TRGSThemeStyleSetter
+- (void)setGSThemeStyle:(NSString *)style;
+@end
+
+static NSTextField *TREntryLabel(NSView *row, NSString *ident)
+{
+  NSView *v = [TRLoader viewWithIdentifier: ident inView: row];
+  return [v isKindOfClass: [NSTextField class]] ? (NSTextField *)v : nil;
+}
+
+static void TREntryShow(NSView *v, BOOL show)
+{
+  NSView *sup = [v superview];
+  if ([sup isKindOfClass: [TRBoxView class]])
+    {
+      if ([(TRBoxView *)sup isSubviewHidden: v] == show) [(TRBoxView *)sup setHidden: !show forSubview: v];
+      [(TRBoxView *)sup invalidateSubview: v];
+    }
+  else [v setHidden: !show];
+}
+
+static void TREntryFields(NSView *v, NSMutableArray *out)
+{
+  if (([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable]) || [v isKindOfClass: [NSTextView class]])
+    [out addObject: v];
+  for (NSView *s in [v subviews]) TREntryFields(s, out);
+}
+
+@implementation NSView (TREntryRowState)
+- (NSString *)tr_entryRowInvalid { return objc_getAssociatedObject(self, &kTREntryInvalidKey); }
+
+- (void)tr_setEntryRowHelp:(NSString *)help
+{
+  objc_setAssociatedObject(self, &kTREntryHelpKey, [help copy], OBJC_ASSOCIATION_COPY_NONATOMIC);
+  [self tr_setEntryRowInvalid: [self tr_entryRowInvalid]];
+}
+
+- (void)tr_setEntryRowInvalid:(NSString *)message
+{
+  BOOL invalid = [message length] > 0;
+  objc_setAssociatedObject(self, &kTREntryInvalidKey, invalid ? [message copy] : nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  NSTextField *help = TREntryLabel(self, @"tr-entry-row-help");
+  NSTextField *label = TREntryLabel(self, @"tr-entry-row-label");
+  /* Colours go through the label's style (a plain -setTextColor: is
+     redone from it at the next layout): the pack's own colour is kept the
+     first time, to come back. */
+  NSMutableDictionary *orig = objc_getAssociatedObject(self, &kTREntryColoursKey);
+  if (orig == nil)
+    {
+      orig = [NSMutableDictionary dictionary];
+      for (NSArray *pair in @[ @[ @"help", help ?: [NSNull null] ], @[ @"label", label ?: [NSNull null] ] ])
+        {
+          NSView *l = pair[1];
+          if ((id)l == [NSNull null] || ![[l superview] isKindOfClass: [TRBoxView class]]) continue;
+          NSString *c = [(TRBoxView *)[l superview] nodeForSubview: l].style.otherDeclarations[@"color"];
+          orig[pair[0]] = c ?: @"";
+        }
+      objc_setAssociatedObject(self, &kTREntryColoursKey, orig, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+  NSString *errCSS = [TRMarkupDocument builtinCustomProperties][@"--tr-error"] ?: @"#c01c28";
+  NSString *helpText = objc_getAssociatedObject(self, &kTREntryHelpKey);
+  NSString *shown = invalid ? message : helpText;
+  for (NSArray *pair in @[ @[ @"help", help ?: [NSNull null] ], @[ @"label", label ?: [NSNull null] ] ])
+    {
+      NSTextField *l = pair[1];
+      if ((id)l == [NSNull null] || ![[l superview] isKindOfClass: [TRBoxView class]]) continue;
+      NSString *c = invalid ? errCSS : orig[pair[0]];
+      if ([c length]) [(TRBoxView *)[l superview] setStyleDeclarations: [NSString stringWithFormat: @"color: %@", c] forSubview: l];
+    }
+  if (help != nil)
+    {
+      [help setStringValue: shown ?: @""];
+      TREntryShow(help, [shown length] > 0);
+    }
+  NSMutableArray *fields = [NSMutableArray array];
+  TREntryFields(self, fields);
+  for (NSView *f in fields)
+    {
+      if ([f respondsToSelector: @selector(setGSThemeStyle:)]) [(id<TRGSThemeStyleSetter>)f setGSThemeStyle: invalid ? @"invalid" : @""];
+      [f setNeedsDisplay: YES];
+    }
+  [self setNeedsDisplay: YES];
 }
 @end

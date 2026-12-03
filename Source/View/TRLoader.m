@@ -1203,6 +1203,26 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               [(TRTextArea *)tv setDrawsFieldBezel: YES];
       if ([n isEqualToString: @"group"])
         TRAlignEntryRowLabels(v);
+      if ([n isEqualToString: @"list-row"])
+        for (TRMarkupElement *c in e.children)
+          if ([c.attributes[@"slot"] isEqualToString: @"end"] && [c identifier])
+            {
+              NSView *cv = [TRLoader viewWithIdentifier: [c identifier] inView: v];
+              /* The row's title names an end control that has no name of its own. */
+              if (cv != nil && [rp[@"title"] length] && c.attributes[@"a11y-label"] == nil
+                  && ([cv tr_accessibilityLabel] == nil || [[cv tr_accessibilityLabel] length] == 0)
+                  && !([cv isKindOfClass: [NSButton class]] && [[(NSButton *)cv title] length]))
+                [cv tr_setAccessibilityLabel: rp[@"title"]];
+              /* An end field has no useful intrinsic width: give it one. */
+              if ([cv isKindOfClass: [NSTextField class]] && [(NSTextField *)cv isEditable]
+                  && c.attributes[@"style"] == nil && [[cv superview] isKindOfClass: [TRBoxView class]])
+                [(TRBoxView *)[cv superview] setStyleDeclarations: @"width: 180px; flex-shrink: 1; min-width: 80px" forSubview: cv];
+            }
+      if ([n isEqualToString: @"entry-row"])
+        {
+          [v tr_setEntryRowHelp: rp[@"help"]];          /* hides an empty help line */
+          [v tr_setEntryRowInvalid: rp[@"invalid"]];
+        }
       if ([n isEqualToString: @"entry-row"] && [rp[@"label"] length])
         {
           /* The row's label names its control (assistive tech, lint). */
@@ -1883,7 +1903,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     objc_setAssociatedObject(v, &kTRActionArgumentKey, a[@"arg"], OBJC_ASSOCIATION_COPY_NONATOMIC);
 
   /* Bindings: recorded now, bound to the data context once loaded. */
-  if (a[@"bind"] || a[@"bind-hidden"] || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"]) && a[@"items"]))
+  if (a[@"bind"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+      || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"]) && a[@"items"]))
     {
       if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
         {
@@ -1891,7 +1912,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"format", @"items", @"template"])
+      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"format", @"items", @"template"])
         if (a[k]) spec[k] = a[k];
       TRBindingRecord(v, spec);
     }

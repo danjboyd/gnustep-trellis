@@ -13,6 +13,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
+#import "TRSwitch.h"
 #import "TRTextArea.h"
 #import "TRInspect.h"
 #import "TRLint.h"
@@ -47,10 +48,12 @@ static void Expect(const char *what, BOOL ok)
 @property (nonatomic, copy) NSString *went;
 @property (nonatomic) NSInteger view;
 @property (nonatomic, copy) NSString *problem;
+@property (nonatomic) NSInteger toggles;
 - (void)relaunch:(id)sender;
 @end
 @implementation Owner
 - (void)relaunch:(id)sender { (void)sender; }
+- (void)toggled:(id)sender { (void)sender; self.toggles++; }
 - (void)go:(id)sender { self.went = [sender respondsToSelector: @selector(tr_actionArgument)] ? [sender tr_actionArgument] : @"?"; }
 - (void)switchView:(id)sender { self.view = [(NSSegmentedControl *)sender selectedSegment]; }
 @end
@@ -104,7 +107,7 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", nil];
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", nil];
       Expect("the fallback pack has the in-flow roles, toast, dialog and nav, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 
@@ -295,6 +298,46 @@ int main(void)
                              @"<entry-row id=\"c2\" no-outlet=\"yes\" label=\"N\" status=\"&#x2713; Available\"><field no-outlet=\"yes\"/></entry-row></column>", nil, &err);
         NSString *want1 = [NSString stringWithFormat: @"%C A & B %C<", (unichar)0x2713, (unichar)0x2713];
         NSString *want2 = [NSString stringWithFormat: @"%C Available", (unichar)0x2713];
+        {
+          /* <switch> and <switch-row>: state, binding, size, and the whole row toggling it. */
+          owner.problem = @"";
+          TRLoadOptions *so = [TRLoadOptions new];
+          so.dataContext = owner;
+          TRBoxView *swb = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+            @"<column><switch-row id=\"sr\" no-outlet=\"yes\" title=\"Web server\" subtitle=\"An API\">"
+            @"<switch id=\"sw\" no-outlet=\"yes\" state=\"yes\" action=\"toggled:\"/></switch-row>"
+            @"<switch id=\"sb\" no-outlet=\"yes\" bind=\"problem\" a11y-label=\"Bound\"/></column>" name: @"sw.trellis" error: NULL]
+                                           owner: owner options: so error: &err];
+          NSWindow *sww = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 200) styleMask: NSWindowStyleMaskTitled
+                                                        backing: NSBackingStoreBuffered defer: NO];
+          [sww setReleasedWhenClosed: NO];
+          [sww setContentView: swb];
+          [swb setFrame: NSMakeRect(0, 0, 400, 200)];
+          [swb layoutTrellis];
+          TRSwitch *sw = (TRSwitch *)Find(swb, @"sw"), *sbound = (TRSwitch *)Find(swb, @"sb");
+          Expect("<switch state=yes>: a TRSwitch, on, measured at a usable size",
+                 [sw isKindOfClass: [TRSwitch class]] && sw.on && NSWidth([sw frame]) >= 30 && NSHeight([sw frame]) >= 16);
+          Expect("switch-row: its title names the switch", [[sw tr_accessibilityLabel] isEqualToString: @"Web server"]);
+          owner.toggles = 0;
+          TRBoxView *sr = (TRBoxView *)Find(swb, @"sr");
+          NSTextField *title = FindText(sr, @"Web server");
+          NSPoint inTitle = [sr convertPoint: NSMakePoint(NSMidX([title bounds]), NSMidY([title bounds])) fromView: title];
+          NSView *hit = [sr hitTest: [[sr superview] convertPoint: inTitle fromView: sr]];
+          NSPoint winPt = [sr convertPoint: inTitle toView: nil];
+          NSEvent *down = [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: winPt modifierFlags: 0 timestamp: 0
+                                         windowNumber: [sww windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+          NSEvent *up = [NSEvent mouseEventWithType: NSEventTypeLeftMouseUp location: winPt modifierFlags: 0 timestamp: 0
+                                       windowNumber: [sww windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 0];
+          [hit mouseDown: down];
+          [hit mouseUp: up];
+          Expect("switch-row: a click on the title goes to the row, which toggles the switch and sends its action",
+                 hit == sr && !sw.on && owner.toggles == 1);
+          Expect("<switch bind=>: follows a boolean (empty string: off)", !sbound.on);
+          owner.problem = @"yes";
+          Expect("...and turns on with a truthy value", sbound.on);
+          owner.problem = @"";
+          [sww close];
+        }
         Expect("&#x...; and &#...; decode in text and attributes",
                [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]
                && [[(NSTextField *)Find(Find(cr, @"c2"), @"tr-entry-row-status") stringValue] isEqualToString: want2]);

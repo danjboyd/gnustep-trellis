@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<switch state= action= bind=>` (TRSwitch, an NSSwitch the theme draws; it's measured at
+  the pack's `<kind element="switch" name="default">-tr-size: W H</kind>`, else 40x22) and
+  `<switch-row title= subtitle=>` holding one. A click anywhere on the row toggles the switch and
+  sends its action (`-[TRBoxView tr_setClickTarget:handler:]`), and the row's title names it.
+  From app-starter-kit, adwaita and winuitheme.
 - **Fixed:** numeric character references (`&#10003;`, `&#x2713;`) decode in markup text and
   attributes. The decoder is now a single pass, so `&amp;lt;` stays `&lt;`. From winuitheme.
 - **Changed (GNUstep):** `-tr-success-text` (`--tr-success-text`) takes the theme's `successTextColor` or

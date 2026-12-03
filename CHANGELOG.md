@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<entry-row status=… status-kind="success|error" count=…>` puts trailing items on the
+  help line (ids `tr-entry-row-status`, `tr-entry-row-count`; the line's id is `tr-entry-row-meta`).
+  Each is hidden when empty. Code can use `-tr_setEntryRowStatus:kind:` and `-tr_setEntryRowCount:`.
+  `--tr-success-text` is now a fixed readable green (`#1a7f37`; GNUstep's greenColor is `#00ff00`).
 - **Added (roles):** label kinds for a type ramp, `<label kind="title|subtitle|body-strong|caption">`,
   which packs restyle with `<kind element="label" name=…>`. `<kbd>Ctrl</kbd>` is a keycap role
   (text id `tr-kbd-text`), and `<banner title=…>` puts a bold title before the text (id

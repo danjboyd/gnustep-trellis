@@ -142,6 +142,11 @@ TR_MAIN_THREAD
 - (nullable NSString *)tr_entryRowInvalid;
 - (void)tr_setEntryRowInvalid:(nullable NSString *)message;
 - (void)tr_setEntryRowHelp:(nullable NSString *)help;
+/* status= / status-kind= ("success", "error" or "none") and count= on the
+   help line (ids tr-entry-row-status, tr-entry-row-count): trailing, each
+   hidden when empty. */
+- (void)tr_setEntryRowStatus:(nullable NSString *)status kind:(nullable NSString *)kind;
+- (void)tr_setEntryRowCount:(nullable NSString *)count;
 @end
 
 /* Focus-within (since 0.13): a role root whose pack has

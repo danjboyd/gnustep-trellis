@@ -274,6 +274,10 @@ NSColor *TRColorFromCSS(NSString *css)
       return TRSRGB(0xFC/255.0, 0xEE/255.0, 0xDD/255.0, 1);
     if ([c isEqualToString: @"-tr-warning-text"])
       return TRSRGB(0x8A/255.0, 0x3B/255.0, 0x06/255.0, 1);
+    /* Success as text: a green that reads on a light surface (5:1 on
+       white); GNUstep's greenColor is #00ff00. */
+    if ([c isEqualToString: @"-tr-success-text"])
+      return TRSRGB(0x1A/255.0, 0x7F/255.0, 0x37/255.0, 1);
     NSString *names = sys[c];
 #ifdef GNUSTEP
     /* Text on an accent fill: the theme's own pair where it defines one

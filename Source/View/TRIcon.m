@@ -18,20 +18,21 @@ typedef NS_ENUM(int, TRIconKind) {
   TRIconClose, TRIconPopOut, TRIconBack, TRIconForward,
   TRIconChevronUp, TRIconChevronDown, TRIconChevronLeft, TRIconChevronRight,
   TRIconSearch, TRIconMore, TRIconCheck, TRIconPlus, TRIconMinus, TRIconAttach,
+  TRIconSidebarShow,
   TRIconCount
 };
 
 static NSString *const kTRIconNames[TRIconCount] = {
   @"close", @"pop-out", @"back", @"forward",
   @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
-  @"search", @"more", @"check", @"plus", @"minus", @"attach"
+  @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show"
 };
 
 static NSString *const kTRIconSymbolic[TRIconCount] = {
   @"window-close-symbolic", @"window-new-symbolic", @"go-previous-symbolic", @"go-next-symbolic",
   @"pan-up-symbolic", @"pan-down-symbolic", @"pan-start-symbolic", @"pan-end-symbolic",
   @"edit-find-symbolic", @"view-more-symbolic", @"object-select-symbolic", @"list-add-symbolic",
-  @"list-remove-symbolic", @"mail-attachment-symbolic"
+  @"list-remove-symbolic", @"mail-attachment-symbolic", @"sidebar-show-symbolic"
 };
 
 static int TRIconKindForName(NSString *name)
@@ -162,6 +163,11 @@ static void TRPolyline(NSBezierPath *p, int n, const CGFloat *xy)
         [p appendBezierPathWithArcWithCenter: NSMakePoint(7.5, 4.5) radius: 1.5 startAngle: 180 endAngle: 360];
         [p lineToPoint: NSMakePoint(9, 10.5)];
         break;
+      case TRIconSidebarShow:
+        /* A window with a pane at the start. */
+        [p appendBezierPathWithRoundedRect: NSMakeRect(2.75, 3.25, 10.5, 9.5) xRadius: 1.5 yRadius: 1.5];
+        TRLine(p, 6.5, 3.25, 6.5, 12.75);
+        break;
       default:
         break;
     }
@@ -188,12 +194,24 @@ NSImage *TRIconVectorImage(NSString *icon, CGFloat size, BOOL mirrored)
 
 NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
 {
+  if ([icon length] == 0) return nil;
   int k = TRIconKindForName(icon);
-  if (k < 0) return nil;
-  NSString *sym = kTRIconSymbolic[k];
   NSImage *themed = nil;
-  if (mirrored && TRIconIsDirectional(k)) themed = [NSImage imageNamed: [sym stringByAppendingString: @"-rtl"]];
-  if (themed == nil) themed = [NSImage imageNamed: sym];
+  if (k >= 0)
+    {
+      NSString *sym = kTRIconSymbolic[k];
+      if (mirrored && TRIconIsDirectional(k)) themed = [NSImage imageNamed: [sym stringByAppendingString: @"-rtl"]];
+      if (themed == nil) themed = [NSImage imageNamed: sym];
+    }
+  else
+    {
+      /* Any other name is the theme's: GNOME symbolic names as written
+         (mail-attachment-symbolic) or without the suffix. */
+      themed = [NSImage imageNamed: icon];
+      if (themed == nil && ![icon hasSuffix: @"-symbolic"])
+        themed = [NSImage imageNamed: [icon stringByAppendingString: @"-symbolic"]];
+      if (themed == nil) return nil;
+    }
   if (themed != nil)
     {
       /* A new image sharing the theme's representations, at our size: a

@@ -9,6 +9,11 @@
    font may lack them. back, forward and chevron-left/-right mirror in
    right-to-left layouts (the theme is asked for "<name>-rtl" first).
 
+   Any other name (since the roles work) is the theme's: Trellis asks for
+   it as written and with "-symbolic" added (mail-attachment). If the
+   theme has neither, a button shows its title only and the name is
+   logged once; trellis-lint warns that the theme must have it.
+
    Copyright (C) 2026 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
@@ -18,12 +23,13 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /* close, pop-out, back, forward, chevron-up, chevron-down, chevron-left,
-   chevron-right, search, more, check, plus, minus, attach. */
+   chevron-right, search, more, check, plus, minus, attach, sidebar-show. */
 NSArray<NSString *> *TRIconNames(void);
 /* The freedesktop symbolic name for an icon, or nil if it isn't one. */
 NSString * _Nullable TRIconSymbolicName(NSString *icon);
 /* The theme's image if it has one, else Trellis's vector icon, size x
-   size points; mirrored for right-to-left. nil for an unknown name. */
+   size points; mirrored for right-to-left. Another name: the theme's
+   image by that name (or name-symbolic), else nil. */
 NSImage * _Nullable TRIconImage(NSString *icon, CGFloat size, BOOL mirrored);
 /* Trellis's own vector icon, never the theme's (for tests and previews). */
 NSImage * _Nullable TRIconVectorImage(NSString *icon, CGFloat size, BOOL mirrored);

@@ -10,6 +10,7 @@
 #define NSBezelStyleRounded      NSRoundedBezelStyle
 #define NSButtonTypeSwitch       NSSwitchButton
 #define NSButtonTypeRadio        NSRadioButton
+#define NSButtonTypePushOnPushOff NSPushOnPushOffButton
 #define NSBitmapImageFileTypePNG NSPNGFileType
 #endif
 

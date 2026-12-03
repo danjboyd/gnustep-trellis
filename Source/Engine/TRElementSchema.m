@@ -750,5 +750,5 @@ NSArray *TRIconNameList(void)
 {
   return @[ @"close", @"pop-out", @"back", @"forward",
             @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
-            @"search", @"more", @"check", @"plus", @"minus", @"attach" ];
+            @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show" ];
 }

@@ -6,7 +6,8 @@
    - <button icon> gets the image (image only without a title, image
      left with one) and keeps its a11y-label; <label icon> is an image
      view; dir="rtl" on an ancestor mirrors;
-   - unknown names, text in an icon label, icon on a check box: errors;
+   - a name neither Trellis nor the theme has loads, title only; text in
+     an icon label and icon on a check box are errors;
    - the view layer's names match the engine's list (lint uses that).
    Prints ICONS OK. */
 #import <AppKit/AppKit.h>
@@ -91,7 +92,7 @@ int main(void)
     {
       [NSApplication sharedApplication];
       NSArray *names = TRIconNames();
-      Expect("the view layer's names match the engine's list", [names isEqual: TRIconNameList()] && [names count] == 14);
+      Expect("the view layer's names match the engine's list", [names isEqual: TRIconNameList()] && [names count] == 15);
 
       /* 1. Vector icons. */
       NSMutableArray *drawn = [NSMutableArray array];
@@ -155,13 +156,23 @@ int main(void)
       Expect("<label icon> is an image view with the icon", [deco isKindOfClass: [NSImageView class]] && [(NSImageView *)deco image] != nil);
       Expect("dir=\"rtl\" on an ancestor mirrors back (theme -rtl image here)", Ink(Pixels([bk image])) > 900);
 
-      /* 4. Errors. */
+      /* 4. A name that's neither Trellis's nor the theme's: the title only. */
+      {
+        NSError *e = nil;
+        TRBoxView *b = Load(@"<row><button id=\"k\" no-outlet=\"yes\" icon=\"kitten\">Pet</button></row>", &e);
+        NSButton *k = (NSButton *)Find(b, @"k");
+        Expect("an icon neither Trellis nor the theme has: it loads, title only", b != nil && [k image] == nil
+               && [[k title] isEqual: @"Pet"]);
+        Expect("sidebar-show is a Trellis icon", TRIconVectorImage(@"sidebar-show", 16, NO) != nil
+               && [TRIconNames() containsObject: @"sidebar-show"]);
+      }
+
+      /* 5. Errors. */
       struct { const char *src, *want; } bad[] = {
-        { "<row><button icon=\"kitten\" a11y-label=\"Pet\"/></row>", "is not a Trellis icon" },
         { "<row><label icon=\"close\">Close</label></row>", "must be empty" },
         { "<row><checkbox icon=\"check\" title=\"Done\"/></row>", "is for <button> and <label>" },
       };
-      for (int i = 0; i < 3; i++)
+      for (int i = 0; i < 2; i++)
         {
           NSError *e = nil;
           TRBoxView *b = Load([NSString stringWithUTF8String: bad[i].src], &e);

@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `-tokenField:avatarStyleForToken:` (TRTokenFieldDelegate) gives one token's
+  initials circle its own declarations on top of `avatar-style=`, for example a colour per
+  person, as GNOME's AdwAvatar does.
 - **Added (roles):**
   - `<split kind="sidebar|inspector">`: the side pane (first or last) gets the theme's side-pane
     look (the pack's `<kind element="split-pane" name=…>`; fallback: the new `--tr-sidebar`

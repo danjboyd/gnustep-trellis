@@ -33,6 +33,11 @@ NS_ASSUME_NONNULL_BEGIN
 /* Return the string to add (normalised), or nil to refuse it (the text
    stays in the editor). */
 - (nullable NSString *)tokenField:(TRTokenField *)field shouldAddToken:(NSString *)token;
+/* Declarations for one token's initials circle, on top of avatar-style=
+   (since 0.13): a colour per person, say, hashed from the address as
+   GNOME's AdwAvatar does. Literal colours or system colour names (no
+   var(): the field's own styles are resolved at load). nil: the field's. */
+- (nullable NSString *)tokenField:(TRTokenField *)field avatarStyleForToken:(NSString *)token;
 @end
 
 @interface TRTokenField : TRBoxView

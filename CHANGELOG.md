@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a border with uneven widths (a keycap's heavier bottom edge) drew square corners
+  whatever its `border-radius`. When the sides share a colour and a solid style, it's now drawn as
+  one rounded ring. From adwaita.
 - **Fixed:** an icon label (`<label icon=…>`) larger than text size, such as the empty-state's
   icon, was a 13px icon scaled up and blurry. It's now drawn at its laid-out size
   (`TRIconImageView`). **Added:** `opacity` on labels and controls; icons dim themselves, other

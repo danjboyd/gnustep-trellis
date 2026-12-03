@@ -1,0 +1,20 @@
+<!-- Roles (0.13): what things are, drawn by the theme's pack. -->
+<column style="gap: 12px; padding: 12px">
+  <banner kind="info" text="A new build is ready">
+    <button kind="primary" action="relaunch:">Relaunch</button>
+    <button kind="secondary" action="later:">Later</button>
+  </banner>
+  <row-list heading="Needs me" count="2">
+    <list-row title="Quarterly plan" subtitle="Jordan Lee" meta="11:21" unread="yes">
+      <tag slot="end" kind="accent">Reply</tag>
+    </list-row>
+    <list-row title="Team offsite" subtitle="Sam Rivera" meta="Tue">
+      <badge slot="end" count="3"/>
+    </list-row>
+  </row-list>
+  <group heading="Message" description="Who it goes to">
+    <entry-row label="To"><field id="to" placeholder="Add recipients"/></entry-row>
+  </group>
+  <card><label>Drafted by the agent: two replies are ready to send.</label></card>
+  <empty-state icon="search" title="Nothing waiting" text="Mail you're asked about shows up here."/>
+</column>

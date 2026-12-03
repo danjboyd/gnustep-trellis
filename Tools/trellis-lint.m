@@ -346,7 +346,9 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
    border. */
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
-  NSSet *boxes = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template", @"popover", @"tokens", nil];
+  /* Roles (0.13) are boxes their pack builds. */
+  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template", @"popover", @"tokens", nil]
+                   setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])
     {
       if ([boxes containsObject: e.name] || [e.name isEqualToString: @"item"]) continue;
@@ -437,6 +439,7 @@ static void TRLintElements(TRMarkupDocument *doc, NSString *path)
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"tokens",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
+  known = [known setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])
     if (![known containsObject: e.name])
       {

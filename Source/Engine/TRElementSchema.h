@@ -67,6 +67,15 @@ typedef NS_ENUM(NSInteger, TRPropType) {
    bind-hidden and format (since 0.13). */
 TR_EXTERN NSSet<NSString *> *TRCommonElementAttributes(void);
 
+/* The role elements (since 0.13; docs/design-roles.md), drawn by the
+   active theme's role pack. They're known to every schema; an app's own
+   registered element or component of the same name shadows the role.
+   Their props are the fallback pack's; attributes starting gnome-,
+   winui- or mac- are theme-specific and pass through unchecked, as
+   strings. */
+TR_EXTERN NSSet<NSString *> *TRRoleElementNames(void);
+TR_EXTERN BOOL TRIsThemeSpecificAttribute(NSString *name);
+
 @interface TRElementSchema : NSObject <NSCopying>
 - (instancetype)init;
 /* name -> prop name -> TRProp. Names are lower case with letters,

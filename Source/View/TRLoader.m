@@ -16,6 +16,7 @@
 #import "TRTextArea.h"
 #import "TRPopover+Internal.h"
 #import "TRTokenField.h"
+#import "TRRoles.h"
 #import <objc/runtime.h>
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -141,6 +142,15 @@ static TROutletMatch TROutletMatchForOwner(id owner, NSString *ident)
   if (scalarSeen || [owner respondsToSelector: NSSelectorFromString(TROutletSetterName(ident))])
     return TROutletMatchOtherSetter;
   return TROutletMatchNone;
+}
+
+/* The roles' props are Trellis's: the fallback pack's schema. */
+void TRRolesInstallKindProvider(void);
+static TRElementSchema *TRRoleSchema(void)
+{
+  static TRElementSchema *schema;
+  if (schema == nil) schema = [[TRRolePack fallbackPack].registry schema];
+  return schema;
 }
 
 static BOOL TRYes(NSString *v)
@@ -953,7 +963,7 @@ static void TRCheckAllowedNames(NSSet *allowed, TRElementRegistry *registry)
   NSSet *builtIn = [TRElementSchema builtInElementNames];
   NSSet *registered = registry.elementNames ?: [NSSet set];
   for (NSString *n in allowed)
-    if (![builtIn containsObject: n] && ![registered containsObject: n])
+    if (![builtIn containsObject: n] && ![registered containsObject: n] && ![TRRoleElementNames() containsObject: n])
       [NSException raise: NSInvalidArgumentException
                   format: @"allowedElements: <%@> is neither a built-in element nor registered", n];
 }
@@ -981,6 +991,7 @@ static id TRWithLoadOptions(TRLoadOptions *options, id (^block)(void))
   TRLoadOptions *outerOptions = gTRLoadOptions;
   TRElementSchema *outerSchema = gTRLoadSchema;
   BOOL outerInspecting = gTRLoadInspecting;
+  TRRolesInstallKindProvider();
   gTRLoadOptions = options;
   gTRLoadSchema = nil;
   gTRLoadInspecting = [options trellisInspecting];
@@ -1062,9 +1073,47 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   TRElementFactory factory = gTRLoadOptions.registry ? [gTRLoadOptions.registry factoryForElement: n] : nil;
   BOOL component = gTRLoadOptions.registry != nil && [gTRLoadOptions.registry.componentNames containsObject: n];
 
-  if (component)
+  BOOL isRole = !component && factory == nil && [TRRoleElementNames() containsObject: n];   /* the app's own shadows a role */
+
+  if (isRole)
     {
-      v = [self viewForComponentElement: e props: props ?: @{} document: doc owner: owner error: error];
+      /* A role (docs/design-roles.md): the props Trellis defines for it,
+         drawn by the active theme's pack. */
+      TRRolePack *pack = [TRRolePack packForRole: n];
+      if (pack == nil)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"element", @"<%@> is a role that isn't built yet (see docs/design-roles.md)", n);
+          return nil;
+        }
+      NSError *err = nil;
+      NSDictionary *rp = [TRRoleSchema() checkElement: e inDocument: doc error: &err];
+      if (rp == nil)
+        {
+          if (error) *error = err;
+          return nil;
+        }
+      /* icon= is an attribute every element has; roles read it as a prop. */
+      if (a[@"icon"])
+        {
+          NSMutableDictionary *m = [rp mutableCopy];
+          m[@"icon"] = a[@"icon"];
+          rp = m;
+        }
+      /* <tag kind="accent">Waiting</tag>: the text is the text prop. */
+      NSString *body = [e.text stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+      if ([body length] && a[@"text"] == nil && TRRoleSchema().elements[n][@"text"] != nil)
+        {
+          NSMutableDictionary *m = [rp mutableCopy];
+          m[@"text"] = body;
+          rp = m;
+        }
+      v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
+      if (v == nil) return nil;
+    }
+  else if (component)
+    {
+      v = [self viewForComponentElement: e props: props ?: @{} registry: gTRLoadOptions.registry
+                               document: doc owner: owner error: error];
       if (v == nil) return nil;
     }
   else if (factory)
@@ -1209,7 +1258,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (a[@"autosave"]) sv.paneSizesAutosaveName = a[@"autosave"];
       v = sv;
     }
-  else if ([n isEqualToString: @"label"] && a[@"icon"])
+  else if ([n isEqualToString: @"label"] && [a[@"icon"] length])
     {
       /* A decorative icon: an image view 1em square. */
       if ([[a[@"text"] ?: text ?: @"" stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length])
@@ -1293,6 +1342,12 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"field"])
     {
+      if (a[@"kind"] && ![TRFieldKinds() containsObject: a[@"kind"]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<field kind=\"%@\">: use %@", a[@"kind"],
+                                                [TRFieldKinds() componentsJoinedByString: @" or "]);
+          return nil;
+        }
       NSTextField *f = TRYes(a[@"secure"]) ? [[NSSecureTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
                                           : [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       [f setStringValue: a[@"value"] ?: text ?: @""];
@@ -1304,6 +1359,14 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"button"] || [n isEqualToString: @"checkbox"] || [n isEqualToString: @"radio"])
     {
+      if (a[@"kind"] && (![n isEqualToString: @"button"] || ![TRButtonKinds() containsObject: a[@"kind"]]))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ kind=\"%@\">: %@", n, a[@"kind"],
+                                                [n isEqualToString: @"button"]
+                                                  ? [NSString stringWithFormat: @"use %@", [TRButtonKinds() componentsJoinedByString: @", "]]
+                                                  : @"kind= is for <button> and <field>");
+          return nil;
+        }
       NSButton *b = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       BOOL flat = [n isEqualToString: @"button"] && a[@"bordered"] != nil && !TRYes(a[@"bordered"]);
       /* A button styled with a background or rounded corners is drawn
@@ -1324,7 +1387,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       else if (!flat) [b setBezelStyle: NSBezelStyleRounded];
       if (flat) [b setBordered: NO];
       [b setTitle: a[@"title"] ?: text ?: @""];
-      if (a[@"icon"])
+      if ([a[@"icon"] length])
         {
           if (![n isEqualToString: @"button"])
             {
@@ -1530,7 +1593,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       container = NO;
     }
 
-  if (!container && !component && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"]
+  if (!container && !component && !isRole && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"]
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]
       && ![v isKindOfClass: [TRRichLabel class]] && [e.children count]
@@ -2030,10 +2093,10 @@ void TRUpdateThemeTokens(void)
    loaded with the library's styles, and the use site's children put in
    its slots (built and styled by the using document). */
 + (NSView *)viewForComponentElement:(TRMarkupElement *)e props:(NSDictionary *)props
+                           registry:(TRElementRegistry *)registry
                            document:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error
 {
   NSString *n = e.name;
-  TRElementRegistry *registry = gTRLoadOptions.registry;
   if (gTRComponentDepth >= 16)
     {
       if (error) *error = TRLoadError(doc, e, @"<%@>: components nest more than 16 deep (a component uses itself?)", n);

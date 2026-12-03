@@ -5,6 +5,24 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (roles, step 1; TRRoles.h, docs/design-roles.md):** markup
+  that says what something is, drawn by the active theme's role pack:
+  `<tag>`, `<badge>`, `<card>`, `<group>`, `<empty-state>`, `<banner>`,
+  `<row-list>`, `<list-row>` (slots `start` and `end`) and `<entry-row>`,
+  plus `kind=` on `<button>` (primary, secondary, destructive, close,
+  undo) and `<field>` (search). Trellis owns the props; a pack (an app's,
+  `Resources/Trellis/roles.trellis` in the theme's bundle, or Trellis's
+  fallback, drawn from the `--tr-*` tokens) implements them. `gnome-`,
+  `winui-` and `mac-` attributes pass through to packs.
+  `TRRolePack` registers packs and names the active theme.
+- **Roles and app names:** the role names (window-header, nav-sidebar,
+  nav-item, row-list, list-row, group, entry-row, tag, badge,
+  view-switcher, view-item, banner, toast, empty-state, card, dialog) are
+  known elements everywhere. An app's own registered element or
+  component of the same name still wins: it shadows the role in that
+  app's documents. A role that isn't built yet is a load error.
+- **Changed:** `<label icon="">` and `<button icon="">` (empty) draw no
+  icon, so a component can pass an optional icon through.
 - **Added:** `TRLoadOptions.bindsOutlets` (default YES) and the same on
   `TRInspectOptions`. With NO, a document's ids aren't outlets: nothing
   is assigned to the owner or checked against it, and the ids still name

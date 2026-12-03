@@ -1,2 +1,2 @@
-<!-- expect: [element] unknown element <badge> -->
-<row><badge>Urgent</badge></row>
+<!-- expect: [element] unknown element <chip> -->
+<row><chip>Urgent</chip></row>

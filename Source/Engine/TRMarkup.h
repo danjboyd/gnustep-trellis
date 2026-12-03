@@ -87,6 +87,13 @@ TR_EXTERN NSString *const TRMarkupErrorKindKey;
 @property (nonatomic, readonly) BOOL usesStructuralPseudoClass;
 @end
 
+/* Roles (since 0.13): declarations for an element written with kind=
+   (<button kind="primary">), placed under the stylesheet's and the
+   style attribute's, so those still win. The view layer sets it to the
+   active role pack's (TRRoles.h); nil, or a nil result, adds nothing. */
+typedef NSString * _Nullable (^TRKindDeclarationsProvider)(NSString *element, NSString *kind);
+TR_EXTERN void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider _Nullable provider);
+
 @interface TRMarkupDocument : NSObject
 
 + (nullable instancetype)documentWithContentsOfFile:(NSString *)path error:(NSError **)error;

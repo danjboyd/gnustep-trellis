@@ -2,7 +2,12 @@
 
 Status: proposed for 0.13 (2026-12-03), from Mail AI's spec and its
 WinUI boards (checked against all 15; no corrections to the table).
-Nothing here is built yet.
+Step 2 of the order below is built (TRRoles.h): the theme name, the
+role schemas, the fallback pack for tag, badge, card, group,
+empty-state, banner, row-list, list-row and entry-row, and button and
+field kinds. Still to come: nav-sidebar, view-switcher, row-list
+`items=`/`selection=`, the roles lint, window-time placement (header,
+toast, dialog) and `@theme`.
 
 ## Why
 
@@ -47,10 +52,13 @@ window under WinUITheme, and a Mac window on macOS.
   - `<tokens>` inside an `<entry-row>`
   - `<split kind="sidebar|inspector">`
   A button without `kind=` is an ordinary button, as now.
-- **New elements are reserved built-ins, without a prefix:**
-  window-header, nav-sidebar, nav-item, row-list, list-row, group,
-  entry-row, tag, badge, view-switcher, view-item, banner, toast,
-  empty-state, card and dialog. An app can't register these names.
+- **New elements, without a prefix:** window-header, nav-sidebar,
+  nav-item, row-list, list-row, group, entry-row, tag, badge,
+  view-switcher, view-item, banner, toast, empty-state, card and dialog.
+  They're known in every document. An app's own registered element or
+  component of the same name shadows the role (apps had `card` and
+  `badge` components before roles existed); the roles lint will warn
+  about it.
 - **Theme-specific props are prefixed `gnome-`, `winui-` or `mac-`.**
   Each pack reads its own and ignores the rest. The schema lists them, so
   lint catches a typo, and the shared vocabulary isn't cut down to what
@@ -67,7 +75,7 @@ plain GNUstep theme and for any theme without a pack of its own.
 | Role | Props | Adwaita | WinUITheme | macOS (Aqua) | Fallback |
 |---|---|---|---|---|---|
 | window-header | title, subtitle; children: buttons, `field kind=search`, view-switcher | header bar: title and subtitle centred, primary at the end, search in the bar | title bar text and a CommandBar below it, primary first | unified toolbar with the title and subtitle in the titlebar, primary at the trailing end | a top row: title on the left, buttons on the right |
-| button kind | kind, confirm, icon, key | suggested (accent pill), flat, destructive (red), header close | AccentButton, Button or AppBarButton, plain with a confirm flyout | default button (Return), bordered, destructive role | accent, plain, red text |
+| button kind | kind, confirm, icon, key, checked (a toggle: AppBarToggleButton on WinUI) | suggested (accent pill), flat, destructive (red), header close | AccentButton, Button or AppBarButton, plain with a confirm flyout | default button (Return), bordered, destructive role | accent, plain, red text |
 | field kind=search | placeholder | search entry | AutoSuggestBox | NSSearchField | search field |
 | nav-sidebar, nav-item | title, icon, badge, key, selected, action; `key` shows as dim text at the end (Adwaita) or a KeyboardAccelerator (WinUI) | sidebar rows with a count pill | NavigationView pane, InfoBadge | source-list sidebar | a column of rows |
 | row-list, list-row | heading, count, items, template, selection (none or single); title, subtitle, meta, unread, icon, selected, action; slots `start` and `end` for accessories | boxed list, AdwActionRow | ListView; a card per row at wide widths | inset rows with separators | rows with separators |

@@ -268,6 +268,37 @@ int main(void)
                && NSWidth([go frame]) > NSWidth(f) + 20);
       }
     }
+  /* -tr-separators: a line between rows, none after the last. */
+  {
+    TRBoxView *outer = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; padding: 0"];
+    TRBoxView *list = [[TRBoxView alloc] initWithStyle: @"flex-direction: column; -tr-separators: 2px solid #ff0000"];
+    for (int i = 0; i < 3; i++)
+      [list addSubview: [[TRBoxView alloc] initWithFrame: NSZeroRect] style: @"height: 20px"];
+    [outer addSubview: list style: @"width: 120px; height: 60px"];
+    NSWindow *win = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 120, 60)
+                                                styleMask: NSWindowStyleMaskBorderless
+                                                  backing: NSBackingStoreBuffered defer: NO];
+    [win setReleasedWhenClosed: NO];
+    [win setContentView: outer];
+    [outer setFrame: NSMakeRect(0, 0, 120, 60)];
+    [outer layoutTrellis];
+    [outer display];
+    NSBitmapImageRep *rep = [outer bitmapImageRepForCachingDisplayInRect: [outer bounds]];
+    [outer cacheDisplayInRect: [outer bounds] toBitmapImageRep: rep];
+    CGFloat sc = [rep pixelsHigh] / 60.0;
+    NSInteger reds = 0, x = (NSInteger)(60 * sc);
+    BOOL prev = NO;
+    for (NSInteger y = 0; y < [rep pixelsHigh]; y++)
+      {
+        BOOL r = IsRed(rep, x, y);
+        if (r && !prev) reds++;
+        prev = r;
+      }
+    BOOL bottomClear = !IsRed(rep, x, [rep pixelsHigh] - 2) && !IsRed(rep, x, 1);
+    Expect("-tr-separators: two lines between three rows, none at the ends", reds == 2 && bottomClear);
+    if (reds != 2) printf("     separator runs: %ld\n", (long)reds);
+    [win close];
+  }
   printf(gFail ? "BOXPAINT FAIL (%d)\n" : "BOXPAINT OK\n", gFail);
   return gFail ? 1 : 0;
 }

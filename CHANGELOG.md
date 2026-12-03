@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** on `NSSystemColorsDidChangeNotification` (a light/dark flip or a palette reload without a
+  theme switch), every Trellis tree re-applies its controls' text colours and redraws. Box fills and
+  borders already resolved their colours at each draw. Themes that reload a palette should post it.
+  From app-starter-kit (Windows dark mode flipped live).
 - **Added (forms and roles):**
   - `<person name= initials= image= removable=>`, with a picture or initials (derived from the name)
     and a `remove` slot.

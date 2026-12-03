@@ -5,6 +5,12 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (split panes):** container queries in a `<split>`'s panes
+  tested the pane's own width when the split wasn't inside a TRBoxView
+  (an app placed it in a plain view or made it a window's content view).
+  The split now acts as the query container there, so the queries see
+  its width, as they see the box's container inside a box. Reported by
+  Mail AI.
 - **Changed (outlets):** only an object property or object ivar named
   like the id is an outlet. An id whose `-set<Id>:` is an unrelated
   method, or whose property is a scalar, is now a load error of kind

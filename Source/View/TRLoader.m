@@ -1091,6 +1091,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   BOOL component = gTRLoadOptions.registry != nil && [gTRLoadOptions.registry.componentNames containsObject: n];
 
   BOOL isRole = !component && factory == nil && [TRRoleElementNames() containsObject: n];   /* the app's own shadows a role */
+  /* <view-switcher> is the native segmented control (view-item children);
+     a view-item anywhere else is an error. */
+  if (isRole && [n isEqualToString: @"view-switcher"]) isRole = NO;
+  if (isRole && [n isEqualToString: @"view-item"])
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"element", @"<view-item> belongs inside <view-switcher>");
+      return nil;
+    }
+  /* A component role takes action= and arg= as props (its pack puts them
+     on the control inside); the generic wiring below skips it. */
+  BOOL roleActionAsProp = isRole && ![n isEqualToString: @"window-header"];
 
   if (isRole && [n isEqualToString: @"window-header"])
     {
@@ -1119,6 +1130,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         {
           NSMutableDictionary *m = [rp mutableCopy];
           m[@"icon"] = a[@"icon"];
+          rp = m;
+        }
+      if (roleActionAsProp && (a[@"action"] || a[@"arg"]))
+        {
+          NSMutableDictionary *m = [rp mutableCopy];
+          if (a[@"action"]) m[@"action"] = a[@"action"];
+          if (a[@"arg"]) m[@"arg"] = a[@"arg"];
           rp = m;
         }
       /* <tag kind="accent">Waiting</tag>: the text is the text prop. */
@@ -1475,15 +1493,16 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (a[@"selected"]) [p selectItemWithTitle: a[@"selected"]];
       v = p;
     }
-  else if ([n isEqualToString: @"segmented"])
+  else if ([n isEqualToString: @"segmented"] || [n isEqualToString: @"view-switcher"])
     {
       NSMutableArray *titles = [NSMutableArray array];
       NSMutableIndexSet *chosen = [NSMutableIndexSet indexSet];
+      NSString *itemName = [n isEqualToString: @"view-switcher"] ? @"view-item" : @"item";
       for (TRMarkupElement *c in e.children)
         {
-          if (![c.name isEqualToString: @"item"])
+          if (![c.name isEqualToString: itemName])
             {
-              if (error) *error = TRLoadError(doc, c, @"<segmented> may only contain <item> elements, not <%@>", c.name);
+              if (error) *error = TRLoadError(doc, c, @"<%@> may only contain <%@> elements, not <%@>", n, itemName, c.name);
               return nil;
             }
           if (TRYes(c.attributes[@"selected"])) [chosen addIndex: [titles count]];
@@ -1643,7 +1662,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       container = NO;
     }
 
-  if (!container && !component && !isRole && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"]
+  if (!container && !component && !isRole && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"] && ![n isEqualToString: @"view-switcher"]
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]
       && ![v isKindOfClass: [TRRichLabel class]] && [e.children count]
@@ -1678,7 +1697,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   objc_setAssociatedObject(v, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
   /* Action. */
-  NSString *action = a[@"action"];
+  NSString *action = roleActionAsProp ? nil : a[@"action"];
   if (action && ([v isKindOfClass: [TRPopover class]] || [v isKindOfClass: [TRTokenField class]]))
     {
       if (!TRActionAllowed(action))

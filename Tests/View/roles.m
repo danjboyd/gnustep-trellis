@@ -26,10 +26,14 @@ static void Expect(const char *what, BOOL ok)
 
 @interface Owner : NSObject
 @property (nonatomic, strong) NSTextField *toField;
+@property (nonatomic, copy) NSString *went;
+@property (nonatomic) NSInteger view;
 - (void)relaunch:(id)sender;
 @end
 @implementation Owner
 - (void)relaunch:(id)sender { (void)sender; }
+- (void)go:(id)sender { self.went = [sender respondsToSelector: @selector(tr_actionArgument)] ? [sender tr_actionArgument] : @"?"; }
+- (void)switchView:(id)sender { self.view = [(NSSegmentedControl *)sender selectedSegment]; }
 @end
 
 static TRBoxView *Load(NSString *src, id owner, NSError **err)
@@ -74,8 +78,8 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", nil];
-      Expect("the fallback pack has the in-flow roles, toast and dialog, at roles-version 1",
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", nil];
+      Expect("the fallback pack has the in-flow roles, toast, dialog and nav, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 
       Owner *owner = [Owner new];
@@ -127,7 +131,7 @@ int main(void)
       Expect("an invalid kind is a prop error", Contains(ErrorText(@"<column><tag kind=\"purple\">x</tag></column>"), @"kind"));
       Expect("an unknown prop is an error", Contains(ErrorText(@"<column><badge colour=\"red\"/></column>"), @"unknown prop"));
       Expect("gnome-, winui- and mac- props pass", ErrorText(@"<column><card gnome-x=\"1\" winui-y=\"2\" mac-z=\"3\"/></column>") == nil);
-      Expect("a reserved role not built yet is an error", Contains(ErrorText(@"<column><nav-sidebar/></column>"), @"isn't built yet"));
+      Expect("a view-item outside a view-switcher is an error", Contains(ErrorText(@"<column><view-item title=\"A\"/></column>"), @"belongs inside <view-switcher>"));
       TRElementRegistry *appReg = [TRElementRegistry new];
       BOOL regOK = [appReg registerComponentsFromString: @"<component name=\"card\"><prop name=\"what\" type=\"string\"/>"
                                                          @"<row><label>mine: {what}</label></row></component>" name: @"app" error: NULL];
@@ -200,6 +204,30 @@ int main(void)
         [tg performClick: nil];
         Expect("...and on again", [tg state] == NSControlStateValueOn);
         Expect("checked= on a checkbox is an error", Contains(ErrorText(@"<column><checkbox checked=\"yes\"/></column>"), @"checked="));
+      }
+
+      /* nav-sidebar, nav-item, view-switcher. */
+      {
+        TRBoxView *nb = Load(@"<column>"
+          @"<nav-sidebar id=\"nav\" no-outlet=\"yes\">"
+          @"<nav-item id=\"inbox\" no-outlet=\"yes\" title=\"Needs me\" icon=\"check\" badge=\"4\" key=\"G I\" selected=\"yes\" action=\"go:\" arg=\"inbox\"/>"
+          @"<nav-item id=\"sent\" no-outlet=\"yes\" title=\"Sent\" action=\"go:\" arg=\"sent\"/>"
+          @"</nav-sidebar>"
+          @"<view-switcher id=\"vs\" no-outlet=\"yes\" action=\"switchView:\">"
+          @"<view-item title=\"Agent\" selected=\"yes\"/><view-item title=\"Build\"/></view-switcher></column>", owner, &err);
+        if (nb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        NSArray *it = TextsIn(Find(nb, @"inbox"));
+        Expect("nav-item: title, badge and key", [it containsObject: @"4"] && [it containsObject: @"G I"]
+               && [TextsIn(Find(nb, @"sent")) containsObject: @"Sent"] == NO);   /* titles are buttons, not labels */
+        NSButton *sentButton = nil;
+        for (NSView *s in [Find(nb, @"sent") subviews]) if ([s isKindOfClass: [NSButton class]]) sentButton = (NSButton *)s;
+        [sentButton performClick: nil];
+        Expect("nav-item: a click sends its action with its arg", [owner.went isEqualToString: @"sent"]);
+        NSSegmentedControl *vs = (NSSegmentedControl *)Find(nb, @"vs");
+        Expect("view-switcher: a segmented control with the items, the selected one selected",
+               [vs isKindOfClass: [NSSegmentedControl class]] && [vs segmentCount] == 2
+               && [[vs labelForSegment: 1] isEqualToString: @"Build"] && [vs selectedSegment] == 0);
+        Expect("nav-item without action= is a prop error", Contains(ErrorText(@"<column><nav-item title=\"X\"/></column>"), @"action"));
       }
 
       /* The roles lint. */

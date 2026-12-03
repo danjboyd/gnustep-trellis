@@ -16,10 +16,10 @@
      4. the fallback pack (Trellis's own, drawn from the --tr-* tokens).
 
    Built: tag, badge, card, group, empty-state, banner, row-list,
-   list-row, entry-row, window-header (TRWindowHeader.h), toast
-   (TRToast.h) and dialog (TRDialog.h), and button and field kinds.
-   nav-sidebar, nav-item, view-switcher and view-item are known but not
-   built yet (a load error). An app's own
+   list-row, entry-row, nav-sidebar and nav-item (action= goes to the
+   item), view-switcher with view-item children (a segmented control),
+   window-header (TRWindowHeader.h), toast (TRToast.h) and dialog
+   (TRDialog.h), and button and field kinds. Every role is built. An app's own
    registered element or component of a role's name shadows the role.
 
    Copyright (C) 2026 Dan Boyd

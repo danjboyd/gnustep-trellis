@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (roles):**
+  - `<nav-sidebar>` with `<nav-item title= icon= badge= key= selected= action= arg=>`: an item's title is its control, and `action=` and `arg=` go to it;
+  - `<view-switcher action=>` with `<view-item title= selected=>`: a segmented control.
+
+  Every role in docs/design-roles.md is now built.
 - **Added (roles):** `<dialog title= text=>` with one content element
   (field, textarea, tokens or box) and `<button>`s (TRDialog.h). It takes
   no space in the document. `-beginForWindow:completion:` shows it over

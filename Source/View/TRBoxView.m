@@ -8,6 +8,7 @@
 */
 
 #import "TRBoxView.h"
+#import "TRIcon.h"
 #import "TRNode+Internal.h"
 #include "TRTrace.h"
 #import "TRViewMeasure.h"
@@ -595,6 +596,16 @@ static void TRApplyFieldChrome(NSTextField *f, NSDictionary *decls)
 
 static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 {
+  /* opacity on a leaf (since 0.13): an icon draws itself dimmed (GNUstep
+     ignores a view's alphaValue); anything else takes alphaValue. Boxes
+     don't take it (trellis-lint says so). */
+  NSString *op = decls[@"opacity"];
+  if (op != nil)
+    {
+      CGFloat o = MAX(0, MIN(1, [op doubleValue]));
+      if ([view isKindOfClass: [TRIconImageView class]]) ((TRIconImageView *)view).iconOpacity = o;
+      else [view setAlphaValue: o];
+    }
   /* Views that style themselves (<textarea>). */
   if ([view respondsToSelector: @selector(trellisApplyDeclarations:)])
     {

@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** an icon label (`<label icon=…>`) larger than text size, such as the empty-state's
+  icon, was a 13px icon scaled up and blurry. It's now drawn at its laid-out size
+  (`TRIconImageView`). **Added:** `opacity` on labels and controls; icons dim themselves, other
+  controls take `alphaValue`. Boxes don't take it, and trellis-lint says so. From adwaita.
 - **Added (tests):** `Tests/Markup/good/app-starter-form.trellis` is the shared roles fixture, App
   Starter's "New app" form (its real NewAppWindow.trellis) plus a coverage column for the roles the
   form doesn't use yet. The fallback form-actions footer now ends at the right even with no hint. It's linted by `make check` and loaded by ROLES;

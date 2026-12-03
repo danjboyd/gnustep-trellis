@@ -245,3 +245,64 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
     }
   return TRIconVectorImage(icon, size, mirrored);
 }
+
+@implementation TRIconImageView
+{
+  CGFloat _drawnSize;
+}
+
+- (instancetype)initWithFrame:(NSRect)frame
+{
+  if ((self = [super initWithFrame: frame]) != nil) _iconOpacity = 1;
+  return self;
+}
+
+- (void)tr_redrawIconForSize
+{
+  CGFloat s = floor(MIN(NSWidth([self bounds]), NSHeight([self bounds])));
+  if ([_iconName length] == 0 || s < 1 || fabs(s - _drawnSize) < 0.5) return;
+  NSImage *img = TRIconImage(_iconName, s, _mirrored);
+  if (img != nil)
+    {
+      _drawnSize = s;
+      [self setImage: img];
+    }
+}
+
+- (void)setFrameSize:(NSSize)size
+{
+  [super setFrameSize: size];
+  [self tr_redrawIconForSize];
+}
+
+/* GNUstep's -setFrame: doesn't go through -setFrameSize:. */
+- (void)setFrame:(NSRect)frame
+{
+  [super setFrame: frame];
+  [self tr_redrawIconForSize];
+}
+
+- (void)setIconOpacity:(CGFloat)o
+{
+  _iconOpacity = MAX(0, MIN(1, o));
+  [self setNeedsDisplay: YES];
+}
+
+- (void)drawRect:(NSRect)rect
+{
+  NSImage *img = [self image];
+  if (img == nil) return;
+  NSSize is = [img size];
+  NSRect b = [self bounds];
+  CGFloat k = (is.width > 0 && is.height > 0) ? MIN(NSWidth(b) / is.width, NSHeight(b) / is.height) : 1;
+  NSSize d = NSMakeSize(is.width * k, is.height * k);
+  NSRect r = NSMakeRect(NSMidX(b) - d.width / 2, NSMidY(b) - d.height / 2, d.width, d.height);
+#ifdef GNUSTEP
+  [img drawInRect: r fromRect: NSZeroRect operation: NSCompositeSourceOver
+         fraction: _iconOpacity respectFlipped: YES hints: nil];
+#else
+  [img drawInRect: r fromRect: NSZeroRect operation: NSCompositingOperationSourceOver
+         fraction: _iconOpacity respectFlipped: YES hints: nil];
+#endif
+}
+@end

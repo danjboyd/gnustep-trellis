@@ -31,6 +31,15 @@ NSString * _Nullable TRIconSymbolicName(NSString *icon);
    size points; mirrored for right-to-left. Another name: the theme's
    image by that name (or name-symbolic), else nil. */
 NSImage * _Nullable TRIconImage(NSString *icon, CGFloat size, BOOL mirrored);
+
+/* What <label icon=…> makes (since 0.13 a class of its own): the icon is
+   drawn again at the view's laid-out size, so a 64px empty-state icon is
+   crisp, not a 13px one scaled; `opacity` (CSS) dims it. */
+@interface TRIconImageView : NSImageView
+@property (nonatomic, copy, nullable) NSString *iconName;
+@property (nonatomic) BOOL mirrored;
+@property (nonatomic) CGFloat iconOpacity;   /* 1 by default */
+@end
 /* Trellis's own vector icon, never the theme's (for tests and previews). */
 NSImage * _Nullable TRIconVectorImage(NSString *icon, CGFloat size, BOOL mirrored);
 

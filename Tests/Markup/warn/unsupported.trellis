@@ -1,4 +1,4 @@
-<!-- expect: [unsupported] <label> box-shadow, opacity are accepted but not applied by Trellis yet: they have no effect -->
+<!-- expect: [unsupported] <label> box-shadow is accepted but not applied by Trellis yet: it has no effect -->
 <column>
   <label class="note">A note</label>
   <style>

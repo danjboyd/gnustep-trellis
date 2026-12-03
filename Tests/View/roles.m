@@ -13,6 +13,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
+#import "TRIcon.h"
 #import "TRWindowHeader.h"
 #import "TRSwitch.h"
 #import "TRTextArea.h"
@@ -540,6 +541,16 @@ int main(void)
           NSButton *create = FindButton(ff, @"Create app");
           NSRect cr = [create convertRect: [create bounds] toView: ff];
           Expect("form-actions with no hint: the buttons sit at the end (right), not the start", create != nil && NSMaxX(cr) > 560);
+        }
+        {
+          /* An icon label at 64px is drawn at 64 (not a 13px icon scaled), and opacity dims it. */
+          TRBoxView *ib = Load(@"<column><style>.big { width: 64px; height: 64px; opacity: 0.55; }</style>"
+                               @"<label id=\"bigicon\" no-outlet=\"yes\" class=\"big\" icon=\"plus\"/></column>", nil, &err);
+          [ib setFrame: NSMakeRect(0, 0, 200, 100)];
+          [ib layoutTrellis];
+          TRIconImageView *bi = (TRIconImageView *)Find(ib, @"bigicon");
+          Expect("icon label: redrawn at its laid-out size (64), dimmed by opacity",
+                 [bi isKindOfClass: [TRIconImageView class]] && [[bi image] size].width >= 63 && fabs(bi.iconOpacity - 0.55) < 0.01);
         }
         Expect("&#x...; and &#...; decode in text and attributes",
                [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]

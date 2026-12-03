@@ -1722,7 +1722,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       CGFloat em = [[NSFont systemFontOfSize: 0] pointSize];
       NSImage *img = TRIconImage(a[@"icon"], em, TRIconRightToLeft(e));
       if (img == nil) TRWarnMissingIcon(a[@"icon"]);   /* the theme lacks it: an empty square */
-      NSImageView *iv = [[NSImageView alloc] initWithFrame: NSMakeRect(0, 0, em, em)];
+      TRIconImageView *iv = [[TRIconImageView alloc] initWithFrame: NSMakeRect(0, 0, em, em)];
+      iv.iconName = a[@"icon"];
+      iv.mirrored = TRIconRightToLeft(e);
       [iv setImage: img];
       [iv setImageScaling: NSImageScaleProportionallyUpOrDown];
       v = iv;

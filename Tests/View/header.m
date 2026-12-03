@@ -34,6 +34,17 @@ static void Expect(const char *what, BOOL ok)
 - (void)find:(id)sender { (void)sender; }
 @end
 
+/* A theme's window hooks (WinUITheme): subtitle and a title-bar view. */
+@interface HookWindow : NSWindow
+@property (nonatomic, copy) NSString *themeSubtitle;
+@property (nonatomic, strong) NSView *titlebarView;
+@property (nonatomic) int titlebarCalls;
+@end
+@implementation HookWindow
+- (void)setGSThemeSubtitle:(NSString *)s { self.themeSubtitle = s; }
+- (void)setGSThemeTitlebarAccessoryView:(NSView *)v { self.titlebarView = v; self.titlebarCalls++; }
+@end
+
 static void Turn(void)
 {
   NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 0.05];
@@ -172,6 +183,35 @@ int main(void)
                [eo isEqual: (@[ @"closeB", @"|", @"agentB", @"sendB" ])]);
         if (![eo isEqual: (@[ @"closeB", @"|", @"agentB", @"sendB" ])]) printf("     order: %s\n", [[eo componentsJoinedByString: @" "] UTF8String]);
         [ew close];
+      }
+
+      /* Theme hooks: item kinds in identifiers, search in the title bar, subtitle. */
+      {
+        TRMarkupDocument *hd = [TRMarkupDocument documentWithString: Doc(@"Inbox") name: @"h.trellis" error: NULL];
+        Owner *o2 = [Owner new];
+        TRBoxView *hb = [TRLoader loadDocument: hd owner: o2 options: nil error: &err];
+        HookWindow *hw = [[HookWindow alloc] initWithContentRect: NSMakeRect(0, 0, 600, 200) styleMask: NSWindowStyleMaskTitled
+                                                         backing: NSBackingStoreBuffered defer: NO];
+        [hw setReleasedWhenClosed: NO];
+        [hw setContentView: hb];
+        NSMutableArray *ids = [NSMutableArray array];
+        for (NSToolbarItem *it in [[hw toolbar] items]) [ids addObject: [it itemIdentifier]];
+        BOOL kinds = NO, noSearch = YES;
+        for (NSString *i in ids)
+          {
+            if ([i hasPrefix: @"TRHeader.primary."]) kinds = YES;
+            if ([i hasPrefix: @"TRHeader.search."]) noSearch = NO;
+          }
+        Expect("toolbar identifiers carry the item's kind (TRHeader.<kind>.…)", kinds);
+        Expect("a window with -setGSThemeTitlebarAccessoryView: gets the search, which leaves the toolbar",
+               noSearch && hw.titlebarCalls == 1 && [o2.query isDescendantOf: hw.titlebarView]);
+        if ([hw respondsToSelector: @selector(setSubtitle:)])   /* macOS 11+: the window's own */
+          Expect("the window's -setSubtitle: is preferred", hw.themeSubtitle == nil);
+        else
+          Expect("no -setSubtitle:: the subtitle goes to -setGSThemeSubtitle:", [hw.themeSubtitle isEqualToString: @"3 unread"]);
+        [hw setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
+        Expect("leaving the window takes the title-bar view back (nil)", hw.titlebarView == nil && [hw toolbar] == nil);
+        [hw close];
       }
 
       /* Errors. */

@@ -20,6 +20,7 @@
   BOOL styleHidden;    /* display: none in its resolved style (a container query) */
   BOOL fromStyle;      /* sizes from the pane's style (re-read as it changes) */
   NSView *parked;      /* holds the view while it's out */
+  CGFloat collapseBelow;   /* folds away while the split is shorter (0: never) */
 }
 @end
 @implementation TRSplitPane
@@ -131,6 +132,14 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   [super willRemoveSubview: subview];
 }
 
+- (void)setCollapseBelow:(CGFloat)length forPane:(NSView *)pane
+{
+  TRSplitPane *p = [self infoForPane: pane];
+  if (p == nil) return;
+  p->collapseBelow = MAX(0, length);
+  [self applySizes];
+}
+
 - (BOOL)isPaneHidden:(NSView *)pane
 {
   TRSplitPane *p = [self infoForPane: pane];
@@ -238,7 +247,9 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
       b.node.containerQueryParent = cq;
       NSSize fs = [b frame].size;
       [b.node layoutWithAvailableSize: TRSizeMake(fs.width, fs.height) direction: [b inheritedLayoutDirection]];
-      p->styleHidden = (b.node.style.display == TRDisplayNone);
+      CGFloat len = [self length];
+      p->styleHidden = (b.node.style.display == TRDisplayNone)
+                    || (p->collapseBelow > 0 && len > 0 && len < p->collapseBelow);
       BOOL eff = p->userHidden || p->styleHidden;
       if (eff != p->hidden) { [self park: p hidden: eff]; changed = YES; }
     }

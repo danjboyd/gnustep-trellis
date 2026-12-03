@@ -318,7 +318,7 @@ int main(void)
 
       /* <split kind=> and <popover kind="suggestions">. */
       {
-        TRBoxView *sb = Load(@"<column style=\"container-type: inline-size\">"
+        TRBoxView *sb = Load(@"<column>"
           @"<split id=\"sp\" no-outlet=\"yes\" kind=\"inspector\" collapse-below=\"500px\" style=\"flex-grow: 1\">"
           @"<column id=\"main\" no-outlet=\"yes\"><field id=\"q\" no-outlet=\"yes\" style=\"width: 120px\"/></column>"
           @"<column id=\"agent\" no-outlet=\"yes\" style=\"width: 200px\"><label>Agent</label></column></split>"
@@ -335,6 +335,14 @@ int main(void)
         [sb setFrame: NSMakeRect(0, 0, 400, 300)];
         [sb layoutTrellis];
         Expect("collapse-below: narrower, the inspector folds away", [sp isPaneHidden: agent]);
+        /* Mail's sequence: hidden in code, the window wide, shown again. */
+        [sp setHidden: YES forPane: agent];
+        [sb setFrame: NSMakeRect(0, 0, 860, 300)];
+        [sb layoutTrellis];
+        [sp setHidden: NO forPane: agent];
+        [sb layoutTrellis];
+        Expect("collapse-below is the split's own width: hidden in code, then shown in a wide window, it shows",
+               ![sp isPaneHidden: agent]);
         TRPopover *pop = (TRPopover *)Find(sb, @"pop");
         Expect("popover kind=suggestions: the theme's list look and selected style",
                [pop isKindOfClass: [TRPopover class]] && [[pop.contentBox node].style otherDeclarations][@"background-color"] != nil

@@ -12,6 +12,12 @@
    window has -setSubtitle:) and gives it a toolbar with the items, placed
    by kind in the order the active theme's role pack gives
    (TRRolePack.headerOrder; markup order only orders items of one kind).
+   Themes can read and host it:
+     - toolbar item identifiers are TRHeader.<kind>.<header>.<index>, so a
+       theme can draw each kind its own way;
+     - a window answering -setGSThemeTitlebarAccessoryView: gets the
+       search field for its title bar (and nil when the header leaves);
+     - the subtitle goes to -setSubtitle:, else -setGSThemeSubtitle:.
    It takes the toolbar away again when the view leaves the window, so a
    swap in place (+replaceBox:...) puts the new document's header up.
    Items keep their outlets, actions, bindings and styles; they're found

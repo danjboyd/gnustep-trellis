@@ -5,6 +5,16 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (header hooks for themes):**
+  - toolbar item identifiers are `TRHeader.<kind>.<header>.<index>`;
+  - a window that answers `-setGSThemeTitlebarAccessoryView:` gets the search field for its
+    title bar, and nil when the header leaves;
+  - the subtitle goes to `-setSubtitle:`, or else `-setGSThemeSubtitle:`.
+
+  For WinUITheme's title bar and CommandBar.
+- **Fixed:** `collapse-below=` judged a container query, so with no `container-type` ancestor
+  the pane tested its own width and never showed. It's now the split's own width
+  (`-[TRSplitView setCollapseBelow:forPane:]`). Reported by Mail AI.
 - **Added:** `-tokenField:avatarStyleForToken:` (TRTokenFieldDelegate) gives one token's
   initials circle its own declarations on top of `avatar-style=`, for example a colour per
   person, as GNOME's AdwAvatar does.

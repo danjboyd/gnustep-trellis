@@ -54,6 +54,10 @@ TR_MAIN_THREAD
    split; when the split isn't in a TRBoxView, the split itself is the
    container (its width). */
 - (void)setHidden:(BOOL)hidden forPane:(NSView *)pane;
+/* The pane folds away while the split is shorter than length along its
+   direction (markup: collapse-below= with kind=; since 0.13), and comes
+   back when it's longer, unless hidden otherwise. 0: never. */
+- (void)setCollapseBelow:(CGFloat)length forPane:(NSView *)pane;
 - (BOOL)isPaneHidden:(NSView *)pane;
 
 /* Sizing along the split's direction. NAN (initial) or 0/CGFLOAT_MAX

@@ -1338,8 +1338,16 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               for (TRMatchedDeclarations *m in matched)
                 if (m.condition != nil) [pb addConditionalStyle: m.declarations when: m.condition];
               if (side && a[@"collapse-below"])
-                [pb addConditionalStyle: @"display: none"
-                                   when: [NSString stringWithFormat: @"(max-width: %@)", a[@"collapse-below"]]];
+                {
+                  /* Judged on the split's own width, not a container's. */
+                  NSString *cb = a[@"collapse-below"];
+                  if (![cb hasSuffix: @"px"] || [cb doubleValue] <= 0)
+                    {
+                      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split collapse-below=\"%@\">: a length in px", cb);
+                      return nil;
+                    }
+                  [sv setCollapseBelow: [cb doubleValue] forPane: pv];
+                }
             }
           else
             [pv tr_applyLeafStyle: joined];

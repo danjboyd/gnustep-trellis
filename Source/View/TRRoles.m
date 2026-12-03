@@ -109,7 +109,12 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-kbd { align-self: center; padding: 0 var(--tr-space-xs); border: 1px solid var(--tr-border);\n"
   @"            border-bottom-width: 2px; border-radius: var(--tr-radius-s); background-color: var(--tr-surface); }\n"
   @"  .tr-kbd-label { font-size: var(--tr-small-font-size); }\n"
-  @"  .tr-entry-row-help { color: var(--tr-muted); font-size: 11px; margin: 0 var(--tr-space-m) var(--tr-space-s) var(--tr-space-m); }\n"
+  @"  .tr-entry-row-meta { gap: var(--tr-space-s); margin: 0 var(--tr-space-m) var(--tr-space-s) var(--tr-space-m); }\n"
+  @"  .tr-entry-row-help { color: var(--tr-muted); font-size: 11px; flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
+  @"  .tr-entry-row-status { font-size: 11px; flex-shrink: 0; }\n"
+  @"  .tr-entry-row-status-success { color: var(--tr-success-text); }\n"
+  @"  .tr-entry-row-status-error { color: var(--tr-error); }\n"
+  @"  .tr-entry-row-count { color: var(--tr-muted); font-size: 11px; flex-shrink: 0; }\n"
   @"</style>\n"
   @"<kind element=\"label\" name=\"title\">font-size: 20px; font-weight: bold</kind>\n"
   @"<kind element=\"label\" name=\"subtitle\">font-size: var(--tr-title-font-size); font-weight: bold</kind>\n"
@@ -223,13 +228,20 @@ static NSString *const kTRFallbackRoles =
   @"  <prop name=\"label\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"help\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"invalid\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"status\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"status-kind\" type=\"enum\" values=\"none, success, error\" default=\"none\"/>\n"
+  @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
   @"  <column class=\"tr-entry-row-wrap\">\n"
   @"    <row class=\"tr-entry-row\">\n"
   @"      <label id=\"tr-entry-row-label\" class=\"tr-entry-row-label\">{label}</label>\n"
   @"      <column class=\"tr-entry-row-field\"><slot/></column>\n"
   @"      <row class=\"tr-entry-row-end\"><slot name=\"end\"/></row>\n"
   @"    </row>\n"
-  @"    <label id=\"tr-entry-row-help\" class=\"tr-entry-row-help\" wraps=\"yes\">{help}</label>\n"
+  @"    <row id=\"tr-entry-row-meta\" class=\"tr-entry-row-meta\">\n"
+  @"      <label id=\"tr-entry-row-help\" class=\"tr-entry-row-help\" wraps=\"yes\">{help}</label>\n"
+  @"      <label id=\"tr-entry-row-status\" class=\"tr-entry-row-status tr-entry-row-status-{status-kind}\">{status}</label>\n"
+  @"      <label id=\"tr-entry-row-count\" class=\"tr-entry-row-count\">{count}</label>\n"
+  @"    </row>\n"
   @"  </column>\n"
   @"</component>\n"
   @"</components>\n";
@@ -662,7 +674,43 @@ static void TREntryFields(NSView *v, NSMutableArray *out)
   for (NSView *s in [v subviews]) TREntryFields(s, out);
 }
 
+/* Each meta label shows only with text; the line (id tr-entry-row-meta,
+   in packs that have one) only when one of them does. */
+static void TREntryRefreshMeta(NSView *row)
+{
+  BOOL any = NO;
+  for (NSString *ident in @[ @"tr-entry-row-help", @"tr-entry-row-status", @"tr-entry-row-count" ])
+    {
+      NSTextField *l = TREntryLabel(row, ident);
+      if (l == nil) continue;
+      BOOL has = [[l stringValue] length] > 0;
+      TREntryShow(l, has);
+      any |= has;
+    }
+  NSView *meta = [TRLoader viewWithIdentifier: @"tr-entry-row-meta" inView: row];
+  if (meta != nil) TREntryShow(meta, any);
+}
+
 @implementation NSView (TREntryRowState)
+- (void)tr_setEntryRowStatus:(NSString *)status kind:(NSString *)kind
+{
+  NSTextField *l = TREntryLabel(self, @"tr-entry-row-status");
+  if (l == nil) return;
+  [l setStringValue: status ?: @""];
+  NSString *c = [kind isEqualToString: @"success"] ? [TRMarkupDocument builtinCustomProperties][@"--tr-success-text"]
+              : [kind isEqualToString: @"error"] ? [TRMarkupDocument builtinCustomProperties][@"--tr-error"] : nil;
+  if (c != nil && [[l superview] isKindOfClass: [TRBoxView class]])
+    [(TRBoxView *)[l superview] setStyleDeclarations: [NSString stringWithFormat: @"color: %@", c] forSubview: l];
+  TREntryRefreshMeta(self);
+}
+- (void)tr_setEntryRowCount:(NSString *)count
+{
+  NSTextField *l = TREntryLabel(self, @"tr-entry-row-count");
+  if (l == nil) return;
+  [l setStringValue: count ?: @""];
+  TREntryRefreshMeta(self);
+}
+
 - (NSString *)tr_entryRowInvalid { return objc_getAssociatedObject(self, &kTREntryInvalidKey); }
 
 - (void)tr_setEntryRowHelp:(NSString *)help
@@ -703,11 +751,8 @@ static void TREntryFields(NSView *v, NSMutableArray *out)
       NSString *c = invalid ? errCSS : orig[pair[0]];
       if ([c length]) [(TRBoxView *)[l superview] setStyleDeclarations: [NSString stringWithFormat: @"color: %@", c] forSubview: l];
     }
-  if (help != nil)
-    {
-      [help setStringValue: shown ?: @""];
-      TREntryShow(help, [shown length] > 0);
-    }
+  if (help != nil) [help setStringValue: shown ?: @""];
+  TREntryRefreshMeta(self);
   NSMutableArray *fields = [NSMutableArray array];
   TREntryFields(self, fields);
   for (NSView *f in fields)

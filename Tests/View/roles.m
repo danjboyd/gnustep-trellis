@@ -256,6 +256,20 @@ int main(void)
                [[(NSTextField *)t1 stringValue] isEqualToString: @"Heads up"] && ![(TRBoxView *)[t1 superview] isSubviewHidden: t1]
                && [(TRBoxView *)[t2 superview] isSubviewHidden: t2]);
         Expect("--tr-success-text is a built-in token", [TRMarkupDocument builtinCustomProperties][@"--tr-success-text"] != nil);
+        /* entry-row status= / status-kind= / count=. */
+        TRBoxView *sb = Load(@"<column><entry-row id=\"s1\" no-outlet=\"yes\" label=\"Name\" status=\"Available\" status-kind=\"success\"><field no-outlet=\"yes\"/></entry-row>"
+                             @"<entry-row id=\"s2\" no-outlet=\"yes\" label=\"Plain\"><field no-outlet=\"yes\"/></entry-row></column>", nil, &err);
+        NSView *s1 = Find(sb, @"s1"), *s2 = Find(sb, @"s2");
+        NSTextField *st = (NSTextField *)Find(s1, @"tr-entry-row-status");
+        NSView *meta2 = Find(s2, @"tr-entry-row-meta");
+        Expect("entry-row status=: shown in the success colour; a row with no help, status or count has no meta line",
+               [[st stringValue] isEqualToString: @"Available"] && ![(TRBoxView *)[st superview] isSubviewHidden: st]
+               && [[(TRBoxView *)[st superview] nodeForSubview: st].style.otherDeclarations[@"color"] isEqualToString: @"-tr-success-text"]
+               && [(TRBoxView *)[meta2 superview] isSubviewHidden: meta2]);
+        [s2 tr_setEntryRowCount: @"12 / 500"];
+        NSTextField *cn = (NSTextField *)Find(s2, @"tr-entry-row-count");
+        Expect("-tr_setEntryRowCount: shows the count and the line", [[cn stringValue] isEqualToString: @"12 / 500"]
+               && ![(TRBoxView *)[meta2 superview] isSubviewHidden: meta2] && ![(TRBoxView *)[cn superview] isSubviewHidden: cn]);
       }
       Expect("entry-row: the field fills the row after the label",
              NSWidth([owner.toField frame]) > NSWidth([er frame]) / 2);

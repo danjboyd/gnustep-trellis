@@ -17,6 +17,8 @@
 #import "TRLint.h"
 #import "TRNode.h"
 #import "TRStyle.h"
+#import "TRSplitView.h"
+#import "TRPopover.h"
 
 #import <objc/runtime.h>
 
@@ -312,6 +314,34 @@ int main(void)
                [card isKindOfClass: [TRBoxView class]] && (od[@"border-color"] != nil || od[@"border"] != nil)
                && (od[@"background-color"] != nil || od[@"background"] != nil));
         if (!(od[@"border-color"] || od[@"border"])) printf("     card style: %s\n", [[od description] UTF8String]);
+      }
+
+      /* <split kind=> and <popover kind="suggestions">. */
+      {
+        TRBoxView *sb = Load(@"<column style=\"container-type: inline-size\">"
+          @"<split id=\"sp\" no-outlet=\"yes\" kind=\"inspector\" collapse-below=\"500px\" style=\"flex-grow: 1\">"
+          @"<column id=\"main\" no-outlet=\"yes\"><field id=\"q\" no-outlet=\"yes\" style=\"width: 120px\"/></column>"
+          @"<column id=\"agent\" no-outlet=\"yes\" style=\"width: 200px\"><label>Agent</label></column></split>"
+          @"<popover id=\"pop\" no-outlet=\"yes\" anchor=\"q\" kind=\"suggestions\"><label>Cy</label></popover></column>", nil, &err);
+        if (sb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        [sb setFrame: NSMakeRect(0, 0, 800, 300)];
+        [sb layoutTrellis];
+        TRSplitView *sp = (TRSplitView *)Find(sb, @"sp");
+        NSView *agent = Find(sb, @"agent"), *mainPane = Find(sb, @"main");
+        NSDictionary *ad = [[(TRBoxView *)agent node].style otherDeclarations];
+        NSDictionary *md = [[(TRBoxView *)mainPane node].style otherDeclarations];
+        Expect("split kind=inspector: the last pane gets the theme's side-pane look, the main pane doesn't",
+               ad[@"background-color"] != nil && md[@"background-color"] == nil && ![sp isPaneHidden: agent]);
+        [sb setFrame: NSMakeRect(0, 0, 400, 300)];
+        [sb layoutTrellis];
+        Expect("collapse-below: narrower, the inspector folds away", [sp isPaneHidden: agent]);
+        TRPopover *pop = (TRPopover *)Find(sb, @"pop");
+        Expect("popover kind=suggestions: the theme's list look and selected style",
+               [pop isKindOfClass: [TRPopover class]] && [[pop.contentBox node].style otherDeclarations][@"background-color"] != nil
+               && [pop.selectedStyle rangeOfString: @"border-radius"].location != NSNotFound);
+        Expect("an unknown split or popover kind is an error",
+               Contains(ErrorText(@"<column><split kind=\"drawer\"><box/><box/></split></column>"), @"sidebar or inspector")
+               && Contains(ErrorText(@"<column><field id=\"f\" no-outlet=\"yes\"/><popover anchor=\"f\" kind=\"menu\"/></column>"), @"suggestions"));
       }
 
       /* The roles lint. */

@@ -52,6 +52,13 @@ TR_EXTERN const NSInteger TRRolesVersion;
 /* kind= values: <button kind=...> and <field kind=...>. */
 TR_EXTERN NSArray<NSString *> *TRButtonKinds(void);   /* primary, secondary, destructive, close, undo, flat, pill */
 TR_EXTERN NSArray<NSString *> *TRFieldKinds(void);    /* search, title */
+TR_EXTERN NSArray<NSString *> *TRSplitKinds(void);    /* sidebar, inspector */
+TR_EXTERN NSArray<NSString *> *TRPopoverKinds(void);  /* suggestions */
+/* The CSS part of the active theme's declarations for <element kind=>
+   (directives left out), or nil. Elements beyond the markup ones:
+   "split-pane" (the side pane of <split kind=>) and "popover-selected"
+   (the selected row of <popover kind=>). */
+TR_EXTERN NSString * _Nullable TRKindCSS(NSString *element, NSString *kind);
 /* The value of a -tr-<name> directive in the active theme's declarations
    for <element kind=>, or nil. */
 TR_EXTERN NSString * _Nullable TRKindDirective(NSString *element, NSString *kind, NSString *name);

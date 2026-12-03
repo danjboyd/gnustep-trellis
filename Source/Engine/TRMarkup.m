@@ -428,6 +428,7 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     @"--tr-muted": @"GrayText", @"--tr-border": @"-tr-separator", @"--tr-accent": @"AccentColor",
     @"--tr-accent-text": @"AccentColorText", @"--tr-link": @"LinkText", @"--tr-danger": @"-tr-error",
     @"--tr-error": @"-tr-error", @"--tr-success": @"-tr-success",
+    @"--tr-sidebar": @"-tr-window-background",
     @"--tr-warning": @"-tr-warning-background", @"--tr-warning-text": @"-tr-warning-text",
     @"--tr-highlight": @"Highlight", @"--tr-highlight-text": @"HighlightText",
   };

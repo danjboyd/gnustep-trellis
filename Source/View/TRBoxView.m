@@ -2192,6 +2192,16 @@ static NSUInteger gTRAppliedStamp = 0;
   /* Trellis positions the subviews; nothing to do here. */
 }
 
+- (NSSize)fittingSizeForWidth:(CGFloat)width
+{
+  /* The box's own min/max width and height apply as in any layout. */
+  [_node layoutWithAvailableSize: TRSizeMake(width > 0 ? width : NAN, NAN) direction: [self inheritedLayoutDirection]];
+  TRRect f = _node.layoutFrame;
+  NSSize s = NSMakeSize(width > 0 ? width : f.width, ceil(f.height));
+  if (![self isNestedBox]) [self layoutTrellis];
+  return s;
+}
+
 - (NSSize)intrinsicContentSize
 {
   [_node layoutWithAvailableSize: TRSizeMake(NAN, NAN) direction: [self inheritedLayoutDirection]];

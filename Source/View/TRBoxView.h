@@ -100,6 +100,12 @@ TR_MAIN_THREAD
 - (void)invalidateSubview:(NSView *)view;
 
 /* Lays out now (only meaningful on the outermost box). */
+/* The size this box wants at a given width (since 0.13): the height its
+   content lays out to. Size a window to its form:
+     [window setContentSize: [root fittingSizeForWidth: 600]];
+   0 for the width gives the natural (max-content) width too. The box's
+   current layout is restored. */
+- (NSSize)fittingSizeForWidth:(CGFloat)width;
 - (void)layoutTrellis;
 /* Coalesced layout, like AppKit's needsLayout (since 0.12). Changes
    (styles, subviews, content, hidden flags) mark the tree, and it is

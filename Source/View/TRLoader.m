@@ -892,6 +892,7 @@ static TRElementSchema *gTRLoadSchema;
 static BOOL gTRLoadInspecting;
 static char kTRDocumentOptionsKey;
 static char kTRComponentBaseStyleKey;
+static char kTRFormActionsKey;   /* a <form-actions> box: its @[button, element] pairs */
 static char kTRActionArgumentKey;
 static char kTRErrorBoundaryKey;
 
@@ -1297,6 +1298,57 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         TRRegisterFocusWithinRoot((TRBoxView *)v, TRResolveVars(TRKindCSS(n, @"focus"), doc, e));
       if ([n isEqualToString: @"group"])
         TRAlignEntryRowLabels(v);
+      if ([n isEqualToString: @"form-actions"])
+        {
+          /* Buttons in the pack's dialog order (cancel/primary), Return
+             and Escape on them; header placement is done once the
+             document is built (+tr_placeFormActionsIn:). */
+          NSMutableArray *pairs = [NSMutableArray array];
+          for (TRMarkupElement *c in e.children)
+            {
+              if (c.attributes[@"slot"] != nil || ![c.name isEqualToString: @"button"]) continue;
+              NSView *bv = nil;
+              NSUInteger idx = [e.children indexOfObject: c];
+              NSArray *btns = [TRLoader tr_allButtonsIn: [TRLoader viewWithIdentifier: @"trslot-" inView: v]];
+              NSUInteger bi = 0;
+              for (NSUInteger k = 0; k < idx; k++)
+                if (((TRMarkupElement *)e.children[k]).attributes[@"slot"] == nil && [((TRMarkupElement *)e.children[k]).name isEqualToString: @"button"]) bi++;
+              if (bi < [btns count]) bv = btns[bi];
+              if (bv) [pairs addObject: @[ bv, c ]];
+            }
+          NSArray *order = [TRRolePack dialogOrderForActiveTheme];
+          NSUInteger (^rank)(NSString *) = ^NSUInteger (NSString *k) {
+            NSUInteger r = [order indexOfObject: k ?: @"secondary"];
+            return r == NSNotFound ? [order count] : r;
+          };
+          /* Stable insertion sort by the order's rank. */
+          NSMutableArray *sorted = [NSMutableArray array];
+          for (NSArray *p in pairs)
+            {
+              NSUInteger r = rank(((TRMarkupElement *)p[1]).attributes[@"kind"]), at = [sorted count];
+              while (at > 0 && rank(((TRMarkupElement *)sorted[at - 1][1]).attributes[@"kind"]) > r) at--;
+              [sorted insertObject: p atIndex: at];
+            }
+          TRBoxView *slotBox = (TRBoxView *)[TRLoader viewWithIdentifier: @"trslot-" inView: v];
+          if ([slotBox isKindOfClass: [TRBoxView class]] && [sorted count] > 1)
+            {
+              /* The pack's order, by flex order (each button keeps its style). */
+              NSInteger pos = 0;
+              for (NSArray *p in sorted)
+                if ([p[0] superview] == slotBox)
+                  [slotBox setStyleDeclarations: [NSString stringWithFormat: @"order: %ld", (long)pos++] forSubview: p[0]];
+            }
+          BOOL cancelSet = NO;
+          for (NSArray *p in sorted)
+            {
+              NSButton *b = p[0];
+              NSString *k = ((TRMarkupElement *)p[1]).attributes[@"kind"] ?: @"secondary";
+              if ([k isEqualToString: @"primary"] && [[b keyEquivalent] length] == 0) [b setKeyEquivalent: @"\r"];
+              else if (!cancelSet && ([k isEqualToString: @"secondary"] || [k isEqualToString: @"close"]) && [[b keyEquivalent] length] == 0)
+                { [b setKeyEquivalent: @"\e"]; cancelSet = YES; }
+            }
+          objc_setAssociatedObject(v, &kTRFormActionsKey, sorted, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
       if ([n isEqualToString: @"switch-row"])
         {
           /* The whole row is the switch's click target; its title names it. */
@@ -2423,6 +2475,7 @@ void TRUpdateThemeTokens(void)
       box = TRWithLoadOptions(options, ^id {
         NSError *e = nil;
         TRBoxView *b = [self buildDocument: doc owner: owner error: &e];
+        if (b != nil && ![self tr_placeFormActionsIn: b document: doc error: &e]) b = nil;
         err = e;
         return b;
       });
@@ -2553,6 +2606,36 @@ void TRUpdateThemeTokens(void)
       [h addItem: wrap kind: isSearch ? @"search" : (c.attributes[@"kind"] ?: @"secondary") slot: slot];
     }
   return h;
+}
+
+/* form-actions-placement="header": each <form-actions>'s buttons join
+   the document's <window-header> (by kind, so the header order places
+   them), and the form-actions row goes; without a header they stay. */
++ (BOOL)tr_placeFormActionsIn:(TRBoxView *)root document:(TRMarkupDocument *)doc error:(NSError **)error
+{
+  if (![[TRRolePack formActionsPlacementForActiveTheme] isEqualToString: @"header"]) return YES;
+  TRWindowHeader *h = (TRWindowHeader *)[[self tr_allViewsOfClass: [TRWindowHeader class] in: root] firstObject];
+  if (h == nil) return YES;
+  for (TRBoxView *fa in [self tr_allViewsOfClass: [TRBoxView class] in: root])
+    {
+      NSArray *pairs = objc_getAssociatedObject(fa, &kTRFormActionsKey);
+      if ([pairs count] == 0) continue;
+      for (NSArray *p in pairs)
+        {
+          NSView *bv = p[0];
+          TRMarkupElement *c = p[1];
+          [bv removeFromSuperview];
+          TRBoxView *wrap = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 100, 30)];
+          [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
+          [wrap addSubview: bv];
+          if (![self applyStylesOf: c toView: bv inBox: wrap document: doc error: error]) return NO;
+          [h addItem: wrap kind: c.attributes[@"kind"] ?: @"secondary" slot: nil];
+        }
+      objc_setAssociatedObject(fa, &kTRFormActionsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      if ([[fa superview] isKindOfClass: [TRBoxView class]]) [(TRBoxView *)[fa superview] setHidden: YES forSubview: fa];
+      else [fa setHidden: YES];
+    }
+  return YES;
 }
 
 + (NSArray *)tr_allViewsOfClass:(Class)cls in:(NSView *)v

@@ -277,7 +277,20 @@ NSColor *TRColorFromCSS(NSString *css)
     /* Success as text: a green that reads on a light surface (5:1 on
        white); GNUstep's greenColor is #00ff00. */
     if ([c isEqualToString: @"-tr-success-text"])
-      return TRSRGB(0x1A/255.0, 0x7F/255.0, 0x37/255.0, 1);
+      {
+#ifdef GNUSTEP
+        /* The theme's own, per appearance (WinUITheme's successColor). */
+        NSColorList *system = [NSColorList colorListNamed: @"System"];
+        NSArray *keys = [system allKeys];
+        for (NSString *k in @[ @"successTextColor", @"successColor" ])
+          if ([keys containsObject: k])
+            {
+              NSColor *t = [system colorWithKey: k];
+              if (t != nil) return t;
+            }
+#endif
+        return TRSRGB(0x1A/255.0, 0x7F/255.0, 0x37/255.0, 1);
+      }
     NSString *names = sys[c];
 #ifdef GNUSTEP
     /* Text on an accent fill: the theme's own pair where it defines one

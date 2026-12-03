@@ -557,12 +557,57 @@ static BOOL TRIsNameChar(unichar c)
 static NSString *TRDecodeEntities(NSString *s)
 {
   if ([s rangeOfString: @"&"].location == NSNotFound) return s;
-  s = [s stringByReplacingOccurrencesOfString: @"&lt;" withString: @"<"];
-  s = [s stringByReplacingOccurrencesOfString: @"&gt;" withString: @">"];
-  s = [s stringByReplacingOccurrencesOfString: @"&quot;" withString: @"\""];
-  s = [s stringByReplacingOccurrencesOfString: @"&apos;" withString: @"'"];
-  s = [s stringByReplacingOccurrencesOfString: @"&nbsp;" withString: @" "];
-  return [s stringByReplacingOccurrencesOfString: @"&amp;" withString: @"&"];
+  /* One pass: the five XML entities, &nbsp;, and numeric references
+     (&#10003; and &#x2713;). Anything else stays as written. */
+  static NSDictionary *named;
+  if (named == nil)
+    named = @{ @"lt": @"<", @"gt": @">", @"quot": @"\"", @"apos": @"'", @"amp": @"&", @"nbsp": @" " };
+  NSMutableString *out = [NSMutableString stringWithCapacity: [s length]];
+  NSUInteger i = 0, n = [s length];
+  while (i < n)
+    {
+      NSRange amp = [s rangeOfString: @"&" options: 0 range: NSMakeRange(i, n - i)];
+      if (amp.location == NSNotFound) { [out appendString: [s substringFromIndex: i]]; break; }
+      [out appendString: [s substringWithRange: NSMakeRange(i, amp.location - i)]];
+      NSRange semi = [s rangeOfString: @";" options: 0 range: NSMakeRange(amp.location, MIN(n - amp.location, (NSUInteger)12))];
+      NSString *name = semi.location == NSNotFound ? nil
+        : [s substringWithRange: NSMakeRange(amp.location + 1, semi.location - amp.location - 1)];
+      NSString *rep = name ? named[name] : nil;
+      if (rep == nil && [name hasPrefix: @"#"] && [name length] > 1)
+        {
+          unsigned long cp = 0;
+          BOOL hex = [name hasPrefix: @"#x"] || [name hasPrefix: @"#X"];
+          NSString *digits = [name substringFromIndex: hex ? 2 : 1];
+          NSScanner *sc = [NSScanner scannerWithString: digits];
+          BOOL ok;
+          if (hex) { unsigned long long v = 0; ok = [sc scanHexLongLong: &v] && [sc isAtEnd]; cp = (unsigned long)v; }
+          else { long long v = 0; ok = [sc scanLongLong: &v] && [sc isAtEnd] && v >= 0; cp = (unsigned long)v; }
+          if (ok && cp > 0 && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF))
+            {
+              if (cp > 0xFFFF)
+                {
+                  unichar pair[2] = { (unichar)(0xD800 + ((cp - 0x10000) >> 10)), (unichar)(0xDC00 + ((cp - 0x10000) & 0x3FF)) };
+                  rep = [NSString stringWithCharacters: pair length: 2];
+                }
+              else
+                {
+                  unichar c = (unichar)cp;
+                  rep = [NSString stringWithCharacters: &c length: 1];
+                }
+            }
+        }
+      if (rep != nil)
+        {
+          [out appendString: rep];
+          i = semi.location + 1;
+        }
+      else
+        {
+          [out appendString: @"&"];
+          i = amp.location + 1;
+        }
+    }
+  return out;
 }
 
 /* ---- Markup ---- */

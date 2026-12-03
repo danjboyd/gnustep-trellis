@@ -290,6 +290,14 @@ int main(void)
         weakWalk = walk;
         walk(Find(eg, @"g0"));
         Expect("a group with no description shows no empty label", visibleEmpty == 0);
+        /* Character references decode in text and attributes. */
+        TRBoxView *cr = Load(@"<column><label id=\"c1\" no-outlet=\"yes\">&#x2713; A &amp; B &#10003;&lt;</label>"
+                             @"<entry-row id=\"c2\" no-outlet=\"yes\" label=\"N\" status=\"&#x2713; Available\"><field no-outlet=\"yes\"/></entry-row></column>", nil, &err);
+        NSString *want1 = [NSString stringWithFormat: @"%C A & B %C<", (unichar)0x2713, (unichar)0x2713];
+        NSString *want2 = [NSString stringWithFormat: @"%C Available", (unichar)0x2713];
+        Expect("&#x...; and &#...; decode in text and attributes",
+               [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]
+               && [[(NSTextField *)Find(Find(cr, @"c2"), @"tr-entry-row-status") stringValue] isEqualToString: want2]);
         NSTextField *nameLabel = (NSTextField *)Find(eg, @"tr-entry-row-label");
         NSTextField *rowTitle = nil;
         rowTitle = FindText(Find(eg, @"lr"), @"Web server");

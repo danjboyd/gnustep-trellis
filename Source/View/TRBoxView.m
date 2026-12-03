@@ -2235,7 +2235,15 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
   NSRect a = [kids[0] rectValue], b = [kids[1] rectValue];
   BOOL vertical = fabs(NSMidY(b) - NSMidY(a)) >= fabs(NSMidX(b) - NSMidX(a));   /* children stacked top to bottom */
   [kids sortUsingFunction: vertical ? TRCompareByMinY : TRCompareByMinX context: NULL];
-  NSRect inner = NSInsetRect([self bounds], [_node layoutBorderForEdge: TREdgeLeft], [_node layoutBorderForEdge: TREdgeTop]);
+  /* Across the content box (inside border and padding); a boxed list has
+     no padding, so its lines meet its edges. */
+  NSRect inner = [self bounds];
+  CGFloat l = [_node layoutBorderForEdge: TREdgeLeft] + [_node layoutPaddingForEdge: TREdgeLeft];
+  CGFloat rt = [_node layoutBorderForEdge: TREdgeRight] + [_node layoutPaddingForEdge: TREdgeRight];
+  CGFloat t = [_node layoutBorderForEdge: TREdgeTop] + [_node layoutPaddingForEdge: TREdgeTop];
+  CGFloat bo = [_node layoutBorderForEdge: TREdgeBottom] + [_node layoutPaddingForEdge: TREdgeBottom];
+  inner = NSMakeRect(NSMinX(inner) + l, NSMinY(inner) + ([self isFlipped] ? t : bo),
+                     MAX(0, NSWidth(inner) - l - rt), MAX(0, NSHeight(inner) - t - bo));
   [c set];
   for (NSUInteger i = 0; i + 1 < [kids count]; i++)
     {
@@ -2243,10 +2251,10 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
       if (vertical)
         {
           CGFloat y = (NSMaxY(p) + NSMinY(q)) / 2;   /* sorted by minY: the gap is above p either way */
-          NSRectFill(NSMakeRect(NSMinX(inner), round(y - width / 2), NSWidth(inner), width));
+          [NSBezierPath fillRect: NSMakeRect(NSMinX(inner), round(y - width / 2), NSWidth(inner), width)];   /* blends: translucent separators */
         }
       else
-        NSRectFill(NSMakeRect(round((NSMaxX(p) + NSMinX(q)) / 2 - width / 2), NSMinY(inner), width, NSHeight(inner)));
+        [NSBezierPath fillRect: NSMakeRect(round((NSMaxX(p) + NSMinX(q)) / 2 - width / 2), NSMinY(inner), width, NSHeight(inner))];
     }
 }
 

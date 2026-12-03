@@ -11,6 +11,15 @@ NSString *TRKindDirective(NSString *element, NSString *kind, NSString *name);   
 
 @implementation TRSwitch
 
+/* libs-gui 0.32 makes a new NSSwitch disabled (grey, no clicks); a
+   switch is enabled until disabled="yes" says otherwise. */
+- (instancetype)initWithFrame:(NSRect)frame
+{
+  if ((self = [super initWithFrame: frame]) != nil)
+    [self setEnabled: YES];
+  return self;
+}
+
 - (BOOL)isOn { return [self state] == NSControlStateValueOn; }
 
 - (void)setState:(NSControlStateValue)state

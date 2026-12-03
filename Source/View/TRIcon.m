@@ -212,6 +212,24 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
         themed = [NSImage imageNamed: [icon stringByAppendingString: @"-symbolic"]];
       if (themed == nil) return nil;
     }
+  if (themed != nil && k >= 0 && size > 0)
+    {
+      /* A theme's raster drawn much larger than it is (a 16px symbolic
+         in a 64px empty state) is blurry: our vector draws crisp at any
+         size. Theme vectors (non-bitmap reps) are kept. */
+      CGFloat scale = 1;
+      NSScreen *scr = [NSScreen mainScreen];
+      if ([scr respondsToSelector: @selector(backingScaleFactor)]) scale = MAX(1, [scr backingScaleFactor]);
+      CGFloat best = 0;
+      BOOL vector = NO;
+      Class cached = NSClassFromString(@"NSCachedImageRep");   /* deprecated on macOS */
+      for (NSImageRep *r in [themed representations])
+        {
+          if (![r isKindOfClass: [NSBitmapImageRep class]] && !(cached && [r isKindOfClass: cached])) { vector = YES; break; }
+          best = MAX(best, (CGFloat)[r pixelsWide]);
+        }
+      if (!vector && best > 0 && best * 1.25 < size * scale) return TRIconVectorImage(icon, size, mirrored);
+    }
   if (themed != nil)
     {
       /* A new image sharing the theme's representations, at our size: a

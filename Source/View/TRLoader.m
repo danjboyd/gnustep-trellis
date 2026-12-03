@@ -1082,8 +1082,13 @@ static void TRHideEmptyTemplateParts(NSView *v)
       if ([s isKindOfClass: [TRBoxView class]])
         {
           TRHideEmptyTemplateParts(s);
+          /* A box left with only hidden things goes, unless it paints; a
+             box that held a slot goes even then (a group's bordered body
+             with no rows: no empty 1px card). */
+          BOOL heldSlot = NO;
+          for (NSView *c in [s subviews]) if ([[c identifier] hasPrefix: @"trslot-"]) heldSlot = YES;
           if ([[s subviews] count] > 0 && TRAllHidden((TRBoxView *)s) && [v isKindOfClass: [TRBoxView class]]
-              && !TRBoxPaints((TRBoxView *)v, s))
+              && (heldSlot || !TRBoxPaints((TRBoxView *)v, s)))
             TRHideIfEmpty(s);
         }
     }

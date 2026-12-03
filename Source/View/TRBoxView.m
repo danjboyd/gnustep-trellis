@@ -255,6 +255,17 @@ NSColor *TRColorFromCSS(NSString *css)
       return TRSRGB(0x8A/255.0, 0x3B/255.0, 0x06/255.0, 1);
     NSString *names = sys[c];
 #ifdef GNUSTEP
+    /* Text on an accent fill: the theme's own pair where it defines one
+       (WinUITheme's TextOnAccentFillColorPrimary; dark text on dark mode's
+       light accent). alternateSelectedControlTextColor is selection text,
+       which a theme may not pair with its accent. */
+    if ([c isEqualToString: @"accentcolortext"])
+      {
+        NSColor *t = [NSColor colorWithCatalogName: @"System" colorName: @"accentTextColor"];
+        if (t != nil) return t;
+      }
+#endif
+#ifdef GNUSTEP
     /* GNUstep has no controlAccentColor or linkColor, and its default
        theme's selectedControlColor is white: an accent or a link drawn
        with it vanishes on a light window. Skip grey candidates for these

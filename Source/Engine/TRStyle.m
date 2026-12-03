@@ -609,6 +609,7 @@ static NSSet *TRVisualProperties(void)
       @"font", @"font-family", @"font-size", @"font-weight", @"font-style",
       @"line-height", @"letter-spacing", @"text-align", @"white-space", @"text-overflow",
       @"border-color", @"border-style", @"border-radius",
+      @"border-top-left-radius", @"border-top-right-radius", @"border-bottom-right-radius", @"border-bottom-left-radius",
       @"border-top-color", @"border-right-color", @"border-bottom-color",
       @"border-left-color", @"border-top-style", @"border-right-style",
       @"border-bottom-style", @"border-left-style", @"box-shadow", @"visibility", @"z-index",

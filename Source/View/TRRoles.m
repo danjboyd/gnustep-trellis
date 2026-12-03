@@ -271,6 +271,27 @@ static NSMutableSet *gTRVersionWarned;
 {
   NSError *err = nil;
   TRMarkupDocument *doc = [TRMarkupDocument documentWithString: source name: name error: &err];
+  /* A pack written for a newer Trellis may use a property this one
+     doesn't know: drop it (logged), rather than lose the whole pack. */
+  for (int tries = 0; doc == nil && tries < 32; tries++)
+    {
+      NSString *msg = [err localizedDescription] ?: @"";
+      NSRange r = [msg rangeOfString: @"unknown property \""];
+      if (r.location == NSNotFound) break;
+      NSUInteger start = NSMaxRange(r);
+      NSRange end = [msg rangeOfString: @"\"" options: 0 range: NSMakeRange(start, [msg length] - start)];
+      if (end.location == NSNotFound) break;
+      NSString *prop = [msg substringWithRange: NSMakeRange(start, end.location - start)];
+      NSLog(@"Trellis: role pack %@: dropping unknown property \"%@\" (written for a newer Trellis?)", name, prop);
+      NSString *pattern = [NSString stringWithFormat: @"%@\\s*:[^;}\"]*;?", [NSRegularExpression escapedPatternForString: prop]];
+      NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern: pattern options: 0 error: NULL];
+      NSString *next = re ? [re stringByReplacingMatchesInString: source options: 0
+                                                           range: NSMakeRange(0, [source length]) withTemplate: @""] : source;
+      if ([next isEqualToString: source]) break;
+      source = next;
+      err = nil;
+      doc = [TRMarkupDocument documentWithString: source name: name error: &err];
+    }
   if (doc == nil)
     {
       if (error) *error = err;

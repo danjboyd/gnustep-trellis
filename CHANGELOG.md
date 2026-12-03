@@ -5,6 +5,13 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Changed:**
+  - a role pack that uses a style property this Trellis doesn't know loads anyway, with the
+    property dropped and logged ("role pack X: dropping unknown property …"). Before, the
+    whole pack fell back silently.
+  - `-tr-image-position: only` in a header-button kind makes the button's label its tooltip.
+
+  From adwaita.
 - **Added:** `-tr-separators: 1px solid <colour>` on a box draws a hairline between consecutive
   children along its main axis, and none after the last. It looks through `display: contents`
   boxes, such as a component's slots. That's a boxed list's row separators without per-row

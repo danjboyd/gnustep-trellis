@@ -52,6 +52,9 @@ TR_EXTERN const NSInteger TRRolesVersion;
 /* kind= values: <button kind=...> and <field kind=...>. */
 TR_EXTERN NSArray<NSString *> *TRButtonKinds(void);   /* primary, secondary, destructive, close, undo, flat, pill */
 TR_EXTERN NSArray<NSString *> *TRFieldKinds(void);    /* search, title */
+/* The value of a -tr-<name> directive in the active theme's declarations
+   for <element kind=>, or nil. */
+TR_EXTERN NSString * _Nullable TRKindDirective(NSString *element, NSString *kind, NSString *name);
 
 TR_MAIN_THREAD
 @interface TRRolePack : NSObject
@@ -66,7 +69,13 @@ TR_MAIN_THREAD
 @property (nonatomic, readonly, copy) NSSet<NSString *> *roleNames;
 
 /* Declarations for <element kind="kind"> (under the document's own
-   rules); nil removes them. */
+   rules); nil removes them, and an empty string means "none: let the
+   theme draw" (the lookup stops there instead of reaching the fallback).
+   Two directives aren't CSS but go to the control:
+     -tr-theme-style: accent   calls -setGSThemeStyle: where the theme has
+                               it (Adwaita's suggested-action, WinUI's
+                               AccentButton), so the theme draws the kind;
+     -tr-bordered: no          a borderless (flat) button, drawn by the theme. */
 - (void)setDeclarations:(nullable NSString *)declarations forElement:(NSString *)element kind:(NSString *)kind;
 - (nullable NSString *)declarationsForElement:(NSString *)element kind:(NSString *)kind;
 

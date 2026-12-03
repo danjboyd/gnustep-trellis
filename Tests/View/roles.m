@@ -16,6 +16,19 @@
 #import "TRInspect.h"
 #import "TRLint.h"
 
+#import <objc/runtime.h>
+
+/* Stands in for a theme's -setGSThemeStyle: hook (Adwaita, WinUITheme). */
+static char kStyleKey;
+@interface NSButton (TestThemeStyle)
+- (void)setGSThemeStyle:(NSString *)style;
+- (NSString *)testThemeStyle;
+@end
+@implementation NSButton (TestThemeStyle)
+- (void)setGSThemeStyle:(NSString *)style { objc_setAssociatedObject(self, &kStyleKey, style, OBJC_ASSOCIATION_COPY_NONATOMIC); }
+- (NSString *)testThemeStyle { return objc_getAssociatedObject(self, &kStyleKey); }
+@end
+
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
 {
@@ -188,6 +201,23 @@ int main(void)
         TRBoxView *fb3 = Load(@"<column><row id=\"r\" no-outlet=\"yes\" style=\"gap: var(--tr-space-m)\"><label>a</label><label>b</label></row></column>", nil, &err);
         NSView *r3 = Find(fb3, @"r");
         Expect("...and stop when it's unregistered", fabs(NSMinX([[r3 subviews][1] frame]) - NSMaxX([[r3 subviews][0] frame]) - 8) < 0.6);
+        /* Native kinds: the theme draws them. */
+        TRRolePack *np = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\">"
+          @"<kind element=\"button\" name=\"primary\">-tr-theme-style: accent</kind>"
+          @"<kind element=\"button\" name=\"destructive\"/>"
+          @"<kind element=\"button\" name=\"flat\">-tr-bordered: no</kind>"
+          @"</components>" name: @"native pack" error: &err];
+        [TRRolePack registerPack: np forTheme: theme];
+        TRBoxView *nb2 = Load(@"<column><button id=\"p\" no-outlet=\"yes\" kind=\"primary\">Send</button>"
+                              @"<button id=\"d\" no-outlet=\"yes\" kind=\"destructive\" confirm=\"Sure?\">Delete</button>"
+                              @"<button id=\"f\" no-outlet=\"yes\" kind=\"flat\">Cc</button></column>", nil, &err);
+        NSButton *pb = (NSButton *)Find(nb2, @"p"), *db = (NSButton *)Find(nb2, @"d"), *fl = (NSButton *)Find(nb2, @"f");
+        Expect("-tr-theme-style: the theme's hook gets it, and no fill (a native cell)",
+               [[pb testThemeStyle] isEqualToString: @"accent"] && [[pb cell] isMemberOfClass: [NSButtonCell class]]);
+        Expect("an empty <kind/> stops the lookup: no fallback fill", [[db cell] isMemberOfClass: [NSButtonCell class]]);
+        Expect("-tr-bordered: no gives a borderless button", ![fl isBordered]);
+        [TRRolePack registerPack: nil forTheme: theme];
         Expect("<kind> without element= or name= is an error", [TRRolePack packWithComponentsString:
           @"<components><kind name=\"primary\">color: red</kind></components>" name: @"bad" error: NULL] == nil);
       }

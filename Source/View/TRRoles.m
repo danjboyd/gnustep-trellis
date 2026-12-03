@@ -312,7 +312,9 @@ static NSMutableSet *gTRVersionWarned;
   p->_tokens = [NSMutableDictionary dictionary];
   for (TRMarkupElement *c in doc.root.children)
     if ([c.name isEqualToString: @"kind"])
-      [p setDeclarations: [c.text stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]
+      /* An empty <kind/> is "nothing: let the theme draw", and stops the
+         lookup (it doesn't fall through to the fallback's fill). */
+      [p setDeclarations: [c.text ?: @"" stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]
               forElement: c.attributes[@"element"] kind: c.attributes[@"name"]];
   NSArray *(^list)(NSString *) = ^NSArray *(NSString *v) {
     NSMutableArray *out = [NSMutableArray array];
@@ -484,17 +486,52 @@ static NSMutableSet *gTRVersionWarned;
 
 /* kind= declarations come from the active theme's packs, first that has
    them. Installed by the loader before its first load. */
+/* The active theme's declarations for <element kind=>, the first pack
+   that has any (an empty string stops the lookup). */
+static NSString *TRActiveKindDeclarations(NSString *element, NSString *kind)
+{
+  for (TRRolePack *p in [TRRolePack packsForTheme: [TRRolePack activeThemeName]])
+    {
+      NSString *d = [p declarationsForElement: element kind: kind];
+      if (d) return d;
+    }
+  return nil;
+}
+
+/* -tr-theme-style and -tr-bordered are directives to the loader, not CSS. */
+static NSArray *TRSplitDeclarations(NSString *d)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSString *piece in [d componentsSeparatedByString: @";"])
+    if ([[piece stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length])
+      [out addObject: piece];
+  return out;
+}
+
+NSString *TRKindDirective(NSString *element, NSString *kind, NSString *name)
+{
+  NSString *want = [@"-tr-" stringByAppendingString: name];
+  for (NSString *piece in TRSplitDeclarations(TRActiveKindDeclarations(element, kind)))
+    {
+      NSRange colon = [piece rangeOfString: @":"];
+      if (colon.location == NSNotFound) continue;
+      NSString *k = [[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+      if ([k isEqualToString: want])
+        return [[piece substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+  return nil;
+}
+
 void TRRolesInstallKindProvider(void)
 {
   static BOOL done;
   if (done) return;
   done = YES;
   TRSetKindDeclarationsProvider(^NSString *(NSString *element, NSString *kind) {
-    for (TRRolePack *p in [TRRolePack packsForTheme: [TRRolePack activeThemeName]])
-      {
-        NSString *d = [p declarationsForElement: element kind: kind];
-        if (d) return d;
-      }
-    return nil;
+    NSMutableArray *css = [NSMutableArray array];
+    for (NSString *piece in TRSplitDeclarations(TRActiveKindDeclarations(element, kind)))
+      if (![[piece stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] hasPrefix: @"-tr-"])
+        [css addObject: piece];
+    return [css count] ? [css componentsJoinedByString: @";"] : nil;
   });
 }

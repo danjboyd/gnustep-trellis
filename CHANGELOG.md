@@ -5,6 +5,14 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (native kinds):** a theme pack's kind can hand the look to the theme rather than paint it:
+  - `-tr-theme-style: accent` calls `-setGSThemeStyle:` where the theme has it: Adwaita's
+    suggested-action, WinUITheme's AccentButton;
+  - `-tr-bordered: no` gives a borderless button that the theme draws;
+  - an empty `<kind …/>` means "nothing" and stops the lookup, so the fallback's fill doesn't
+    apply.
+
+  These directives aren't CSS: they never reach the style, and the lints ignore them.
 - **Added (role packs in markup):** a theme's `roles.trellis` can now carry its own:
   - kind declarations: `<kind element="button" name="primary">…</kind>`;
   - placement: `header-order=`, `dialog-order=` and `toast-placement=` on `<components>`;

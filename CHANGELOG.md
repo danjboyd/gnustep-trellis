@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** numeric character references (`&#10003;`, `&#x2713;`) decode in markup text and
+  attributes. The decoder is now a single pass, so `&amp;lt;` stays `&lt;`. From winuitheme.
+- **Changed (GNUstep):** `-tr-success-text` (`--tr-success-text`) takes the theme's `successTextColor` or
+  `successColor` from the System colour list when present, so it follows the appearance.
 - **Changed (roles):** empty template parts take no space. An unnamed label with no text (a group
   with no description), an empty slot, and a plain box left with only hidden children are
   hidden, like CSS's `:empty`. Named labels (ids) stay under their owners' control. From adwaita

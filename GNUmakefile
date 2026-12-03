@@ -110,6 +110,22 @@ include $(GNUSTEP_MAKEFILES)/library.make
 include $(GNUSTEP_MAKEFILES)/tool.make
 include $(GNUSTEP_MAKEFILES)/application.make
 
+# The tools link the libraries statically with shared=no, and gnustep-make
+# doesn't relink a tool when only a library changed: drop tools older than
+# the library they use, so they relink.
+after-libTrellisEngine-all::
+	@for t in obj/trellis-case obj/trellis-lint obj/trellis-render obj/trellis-bench obj/trellis-gui-bench; do \
+	  for l in obj/libTrellisEngine.a obj/libTrellisEngine.so; do \
+	    if [ -f $$t ] && [ -f $$l ] && [ $$l -nt $$t ]; then rm -f $$t; fi; \
+	  done; \
+	done
+after-libTrellis-all::
+	@for t in obj/trellis-render obj/trellis-bench obj/trellis-gui-bench; do \
+	  for l in obj/libTrellis.a obj/libTrellis.so; do \
+	    if [ -f $$t ] && [ -f $$l ] && [ $$l -nt $$t ]; then rm -f $$t; fi; \
+	  done; \
+	done
+
 # gnustep-make builds the two libraries in parallel under make -j, but
 # libTrellis links against libTrellisEngine: build the engine first.
 libTrellis.all.library.variables: libTrellisEngine.all.library.variables

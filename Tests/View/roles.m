@@ -15,6 +15,8 @@
 #import "TRRoles.h"
 #import "TRInspect.h"
 #import "TRLint.h"
+#import "TRNode.h"
+#import "TRStyle.h"
 
 #import <objc/runtime.h>
 
@@ -292,6 +294,24 @@ int main(void)
                [vs isKindOfClass: [NSSegmentedControl class]] && [vs segmentCount] == 2
                && [[vs labelForSegment: 1] isEqualToString: @"Build"] && [vs selectedSegment] == 0);
         Expect("nav-item without action= is a prop error", Contains(ErrorText(@"<column><nav-item title=\"X\"/></column>"), @"action"));
+      }
+
+      /* A role inside a <template>, added in code: its pack style comes too. */
+      {
+        TRMarkupDocument *td = [TRMarkupDocument documentWithString:
+          @"<column id=\"files\" no-outlet=\"yes\"/>\n<template id=\"fileCard\"><card><label>report.pdf</label></card></template>"
+                                                               name: @"t.trellis" error: NULL];
+        TRBoxView *tb = [TRLoader loadDocument: td owner: nil options: nil error: &err];
+        NSView *card = [TRLoader instantiateTemplate: @"fileCard" ofDocument: td owner: nil error: &err];
+        if (card == nil) printf("     template: %s\n", [[err localizedDescription] UTF8String]);
+        [tb addSubview: card style: nil];
+        [tb setFrame: NSMakeRect(0, 0, 300, 200)];
+        [tb layoutTrellis];
+        NSDictionary *od = [[(TRBoxView *)card node].style otherDeclarations];
+        Expect("a <card> from a <template> keeps the pack's card style (outline, background)",
+               [card isKindOfClass: [TRBoxView class]] && (od[@"border-color"] != nil || od[@"border"] != nil)
+               && (od[@"background-color"] != nil || od[@"background"] != nil));
+        if (!(od[@"border-color"] || od[@"border"])) printf("     card style: %s\n", [[od description] UTF8String]);
       }
 
       /* The roles lint. */

@@ -5,6 +5,12 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:**
+  - a role inside a `<template>` (a `<card>` row added in code) lost its pack's style, because the
+    compiled template path didn't know the component's own root style;
+  - the colour-pair lint treated `var(--tr-success)` as a fixed colour;
+  - with `shared=no`, the tools now relink when the Trellis libraries change (a stale
+    trellis-lint ran old checks).
 - **Added (native kinds):** a theme pack's kind can hand the look to the theme rather than paint it:
   - `-tr-theme-style: accent` calls `-setGSThemeStyle:` where the theme has it: Adwaita's
     suggested-action, WinUITheme's AccentButton;

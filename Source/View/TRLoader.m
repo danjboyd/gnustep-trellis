@@ -1854,7 +1854,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 + (BOOL)applyStylesOf:(TRMarkupElement *)e toView:(NSView *)v inBox:(TRBoxView *)box
              document:(TRMarkupDocument *)doc error:(NSError **)error
 {
-  TRCompiledStyle *cs = (gTRCompilingTemplate && gTRCompileTemplateStyles && ![v isKindOfClass: [TRPopover class]])
+  /* A component's root (a role in a template, say) carries its body's
+     own style, which the compiled path doesn't know: the full path. */
+  TRCompiledStyle *cs = (gTRCompilingTemplate && gTRCompileTemplateStyles && ![v isKindOfClass: [TRPopover class]]
+                         && objc_getAssociatedObject(v, &kTRComponentBaseStyleKey) == nil)
     ? TRCompiledStyleFor(e, doc) : nil;
   if (cs != nil)
     {

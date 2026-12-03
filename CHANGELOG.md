@@ -5,6 +5,12 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (packs):** `<kind element="entry-row" name="focus">` (and `list-row`) is CSS a pack's row
+  takes while one of its controls has focus (focus-within). The engine gains state conditions,
+  `addConditionalStyle:… when: @"(-tr-state: focus-within)"`, and `-[TRNode setTrellisState:active:]`.
+  `<kind element="entry-field" name="default">` styles the field inside an entry-row, and
+  `-tr-bordered: no` draws it bare, as AdwEntryRow does. Both come from adwaita, for Dan's
+  "stunning Adwaita" form.
 - **Added (forms):** `<entry-row help=… invalid=… bind-invalid=keypath>`. The help line goes under the
   field (label id `tr-entry-row-help`). An invalid message replaces it, and the message and the row's label
   take the theme's `--tr-error` colour. The field gets `-setGSThemeStyle: @"invalid"`, for the

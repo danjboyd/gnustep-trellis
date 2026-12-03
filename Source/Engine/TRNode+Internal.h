@@ -65,6 +65,7 @@ typedef struct {
   TRStyle *_baseStyle;            /* the style without conditional overlays */
   NSMutableArray *_conditions;    /* TRCondition objects, in order */
   uint64_t _matchedMask;
+  NSMutableSet *_states;          /* "(-tr-state: X)" conditions match these */
 }
 @end
 

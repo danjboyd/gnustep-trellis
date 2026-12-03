@@ -117,6 +117,11 @@ typedef TRFloat (^TRBaselineBlock)(TRSize size);
 - (BOOL)addConditionalStyle:(NSString *)declarations
                        when:(NSString *)condition
                       error:(NSError **)error;
+/* Named states for "(-tr-state: NAME)" conditions (since 0.13; the view
+   layer sets focus-within on role roots). Setting one marks the node
+   dirty; the condition applies at the next layout. */
+- (void)setTrellisState:(NSString *)state active:(BOOL)active;
+- (BOOL)hasTrellisState:(NSString *)state;
 /* The conditions that matched in the last layout. */
 @property (nonatomic, readonly) NSArray<NSString *> *matchedConditions;
 

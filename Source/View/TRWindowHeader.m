@@ -1,0 +1,183 @@
+/* TRWindowHeader.m - <window-header>: the window's title and a toolbar
+   of its items, placed by kind (since 0.13).
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import "TRWindowHeader.h"
+#import "TRBoxView.h"
+#import "TRRoles.h"
+#import "TRNode.h"
+
+/* -[NSWindow setSubtitle:] is macOS 11 and newer libs-gui (Adwaita
+   alpha26); called only where the window answers it. */
+@protocol TRWindowSubtitle
+- (void)setSubtitle:(NSString *)subtitle;
+@end
+
+static NSUInteger gTRHeaderSerial;
+
+@interface TRWindowHeader () <NSToolbarDelegate>
+@end
+
+@implementation TRWindowHeader
+{
+  NSMutableArray<NSView *> *_items;
+  NSMutableArray<NSString *> *_kinds;
+  NSToolbar *_toolbar;
+  __weak NSWindow *_installed;
+  NSArray<NSString *> *_order;     /* toolbar item identifiers, placed */
+  NSString *_prefix;               /* this header's item identifiers */
+}
+
+- (instancetype)initWithFrame:(NSRect)frame
+{
+  if ((self = [super initWithFrame: frame]) != nil)
+    {
+      _items = [NSMutableArray array];
+      _kinds = [NSMutableArray array];
+      _prefix = [NSString stringWithFormat: @"trellis-header-%lu", (unsigned long)++gTRHeaderSerial];
+    }
+  return self;
+}
+
+- (void)dealloc
+{
+  [self tr_uninstall];
+}
+
+- (void)addItem:(NSView *)item kind:(NSString *)kind
+{
+  [_items addObject: item];
+  [_kinds addObject: kind];
+}
+
+- (NSArray *)items { return [_items copy]; }
+- (NSArray *)itemKinds { return [_kinds copy]; }
+- (NSToolbar *)toolbar { return _toolbar; }
+
+/* For +viewWithIdentifier:inView: and swap in place: views that belong
+   to the document but live elsewhere (here, in the toolbar). */
+- (NSArray *)trellisAuxiliaryViews { return [_items copy]; }
+
+- (void)viewWillMoveToWindow:(NSWindow *)w
+{
+  if (_installed != nil && w != _installed) [self tr_uninstall];
+  [super viewWillMoveToWindow: w];
+}
+
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  NSWindow *w = [self window];
+  if (w != nil && w != _installed) [self tr_install];
+}
+
+/* The identifiers in the pack's order: items of each kind in markup
+   order, flexible spaces between, kinds the order doesn't name last. */
+- (NSArray *)tr_placedIdentifiers
+{
+  NSArray *order = [TRRolePack headerOrderForActiveTheme];
+  NSMutableArray *ids = [NSMutableArray array];
+  NSMutableIndexSet *placed = [NSMutableIndexSet indexSet];
+  for (NSString *slot in order)
+    {
+      if ([slot isEqualToString: @"flexible-space"])
+        {
+          if ([ids count] && ![[ids lastObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier])
+            [ids addObject: NSToolbarFlexibleSpaceItemIdentifier];
+          continue;
+        }
+      for (NSUInteger i = 0; i < [_items count]; i++)
+        if ([_kinds[i] isEqualToString: slot])
+          {
+            [ids addObject: [NSString stringWithFormat: @"%@-%lu", _prefix, (unsigned long)i]];
+            [placed addIndex: i];
+          }
+    }
+  for (NSUInteger i = 0; i < [_items count]; i++)
+    if (![placed containsIndex: i])
+      [ids addObject: [NSString stringWithFormat: @"%@-%lu", _prefix, (unsigned long)i]];
+  while ([[ids lastObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [ids removeLastObject];
+  return ids;
+}
+
+- (void)tr_install
+{
+  NSWindow *w = [self window];
+  if (w == nil) return;
+  [self tr_uninstall];
+  _order = [self tr_placedIdentifiers];
+  /* Each item at its natural size, its styles applied. */
+  for (NSView *item in _items)
+    if ([item isKindOfClass: [TRBoxView class]])
+      {
+        TRBoxView *wrap = (TRBoxView *)item;
+        [wrap.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+        TRRect f = wrap.node.layoutFrame;
+        [wrap setFrame: NSMakeRect(0, 0, ceil(f.width), ceil(f.height))];
+        [wrap layoutTrellis];
+      }
+  _toolbar = [[NSToolbar alloc] initWithIdentifier: _prefix];
+  [_toolbar setDelegate: self];
+  [_toolbar setAllowsUserCustomization: NO];
+  [_toolbar setAutosavesConfiguration: NO];
+  [_toolbar setDisplayMode: NSToolbarDisplayModeIconOnly];
+  [w setToolbar: _toolbar];
+  if (_title) [w setTitle: _title];
+  if (_subtitle && [w respondsToSelector: @selector(setSubtitle:)])
+    [(id<TRWindowSubtitle>)w setSubtitle: _subtitle];
+  _installed = w;
+}
+
+- (void)tr_uninstall
+{
+  NSWindow *w = _installed;
+  if (w != nil && [w toolbar] == _toolbar) [w setToolbar: nil];
+  [_toolbar setDelegate: nil];
+  _toolbar = nil;
+  _installed = nil;
+}
+
+/* ---- NSToolbarDelegate ---- */
+
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)ident
+ willBeInsertedIntoToolbar:(BOOL)flag
+{
+  (void)toolbar; (void)flag;
+  if (![ident hasPrefix: _prefix]) return nil;
+  NSUInteger i = (NSUInteger)[[ident substringFromIndex: [_prefix length] + 1] integerValue];
+  if (i >= [_items count]) return nil;
+  NSView *v = _items[i];
+  NSToolbarItem *it = [[NSToolbarItem alloc] initWithItemIdentifier: ident];
+  NSView *inner = [[v subviews] firstObject];
+  NSString *label = [inner isKindOfClass: [NSButton class]] ? [(NSButton *)inner title]
+                  : ([inner isKindOfClass: [NSTextField class]] ? [[(NSTextField *)inner cell] placeholderString] : nil);
+  [it setLabel: label ?: @""];
+  [it setView: v];
+#ifdef GNUSTEP
+  [it setMinSize: [v frame].size];
+  [it setMaxSize: [v frame].size];
+#else
+  [v setTranslatesAutoresizingMaskIntoConstraints: NO];
+  [v removeConstraints: [v constraints]];   /* a header put up again */
+  [[v.widthAnchor constraintEqualToConstant: NSWidth([v frame])] setActive: YES];
+  [[v.heightAnchor constraintEqualToConstant: NSHeight([v frame])] setActive: YES];
+#endif
+  return it;
+}
+
+- (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar
+{
+  (void)toolbar;
+  return _order ?: @[];
+}
+
+- (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar
+{
+  (void)toolbar;
+  return _order ?: @[];
+}
+
+@end

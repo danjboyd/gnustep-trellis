@@ -17,6 +17,7 @@
 #import "TRPopover+Internal.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
+#import "TRWindowHeader.h"
 #import <objc/runtime.h>
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -142,6 +143,15 @@ static TROutletMatch TROutletMatchForOwner(id owner, NSString *ident)
   if (scalarSeen || [owner respondsToSelector: NSSelectorFromString(TROutletSetterName(ident))])
     return TROutletMatchOtherSetter;
   return TROutletMatchNone;
+}
+
+/* Views that belong to a document but live elsewhere (a window header's
+   items, in the window's toolbar). */
+static NSArray *TRSubviewsAndAuxiliary(NSView *v)
+{
+  if ([v isKindOfClass: [TRWindowHeader class]])
+    return [[v subviews] arrayByAddingObjectsFromArray: [(TRWindowHeader *)v items]];
+  return [v subviews];
 }
 
 /* The roles' props are Trellis's: the fallback pack's schema. */
@@ -1075,7 +1085,12 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   BOOL isRole = !component && factory == nil && [TRRoleElementNames() containsObject: n];   /* the app's own shadows a role */
 
-  if (isRole)
+  if (isRole && [n isEqualToString: @"window-header"])
+    {
+      v = [self windowHeaderForElement: e document: doc owner: owner error: error];
+      if (v == nil) return nil;
+    }
+  else if (isRole)
     {
       /* A role (docs/design-roles.md): the props Trellis defines for it,
          drawn by the active theme's pack. */
@@ -1780,6 +1795,12 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       return YES;
     }
+  if ([v isKindOfClass: [TRWindowHeader class]])
+    {
+      /* It takes no space where it's written: its items go to the window. */
+      if (box) [box setStyleDeclarations: @"display: none" forSubview: v];
+      return YES;
+    }
   if ([v isKindOfClass: [TRPopover class]])
     {
       NSMutableArray *ps = [NSMutableArray arrayWithObject: @"flex-direction: column"];   /* rows stack */
@@ -2089,6 +2110,59 @@ void TRUpdateThemeTokens(void)
   return box;
 }
 
+/* <window-header title= subtitle=>: buttons and one search field, each
+   built (outlets, actions, styles) in a box of its own, for the window's
+   toolbar (TRWindowHeader.h). */
++ (NSView *)windowHeaderForElement:(TRMarkupElement *)e document:(TRMarkupDocument *)doc
+                             owner:(id)owner error:(NSError **)error
+{
+  NSDictionary *a = e.attributes;
+  for (NSString *attr in e.attributeOrder)
+    if (![TRCommonElementAttributes() containsObject: attr] && !TRIsThemeSpecificAttribute(attr)
+        && ![attr isEqualToString: @"title"] && ![attr isEqualToString: @"subtitle"])
+      {
+        if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<window-header>: unknown prop \"%@\" (props: subtitle, title)", attr);
+        return nil;
+      }
+  TRMarkupElement *first = nil;
+  for (TRMarkupElement *x in [doc allElements])
+    if ([x.name isEqualToString: @"window-header"]) { first = x; break; }
+  if (first != e)
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"element", @"a window has one <window-header> (the first is at line %lu)",
+                                            (unsigned long)first.line);
+      return nil;
+    }
+  TRWindowHeader *h = [[TRWindowHeader alloc] initWithFrame: NSZeroRect];
+  h.title = a[@"title"];
+  h.subtitle = a[@"subtitle"];
+  BOOL search = NO;
+  for (TRMarkupElement *c in e.children)
+    {
+      BOOL isSearch = [c.name isEqualToString: @"field"] && [c.attributes[@"kind"] isEqualToString: @"search"];
+      if (!([c.name isEqualToString: @"button"] || isSearch))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"element",
+                                                @"<window-header> holds <button>s and one <field kind=\"search\">, not <%@>", c.name);
+          return nil;
+        }
+      if (isSearch && search)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"element", @"<window-header> has one search field");
+          return nil;
+        }
+      search |= isSearch;
+      NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
+      if (cv == nil) return nil;
+      TRBoxView *wrap = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 100, 30)];
+      [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
+      [wrap addSubview: cv];
+      if (![self applyStylesOf: c toView: cv inBox: wrap document: doc error: error]) return nil;
+      [h addItem: wrap kind: isSearch ? @"search" : (c.attributes[@"kind"] ?: @"secondary")];
+    }
+  return h;
+}
+
 /* A component used in a document: its body expanded with the props,
    loaded with the library's styles, and the use site's children put in
    its slots (built and styled by the using document). */
@@ -2210,7 +2284,7 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state)
         }
       if ([s count]) state[ident] = s;
     }
-  for (NSView *c in [v subviews]) TRCollectState(c, state);
+  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRCollectState(c, state);
 }
 
 static void TRRestoreState(NSView *v, NSDictionary *state)
@@ -2261,7 +2335,7 @@ static void TRRestoreState(NSView *v, NSDictionary *state)
           if (NSMaxRange(r) <= [s[@"textview"] length]) [(NSTextView *)v setSelectedRange: r];
         }
     }
-  for (NSView *c in [v subviews]) TRRestoreState(c, state);
+  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRRestoreState(c, state);
 }
 
 /* The view that has the keyboard focus in a window (a field, not its
@@ -2490,7 +2564,7 @@ static NSView *TRFindView(NSString *identifier, NSView *root)
       NSView *doc = [(NSScrollView *)root documentView];
       subs = doc ? @[doc] : @[];
     }
-  else subs = [root subviews];
+  else subs = TRSubviewsAndAuxiliary(root);
   for (NSView *s in subs)
     {
       NSView *f = TRFindView(identifier, s);

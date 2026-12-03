@@ -1,0 +1,40 @@
+/* TRWindowHeader.h - what <window-header> creates (since 0.13; roles,
+   docs/design-roles.md).
+
+   <window-header title="Inbox" subtitle="3 unread">
+     <button kind="primary" icon="plus" action="compose:">New</button>
+     <button kind="secondary" icon="search" action="find:">Find</button>
+     <field kind="search" placeholder="Search"/>
+   </window-header>
+
+   It takes no space where it's written. When the document's view joins a
+   window, the header sets the window's title (and subtitle, where the
+   window has -setSubtitle:) and gives it a toolbar with the items, placed
+   by kind in the order the active theme's role pack gives
+   (TRRolePack.headerOrder; markup order only orders items of one kind).
+   It takes the toolbar away again when the view leaves the window, so a
+   swap in place (+replaceBox:...) puts the new document's header up.
+   Items keep their outlets, actions, bindings and styles; they're found
+   by +[TRLoader viewWithIdentifier:inView:] from the document's root.
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import <AppKit/AppKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+@interface TRWindowHeader : NSView
+@property (nonatomic, copy, nullable) NSString *title;
+@property (nonatomic, copy, nullable) NSString *subtitle;
+/* The items as built (each wrapped in a box), in markup order. */
+@property (nonatomic, readonly) NSArray<NSView *> *items;
+/* Their kinds: primary, secondary, destructive, close, undo or search. */
+@property (nonatomic, readonly) NSArray<NSString *> *itemKinds;
+/* The toolbar it put on its window, while it's there. */
+@property (nonatomic, readonly, nullable) NSToolbar *toolbar;
+- (void)addItem:(NSView *)item kind:(NSString *)kind;
+@end
+
+NS_ASSUME_NONNULL_END

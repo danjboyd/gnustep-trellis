@@ -149,6 +149,12 @@ static TROutletMatch TROutletMatchForOwner(id owner, NSString *ident)
 
 /* Views that belong to a document but live elsewhere (a window header's
    items, in the window's toolbar). */
+/* -[NSView setGSThemeStyle:] (Adwaita, WinUITheme): declared here, called
+   where the theme provides it. */
+@protocol TRGSThemeStyle
+- (void)setGSThemeStyle:(NSString *)style;
+@end
+
 @protocol TRAuxiliaryViews
 - (NSArray *)trellisAuxiliaryViews;
 @end
@@ -1424,6 +1430,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       NSButton *b = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       BOOL flat = [n isEqualToString: @"button"] && a[@"bordered"] != nil && !TRYes(a[@"bordered"]);
+      /* A theme pack's kind may ask for a borderless button. */
+      NSString *kindBordered = (a[@"kind"] && a[@"bordered"] == nil) ? TRKindDirective(@"button", a[@"kind"], @"bordered") : nil;
+      if ([n isEqualToString: @"button"] && kindBordered && !TRYes(kindBordered)) flat = YES;
       /* A button styled with a background or rounded corners is drawn
          as a browser draws it, by a flat cell that fills its box. */
       BOOL styled = [n isEqualToString: @"button"] && TRElementPaintsBox(doc, e);
@@ -1472,6 +1481,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           [b setState: on ? NSControlStateValueOn : NSControlStateValueOff];
         }
       if (a[@"state"]) [b setState: TRYes(a[@"state"]) ? NSControlStateValueOn : NSControlStateValueOff];
+      if (a[@"kind"])
+        {
+          /* A theme pack's kind may hand the look to the theme. */
+          NSString *ts = TRKindDirective(@"button", a[@"kind"], @"theme-style");
+          if ([ts length] && [b respondsToSelector: @selector(setGSThemeStyle:)])
+            [(id<TRGSThemeStyle>)b setGSThemeStyle: ts];
+        }
       if (TRYes(a[@"default"])) [b setKeyEquivalent: @"\r"];
       v = b;
     }

@@ -305,7 +305,11 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 {
   /* A transparent fill draws nothing (on GNUstep, setting clearColor and
      filling erased what came next). */
+#ifdef GNUSTEP
   if (_fillColor != nil && [[_fillColor colorUsingColorSpaceName: NSCalibratedRGBColorSpace] alphaComponent] > 0)
+#else
+  if (_fillColor != nil && [[_fillColor colorUsingColorSpace: [NSColorSpace sRGBColorSpace]] alphaComponent] > 0)
+#endif
     {
       NSColor *c = _fillColor;
       if ([self isHighlighted]) c = [c blendedColorWithFraction: 0.2 ofColor: [NSColor blackColor]] ?: c;
@@ -364,7 +368,11 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   if (is.width > 0)
     {
       NSRect ir = [view centerScanRect: NSMakeRect(x, NSMidY(frame) - is.height / 2, is.width, is.height)];
+#ifdef GNUSTEP
       [[self image] drawInRect: ir fromRect: NSZeroRect operation: NSCompositeSourceOver
+#else
+      [[self image] drawInRect: ir fromRect: NSZeroRect operation: NSCompositingOperationSourceOver
+#endif
                       fraction: dim ? 0.5 : 1.0 respectFlipped: YES hints: nil];
       x += is.width + gap;
     }

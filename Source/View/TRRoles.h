@@ -101,6 +101,12 @@ TR_MAIN_THREAD
    the next pack's. */
 @property (nonatomic, copy, nullable) NSString *toastPlacement;
 + (NSString *)toastPlacementForActiveTheme;
+/* form-actions-placement="header|footer" on <components> (since 0.13):
+   where a <form-actions>'s buttons go. footer (the default): a row at the
+   bottom of the form; header: into the document's <window-header>
+   (GNOME's suggested action in the header bar), when it has one. */
+@property (nonatomic, copy, nullable) NSString *formActionsPlacement;
++ (NSString *)formActionsPlacementForActiveTheme;
 
 /* Token values while this pack's theme is active (--tr-radius,
    --tr-space-m, ...; the file form is <theme-tokens>). Packs earlier in

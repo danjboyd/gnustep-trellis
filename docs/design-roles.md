@@ -104,9 +104,11 @@ plain GNUstep theme and for any theme without a pack of its own.
 | banner | kind, title (bold, before the text; id `tr-banner-title`), text; buttons (the first is the banner's button; on Adwaita the rest fold into a menu button, WinUI shows them all) | AdwBanner | InfoBar (severity from kind) | a tinted bar under the toolbar | a tinted row |
 | toast | text (bindable), timeout; a `button kind=undo`; `-showWithText:` for one outlet serving every message | AdwToast at the bottom centre | InfoBar in a corner | a small panel at the top centre | a bottom row |
 | switch-row | title, subtitle; one `<switch>` child (state, action, bind); the whole row toggles it, and its title names it | AdwSwitchRow | a SettingsCard with a ToggleSwitch | a row with an NSSwitch | a row with the switch at the end |
+| form-actions | buttons (kinds), a `hint` slot; Return presses the primary, Escape the cancel | the buttons join the window-header (`form-actions-placement="header"`): Cancel at the start, the suggested action at the end | a footer band, primary first (dialog order) | a footer, the default at the right | a footer row in the dialog order |
+| page | (children): a centred column, `max-width` from the pack | AdwClamp (520) | a 640-ish content column | the same | 640px |
 | kbd | text: a keycap (`<kbd>Ctrl</kbd>`) | a keycap | a keycap | a keycap | a bordered box |
 | label kind | title, subtitle, body-strong, caption: the type ramp | title-1..4, heading, caption | Title, Subtitle, BodyStrong, Caption | Mac text styles | sizes from the tokens |
-| empty-state | icon, title, text; buttons | AdwStatusPage | a centred icon, title and text | the same, with Mac metrics | the same |
+| empty-state | icon, title, text, compact (a header-sized variant that doesn't fill the page); buttons | AdwStatusPage | a centred icon, title and text | the same, with Mac metrics | the same |
 | card | (children) | `.card` | Card (layer fill, stroke, radius) | a rounded box with a material-like fill | a rounded box |
 | dialog | title, text; one content child (field, textarea, tokens or a box) under the text; buttons | AdwAlertDialog: cancel left of the default, default at the end | ContentDialog: primary first, Close last | NSAlert order: default at the right | a sheet |
 | split kind | kind=sidebar or inspector | AdwNavigationSplitView or OverlaySplitView; collapses when narrow | NavigationView pane; folds to a rail of icons | NSSplitView sidebar and inspector | TRSplitView, as now |

@@ -13,6 +13,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
+#import "TRWindowHeader.h"
 #import "TRSwitch.h"
 #import "TRTextArea.h"
 #import "TRInspect.h"
@@ -107,7 +108,7 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", nil];
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", nil];
       Expect("the fallback pack has the in-flow roles, toast, dialog and nav, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 
@@ -366,6 +367,37 @@ int main(void)
           Expect("font-family: monospace gives the fixed-pitch font; a list falls through to the first that resolves; unknown gives the system font",
                  [[f1 familyName] isEqualToString: [mono familyName]] && [[f2 familyName] isEqualToString: [mono familyName]]
                  && fabs([f2 pointSize] - 20) < 0.5 && [[f3 familyName] isEqualToString: [[NSFont systemFontOfSize: 0] familyName]]);
+        }
+        {
+          /* <form-actions>: footer in the dialog order with Return/Escape; header placement moves the buttons. */
+          NSString *fsrc = @"<column><window-header id=\"wh\" no-outlet=\"yes\" title=\"New\"/>"
+                           @"<page id=\"pg\" no-outlet=\"yes\"><empty-state id=\"es\" no-outlet=\"yes\" compact=\"yes\" title=\"New app\"/><label>Body</label></page>"
+                           @"<form-actions id=\"fa\" no-outlet=\"yes\"><button id=\"ok\" no-outlet=\"yes\" kind=\"primary\">Create</button>"
+                           @"<button id=\"no\" no-outlet=\"yes\" kind=\"secondary\">Cancel</button></form-actions></column>";
+          TRBoxView *fab = Load(fsrc, nil, &err);
+          [fab setFrame: NSMakeRect(0, 0, 900, 400)];
+          [fab layoutTrellis];
+          NSView *okB = Find(fab, @"ok"), *noB = Find(fab, @"no");
+          CGFloat okX = [okB convertRect: [okB bounds] toView: fab].origin.x, noX = [noB convertRect: [noB bounds] toView: fab].origin.x;
+          Expect("form-actions (footer): the fallback's dialog order puts Cancel before the primary; Return and Escape on them",
+                 noX < okX && [[(NSButton *)okB keyEquivalent] isEqualToString: @"\r"] && [[(NSButton *)noB keyEquivalent] isEqualToString: @"\e"]);
+          NSView *pg = Find(fab, @"pg"), *esv = Find(fab, @"es");
+          NSRect esr = [esv convertRect: [esv bounds] toView: fab];
+          Expect("<page>: content centred at most 640 wide in a 900 window; compact empty-state doesn't grow",
+                 pg != nil && NSWidth(esr) <= 641 && fabs(NSMidX(esr) - 450) < 2 && NSHeight(esr) < 150);
+          NSSize fit = [fab fittingSizeForWidth: 500];
+          Expect("-fittingSizeForWidth: gives the content's height at that width (and restores the layout)",
+                 fit.width == 500 && fit.height > 40 && fit.height < 400 && NSWidth([fab frame]) == 900);
+          TRRolePack *hp = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\" form-actions-placement=\"header\"/>"
+                                                           name: @"header actions" error: NULL];
+          [TRRolePack registerPack: hp forTheme: [TRRolePack activeThemeName]];
+          TRBoxView *hb = Load(fsrc, nil, &err);
+          TRWindowHeader *wh = (TRWindowHeader *)Find(hb, @"wh");
+          NSView *fav = Find(hb, @"fa");
+          Expect("form-actions-placement=header: the buttons join the window-header (by kind) and the row hides",
+                 [wh.items count] == 2 && [wh.itemKinds containsObject: @"primary"] && [(TRBoxView *)[fav superview] isSubviewHidden: fav]
+                 && [Find(wh.items[0], @"ok") isKindOfClass: [NSButton class]] == ([wh.itemKinds[0] isEqualToString: @"primary"]));
+          [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         }
         Expect("&#x...; and &#...; decode in text and attributes",
                [[(NSTextField *)Find(cr, @"c1") stringValue] isEqualToString: want1]

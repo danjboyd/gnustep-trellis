@@ -58,6 +58,13 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-empty-state-title { font-size: var(--tr-title-font-size); font-weight: bold; }\n"
   @"  .tr-empty-state-text { color: var(--tr-muted); text-align: center; }\n"
   @"  .tr-empty-state-actions { gap: var(--tr-space-s); }\n"
+  @"  .tr-empty-state-compact-yes { flex-grow: 0; gap: var(--tr-space-s); padding: var(--tr-space-m) 0; }\n"
+  @"  .tr-empty-state-compact-yes .tr-empty-state-icon { width: 24px; height: 24px; }\n"
+  @"  .tr-form-actions { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-m); }\n"
+  @"  .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: var(--tr-space-xs); }\n"
+  @"  .tr-form-actions-buttons { align-items: center; gap: var(--tr-space-s); flex-shrink: 0; }\n"
+  @"  .tr-page { flex-grow: 1; align-items: center; padding: var(--tr-space-l) var(--tr-space-m); }\n"
+  @"  .tr-page-body { width: 100%; max-width: 640px; gap: var(--tr-space-l); }\n"
   @"  .tr-banner { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);\n"
   @"               background-color: var(--tr-surface); border-bottom: 1px solid var(--tr-border); }\n"
   @"  .tr-banner-text { flex-grow: 1; flex-shrink: 1; }\n"
@@ -151,7 +158,8 @@ static NSString *const kTRFallbackRoles =
   @"<component name=\"empty-state\" description=\"Nothing to show yet\">\n"
   @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
-  @"  <column class=\"tr-empty-state\">\n"
+  @"  <prop name=\"compact\" type=\"enum\" values=\"no, yes\" default=\"no\"/>\n"
+  @"  <column class=\"tr-empty-state tr-empty-state-compact-{compact}\">\n"
   @"    <label class=\"tr-empty-state-icon tr-empty-state-icon-{icon}\" icon=\"{icon}\"/>\n"
   @"    <label class=\"tr-empty-state-title\">{title}</label>\n"
   @"    <label id=\"tr-empty-state-text\" class=\"tr-empty-state-text\" wraps=\"yes\">{text}</label>\n"
@@ -226,6 +234,15 @@ static NSString *const kTRFallbackRoles =
   @"    <label class=\"tr-nav-item-key\">{key}</label>\n"
   @"  </row>\n"
   @"</component>\n"
+  @"<component name=\"form-actions\" description=\"A form's commit buttons (and a hint), placed by the pack\">\n"
+  @"  <row class=\"tr-form-actions\">\n"
+  @"    <row class=\"tr-form-actions-hint\"><slot name=\"hint\"/></row>\n"
+  @"    <row class=\"tr-form-actions-buttons\"><slot/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"page\" description=\"A page of content, centred at a readable width (AdwClamp)\">\n"
+  @"  <column class=\"tr-page\"><column class=\"tr-page-body\"><slot/></column></column>\n"
+  @"</component>\n"
   @"<component name=\"switch-row\" description=\"An on/off setting: a title (and subtitle) with a switch at the end\">\n"
   @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"subtitle\" type=\"string\" default=\"\"/>\n"
@@ -272,6 +289,7 @@ static NSString *const kTRFallbackRoles =
   TRElementRegistry *_registry;
   NSMutableDictionary<NSString *, NSString *> *_kinds;   /* "element kind" -> declarations */
   NSArray *_headerOrder;
+  NSString *_formActionsPlacement;
   NSString *_toastPlacement;
   NSArray *_dialogOrder;
   NSMutableDictionary<NSString *, NSString *> *_tokens;
@@ -300,6 +318,16 @@ static NSString *const kTRFallbackRoles =
   for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
     if (p.dialogOrder) return p.dialogOrder;
   return @[];
+}
+
+- (NSString *)formActionsPlacement { return _formActionsPlacement; }
+- (void)setFormActionsPlacement:(NSString *)p { _formActionsPlacement = [p copy]; }
+
++ (NSString *)formActionsPlacementForActiveTheme
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    if (p.formActionsPlacement) return p.formActionsPlacement;
+  return @"footer";
 }
 
 - (NSString *)toastPlacement { return _toastPlacement; }
@@ -411,6 +439,7 @@ static NSMutableSet *gTRVersionWarned;
   if (ra[@"header-order"]) p.headerOrder = list(ra[@"header-order"]);
   if (ra[@"dialog-order"]) p.dialogOrder = list(ra[@"dialog-order"]);
   if (ra[@"toast-placement"]) p.toastPlacement = ra[@"toast-placement"];
+  if (ra[@"form-actions-placement"]) p.formActionsPlacement = ra[@"form-actions-placement"];
   /* <theme-tokens>--tr-radius: 4px; --tr-space-m: 8px</theme-tokens>: the
      --tr-* values while this pack's theme is active. */
   for (TRMarkupElement *c in doc.root.children)

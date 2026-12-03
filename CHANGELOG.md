@@ -5,6 +5,17 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (roles):**
+  - `<form-actions>`: commit buttons with a `hint` slot, ordered by the pack's dialog-order, with
+    Return on the primary and Escape on the cancel. A pack's `form-actions-placement="header"`
+    moves the buttons into the document's `<window-header>`, as GNOME's suggested action; the
+    default is a footer row.
+  - `<page>`: a centred content column; the pack sets `max-width`, and the fallback uses 640px.
+  - `<empty-state compact="yes">`: a header-sized variant.
+  - `-[TRBoxView fittingSizeForWidth:]`: the height content lays out to at a width, so a host can
+    size its window to a form.
+
+  From app-starter-kit and adwaita (Dan's App Starter form).
 - **Added:** `font-family` on labels and controls. It takes a comma list and uses the first that
   resolves: a font name (`SegoeFluentIcons`), then a family (`"Segoe Fluent Icons"`); `monospace`,
   `system-ui` and `sans-serif` map to the user's fonts. It's no longer an accepted-but-ignored

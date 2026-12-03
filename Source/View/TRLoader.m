@@ -2294,7 +2294,12 @@ void TRUpdateThemeTokens(void)
             {
               if ([pos isEqualToString: @"above"]) [hb setImagePosition: NSImageAbove];
               else if ([pos isEqualToString: @"left"]) [hb setImagePosition: NSImageLeft];
-              else if ([pos isEqualToString: @"only"]) [hb setImagePosition: NSImageOnly];
+              else if ([pos isEqualToString: @"only"])
+                {
+                  /* Icon-only (GNOME's flat header buttons): the label becomes the tooltip. */
+                  [hb setImagePosition: NSImageOnly];
+                  if ([[hb toolTip] length] == 0 && [[hb title] length]) [hb setToolTip: [hb title]];
+                }
             }
           NSString *hbord = TRKindDirective(@"header-button", hk, @"bordered");
           if (hbord && !TRYes(hbord)) [hb setBordered: NO];

@@ -222,6 +222,9 @@ int main(void)
         Expect("an empty <kind/> stops the lookup: no fallback fill", [[db cell] isMemberOfClass: [NSButtonCell class]]);
         Expect("-tr-bordered: no gives a borderless button", ![fl isBordered]);
         [TRRolePack registerPack: nil forTheme: theme];
+        Expect("a pack using a property this Trellis doesn't know still loads (the property dropped)",
+               [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"><style>.x { -tr-future-thing: 1px; color: red }</style>"
+                @"<component name=\"card\"><row class=\"x\"><slot/></row></component></components>" name: @"newer pack" error: NULL] != nil);
         Expect("<kind> without element= or name= is an error", [TRRolePack packWithComponentsString:
           @"<components><kind name=\"primary\">color: red</kind></components>" name: @"bad" error: NULL] == nil);
       }

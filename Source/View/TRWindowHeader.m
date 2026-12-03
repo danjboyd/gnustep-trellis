@@ -178,6 +178,10 @@ static NSUInteger gTRHeaderSerial;
 #else
   [v setTranslatesAutoresizingMaskIntoConstraints: NO];
   [v removeConstraints: [v constraints]];   /* a header put up again */
+  /* In a narrow window the bar overflows from the end: keep what the
+     window is for (primary) and give up the search first. */
+  if ([_kinds[i] isEqualToString: @"primary"]) [it setVisibilityPriority: NSToolbarItemVisibilityPriorityHigh];
+  else if ([_kinds[i] isEqualToString: @"search"]) [it setVisibilityPriority: NSToolbarItemVisibilityPriorityLow];
   [[v.widthAnchor constraintEqualToConstant: NSWidth([v frame])] setActive: YES];
   [[v.heightAnchor constraintEqualToConstant: NSHeight([v frame])] setActive: YES];
 #endif

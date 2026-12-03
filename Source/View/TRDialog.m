@@ -1,0 +1,235 @@
+/* TRDialog.m - <dialog> and confirm= (since 0.13).
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import "TRDialog.h"
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRRoles.h"
+#import "TRNode.h"
+#import <objc/runtime.h>
+
+@interface TRDialogPanel : NSPanel
+@end
+@implementation TRDialogPanel
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return NO; }
+@end
+
+@interface TRDialogRelay : NSObject
+{
+@public
+  __weak id target;
+  SEL action;
+  __weak NSButton *button;
+}
+@end
+@implementation TRDialogRelay
+@end
+
+static NSMapTable *gTRShownDialogs;   /* window -> dialog, both weak */
+
+@implementation TRDialog
+{
+  TRBoxView *_content;
+  NSArray<NSButton *> *_buttons;
+  NSArray<NSString *> *_kinds;
+  NSMutableArray<TRDialogRelay *> *_relays;
+  TRDialogPanel *_panel;
+  __weak NSWindow *_parent;
+  TRDialogCompletion _completion;
+}
+
+- (instancetype)initWithContent:(TRBoxView *)content buttons:(NSArray *)buttons kinds:(NSArray *)kinds
+{
+  if ((self = [super initWithFrame: NSZeroRect]) != nil)
+    {
+      _content = content;
+      _buttons = [buttons copy];
+      _kinds = [kinds copy];
+      _relays = [NSMutableArray array];
+      /* Return presses the primary button, Escape the cancel. */
+      BOOL cancelSet = NO;
+      for (NSUInteger i = 0; i < [_buttons count]; i++)
+        {
+          NSButton *b = _buttons[i];
+          if ([_kinds[i] isEqualToString: @"primary"] && [[b keyEquivalent] length] == 0) [b setKeyEquivalent: @"\r"];
+          else if (!cancelSet && ([_kinds[i] isEqualToString: @"secondary"] || [_kinds[i] isEqualToString: @"close"])
+                   && [[b keyEquivalent] length] == 0)
+            {
+              [b setKeyEquivalent: @"\e"];
+              cancelSet = YES;
+            }
+          TRDialogRelay *r = [TRDialogRelay new];
+          r->target = [b target];
+          r->action = [b action];
+          r->button = b;
+          [_relays addObject: r];
+          [b setTarget: self];
+          [b setAction: @selector(tr_buttonPressed:)];
+        }
+    }
+  return self;
+}
+
+- (void)dealloc
+{
+  if (_panel != nil) [_panel orderOut: nil];
+}
+
+- (TRBoxView *)contentBox { return _content; }
+- (NSArray *)buttons { return _buttons; }
+- (BOOL)isShown { return _panel != nil && [_panel isVisible]; }
+- (NSRect)screenFrame { return [self isShown] ? [_panel frame] : NSZeroRect; }
+- (NSArray *)trellisAuxiliaryViews { return @[ _content ]; }
+
++ (TRDialog *)shownDialogForWindow:(NSWindow *)window
+{
+  return [gTRShownDialogs objectForKey: window];
+}
+
+static NSString *TRXMLEscape(NSString *s)
+{
+  NSMutableString *m = [s mutableCopy];
+  [m replaceOccurrencesOfString: @"&" withString: @"&amp;" options: 0 range: NSMakeRange(0, [m length])];
+  [m replaceOccurrencesOfString: @"<" withString: @"&lt;" options: 0 range: NSMakeRange(0, [m length])];
+  [m replaceOccurrencesOfString: @"\"" withString: @"&quot;" options: 0 range: NSMakeRange(0, [m length])];
+  return m;
+}
+
++ (TRDialog *)confirmationWithText:(NSString *)text actionTitle:(NSString *)actionTitle destructive:(BOOL)destructive
+{
+  NSString *src = [NSString stringWithFormat:
+    @"<column><dialog id=\"tr-confirm\" title=\"%@\">"
+    @"<button kind=\"secondary\">Cancel</button><button kind=\"%@\">%@</button></dialog></column>",
+    TRXMLEscape(text), destructive ? @"destructive" : @"primary", TRXMLEscape(actionTitle)];
+  NSError *err = nil;
+  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: src name: @"confirmation" error: &err];
+  TRBoxView *root = doc ? [TRLoader loadDocument: doc owner: nil options: nil error: &err] : nil;
+  if (root == nil)
+    {
+      NSLog(@"Trellis: the confirmation dialog doesn't build: %@", [err localizedDescription]);
+      return nil;
+    }
+  TRDialog *d = (TRDialog *)[TRLoader viewWithIdentifier: @"tr-confirm" inView: root];
+  return [d isKindOfClass: [TRDialog class]] ? d : nil;
+}
+
+- (void)beginForWindow:(NSWindow *)window completion:(TRDialogCompletion)completion
+{
+  if (window == nil || [self isShown]) return;
+  _completion = [completion copy];
+  _parent = window;
+  [_content.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+  TRRect f = _content.node.layoutFrame;
+  NSSize size = NSMakeSize(ceil(f.width), ceil(f.height));
+  if (_panel == nil)
+    {
+      _panel = [[TRDialogPanel alloc] initWithContentRect: NSMakeRect(0, 0, size.width, size.height)
+                                                styleMask: NSWindowStyleMaskBorderless
+                                                  backing: NSBackingStoreBuffered defer: NO];
+      [_panel setReleasedWhenClosed: NO];
+      [_panel setHasShadow: YES];
+      [_panel setContentView: _content];
+    }
+  /* Centred across the window, a third of the way down. */
+  NSRect pr = [window contentRectForFrameRect: [window frame]];
+  CGFloat x = NSMidX(pr) - size.width / 2;
+  CGFloat y = NSMaxY(pr) - (NSHeight(pr) - size.height) / 3 - size.height;
+  [_panel setFrame: NSMakeRect(round(x), round(y), size.width, size.height) display: NO];
+  [_content setFrame: NSMakeRect(0, 0, size.width, size.height)];
+  [_content layoutTrellis];
+  if (![_panel parentWindow]) [window addChildWindow: _panel ordered: NSWindowAbove];
+  [_panel makeKeyAndOrderFront: nil];
+  if (gTRShownDialogs == nil)
+    gTRShownDialogs = [NSMapTable mapTableWithKeyOptions: NSPointerFunctionsWeakMemory
+                                            valueOptions: NSPointerFunctionsWeakMemory];
+  [gTRShownDialogs setObject: self forKey: window];
+}
+
+- (void)tr_endWith:(NSButton *)pressed
+{
+  if (_panel == nil || ![_panel isVisible]) return;
+  NSWindow *parent = _parent;
+  if (parent) [parent removeChildWindow: _panel];
+  [_panel orderOut: nil];
+  if (parent)
+    {
+      if ([gTRShownDialogs objectForKey: parent] == self) [gTRShownDialogs removeObjectForKey: parent];
+      [parent makeKeyWindow];
+    }
+  TRDialogCompletion c = _completion;
+  _completion = nil;
+  if (c) c(pressed);
+}
+
+- (void)end { [self tr_endWith: nil]; }
+
+- (void)tr_buttonPressed:(id)sender
+{
+  for (TRDialogRelay *r in _relays)
+    if (r->button == sender)
+      {
+        if (r->action) [NSApp sendAction: r->action to: r->target from: sender];
+        break;
+      }
+  [self tr_endWith: sender];
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)w
+{
+  if (w != [self window] && [self isShown]) [self end];
+  [super viewWillMoveToWindow: w];
+}
+
+@end
+
+/* confirm=: the button asks first. */
+@interface TRConfirmRelay : NSObject
+{
+@public
+  __weak id target;
+  SEL action;
+  NSString *text;
+  BOOL destructive;
+  TRDialog *shown;
+}
+@end
+
+@implementation TRConfirmRelay
+- (void)confirm:(NSButton *)sender
+{
+  NSWindow *w = [sender window];
+  if (w == nil) return;
+  TRDialog *d = [TRDialog confirmationWithText: text actionTitle: [sender title] destructive: destructive];
+  if (d == nil) return;
+  NSButton *yes = [[d buttons] lastObject];
+  for (NSButton *b in [d buttons])
+    if ([[b title] isEqualToString: [sender title]]) yes = b;
+  shown = d;
+  __weak TRConfirmRelay *weakSelf = self;
+  __weak NSButton *weakSender = sender;
+  [d beginForWindow: w completion: ^(NSButton *pressed) {
+    TRConfirmRelay *me = weakSelf;
+    if (me == nil) return;
+    if (pressed == yes && me->action) [NSApp sendAction: me->action to: me->target from: weakSender];
+    me->shown = nil;
+  }];
+}
+@end
+
+static char kTRConfirmRelayKey;
+
+void TRAttachConfirmation(NSButton *button, NSString *text, BOOL destructive)
+{
+  TRConfirmRelay *r = [TRConfirmRelay new];
+  r->target = [button target];
+  r->action = [button action];
+  r->text = [text copy];
+  r->destructive = destructive;
+  objc_setAssociatedObject(button, &kTRConfirmRelayKey, r, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  [button setTarget: r];
+  [button setAction: @selector(confirm:)];
+}

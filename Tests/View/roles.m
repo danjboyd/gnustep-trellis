@@ -74,8 +74,8 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", nil];
-      Expect("the fallback pack has the in-flow roles and toast, at roles-version 1",
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", nil];
+      Expect("the fallback pack has the in-flow roles, toast and dialog, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 
       Owner *owner = [Owner new];
@@ -127,7 +127,7 @@ int main(void)
       Expect("an invalid kind is a prop error", Contains(ErrorText(@"<column><tag kind=\"purple\">x</tag></column>"), @"kind"));
       Expect("an unknown prop is an error", Contains(ErrorText(@"<column><badge colour=\"red\"/></column>"), @"unknown prop"));
       Expect("gnome-, winui- and mac- props pass", ErrorText(@"<column><card gnome-x=\"1\" winui-y=\"2\" mac-z=\"3\"/></column>") == nil);
-      Expect("a reserved role not built yet is an error", Contains(ErrorText(@"<column><dialog title=\"Discard?\"/></column>"), @"isn't built yet"));
+      Expect("a reserved role not built yet is an error", Contains(ErrorText(@"<column><nav-sidebar/></column>"), @"isn't built yet"));
       TRElementRegistry *appReg = [TRElementRegistry new];
       BOOL regOK = [appReg registerComponentsFromString: @"<component name=\"card\"><prop name=\"what\" type=\"string\"/>"
                                                          @"<row><label>mine: {what}</label></row></component>" name: @"app" error: NULL];

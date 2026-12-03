@@ -16,10 +16,10 @@
      4. the fallback pack (Trellis's own, drawn from the --tr-* tokens).
 
    Built: tag, badge, card, group, empty-state, banner, row-list,
-   list-row, entry-row, window-header (TRWindowHeader.h) and toast
-   (TRToast.h), and button and field kinds. nav-sidebar, nav-item,
-   view-switcher, view-item and dialog are known but not built yet (a
-   load error). An app's own
+   list-row, entry-row, window-header (TRWindowHeader.h), toast
+   (TRToast.h) and dialog (TRDialog.h), and button and field kinds.
+   nav-sidebar, nav-item, view-switcher and view-item are known but not
+   built yet (a load error). An app's own
    registered element or component of a role's name shadows the role.
 
    Copyright (C) 2026 Dan Boyd
@@ -66,6 +66,11 @@ TR_MAIN_THREAD
    nil: the next pack's. */
 @property (nonatomic, copy, nullable) NSArray<NSString *> *headerOrder;
 + (NSArray<NSString *> *)headerOrderForActiveTheme;
+/* Button order in <dialog>: kinds, first to last. nil: the next
+   pack's. The fallback: close, secondary, flat, undo, destructive,
+   primary (cancel first, the default last). */
+@property (nonatomic, copy, nullable) NSArray<NSString *> *dialogOrder;
++ (NSArray<NSString *> *)dialogOrderForActiveTheme;
 /* Where <toast> shows: "bottom" (centred), "bottom-end" or "top". nil:
    the next pack's. */
 @property (nonatomic, copy, nullable) NSString *toastPlacement;

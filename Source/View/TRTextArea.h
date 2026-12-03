@@ -24,6 +24,9 @@ NS_ASSUME_NONNULL_BEGIN
    text inset to match: set for a textarea in an <entry-row>, so it looks
    like the row's other fields. A CSS background-color turns it off. */
 @property (nonatomic) BOOL drawsFieldBezel;
+/* Its text starts where a bare (unbezeled) text field's does: set with
+   an entry-field kind's -tr-bordered: no. */
+@property (nonatomic) BOOL bareFieldInset;
 /* Applies CSS declarations (Trellis calls this when styles change). */
 - (void)trellisApplyDeclarations:(NSDictionary<NSString *, NSString *> *)declarations;
 @end

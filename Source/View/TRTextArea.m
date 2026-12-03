@@ -9,6 +9,7 @@
 
 @interface TRTextArea ()
 - (void)tr_heightMayHaveChanged;
+- (void)tr_matchFieldTextInset;
 @end
 
 @implementation TRTextArea
@@ -16,6 +17,20 @@
   CGFloat _lineHeight;   /* CSS line-height in points, 0 for normal */
   CGFloat _lastHeight;
   NSTextFieldCell *_bezelCell;
+  BOOL _bareFieldInset;
+}
+
+/* Bare (an entry-row's -tr-bordered: no): the text starts where a bare
+   text field's does, not a line-fragment padding further in. */
+- (void)setBareFieldInset:(BOOL)bare
+{
+  _bareFieldInset = bare;
+  [self tr_matchFieldTextInset];
+}
+- (void)tr_matchFieldTextInset
+{
+  [[self textContainer] setLineFragmentPadding: _bareFieldInset ? 2 : 5];
+  [self setNeedsDisplay: YES];
 }
 
 - (void)setDrawsFieldBezel:(BOOL)flag
@@ -30,6 +45,7 @@
   else
     [self setTextContainerInset: NSMakeSize(0, 2)];
   _lastHeight = 0;
+  [self tr_matchFieldTextInset];
   [self tr_heightMayHaveChanged];
   [self setNeedsDisplay: YES];
 }

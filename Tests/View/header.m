@@ -63,6 +63,20 @@ static NSString *ErrorText(NSString *src)
 }
 static BOOL Contains(NSString *s, NSString *p) { return s && [s rangeOfString: p].location != NSNotFound; }
 
+/* Is v in w's toolbar? On Cocoa an item's view joins the window only while
+   the window is shown and the item fits in the bar (an overflowed item's
+   view has no window), so look for v in the toolbar's items instead. */
+static BOOL InToolbar(NSView *v, NSWindow *w)
+{
+#ifdef GNUSTEP
+  return [v window] == w;
+#else
+  for (NSToolbarItem *it in [[w toolbar] items])
+    if ([it view] && [v isDescendantOf: [it view]]) return YES;
+  return NO;
+#endif
+}
+
 int main(void)
 {
   @autoreleasepool
@@ -108,7 +122,7 @@ int main(void)
       if (![order isEqual: (@[ @"find", @"|", @"query", @"|", @"composeButton" ])])
         printf("     order: %s\n", [[order componentsJoinedByString: @" "] UTF8String]);
       Expect("the items are in the window, found by id from the root",
-             [owner.composeButton window] == w && [TRLoader viewWithIdentifier: @"query" inView: box] == owner.query);
+             InToolbar(owner.composeButton, w) && [TRLoader viewWithIdentifier: @"query" inView: box] == owner.query);
       [owner.composeButton performClick: nil];
       Expect("an item's action reaches the owner", owner.composed == 1);
       Expect("a primary item keeps its pack's styling (a styled cell)",
@@ -128,8 +142,8 @@ int main(void)
       TRWindowHeader *h2 = (TRWindowHeader *)[TRLoader viewWithIdentifier: @"hdr" inView: b2];
       Expect("after a swap: the new header's toolbar and title",
              b2 != nil && [w toolbar] == h2.toolbar && h2.toolbar != nil && [[w title] isEqualToString: @"Sent"]);
-      Expect("...with the new items in it", owner.composeButton != oldCompose && [owner.composeButton window] == w
-             && [oldCompose window] == nil);
+      Expect("...with the new items in it", owner.composeButton != oldCompose && InToolbar(owner.composeButton, w)
+             && !InToolbar(oldCompose, w) && [oldCompose window] == nil);
       Expect("...and the typed search kept", [[owner.query stringValue] isEqualToString: @"budget"]);
 
       /* Leaving the window. */

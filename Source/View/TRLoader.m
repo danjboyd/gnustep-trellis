@@ -1034,6 +1034,8 @@ static id TRWithLoadOptions(TRLoadOptions *options, id (^block)(void))
   return result;
 }
 
+NSTextField *TRRoleTextLabel(NSView *v);
+
 @implementation TRLoader
 
 static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
@@ -1155,6 +1157,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
       if (v == nil) return nil;
+      /* bind= on a role with text binds that text (its pack's label). */
+      if (a[@"bind"] && TRRoleTextLabel(v) != nil)
+        {
+          NSMutableDictionary *spec = [NSMutableDictionary dictionary];
+          spec[@"bind"] = a[@"bind"];
+          if (a[@"format"]) spec[@"format"] = a[@"format"];
+          TRBindingRecord(TRRoleTextLabel(v), spec);
+          NSMutableDictionary *ma = [a mutableCopy];
+          [ma removeObjectForKey: @"bind"];
+          [ma removeObjectForKey: @"format"];
+          a = ma;
+        }
       if ([n isEqualToString: @"entry-row"] && [rp[@"label"] length])
         {
           /* The row's label names its control (assistive tech, lint). */

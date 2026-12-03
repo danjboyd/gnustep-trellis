@@ -163,6 +163,7 @@
       [_panel setReleasedWhenClosed: NO];
       [_panel setHasShadow: YES];
       [_panel setOpaque: NO];
+      if ([_panel respondsToSelector: @selector(setHidesOnDeactivate:)]) [(NSPanel *)_panel setHidesOnDeactivate: NO];
       [_panel setBackgroundColor: [NSColor clearColor]];
       [_panel setContentView: _content];
     }

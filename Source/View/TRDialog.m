@@ -40,6 +40,7 @@ static NSMapTable *gTRShownDialogs;   /* window -> dialog, both weak */
   TRDialogPanel *_panel;
   __weak NSWindow *_parent;
   TRDialogCompletion _completion;
+  BOOL _keepOpen;
 }
 
 - (instancetype)initWithContent:(TRBoxView *)content buttons:(NSArray *)buttons kinds:(NSArray *)kinds
@@ -159,6 +160,9 @@ static NSString *TRXMLEscape(NSString *s)
                                                   backing: NSBackingStoreBuffered defer: NO];
       [_panel setReleasedWhenClosed: NO];
       [_panel setHasShadow: YES];
+      /* It belongs to its window, as a sheet does: it doesn't vanish
+         when the app goes inactive (NSPanel's default). */
+      [_panel setHidesOnDeactivate: NO];
       [_panel setContentView: _content];
     }
   /* Centred across the window, a third of the way down. */
@@ -193,6 +197,17 @@ static NSString *TRXMLEscape(NSString *s)
 }
 
 - (void)end { [self tr_endWith: nil]; }
+- (void)keepOpen { _keepOpen = YES; }
++ (TRDialog *)dialogForButton:(NSButton *)button
+{
+  if (button == nil || gTRShownDialogs == nil) return nil;
+  for (NSWindow *w in [gTRShownDialogs keyEnumerator])
+    {
+      TRDialog *d = [gTRShownDialogs objectForKey: w];
+      if ([d->_buttons containsObject: button]) return d;
+    }
+  return nil;
+}
 
 - (void)tr_buttonPressed:(id)sender
 {
@@ -200,6 +215,16 @@ static NSString *TRXMLEscape(NSString *s)
     if (r->button == sender)
       {
         if (r->action) [NSApp sendAction: r->action to: r->target from: sender];
+        /* The action's target may keep the dialog up (a form that isn't
+           valid yet shows its problem and stays). */
+        id t = r->target ?: (r->action ? [NSApp targetForAction: r->action] : nil);
+        if (_keepOpen
+            || ([t respondsToSelector: @selector(trellisDialog:shouldEndWithButton:)]
+                && ![t trellisDialog: self shouldEndWithButton: sender]))
+          {
+            _keepOpen = NO;
+            return;
+          }
         break;
       }
   [self tr_endWith: sender];

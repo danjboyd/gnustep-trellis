@@ -14,7 +14,9 @@
    the fallback, Adwaita and macOS; WinUI puts primary first). Return
    presses the primary button and Escape the secondary or close one. A
    button sends its own action (if it has one), then the dialog ends and
-   the completion gets the button.
+   the completion gets the button. To keep it up (a form that isn't
+   valid), the action calls [[TRDialog dialogForButton: sender] keepOpen],
+   or its target answers NO to -trellisDialog:shouldEndWithButton:.
 
    confirm="Delete 3 messages?" on a <button> asks first, with a dialog
    built from the same pack: the button's action is sent only when the
@@ -51,9 +53,21 @@ typedef void (^TRDialogCompletion)(NSButton * _Nullable pressed);
 - (void)beginForWindow:(NSWindow *)window completion:(nullable TRDialogCompletion)completion;
 /* Ends it as if no button was pressed (the completion gets nil). */
 - (void)end;
+/* Called from a button's action: the dialog stays up after it (a form
+   that isn't valid yet). Or the action's target can answer NO to
+   -trellisDialog:shouldEndWithButton:. */
+- (void)keepOpen;
+/* The shown dialog a button belongs to (from an action: sender). */
++ (nullable TRDialog *)dialogForButton:(NSButton *)button;
 /* The dialog showing over a window, if any (tests, previews). */
 + (nullable TRDialog *)shownDialogForWindow:(NSWindow *)window;
 @property (nonatomic, readonly) NSRect screenFrame;
+@end
+
+/* Implemented by a dialog button's action target: asked after the action
+   is sent; NO keeps the dialog up. */
+@interface NSObject (TRDialogValidation)
+- (BOOL)trellisDialog:(TRDialog *)dialog shouldEndWithButton:(NSButton *)button;
 @end
 
 NS_ASSUME_NONNULL_END

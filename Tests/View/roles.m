@@ -45,6 +45,7 @@ static void Expect(const char *what, BOOL ok)
 @property (nonatomic, strong) NSTextField *toField;
 @property (nonatomic, copy) NSString *went;
 @property (nonatomic) NSInteger view;
+@property (nonatomic, copy) NSString *problem;
 - (void)relaunch:(id)sender;
 @end
 @implementation Owner
@@ -126,6 +127,21 @@ int main(void)
              && [Find(Find(box, @"bn"), @"relaunch") isKindOfClass: [NSButton class]]);
       Expect("group: heading and description", [TextsIn(Find(box, @"grp")) containsObject: @"Message"]
              && [TextsIn(Find(box, @"grp")) containsObject: @"Who it goes to"]);
+      {
+        NSView *bn = Find(box, @"bn");
+        [bn tr_setRoleText: @"The name is taken"];
+        Expect("tr_setRoleText: sets a banner's text without knowing its pack", [[bn tr_roleText] isEqualToString: @"The name is taken"]
+               && [TextsIn(bn) containsObject: @"The name is taken"]);
+        owner.problem = @"Give the app a name";
+        TRLoadOptions *lo = [TRLoadOptions new];
+        lo.dataContext = owner;
+        TRBoxView *bb = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+          @"<column><banner id=\"bb\" no-outlet=\"yes\" kind=\"error\" bind=\"problem\"/></column>" name: @"b.trellis" error: NULL]
+                                         owner: owner options: lo error: &err];
+        Expect("bind= on a banner binds its text", [[Find(bb, @"bb") tr_roleText] isEqualToString: @"Give the app a name"]);
+        owner.problem = @"Say who it's for";
+        Expect("...and follows the model", [[Find(bb, @"bb") tr_roleText] isEqualToString: @"Say who it's for"]);
+      }
       NSView *er = Find(box, @"er");
       Expect("entry-row: the label, and the field (an outlet) inside it",
              [TextsIn(er) containsObject: @"To"] && owner.toField != nil && [owner.toField isDescendantOf: er]);

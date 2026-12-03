@@ -7,6 +7,10 @@
 #import "TRRoles.h"
 #import "TRMarkup.h"
 #import "TRElementSchema.h"
+#import "TRLoader.h"
+#import "TRBoxView.h"
+#import "TRToast.h"
+#import "TRDialog.h"
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
 #endif
@@ -102,7 +106,7 @@ static NSString *const kTRFallbackRoles =
   @"<component name=\"tag\" description=\"A short status label on a row\">\n"
   @"  <prop name=\"kind\" type=\"enum\" values=\"neutral, accent, warning, success, error\" default=\"neutral\"/>\n"
   @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
-  @"  <row class=\"tr-tag tr-tag-{kind}\"><label class=\"tr-tag-label\">{text}</label></row>\n"
+  @"  <row class=\"tr-tag tr-tag-{kind}\"><label id=\"tr-tag-text\" class=\"tr-tag-label\">{text}</label></row>\n"
   @"</component>\n"
   @"<component name=\"badge\" description=\"A count\">\n"
   @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
@@ -126,7 +130,7 @@ static NSString *const kTRFallbackRoles =
   @"  <column class=\"tr-empty-state\">\n"
   @"    <label class=\"tr-empty-state-icon tr-empty-state-icon-{icon}\" icon=\"{icon}\"/>\n"
   @"    <label class=\"tr-empty-state-title\">{title}</label>\n"
-  @"    <label class=\"tr-empty-state-text\" wraps=\"yes\">{text}</label>\n"
+  @"    <label id=\"tr-empty-state-text\" class=\"tr-empty-state-text\" wraps=\"yes\">{text}</label>\n"
   @"    <row class=\"tr-empty-state-actions\"><slot/></row>\n"
   @"  </column>\n"
   @"</component>\n"
@@ -134,7 +138,7 @@ static NSString *const kTRFallbackRoles =
   @"  <prop name=\"kind\" type=\"enum\" values=\"info, warning, error, success\" default=\"info\"/>\n"
   @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
   @"  <row class=\"tr-banner tr-banner-{kind}\">\n"
-  @"    <label class=\"tr-banner-text\" wraps=\"yes\">{text}</label>\n"
+  @"    <label id=\"tr-banner-text\" class=\"tr-banner-text\" wraps=\"yes\">{text}</label>\n"
   @"    <row class=\"tr-banner-actions\"><slot/></row>\n"
   @"  </row>\n"
   @"</component>\n"
@@ -574,3 +578,32 @@ void TRRolesInstallKindProvider(void)
     return TRKindCSS(element, kind);
   });
 }
+
+NSTextField *TRRoleTextLabel(NSView *v)
+{
+  for (NSString *ident in @[ @"tr-banner-text", @"tr-empty-state-text", @"tr-tag-text" ])
+    {
+      NSView *l = [TRLoader viewWithIdentifier: ident inView: v];
+      if ([l isKindOfClass: [NSTextField class]]) return (NSTextField *)l;
+    }
+  return nil;
+}
+
+@implementation NSView (TRRoleText)
+- (NSString *)tr_roleText
+{
+  if ([self isKindOfClass: [TRToast class]]) return [(TRToast *)self text];
+  if ([self isKindOfClass: [TRDialog class]]) return [(TRDialog *)self text];
+  return [TRRoleTextLabel(self) stringValue];
+}
+- (void)tr_setRoleText:(NSString *)text
+{
+  if ([self isKindOfClass: [TRToast class]]) { [(TRToast *)self setText: text]; return; }
+  if ([self isKindOfClass: [TRDialog class]]) { [(TRDialog *)self setText: text]; return; }
+  NSTextField *l = TRRoleTextLabel(self);
+  if (l == nil) return;
+  [l setStringValue: text ?: @""];
+  for (NSView *v = l; [v superview] != nil; v = [v superview])
+    if ([[v superview] isKindOfClass: [TRBoxView class]]) [(TRBoxView *)[v superview] invalidateSubview: v];
+}
+@end

@@ -1183,6 +1183,28 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
         }
       return YES;
     }
+  if ([p isEqualToString: @"border-radius"])
+    {
+      /* The shorthand sets all four corners (css-backgrounds 5.1): one to
+         four values, clockwise from top-left as margin's are; only the
+         horizontal radii before a "/" (corners are drawn circular). It
+         replaces earlier longhands, as a shorthand does. */
+      NSString *h = [[v componentsSeparatedByString: @"/"] firstObject];
+      NSArray *t = TRTokens(h);
+      if ([t count] < 1 || [t count] > 4) return NO;
+      static NSString *const corners[4] = { @"border-top-left-radius", @"border-top-right-radius",
+                                            @"border-bottom-right-radius", @"border-bottom-left-radius" };
+      for (int i = 0; i < 4; i++) [_other removeObjectForKey: corners[i]];
+      _other[p] = t[0];
+      if ([t count] > 1)
+        {
+          NSUInteger n = [t count];
+          NSString *tl = t[0], *tr = t[1], *br = n > 2 ? t[2] : t[0], *bl = n > 3 ? t[3] : t[1];
+          NSString *vals[4] = { tl, tr, br, bl };
+          for (int i = 0; i < 4; i++) _other[corners[i]] = vals[i];
+        }
+      return YES;
+    }
   if ([TRVisualProperties() containsObject: p] || [p hasPrefix: @"--"]
       || [p hasPrefix: @"-trellis-"])
     {
@@ -1508,8 +1530,14 @@ static NSString *TRSelfAlignName(const TRKeyword *table, TRAlign a, BOOL isSelf)
     [out addObject: [NSString stringWithFormat: @"grid-column: %@ / %@", _gridColumnStart ?: @"auto", _gridColumnEnd ?: @"auto"]];
 #undef KW
 #undef LEN
+  /* The all-sides shorthands first: read back, each clears its per-side
+     (per-corner) longhands, which sort before it ("border-bottom-..."). */
+  NSArray *firsts = @[ @"border-color", @"border-style", @"border-radius" ];
+  for (NSString *k in firsts)
+    if (_other[k]) [out addObject: [NSString stringWithFormat: @"%@: %@", k, _other[k]]];
   for (NSString *k in [[_other allKeys] sortedArrayUsingSelector: @selector(compare:)])
-    [out addObject: [NSString stringWithFormat: @"%@: %@", k, _other[k]]];
+    if (![firsts containsObject: k])
+      [out addObject: [NSString stringWithFormat: @"%@: %@", k, _other[k]]];
   return [out componentsJoinedByString: @"; "];
 }
 

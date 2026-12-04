@@ -57,6 +57,30 @@ int main(void)
       Expect("unsafe is the default, written plain", [sas rangeOfString: @"justify-self: end"].location != NSNotFound
              && [sas rangeOfString: @"unsafe"].location == NSNotFound);
       Expect("safe read back", [[[TRStyle styleWithDeclarations: sas error: NULL] cssText] isEqualToString: sas]);
+      /* border-radius: one to four values set the corners (top-left
+         clockwise); a later shorthand replaces earlier longhands. */
+      NSDictionary *r4 = [TRStyle styleWithDeclarations: @"border-radius: 10px 0 10px 0" error: NULL].otherDeclarations;
+      Expect("border-radius 4 values: TL 10, TR 0, BR 10, BL 0",
+             [r4[@"border-top-left-radius"] doubleValue] == 10 && [r4[@"border-top-right-radius"] doubleValue] == 0
+             && [r4[@"border-bottom-right-radius"] doubleValue] == 10 && [r4[@"border-bottom-left-radius"] doubleValue] == 0);
+      NSDictionary *r2 = [TRStyle styleWithDeclarations: @"border-radius: 8px 2px / 4px" error: NULL].otherDeclarations;
+      Expect("border-radius 2 values (and a / part): TL/BR 8, TR/BL 2",
+             [r2[@"border-top-left-radius"] doubleValue] == 8 && [r2[@"border-bottom-right-radius"] doubleValue] == 8
+             && [r2[@"border-top-right-radius"] doubleValue] == 2 && [r2[@"border-bottom-left-radius"] doubleValue] == 2);
+      NSDictionary *r3 = [TRStyle styleWithDeclarations: @"border-radius: 1px 2px 3px" error: NULL].otherDeclarations;
+      Expect("border-radius 3 values: BL takes TR's",
+             [r3[@"border-bottom-right-radius"] doubleValue] == 3 && [r3[@"border-bottom-left-radius"] doubleValue] == 2);
+      NSDictionary *r1 = [TRStyle styleWithDeclarations: @"border-top-left-radius: 0; border-radius: 6px" error: NULL].otherDeclarations;
+      Expect("border-radius after a longhand replaces it",
+             r1[@"border-top-left-radius"] == nil && [r1[@"border-radius"] doubleValue] == 6);
+      NSDictionary *r5 = [TRStyle styleWithDeclarations: @"border-radius: 6px; border-top-left-radius: 0" error: NULL].otherDeclarations;
+      Expect("a longhand after border-radius overrides that corner",
+             [r5[@"border-top-left-radius"] doubleValue] == 0 && r5[@"border-top-left-radius"] != nil && [r5[@"border-radius"] doubleValue] == 6);
+      TRStyle *rs = [TRStyle styleWithDeclarations: @"border-radius: 10px 0 10px 0; border-color: red; border-bottom-color: blue" error: NULL];
+      NSDictionary *rb = [TRStyle styleWithDeclarations: [rs cssText] error: NULL].otherDeclarations;
+      Expect("cssText read back keeps per-corner radii and per-side colours",
+             [rb[@"border-bottom-right-radius"] doubleValue] == 10 && rb[@"border-bottom-left-radius"] != nil
+             && [rb[@"border-bottom-left-radius"] doubleValue] == 0 && [rb[@"border-bottom-color"] isEqualToString: @"blue"]);
       /* The names deprecated in 0.12 still work. */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"

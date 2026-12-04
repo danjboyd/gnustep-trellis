@@ -52,10 +52,19 @@ static CGFloat TRLineHeight(NSFont *f)
 /* The mark alone, as the theme sizes it (its cell size with no title). */
 - (NSSize)tr_markSize
 {
+#ifdef GNUSTEP
   _markOnly = YES;
   NSSize s = [self cellSize];
   _markOnly = NO;
   return s;
+#else
+  /* AppKit's -cellSize reads the title ivar, not -title or -attributedTitle
+     (its drawing does read them), so measure a copy with no title. */
+  NSButtonCell *c = [self copy];
+  [c setTitle: @""];
+  [c setAlternateTitle: @""];
+  return [c cellSize];
+#endif
 }
 
 /* Where the title starts: after the mark and a small gap (Adwaita's 4pt

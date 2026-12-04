@@ -627,6 +627,11 @@ int main(void)
                  [w1 isKindOfClass: [TRWrapButton class]] && NSWidth([w1 frame]) <= 220.5 && NSHeight([w1 frame]) > one * 2);
           Expect("radio wraps=: the same, a radio still",
                  [w3 isKindOfClass: [TRWrapButton class]] && NSHeight([w3 frame]) > one * 2);
+          /* On AppKit -cellSize ignores the -title override, so a mark
+             measured with its title makes the text column 1px wide and
+             the checkbox hundreds of points tall: bound it. */
+          Expect("checkbox wraps=: the title starts just after the mark, a few lines tall",
+                 [(TRWrapButtonCell *)[w1 cell] tr_titleX] < 40 && NSHeight([w1 frame]) < one * 8);
           Expect("a checkbox without wraps= keeps one line", ![w2 isKindOfClass: [TRWrapButton class]] && NSHeight([w2 frame]) <= one + 0.5);
           Expect("button wraps=: an error naming checkbox, radio and label",
                  Contains(ErrorText(@"<column><button wraps=\"yes\">Go</button></column>"), @"wraps= is for <checkbox>"));

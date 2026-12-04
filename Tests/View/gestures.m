@@ -136,7 +136,8 @@ int main(void)
       Expect("a label in the row is background for a drag (hit: the row)", hit == tl);
       NSView *btnHit = [[win contentView] hitTest: [V(root, @"head1") convertPoint: NSMakePoint(5, 5) toView: nil]];
       Expect("a button in the row keeps its clicks", btnHit == V(root, @"head1"));
-      (void)inB1;
+      Expect("a child box's background is the row's too (a rebuild mid-drag can't strand the drag)",
+             [[win contentView] hitTest: inB1] == tl);
       [owner.gestures removeAllObjects];
       NSTimeInterval t0 = 100;
       [tl mouseDown: Mouse(NSEventTypeLeftMouseDown, win, onLabel, t0)];

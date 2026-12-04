@@ -23,6 +23,7 @@
 #import "TRToast.h"
 #import "TRDialog.h"
 #import <objc/runtime.h>
+#include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
 {

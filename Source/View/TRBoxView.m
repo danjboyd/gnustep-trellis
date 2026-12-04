@@ -18,6 +18,7 @@
 #import "TRWrapButton.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
+#include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static char kTRTabIndexKey, kTRA11yLabelKey, kTRA11yTitleKey, kTRA11yRoleKey, kTRA11yCollectionKey, kTRA11yPositionKey;
 static char kTRLineHeightKey;   /* NSNumber: the CSS line-height in points, on a text control */

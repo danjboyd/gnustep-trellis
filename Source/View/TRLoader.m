@@ -1313,6 +1313,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
      on the control inside); the generic wiring below skips it. */
   BOOL roleActionAsProp = isRole && ![n isEqualToString: @"window-header"];
 
+  if ([n isEqualToString: @"label"] && a[@"kind"] && ![TRLabelKinds() containsObject: a[@"kind"]])
+    {
+      /* The type ramp (since 0.13); an unknown kind used to load unstyled. */
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<label kind=\"%@\">: use %@", a[@"kind"],
+                                            [TRLabelKinds() componentsJoinedByString: @", "]);
+      return nil;
+    }
   if (isRole && [n isEqualToString: @"window-header"])
     {
       v = [self windowHeaderForElement: e document: doc owner: owner error: error];
@@ -1955,7 +1962,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               if (error) *error = TRLoadError(doc, e, @"icon= is for <button> and <label>, not <%@>", n);
               return nil;
             }
-          NSImage *img = TRIconImage(a[@"icon"], [[b font] pointSize], TRIconRightToLeft(e));
+          /* --tr-icon-size (since 0.13): the pack's button icon size
+             (libadwaita: 16), else the title's font size. */
+          CGFloat iconSize = [[TRMarkupDocument builtinCustomProperties][@"--tr-icon-size"] doubleValue];
+          NSImage *img = TRIconImage(a[@"icon"], iconSize > 0 ? iconSize : [[b font] pointSize], TRIconRightToLeft(e));
           if (img == nil) TRWarnMissingIcon(a[@"icon"]);   /* the theme lacks it: the title only */
           else
             {

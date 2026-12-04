@@ -416,6 +416,47 @@ int main(void)
             [lw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
             [lw close];
           }
+          /* Lint catches what the loader rejects: a role's unknown prop, an
+             unknown label kind (the loader now rejects that too). */
+          {
+            NSError *lerr = nil;
+            TRMarkupDocument *ld = [TRMarkupDocument documentWithString:
+              @"<column><row-list><list-row title=\"x\" bogus=\"1\"/></row-list><label kind=\"body\">Hi</label><label kind=\"caption\">ok</label></column>"
+              name: @"l.trellis" error: &lerr];
+            NSUInteger propErr = 0, kindErr = 0;
+            for (NSDictionary *f in TRRolesFindings(ld))
+              {
+                if ([f[@"message"] rangeOfString: @"unknown prop \"bogus\""].location != NSNotFound) propErr++;
+                if ([f[@"message"] rangeOfString: @"<label kind=\"body\">"].location != NSNotFound) kindErr++;
+              }
+            Expect("roles lint: a role's unknown prop and an unknown label kind are errors (caption is fine)", propErr == 1 && kindErr == 1);
+            Expect("the loader rejects an unknown label kind", Contains(ErrorText(@"<column><label kind=\"body\">Hi</label></column>"), @"body-strong"));
+          }
+          /* A pack's --tr-mark colours marks. */
+          {
+            TRRolePack *mp = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"><theme-tokens>--tr-mark: #00ff00</theme-tokens></components>"
+                                                             name: @"mark pack" error: &err];
+            if (mp == nil) printf("     mark pack: %s\n", [[err localizedDescription] UTF8String]);
+            [TRRolePack registerPack: mp forTheme: [TRRolePack activeThemeName]];
+            TRBoxView *mb = Load(@"<column><textarea id=\"mt\" no-outlet=\"yes\">mark me</textarea></column>", nil, &err);
+            TRTextArea *mt = (TRTextArea *)Find(mb, @"mt");
+            [mt tr_markRange: NSMakeRange(0, 4)];
+            NSColor *mc = [[[mt textStorage] attribute: NSBackgroundColorAttributeName atIndex: 1 effectiveRange: NULL]
+                            colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+            Expect("a mark takes the pack's --tr-mark", mc != nil && [mc greenComponent] > 0.9 && [mc redComponent] < 0.1);
+            [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+            TRRolePack *ip = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"><theme-tokens>--tr-icon-size: 19px</theme-tokens></components>"
+                                                             name: @"icon pack" error: &err];
+            [TRRolePack registerPack: ip forTheme: [TRRolePack activeThemeName]];
+            TRBoxView *ib = Load(@"<column><button id=\"ib\" no-outlet=\"yes\" icon=\"search\">Find</button></column>", nil, &err);
+            NSSize isz = [[(NSButton *)Find(ib, @"ib") image] size];
+            [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+            TRBoxView *ib2 = Load(@"<column><button id=\"ib\" no-outlet=\"yes\" icon=\"search\">Find</button></column>", nil, &err);
+            NSSize isz2 = [[(NSButton *)Find(ib2, @"ib") image] size];
+            printf("     button icon: %.0f with --tr-icon-size 19, %.0f without\n", isz.width, isz2.width);
+            Expect("--tr-icon-size sizes a button's icon; unset, the font size does",
+                   fabs(isz.width - 19) < 0.5 && fabs(isz2.width - 19) > 0.5);
+          }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:
             @"<components roles-version=\"1\"><kind element=\"switch-row\" name=\"default\">-tr-on-text: On; -tr-off-text: Off</kind></components>"

@@ -5,6 +5,12 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `trellis-lint --roles` reports what the loader rejects: a role's unknown or mistyped props
+  (`<list-row bogus=>`), and an unknown `<label kind=>`, which the loader now rejects too (it used to
+  load unstyled). The roles' schema comes from the fallback pack, now in the engine
+  (`TRFallbackRolesSource()`, `TRRolePropsSchema()`, `TRLabelKinds()`), so lint needs no AppKit.
+  `--tr-icon-size` sets a button icon's size (a pack can say 16, as libadwaita draws them), else the
+  title's font size. A mark (`-tr_markRange:`) takes the active pack's `--tr-mark`. From adwaita.
 - **Added:** `<list-row action="pick:">`: a click anywhere on the row sends the action with the row as
   sender (AdwActionRow), and controls in the row keep their clicks. `icon=` shows at the row's start
   (`tr-list-row-icon`). Both were in design-roles.md but not built, so `action=` was "unknown prop".

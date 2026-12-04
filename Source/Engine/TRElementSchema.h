@@ -137,6 +137,15 @@ TR_EXTERN NSArray<NSDictionary<NSString *, id> *> *TRTokensOnlyFindings(TRMarkup
      button in <window-header> without icon=; order: on a button in
      <window-header> or <dialog> (the pack places them by kind). */
 TR_EXTERN NSArray<NSDictionary<NSString *, id> *> *TRRolesFindings(TRMarkupDocument *document);
+/* The fallback role pack's source (since 0.13): a component library whose
+   props are the roles' schema. TRRolePropsSchema() is that schema, for
+   checking role props without AppKit; TRLabelKinds() the label type ramp. */
+TR_EXTERN NSString *TRFallbackRolesSource(void);
+TR_EXTERN TRElementSchema *TRRolePropsSchema(void);
+TR_EXTERN NSArray<NSString *> *TRLabelKinds(void);
+/* A component library's <prop> element as a TRProp JSON object (nil and
+   *why when it's malformed). */
+TR_EXTERN NSDictionary<NSString *, id> * _Nullable TRPropJSONForElement(TRMarkupElement *prop, NSString * _Nullable * _Nullable why);
 
 /* The names icon= accepts (since 0.13; drawn by the view layer, TRIcon.h). */
 TR_EXTERN NSArray<NSString *> *TRIconNameList(void);

@@ -6,6 +6,7 @@
 
 #import "TRTextArea.h"
 #import "TRBoxView.h"
+#import "TRRoles.h"
 
 @interface TRTextArea ()
 - (void)tr_heightMayHaveChanged;
@@ -124,7 +125,9 @@ static NSString *const TRMarkAttribute = @"TRMark";
 
 static NSColor *TRMarkColor(void)
 {
-  NSString *c = [TRMarkupDocument builtinCustomProperties][@"--tr-mark"];
+  /* The active pack's token first (adwaita: the accent over the view),
+     then the built-in (CSS Mark). */
+  NSString *c = [TRRolePack themeTokensForActiveTheme][@"--tr-mark"] ?: [TRMarkupDocument builtinCustomProperties][@"--tr-mark"];
   return (c ? TRColorFromCSS(c) : nil) ?: [NSColor selectedTextBackgroundColor];
 }
 

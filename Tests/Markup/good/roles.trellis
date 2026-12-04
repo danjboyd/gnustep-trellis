@@ -4,6 +4,11 @@
     <button kind="primary" action="relaunch:">Relaunch</button>
     <button kind="secondary" action="later:">Later</button>
   </banner>
+  <row class="filters" style="gap: 6px">
+    <button kind="pill" checked="yes" action="filterChanged:">Waiting</button>
+    <button kind="pill" checked="no" action="filterChanged:">Blocked</button>
+    <button kind="pill" checked="no" action="filterChanged:">Done</button>
+  </row>
   <row-list heading="Needs me" count="2">
     <list-row title="Quarterly plan" subtitle="Jordan Lee" meta="11:21" unread="yes">
       <tag slot="end" kind="accent">Reply</tag>

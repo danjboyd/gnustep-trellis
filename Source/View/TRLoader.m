@@ -404,8 +404,33 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
     }
   NSSize s = [t length] ? [t size] : NSZeroSize;
   CGFloat gap = (is.width > 0 && s.width > 0) ? 4 : 0;
+  /* A title wider than the button (a nav-item squeezed by its badge) is
+     cut at its end with an ellipsis and starts at the leading edge, not
+     clipped on both sides around the middle. */
+  CGFloat room = NSWidth(frame) - is.width - gap;
+  BOOL cut = NO;
+  if ([t length] && s.width > room + 0.5 && room > 0)
+    {
+      NSMutableAttributedString *m = [t mutableCopy];
+      NSDictionary *attrs = [t attributesAtIndex: 0 effectiveRange: NULL];
+      NSAttributedString *dots = [[NSAttributedString alloc] initWithString: @"\u2026" attributes: attrs];
+      NSUInteger keep = [m length];
+      while (keep > 0)
+        {
+          keep--;
+          NSMutableAttributedString *c = [[m attributedSubstringFromRange: NSMakeRange(0, keep)] mutableCopy];
+          [c appendAttributedString: dots];
+          if ([c size].width <= room || keep == 0) { t = c; break; }
+        }
+      s = [t size];
+      cut = YES;
+    }
   CGFloat total = is.width + gap + s.width;
-  CGFloat x = NSMidX(frame) - total / 2;
+  NSTextAlignment align = cut ? NSTextAlignmentLeft : [self alignment];
+  CGFloat x = align == NSTextAlignmentLeft || align == NSTextAlignmentNatural ? NSMinX(frame)
+            : align == NSTextAlignmentRight ? NSMaxX(frame) - total
+            : NSMidX(frame) - total / 2;
+  if (!cut && (align == NSTextAlignmentNatural || align == NSTextAlignmentJustified)) x = NSMidX(frame) - total / 2;
   if (is.width > 0)
     {
       NSRect ir = [view centerScanRect: NSMakeRect(x, NSMidY(frame) - is.height / 2, is.width, is.height)];

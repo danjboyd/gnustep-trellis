@@ -424,6 +424,37 @@ int main(void)
     NSBitmapImageRep *rr = Render(@"background-color: #00ff00; border-radius: 12px; outline: 2px solid #ff0000; outline-offset: -2px");
     Expect("...following the border's rounded corners (a corner pixel isn't ringed; an edge's middle is)",
            !IsRed(rr, 1, 1) && IsRed(rr, 60, 0) && IsRed(rr, 0, [rr pixelsHigh] / 2));
+    /* A borderless button's title too long for it: cut at its end with an
+       ellipsis, starting at the leading edge (it was centred and clipped
+       on both sides: "...onger place na..."). */
+    {
+      TRBoxView *bo = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; padding: 0"];
+      NSButton *lb = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+      [lb setCell: [[TRFlatButtonCell alloc] initTextCell: @""]];
+      [lb setBordered: NO];
+      [lb setTitle: @"A much longer place name here"];
+      [bo addSubview: lb style: @"width: 90px; min-width: 0; height: 20px"];
+      NSWindow *bw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 120, 20) styleMask: NSWindowStyleMaskBorderless
+                                                   backing: NSBackingStoreBuffered defer: NO];
+      [bw setReleasedWhenClosed: NO];
+      [bw setContentView: bo];
+      [bo setFrame: NSMakeRect(0, 0, 120, 20)];
+      [bo layoutTrellis];
+      [bo display];
+      NSBitmapImageRep *br = [bo bitmapImageRepForCachingDisplayInRect: [bo bounds]];
+      [bo cacheDisplayInRect: [bo bounds] toBitmapImageRep: br];
+      NSInteger firstInk = -1, lastInk = -1;
+      for (NSInteger x = 0; x < 90; x++)
+        for (NSInteger y = 0; y < 20; y++)
+          {
+            NSColor *c = [[br colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+            if ([c redComponent] < 0.5) { if (firstInk < 0) firstInk = x; lastInk = x; break; }
+          }
+      printf("     truncated title ink from x=%ld to x=%ld (button 90 wide)\n", (long)firstInk, (long)lastInk);
+      Expect("a borderless button's too-long title starts at its leading edge and ends with an ellipsis inside it",
+             firstInk >= 0 && firstInk <= 4 && lastInk < 89);
+      [bw close];
+    }
     NSBitmapImageRep *n = Render(@"background-color: #00ff00; outline: none");
     Expect("outline: none paints nothing", !IsRed(n, 60, 0));
   }

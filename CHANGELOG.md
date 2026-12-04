@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a borderless or styled button's title (Trellis draws it) was always centred, and one
+  too long for the button was clipped on both sides ("...onger place na..."). It now follows
+  `text-align`, and a title that doesn't fit is cut at its end with an ellipsis, starting at the
+  leading edge (a nav-item squeezed by its count). From adwaita.
 - **Changed:** a `<page>` scrolls when it's taller than its window (AdwPreferencesPage, a WinUI
   settings page): its content sits in a scroll box whose scroller shows only when needed, and a
   `<form-actions>` in it is pinned below the scroll, in view (unless the pack puts actions in the

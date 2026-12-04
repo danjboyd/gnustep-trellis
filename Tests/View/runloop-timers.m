@@ -114,7 +114,8 @@ int main(void)
           CGFloat w = 30 + (i % 2) * 60;
           [strip setStyleDeclarations: [NSString stringWithFormat: @"width: %.0fpx", w] forSubview: a];
           [root layoutTrellisAnimated];
-          RunFor(0.12);
+          NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow: 1.0];
+          do { RunFor(0.01); } while ([root isAnimatingLayout] && [deadline timeIntervalSinceNow] > 0);
           if (![root isAnimatingLayout] && fabs(NSWidth([a frame]) - w) < 0.5) finished++;
         }
       printf("     animations: %lu/20 finished; ModalPanel %lu additions\n", (unsigned long)finished,

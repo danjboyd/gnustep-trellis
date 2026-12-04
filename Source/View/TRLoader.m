@@ -16,6 +16,7 @@
 #import "TRTextArea.h"
 #import "TRSwitch.h"
 #import "TRWrapButton.h"
+#import "TRToggleButton.h"
 #import "TRPopover+Internal.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
@@ -1874,8 +1875,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<button wraps=\"yes\">: wraps= is for <checkbox>, <radio> and <label>");
           return nil;
         }
+      /* A <button checked=> follows its state: TRToggleButton.h. */
+      BOOL toggle = a[@"checked"] != nil && [n isEqualToString: @"button"];
       NSButton *b = wrapTitle ? [[TRWrapButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
-                              : [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+                  : toggle ? [[TRToggleButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
+                           : [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       BOOL flat = [n isEqualToString: @"button"] && a[@"bordered"] != nil && !TRYes(a[@"bordered"]);
       /* A theme pack's kind may ask for a borderless button. */
       NSString *kindBordered = (a[@"kind"] && a[@"bordered"] == nil) ? TRKindDirective(@"button", a[@"kind"], @"bordered") : nil;
@@ -1934,6 +1938,21 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           NSString *ts = TRKindDirective(@"button", a[@"kind"], @"theme-style");
           if ([ts length] && [b respondsToSelector: @selector(setGSThemeStyle:)])
             [(id<TRGSThemeStyle>)b setGSThemeStyle: ts];
+        }
+      if (toggle)
+        {
+          /* The pack's look while on: <kind element="button"
+             name="KIND-checked">, KIND "default" without kind=. */
+          TRToggleButton *tb = (TRToggleButton *)b;
+          NSString *ck = [NSString stringWithFormat: @"%@-checked", a[@"kind"] ?: @"default"];
+          NSString *css = TRKindCSS(@"button", ck);
+          tb.checkedDeclarations = [css length] ? TRResolveVars(css, doc, e) : nil;
+          NSString *cts = TRKindDirective(@"button", ck, @"theme-style");
+          if (cts)
+            {
+              tb.checkedThemeStyle = cts;
+              tb.uncheckedThemeStyle = a[@"kind"] ? (TRKindDirective(@"button", a[@"kind"], @"theme-style") ?: @"") : @"";
+            }
         }
       if (TRYes(a[@"default"])) [b setKeyEquivalent: @"\r"];
       v = b;

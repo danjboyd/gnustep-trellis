@@ -570,6 +570,11 @@ static NSMutableSet *gTRVersionWarned;
       [fallback setDeclarations: @"background-color: var(--tr-surface); border: 1px solid var(--tr-border); "
                                  @"border-radius: 999px; padding: 2px var(--tr-space-m); font-size: var(--tr-small-font-size)"
                      forElement: @"button" kind: @"pill"];
+      /* A toggle while on (<button kind="pill" checked=>: a filter chip). */
+      [fallback setDeclarations: @"background-color: var(--tr-accent); border-color: var(--tr-accent); color: var(--tr-accent-text)"
+                     forElement: @"button" kind: @"pill-checked"];
+      [fallback setDeclarations: @"background-color: var(--tr-highlight); color: var(--tr-highlight-text)"
+                     forElement: @"button" kind: @"flat-checked"];
       [fallback setDeclarations: @"border: none; background-color: transparent; "
                                  @"font-size: var(--tr-title-font-size); font-weight: bold"
                      forElement: @"field" kind: @"title"];

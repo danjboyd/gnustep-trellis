@@ -63,7 +63,8 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRToast.m \
 	Source/View/TRDialog.m \
 	Source/View/TRSwitch.m \
-	Source/View/TRWrapButton.m
+	Source/View/TRWrapButton.m \
+	Source/View/TRToggleButton.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
 libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRSwitch.h TRWrapButton.h TRGesture.h

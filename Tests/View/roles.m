@@ -847,6 +847,33 @@ int main(void)
         [tg performClick: nil];
         Expect("...and on again", [tg state] == NSControlStateValueOn);
         Expect("checked= on a checkbox is an error", Contains(ErrorText(@"<column><checkbox checked=\"yes\"/></column>"), @"checked="));
+
+        /* A filter chip: <button kind="pill" checked=>. While on, the
+           pack's pill-checked declarations apply on top of the pill's,
+           through a click, the keyboard and -setState: alike. */
+        TRBoxView *chips = Load(@"<row><button id=\"ch1\" no-outlet=\"yes\" kind=\"pill\" checked=\"yes\">Waiting</button>"
+                                @"<button id=\"ch2\" no-outlet=\"yes\" kind=\"pill\" checked=\"no\">Blocked</button></row>", owner, &err);
+        NSButton *ch1 = (NSButton *)Find(chips, @"ch1"), *ch2 = (NSButton *)Find(chips, @"ch2");
+        TRNode *n1 = [chips nodeForSubview: ch1], *n2 = [chips nodeForSubview: ch2];
+        NSString *offBg = [n2.style cssText], *onBg = [n1.style cssText];
+        Expect("filter chip: on draws the pack's checked look and keeps the pill's (corners, padding)",
+               [n1 hasTrellisState: @"checked"] && ![n2 hasTrellisState: @"checked"]
+               && ![[n1.style cssText] isEqualToString: offBg]
+               && Contains([n1.style cssText], @"border-radius: 999px") && Contains([n1.style cssText], @"padding-left"));
+        [ch1 performClick: nil];
+        [chips layoutTrellis];
+        Expect("filter chip: a click turns it off, and it looks like the other off chip",
+               [ch1 state] == NSControlStateValueOff && ![n1 hasTrellisState: @"checked"]
+               && [[n1.style cssText] isEqualToString: offBg]);
+        [ch2 setState: NSControlStateValueOn];
+        [chips layoutTrellis];
+        Expect("filter chip: -setState: from code turns the look on",
+               [n2 hasTrellisState: @"checked"] && [[n2.style cssText] isEqualToString: onBg]);
+        [chips setStyleDeclarations: @"margin-left: 3px" forSubview: ch2];
+        [ch2 setState: NSControlStateValueOff];
+        [chips layoutTrellis];
+        Expect("a style set while a condition matched stays when it stops matching",
+               Contains([n2.style cssText], @"margin-left: 3px") && Contains([n2.style cssText], @"border-radius: 999px"));
       }
 
       /* nav-sidebar, nav-item, view-switcher. */

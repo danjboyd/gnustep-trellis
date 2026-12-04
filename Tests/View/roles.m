@@ -133,7 +133,7 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", nil];
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", @"avatar", nil];
       Expect("the fallback pack has the in-flow roles, toast, dialog and nav, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 
@@ -456,6 +456,30 @@ int main(void)
             printf("     button icon: %.0f with --tr-icon-size 19, %.0f without\n", isz.width, isz2.width);
             Expect("--tr-icon-size sizes a button's icon; unset, the font size does",
                    fabs(isz.width - 19) < 0.5 && fabs(isz2.width - 19) > 0.5);
+          }
+          /* <avatar>: initials on a colour libadwaita would pick for the name
+             (g_str_hash % 14 + 1): "Kim Aho" and "Zoë Ångström" (signed bytes)
+             share slot 5, "Sam Rivera" is 12. */
+          {
+            TRBoxView *ab = Load(@"<row><avatar id=\"a1\" no-outlet=\"yes\" name=\"Kim Aho\"/>"
+                                 @"<avatar id=\"a2\" no-outlet=\"yes\" name=\"Zoë Ångström\" size=\"48\"/>"
+                                 @"<avatar id=\"a3\" no-outlet=\"yes\" name=\"Sam Rivera\"/></row>", nil, &err);
+            if (ab == nil) printf("     avatar load: %s\n", [[err localizedDescription] UTF8String]);
+            TRBoxView *a1 = (TRBoxView *)Find(ab, @"a1"), *a2 = (TRBoxView *)Find(ab, @"a2"), *a3 = (TRBoxView *)Find(ab, @"a3");
+            NSString *(^bg)(TRBoxView *) = ^NSString *(TRBoxView *b) {
+              for (NSView *x = b; x; x = [[x subviews] firstObject])
+                if ([x isKindOfClass: [TRBoxView class]] && ((TRBoxView *)x).node.style.otherDeclarations[@"background-color"])
+                  return ((TRBoxView *)x).node.style.otherDeclarations[@"background-color"];
+              return nil;
+            };
+            printf("     avatar colours: %s / %s / %s; sizes %.0f %.0f\n", [bg(a1) UTF8String], [bg(a2) UTF8String], [bg(a3) UTF8String],
+                   NSWidth([a1 frame]), NSWidth([a2 frame]));
+            Expect("avatar: libadwaita's colour for a name (same slot, same colour; another slot differs)",
+                   bg(a1) != nil && [bg(a1) isEqualToString: bg(a2)] && ![bg(a1) isEqualToString: bg(a3)]);
+            Expect("avatar: initials, a round box at size= (default 32)",
+                   FindText(a1, @"KA") != nil && FindText(a2, @"ZÅ") != nil
+                   && fabs(NSWidth([a1 frame]) - 32) < 0.5 && fabs(NSHeight([a2 frame]) - 48) < 0.5);
+            Expect("avatar: name= is required", ErrorText(@"<row><avatar/></row>") != nil);
           }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:

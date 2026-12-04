@@ -134,7 +134,8 @@ NSSet<NSString *> *TRRoleElementNames(void)
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects: @"window-header", @"nav-sidebar", @"nav-item", @"row-list", @"list-row",
                                  @"group", @"entry-row", @"tag", @"badge", @"view-switcher", @"view-item",
-                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", @"page", @"form-actions", @"person", nil];
+                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", @"page", @"form-actions", @"person",
+                                 @"avatar", nil];
   });
   return set;
 }
@@ -772,6 +773,22 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-form-actions { align-items: center; justify-content: flex-end; gap: var(--tr-space-m); padding: var(--tr-space-m); }\n"
   @"  .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: var(--tr-space-xs); }\n"
   @"  .tr-form-actions-buttons { align-items: center; gap: var(--tr-space-s); flex-shrink: 0; }\n"
+  @"  .tr-avatar { border-radius: 999px; align-items: center; justify-content: center; flex-shrink: 0; align-self: center; }\n"
+  @"  .tr-avatar-initials { font-weight: bold; }\n"
+  @"  .tr-avatar-color-1 { background-color: var(--tr-avatar-1); } .tr-avatar-color-1 .tr-avatar-initials { color: var(--tr-avatar-1-text); }\n"
+  @"  .tr-avatar-color-2 { background-color: var(--tr-avatar-2); } .tr-avatar-color-2 .tr-avatar-initials { color: var(--tr-avatar-2-text); }\n"
+  @"  .tr-avatar-color-3 { background-color: var(--tr-avatar-3); } .tr-avatar-color-3 .tr-avatar-initials { color: var(--tr-avatar-3-text); }\n"
+  @"  .tr-avatar-color-4 { background-color: var(--tr-avatar-4); } .tr-avatar-color-4 .tr-avatar-initials { color: var(--tr-avatar-4-text); }\n"
+  @"  .tr-avatar-color-5 { background-color: var(--tr-avatar-5); } .tr-avatar-color-5 .tr-avatar-initials { color: var(--tr-avatar-5-text); }\n"
+  @"  .tr-avatar-color-6 { background-color: var(--tr-avatar-6); } .tr-avatar-color-6 .tr-avatar-initials { color: var(--tr-avatar-6-text); }\n"
+  @"  .tr-avatar-color-7 { background-color: var(--tr-avatar-7); } .tr-avatar-color-7 .tr-avatar-initials { color: var(--tr-avatar-7-text); }\n"
+  @"  .tr-avatar-color-8 { background-color: var(--tr-avatar-8); } .tr-avatar-color-8 .tr-avatar-initials { color: var(--tr-avatar-8-text); }\n"
+  @"  .tr-avatar-color-9 { background-color: var(--tr-avatar-9); } .tr-avatar-color-9 .tr-avatar-initials { color: var(--tr-avatar-9-text); }\n"
+  @"  .tr-avatar-color-10 { background-color: var(--tr-avatar-10); } .tr-avatar-color-10 .tr-avatar-initials { color: var(--tr-avatar-10-text); }\n"
+  @"  .tr-avatar-color-11 { background-color: var(--tr-avatar-11); } .tr-avatar-color-11 .tr-avatar-initials { color: var(--tr-avatar-11-text); }\n"
+  @"  .tr-avatar-color-12 { background-color: var(--tr-avatar-12); } .tr-avatar-color-12 .tr-avatar-initials { color: var(--tr-avatar-12-text); }\n"
+  @"  .tr-avatar-color-13 { background-color: var(--tr-avatar-13); } .tr-avatar-color-13 .tr-avatar-initials { color: var(--tr-avatar-13-text); }\n"
+  @"  .tr-avatar-color-14 { background-color: var(--tr-avatar-14); } .tr-avatar-color-14 .tr-avatar-initials { color: var(--tr-avatar-14-text); }\n"
   @"  .tr-person { align-items: center; gap: var(--tr-space-s); align-self: flex-start; }\n"
   @"  .tr-person-picture { width: 28px; height: 28px; border-radius: 999px; background-color: var(--tr-accent);\n"
   @"                       align-items: center; justify-content: center; flex-shrink: 0; }\n"
@@ -955,6 +972,12 @@ static NSString *const kTRFallbackRoles =
   @"    <row class=\"tr-form-actions-hint\"><slot name=\"hint\"/></row>\n"
   @"    <row class=\"tr-form-actions-buttons\"><slot/></row>\n"
   @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"avatar\" description=\"A person's initials on a colour picked from their name (AdwAvatar)\">\n"
+  @"  <prop name=\"name\" type=\"string\" required=\"yes\"/>\n"
+  @"  <prop name=\"size\" type=\"number\" min=\"16\" max=\"128\" default=\"32\"/>\n"
+  @"  <row class=\"tr-avatar tr-avatar-color-{color}\">"
+  @"<label id=\"tr-avatar-initials\" class=\"tr-avatar-initials\">{initials}</label></row>\n"
   @"</component>\n"
   @"<component name=\"person\" description=\"A person: their picture (or initials) and name, optionally removable\">\n"
   @"  <prop name=\"name\" type=\"string\" default=\"\"/>\n"

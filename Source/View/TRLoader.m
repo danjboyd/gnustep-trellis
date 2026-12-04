@@ -1364,6 +1364,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           m[@"text"] = body;
           rp = m;
         }
+      if ([n isEqualToString: @"avatar"])
+        {
+          /* Initials, and a colour as libadwaita picks one: g_str_hash of
+             the name (djb2 over signed bytes) % 14 + 1, so a name gets the
+             colour it has in GNOME apps. The initials are 40% of the size. */
+          NSMutableDictionary *m = [rp mutableCopy];
+          uint32_t h = 5381;
+          for (const char *p = [rp[@"name"] UTF8String] ?: ""; *p; p++) h = (h << 5) + h + (uint32_t)(int32_t)(int8_t)*p;
+          m[@"color"] = @(h % 14 + 1);
+          m[@"initials"] = [TRTokenField initialsForToken: rp[@"name"]];
+          rp = m;
+        }
       if ([n isEqualToString: @"person"] && [rp[@"initials"] length] == 0 && [rp[@"name"] length])
         {
           /* Initials from the name, as a token chip shows them. */
@@ -1374,6 +1386,16 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
       if (v == nil) return nil;
       TRHideEmptyTemplateParts(v);
+      if ([n isEqualToString: @"avatar"] && [v isKindOfClass: [TRBoxView class]])
+        {
+          /* size= (a template's style can't take a prop): the circle, and
+             initials at 40% of it. */
+          CGFloat d = [rp[@"size"] doubleValue] > 0 ? [rp[@"size"] doubleValue] : 32;
+          [(TRBoxView *)v setStyleDeclarations: [NSString stringWithFormat: @"width: %gpx; height: %gpx", d, d]];
+          NSView *ini = [TRLoader viewWithIdentifier: @"tr-avatar-initials" inView: v];
+          if ([[ini superview] isKindOfClass: [TRBoxView class]])
+            [(TRBoxView *)[ini superview] setStyleDeclarations: [NSString stringWithFormat: @"font-size: %gpx", round(d * 0.4)] forSubview: ini];
+        }
       if ([n isEqualToString: @"person"])
         {
           /* The picture when there is one, else the initials. */

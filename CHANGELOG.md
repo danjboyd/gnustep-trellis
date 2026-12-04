@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- Role packs: a pack's rules now reach the app's plain elements in a role's slots (a field in a
+  group), under the app's own rules, and a dialog's buttons in the pack's actions row, in the order
+  shown (`.adw-dialog-actions > button { flex: 1 1 0 }`). A slot counts as its parent for `>`, for
+  nested roles too. From adwaita (AdwAlertDialog's equal-width responses).
 - **Fixed:** `border-radius` with two to four values (`10px 0 10px 0`) rounded every corner at the
   first value. The shorthand now sets each corner (top-left clockwise, as CSS does), replaces earlier
   corner longhands, and a later longhand still overrides its corner. A style written back with

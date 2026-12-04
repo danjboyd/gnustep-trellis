@@ -71,6 +71,12 @@ TR_EXTERN NSString *const TRMarkupErrorKindKey;
    count `use` among `siblings` (the slot's children at the use site). */
 - (void)setHostParent:(nullable TRMarkupElement *)host siblings:(nullable NSArray<TRMarkupElement *> *)siblings
                   use:(nullable TRMarkupElement *)use;
+/* Since 0.13 (roles): a parentless stand-in for this element (same name
+   and attributes) that matches selectors as if it sat under `host` among
+   `siblings` (which include this element). A role pack's rules reach the
+   app's elements in its slots this way: match the stand-in against the
+   pack's document. */
+- (TRMarkupElement *)hostedStandInWithParent:(TRMarkupElement *)host siblings:(NSArray<TRMarkupElement *> *)siblings;
 /* Text content directly inside the element, whitespace-collapsed. */
 @property (nonatomic, readonly) NSString *text;
 /* The element's text pieces (NSString, not collapsed) and child elements

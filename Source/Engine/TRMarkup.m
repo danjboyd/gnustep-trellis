@@ -66,6 +66,18 @@ void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider provider)
   _hostSiblings = [siblings copy];
   _hostUse = use;
 }
+- (TRMarkupElement *)hostedStandInWithParent:(TRMarkupElement *)host siblings:(NSArray *)siblings
+{
+  TRMarkupElement *s = [TRMarkupElement new];
+  s->_name = [_name copy];
+  s->_attributes = [_attributes mutableCopy];
+  s->_attributeOrder = [_attributeOrder mutableCopy];
+  s->_children = _children;   /* :empty sees the real children */
+  s->_line = _line;
+  s->_column = _column;
+  [s setHostParent: host siblings: siblings use: self];
+  return s;
+}
 - (NSUInteger)line { return _line; }
 - (NSUInteger)column { return _column; }
 - (NSString *)identifier { return _attributes[@"id"]; }

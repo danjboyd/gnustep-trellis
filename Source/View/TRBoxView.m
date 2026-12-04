@@ -1345,13 +1345,18 @@ static void TRRefreshColours(NSView *v)
 - (NSView *)hitTest:(NSPoint)point
 {
   NSView *hit = [super hitTest: point];
-  /* A pan by dragging: text and images inside the box are its background
-     (a passive text field would otherwise track the click itself). */
+  /* A pan by dragging: plain boxes, text and images inside the box are
+     its background, and the box takes the click itself, so the drag's
+     events keep coming here when the app replaces its children mid-drag
+     (they'd go to the removed child). A passive text field would also
+     track the click itself. */
   if (hit != nil && hit != self && _panAction != NULL
       && objc_getAssociatedObject(self, &kTRClickHandlerKey) == nil
       && (([hit isKindOfClass: [NSTextField class]] && ![(NSTextField *)hit isEditable] && ![(NSTextField *)hit isSelectable]
            && ![hit isKindOfClass: [TRRichLabel class]])   /* its links keep their clicks */
-          || [hit isKindOfClass: [NSImageView class]]))
+          || [hit isKindOfClass: [NSImageView class]]
+          || ([hit isMemberOfClass: [TRBoxView class]] && ![(TRBoxView *)hit tr_hasGestureActions]
+              && objc_getAssociatedObject(hit, &kTRClickHandlerKey) == nil)))
     return self;
   if (hit == nil || objc_getAssociatedObject(self, &kTRClickHandlerKey) == nil) return hit;
   TRWeakBox *w = objc_getAssociatedObject(self, &kTRClickTargetKey);
@@ -1544,9 +1549,13 @@ static void TRRefreshColours(NSView *v)
         }
       if (began)
         {
-          /* Which gesture isn't known until the fingers move: wait for
-             the first changed event. */
-          return NO;
+          /* A began that already shows the direction opens the gesture
+             here: passed on, an enclosing scroll view may latch the whole
+             swipe and the box never sees it. One without (MayBegin, or
+             no movement yet) waits for the first changed event. */
+          if (!TRGestureFromScroll(event, _gestureAxis, &kind, &amount)) return NO;
+          [self tr_gestureEvent: event kind: kind amount: amount phased: YES began: YES ended: NO];
+          return YES;
         }
     }
 #endif

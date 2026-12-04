@@ -297,6 +297,16 @@ int main(int argc, const char **argv)
 #endif
           [box setFrame: NSMakeRect(0, 0, W, H)];
           [box layoutTrellis];
+#ifdef GNUSTEP
+          /* GNUstep reads the PNG back from the window's backing store, and
+             Windows makes a window no taller than about the screen: rows
+             beyond it come out transparent. Say so rather than write a
+             partial render silently. */
+          if (png && NSHeight([[win contentView] frame]) + 0.5 < H)
+            fprintf(stderr, "trellis-render: warning: the window is only %g tall for a %g-tall render "
+                    "(the screen limits it); the PNG's top %g rows will be blank. Use --height or a taller screen.\n",
+                    NSHeight([[win contentView] frame]), H, H - NSHeight([[win contentView] frame]));
+#endif
 
           NSDictionary *tree = TRFrameTreeForView(box);
           NSArray *lint = TRLintFrameTree(tree, W, H);

@@ -663,6 +663,24 @@ int main(void)
              the checkbox hundreds of points tall: bound it. */
           Expect("checkbox wraps=: the title starts just after the mark, a few lines tall",
                  [(TRWrapButtonCell *)[w1 cell] tr_titleX] < 40 && NSHeight([w1 frame]) < one * 8);
+          /* A coloured title is an attributed one: it keeps the wrap's
+             left-aligned lines (a button's coloured title is centred). */
+          TRBoxView *cb = Load([NSString stringWithFormat: @"<column style=\"width: 220px\"><checkbox id=\"w4\" no-outlet=\"yes\" wraps=\"yes\" style=\"color: #aa0000\">%@</checkbox></column>", longT], nil, &err);
+          NSAttributedString *w4t = [(NSButton *)Find(cb, @"w4") attributedTitle];
+          NSParagraphStyle *w4p = [w4t length] ? [w4t attribute: NSParagraphStyleAttributeName atIndex: 0 effectiveRange: NULL] : nil;
+          Expect("checkbox wraps= with a colour: the title is coloured and not centred",
+                 [w4t length] && [w4t attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL] != nil
+                 && [w4p alignment] != NSTextAlignmentCenter);
+#ifndef GNUSTEP
+          /* On AppKit a draw override on the cell or the button, even one
+             that only calls super, drops to the legacy cell drawing and its
+             lighter text; AppKit wraps the title itself. */
+          Expect("checkbox wraps= on AppKit: no draw override (native text weight)",
+                 [TRWrapButtonCell instanceMethodForSelector: @selector(drawInteriorWithFrame:inView:)]
+                   == [NSButtonCell instanceMethodForSelector: @selector(drawInteriorWithFrame:inView:)]
+                 && [TRWrapButton instanceMethodForSelector: @selector(drawRect:)]
+                   == [NSButton instanceMethodForSelector: @selector(drawRect:)]);
+#endif
           Expect("a checkbox without wraps= keeps one line", ![w2 isKindOfClass: [TRWrapButton class]] && NSHeight([w2 frame]) <= one + 0.5);
           Expect("button wraps=: an error naming checkbox, radio and label",
                  Contains(ErrorText(@"<column><button wraps=\"yes\">Go</button></column>"), @"wraps= is for <checkbox>"));

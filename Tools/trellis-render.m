@@ -364,13 +364,20 @@ int main(int argc, const char **argv)
              forces N-tall strips, to test that path where windows aren't
              capped. */
           {
+            /* The window's frame says what was asked for, not what Windows
+               granted (a window never ordered on screen isn't read back), so
+               go by the screen: anything taller than it, less a margin for
+               the window's metrics, is captured in strips. */
             CGFloat winH = NSHeight([[win contentView] frame]);
+            CGFloat screenH = NSHeight([[NSScreen mainScreen] frame]);
+            CGFloat limit = winH;
+            if (screenH > 100) limit = MIN(limit, screenH - 40);
             NSString *force = [[NSProcessInfo processInfo] environment][@"TRELLIS_RENDER_STRIP"];
             if ([force doubleValue] > 0) stripH = MIN([force doubleValue], H);
-            else if (winH + 0.5 < H) stripH = floor(winH);
+            else if (limit + 0.5 < H) stripH = floor(limit);
             if (png && stripH > 0 && stripH < H && [force doubleValue] <= 0)
-              fprintf(stderr, "trellis-render: the window is only %g tall for a %g-tall render (the screen limits it): "
-                      "capturing it in strips\n", winH, H);
+              fprintf(stderr, "trellis-render: a %g-tall render is taller than the screen allows a window (%g): "
+                      "capturing it in strips\n", H, stripH);
             if (stripH >= H) stripH = 0;
           }
 #endif

@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** lint rule `split-pane-margin` (`TRLintRuleSplitPaneMargin`): a `<split>` pane fills its
+  slot, so `margin` on it is ignored; use `padding`, or a box inside with the margin. From
+  mail-client.
 - **Fixed:** views added after load inside a role's slot (a `display: contents` box) were never
   given their frames: token chips in an `<entry-row>` stayed at their first size, a pill with no
   name in it (Mail's To row). Rows in a `<group>` likewise kept their old width when the window

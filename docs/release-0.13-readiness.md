@@ -54,11 +54,14 @@ Checked against the v0.12.1 tag (details in [migration-0.13.md](migration-0.13.m
 
 1. **VERSION** still reads 0.12.1 on integration: bump to 0.13.0 in the
    release commit.
-2. **Windows at the candidate:** winuitheme's CI ran 7474e18; the merges
-   since (5e9ff8a, 4b26dfc) change TRBoxView, TRLoader and TRRoles, with
-   no new files. A run at 4b26dfc was requested.
-3. **gnustep-trellis #3 retest** on the Windows app (agent-workforce-
-   windows) is queued; the fix is tested on Linux and macOS.
+2. ~~Windows at the candidate~~: done. winuitheme's MSYS2 CI built and
+   rendered 4b26dfc (run 47412731810) and 988f3ae, 0 lint.
+3. ~~gnustep-trellis #3 retest~~: done. agent-workforce-windows verified
+   0 negative-width warnings on Windows (from 5) and closed the issue.
+
+Since the report: integration moved to 657eb6e (page actions follow the
+pack, entry-row-meta switch, split drag coalescing), each macOS-checked
+or GNUstep-only. The only remaining item is the VERSION bump.
 
 ## Known gaps (not blocking)
 

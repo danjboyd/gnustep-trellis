@@ -5,6 +5,18 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** rich composing: `<textarea rich="yes">` (and `html=` for its starting text). Bold,
+  italic, underline, links, bulleted and numbered lists and quotes, in the textarea's own font and
+  the theme's link and muted colours. Ctrl/Cmd-B, -I and -U; `tr_toggleBold:`, `tr_toggleItalic:`,
+  `tr_toggleUnderline:`, `tr_toggleBulletList:`, `tr_toggleNumberedList:`, `tr_toggleQuote:`,
+  `tr_setList:` and `tr_setLink:` for a toolbar; `tr_formatState` and
+  `TRTextAreaFormatDidChangeNotification` for its toggled states. `tr_HTMLString` writes p, br, b, i,
+  u, a, ul/ol/li and blockquote only; `tr_setHTMLString:` reads that and tolerates the rest of an
+  email's HTML. Pasting takes plain text; Return on an empty list item ends the list. Italic in a
+  font with no italic face (GNUstep's DejaVu Sans without its oblique files) is drawn slanted. For
+  Mail (approved by Dan, ask #10729).
+- **Added:** icons `bold`, `italic`, `underline`, `list-bullet`, `list-numbered`, `link` and `quote`,
+  with vector drawings where the theme has no symbolic icon.
 - **Added:** label kinds `caption-heading` (small and bold) and `dim` (secondary text colour), after
   libadwaita's `.caption-heading` and `.dim-label`, with fallback rules. From adwaita and Mail.
 - **Added:** `TRResolvedKindCSS(element, kind)`: `TRKindCSS` with `var()` resolved against Trellis's

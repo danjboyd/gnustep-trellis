@@ -10,7 +10,53 @@
 
 @interface TRTextArea ()
 - (void)tr_heightMayHaveChanged;
+- (void)tr_renderRichInRange:(NSRange)range;
+- (void)tr_postFormatChange;
+- (void)tr_drawRichDecorations;
 - (void)tr_matchFieldTextInset;
+@end
+
+/* Italic for a font with no italic face (DejaVu Sans without its oblique
+   files, GNUstep's usual font): the run's glyphs are drawn slanted about
+   their baseline, as an oblique face is made. */
+static NSString *const TRSlantAttribute = @"TRSlant";
+
+@interface TRRichLayoutManager : NSLayoutManager
+@end
+@implementation TRRichLayoutManager
+- (void)drawGlyphsForGlyphRange:(NSRange)glyphRange atPoint:(NSPoint)origin
+{
+  NSTextStorage *ts = [self textStorage];
+  NSRange chars = [self characterRangeForGlyphRange: glyphRange actualGlyphRange: NULL];
+  NSUInteger i = chars.location;
+  while (i < NSMaxRange(chars))
+    {
+      NSRange r;
+      BOOL slant = [ts attribute: TRSlantAttribute atIndex: i longestEffectiveRange: &r inRange: chars] != nil;
+      NSRange gr = [self glyphRangeForCharacterRange: r actualCharacterRange: NULL];
+      gr = NSIntersectionRange(gr, glyphRange);
+      if (!slant) { if (gr.length) [super drawGlyphsForGlyphRange: gr atPoint: origin]; i = NSMaxRange(r); continue; }
+      /* One line at a time: each has its own baseline. */
+      NSUInteger g = gr.location;
+      while (g < NSMaxRange(gr))
+        {
+          NSRange line;
+          NSRect frag = [self lineFragmentRectForGlyphAtIndex: g effectiveRange: &line];
+          NSRange part = NSIntersectionRange(line, gr);
+          if (part.length == 0) break;
+          CGFloat baseline = origin.y + NSMinY(frag) + [self locationForGlyphAtIndex: part.location].y;
+          NSAffineTransform *t = [NSAffineTransform transform];
+          NSAffineTransformStruct m = { 1, 0, -0.2, 1, 0.2 * baseline, 0 };   /* x += 0.2 * (baseline - y): the view is flipped */
+          [t setTransformStruct: m];
+          [NSGraphicsContext saveGraphicsState];
+          [t concat];
+          [super drawGlyphsForGlyphRange: part atPoint: origin];
+          [NSGraphicsContext restoreGraphicsState];
+          g = NSMaxRange(part);
+        }
+      i = NSMaxRange(r);
+    }
+}
 @end
 
 @implementation TRTextArea
@@ -21,7 +67,19 @@
   BOOL _bareFieldInset;
   NSSize _baseInset;     /* the inset its own look gives (a field's, or 0x2) */
   NSSize _cssPadding;    /* CSS padding, on top; not part of its measured size */
+  BOOL _rich;
+  NSRange _editRange;
+  NSFont *_baseFont;     /* its CSS font and colour: -font and -textColor */
+  NSColor *_baseColor;   /* report the first character's, which rich text varies */    /* rich: where the pending edit lands, for its paragraph */
 }
+
+NSString *const TRTextAreaFormatDidChangeNotification = @"TRTextAreaFormatDidChangeNotification";
+/* Rich text's meaning, kept on the text (the fonts, colours and indents
+   drawn are derived from these, so restyling keeps them). */
+static NSString *const TRBoldAttribute = @"TRBold";
+static NSString *const TRItalicAttribute = @"TRItalic";
+static NSString *const TRListAttribute = @"TRList";     /* "bullet" | "numbered", whole paragraphs */
+static NSString *const TRQuoteAttribute = @"TRQuote";   /* NSNumber depth, whole paragraphs */
 
 static NSString *const TRMarkAttribute = @"TRMark";
 
@@ -92,11 +150,25 @@ static NSString *const TRMarkAttribute = @"TRMark";
   return self;
 }
 
+/* The textarea's own font and colour, whatever the text's runs are. */
+- (void)setFont:(NSFont *)font
+{
+  if (font) _baseFont = font;
+  [super setFont: font];
+}
+- (void)setTextColor:(NSColor *)color
+{
+  _baseColor = color;
+  [super setTextColor: color];
+}
+- (NSFont *)tr_baseFont { return _baseFont ?: [self font] ?: [NSFont systemFontOfSize: 0]; }
+
 - (NSDictionary *)tr_textAttributes
 {
   NSMutableDictionary *a = [NSMutableDictionary dictionary];
-  a[NSFontAttributeName] = [self font] ?: [NSFont systemFontOfSize: 0];
-  if ([self textColor]) a[NSForegroundColorAttributeName] = [self textColor];
+  a[NSFontAttributeName] = [self tr_baseFont];
+  NSColor *color = _baseColor ?: [self textColor];
+  if (color) a[NSForegroundColorAttributeName] = color;
   if (_lineHeight > 0)
     {
       NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
@@ -161,6 +233,7 @@ static NSColor *TRMarkColor(void)
 /* Restyles the whole text (plain text: one style) and future typing. */
 - (void)tr_restyle
 {
+  if (_rich) { [self tr_renderRichInRange: NSMakeRange(0, [[self textStorage] length])]; [self tr_heightMayHaveChanged]; return; }
   NSDictionary *a = [self tr_textAttributes];
   NSTextStorage *ts = [self textStorage];
   NSArray *marks = [self tr_markedRanges];
@@ -173,7 +246,7 @@ static NSColor *TRMarkColor(void)
 
 - (CGFloat)tr_oneLineHeight
 {
-  NSFont *f = [self font] ?: [NSFont systemFontOfSize: 0];
+  NSFont *f = [self tr_baseFont];
   if (_lineHeight > 0) return _lineHeight;
   NSLayoutManager *lm = [NSLayoutManager new];
   return ceil([lm defaultLineHeightForFont: f]);
@@ -203,7 +276,7 @@ static NSColor *TRMarkColor(void)
   CGFloat outW = width;
   if (width >= 1e6)
     {
-      CGFloat em = [([self font] ?: [NSFont systemFontOfSize: 0]) pointSize];
+      CGFloat em = [[self tr_baseFont] pointSize];
       outW = MAX(ceil(used.size.width) + 2 * pad, 10 * em) + 2 * inset.width;
     }
   return NSMakeSize(outW, MAX(h, minH) + 2 * inset.height);
@@ -227,6 +300,14 @@ static NSColor *TRMarkColor(void)
 
 - (void)didChangeText
 {
+  if (_rich)
+    {
+      NSUInteger n = [[self textStorage] length];
+      NSRange r = NSIntersectionRange(_editRange, NSMakeRange(0, n));
+      if (_editRange.location <= n)
+        [self tr_renderRichInRange: [[[self textStorage] string] paragraphRangeForRange: NSMakeRange(MIN(_editRange.location, n), r.length)]];
+      [self tr_postFormatChange];
+    }
   [super didChangeText];
   [self tr_heightMayHaveChanged];
   [self setNeedsDisplay: YES];   /* the placeholder comes and goes */
@@ -279,6 +360,7 @@ static NSColor *TRMarkColor(void)
       o.x += [[self textContainer] lineFragmentPadding];
       [_placeholderString drawAtPoint: o withAttributes: a];
     }
+  if (_rich) [self tr_drawRichDecorations];
 }
 
 static CGFloat TRLineHeightValue(NSString *v, CGFloat size)
@@ -295,7 +377,7 @@ static CGFloat TRLineHeightValue(NSString *v, CGFloat size)
 - (void)trellisApplyDeclarations:(NSDictionary *)decls
 {
   NSString *v;
-  NSFont *font = [self font] ?: [NSFont systemFontOfSize: 0];
+  NSFont *font = [self tr_baseFont];
   if ((v = decls[@"font-size"]) != nil || decls[@"font-weight"] != nil || decls[@"font-style"] != nil)
     {
       CGFloat size = v ? [v doubleValue] : [font pointSize];
@@ -309,7 +391,7 @@ static CGFloat TRLineHeightValue(NSString *v, CGFloat size)
       if (f) [self setFont: f];
     }
   if ((v = decls[@"color"]) != nil && TRColorFromCSS(v)) [self setTextColor: TRColorFromCSS(v)];
-  _lineHeight = (v = decls[@"line-height"]) != nil ? TRLineHeightValue(v, [[self font] pointSize]) : 0;
+  _lineHeight = (v = decls[@"line-height"]) != nil ? TRLineHeightValue(v, [[self tr_baseFont] pointSize]) : 0;
   NSString *bg = decls[@"background-color"] ?: decls[@"background"];
   NSString *b = [[bg stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
   if ([b isEqualToString: @"transparent"] || [b isEqualToString: @"none"]) [self setDrawsBackground: NO];
@@ -320,5 +402,710 @@ static CGFloat TRLineHeightValue(NSString *v, CGFloat size)
       [self setDrawsBackground: YES];
     }
   [self tr_restyle];
+}
+/* ---- Rich composing ---------------------------------------------------- */
+
+- (BOOL)isRich { return _rich; }
+- (void)setRich:(BOOL)rich
+{
+  if (rich == _rich) return;
+  _rich = rich;
+  if (rich && ![[self layoutManager] isKindOfClass: [TRRichLayoutManager class]])
+    [[self textContainer] replaceLayoutManager: [TRRichLayoutManager new]];
+  [self setRichText: rich];
+  [self setUsesFontPanel: NO];
+  if (!rich)
+    {
+      NSTextStorage *ts = [self textStorage];
+      NSRange all = NSMakeRange(0, [ts length]);
+      for (NSString *k in @[ TRBoldAttribute, TRItalicAttribute, TRListAttribute, TRQuoteAttribute,
+                             NSUnderlineStyleAttributeName, NSLinkAttributeName ])
+        [ts removeAttribute: k range: all];
+    }
+  [self tr_restyle];
+}
+
+/* Pasting and dropping take plain text: a message keeps its own look. */
+- (NSArray *)readablePasteboardTypes
+{
+#ifdef GNUSTEP
+  return _rich ? @[ NSStringPboardType ] : [super readablePasteboardTypes];
+#else
+  return _rich ? @[ NSPasteboardTypeString ] : [super readablePasteboardTypes];
+#endif
+}
+
+static NSColor *TRTokenColor(NSString *token, NSColor *fallback)
+{
+  NSString *c = [TRRolePack themeTokensForActiveTheme][token] ?: [TRMarkupDocument builtinCustomProperties][token];
+  return (c ? TRColorFromCSS(c) : nil) ?: fallback;
+}
+
+static NSArray *TRRichKeys(void)
+{
+  return @[ TRBoldAttribute, TRItalicAttribute, NSUnderlineStyleAttributeName, NSLinkAttributeName,
+            TRListAttribute, TRQuoteAttribute, TRMarkAttribute ];
+}
+
+- (CGFloat)tr_em { return [[self tr_baseFont] pointSize]; }
+
+/* What's drawn for a run with these meanings, over the textarea's style. */
+- (NSDictionary *)tr_visualAttributesFor:(NSDictionary *)meaning base:(NSDictionary *)base
+{
+  NSMutableDictionary *a = [base mutableCopy];
+  for (NSString *k in TRRichKeys()) if (meaning[k]) a[k] = meaning[k];
+  NSFont *f = base[NSFontAttributeName];
+  NSFontManager *fm = [NSFontManager sharedFontManager];
+  if ([meaning[TRBoldAttribute] boolValue]) f = [fm convertFont: f toHaveTrait: NSBoldFontMask] ?: f;
+  if ([meaning[TRItalicAttribute] boolValue])
+    {
+      NSFont *it = [fm convertFont: f toHaveTrait: NSItalicFontMask];
+      if (it && ([fm traitsOfFont: it] & NSItalicFontMask)) f = it;
+      else a[TRSlantAttribute] = @YES;   /* no italic face: slanted by TRRichLayoutManager */
+    }
+  a[NSFontAttributeName] = f;
+  if (meaning[NSLinkAttributeName])
+    a[NSForegroundColorAttributeName] = TRTokenColor(@"--tr-link", [NSColor blueColor]);
+  if (meaning[TRMarkAttribute]) a[NSBackgroundColorAttributeName] = TRMarkColor();
+  NSInteger depth = [meaning[TRQuoteAttribute] integerValue];
+  BOOL list = meaning[TRListAttribute] != nil;
+  if (depth > 0 || list)
+    {
+      NSMutableParagraphStyle *ps = [(base[NSParagraphStyleAttributeName] ?: [NSParagraphStyle defaultParagraphStyle]) mutableCopy];
+      CGFloat indent = depth * 1.2 * [self tr_em] + (list ? 2.4 * [self tr_em] : 0);
+      [ps setHeadIndent: indent];
+      [ps setFirstLineHeadIndent: indent];
+      a[NSParagraphStyleAttributeName] = ps;
+    }
+  if (depth > 0 && !meaning[NSLinkAttributeName])
+    a[NSForegroundColorAttributeName] = TRTokenColor(@"--tr-muted", [NSColor grayColor]);
+  return a;
+}
+
+static NSDictionary *TRMeaningOf(NSDictionary *attrs)
+{
+  NSMutableDictionary *m = [NSMutableDictionary dictionary];
+  for (NSString *k in TRRichKeys()) if (attrs[k]) m[k] = attrs[k];
+  return m;
+}
+
+/* Paragraph meanings (list, quote) are the paragraph's last character's,
+   so a character typed at its start, which takes the paragraph before's
+   attributes, joins this one. */
+- (void)tr_normalizeParagraphsInRange:(NSRange)range
+{
+  NSTextStorage *ts = [self textStorage];
+  NSString *s = [ts string];
+  NSUInteger n = [s length], i = range.location;
+  while (i < NSMaxRange(range) && i < n)
+    {
+      NSRange pr = [s paragraphRangeForRange: NSMakeRange(i, 0)];
+      if (pr.length == 0) break;
+      NSUInteger last = NSMaxRange(pr) - 1;
+      for (NSString *k in @[ TRListAttribute, TRQuoteAttribute ])
+        {
+          id v = [ts attribute: k atIndex: last effectiveRange: NULL];
+          if (v) [ts addAttribute: k value: v range: pr]; else [ts removeAttribute: k range: pr];
+        }
+      i = NSMaxRange(pr);
+    }
+}
+
+- (void)tr_renderRichInRange:(NSRange)range
+{
+  NSTextStorage *ts = [self textStorage];
+  NSUInteger n = [ts length];
+  NSDictionary *base = [self tr_textAttributes];
+  range = NSIntersectionRange(range, NSMakeRange(0, n));
+  [ts beginEditing];
+  if (range.length)
+    {
+      [self tr_normalizeParagraphsInRange: range];
+      NSMutableArray *runs = [NSMutableArray array];
+      NSUInteger i = range.location;
+      while (i < NSMaxRange(range))
+        {
+          NSRange r;
+          NSDictionary *at = [ts attributesAtIndex: i longestEffectiveRange: &r inRange: range];
+          [runs addObject: @[ [NSValue valueWithRange: r], TRMeaningOf(at) ]];
+          i = NSMaxRange(r);
+        }
+      for (NSArray *run in runs)
+        [ts setAttributes: [self tr_visualAttributesFor: run[1] base: base] range: [run[0] rangeValue]];
+    }
+  [ts endEditing];
+  /* Links in the theme's link colour (the text view's own default is
+     a fixed blue, unreadable on a dark background). */
+  [self setLinkTextAttributes: @{ NSForegroundColorAttributeName: TRTokenColor(@"--tr-link", [NSColor blueColor]),
+                                  NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle) }];
+  NSDictionary *typing = TRMeaningOf([self typingAttributes] ?: @{});
+  [self setTypingAttributes: [self tr_visualAttributesFor: typing base: base]];
+  if (base[NSParagraphStyleAttributeName]) [self setDefaultParagraphStyle: base[NSParagraphStyleAttributeName]];
+  [self setNeedsDisplay: YES];
+}
+
+- (void)tr_postFormatChange
+{
+  [[NSNotificationCenter defaultCenter] postNotificationName: TRTextAreaFormatDidChangeNotification object: self];
+}
+
+- (void)setSelectedRanges:(NSArray *)ranges affinity:(NSSelectionAffinity)affinity stillSelecting:(BOOL)still
+{
+  [super setSelectedRanges: ranges affinity: affinity stillSelecting: still];
+  if (_rich && !still) [self tr_postFormatChange];
+}
+
+- (BOOL)shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)string
+{
+  BOOL ok = [super shouldChangeTextInRange: range replacementString: string];
+  if (ok && _rich) _editRange = NSMakeRange(range.location, string ? [string length] : range.length);
+  return ok;
+}
+
+/* Undoable attribute changes over range: the text system records the
+   old attributes between these two calls. */
+- (BOOL)tr_beginChange:(NSRange)range
+{
+  return [self shouldChangeTextInRange: range replacementString: nil];
+}
+- (void)tr_endChange:(NSRange)range
+{
+  [self tr_renderRichInRange: [[[self textStorage] string] paragraphRangeForRange: range]];
+  [self didChangeText];
+}
+
+/* Whether every character in range has a true value for key. */
+- (BOOL)tr_range:(NSRange)range all:(NSString *)key
+{
+  NSTextStorage *ts = [self textStorage];
+  NSUInteger i = range.location;
+  while (i < NSMaxRange(range))
+    {
+      NSRange r;
+      id v = [ts attribute: key atIndex: i longestEffectiveRange: &r inRange: range];
+      if (![v boolValue] && ![v isKindOfClass: [NSString class]]) return NO;
+      i = NSMaxRange(r);
+    }
+  return range.length > 0;
+}
+
+- (void)tr_toggleInline:(NSString *)key value:(id)on
+{
+  if (!_rich) return;
+  NSRange sel = [self selectedRange];
+  if (sel.length == 0)
+    {
+      NSMutableDictionary *m = [TRMeaningOf([self typingAttributes] ?: @{}) mutableCopy];
+      if ([m[key] boolValue]) [m removeObjectForKey: key]; else m[key] = on;
+      [self setTypingAttributes: [self tr_visualAttributesFor: m base: [self tr_textAttributes]]];
+      [self tr_postFormatChange];
+      return;
+    }
+  if (![self tr_beginChange: sel]) return;
+  NSTextStorage *ts = [self textStorage];
+  if ([self tr_range: sel all: key]) [ts removeAttribute: key range: sel];
+  else [ts addAttribute: key value: on range: sel];
+  [self tr_endChange: sel];
+}
+
+- (IBAction)tr_toggleBold:(id)sender { (void)sender; [self tr_toggleInline: TRBoldAttribute value: @YES]; }
+- (IBAction)tr_toggleItalic:(id)sender { (void)sender; [self tr_toggleInline: TRItalicAttribute value: @YES]; }
+- (IBAction)tr_toggleUnderline:(id)sender { (void)sender; [self tr_toggleInline: NSUnderlineStyleAttributeName value: @(NSUnderlineStyleSingle)]; }
+
+/* The selected paragraphs, and whether the insertion point sits in an
+   empty last paragraph (no characters to carry the meaning). */
+- (NSRange)tr_selectedParagraphs
+{
+  NSString *s = [[self textStorage] string];
+  return [s paragraphRangeForRange: NSIntersectionRange([self selectedRange], NSMakeRange(0, [s length]))];
+}
+
+- (void)tr_setParagraph:(NSString *)key value:(id)value
+{
+  if (!_rich) return;
+  NSRange pr = [self tr_selectedParagraphs];
+  NSMutableDictionary *m = [TRMeaningOf([self typingAttributes] ?: @{}) mutableCopy];
+  if (value) m[key] = value; else [m removeObjectForKey: key];
+  if (pr.length && [self tr_beginChange: pr])
+    {
+      NSTextStorage *ts = [self textStorage];
+      if (value) [ts addAttribute: key value: value range: pr]; else [ts removeAttribute: key range: pr];
+      [self tr_endChange: pr];
+    }
+  [self setTypingAttributes: [self tr_visualAttributesFor: m base: [self tr_textAttributes]]];
+  [self tr_postFormatChange];
+}
+
+/* A paragraph's meaning: its last character's, or what's typed next
+   when it's empty. */
+- (id)tr_paragraphValue:(NSString *)key
+{
+  NSTextStorage *ts = [self textStorage];
+  NSRange pr = [self tr_selectedParagraphs];
+  if (pr.length == 0) return [self typingAttributes][key];
+  return [ts attribute: key atIndex: NSMaxRange(pr) - 1 effectiveRange: NULL];
+}
+
+- (void)tr_setList:(NSString *)kind
+{
+  if (kind && ![kind isEqualToString: @"bullet"] && ![kind isEqualToString: @"numbered"]) kind = nil;
+  [self tr_setParagraph: TRListAttribute value: kind];
+}
+- (IBAction)tr_toggleBulletList:(id)sender
+{
+  (void)sender;
+  [self tr_setList: [[self tr_paragraphValue: TRListAttribute] isEqual: @"bullet"] ? nil : @"bullet"];
+}
+- (IBAction)tr_toggleNumberedList:(id)sender
+{
+  (void)sender;
+  [self tr_setList: [[self tr_paragraphValue: TRListAttribute] isEqual: @"numbered"] ? nil : @"numbered"];
+}
+- (IBAction)tr_toggleQuote:(id)sender
+{
+  (void)sender;
+  [self tr_setParagraph: TRQuoteAttribute value: [[self tr_paragraphValue: TRQuoteAttribute] integerValue] > 0 ? nil : @1];
+}
+
+- (void)tr_setLink:(NSString *)url
+{
+  if (!_rich) return;
+  NSTextStorage *ts = [self textStorage];
+  NSRange sel = [self selectedRange];
+  if ([url length] == 0) url = nil;
+  if (sel.length == 0)
+    {
+      if (url == nil)
+        {
+          NSUInteger at = sel.location > 0 ? sel.location - 1 : 0;
+          if (at >= [ts length]) return;
+          NSRange r;
+          if ([ts attribute: NSLinkAttributeName atIndex: at longestEffectiveRange: &r inRange: NSMakeRange(0, [ts length])] == nil) return;
+          sel = r;
+        }
+      else
+        {
+          /* The URL as its own linked text. */
+          NSMutableDictionary *m = [TRMeaningOf([self typingAttributes] ?: @{}) mutableCopy];
+          m[NSLinkAttributeName] = url;
+          NSAttributedString *as = [[NSAttributedString alloc] initWithString: url attributes: [self tr_visualAttributesFor: m base: [self tr_textAttributes]]];
+          if (![self shouldChangeTextInRange: sel replacementString: url]) return;
+          [ts replaceCharactersInRange: sel withAttributedString: as];
+          [self didChangeText];
+          [self setSelectedRange: NSMakeRange(sel.location + [url length], 0)];
+          m = [TRMeaningOf([self typingAttributes] ?: @{}) mutableCopy];
+          [m removeObjectForKey: NSLinkAttributeName];
+          [self setTypingAttributes: [self tr_visualAttributesFor: m base: [self tr_textAttributes]]];
+          return;
+        }
+    }
+  if (![self tr_beginChange: sel]) return;
+  if (url) [ts addAttribute: NSLinkAttributeName value: url range: sel];
+  else [ts removeAttribute: NSLinkAttributeName range: sel];
+  [self tr_endChange: sel];
+}
+
+static NSString *TRLinkString(id v)
+{
+  if ([v isKindOfClass: [NSURL class]]) return [(NSURL *)v absoluteString];
+  return [v isKindOfClass: [NSString class]] ? v : nil;
+}
+
+- (NSDictionary *)tr_formatState
+{
+  NSMutableDictionary *st = [NSMutableDictionary dictionary];
+  NSRange sel = NSIntersectionRange([self selectedRange], NSMakeRange(0, [[self textStorage] length]));
+  NSDictionary *at = sel.length ? nil : TRMeaningOf([self typingAttributes] ?: @{});
+  st[@"bold"] = @(at ? [at[TRBoldAttribute] boolValue] : [self tr_range: sel all: TRBoldAttribute]);
+  st[@"italic"] = @(at ? [at[TRItalicAttribute] boolValue] : [self tr_range: sel all: TRItalicAttribute]);
+  st[@"underline"] = @(at ? [at[NSUnderlineStyleAttributeName] integerValue] != 0 : [self tr_range: sel all: NSUnderlineStyleAttributeName]);
+  id list = [self tr_paragraphValue: TRListAttribute];
+  if (list) st[@"list"] = list;
+  st[@"quote"] = @([[self tr_paragraphValue: TRQuoteAttribute] integerValue] > 0);
+  NSTextStorage *ts = [self textStorage];
+  NSUInteger li = sel.length ? sel.location : (sel.location > 0 ? sel.location - 1 : 0);
+  id link = at ? at[NSLinkAttributeName] : nil;
+  if (link == nil && li < [ts length]) link = [ts attribute: NSLinkAttributeName atIndex: li effectiveRange: NULL];
+  if (TRLinkString(link)) st[@"link"] = TRLinkString(link);
+  return st;
+}
+
+/* Return on an empty list item ends the list (as in every mail composer). */
+- (void)insertNewline:(id)sender
+{
+  if (_rich && [self selectedRange].length == 0 && [self tr_paragraphValue: TRListAttribute])
+    {
+      NSRange pr = [self tr_selectedParagraphs];
+      NSString *s = [[self textStorage] string];
+      NSString *body = [[s substringWithRange: pr] stringByTrimmingCharactersInSet: [NSCharacterSet newlineCharacterSet]];
+      if ([body length] == 0) { [self tr_setList: nil]; return; }
+    }
+  [super insertNewline: sender];
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+  if (_rich && [[self window] firstResponder] == self)
+    {
+      NSUInteger mods = [event modifierFlags] & NSEventModifierFlagDeviceIndependentFlagsMask;
+      NSString *ch = [[event charactersIgnoringModifiers] lowercaseString];
+      if ((mods & ~NSEventModifierFlagCapsLock) == NSEventModifierFlagCommand)
+        {
+          if ([ch isEqualToString: @"b"]) { [self tr_toggleBold: nil]; return YES; }
+          if ([ch isEqualToString: @"i"]) { [self tr_toggleItalic: nil]; return YES; }
+          if ([ch isEqualToString: @"u"]) { [self tr_toggleUnderline: nil]; return YES; }
+        }
+    }
+  return [super performKeyEquivalent: event];
+}
+
+/* The rect (view coordinates) of the line a paragraph starts on. */
+- (NSRect)tr_firstLineRectOfParagraph:(NSRange)pr
+{
+  NSLayoutManager *lm = [self layoutManager];
+  NSPoint o = [self textContainerOrigin];
+  NSRect r;
+  if (pr.location < [[self textStorage] length])
+    {
+      NSUInteger g = [lm glyphRangeForCharacterRange: NSMakeRange(pr.location, 1) actualCharacterRange: NULL].location;
+      r = [lm lineFragmentRectForGlyphAtIndex: g effectiveRange: NULL];
+    }
+  else
+    r = [lm extraLineFragmentRect];
+  return NSOffsetRect(r, o.x, o.y);
+}
+
+/* Bullets and numbers in the list indent, and a bar beside quotes. */
+- (void)tr_drawRichDecorations
+{
+  NSTextStorage *ts = [self textStorage];
+  NSString *s = [ts string];
+  NSUInteger n = [s length], i = 0, number = 0;
+  CGFloat em = [self tr_em], pad = [[self textContainer] lineFragmentPadding];
+  NSPoint o = [self textContainerOrigin];
+  NSColor *muted = TRTokenColor(@"--tr-muted", [NSColor grayColor]);
+  NSLayoutManager *lm = [self layoutManager];
+  BOOL done = NO;
+  while (!done)
+    {
+      NSRange pr = i < n ? [s paragraphRangeForRange: NSMakeRange(i, 0)] : NSMakeRange(n, 0);
+      NSDictionary *meaning;
+      if (pr.length) meaning = TRMeaningOf([ts attributesAtIndex: NSMaxRange(pr) - 1 effectiveRange: NULL]);
+      else
+        {
+          /* The empty paragraph after a final newline: what's typed next. */
+          done = YES;
+          if (n > 0 && [s characterAtIndex: n - 1] != '\n') break;
+          if (!([self selectedRange].location == n)) break;
+          meaning = TRMeaningOf([self typingAttributes] ?: @{});
+        }
+      NSString *list = meaning[TRListAttribute];
+      NSInteger depth = [meaning[TRQuoteAttribute] integerValue];
+      number = [list isEqual: @"numbered"] ? number + 1 : 0;
+      if (list || depth > 0)
+        {
+          NSRect line = [self tr_firstLineRectOfParagraph: pr];
+          if (depth > 0)
+            {
+              NSRect all = line;
+              if (pr.length)
+                {
+                  NSRange gr = [lm glyphRangeForCharacterRange: pr actualCharacterRange: NULL];
+                  NSRect b = [lm boundingRectForGlyphRange: gr inTextContainer: [self textContainer]];
+                  all = NSMakeRect(NSMinX(line), NSMinY(line), NSWidth(line), MAX(NSHeight(line), NSMaxY(b) + o.y - NSMinY(line)));
+                }
+              [muted set];
+              for (NSInteger d = 0; d < depth; d++)
+                NSRectFill(NSMakeRect(o.x + pad + d * 1.2 * em, NSMinY(all) + 1, 2.5, NSHeight(all) - 2));
+            }
+          if (list)
+            {
+              NSString *marker = [list isEqual: @"numbered"] ? [NSString stringWithFormat: @"%lu.", (unsigned long)number] : @"\u2022";
+              NSMutableDictionary *a = [[self tr_textAttributes] mutableCopy];
+              if (depth > 0) a[NSForegroundColorAttributeName] = muted;
+              NSSize ms = [marker sizeWithAttributes: a];
+              /* Where the item's text starts, less a gap. */
+              CGFloat textX = o.x + pad + depth * 1.2 * em + 2.4 * em;
+              if (pr.location < n)
+                {
+                  NSUInteger g = [lm glyphRangeForCharacterRange: NSMakeRange(pr.location, 1) actualCharacterRange: NULL].location;
+                  textX = NSMinX(line) + [lm locationForGlyphAtIndex: g].x;
+                }
+              CGFloat right = textX - 0.4 * em;
+              [marker drawAtPoint: NSMakePoint(right - ms.width, NSMinY(line) + (NSHeight(line) - ms.height) / 2) withAttributes: a];
+            }
+        }
+      i = NSMaxRange(pr);
+      if (i >= n && pr.length) { if ([s characterAtIndex: n - 1] != '\n') done = YES; }
+    }
+}
+
+/* ---- HTML ---------------------------------------------------------------- */
+
+static NSString *TREscapeHTML(NSString *s, BOOL attribute)
+{
+  NSMutableString *m = [s mutableCopy];
+  [m replaceOccurrencesOfString: @"&" withString: @"&amp;" options: 0 range: NSMakeRange(0, [m length])];
+  [m replaceOccurrencesOfString: @"<" withString: @"&lt;" options: 0 range: NSMakeRange(0, [m length])];
+  [m replaceOccurrencesOfString: @">" withString: @"&gt;" options: 0 range: NSMakeRange(0, [m length])];
+  if (attribute) [m replaceOccurrencesOfString: @"\"" withString: @"&quot;" options: 0 range: NSMakeRange(0, [m length])];
+  [m replaceOccurrencesOfString: @" " withString: @"<br>" options: 0 range: NSMakeRange(0, [m length])];
+  return m;
+}
+
+- (NSString *)tr_HTMLString
+{
+  NSTextStorage *ts = [self textStorage];
+  NSString *s = [ts string];
+  NSUInteger n = [s length], i = 0;
+  NSMutableString *out = [NSMutableString string];
+  NSMutableArray *blocks = [NSMutableArray array];   /* open "blockquote", "ul", "ol" */
+  while (i < n)
+    {
+      NSRange pr = [s paragraphRangeForRange: NSMakeRange(i, 0)];
+      NSRange cr = pr;
+      while (cr.length && [[NSCharacterSet newlineCharacterSet] characterIsMember: [s characterAtIndex: NSMaxRange(cr) - 1]]) cr.length--;
+      NSDictionary *pm = [ts attributesAtIndex: NSMaxRange(pr) - 1 effectiveRange: NULL];
+      NSMutableArray *want = [NSMutableArray array];
+      for (NSInteger d = 0; d < [pm[TRQuoteAttribute] integerValue]; d++) [want addObject: @"blockquote"];
+      if (pm[TRListAttribute]) [want addObject: [pm[TRListAttribute] isEqual: @"numbered"] ? @"ol" : @"ul"];
+      NSUInteger keep = 0;
+      while (keep < [blocks count] && keep < [want count] && [blocks[keep] isEqual: want[keep]]) keep++;
+      while ([blocks count] > keep) { [out appendFormat: @"</%@>", [blocks lastObject]]; [blocks removeLastObject]; }
+      for (NSUInteger k = keep; k < [want count]; k++) { [out appendFormat: @"<%@>", want[k]]; [blocks addObject: want[k]]; }
+      NSString *tag = pm[TRListAttribute] ? @"li" : @"p";
+      [out appendFormat: @"<%@>", tag];
+      /* Inline tags kept open across runs while they still apply. */
+      NSMutableArray *open = [NSMutableArray array];   /* @[tag, value] */
+      NSUInteger j = cr.location;
+      while (j < NSMaxRange(cr))
+        {
+          NSRange r;
+          NSDictionary *at = [ts attributesAtIndex: j longestEffectiveRange: &r inRange: cr];
+          NSMutableArray *need = [NSMutableArray array];
+          NSString *href = TRLinkString(at[NSLinkAttributeName]);
+          if (href) [need addObject: @[ @"a", href ]];
+          if ([at[TRBoldAttribute] boolValue]) [need addObject: @[ @"b", @"" ]];
+          if ([at[TRItalicAttribute] boolValue]) [need addObject: @[ @"i", @"" ]];
+          if ([at[NSUnderlineStyleAttributeName] integerValue]) [need addObject: @[ @"u", @"" ]];
+          NSUInteger same = 0;
+          while (same < [open count] && same < [need count] && [open[same] isEqual: need[same]]) same++;
+          while ([open count] > same) { [out appendFormat: @"</%@>", [open lastObject][0]]; [open removeLastObject]; }
+          for (NSUInteger k = same; k < [need count]; k++)
+            {
+              NSArray *t = need[k];
+              if ([t[0] isEqual: @"a"]) [out appendFormat: @"<a href=\"%@\">", TREscapeHTML(t[1], YES)];
+              else [out appendFormat: @"<%@>", t[0]];
+              [open addObject: t];
+            }
+          [out appendString: TREscapeHTML([s substringWithRange: r], NO)];
+          j = NSMaxRange(r);
+        }
+      while ([open count]) { [out appendFormat: @"</%@>", [open lastObject][0]]; [open removeLastObject]; }
+      if (cr.length == 0) [out appendString: @"<br>"];
+      [out appendFormat: @"</%@>", tag];
+      i = NSMaxRange(pr);
+    }
+  while ([blocks count]) { [out appendFormat: @"</%@>", [blocks lastObject]]; [blocks removeLastObject]; }
+  return out;
+}
+
+static NSString *TRDecodeEntities(NSString *s)
+{
+  if ([s rangeOfString: @"&"].location == NSNotFound) return s;
+  NSDictionary *named = @{ @"amp": @"&", @"lt": @"<", @"gt": @">", @"quot": @"\"", @"apos": @"'", @"nbsp": @" " };
+  NSMutableString *out = [NSMutableString string];
+  NSUInteger i = 0, n = [s length];
+  while (i < n)
+    {
+      NSRange amp = [s rangeOfString: @"&" options: 0 range: NSMakeRange(i, n - i)];
+      if (amp.location == NSNotFound) { [out appendString: [s substringFromIndex: i]]; break; }
+      [out appendString: [s substringWithRange: NSMakeRange(i, amp.location - i)]];
+      NSRange semi = [s rangeOfString: @";" options: 0 range: NSMakeRange(amp.location, MIN((NSUInteger)12, n - amp.location))];
+      NSString *rep = nil;
+      if (semi.location != NSNotFound)
+        {
+          NSString *name = [s substringWithRange: NSMakeRange(amp.location + 1, semi.location - amp.location - 1)];
+          if ([name hasPrefix: @"#"])
+            {
+              unsigned long long cp = 0;
+              if ([name hasPrefix: @"#x"] || [name hasPrefix: @"#X"])
+                [[NSScanner scannerWithString: [name substringFromIndex: 2]] scanHexLongLong: &cp];
+              else
+                cp = (unsigned long long)[[name substringFromIndex: 1] longLongValue];
+              if (cp > 0 && cp < 0x110000)
+                {
+                  if (cp < 0x10000) { unichar c = (unichar)cp; rep = [NSString stringWithCharacters: &c length: 1]; }
+                  else
+                    {
+                      unichar pair[2] = { (unichar)(0xD800 + ((cp - 0x10000) >> 10)), (unichar)(0xDC00 + ((cp - 0x10000) & 0x3FF)) };
+                      rep = [NSString stringWithCharacters: pair length: 2];
+                    }
+                }
+            }
+          else rep = named[[name lowercaseString]];
+        }
+      if (rep) { [out appendString: rep]; i = NSMaxRange(semi); }
+      else { [out appendString: @"&"]; i = amp.location + 1; }
+    }
+  return out;
+}
+
+static NSString *TRHTMLAttribute(NSString *tagBody, NSString *name)
+{
+  NSString *lower = [tagBody lowercaseString];
+  NSUInteger from = 0, n = [lower length];
+  while (from < n)
+    {
+      NSRange r = [lower rangeOfString: name options: 0 range: NSMakeRange(from, n - from)];
+      if (r.location == NSNotFound) return nil;
+      from = NSMaxRange(r);
+      if (r.location > 0 && ![[NSCharacterSet whitespaceAndNewlineCharacterSet] characterIsMember: [lower characterAtIndex: r.location - 1]]) continue;
+      NSUInteger k = NSMaxRange(r);
+      while (k < n && [lower characterAtIndex: k] == ' ') k++;
+      if (k >= n || [lower characterAtIndex: k] != '=') continue;
+      k++;
+      while (k < n && [lower characterAtIndex: k] == ' ') k++;
+      if (k >= n) return nil;
+      unichar q = [tagBody characterAtIndex: k];
+      if (q == '"' || q == '\'')
+        {
+          NSRange e = [tagBody rangeOfString: [NSString stringWithCharacters: &q length: 1] options: 0 range: NSMakeRange(k + 1, n - k - 1)];
+          if (e.location == NSNotFound) return nil;
+          return TRDecodeEntities([tagBody substringWithRange: NSMakeRange(k + 1, e.location - k - 1)]);
+        }
+      NSUInteger e = k;
+      while (e < n && ![[NSCharacterSet whitespaceAndNewlineCharacterSet] characterIsMember: [tagBody characterAtIndex: e]] && [tagBody characterAtIndex: e] != '>') e++;
+      return TRDecodeEntities([tagBody substringWithRange: NSMakeRange(k, e - k)]);
+    }
+  return nil;
+}
+
+- (void)tr_setHTMLString:(NSString *)html
+{
+  NSMutableAttributedString *doc = [NSMutableAttributedString new];
+  NSMutableAttributedString *para = [NSMutableAttributedString new];
+  __block BOOL paraOpen = NO;   /* a <li> opened a paragraph that may stay empty */
+  __block NSInteger quote = 0;
+  NSInteger bold = 0, italic = 0, under = 0;
+  NSMutableArray *links = [NSMutableArray array], *lists = [NSMutableArray array];
+  NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  NSMutableArray *paraMeanings = [NSMutableArray array];   /* each paragraph's list and quote */
+  /* Ends the paragraph being read: always for <br>, else only when it
+     has text (or a <li> began it). */
+  void (^flushRecord)(BOOL) = ^(BOOL force) {
+    if ([para length] == 0 && !force && !paraOpen) return;
+    while ([para length] && [[para string] characterAtIndex: [para length] - 1] == ' ')
+      [para deleteCharactersInRange: NSMakeRange([para length] - 1, 1)];
+    NSMutableDictionary *pa = [NSMutableDictionary dictionary];
+    if ([lists count]) pa[TRListAttribute] = [lists lastObject];
+    if (quote > 0) pa[TRQuoteAttribute] = @(quote);
+    if ([paraMeanings count]) [doc appendAttributedString: [[NSAttributedString alloc] initWithString: @"\n"]];
+    [paraMeanings addObject: pa];
+    [doc appendAttributedString: para];
+    [para setAttributedString: [NSAttributedString new]];
+    paraOpen = NO;
+  };
+  NSUInteger i = 0, n = [html length];
+  while (i < n)
+    {
+      unichar c = [html characterAtIndex: i];
+      if (c == '<')
+        {
+          if ([html length] >= i + 4 && [[html substringWithRange: NSMakeRange(i, 4)] isEqualToString: @"<!--"])
+            {
+              NSRange e = [html rangeOfString: @"-->" options: 0 range: NSMakeRange(i + 4, n - i - 4)];
+              i = e.location == NSNotFound ? n : NSMaxRange(e);
+              continue;
+            }
+          NSRange gt = [html rangeOfString: @">" options: 0 range: NSMakeRange(i, n - i)];
+          if (gt.location == NSNotFound) break;
+          NSString *body = [html substringWithRange: NSMakeRange(i + 1, gt.location - i - 1)];
+          i = NSMaxRange(gt);
+          BOOL closing = [body hasPrefix: @"/"];
+          NSString *t = closing ? [body substringFromIndex: 1] : body;
+          NSUInteger e = 0;
+          while (e < [t length] && ([[NSCharacterSet alphanumericCharacterSet] characterIsMember: [t characterAtIndex: e]])) e++;
+          NSString *tag = [[t substringToIndex: e] lowercaseString];
+          if (!closing && ([tag isEqualToString: @"script"] || [tag isEqualToString: @"style"] || [tag isEqualToString: @"head"] || [tag isEqualToString: @"title"]))
+            {
+              NSRange end = [html rangeOfString: [NSString stringWithFormat: @"</%@", tag] options: NSCaseInsensitiveSearch range: NSMakeRange(i, n - i)];
+              if (end.location == NSNotFound) { i = n; break; }
+              NSRange g2 = [html rangeOfString: @">" options: 0 range: NSMakeRange(end.location, n - end.location)];
+              i = g2.location == NSNotFound ? n : NSMaxRange(g2);
+              continue;
+            }
+          NSSet *paras = [NSSet setWithObjects: @"p", @"div", @"h1", @"h2", @"h3", @"h4", @"h5", @"h6", @"tr", @"pre", nil];
+          if ([paras containsObject: tag]) flushRecord(NO);
+          else if ([tag isEqualToString: @"br"]) { flushRecord(YES); }
+          else if ([tag isEqualToString: @"li"]) { flushRecord(NO); if (!closing) paraOpen = YES; }
+          else if ([tag isEqualToString: @"ul"] || [tag isEqualToString: @"ol"])
+            {
+              flushRecord(NO);
+              if (closing) { if ([lists count]) [lists removeLastObject]; }
+              else [lists addObject: [tag isEqualToString: @"ol"] ? @"numbered" : @"bullet"];
+            }
+          else if ([tag isEqualToString: @"blockquote"]) { flushRecord(NO); quote = MAX(0, quote + (closing ? -1 : 1)); }
+          else if ([tag isEqualToString: @"b"] || [tag isEqualToString: @"strong"]) bold = MAX(0, bold + (closing ? -1 : 1));
+          else if ([tag isEqualToString: @"i"] || [tag isEqualToString: @"em"]) italic = MAX(0, italic + (closing ? -1 : 1));
+          else if ([tag isEqualToString: @"u"]) under = MAX(0, under + (closing ? -1 : 1));
+          else if ([tag isEqualToString: @"a"])
+            {
+              if (closing) { if ([links count]) [links removeLastObject]; }
+              else [links addObject: TRHTMLAttribute(body, @"href") ?: [NSNull null]];
+            }
+          continue;
+        }
+      NSRange lt = [html rangeOfString: @"<" options: 0 range: NSMakeRange(i, n - i)];
+      NSUInteger end = lt.location == NSNotFound ? n : lt.location;
+      NSString *raw = [html substringWithRange: NSMakeRange(i, end - i)];
+      i = end;
+      /* Collapse whitespace as HTML does. */
+      NSMutableString *text = [NSMutableString string];
+      BOOL space = NO;
+      for (NSUInteger k = 0; k < [raw length]; k++)
+        {
+          unichar ch = [raw characterAtIndex: k];
+          if ([ws characterIsMember: ch]) { space = YES; continue; }
+          if (space) [text appendString: @" "];
+          space = NO;
+          [text appendFormat: @"%C", ch];
+        }
+      if (space) [text appendString: @" "];
+      NSString *decoded = TRDecodeEntities(text);
+      if ([para length] == 0 || [[para string] characterAtIndex: [para length] - 1] == ' ')
+        while ([decoded hasPrefix: @" "]) decoded = [decoded substringFromIndex: 1];
+      if ([decoded length] == 0) continue;
+      NSMutableDictionary *m = [NSMutableDictionary dictionary];
+      if (bold) m[TRBoldAttribute] = @YES;
+      if (italic) m[TRItalicAttribute] = @YES;
+      if (under) m[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleSingle);
+      id href = [links lastObject];
+      if ([href isKindOfClass: [NSString class]]) m[NSLinkAttributeName] = href;
+      [para appendAttributedString: [[NSAttributedString alloc] initWithString: decoded attributes: m]];
+    }
+  flushRecord(NO);
+  /* Each paragraph's meaning on its characters and its newline. */
+  NSString *s = [doc string];
+  NSUInteger p = 0, idx = 0;
+  while (idx < [paraMeanings count])
+    {
+      NSRange pr = p < [s length] ? [s paragraphRangeForRange: NSMakeRange(p, 0)] : NSMakeRange([s length], 0);
+      NSDictionary *pa = paraMeanings[idx++];
+      [doc removeAttribute: TRListAttribute range: pr];
+      [doc removeAttribute: TRQuoteAttribute range: pr];
+      for (NSString *k in pa) if (pr.length) [doc addAttribute: k value: pa[k] range: pr];
+      if (pr.length == 0) break;
+      p = NSMaxRange(pr);
+    }
+  [[self textStorage] setAttributedString: doc];
+  /* An empty last paragraph keeps its list or quote for what's typed next. */
+  NSDictionary *lastPara = [paraMeanings lastObject];
+  NSMutableDictionary *typing = [NSMutableDictionary dictionary];
+  if (lastPara && [s length] > 0 && [s hasSuffix: @"\n"]) [typing addEntriesFromDictionary: lastPara];
+  [self setTypingAttributes: typing];
+  [self tr_restyle];
+  [self setSelectedRange: NSMakeRange([[self textStorage] length], 0)];
+  [self setNeedsDisplay: YES];
 }
 @end

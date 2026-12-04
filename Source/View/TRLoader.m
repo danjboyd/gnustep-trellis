@@ -2007,6 +2007,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (a[@"placeholder"]) ta.placeholderString = a[@"placeholder"];
       if (a[@"rows"] && [a[@"rows"] integerValue] > 0) ta.minimumLines = (NSUInteger)[a[@"rows"] integerValue];
       ta.acceptsTab = TRYes(a[@"accepts-tab"]);
+      if (TRYes(a[@"rich"]))
+        {
+          ta.rich = YES;
+          if (a[@"html"]) [ta tr_setHTMLString: a[@"html"]];
+        }
       if (a[@"editable"] && !TRYes(a[@"editable"])) [ta setEditable: NO];
       if (owner != nil && [owner respondsToSelector: @selector(textDidChange:)]) [ta setDelegate: owner];
       [[ta undoManager] removeAllActions];

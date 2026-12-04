@@ -92,7 +92,7 @@ int main(void)
     {
       [NSApplication sharedApplication];
       NSArray *names = TRIconNames();
-      Expect("the view layer's names match the engine's list", [names isEqual: TRIconNameList()] && [names count] == 15);
+      Expect("the view layer's names match the engine's list", [names isEqual: TRIconNameList()] && [names count] == 22);
 
       /* 1. Vector icons. */
       NSMutableArray *drawn = [NSMutableArray array];
@@ -163,6 +163,12 @@ int main(void)
         NSButton *k = (NSButton *)Find(b, @"k");
         Expect("an icon neither Trellis nor the theme has: it loads, title only", b != nil && [k image] == nil
                && [[k title] isEqual: @"Pet"]);
+        {
+          BOOL allFormat = YES;
+          for (NSString *f in @[ @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote" ])
+            allFormat = allFormat && TRIconVectorImage(f, 16, NO) != nil && [TRIconNames() containsObject: f] && TRIconSymbolicName(f) != nil;
+          Expect("the formatting icons (bold ... quote) have vector drawings and symbolic names", allFormat);
+        }
         Expect("sidebar-show is a Trellis icon", TRIconVectorImage(@"sidebar-show", 16, NO) != nil
                && [TRIconNames() containsObject: @"sidebar-show"]);
       }

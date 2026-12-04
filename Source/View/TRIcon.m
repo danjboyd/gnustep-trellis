@@ -20,20 +20,24 @@ typedef NS_ENUM(int, TRIconKind) {
   TRIconChevronUp, TRIconChevronDown, TRIconChevronLeft, TRIconChevronRight,
   TRIconSearch, TRIconMore, TRIconCheck, TRIconPlus, TRIconMinus, TRIconAttach,
   TRIconSidebarShow,
+  TRIconBold, TRIconItalic, TRIconUnderline, TRIconListBullet, TRIconListNumbered, TRIconLink, TRIconQuote,
   TRIconCount
 };
 
 static NSString *const kTRIconNames[TRIconCount] = {
   @"close", @"pop-out", @"back", @"forward",
   @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
-  @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show"
+  @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show",
+  @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote"
 };
 
 static NSString *const kTRIconSymbolic[TRIconCount] = {
   @"window-close-symbolic", @"window-new-symbolic", @"go-previous-symbolic", @"go-next-symbolic",
   @"pan-up-symbolic", @"pan-down-symbolic", @"pan-start-symbolic", @"pan-end-symbolic",
   @"edit-find-symbolic", @"view-more-symbolic", @"object-select-symbolic", @"list-add-symbolic",
-  @"list-remove-symbolic", @"mail-attachment-symbolic", @"sidebar-show-symbolic"
+  @"list-remove-symbolic", @"mail-attachment-symbolic", @"sidebar-show-symbolic",
+  @"format-text-bold-symbolic", @"format-text-italic-symbolic", @"format-text-underline-symbolic",
+  @"view-list-bullet-symbolic", @"view-list-ordered-symbolic", @"insert-link-symbolic", @"format-indent-more-symbolic"
 };
 
 static int TRIconKindForName(NSString *name)
@@ -168,6 +172,69 @@ static void TRPolyline(NSBezierPath *p, int n, const CGFloat *xy)
         /* A window with a pane at the start. */
         [p appendBezierPathWithRoundedRect: NSMakeRect(2.75, 3.25, 10.5, 9.5) xRadius: 1.5 yRadius: 1.5];
         TRLine(p, 6.5, 3.25, 6.5, 12.75);
+        break;
+      case TRIconBold:
+        /* A heavy B: a stem and two bowls. */
+        [p setLineWidth: 2.2];
+        [p moveToPoint: NSMakePoint(4.5, 2.75)];
+        [p lineToPoint: NSMakePoint(4.5, 13.25)];
+        [p lineToPoint: NSMakePoint(8.5, 13.25)];
+        [p appendBezierPathWithArcWithCenter: NSMakePoint(8.5, 10.75) radius: 2.5 startAngle: 90 endAngle: 270 clockwise: YES];
+        [p lineToPoint: NSMakePoint(4.5, 8.25)];
+        [p moveToPoint: NSMakePoint(8.5, 8.25)];
+        [p lineToPoint: NSMakePoint(9, 8.25)];
+        [p appendBezierPathWithArcWithCenter: NSMakePoint(9, 5.5) radius: 2.75 startAngle: 90 endAngle: 270 clockwise: YES];
+        [p lineToPoint: NSMakePoint(4.5, 2.75)];
+        break;
+      case TRIconItalic:
+        TRLine(p, 7, 13, 12.5, 13);
+        TRLine(p, 3.5, 3, 9, 3);
+        TRLine(p, 9.75, 13, 6.25, 3);
+        break;
+      case TRIconUnderline:
+        [p moveToPoint: NSMakePoint(4.5, 13)];
+        [p lineToPoint: NSMakePoint(4.5, 8.5)];
+        [p appendBezierPathWithArcWithCenter: NSMakePoint(8, 8.5) radius: 3.5 startAngle: 180 endAngle: 360];
+        [p lineToPoint: NSMakePoint(11.5, 13)];
+        TRLine(p, 3.5, 2.5, 12.5, 2.5);
+        break;
+      case TRIconListBullet:
+        for (int i = 0; i < 3; i++)
+          {
+            CGFloat y = 12 - 4 * i;
+            [p appendBezierPathWithOvalInRect: NSMakeRect(2.6, y - 0.4, 0.8, 0.8)];
+            TRLine(p, 6, y, 13.5, y);
+          }
+        break;
+      case TRIconListNumbered:
+        /* 1, 2 and 3 drawn as strokes, beside three lines. */
+        TRLine(p, 3, 10.5, 3, 13.5); TRLine(p, 2.2, 12.8, 3, 13.5);
+        { const CGFloat two[] = { 2, 9, 4, 9, 4, 8, 2, 7, 2, 6, 4, 6 }; TRPolyline(p, 6, two); }
+        { const CGFloat three[] = { 2, 4.5, 4, 4.5, 3, 3.25, 4, 2.25, 4, 1.5, 2, 1.5 }; TRPolyline(p, 6, three); }
+        TRLine(p, 6, 12, 13.5, 12); TRLine(p, 6, 7.5, 13.5, 7.5); TRLine(p, 6, 3, 13.5, 3);
+        break;
+      case TRIconLink:
+        {
+          /* Two chain links at 45 degrees. */
+          NSBezierPath *l = [NSBezierPath bezierPath];
+          [l appendBezierPathWithRoundedRect: NSMakeRect(1.5, 6, 7.5, 4) xRadius: 2 yRadius: 2];
+          [l appendBezierPathWithRoundedRect: NSMakeRect(7, 6, 7.5, 4) xRadius: 2 yRadius: 2];
+          NSAffineTransform *rt = [NSAffineTransform transform];
+          [rt translateXBy: 8 yBy: 8];
+          [rt rotateByDegrees: 45];
+          [rt translateXBy: -8 yBy: -8];
+          [l transformUsingAffineTransform: rt];
+          [p appendBezierPath: l];
+          break;
+        }
+      case TRIconQuote:
+        [p setLineWidth: 2];
+        TRLine(p, 3, 3, 3, 13);
+        [p stroke];
+        p = [NSBezierPath bezierPath];
+        [p setLineWidth: 1.5];
+        [p setLineCapStyle: NSLineCapStyleRound];
+        TRLine(p, 6.5, 12, 13.5, 12); TRLine(p, 6.5, 8, 13.5, 8); TRLine(p, 6.5, 4, 11, 4);
         break;
       default:
         break;

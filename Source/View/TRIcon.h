@@ -23,7 +23,9 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /* close, pop-out, back, forward, chevron-up, chevron-down, chevron-left,
-   chevron-right, search, more, check, plus, minus, attach, sidebar-show. */
+   chevron-right, search, more, check, plus, minus, attach, sidebar-show;
+   since 0.13.1 the formatting set: bold, italic, underline, list-bullet,
+   list-numbered, link, quote. */
 NSArray<NSString *> *TRIconNames(void);
 /* The freedesktop symbolic name for an icon, or nil if it isn't one. */
 NSString * _Nullable TRIconSymbolicName(NSString *icon);

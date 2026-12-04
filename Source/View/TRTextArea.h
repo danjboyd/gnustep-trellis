@@ -46,6 +46,44 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)tr_markRange:(NSRange)range TR_SWIFT_NAME(trellisMark(_:));
 - (void)tr_clearMarks TR_SWIFT_NAME(trellisClearMarks());
 @property (nonatomic, readonly) NSArray<NSValue *> *tr_markedRanges;
+
+/* Rich composing (since 0.13.1): rich="yes". Bold, italic, underline,
+   links, bulleted and numbered lists and quotes, drawn in the textarea's
+   own font and colours (the pack's --tr-link and --tr-muted), so a
+   message looks like the app around it. Pasting takes the plain text.
+   Ctrl/Cmd-B, -I and -U toggle the styles. The toggles act on the
+   selection, or on what's typed next when nothing is selected; lists and
+   quotes act on whole paragraphs, and Return on an empty list item ends
+   the list. A toolbar's buttons can send the tr_toggle…: actions to the
+   textarea directly or through the first responder. */
+@property (nonatomic, getter=isRich) BOOL rich;
+- (IBAction)tr_toggleBold:(nullable id)sender;
+- (IBAction)tr_toggleItalic:(nullable id)sender;
+- (IBAction)tr_toggleUnderline:(nullable id)sender;
+- (IBAction)tr_toggleBulletList:(nullable id)sender;
+- (IBAction)tr_toggleNumberedList:(nullable id)sender;
+- (IBAction)tr_toggleQuote:(nullable id)sender;
+/* "bullet", "numbered", or nil for none, on the selected paragraphs. */
+- (void)tr_setList:(nullable NSString *)kind;
+/* Links the selection to url (nil removes the link there, or the whole
+   link the insertion point is in). With nothing selected, inserts url
+   as its own text. */
+- (void)tr_setLink:(nullable NSString *)url;
+/* The format at the selection, for a toolbar's toggled states: "bold",
+   "italic", "underline", "quote" (NSNumber BOOLs), "list" ("bullet" or
+   "numbered", absent for none) and "link" (the URL, absent for none).
+   Posted with TRTextAreaFormatDidChangeNotification (object: the
+   textarea) when the selection or the format changes. */
+@property (nonatomic, readonly) NSDictionary<NSString *, id> *tr_formatState;
+/* The text as HTML: p, br, b, i, u, a href, ul/ol/li and blockquote,
+   nothing else (no styles, classes or fonts): the part of an email's
+   text/html Trellis writes. -tr_setHTMLString: reads that subset (strong
+   and em too; div and h1-h6 as paragraphs; other tags' text kept,
+   script and style dropped) and replaces the text. */
+- (NSString *)tr_HTMLString;
+- (void)tr_setHTMLString:(NSString *)html;
 @end
+
+TR_EXTERN NSString *const TRTextAreaFormatDidChangeNotification;
 
 NS_ASSUME_NONNULL_END

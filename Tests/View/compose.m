@@ -6,7 +6,11 @@
      <scroll>; CSS font-size and line-height; rows= minimum height; grows
      as text is typed and shrinks back; undo; the owner as delegate gets
      textDidChange:; placeholder; bind= sets the text; swap in place keeps
-     the typed text and selection.
+     the typed text and selection;
+   - rich="yes" (0.13.1): bold, italic and underline on a selection and
+     for typing, kept by restyling; lists (Return continues, Return on an
+     empty item ends), quotes, links; HTML out and in (round trips, and
+     foreign HTML's blocks, entities and whitespace); plain paste.
    Prints COMPOSE OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -33,6 +37,13 @@ static void Expect(const char *what, BOOL ok)
 @end
 @implementation Owner
 - (void)textDidChange:(NSNotification *)n { (void)n; self.changes++; }
+@end
+
+@interface FormatCounter : NSObject
+@property (nonatomic) int posted;
+@end
+@implementation FormatCounter
+- (void)formatChanged:(NSNotification *)n { (void)n; self.posted++; }
 @end
 
 static void Turn(void)
@@ -241,6 +252,92 @@ int main(void)
         [code insertTab: nil];
         Expect("accepts-tab=\"yes\": Tab types a tab", [[code string] isEqualToString: @"\t"] && [tw firstResponder] == code);
         [tw close];
+      }
+      /* Rich composing (0.13.1). */
+      {
+        NSError *re = nil;
+        TRMarkupDocument *rd = [TRMarkupDocument documentWithString:
+          @"<column><textarea id=\"rt\" no-outlet=\"yes\" rich=\"yes\" rows=\"4\" style=\"width: 400px\">Hello world</textarea></column>" name: @"r.trellis" error: &re];
+        TRBoxView *rb = rd ? [TRLoader loadDocument: rd owner: nil options: nil error: &re] : nil;
+        [rb setFrame: NSMakeRect(0, 0, 420, 300)];
+        [rb layoutTrellis];
+        TRTextArea *rt = (TRTextArea *)Find(rb, @"rt");
+        Expect("rich=\"yes\" makes a rich textarea that pastes plain text",
+               [rt isRich] && [[rt readablePasteboardTypes] count] == 1);
+        FormatCounter *counter = [FormatCounter new];
+        [[NSNotificationCenter defaultCenter] addObserver: counter selector: @selector(formatChanged:) name: TRTextAreaFormatDidChangeNotification object: rt];
+        NSFontManager *fm = [NSFontManager sharedFontManager];
+        [rt setSelectedRange: NSMakeRange(0, 5)];
+        [rt tr_toggleBold: nil];
+        NSFont *f0 = [[rt textStorage] attribute: NSFontAttributeName atIndex: 0 effectiveRange: NULL];
+        NSFont *f6 = [[rt textStorage] attribute: NSFontAttributeName atIndex: 6 effectiveRange: NULL];
+        printf("     bold: f0 %s traits %lx, f6 %s, state %d, posted %d\n", [[f0 fontName] UTF8String], (unsigned long)[fm traitsOfFont: f0],
+               [[f6 fontName] UTF8String], [[rt tr_formatState][@"bold"] boolValue], counter.posted);
+        Expect("bold on a selection: drawn bold there only, the state says so, a format notification",
+               ([fm traitsOfFont: f0] & NSBoldFontMask) && !([fm traitsOfFont: f6] & NSBoldFontMask)
+               && [[rt tr_formatState][@"bold"] boolValue] && counter.posted > 0);
+        Expect("...and the HTML is <p><b>Hello</b> world</p>", [[rt tr_HTMLString] isEqualToString: @"<p><b>Hello</b> world</p>"]);
+        [rt trellisApplyDeclarations: @{ @"font-size": @"20px" }];
+        f0 = [[rt textStorage] attribute: NSFontAttributeName atIndex: 0 effectiveRange: NULL];
+        Expect("restyling keeps the bold (and takes the new size)", ([fm traitsOfFont: f0] & NSBoldFontMask) && fabs([f0 pointSize] - 20) < 0.5);
+        [rt tr_toggleBold: nil];
+        Expect("bold again on an all-bold selection removes it", [[rt tr_HTMLString] isEqualToString: @"<p>Hello world</p>"]);
+        [rt setSelectedRange: NSMakeRange(11, 0)];
+        [rt tr_toggleItalic: nil];
+        Expect("with nothing selected, italic is for what's typed next", [[rt tr_formatState][@"italic"] boolValue]);
+        [rt insertText: @"!"];
+        Expect("...and the typed text is italic", [[rt tr_HTMLString] isEqualToString: @"<p>Hello world<i>!</i></p>"]);
+
+        [rt tr_setHTMLString: @"<ul><li>one</li><li>two</li></ul><p>after</p>"];
+        Expect("lists round-trip through HTML", [[rt tr_HTMLString] isEqualToString: @"<ul><li>one</li><li>two</li></ul><p>after</p>"]);
+        [rt setSelectedRange: NSMakeRange(1, 0)];
+        NSParagraphStyle *lps = [[rt textStorage] attribute: NSParagraphStyleAttributeName atIndex: 1 effectiveRange: NULL];
+        Expect("a list item is indented and its state says bullet", [lps headIndent] > 5 && [[rt tr_formatState][@"list"] isEqual: @"bullet"]);
+        [rt setSelectedRange: NSMakeRange(7, 0)];   /* the end of "two" */
+        [rt insertNewline: nil];
+        BOOL continued = [[rt tr_formatState][@"list"] isEqual: @"bullet"];
+        [rt insertNewline: nil];
+        Expect("Return in a list item continues the list; Return on the empty item ends it",
+               continued && [rt tr_formatState][@"list"] == nil);
+        [rt tr_setHTMLString: @"<ul><li>a</li></ul><p>b</p>"];
+        [rt setSelectedRange: NSMakeRange(2, 0)];
+        [rt insertText: @"x"];
+        Expect("typing at the start of the paragraph after a list keeps it out of the list",
+               [[rt tr_HTMLString] isEqualToString: @"<ul><li>a</li></ul><p>xb</p>"]);
+        [rt setSelectedRange: NSMakeRange(0, 1)];
+        [rt tr_toggleNumberedList: nil];
+        Expect("numbered list on a bullet item switches it", [[rt tr_HTMLString] isEqualToString: @"<ol><li>a</li></ol><p>xb</p>"]);
+        [rt setSelectedRange: NSMakeRange(2, 0)];
+        [rt tr_toggleQuote: nil];
+        Expect("quote on a paragraph", [[rt tr_HTMLString] isEqualToString: @"<ol><li>a</li></ol><blockquote><p>xb</p></blockquote>"]
+               && [[rt tr_formatState][@"quote"] boolValue]);
+
+        NSString *lh = @"<p>See <a href=\"https://example.com/a?b=1&amp;c=2\">docs</a> &amp; more</p>";
+        [rt tr_setHTMLString: lh];
+        [rt setSelectedRange: NSMakeRange(5, 0)];
+        Expect("links round-trip, escaped, and the state names the URL",
+               [[rt tr_HTMLString] isEqualToString: lh] && [[rt tr_formatState][@"link"] isEqual: @"https://example.com/a?b=1&c=2"]);
+        [rt tr_setLink: nil];
+        Expect("removing the link at the insertion point removes the whole link", [[rt tr_HTMLString] isEqualToString: @"<p>See docs &amp; more</p>"]);
+        [rt setSelectedRange: NSMakeRange(4, 4)];
+        [rt tr_setLink: @"https://example.org"];
+        Expect("linking a selection", [[rt tr_HTMLString] isEqualToString: @"<p>See <a href=\"https://example.org\">docs</a> &amp; more</p>"]);
+        [rt setSelectedRange: NSMakeRange(4, 4)];
+        [rt tr_toggleUnderline: nil];
+        Expect("a run that is linked and underlined nests the tags", [[rt tr_HTMLString] isEqualToString: @"<p>See <a href=\"https://example.org\"><u>docs</u></a> &amp; more</p>"]);
+
+        NSString *qh = @"<blockquote><p>Sam wrote</p><blockquote><p>deep</p></blockquote></blockquote><p>reply</p>";
+        [rt tr_setHTMLString: qh];
+        Expect("nested quotes round-trip", [[rt tr_HTMLString] isEqualToString: qh]);
+        [rt tr_setHTMLString: @"<html><head><title>t</title><style>p{}</style></head><body><div>Hi&nbsp;<STRONG>there</STRONG></div>"
+                              @"<script>x()</script><!-- c --><p>  two   spaces </p><br><p>e&#8212;&#x2014;nd <span class=\"x\">kept</span></p></body></html>"];
+        NSString *got = [rt tr_HTMLString];
+        printf("     imported: %s\n", [got UTF8String]);
+        Expect("HTML from elsewhere: blocks, strong, entities, whitespace; script, style and comments dropped",
+               [got isEqualToString: @"<p>Hi\u00a0<b>there</b></p><p>two spaces</p><p><br></p><p>e\u2014\u2014nd kept</p>"]);
+        [rt setRich: NO];
+        Expect("rich=\"no\" again drops the formatting", ![rt isRich] && [[rt tr_HTMLString] rangeOfString: @"<b>"].location == NSNotFound);
+        [[NSNotificationCenter defaultCenter] removeObserver: counter];
       }
       NSError *ke = nil;
       TRMarkupDocument *bd = [TRMarkupDocument documentWithString: @"<column><textarea kind=\"fancy\"/></column>" name: @"b.trellis" error: &ke];

@@ -1,7 +1,8 @@
 /* Zoom and pan gestures (TRGesture.h), headless: zoom-action= and
    pan-action= on a row, a background drag pans (with the child's
    data-key under the pointer), the wheel zooms with Ctrl and pans with
-   Shift (GNUstep: wheel events built here), a scroll view inside passes
+   Shift (GNUstep: wheel events built here; AppKit: phased trackpad
+   swipes on a vertical-axis box and the row), a scroll view inside passes
    them up, load errors, and a rebuilt child with the same data-key moves
    from where the old one was. Mail's calendar timeline is the model
    (fake data). Prints GESTURES OK. */
@@ -76,6 +77,24 @@ static NSEvent *Wheel(NSWindow *w, NSPoint pInWindow, NSUInteger mods, CGFloat d
                            timestamp: [[NSProcessInfo processInfo] systemUptime] windowNumber: [w windowNumber]
                              context: nil eventNumber: 0 clickCount: 0 pressure: 0
                         buttonNumber: 0 deltaX: dx deltaY: dy deltaZ: 0];
+}
+#else
+/* A trackpad scroll, as AppKit gets it: continuous point deltas with a
+   phase (or a momentum phase). Sent straight to a view: its location is
+   not the pointer's, so these checks don't read childKey. The
+   momentum phase is CoreGraphics' (kCGMomentumScrollPhase*). */
+static NSEvent *Swipe(NSUInteger phase, NSUInteger momentum, NSUInteger mods, int32_t dx, int32_t dy)
+{
+  CGEventRef c = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, dy, dx);
+  CGEventSetIntegerValueField(c, kCGScrollWheelEventIsContinuous, 1);
+  CGEventSetIntegerValueField(c, kCGScrollWheelEventPointDeltaAxis1, dy);
+  CGEventSetIntegerValueField(c, kCGScrollWheelEventPointDeltaAxis2, dx);
+  CGEventSetIntegerValueField(c, kCGScrollWheelEventScrollPhase, (int64_t)phase);
+  CGEventSetIntegerValueField(c, kCGScrollWheelEventMomentumPhase, (int64_t)momentum);
+  CGEventSetFlags(c, (CGEventFlags)mods);
+  NSEvent *e = [NSEvent eventWithCGEvent: c];
+  CFRelease(c);
+  return e;
 }
 #endif
 
@@ -198,7 +217,51 @@ int main(void)
              && [owner.gestures[0].childKey isEqualToString: @"2027-01-05"]);
       RunFor(0.45);
 #else
-      printf("skip wheel events (built with GNUstep's NSEvent constructor)\n");
+      /* AppKit trackpad scrolls (phased), on a vertical-axis box and on
+         the horizontal row. */
+      {
+        Owner *vo = [Owner new];
+        NSError *verr = nil;
+        TRMarkupDocument *vdoc = [TRMarkupDocument documentWithString:
+          @"<column no-outlet=\"yes\" id=\"vt\" pan-action=\"timelinePan:\" zoom-action=\"timelineZoom:\" gesture-axis=\"vertical\" style=\"height: 200px\">"
+          @"<column no-outlet=\"yes\" id=\"vb1\" data-key=\"08:00\" style=\"flex: 1\"><label>Standup</label></column></column>"
+          name: @"v.trellis" error: &verr];
+        TRBoxView *vt = vdoc ? [TRLoader loadDocument: vdoc owner: vo error: &verr] : nil;
+        [vt setFrame: NSMakeRect(0, 0, 300, 200)];
+        [vt layoutTrellis];
+        NSEvent *sw = Swipe(NSEventPhaseBegan, 0, 0, 0, -30);
+        printf("     swipe: phase %lu, precise %d, dy %.1f\n", (unsigned long)[sw phase], (int)[sw hasPreciseScrollingDeltas], [sw scrollingDeltaY]);
+        [vt scrollWheel: sw];
+        [vt scrollWheel: Swipe(NSEventPhaseChanged, 0, 0, 0, -10)];
+        [vt scrollWheel: Swipe(NSEventPhaseChanged, 0, 0, 20, 2)];
+        [vt scrollWheel: Swipe(NSEventPhaseEnded, 0, 0, 0, 0)];
+        CGFloat vsum = 0;
+        for (TRGesture *g in vo.gestures) vsum += g.panDelta;
+        printf("     vertical swipe: %s, sum %.1f\n", [Phases(vo.gestures) UTF8String], vsum);
+        Expect("gesture-axis=vertical: a two-finger vertical swipe pans, began to ended, and stays a pan when it drifts across",
+               vt != nil && [Phases(vo.gestures) isEqualToString: @"BCCE"] && vo.gestures[0].kind == TRGestureKindPan
+               && [vo.gestures lastObject].kind == TRGestureKindPan && fabs(vsum + 40) < 0.5);
+        [vo.gestures removeAllObjects];
+        [vt scrollWheel: Swipe(NSEventPhaseNone, kCGMomentumScrollPhaseContinue, 0, 0, -12)];
+        Expect("momentum after the swipe is not reported", [vo.gestures count] == 0);
+        [vt scrollWheel: Swipe(NSEventPhaseBegan, 0, 0, -30, 0)];
+        Expect("a horizontal swipe on a vertical-axis box is no gesture", [vo.gestures count] == 0);
+        [vt scrollWheel: Swipe(NSEventPhaseEnded, 0, 0, 0, 0)];
+        [vt scrollWheel: Swipe(NSEventPhaseBegan, 0, kCGEventFlagMaskControl, 0, 10)];
+        [vt scrollWheel: Swipe(NSEventPhaseEnded, 0, kCGEventFlagMaskControl, 0, 0)];
+        Expect("Ctrl with a swipe zooms on it", [Phases(vo.gestures) isEqualToString: @"BE"]
+               && vo.gestures[0].kind == TRGestureKindZoom && vo.gestures[0].zoomFactor > 1.05);
+        [owner.gestures removeAllObjects];
+        [tl scrollWheel: Swipe(NSEventPhaseBegan, 0, 0, 0, -30)];
+        [tl scrollWheel: Swipe(NSEventPhaseEnded, 0, 0, 0, 0)];
+        Expect("a vertical swipe on the horizontal row is left alone", [owner.gestures count] == 0);
+        [tl scrollWheel: Swipe(NSEventPhaseBegan, 0, 0, -25, 0)];
+        [tl scrollWheel: Swipe(NSEventPhaseChanged, 0, 0, -5, 0)];
+        [tl scrollWheel: Swipe(NSEventPhaseEnded, 0, 0, 0, 0)];
+        Expect("a horizontal swipe on the row pans", [Phases(owner.gestures) isEqualToString: @"BCE"]
+               && owner.gestures[0].kind == TRGestureKindPan && owner.gestures[0].panDelta == -25);
+        [owner.gestures removeAllObjects];
+      }
 #endif
 
       /* Load errors. */

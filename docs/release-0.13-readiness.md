@@ -61,7 +61,10 @@ Checked against the v0.12.1 tag (details in [migration-0.13.md](migration-0.13.m
 
 Since the report: integration moved to 657eb6e (page actions follow the
 pack, entry-row-meta switch, split drag coalescing), each macOS-checked
-or GNUstep-only. The only remaining item is the VERSION bump.
+or GNUstep-only. Windows at 657eb6e: winuitheme run 47422042429, clean
+build, 0 lint in 36 renders, pixel-identical to 988f3ae; the split drag
+change (80918bb) is covered by Linux check-gui only (no interactive drag
+on the Windows VM). The only remaining item is the VERSION bump.
 
 ## Known gaps (not blocking)
 

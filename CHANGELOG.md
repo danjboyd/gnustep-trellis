@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** GNUstep logged "given negative width" (and height) at launch when a split pane or an
+  early `layoutTrellis` squeezed a scroll box below its scroller: `-[NSScrollView setFrame:]`
+  autoresized the clip view negative before tiling it. A scroll box now leaves its subviews to
+  `-tile` on GNUstep, and Trellis never sets a negative frame (box children, a scroll box's
+  content, split panes). gnustep-trellis #3, from Windows QA; cause found by trellis-conformance.
 - Filter chips: a `<button checked=>` toggle now shows its state through its pack. While it is on,
   the pack's `<kind element="button" name="KIND-checked">` declarations apply on top of its kind's
   (`pill-checked` for `<button kind="pill" checked="no">`, the filter chip), following clicks, the

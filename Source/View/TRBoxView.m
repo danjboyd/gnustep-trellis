@@ -2573,12 +2573,14 @@ static NSUInteger gTRAppliedStamp = 0;
       if (hidden != wasHidden) [self rootBox]->_keyLoopDirty = YES;
       [v setHidden: hidden];   /* hiding repaints the superview (both kits) */
       if (wasHidden && !hidden) [v setNeedsDisplay: YES];
-      NSRect nf = NSMakeRect(f.x, f.y, f.width, f.height);
+      /* Never a negative size (gnustep-trellis #3): GNUstep warns at every
+         -setFrame: given one, and a scroll view tiles a negative clip. */
+      NSRect nf = NSMakeRect(f.x, f.y, MAX(0, f.width), MAX(0, f.height));
       /* display: contents: no box, but its children's frames are relative
          to it at this box's origin; the view spans this box's bounds so
          they aren't clipped away. */
       if (st.display == TRDisplayContents)
-        nf = NSMakeRect(0, 0, NSWidth([self bounds]), NSHeight([self bounds]));
+        nf = NSMakeRect(0, 0, MAX(0, NSWidth([self bounds])), MAX(0, NSHeight([self bounds])));
       if (!hidden)
         {
           NSRect old = [v frame];

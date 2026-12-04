@@ -93,10 +93,16 @@ static CGFloat TRLineHeight(NSFont *f)
                                        options: NSStringDrawingUsesLineFragmentOrigin]));
 }
 
+#ifdef GNUSTEP
 /* One line: drawn as the theme always draws it. More: the theme draws the
    mark beside the first line, in a one-line frame, and Trellis the title
    wrapped beside it. Themes (Adwaita) that draw the whole interior
-   themselves size the mark from the frame, so it never gets the tall one. */
+   themselves size the mark from the frame, so it never gets the tall one.
+   Not on AppKit: there any -drawInteriorWithFrame: override (or a
+   -drawRect: on the button), even one that only calls super, drops the
+   button to the legacy cell drawing and its lighter text; AppKit wraps a
+   cell with wraps= and word wrapping itself, the mark beside the first
+   line, so it draws as is. */
 - (void)drawInteriorWithFrame:(NSRect)frame inView:(NSView *)view
 {
   NSSize one = [self cellSize];
@@ -127,6 +133,7 @@ static CGFloat TRLineHeight(NSFont *f)
   r.origin.y = flipped ? NSMinY(frame) + pad : NSMaxY(frame) - pad - NSHeight(r);
   [t drawWithRect: r options: NSStringDrawingUsesLineFragmentOrigin];
 }
+#endif
 
 @end
 
@@ -149,6 +156,13 @@ static CGFloat TRLineHeight(NSFont *f)
   TRWrapButtonCell *cell = (TRWrapButtonCell *)[self cell];
   NSSize one = [cell cellSize];
   if ([[self title] length] == 0 || width >= one.width) return one;
+#ifndef GNUSTEP
+  /* AppKit lays the wrapped title out itself: ask it, so the frame is
+     exactly its height and the mark sits beside the first line (AppKit
+     centres the content in a taller frame). */
+  NSSize s = [cell cellSizeForBounds: NSMakeRect(0, 0, width, TRWrapHuge)];
+  return NSMakeSize(MIN(width, ceil(s.width)), MAX(one.height, ceil(s.height)));
+#else
   CGFloat x = [cell tr_titleX];
   CGFloat textW = MAX(1, width - x);
   CGFloat textH = [cell tr_titleHeightForWidth: textW];
@@ -157,6 +171,7 @@ static CGFloat TRLineHeight(NSFont *f)
                                                options: NSStringDrawingUsesLineFragmentOrigin]));
   CGFloat pad = MAX(0, floor((one.height - [cell tr_lineHeight]) / 2));
   return NSMakeSize(MIN(width, x + usedW), MAX(one.height, textH + 2 * pad));
+#endif
 }
 
 @end

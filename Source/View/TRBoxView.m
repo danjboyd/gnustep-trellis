@@ -15,6 +15,7 @@
 #import "TRVirtualBox.h"
 #import "TRSplitView.h"
 #import "TRLoader.h"
+#import "TRWrapButton.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 
@@ -663,7 +664,9 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       if (col)
         {
           NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
-          [ps setAlignment: NSTextAlignmentCenter];
+          /* A wrapping checkbox or radio title is a paragraph beside the
+             mark: its lines start at the left, not centred. */
+          [ps setAlignment: [b isKindOfClass: [TRWrapButton class]] ? NSTextAlignmentNatural : NSTextAlignmentCenter];
           NSDictionary *attrs = @{ NSForegroundColorAttributeName: col,
                                    NSFontAttributeName: [b font] ?: [NSFont systemFontOfSize: 0],
                                    NSParagraphStyleAttributeName: ps };

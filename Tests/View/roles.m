@@ -488,6 +488,36 @@ int main(void)
                    [[a1 tr_avatarName] isEqualToString: @"Sam Rivera"] && FindText(a1, @"SR") != nil && FindText(a1, @"KA") == nil
                    && [bg(a1) isEqualToString: bg(a3)] && ![bg(a1) isEqualToString: before] && fabs(NSWidth([a1 frame]) - 32) < 0.5);
           }
+          /* A theme's "-symbolic" image on a label is drawn in the label's
+             colour (it used to keep its own grey: invisible in dark). */
+          {
+            NSBitmapImageRep *gr = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: 16 pixelsHigh: 16
+                                       bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                      colorSpaceName: NSDeviceRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
+            unsigned char *px = [gr bitmapData];
+            for (int i = 0; i < 16 * 16; i++) { px[i * 4] = 0x30; px[i * 4 + 1] = 0x30; px[i * 4 + 2] = 0x30; px[i * 4 + 3] = 0xff; }
+            NSImage *shape = [[NSImage alloc] initWithSize: NSMakeSize(16, 16)];
+            [shape addRepresentation: gr];
+            [shape setName: @"tr-test-shape-symbolic"];
+            TRBoxView *icb = Load(@"<row style=\"padding: 4px\"><label id=\"ic\" no-outlet=\"yes\" icon=\"tr-test-shape\" style=\"color: #ff0000; width: 16px; height: 16px\"/></row>", nil, &err);
+            NSWindow *icw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 40, 30) styleMask: NSWindowStyleMaskTitled
+                                                          backing: NSBackingStoreBuffered defer: NO];
+            [icw setReleasedWhenClosed: NO];
+            [icw setContentView: icb];
+            [icb setFrame: NSMakeRect(0, 0, 40, 30)];
+            [icb layoutTrellis];
+            [icw orderFront: nil];
+            NSView *ic = Find(icb, @"ic");
+            [ic display];
+            NSBitmapImageRep *shot = [ic bitmapImageRepForCachingDisplayInRect: [ic bounds]];
+            [ic cacheDisplayInRect: [ic bounds] toBitmapImageRep: shot];
+            NSColor *mid = [[shot colorAtX: 8 y: 8] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+            printf("     symbolic label icon pixel: %.2f %.2f %.2f\n", [mid redComponent], [mid greenComponent], [mid blueComponent]);
+            Expect("a theme's -symbolic image on a label takes the label's colour",
+                   [mid redComponent] > 0.8 && [mid greenComponent] < 0.2 && [mid blueComponent] < 0.2);
+            [icw close];
+            [shape setName: nil];
+          }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:
             @"<components roles-version=\"1\"><kind element=\"switch-row\" name=\"default\">-tr-on-text: On; -tr-off-text: Off</kind></components>"

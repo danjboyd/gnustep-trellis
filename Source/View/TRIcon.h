@@ -39,7 +39,13 @@ NSImage * _Nullable TRIconImage(NSString *icon, CGFloat size, BOOL mirrored);
 @property (nonatomic, copy, nullable) NSString *iconName;
 @property (nonatomic) BOOL mirrored;
 @property (nonatomic) CGFloat iconOpacity;   /* 1 by default */
+/* A symbolic image (a theme's "-symbolic" one, or a template image) is
+   drawn in this colour, as GTK draws symbolic icons: CSS color on the
+   label, else the control text colour (since 0.13). */
+@property (nonatomic, strong, nullable) NSColor *iconColor;
 @end
+/* Whether TRIconImage gave a symbolic image (to be tinted, not drawn as is). */
+BOOL TRIconImageIsSymbolic(NSImage *image);
 /* Trellis's own vector icon, never the theme's (for tests and previews). */
 NSImage * _Nullable TRIconVectorImage(NSString *icon, CGFloat size, BOOL mirrored);
 

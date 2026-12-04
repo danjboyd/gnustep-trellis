@@ -216,7 +216,10 @@ static void TRLintContrast(NSDictionary *n, NSString *path, NSString *under, NSM
     }
   NSString *fg = n[@"textColor"];
   NSString *text = n[@"text"] ?: n[@"title"];
-  if (fg && under && [text length] > 0)
+  /* An avatar's initials are decorative (its name is the accessible
+     label), and libadwaita's own palette is under 3:1 on some colours. */
+  BOOL decorative = [n[@"id"] isEqualToString: @"tr-avatar-initials"];
+  if (fg && under && [text length] > 0 && !decorative)
     {
       double c = TRContrast(fg, under);
       if (c < 3.0)

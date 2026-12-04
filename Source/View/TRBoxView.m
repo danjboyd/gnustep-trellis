@@ -609,6 +609,9 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       if ([view isKindOfClass: [TRIconImageView class]]) ((TRIconImageView *)view).iconOpacity = o;
       else [view setAlphaValue: o];
     }
+  /* A symbolic icon takes the label's colour. */
+  if ([view isKindOfClass: [TRIconImageView class]])
+    ((TRIconImageView *)view).iconColor = decls[@"color"] ? TRColorFromCSS(decls[@"color"]) : nil;
   /* Views that style themselves (<textarea>). */
   if ([view respondsToSelector: @selector(trellisApplyDeclarations:)])
     {

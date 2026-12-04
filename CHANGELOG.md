@@ -5,6 +5,12 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** an icon from a theme's "-symbolic" image (or a template image) on a `<label icon=>`
+  (list-row, nav-item, empty-state icons) was drawn in the image's own grey, invisible in dark. It's
+  now drawn in the label's colour (CSS `color`, else the control text colour), as GTK draws symbolic
+  icons; `TRIconImageView.iconColor`, `TRIconImageIsSymbolic()`. Lint no longer checks an avatar's
+  initials for contrast (decorative; libadwaita's palette is under 3:1 on three colours). From
+  adwaita.
 - **Added:** `<avatar name="Kim Aho" size="32"/>` (AdwAvatar): initials, round, on one of 14 colours
   picked from the name as libadwaita picks them (`g_str_hash(name) % 14 + 1`), so a person has the
   colour they have in GNOME apps. Packs set `--tr-avatar-N` and `--tr-avatar-N-text` (N = 1 to 14)

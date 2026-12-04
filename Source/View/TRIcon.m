@@ -5,6 +5,7 @@
 */
 
 #import "TRIcon.h"
+#import <objc/runtime.h>
 
 /* -isTemplate/-setTemplate: exist on macOS and newer libs-gui only; older
    NSImage.h doesn't declare them, and ARC refuses an undeclared selector
@@ -192,6 +193,13 @@ NSImage *TRIconVectorImage(NSString *icon, CGFloat size, BOOL mirrored)
   return img;
 }
 
+static char kTRIconSymbolicKey;
+
+BOOL TRIconImageIsSymbolic(NSImage *image)
+{
+  return image != nil && [objc_getAssociatedObject(image, &kTRIconSymbolicKey) boolValue];
+}
+
 NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
 {
   if ([icon length] == 0) return nil;
@@ -238,9 +246,13 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
       NSSize sz = size > 0 ? NSMakeSize(size, size) : [themed size];
       NSImage *c = [[NSImage alloc] initWithSize: sz];
       [c addRepresentations: [themed representations]];
-      if ([themed respondsToSelector: @selector(isTemplate)] && [(id<TRTemplateImage>)themed isTemplate]
-          && [c respondsToSelector: @selector(setTemplate:)])
+      BOOL tmpl = [themed respondsToSelector: @selector(isTemplate)] && [(id<TRTemplateImage>)themed isTemplate];
+      if (tmpl && [c respondsToSelector: @selector(setTemplate:)])
         [(id<TRTemplateImage>)c setTemplate: YES];
+      /* A GNOME symbolic image (our kinds' names are all -symbolic, and so
+         is any name we found by adding the suffix) is a shape to tint. */
+      BOOL symbolic = tmpl || k >= 0 || [icon hasSuffix: @"-symbolic"] || [NSImage imageNamed: icon] == nil;
+      if (symbolic) objc_setAssociatedObject(c, &kTRIconSymbolicKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       return c;
     }
   return TRIconVectorImage(icon, size, mirrored);
@@ -282,6 +294,12 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
   [self tr_redrawIconForSize];
 }
 
+- (void)setIconColor:(NSColor *)c
+{
+  _iconColor = c;
+  [self setNeedsDisplay: YES];
+}
+
 - (void)setIconOpacity:(CGFloat)o
 {
   _iconOpacity = MAX(0, MIN(1, o));
@@ -297,6 +315,24 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
   CGFloat k = (is.width > 0 && is.height > 0) ? MIN(NSWidth(b) / is.width, NSHeight(b) / is.height) : 1;
   NSSize d = NSMakeSize(is.width * k, is.height * k);
   NSRect r = NSMakeRect(NSMidX(b) - d.width / 2, NSMidY(b) - d.height / 2, d.width, d.height);
+  if (TRIconImageIsSymbolic(img))
+    {
+      /* The shape in the text colour: fill, keep only where the image is. */
+      NSColor *tint = _iconColor ?: [NSColor controlTextColor];
+      NSImage *mask = [[NSImage alloc] initWithSize: d];
+      [mask lockFocus];
+      [tint set];
+      NSRectFill(NSMakeRect(0, 0, d.width, d.height));
+#ifdef GNUSTEP
+      [img drawInRect: NSMakeRect(0, 0, d.width, d.height) fromRect: NSZeroRect operation: NSCompositeDestinationIn
+             fraction: 1 respectFlipped: NO hints: nil];
+#else
+      [img drawInRect: NSMakeRect(0, 0, d.width, d.height) fromRect: NSZeroRect operation: NSCompositingOperationDestinationIn
+             fraction: 1 respectFlipped: NO hints: nil];
+#endif
+      [mask unlockFocus];
+      img = mask;
+    }
 #ifdef GNUSTEP
   [img drawInRect: r fromRect: NSZeroRect operation: NSCompositeSourceOver
          fraction: _iconOpacity respectFlipped: YES hints: nil];

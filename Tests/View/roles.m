@@ -638,6 +638,22 @@ int main(void)
                    [ps isKindOfClass: [NSScrollView class]] && NSHeight([[ps documentView] frame]) > NSHeight([ps frame]) + 50
                    && NSContainsRect([pb bounds], cr) && NSHeight(cr) > 10 && ![create isDescendantOf: ps]);
             Expect("...and a window sized to fit it gets the whole page", full.height > 400);
+            [pw setContentSize: NSMakeSize(900, full.height)];
+            [pb setFrame: NSMakeRect(0, 0, 900, full.height)];
+            [pb layoutTrellis];
+            NSView *band = Find(pb, @"tr-page-actions");
+            NSView *fa = [[band subviews] firstObject];
+            NSView *pbody = nil;
+            for (NSView *x = create; x; x = [x superview]) if (x == band) break;
+            NSRect far = [fa convertRect: [fa bounds] toView: pb];
+            NSView *grp = FindText(pb, @"Setup");
+            for (NSView *x = grp; x && x != pb; x = [x superview])
+              if ([[x superview] isKindOfClass: [TRBoxView class]] && NSWidth([x frame]) <= 641 && NSWidth([x frame]) >= 600) { pbody = x; break; }
+            NSRect bodyR = pbody ? [pbody convertRect: [pbody bounds] toView: pb] : NSZeroRect;
+            printf("     page at 900: actions %s, body %s, scroller %d\n", [NSStringFromRect(far) UTF8String], [NSStringFromRect(bodyR) UTF8String], [ps hasVerticalScroller]);
+            Expect("...fitting, no scroller (nor its column); the pinned actions line up with the page's body",
+                   ![ps hasVerticalScroller] && fabs(NSWidth([[ps documentView] frame]) - NSWidth([ps frame])) < 0.5
+                   && pbody != nil && fabs(NSMinX(far) - NSMinX(bodyR)) < 1 && fabs(NSMaxX(far) - NSMaxX(bodyR)) < 1);
             [pw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
             [pw close];
           }

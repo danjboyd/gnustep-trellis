@@ -6,6 +6,7 @@
 */
 
 #import "TRWindowHeader.h"
+#import "TRLoader.h"
 #import "TRBoxView.h"
 #import "TRRoles.h"
 #import "TRNode.h"
@@ -99,16 +100,17 @@ static NSUInteger gTRHeaderSerial;
    to the document but live elsewhere (here, in the toolbar). */
 - (NSArray *)trellisAuxiliaryViews { return [_items copy]; }
 
-- (void)viewWillMoveToWindow:(NSWindow *)w
-{
-  if (_installed != nil && w != _installed) [self tr_uninstall];
-  [super viewWillMoveToWindow: w];
-}
-
+/* Installed and uninstalled once the move is done, not before: taking
+   the toolbar off resizes the window, which can handle events (and
+   rebuild cursor rects over the whole view tree) while this header's
+   content view is still half out of it: GNUstep asserted in
+   -convertRect:fromView: under Adwaita when an app replaced a content
+   view holding a header. */
 - (void)viewDidMoveToWindow
 {
   [super viewDidMoveToWindow];
   NSWindow *w = [self window];
+  if (_installed != nil && w != _installed) [self tr_uninstall];
   if (w != nil && w != _installed) [self tr_install];
 }
 
@@ -160,6 +162,7 @@ static NSUInteger gTRHeaderSerial;
   _order = [self tr_placedIdentifiers];
   _titlebarItem = nil;
   /* Each item at its natural size, its styles applied. */
+  CGFloat tallest = 0;
   for (NSView *item in _items)
     if ([item isKindOfClass: [TRBoxView class]])
       {
@@ -168,7 +171,23 @@ static NSUInteger gTRHeaderSerial;
         TRRect f = wrap.node.layoutFrame;
         [wrap setFrame: NSMakeRect(0, 0, ceil(f.width), ceil(f.height))];
         [wrap layoutTrellis];
+        tallest = MAX(tallest, ceil(f.height));
       }
+  /* A button Trellis draws (a styled one: the fallback pack's primary)
+     is as tall as the bar's other items, which the theme draws at its
+     toolbar height; at its own size it sat small beside them (Mail's
+     Send under Adwaita without a pack). */
+  for (NSView *item in _items)
+    {
+      NSView *inner = [[item subviews] firstObject];
+      if (![item isKindOfClass: [TRBoxView class]] || ![inner isKindOfClass: [NSButton class]]
+          || ![[(NSButton *)inner cell] isKindOfClass: [TRFlatButtonCell class]]
+          || NSHeight([item frame]) >= tallest) continue;
+      TRBoxView *wrap = (TRBoxView *)item;
+      [wrap setStyleDeclarations: @"align-items: stretch"];
+      [wrap setFrame: NSMakeRect(0, 0, NSWidth([wrap frame]), tallest)];
+      [wrap layoutTrellis];
+    }
   /* A theme that hosts a view in its title bar may take the search (it
      says NO when it can't: no caption to host it); otherwise the search
      stays in the toolbar. */
@@ -206,7 +225,11 @@ static NSUInteger gTRHeaderSerial;
 - (void)tr_uninstall
 {
   NSWindow *w = _installed;
-  if (w != nil && [w toolbar] == _toolbar) [w setToolbar: nil];
+  /* Only a toolbar this header put there: with none (a title-only
+     header), nil == nil cleared the window's toolbar while its content
+     view was being removed, and a theme that tiles its decoration then
+     (Adwaita) converted rects across the half-removed tree. */
+  if (w != nil && _toolbar != nil && [w toolbar] == _toolbar) [w setToolbar: nil];
   if (w != nil && _titlebarItem != nil && [w respondsToSelector: @selector(setGSThemeTitlebarAccessoryView:)])
     [(id<TRThemeWindowHooks>)w setGSThemeTitlebarAccessoryView: nil];
   _titlebarItem = nil;

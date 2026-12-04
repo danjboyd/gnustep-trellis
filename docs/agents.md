@@ -297,7 +297,9 @@ font has one (nothing otherwise); in runs it slants if there is none.
     `--tr-surface`, `--tr-window`, `--tr-muted`, `--tr-border`,
     `--tr-accent`, `--tr-accent-text`, `--tr-link`, `--tr-danger`,
     `--tr-warning` / `--tr-warning-text`, `--tr-highlight` /
-    `--tr-highlight-text`.
+    `--tr-highlight-text`, `--tr-mark` (a marked range's background,
+    since 0.13); `--tr-icon-size` (a button icon's size; unset: the
+    title's font size; since 0.13).
 
   ```css
   .app  { --gap: var(--tr-space-m); gap: var(--gap); padding: var(--tr-space-l); }
@@ -418,7 +420,9 @@ it a row. Lint reports this as `stretched`.
   limit dragging, and `flex-grow` picks the panes that take the extra
   space when the window grows (the last pane when none says).
   `autosave="name"` keeps the divider positions in the user defaults
-  across launches.
+  across launches. A pane fills its slot, so `margin` on a pane is
+  ignored (lint says so: `split-pane-margin`); use `padding`, or a box
+  inside the pane with the margin.
 
   ```xml
   <split autosave="main-window">

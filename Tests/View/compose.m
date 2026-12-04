@@ -186,6 +186,67 @@ int main(void)
       [rb setFrame: NSMakeRect(0, 0, 400, 100)];
       [rb layoutTrellis];
       Expect("a textarea in a growing column fills it (not 0 wide)", NSWidth([Find(rb, @"t") frame]) > 300);
+
+      /* kind="document" and "quote" (the pack's look), CSS padding as a
+         text inset, marks. */
+      TRMarkupDocument *kd = [TRMarkupDocument documentWithString:
+        @"<column><textarea id=\"doc\" no-outlet=\"yes\" kind=\"document\" rows=\"2\">Hi Sam, the plan looks right.</textarea>"
+        @"<textarea id=\"q\" no-outlet=\"yes\" kind=\"quote\" rows=\"1\">Sam wrote: ship it?</textarea>"
+        @"<textarea id=\"pad\" no-outlet=\"yes\" rows=\"1\" style=\"padding: 10px 30px\">x</textarea>"
+        @"<textarea id=\"bare\" no-outlet=\"yes\" rows=\"1\">x</textarea></column>" name: @"k.trellis" error: &err];
+      TRBoxView *kb = kd ? [TRLoader loadDocument: kd owner: nil options: nil error: &err] : nil;
+      [kb setFrame: NSMakeRect(0, 0, 400, 300)];
+      [kb layoutTrellis];
+      TRTextArea *dta = (TRTextArea *)Find(kb, @"doc"), *pad = (TRTextArea *)Find(kb, @"pad"), *bta = (TRTextArea *)Find(kb, @"bare");
+      Expect("textarea kind=document: flat (no background) with the text inset",
+             ![dta drawsBackground] && [dta textContainerInset].width >= 8 && [dta textContainerInset].height >= 8);
+      Expect("textarea kind=quote: flat, muted", ![(TRTextArea *)Find(kb, @"q") drawsBackground]);
+      Expect("padding on a textarea insets its text and adds to its height, not twice",
+             fabs([pad textContainerInset].width - 30) < 0.5 && fabs([pad textContainerInset].height - 12) < 0.5
+             && fabs(NSHeight([pad frame]) - NSHeight([bta frame]) - 20) < 0.5);
+      [dta tr_markRange: NSMakeRange(8, 4)];
+      Expect("a mark: one marked range, on the --tr-mark colour", [dta.tr_markedRanges count] == 1
+             && NSEqualRanges([dta.tr_markedRanges[0] rangeValue], NSMakeRange(8, 4))
+             && [[dta textStorage] attribute: NSBackgroundColorAttributeName atIndex: 9 effectiveRange: NULL] != nil);
+      [[dta textStorage] replaceCharactersInRange: NSMakeRange(0, 0) withString: @"Oh, "];
+      [dta trellisApplyDeclarations: @{ @"font-size": @"15px" }];
+      Expect("...which moves with an edit and survives a restyle",
+             [dta.tr_markedRanges count] == 1 && NSEqualRanges([dta.tr_markedRanges[0] rangeValue], NSMakeRange(12, 4)));
+      [dta tr_clearMarks];
+      Expect("...and clears", [dta.tr_markedRanges count] == 0
+             && [[dta textStorage] attribute: NSBackgroundColorAttributeName atIndex: 13 effectiveRange: NULL] == nil);
+      /* Tab leaves a textarea, as in a form; accepts-tab types one. */
+      {
+        TRMarkupDocument *td = [TRMarkupDocument documentWithString:
+          @"<column><textarea id=\"ta\" no-outlet=\"yes\" rows=\"2\"/><field id=\"after\" no-outlet=\"yes\"/>"
+          @"<textarea id=\"code\" no-outlet=\"yes\" rows=\"2\" accepts-tab=\"yes\"/></column>" name: @"t.trellis" error: &err];
+        TRBoxView *tb = td ? [TRLoader loadDocument: td owner: nil options: nil error: &err] : nil;
+        NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 200) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [tw setReleasedWhenClosed: NO];
+        [tw setContentView: tb];
+        [tb layoutTrellis];
+        [tw makeKeyAndOrderFront: nil];
+        TRTextArea *ta = (TRTextArea *)Find(tb, @"ta"), *code = (TRTextArea *)Find(tb, @"code");
+        NSView *after = Find(tb, @"after");
+        [tw makeFirstResponder: ta];
+        [ta insertTab: nil];
+        id fr = [tw firstResponder];
+        BOOL movedOn = fr == after || ([fr isKindOfClass: [NSText class]] && [(NSText *)fr delegate] == (id)after);
+        Expect("Tab in a textarea moves focus to the next field, typing nothing", movedOn && [[ta string] length] == 0);
+        [tw makeFirstResponder: ta];
+        [ta insertBacktab: nil];
+        Expect("...and Shift-Tab moves back, typing nothing", [tw firstResponder] != ta && [[ta string] length] == 0);
+        [tw makeFirstResponder: code];
+        [code insertTab: nil];
+        Expect("accepts-tab=\"yes\": Tab types a tab", [[code string] isEqualToString: @"\t"] && [tw firstResponder] == code);
+        [tw close];
+      }
+      NSError *ke = nil;
+      TRMarkupDocument *bd = [TRMarkupDocument documentWithString: @"<column><textarea kind=\"fancy\"/></column>" name: @"b.trellis" error: &ke];
+      Expect("textarea kind=\"fancy\" is an error naming document and quote",
+             bd && [TRLoader loadDocument: bd owner: nil options: nil error: &ke] == nil
+             && [[ke localizedDescription] rangeOfString: @"document or quote"].location != NSNotFound);
     }
   printf("%s\n", gFail ? "COMPOSE FAIL" : "COMPOSE OK");
   return gFail ? 1 : 0;

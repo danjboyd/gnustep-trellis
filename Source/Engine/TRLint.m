@@ -125,6 +125,12 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
           TRLintNode(c, cp, ax, ay, vw, vh, insideScroller || clips, out);
           continue;
         }
+      /* A <split>'s pane fills its slot: the split sets its frame from
+         the pane sizes, and a margin would move it off the divider. */
+      if ([n[@"class"] isEqualToString: @"TRSplitView"] && [c[@"style"] rangeOfString: @"margin"].location != NSNotFound)
+        TRAdd(out, @"split-pane-margin", @"warning", c, cp,
+              [NSString stringWithFormat: @"%@: a <split> pane fills its slot, so margin= is ignored; "
+                                          @"use padding on the pane, or a box inside it with the margin", TRNodeName(c, cp)]);
       if (!clips && (cx < -kTol || cy < -kTol || cx + cw > w + farTol || cy + ch > h + farTol))
         TRAdd(out, @"overflow", @"warning", c, cp,
               [NSString stringWithFormat: @"%@ (%g,%g %gx%g) overflows %@ (%gx%g)",
@@ -210,7 +216,10 @@ static void TRLintContrast(NSDictionary *n, NSString *path, NSString *under, NSM
     }
   NSString *fg = n[@"textColor"];
   NSString *text = n[@"text"] ?: n[@"title"];
-  if (fg && under && [text length] > 0)
+  /* An avatar's initials are decorative (its name is the accessible
+     label), and libadwaita's own palette is under 3:1 on some colours. */
+  BOOL decorative = [n[@"id"] isEqualToString: @"tr-avatar-initials"];
+  if (fg && under && [text length] > 0 && !decorative)
     {
       double c = TRContrast(fg, under);
       if (c < 3.0)
@@ -308,6 +317,7 @@ TRLintRule const TRLintRuleOverflow = @"overflow";
 TRLintRule const TRLintRuleOffscreen = @"offscreen";
 TRLintRule const TRLintRuleLowContrast = @"low-contrast";
 TRLintRule const TRLintRuleTouchTarget = @"touch-target";
+TRLintRule const TRLintRuleSplitPaneMargin = @"split-pane-margin";
 TRLintRule const TRLintRuleElement = @"element";
 TRLintRule const TRLintRuleOutlet = @"outlet";
 TRLintRule const TRLintRuleAction = @"action";

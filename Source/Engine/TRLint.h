@@ -37,6 +37,8 @@ TR_EXTERN TRLintRule const TRLintRuleOverflow;
 TR_EXTERN TRLintRule const TRLintRuleOffscreen;
 TR_EXTERN TRLintRule const TRLintRuleLowContrast;
 TR_EXTERN TRLintRule const TRLintRuleTouchTarget;
+/* A <split> pane with a margin, which the split ignores (since 0.13). */
+TR_EXTERN TRLintRule const TRLintRuleSplitPaneMargin;
 /* Load errors reported as findings by TRLintFindingsForDocument (since
    0.13): an element the loader doesn't know or doesn't allow, an id with
    no outlet on the owner class, an action the owner class doesn't

@@ -10,6 +10,7 @@
 #import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRInspect.h"
 #import "TRSplitView.h"
 
 static NSString *const kSpec =
@@ -470,6 +471,17 @@ int main(void)
         [tw close];
       }
 #endif
+
+      /* A pane's margin is ignored: lint says so. */
+      {
+        TRMarkupDocument *md = [TRMarkupDocument documentWithString:
+          @"<column style=\"height: 200px\"><split style=\"flex: 1\"><box style=\"width: 150px; margin: 12px\"/><box style=\"padding: 12px\"/></split></column>"
+          name: @"m.trellis" error: &err];
+        NSUInteger hits = 0;
+        for (TRLintFinding *f in TRLintFindingsForDocument(md, @[ @480 ], nil))
+          if ([f.rule isEqualToString: TRLintRuleSplitPaneMargin]) hits++;
+        Expect("a <split> pane with margin: a split-pane-margin warning (padding gets none)", hits == 1);
+      }
 
       /* Errors. */
       Expect("direction=\"diagonal\" is an error",

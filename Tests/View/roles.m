@@ -18,6 +18,7 @@
 #import "TRSwitch.h"
 #import "TRWrapButton.h"
 #import "TRTextArea.h"
+#import "TRTokenField.h"
 #import "TRInspect.h"
 #import "TRLint.h"
 #import "TRNode.h"
@@ -52,11 +53,13 @@ static void Expect(const char *what, BOOL ok)
 @property (nonatomic) NSInteger view;
 @property (nonatomic, copy) NSString *problem;
 @property (nonatomic) NSInteger toggles;
+@property (nonatomic, weak) id picked;
 - (void)relaunch:(id)sender;
 @end
 @implementation Owner
 - (void)relaunch:(id)sender { (void)sender; }
 - (void)toggled:(id)sender { (void)sender; self.toggles++; }
+- (void)pickRow:(id)sender { self.picked = sender; }
 - (void)go:(id)sender { self.went = [sender respondsToSelector: @selector(tr_actionArgument)] ? [sender tr_actionArgument] : @"?"; }
 - (void)switchView:(id)sender { self.view = [(NSSegmentedControl *)sender selectedSegment]; }
 @end
@@ -130,7 +133,7 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", nil];
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", @"avatar", nil];
       Expect("the fallback pack has the in-flow roles, toast, dialog and nav, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 
@@ -367,6 +370,237 @@ int main(void)
           Expect("...and turns on with a truthy value", sbound.on);
           owner.problem = @"";
           [sww close];
+
+          /* <list-row action=>: the whole row activates, the row as sender;
+             a control in it keeps its click. icon= at the start. */
+          {
+            TRBoxView *lb = Load(@"<column><row-list heading=\"Options\">"
+                                 @"<list-row id=\"lr\" no-outlet=\"yes\" title=\"Ship Thursday\" subtitle=\"Tag and build\" icon=\"search\" action=\"pickRow:\">"
+                                 @"<button id=\"lrb\" no-outlet=\"yes\" slot=\"end\" action=\"toggled:\">Edit</button></list-row>"
+                                 @"</row-list></column>", owner, &err);
+            if (lb == nil) printf("     list-row load: %s\n", [[err localizedDescription] UTF8String]);
+            NSWindow *lw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 480, 200) styleMask: NSWindowStyleMaskTitled
+                                                         backing: NSBackingStoreBuffered defer: YES];
+            [lw setReleasedWhenClosed: NO];
+            [lw setContentView: lb];
+            [lb layoutTrellis];
+            TRBoxView *lr = (TRBoxView *)Find(lb, @"lr");
+            NSView *lrRoot = [[lr subviews] count] == 1 && [[lr subviews][0] isKindOfClass: [TRBoxView class]] ? [lr subviews][0] : lr;
+            NSTextField *lt = FindText(lr, @"Ship Thursday");
+            NSPoint inT = [lt convertPoint: NSMakePoint(NSMidX([lt bounds]), NSMidY([lt bounds])) toView: nil];
+            NSView *lhit = [[lw contentView] hitTest: [[[lw contentView] superview] convertPoint: inT fromView: nil]];
+            owner.picked = nil;
+            [lhit mouseDown: [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: inT modifierFlags: 0 timestamp: 0
+                                            windowNumber: [lw windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1]];
+            [lhit mouseUp: [NSEvent mouseEventWithType: NSEventTypeLeftMouseUp location: inT modifierFlags: 0 timestamp: 0
+                                          windowNumber: [lw windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 0]];
+            Expect("list-row action=: a click on its title activates the row, the row as sender",
+                   owner.picked != nil && (owner.picked == lr || owner.picked == lrRoot || [lr isDescendantOf: owner.picked] || [(NSView *)owner.picked isDescendantOf: lr]));
+            NSButton *lrb = (NSButton *)Find(lb, @"lrb");
+            NSPoint inB = [lrb convertPoint: NSMakePoint(NSMidX([lrb bounds]), NSMidY([lrb bounds])) toView: nil];
+            Expect("...and its own button keeps its click", [[lw contentView] hitTest: [[[lw contentView] superview] convertPoint: inB fromView: nil]] == lrb);
+            NSMutableArray *stack = [NSMutableArray arrayWithObject: lr];
+            BOOL hasIcon = NO;
+            while ([stack count])
+              {
+                NSView *x = [stack lastObject];
+                [stack removeLastObject];
+                if ([NSStringFromClass([x class]) rangeOfString: @"Icon"].location != NSNotFound && ![x isHidden] && NSWidth([x frame]) > 4) hasIcon = YES;
+                [stack addObjectsFromArray: [x subviews]];
+              }
+            Expect("list-row icon=: an icon at the start", hasIcon);
+            NSError *le = nil;
+            Expect("list-row action= naming a missing method is a load error",
+                   Load(@"<column><row-list><list-row title=\"x\" action=\"nope:\"/></row-list></column>", owner, &le) == nil
+                   && Contains([le localizedDescription], @"does not implement"));
+            [lw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
+            [lw close];
+          }
+          /* Lint catches what the loader rejects: a role's unknown prop, an
+             unknown label kind (the loader now rejects that too). */
+          {
+            NSError *lerr = nil;
+            TRMarkupDocument *ld = [TRMarkupDocument documentWithString:
+              @"<column><row-list><list-row title=\"x\" bogus=\"1\"/></row-list><label kind=\"body\">Hi</label><label kind=\"caption\">ok</label></column>"
+              name: @"l.trellis" error: &lerr];
+            NSUInteger propErr = 0, kindErr = 0;
+            for (NSDictionary *f in TRRolesFindings(ld))
+              {
+                if ([f[@"message"] rangeOfString: @"unknown prop \"bogus\""].location != NSNotFound) propErr++;
+                if ([f[@"message"] rangeOfString: @"<label kind=\"body\">"].location != NSNotFound) kindErr++;
+              }
+            Expect("roles lint: a role's unknown prop and an unknown label kind are errors (caption is fine)", propErr == 1 && kindErr == 1);
+            Expect("the loader rejects an unknown label kind", Contains(ErrorText(@"<column><label kind=\"body\">Hi</label></column>"), @"body-strong"));
+            TRBoxView *txb = Load(@"<column style=\"width: 300px\"><text id=\"tc\" no-outlet=\"yes\" kind=\"caption\">Small print</text>"
+                                  @"<text id=\"tb\" no-outlet=\"yes\">Body</text></column>", nil, &err);
+            Expect("<text> takes the label kinds (caption: smaller than body)",
+                   [[(NSTextField *)Find(txb, @"tc") font] pointSize] < [[(NSTextField *)Find(txb, @"tb") font] pointSize]);
+            Expect("...and refuses an unknown one", Contains(ErrorText(@"<column><text kind=\"body\">Hi</text></column>"), @"<text kind"));
+          }
+          /* A pack's --tr-mark colours marks. */
+          {
+            TRRolePack *mp = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"><theme-tokens>--tr-mark: #00ff00</theme-tokens></components>"
+                                                             name: @"mark pack" error: &err];
+            if (mp == nil) printf("     mark pack: %s\n", [[err localizedDescription] UTF8String]);
+            [TRRolePack registerPack: mp forTheme: [TRRolePack activeThemeName]];
+            TRBoxView *mb = Load(@"<column><textarea id=\"mt\" no-outlet=\"yes\">mark me</textarea></column>", nil, &err);
+            TRTextArea *mt = (TRTextArea *)Find(mb, @"mt");
+            [mt tr_markRange: NSMakeRange(0, 4)];
+            NSColor *mc = [[[mt textStorage] attribute: NSBackgroundColorAttributeName atIndex: 1 effectiveRange: NULL]
+#ifdef GNUSTEP
+                            colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+                            colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
+            Expect("a mark takes the pack's --tr-mark", mc != nil && [mc greenComponent] > 0.9 && [mc redComponent] < 0.1);
+            [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+            TRRolePack *ip = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"><theme-tokens>--tr-icon-size: 19px</theme-tokens></components>"
+                                                             name: @"icon pack" error: &err];
+            [TRRolePack registerPack: ip forTheme: [TRRolePack activeThemeName]];
+            TRBoxView *ib = Load(@"<column><button id=\"ib\" no-outlet=\"yes\" icon=\"search\">Find</button></column>", nil, &err);
+            NSSize isz = [[(NSButton *)Find(ib, @"ib") image] size];
+            [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+            TRBoxView *ib2 = Load(@"<column><button id=\"ib\" no-outlet=\"yes\" icon=\"search\">Find</button></column>", nil, &err);
+            NSSize isz2 = [[(NSButton *)Find(ib2, @"ib") image] size];
+            printf("     button icon: %.0f with --tr-icon-size 19, %.0f without\n", isz.width, isz2.width);
+            Expect("--tr-icon-size sizes a button's icon; unset, the font size does",
+                   fabs(isz.width - 19) < 0.5 && fabs(isz2.width - 19) > 0.5);
+          }
+          /* <avatar>: initials on a colour libadwaita would pick for the name
+             (g_str_hash % 14 + 1): "Kim Aho" and "Zoë Ångström" (signed bytes)
+             share slot 5, "Sam Rivera" is 12. */
+          {
+            TRBoxView *ab = Load(@"<row><avatar id=\"a1\" no-outlet=\"yes\" name=\"Kim Aho\"/>"
+                                 @"<avatar id=\"a2\" no-outlet=\"yes\" name=\"Zoë Ångström\" size=\"48\"/>"
+                                 @"<avatar id=\"a3\" no-outlet=\"yes\" name=\"Sam Rivera\"/></row>", nil, &err);
+            if (ab == nil) printf("     avatar load: %s\n", [[err localizedDescription] UTF8String]);
+            TRBoxView *a1 = (TRBoxView *)Find(ab, @"a1"), *a2 = (TRBoxView *)Find(ab, @"a2"), *a3 = (TRBoxView *)Find(ab, @"a3");
+            NSString *(^bg)(TRBoxView *) = ^NSString *(TRBoxView *b) {
+              for (NSView *x = b; x; x = [[x subviews] firstObject])
+                if ([x isKindOfClass: [TRBoxView class]] && ((TRBoxView *)x).node.style.otherDeclarations[@"background-color"])
+                  return ((TRBoxView *)x).node.style.otherDeclarations[@"background-color"];
+              return nil;
+            };
+            printf("     avatar colours: %s / %s / %s; sizes %.0f %.0f\n", [bg(a1) UTF8String], [bg(a2) UTF8String], [bg(a3) UTF8String],
+                   NSWidth([a1 frame]), NSWidth([a2 frame]));
+            Expect("avatar: libadwaita's colour for a name (same slot, same colour; another slot differs)",
+                   bg(a1) != nil && [bg(a1) isEqualToString: bg(a2)] && ![bg(a1) isEqualToString: bg(a3)]);
+            Expect("avatar: initials, a round box at size= (default 32)",
+                   FindText(a1, @"KA") != nil && FindText(a2, @"ZÅ") != nil
+                   && fabs(NSWidth([a1 frame]) - 32) < 0.5 && fabs(NSHeight([a2 frame]) - 48) < 0.5);
+            Expect("avatar: name= is required", ErrorText(@"<row><avatar/></row>") != nil);
+            /* A row from a template, filled in from code: the name after load. */
+            NSString *before = bg(a1);
+            [a1 tr_setAvatarName: @"Sam Rivera"];
+            [ab layoutTrellis];
+            Expect("-tr_setAvatarName: after load: the new initials and the colour slot for the new name",
+                   [[a1 tr_avatarName] isEqualToString: @"Sam Rivera"] && FindText(a1, @"SR") != nil && FindText(a1, @"KA") == nil
+                   && [bg(a1) isEqualToString: bg(a3)] && ![bg(a1) isEqualToString: before] && fabs(NSWidth([a1 frame]) - 32) < 0.5);
+          }
+          /* A theme's "-symbolic" image on a label is drawn in the label's
+             colour (it used to keep its own grey: invisible in dark). */
+          {
+            NSBitmapImageRep *gr = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: 16 pixelsHigh: 16
+                                       bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                      colorSpaceName: NSDeviceRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
+            unsigned char *px = [gr bitmapData];
+            for (int i = 0; i < 16 * 16; i++) { px[i * 4] = 0x30; px[i * 4 + 1] = 0x30; px[i * 4 + 2] = 0x30; px[i * 4 + 3] = 0xff; }
+            NSImage *shape = [[NSImage alloc] initWithSize: NSMakeSize(16, 16)];
+            [shape addRepresentation: gr];
+            [shape setName: @"tr-test-shape-symbolic"];
+            TRBoxView *icb = Load(@"<row style=\"padding: 4px\"><label id=\"ic\" no-outlet=\"yes\" icon=\"tr-test-shape\" style=\"color: #ff0000; width: 16px; height: 16px\"/></row>", nil, &err);
+            NSWindow *icw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 40, 30) styleMask: NSWindowStyleMaskTitled
+                                                          backing: NSBackingStoreBuffered defer: NO];
+            [icw setReleasedWhenClosed: NO];
+            [icw setContentView: icb];
+            [icb setFrame: NSMakeRect(0, 0, 40, 30)];
+            [icb layoutTrellis];
+            [icw orderFront: nil];
+            NSView *ic = Find(icb, @"ic");
+            [ic display];
+            NSBitmapImageRep *shot = [ic bitmapImageRepForCachingDisplayInRect: [ic bounds]];
+            [ic cacheDisplayInRect: [ic bounds] toBitmapImageRep: shot];
+            NSColor *mid = [[shot colorAtX: 8 y: 8] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+            printf("     symbolic label icon pixel: %.2f %.2f %.2f\n", [mid redComponent], [mid greenComponent], [mid blueComponent]);
+            Expect("a theme's -symbolic image on a label takes the label's colour",
+                   [mid redComponent] > 0.8 && [mid greenComponent] < 0.2 && [mid blueComponent] < 0.2);
+            [icw close];
+            [shape setName: nil];
+          }
+          /* A role's props after load: a nav-item's count, selection and a
+             "hot" count, as Mail's sidebar changes them. */
+          {
+            TRBoxView *nb = Load(@"<column><nav-sidebar><nav-item id=\"ni\" no-outlet=\"yes\" title=\"Inbox\" action=\"toggled:\" badge=\"3\"/>"
+                                 @"<nav-item no-outlet=\"yes\" title=\"Sent\" action=\"toggled:\"/></nav-sidebar></column>", owner, &err);
+            if (nb == nil) printf("     nav load: %s\n", [[err localizedDescription] UTF8String]);
+            NSView *ni = Find(nb, @"ni");
+            NSString *(^bgOf)(NSView *) = ^NSString *(NSView *v) {
+              return [v isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)v).node.style.otherDeclarations[@"background-color"] : nil;
+            };
+            NSTextField *badge = FindText(ni, @"3");
+            NSString *unselected = bgOf(ni);
+            BOOL a1 = [ni tr_setRoleValue: @"12" forProp: @"badge"];
+            BOOL a2 = [ni tr_setRoleValue: @"yes" forProp: @"selected"];
+            BOOL a3 = [ni tr_setRoleValue: @"accent" forProp: @"badge-kind"];
+            [nb layoutTrellis];
+            TRBoxView *badgeBox = (TRBoxView *)[badge superview];
+            NSString *badgeColour = [badgeBox nodeForSubview: badge].style.otherDeclarations[@"color"];
+            printf("     nav-item: badge '%s' colour %s, row bg %s -> %s\n", [[badge stringValue] UTF8String], [badgeColour UTF8String],
+                   [unselected UTF8String], [bgOf(ni) UTF8String]);
+            Expect("nav-item after load: badge text, selected look and an accent count follow tr_setRoleValue:",
+                   a1 && a2 && a3 && [[badge stringValue] isEqualToString: @"12"] && bgOf(ni) != nil && ![bgOf(ni) isEqualToString: unselected ?: @""]
+                   && [[ni tr_roleValueForProp: @"selected"] isEqualToString: @"yes"] && Contains(badgeColour, @"ccent"));
+            [ni tr_setRoleValue: @"" forProp: @"badge"];
+            [nb layoutTrellis];
+            Expect("...an empty badge hides the count", [badgeBox isSubviewHidden: badge]);
+            Expect("...a value the prop doesn't take, or an unknown prop, changes nothing",
+                   ![ni tr_setRoleValue: @"hot" forProp: @"badge-kind"] && ![ni tr_setRoleValue: @"x" forProp: @"bogus"]);
+            owner.toggles = 0;
+            [(NSButton *)FindButton(ni, @"Inbox") performClick: nil];
+            Expect("...and its button still sends the item's action", owner.toggles == 1);
+          }
+          /* An invalid message on an entry-row with no help=, in a group
+             (App Starter, Windows QA): it shows (the slot frame pass left
+             the label at 10x10 before 31e36ac). */
+          {
+            TRBoxView *ivb = Load(@"<column><group heading=\"About\"><entry-row id=\"ivr\" no-outlet=\"yes\" label=\"What it does\">"
+                                  @"<textarea no-outlet=\"yes\"/></entry-row></group></column>", nil, &err);
+            NSView *ivr = Find(ivb, @"ivr");
+            [ivr tr_setEntryRowInvalid: @"Say a bit more"];
+            [ivb layoutTrellis];
+            NSTextField *msg = FindText(ivb, @"Say a bit more");
+            BOOL shown = msg != nil && NSHeight([msg frame]) > 8 && NSWidth([msg frame]) > 50;
+            for (NSView *p = msg; p && p != ivb; p = [p superview])
+              if ([p isHidden] || ([[p superview] isKindOfClass: [TRBoxView class]] && [(TRBoxView *)[p superview] isSubviewHidden: p])) shown = NO;
+            Expect("entry-row in a group, no help=: an invalid message shows", shown);
+          }
+          /* Mail's message list: row-list and list-row props after load,
+             their slotted children left in place; tags under the subtitle
+             (slot="detail"); a hint at the heading's end (slot="heading-end"). */
+          {
+            TRBoxView *mb = Load(@"<column style=\"width: 420px\"><row-list id=\"lane\" no-outlet=\"yes\" heading=\"Needs me\" count=\"2\">"
+                                 @"<label slot=\"heading-end\" kind=\"caption\">J K move</label>"
+                                 @"<list-row id=\"mr\" no-outlet=\"yes\" title=\"Quarterly plan\" subtitle=\"Jordan Lee\" meta=\"11:21\">"
+                                 @"<tag slot=\"end\" kind=\"accent\">Reply</tag><tag slot=\"detail\">Due Fri</tag><tag slot=\"detail\">High</tag>"
+                                 @"</list-row></row-list></column>", nil, &err);
+            if (mb == nil) printf("     lane load: %s\n", [[err localizedDescription] UTF8String]);
+            NSView *lane = Find(mb, @"lane"), *mr = Find(mb, @"mr");
+            BOOL ok1 = [mr tr_setRoleValue: @"Budget review" forProp: @"title"];
+            BOOL ok2 = [mr tr_setRoleValue: @"Sam Rivera" forProp: @"subtitle"];
+            BOOL ok3 = [mr tr_setRoleValue: @"yes" forProp: @"selected"];
+            BOOL ok4 = [lane tr_setRoleValue: @"Important" forProp: @"heading"];
+            BOOL ok5 = [lane tr_setRoleValue: @"5" forProp: @"count"];
+            [mb layoutTrellis];
+            NSTextField *sub = FindText(mr, @"Sam Rivera"), *due = FindText(mr, @"Due Fri"), *reply = FindText(mr, @"Reply");
+            NSView *duePill = [due superview];
+            NSRect subR = [sub convertRect: [sub bounds] toView: mr], dueR = [duePill convertRect: [duePill bounds] toView: mr];
+            BOOL below = [mr isFlipped] ? NSMinY(dueR) >= NSMaxY(subR) - 0.5 : NSMaxY(dueR) <= NSMinY(subR) + 0.5;
+            Expect("list-row and row-list props after load, slotted children kept (an end tag, detail tags)",
+                   ok1 && ok2 && ok3 && ok4 && ok5 && FindText(mr, @"Budget review") != nil && sub != nil
+                   && reply != nil && NSWidth([reply frame]) > 10 && due != nil && NSWidth([due frame]) > 10
+                   && FindText(lane, @"Important") != nil && FindText(lane, @"5") != nil && FindText(lane, @"J K move") != nil);
+            Expect("list-row slot=\"detail\": its children sit under the subtitle", below && NSMinX(dueR) <= NSMinX(subR) + 1);
+          }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:
             @"<components roles-version=\"1\"><kind element=\"switch-row\" name=\"default\">-tr-on-text: On; -tr-off-text: Off</kind></components>"
@@ -835,6 +1069,43 @@ int main(void)
         NSView *to = Find(cb, @"to"), *cc = Find(cb, @"cc"), *rcpt = Find(cb, @"rcpt");
         Expect("entry-row: a slot=end child sits after the field, inside the row", [cc isDescendantOf: to]
                && NSMinX([cc convertRect: [cc bounds] toView: to]) >= NSMaxX([rcpt convertRect: [rcpt bounds] toView: to]) - 1);
+        /* Tokens added after load, in an entry-row's slot (a display:
+           contents box): the frame pass used to skip the slot, so the
+           chips kept their first frames and their names didn't show. */
+        {
+          TRBoxView *tkb = Load(@"<column><entry-row label=\"To\"><tokens id=\"tk\" no-outlet=\"yes\"/></entry-row></column>", owner, &err);
+          NSWindow *tkw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 480, 160) styleMask: NSWindowStyleMaskTitled
+                                                        backing: NSBackingStoreBuffered defer: YES];
+          [tkw setReleasedWhenClosed: NO];
+          [tkw setContentView: tkb];
+          [tkb layoutTrellis];
+          TRTokenField *tk = (TRTokenField *)Find(tkb, @"tk");
+          [tk setTokens: @[ @"Kim Aho <kim@example.com>", @"Sam Rivera" ]];
+          [tkb layoutTrellis];
+          NSView *chip = [[tk subviews] firstObject];
+          NSTextField *chipName = nil;
+          for (NSView *x in [chip subviews]) if ([x isKindOfClass: [NSTextField class]]) chipName = (NSTextField *)x;
+          printf("     token chip %s, name %s\n", [NSStringFromRect([chip frame]) UTF8String], [NSStringFromRect([chipName frame]) UTF8String]);
+          Expect("tokens set in an entry-row: each chip laid out, its name readable",
+                 [[tk subviews] count] == 3 && NSHeight([chip frame]) < 40 && NSWidth([chipName frame]) > 30
+                 && [[chipName stringValue] isEqualToString: @"Kim Aho"] && NSHeight([tk frame]) >= NSHeight([chip frame]));
+          /* The same skip left a group's rows at their old width when the
+             window widened (an entry-row's focus ring ended short). */
+          TRBoxView *gb = Load(@"<column style=\"padding: 12px\"><group heading=\"Message\">"
+                               @"<entry-row id=\"gr1\" no-outlet=\"yes\" label=\"To\"><field no-outlet=\"yes\"/>"
+                               @"<button no-outlet=\"yes\" slot=\"end\" kind=\"flat\">Cc</button></entry-row></group></column>", owner, &err);
+          [tkw setContentView: gb];
+          [gb layoutTrellis];
+          [gb layoutTrellis];
+          NSView *gr1 = Find(gb, @"gr1");
+          CGFloat narrow = NSWidth([gr1 frame]);
+          [tkw setContentSize: NSMakeSize(800, 160)];
+          [gb layoutTrellis];
+          printf("     group row: %.0f, then %.0f in an 800 window\n", narrow, NSWidth([gr1 frame]));
+          Expect("a group's entry-row follows the window when it widens", NSWidth([gr1 frame]) > narrow + 250);
+          [tkw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
+          [tkw close];
+        }
         Expect("kind=flat and kind=pill paint (styled cells)",
                ![[(NSButton *)cc cell] isMemberOfClass: [NSButtonCell class]]
                && ![[(NSButton *)Find(cb, @"pl") cell] isMemberOfClass: [NSButtonCell class]]);

@@ -52,6 +52,7 @@ TR_EXTERN const NSInteger TRRolesVersion;
 /* kind= values: <button kind=...> and <field kind=...>. */
 TR_EXTERN NSArray<NSString *> *TRButtonKinds(void);   /* primary, secondary, destructive, close, undo, flat, pill */
 TR_EXTERN NSArray<NSString *> *TRFieldKinds(void);    /* search, title */
+TR_EXTERN NSArray<NSString *> *TRTextAreaKinds(void); /* document, quote (since 0.13) */
 TR_EXTERN NSArray<NSString *> *TRSplitKinds(void);    /* sidebar, inspector */
 TR_EXTERN NSArray<NSString *> *TRPopoverKinds(void);  /* suggestions */
 /* The CSS part of the active theme's declarations for <element kind=>
@@ -141,6 +142,28 @@ TR_MAIN_THREAD
 @interface NSView (TRRoleText)
 - (nullable NSString *)tr_roleText;
 - (void)tr_setRoleText:(nullable NSString *)text;
+@end
+
+/* A role's props after load (since 0.13), for roles without slots
+   (nav-item, avatar, tag, badge, ...): the role is built again from its
+   props with this one changed, and the new build's styles, texts and
+   hidden parts go onto these views, so the pack's rules apply as at
+   load; controls keep their targets and actions.
+     [item tr_setRoleValue: @"12" forProp: @"badge"];
+     [item tr_setRoleValue: @"yes" forProp: @"selected"];
+   Returns NO (nothing changed) for a view that isn't a loaded role, an
+   unknown prop, or a value the prop doesn't take. */
+@interface NSView (TRRoleProps)
+- (nullable NSString *)tr_roleValueForProp:(NSString *)prop;
+- (BOOL)tr_setRoleValue:(nullable NSString *)value forProp:(NSString *)prop;
+@end
+
+/* An <avatar>'s name after load (since 0.13): its initials and its
+   colour slot follow, styled by the pack as at load (a row filled in
+   from a template). On any other view these do nothing (nil). */
+@interface NSView (TRAvatar)
+- (nullable NSString *)tr_avatarName;
+- (void)tr_setAvatarName:(NSString *)name;
 @end
 
 /* An <entry-row>'s help and invalid state (help=, invalid=,

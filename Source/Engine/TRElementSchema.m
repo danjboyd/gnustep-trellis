@@ -134,7 +134,8 @@ NSSet<NSString *> *TRRoleElementNames(void)
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects: @"window-header", @"nav-sidebar", @"nav-item", @"row-list", @"list-row",
                                  @"group", @"entry-row", @"tag", @"badge", @"view-switcher", @"view-item",
-                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", @"page", @"form-actions", @"person", nil];
+                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", @"page", @"form-actions", @"person",
+                                 @"avatar", nil];
   });
   return set;
 }
@@ -682,6 +683,406 @@ static BOOL TRIsLookProperty(NSString *p)
       || [p isEqualToString: @"line-height"] || [p isEqualToString: @"letter-spacing"];
 }
 
+
+/* ---- The roles' schema, for lint (Foundation only) ---- */
+
+/* A <prop> element as the schema's JSON form. */
+NSDictionary *TRPropJSONForElement(TRMarkupElement *p, NSString **why)
+{
+  NSDictionary *a = p.attributes;
+  NSString *type = a[@"type"] ?: @"string";
+  NSMutableDictionary *j = [NSMutableDictionary dictionaryWithObject: type forKey: @"type"];
+  if (a[@"values"])
+    {
+      NSMutableArray *vs = [NSMutableArray array];
+      for (NSString *v in [a[@"values"] componentsSeparatedByString: @","])
+        {
+          NSString *t = [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+          if ([t length]) [vs addObject: t];
+        }
+      j[@"values"] = vs;
+    }
+  NSString *req = [a[@"required"] lowercaseString];
+  if ([req isEqualToString: @"yes"] || [req isEqualToString: @"true"]) j[@"required"] = @YES;
+  if (a[@"min"]) j[@"min"] = @([a[@"min"] doubleValue]);
+  if (a[@"max"]) j[@"max"] = @([a[@"max"] doubleValue]);
+  if (a[@"description"]) j[@"description"] = a[@"description"];
+  NSString *d = a[@"default"];
+  if (d)
+    {
+      if ([type isEqualToString: @"boolean"])
+        {
+          NSString *l = [d lowercaseString];
+          if ([l isEqualToString: @"yes"] || [l isEqualToString: @"true"]) j[@"default"] = @YES;
+          else if ([l isEqualToString: @"no"] || [l isEqualToString: @"false"]) j[@"default"] = @NO;
+          else { *why = [NSString stringWithFormat: @"default=\"%@\": use yes or no", d]; return nil; }
+        }
+      else if ([type isEqualToString: @"number"]) j[@"default"] = @([d doubleValue]);
+      else if ([type isEqualToString: @"list"])
+        {
+          NSMutableArray *vs = [NSMutableArray array];
+          for (NSString *v in [d componentsSeparatedByString: @","])
+            {
+              NSString *t = [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+              if ([t length]) [vs addObject: t];
+            }
+          j[@"default"] = vs;
+        }
+      else j[@"default"] = d;
+    }
+  return j;
+}
+
+
+/* The fallback role pack: plain boxes and labels drawn from the theme's
+   --tr-* tokens, so every role renders under any theme. Its props are the
+   roles' schema (Trellis owns them). */
+static NSString *const kTRFallbackRoles =
+  @"<components roles-version=\"1\">\n"
+  @"<style>\n"
+  @"  .tr-tag { align-self: flex-start; align-items: center; padding: 1px var(--tr-space-s); border-radius: 999px;\n"
+  @"            background-color: var(--tr-surface); border: 1px solid var(--tr-border); }\n"
+  @"  .tr-tag-label { font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-tag-accent { background-color: var(--tr-accent); border-color: var(--tr-accent); }\n"
+  @"  .tr-tag-accent .tr-tag-label { color: var(--tr-accent-text); }\n"
+  @"  .tr-tag-warning { background-color: var(--tr-warning); border-color: var(--tr-warning); }\n"
+  @"  .tr-tag-warning .tr-tag-label { color: var(--tr-warning-text); }\n"
+  @"  .tr-tag-success { border-color: var(--tr-accent); }\n"
+  @"  .tr-tag-success .tr-tag-label { color: var(--tr-accent); }\n"
+  @"  .tr-tag-error { border-color: var(--tr-danger); }\n"
+  @"  .tr-tag-error .tr-tag-label { color: var(--tr-danger); }\n"
+  @"  .tr-badge { align-self: center; align-items: center; padding: 0 var(--tr-space-s); border-radius: 999px;\n"
+  @"              background-color: var(--tr-muted); }\n"
+  @"  .tr-badge-label { color: var(--tr-window); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-card { gap: var(--tr-space-s); padding: var(--tr-space-m); border-radius: var(--tr-radius-l);\n"
+  @"             background-color: var(--tr-surface); border: 1px solid var(--tr-muted); }\n"
+  @"  .tr-group { gap: var(--tr-space-s); }\n"
+  @"  .tr-group-heading { font-weight: bold; }\n"
+  @"  .tr-group-description { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-group-body { border: 1px solid var(--tr-border); border-radius: var(--tr-radius); background-color: var(--tr-surface);\n"
+  @"                   -tr-separators: 1px solid var(--tr-border); }\n"
+  @"  .tr-empty-state { flex-grow: 1; align-items: center; justify-content: center; gap: var(--tr-space-m);\n"
+  @"                    padding: var(--tr-space-xl); }\n"
+  @"  .tr-empty-state-icon { width: 32px; height: 32px; }\n"
+  @"  .tr-empty-state-icon- { display: none; }\n"
+  @"  .tr-empty-state-title { font-size: var(--tr-title-font-size); font-weight: bold; }\n"
+  @"  .tr-empty-state-text { color: var(--tr-muted); text-align: center; }\n"
+  @"  .tr-empty-state-actions { gap: var(--tr-space-s); }\n"
+  @"  .tr-empty-state-compact-yes { flex-grow: 0; gap: var(--tr-space-s); padding: var(--tr-space-m) 0; }\n"
+  @"  .tr-empty-state-compact-yes .tr-empty-state-icon { width: 24px; height: 24px; }\n"
+  @"  .tr-form-actions { align-items: center; justify-content: flex-end; gap: var(--tr-space-m); padding: var(--tr-space-m); }\n"
+  @"  .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: var(--tr-space-xs); }\n"
+  @"  .tr-form-actions-buttons { align-items: center; gap: var(--tr-space-s); flex-shrink: 0; }\n"
+  @"  .tr-avatar { border-radius: 999px; align-items: center; justify-content: center; flex-shrink: 0; align-self: center; }\n"
+  @"  .tr-avatar-initials { font-weight: bold; }\n"
+  @"  .tr-avatar-color-1 { background-color: var(--tr-avatar-1); } .tr-avatar-color-1 .tr-avatar-initials { color: var(--tr-avatar-1-text); }\n"
+  @"  .tr-avatar-color-2 { background-color: var(--tr-avatar-2); } .tr-avatar-color-2 .tr-avatar-initials { color: var(--tr-avatar-2-text); }\n"
+  @"  .tr-avatar-color-3 { background-color: var(--tr-avatar-3); } .tr-avatar-color-3 .tr-avatar-initials { color: var(--tr-avatar-3-text); }\n"
+  @"  .tr-avatar-color-4 { background-color: var(--tr-avatar-4); } .tr-avatar-color-4 .tr-avatar-initials { color: var(--tr-avatar-4-text); }\n"
+  @"  .tr-avatar-color-5 { background-color: var(--tr-avatar-5); } .tr-avatar-color-5 .tr-avatar-initials { color: var(--tr-avatar-5-text); }\n"
+  @"  .tr-avatar-color-6 { background-color: var(--tr-avatar-6); } .tr-avatar-color-6 .tr-avatar-initials { color: var(--tr-avatar-6-text); }\n"
+  @"  .tr-avatar-color-7 { background-color: var(--tr-avatar-7); } .tr-avatar-color-7 .tr-avatar-initials { color: var(--tr-avatar-7-text); }\n"
+  @"  .tr-avatar-color-8 { background-color: var(--tr-avatar-8); } .tr-avatar-color-8 .tr-avatar-initials { color: var(--tr-avatar-8-text); }\n"
+  @"  .tr-avatar-color-9 { background-color: var(--tr-avatar-9); } .tr-avatar-color-9 .tr-avatar-initials { color: var(--tr-avatar-9-text); }\n"
+  @"  .tr-avatar-color-10 { background-color: var(--tr-avatar-10); } .tr-avatar-color-10 .tr-avatar-initials { color: var(--tr-avatar-10-text); }\n"
+  @"  .tr-avatar-color-11 { background-color: var(--tr-avatar-11); } .tr-avatar-color-11 .tr-avatar-initials { color: var(--tr-avatar-11-text); }\n"
+  @"  .tr-avatar-color-12 { background-color: var(--tr-avatar-12); } .tr-avatar-color-12 .tr-avatar-initials { color: var(--tr-avatar-12-text); }\n"
+  @"  .tr-avatar-color-13 { background-color: var(--tr-avatar-13); } .tr-avatar-color-13 .tr-avatar-initials { color: var(--tr-avatar-13-text); }\n"
+  @"  .tr-avatar-color-14 { background-color: var(--tr-avatar-14); } .tr-avatar-color-14 .tr-avatar-initials { color: var(--tr-avatar-14-text); }\n"
+  @"  .tr-person { align-items: center; gap: var(--tr-space-s); align-self: flex-start; }\n"
+  @"  .tr-person-picture { width: 28px; height: 28px; border-radius: 999px; background-color: var(--tr-accent);\n"
+  @"                       align-items: center; justify-content: center; flex-shrink: 0; }\n"
+  @"  .tr-person-initials { color: var(--tr-accent-text); font-size: var(--tr-small-font-size); font-weight: bold; }\n"
+  @"  .tr-person-image { width: 28px; height: 28px; }\n"
+  @"  .tr-person-remove-no { display: none; }\n"
+  @"  .tr-page { flex-grow: 1; align-items: center; padding: var(--tr-space-l) var(--tr-space-m); }\n"
+  @"  .tr-page-body { width: 100%; max-width: 640px; gap: var(--tr-space-l); }\n"
+  @"  .tr-banner { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);\n"
+  @"               background-color: var(--tr-surface); border-bottom: 1px solid var(--tr-border); }\n"
+  @"  .tr-banner-text { flex-grow: 1; flex-shrink: 1; }\n"
+  @"  .tr-banner-title { font-weight: bold; flex-shrink: 0; }\n"
+  @"  .tr-banner-warning .tr-banner-title { color: var(--tr-warning-text); }\n"
+  @"  .tr-banner-error .tr-banner-title { color: var(--tr-danger); }\n"
+  @"  .tr-banner-actions { gap: var(--tr-space-s); }\n"
+  @"  .tr-banner-warning { background-color: var(--tr-warning); }\n"
+  @"  .tr-banner-warning .tr-banner-text { color: var(--tr-warning-text); }\n"
+  @"  .tr-banner-error .tr-banner-text { color: var(--tr-danger); }\n"
+  @"  .tr-row-list { gap: var(--tr-space-xs); }\n"
+  @"  .tr-row-list-head { align-items: baseline; gap: var(--tr-space-s); }\n"
+  @"  .tr-row-list-heading { font-weight: bold; }\n"
+  @"  .tr-row-list-head-space { flex-grow: 1; }\n"
+  @"  .tr-row-list-head-end { align-items: center; gap: var(--tr-space-s); }\n"
+  @"  .tr-list-row-detail { gap: var(--tr-space-xs); flex-wrap: wrap; padding-top: var(--tr-space-xs); }\n"
+  @"  .tr-row-list-count { color: var(--tr-muted); }\n"
+  @"  .tr-row-list-rows { border: 1px solid var(--tr-border); border-radius: var(--tr-radius); background-color: var(--tr-surface);\n"
+  @"                      -tr-separators: 1px solid var(--tr-border); }\n"
+  @"  .tr-list-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }\n"
+  @"  .tr-list-row-start { align-items: center; gap: var(--tr-space-xs); }\n"
+  @"  .tr-list-row-end { align-items: center; gap: var(--tr-space-xs); }\n"
+  @"  .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
+  @"  .tr-list-row-subtitle { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-list-row-meta { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }\n"
+  @"  .tr-list-row-selected-yes { background-color: var(--tr-highlight); }\n"
+  @"  .tr-list-row-selected-yes .tr-list-row-title { color: var(--tr-highlight-text); }\n"
+  @"  .tr-toast { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);\n"
+  @"              border-radius: var(--tr-radius-l); background-color: var(--tr-text); }\n"
+  @"  .tr-toast-text { color: var(--tr-window); }\n"
+  @"  .tr-toast-actions { gap: var(--tr-space-s); }\n"
+  @"  .tr-dialog { width: 380px; gap: var(--tr-space-m); padding: var(--tr-space-l);\n"
+  @"               background-color: var(--tr-window); border: 1px solid var(--tr-border); border-radius: var(--tr-radius-l); }\n"
+  @"  .tr-dialog-title { font-size: var(--tr-title-font-size); font-weight: bold; }\n"
+  @"  .tr-dialog-actions { justify-content: flex-end; gap: var(--tr-space-s); }\n"
+  @"  .tr-nav-sidebar { gap: 2px; padding: var(--tr-space-s); }\n"
+  @"  .tr-nav-item { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-xs) var(--tr-space-s);\n"
+  @"                 border-radius: var(--tr-radius); }\n"
+  @"  .tr-nav-item-selected-yes { background-color: var(--tr-highlight); }\n"
+  @"  .tr-nav-item-selected-yes .tr-nav-item-title { color: var(--tr-highlight-text); }\n"
+  @"  .tr-nav-item-icon { width: 16px; height: 16px; }\n"
+  @"  .tr-nav-item-icon- { display: none; }\n"
+  @"  .tr-nav-item-space { flex-grow: 1; }\n"
+  @"  .tr-nav-item-badge { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-nav-item-badge- { display: none; }\n"
+  @"  .tr-nav-item-badge-kind-accent { color: var(--tr-accent); font-weight: bold; }\n"
+  @"  .tr-nav-item-key { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-entry-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }\n"
+  @"  .tr-entry-row-label { color: var(--tr-muted); flex-shrink: 0; }\n"
+  @"  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
+  @"  .tr-entry-row-end { align-items: center; gap: var(--tr-space-xs); }\n"
+  @"  .tr-switch-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }\n"
+  @"  .tr-switch-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
+  @"  .tr-switch-row-subtitle { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-switch-row-end { align-items: center; flex-shrink: 0; gap: var(--tr-space-s); }\n"
+  @"  .tr-switch-row-start { align-items: center; flex-shrink: 0; }\n"
+  @"  .tr-switch-row-state { color: var(--tr-muted); }\n"
+  @"  .tr-kbd { align-self: center; padding: 0 var(--tr-space-xs); border: 1px solid var(--tr-border);\n"
+  @"            border-bottom-width: 2px; border-radius: var(--tr-radius-s); background-color: var(--tr-surface); }\n"
+  @"  .tr-kbd-label { font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-entry-row-meta { gap: var(--tr-space-s); margin: 0 var(--tr-space-m) var(--tr-space-s) var(--tr-space-m); }\n"
+  @"  .tr-entry-row-help { color: var(--tr-muted); font-size: 11px; flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
+  @"  .tr-entry-row-status { font-size: 11px; flex-shrink: 0; }\n"
+  @"  .tr-entry-row-status-success { color: var(--tr-success-text); }\n"
+  @"  .tr-entry-row-status-error { color: var(--tr-error); }\n"
+  @"  .tr-entry-row-count { color: var(--tr-muted); font-size: 11px; flex-shrink: 0; }\n"
+  @"</style>\n"
+  @"<kind element=\"label\" name=\"title\">font-size: 20px; font-weight: bold</kind>\n"
+  @"<kind element=\"label\" name=\"subtitle\">font-size: var(--tr-title-font-size); font-weight: bold</kind>\n"
+  @"<kind element=\"label\" name=\"body-strong\">font-weight: bold</kind>\n"
+  @"<kind element=\"label\" name=\"caption\">font-size: var(--tr-small-font-size); color: var(--tr-muted)</kind>\n"
+
+  @"<component name=\"tag\" description=\"A short status label on a row\">\n"
+  @"  <prop name=\"kind\" type=\"enum\" values=\"neutral, accent, warning, success, error\" default=\"neutral\"/>\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-tag tr-tag-{kind}\"><label id=\"tr-tag-text\" class=\"tr-tag-label\">{text}</label></row>\n"
+  @"</component>\n"
+  @"<component name=\"badge\" description=\"A count\">\n"
+  @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-badge\"><label class=\"tr-badge-label\">{count}</label></row>\n"
+  @"</component>\n"
+  @"<component name=\"card\" description=\"A grouped block of content\">\n"
+  @"  <column class=\"tr-card\"><slot/></column>\n"
+  @"</component>\n"
+  @"<component name=\"group\" description=\"A titled set of rows\">\n"
+  @"  <prop name=\"heading\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"description\" type=\"string\" default=\"\"/>\n"
+  @"  <column class=\"tr-group\">\n"
+  @"    <label class=\"tr-group-heading\">{heading}</label>\n"
+  @"    <label class=\"tr-group-description\" wraps=\"yes\">{description}</label>\n"
+  @"    <column class=\"tr-group-body\"><slot/></column>\n"
+  @"  </column>\n"
+  @"</component>\n"
+  @"<component name=\"empty-state\" description=\"Nothing to show yet\">\n"
+  @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"compact\" type=\"enum\" values=\"no, yes\" default=\"no\"/>\n"
+  @"  <column class=\"tr-empty-state tr-empty-state-compact-{compact}\">\n"
+  @"    <label class=\"tr-empty-state-icon tr-empty-state-icon-{icon}\" icon=\"{icon}\"/>\n"
+  @"    <label class=\"tr-empty-state-title\">{title}</label>\n"
+  @"    <label id=\"tr-empty-state-text\" class=\"tr-empty-state-text\" wraps=\"yes\">{text}</label>\n"
+  @"    <row class=\"tr-empty-state-actions\"><slot/></row>\n"
+  @"  </column>\n"
+  @"</component>\n"
+  @"<component name=\"banner\" description=\"A lasting message across the window\">\n"
+  @"  <prop name=\"kind\" type=\"enum\" values=\"info, warning, error, success\" default=\"info\"/>\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-banner tr-banner-{kind}\">\n"
+  @"    <label id=\"tr-banner-title\" class=\"tr-banner-title\">{title}</label>\n"
+  @"    <label id=\"tr-banner-text\" class=\"tr-banner-text\" wraps=\"yes\">{text}</label>\n"
+  @"    <row class=\"tr-banner-actions\"><slot/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"row-list\" description=\"A list of things to act on\">\n"
+  @"  <prop name=\"heading\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
+  @"  <column class=\"tr-row-list\">\n"
+  @"    <row class=\"tr-row-list-head\"><label class=\"tr-row-list-heading\">{heading}</label>"
+  @"<label class=\"tr-row-list-count\">{count}</label><box class=\"tr-row-list-head-space\"/>"
+  @"<row class=\"tr-row-list-head-end\"><slot name=\"heading-end\"/></row></row>\n"
+  @"    <column class=\"tr-row-list-rows\"><slot/></column>\n"
+  @"  </column>\n"
+  @"</component>\n"
+  @"<component name=\"list-row\" description=\"One row of a row-list\">\n"
+  @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"subtitle\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"meta\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"unread\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <prop name=\"selected\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <prop name=\"action\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-list-row tr-list-row-unread-{unread} tr-list-row-selected-{selected}\">\n"
+  @"    <row class=\"tr-list-row-start\"><label class=\"tr-list-row-icon tr-list-row-icon-{icon}\" icon=\"{icon}\"/><slot name=\"start\"/></row>\n"
+  @"    <column class=\"tr-list-row-text\"><label class=\"tr-list-row-title\">{title}</label>"
+  @"<label class=\"tr-list-row-subtitle\">{subtitle}</label>"
+  @"<row class=\"tr-list-row-detail\"><slot name=\"detail\"/></row></column>\n"
+  @"    <label class=\"tr-list-row-meta\">{meta}</label>\n"
+  @"    <row class=\"tr-list-row-end\"><slot name=\"end\"/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"toast\" description=\"A passing message with an undo\">\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"timeout\" type=\"number\" min=\"0\" default=\"5\"/>\n"
+  @"  <row class=\"tr-toast\">\n"
+  @"    <label id=\"tr-toast-text\" class=\"tr-toast-text\">{text}</label>\n"
+  @"    <row class=\"tr-toast-actions\"><slot/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"dialog\" description=\"A question the window asks\">\n"
+  @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <column class=\"tr-dialog\">\n"
+  @"    <label id=\"tr-dialog-title\" class=\"tr-dialog-title\" wraps=\"yes\">{title}</label>\n"
+  @"    <label id=\"tr-dialog-text\" class=\"tr-dialog-text\" wraps=\"yes\">{text}</label>\n"
+  @"    <column class=\"tr-dialog-content\"><slot/></column>\n"
+  @"    <row id=\"tr-dialog-actions\" class=\"tr-dialog-actions\"/>\n"
+  @"  </column>\n"
+  @"</component>\n"
+  @"<component name=\"nav-sidebar\" description=\"The window's top-level places\">\n"
+  @"  <column class=\"tr-nav-sidebar\"><slot/></column>\n"
+  @"</component>\n"
+  @"<component name=\"nav-item\" description=\"One place in a nav-sidebar\">\n"
+  @"  <prop name=\"title\" type=\"string\" required=\"yes\"/>\n"
+  @"  <prop name=\"action\" type=\"string\" required=\"yes\"/>\n"
+  @"  <prop name=\"badge\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"key\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"selected\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <prop name=\"badge-kind\" type=\"enum\" values=\"neutral, accent\" default=\"neutral\"/>\n"
+  @"  <row class=\"tr-nav-item tr-nav-item-selected-{selected}\">\n"
+  @"    <label class=\"tr-nav-item-icon tr-nav-item-icon-{icon}\" icon=\"{icon}\"/>\n"
+  @"    <button class=\"tr-nav-item-title\" bordered=\"no\" action=\"{action}\" arg=\"{arg}\">{title}</button>\n"
+  @"    <box class=\"tr-nav-item-space\"/>\n"
+  @"    <label class=\"tr-nav-item-badge tr-nav-item-badge-kind-{badge-kind} tr-nav-item-badge-{badge}\">{badge}</label>\n"
+  @"    <label class=\"tr-nav-item-key\">{key}</label>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"form-actions\" description=\"A form's commit buttons (and a hint), placed by the pack\">\n"
+  @"  <row class=\"tr-form-actions\">\n"
+  @"    <row class=\"tr-form-actions-hint\"><slot name=\"hint\"/></row>\n"
+  @"    <row class=\"tr-form-actions-buttons\"><slot/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"avatar\" description=\"A person's initials on a colour picked from their name (AdwAvatar)\">\n"
+  @"  <prop name=\"name\" type=\"string\" required=\"yes\"/>\n"
+  @"  <prop name=\"size\" type=\"number\" min=\"16\" max=\"128\" default=\"32\"/>\n"
+  @"  <row class=\"tr-avatar tr-avatar-color-{color}\">"
+  @"<label id=\"tr-avatar-initials\" class=\"tr-avatar-initials\">{initials}</label></row>\n"
+  @"</component>\n"
+  @"<component name=\"person\" description=\"A person: their picture (or initials) and name, optionally removable\">\n"
+  @"  <prop name=\"name\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"initials\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"image\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"removable\" type=\"enum\" values=\"no, yes\" default=\"no\"/>\n"
+  @"  <row class=\"tr-person\">\n"
+  @"    <row class=\"tr-person-picture\">\n"
+  @"      <label id=\"tr-person-initials\" class=\"tr-person-initials\">{initials}</label>\n"
+  @"      <image id=\"tr-person-image\" class=\"tr-person-image\" name=\"{image}\"/>\n"
+  @"    </row>\n"
+  @"    <label id=\"tr-person-name\" class=\"tr-person-name\">{name}</label>\n"
+  @"    <row class=\"tr-person-remove-{removable}\"><slot name=\"remove\"/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"page\" description=\"A page of content, centred at a readable width (AdwClamp)\">\n"
+  @"  <column class=\"tr-page\"><column class=\"tr-page-body\"><slot/></column></column>\n"
+  @"</component>\n"
+  @"<component name=\"switch-row\" description=\"An on/off setting: a title (and subtitle) with a switch at the end\">\n"
+  @"  <prop name=\"title\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"subtitle\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-switch-row\">\n"
+  @"    <row class=\"tr-switch-row-start\"><slot name=\"start\"/></row>\n"
+  @"    <column class=\"tr-switch-row-text\">\n"
+  @"      <label class=\"tr-switch-row-title\" wraps=\"yes\">{title}</label>\n"
+  @"      <label class=\"tr-switch-row-subtitle\" wraps=\"yes\">{subtitle}</label>\n"
+  @"    </column>\n"
+  @"    <row class=\"tr-switch-row-end\"><label id=\"tr-switch-row-state\" class=\"tr-switch-row-state\"></label><slot/></row>\n"
+  @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"kbd\" description=\"A key, as on the keyboard (a keycap)\">\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-kbd\"><label id=\"tr-kbd-text\" class=\"tr-kbd-label\">{text}</label></row>\n"
+  @"</component>\n"
+  @"<component name=\"entry-row\" description=\"A labelled field (a field, tokens or textarea child)\">\n"
+  @"  <prop name=\"label\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"help\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"invalid\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"status\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"status-kind\" type=\"enum\" values=\"none, success, error\" default=\"none\"/>\n"
+  @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"layout\" type=\"enum\" values=\"stacked, inline\" default=\"stacked\"/>\n"
+  @"  <column class=\"tr-entry-row-wrap tr-entry-row-layout-{layout}\">\n"
+  @"    <row class=\"tr-entry-row\">\n"
+  @"      <label id=\"tr-entry-row-label\" class=\"tr-entry-row-label\">{label}</label>\n"
+  @"      <column class=\"tr-entry-row-field\"><slot/></column>\n"
+  @"      <row class=\"tr-entry-row-end\"><slot name=\"end\"/></row>\n"
+  @"    </row>\n"
+  @"    <row id=\"tr-entry-row-meta\" class=\"tr-entry-row-meta\">\n"
+  @"      <label id=\"tr-entry-row-help\" class=\"tr-entry-row-help\" wraps=\"yes\">{help}</label>\n"
+  @"      <label id=\"tr-entry-row-status\" class=\"tr-entry-row-status tr-entry-row-status-{status-kind}\">{status}</label>\n"
+  @"      <label id=\"tr-entry-row-count\" class=\"tr-entry-row-count\">{count}</label>\n"
+  @"    </row>\n"
+  @"  </column>\n"
+  @"</component>\n"
+  @"</components>\n";
+
+NSString *TRFallbackRolesSource(void) { return kTRFallbackRoles; }
+
+NSArray<NSString *> *TRLabelKinds(void) { return @[ @"title", @"subtitle", @"body-strong", @"caption" ]; }
+
+/* The roles' props, from the fallback pack's <component>s. */
+TRElementSchema *TRRolePropsSchema(void)
+{
+  static TRElementSchema *schema;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    TRElementSchema *s = [TRElementSchema new];
+    NSError *err = nil;
+    TRMarkupDocument *d = [TRMarkupDocument documentWithString: kTRFallbackRoles name: @"fallback roles" error: &err];
+    for (TRMarkupElement *c in d.root.children)
+      {
+        if (![c.name isEqualToString: @"component"] || [c.attributes[@"name"] length] == 0) continue;
+        NSMutableDictionary *props = [NSMutableDictionary dictionary];
+        BOOL slot = NO;
+        NSMutableArray *walk = [NSMutableArray arrayWithArray: c.children];
+        while ([walk count])
+          {
+            TRMarkupElement *k = [walk lastObject];
+            [walk removeLastObject];
+            if ([k.name isEqualToString: @"slot"]) slot = YES;
+            [walk addObjectsFromArray: k.children];
+          }
+        for (TRMarkupElement *k in c.children)
+          if ([k.name isEqualToString: @"prop"] && [k.attributes[@"name"] length])
+            {
+              NSString *why = nil;
+              NSDictionary *pj = TRPropJSONForElement(k, &why);
+              TRProp *p = pj ? [TRProp propWithJSONObject: pj] : nil;
+              if (p) props[k.attributes[@"name"]] = p;
+            }
+        [s addElement: c.attributes[@"name"] props: props acceptsChildren: slot error: NULL];
+      }
+    schema = s;
+  });
+  return schema;
+}
+
 static void TRRoleFinding(NSMutableArray *out, NSString *severity, NSUInteger line, NSString *msg)
 {
   [out addObject: @{@"rule": @"role", @"severity": severity, @"path": @"", @"line": @(line), @"column": @0, @"message": msg}];
@@ -703,6 +1104,22 @@ NSArray *TRRolesFindings(TRMarkupDocument *doc)
       NSString *kind = e.attributes[@"kind"];
       BOOL role = [TRRoleElementNames() containsObject: n];
       BOOL kinded = kind != nil && ([n isEqualToString: @"button"] || [n isEqualToString: @"field"]);
+      /* What the loader rejects: a role's unknown or mistyped props, and a
+         label kind that isn't on the type ramp. */
+      if (role && TRRolePropsSchema().elements[n] != nil)
+        {
+          NSError *perr = nil;
+          if ([TRRolePropsSchema() checkElement: e inDocument: doc error: &perr] == nil)
+            {
+              NSString *m = [perr localizedDescription] ?: @"bad props";
+              NSRange colon = [m rangeOfString: @": <"];   /* drop the file:line: prefix */
+              if (colon.location != NSNotFound) m = [m substringFromIndex: colon.location + 2];
+              TRRoleFinding(out, @"error", e.line, m);
+            }
+        }
+      if (([n isEqualToString: @"label"] || [n isEqualToString: @"text"]) && kind != nil && ![TRLabelKinds() containsObject: kind])
+        TRRoleFinding(out, @"error", e.line, [NSString stringWithFormat:
+          @"<%@ kind=\"%@\">: use %@", n, kind, [TRLabelKinds() componentsJoinedByString: @", "]]);
       if (role || kinded)
         for (TRMatchedDeclarations *m in [doc rawDeclarationsForElement: e])
           {

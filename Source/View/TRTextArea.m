@@ -6,6 +6,7 @@
 
 #import "TRTextArea.h"
 #import "TRBoxView.h"
+#import "TRRoles.h"
 
 @interface TRTextArea ()
 - (void)tr_heightMayHaveChanged;
@@ -18,6 +19,25 @@
   CGFloat _lastHeight;
   NSTextFieldCell *_bezelCell;
   BOOL _bareFieldInset;
+  NSSize _baseInset;     /* the inset its own look gives (a field's, or 0x2) */
+  NSSize _cssPadding;    /* CSS padding, on top; not part of its measured size */
+}
+
+static NSString *const TRMarkAttribute = @"TRMark";
+
+/* The text's inset: its own look's plus the CSS padding. */
+- (void)tr_setBaseInset:(NSSize)inset
+{
+  _baseInset = inset;
+  [self setTextContainerInset: NSMakeSize(inset.width + _cssPadding.width, inset.height + _cssPadding.height)];
+}
+
+- (void)tr_setTextPadding:(NSSize)padding
+{
+  if (NSEqualSizes(padding, _cssPadding)) return;
+  _cssPadding = padding;
+  [self tr_setBaseInset: _baseInset];
+  [self setNeedsDisplay: YES];
 }
 
 /* Bare (an entry-row's -tr-bordered: no): the text starts where a bare
@@ -40,10 +60,10 @@
   if (flag)
     {
       [self setDrawsBackground: NO];
-      [self setTextContainerInset: NSMakeSize(4, 5)];   /* about a field's text inset */
+      [self tr_setBaseInset: NSMakeSize(4, 5)];   /* about a field's text inset */
     }
   else
-    [self setTextContainerInset: NSMakeSize(0, 2)];
+    [self tr_setBaseInset: NSMakeSize(0, 2)];
   _lastHeight = 0;
   [self tr_matchFieldTextInset];
   [self tr_heightMayHaveChanged];
@@ -66,7 +86,7 @@
       [[self textContainer] setWidthTracksTextView: YES];
       [[self textContainer] setHeightTracksTextView: NO];
       [[self textContainer] setContainerSize: NSMakeSize(NSWidth(frame), 1e7)];
-      [self setTextContainerInset: NSMakeSize(0, 2)];
+      [self tr_setBaseInset: NSMakeSize(0, 2)];
       [self setFont: [NSFont userFontOfSize: 0] ?: [NSFont systemFontOfSize: 0]];
     }
   return self;
@@ -87,12 +107,65 @@
   return a;
 }
 
+/* The marked ranges, from the text's own attribute (so they follow edits). */
+- (NSArray<NSValue *> *)tr_markedRanges
+{
+  NSMutableArray *out = [NSMutableArray array];
+  NSTextStorage *ts = [self textStorage];
+  NSUInteger i = 0, n = [ts length];
+  while (i < n)
+    {
+      NSRange r;
+      id m = [ts attribute: TRMarkAttribute atIndex: i longestEffectiveRange: &r inRange: NSMakeRange(i, n - i)];
+      if (m) [out addObject: [NSValue valueWithRange: r]];
+      i = NSMaxRange(r);
+    }
+  return out;
+}
+
+static NSColor *TRMarkColor(void)
+{
+  /* The active pack's token first (adwaita: the accent over the view),
+     then the built-in (CSS Mark). */
+  NSString *c = [TRRolePack themeTokensForActiveTheme][@"--tr-mark"] ?: [TRMarkupDocument builtinCustomProperties][@"--tr-mark"];
+  return (c ? TRColorFromCSS(c) : nil) ?: [NSColor selectedTextBackgroundColor];
+}
+
+- (void)tr_applyMarks:(NSArray<NSValue *> *)ranges
+{
+  NSTextStorage *ts = [self textStorage];
+  NSColor *c = TRMarkColor();
+  for (NSValue *v in ranges)
+    {
+      NSRange r = NSIntersectionRange([v rangeValue], NSMakeRange(0, [ts length]));
+      if (r.length == 0) continue;
+      [ts addAttribute: TRMarkAttribute value: @YES range: r];
+      [ts addAttribute: NSBackgroundColorAttributeName value: c range: r];
+    }
+  [self setNeedsDisplay: YES];
+}
+
+- (void)tr_markRange:(NSRange)range { [self tr_applyMarks: @[ [NSValue valueWithRange: range] ]]; }
+
+- (void)tr_clearMarks
+{
+  NSTextStorage *ts = [self textStorage];
+  for (NSValue *v in [self tr_markedRanges])
+    {
+      [ts removeAttribute: TRMarkAttribute range: [v rangeValue]];
+      [ts removeAttribute: NSBackgroundColorAttributeName range: [v rangeValue]];
+    }
+  [self setNeedsDisplay: YES];
+}
+
 /* Restyles the whole text (plain text: one style) and future typing. */
 - (void)tr_restyle
 {
   NSDictionary *a = [self tr_textAttributes];
   NSTextStorage *ts = [self textStorage];
+  NSArray *marks = [self tr_markedRanges];
   if ([ts length]) [ts setAttributes: a range: NSMakeRange(0, [ts length])];
+  if ([marks count]) [self tr_applyMarks: marks];
   [self setTypingAttributes: a];
   if (a[NSParagraphStyleAttributeName]) [self setDefaultParagraphStyle: a[NSParagraphStyleAttributeName]];
   [self tr_heightMayHaveChanged];
@@ -108,7 +181,7 @@
 
 - (NSSize)trellisSizeForWidth:(CGFloat)width
 {
-  NSSize inset = [self textContainerInset];
+  NSSize inset = _baseInset;   /* the CSS padding is Trellis's to add */
   CGFloat pad = [[self textContainer] lineFragmentPadding];
   CGFloat w = MAX(1, width - 2 * inset.width);
   /* Measured on a copy, so the live layout isn't disturbed. */
@@ -164,6 +237,18 @@
   [super setString: string ?: @""];
   [self tr_restyle];
   [self setNeedsDisplay: YES];
+}
+
+/* Tab leaves the field, as in a form (unless acceptsTab). */
+- (void)insertTab:(id)sender
+{
+  if (_acceptsTab) { [super insertTab: sender]; return; }
+  [[self window] selectKeyViewFollowingView: self];
+}
+- (void)insertBacktab:(id)sender
+{
+  if (_acceptsTab) { [super insertBacktab: sender]; return; }
+  [[self window] selectKeyViewPrecedingView: self];
 }
 
 - (BOOL)becomeFirstResponder { [self setNeedsDisplay: YES]; return [super becomeFirstResponder]; }

@@ -17,6 +17,7 @@
 #import "TRLoader.h"
 #import "TRWrapButton.h"
 #import "TRToggleButton.h"
+#import "TRTextArea.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <time.h>
@@ -609,6 +610,9 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       if ([view isKindOfClass: [TRIconImageView class]]) ((TRIconImageView *)view).iconOpacity = o;
       else [view setAlphaValue: o];
     }
+  /* A symbolic icon takes the label's colour. */
+  if ([view isKindOfClass: [TRIconImageView class]])
+    ((TRIconImageView *)view).iconColor = decls[@"color"] ? TRColorFromCSS(decls[@"color"]) : nil;
   /* Views that style themselves (<textarea>). */
   if ([view respondsToSelector: @selector(trellisApplyDeclarations:)])
     {
@@ -1229,7 +1233,8 @@ static BOOL TRIsPaintOnlyProperty(NSString *name)
              @"border-bottom-color", @"border-style", @"border-left-style", @"border-top-style",
              @"border-right-style", @"border-bottom-style", @"border-radius", @"box-shadow",
              @"border-top-left-radius", @"border-top-right-radius", @"border-bottom-right-radius", @"border-bottom-left-radius",
-             @"cursor", @"outline", @"outline-color", @"outline-style", @"-tr-layout-transition", nil];
+             @"cursor", @"outline", @"outline-color", @"outline-style", @"outline-width", @"outline-offset",
+             @"-tr-layout-transition", nil];
   });
   return [paint containsObject: name];
 }
@@ -2688,6 +2693,11 @@ static NSUInteger gTRAppliedStamp = 0;
                 }
             }
           [v setFrame: nf];
+          /* A textarea insets its text by its CSS padding (its frame,
+             like any leaf's, includes it). */
+          if ([v isKindOfClass: [TRTextArea class]])
+            [(TRTextArea *)v tr_setTextPadding: NSMakeSize(MAX([c layoutPaddingForEdge: TREdgeLeft], [c layoutPaddingForEdge: TREdgeRight]),
+                                                            MAX([c layoutPaddingForEdge: TREdgeTop], [c layoutPaddingForEdge: TREdgeBottom]))];
           /* A box invalidates itself in -setFrame:; other views here. */
           if (![v isKindOfClass: [TRBoxView class]] && !NSEqualRects(old, nf))
             TRInvalidateFrameChange(v, old);
@@ -2700,9 +2710,13 @@ static NSUInteger gTRAppliedStamp = 0;
          only the path to it. Since the layout before this one, not just
          in this one: a layout whose frames never reached the views (a
          measuring pass, a content-height query) would otherwise leave the
-         views on an older size (Mail AI, 0.12.0). */
+         views on an older size (Mail AI, 0.12.0). Never a display:
+         contents box (a role's slot): the engine lays out its children
+         from the parent and never this node, so it always looks
+         unchanged; skipping it left children added later (a token
+         field's chips, in an entry-row) at their first frames. */
       if ([v isKindOfClass: [TRBoxView class]]
-          && !(!hidden && wasShown && gTRSkipUnchangedApply
+          && !(!hidden && wasShown && gTRSkipUnchangedApply && st.display != TRDisplayContents
                && TRNodeSubtreeUnchangedSinceStamp(c, gTRAppliedStamp)))
         [(TRBoxView *)v applyFramesInheriting: transition easing: easing];
     }
@@ -3200,6 +3214,7 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
   TR_TRACE_BEGIN("Draw", trace);
   [self drawBoxInRect: dirty];
   [self tr_drawChildShadows];
+  [self tr_drawOutline];
   TR_TRACE_END("Draw", trace);
 }
 
@@ -3218,6 +3233,65 @@ static NSColor *TRPaintColor(NSString *css)
   if (c != nil && (first == '#' || first == 'r' || first == 'R') && [cache count] < 1024)
     cache[css] = c;
   return c;
+}
+
+/* outline (since 0.13): a ring that takes no layout space, after the
+   border, following the border radius, clipped to the box: libadwaita's
+   focus ring is outline: 2px solid; outline-offset: -2px, inside the box,
+   so a focused row doesn't move. A positive offset (outside the box) is
+   clipped to it. */
+- (void)tr_drawOutline
+{
+  NSDictionary *d = _node.style.otherDeclarations;
+  NSString *shorthand = d[@"outline"];
+  if (shorthand == nil && d[@"outline-style"] == nil && d[@"outline-width"] == nil && d[@"outline-color"] == nil) return;
+  CGFloat width = 3;   /* CSS's medium */
+  NSString *style = @"none", *colour = nil;
+  for (NSString *w in [[shorthand ?: @"" stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]
+                        componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]])
+    {
+      if ([w length] == 0) continue;
+      NSString *l = [w lowercaseString];
+      if ([@[ @"none", @"hidden", @"solid", @"dashed", @"dotted", @"double", @"auto" ] containsObject: l]) style = l;
+      else if ([l hasSuffix: @"px"] || ([l doubleValue] > 0 && [l rangeOfCharacterFromSet: [NSCharacterSet letterCharacterSet]].location == NSNotFound))
+        width = [l doubleValue];
+      else if ([l isEqualToString: @"thin"]) width = 1;
+      else if ([l isEqualToString: @"medium"]) width = 3;
+      else if ([l isEqualToString: @"thick"]) width = 5;
+      else colour = colour ? [colour stringByAppendingFormat: @" %@", w] : w;
+    }
+  if (d[@"outline-style"]) style = [d[@"outline-style"] lowercaseString];
+  if (d[@"outline-width"]) width = [d[@"outline-width"] doubleValue];
+  if (d[@"outline-color"]) colour = d[@"outline-color"];
+  if ([style isEqualToString: @"none"] || [style isEqualToString: @"hidden"] || width <= 0) return;
+  NSColor *c = colour ? TRColorFromCSS(colour) : (d[@"color"] ? TRColorFromCSS(d[@"color"]) : [NSColor controlTextColor]);
+  if (c == nil) return;
+  CGFloat offset = [d[@"outline-offset"] doubleValue];
+  NSRect b = [self bounds];
+  NSRect outer = NSInsetRect(b, -(offset + width), -(offset + width));
+  NSRect inner = NSInsetRect(outer, width, width);
+  if (NSWidth(inner) <= 0 || NSHeight(inner) <= 0) return;
+  /* Each corner follows the border's radius at that corner (the shorthand
+     is stored as the four corners), grown or shrunk by the offset. */
+  CGFloat radius = MIN(MAX(0, [d[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
+  static NSString *const ck[4] = { @"border-top-left-radius", @"border-top-right-radius",
+                                   @"border-bottom-right-radius", @"border-bottom-left-radius" };
+  CGFloat ro[4], ri[4];
+  for (int i = 0; i < 4; i++)
+    {
+      CGFloat r = d[ck[i]] ? MIN(MAX(0, [d[ck[i]] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2) : radius;
+      ro[i] = r > 0 ? MAX(0, r + offset + width) : 0;
+      ri[i] = MAX(0, ro[i] - width);
+    }
+  NSBezierPath *ring = TRCornerPath(outer, ro);
+  [ring appendBezierPath: TRCornerPath(inner, ri)];
+#ifdef GNUSTEP
+  [ring setWindingRule: NSEvenOddWindingRule];
+#else
+  [ring setWindingRule: NSWindingRuleEvenOdd];
+#endif
+  [c set];
+  [ring fill];
 }
 
 /* The children as laid out, looking through display: contents boxes (a

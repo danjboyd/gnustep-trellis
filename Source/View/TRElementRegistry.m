@@ -100,53 +100,6 @@ static NSError *TRComponentError(NSString *docName, TRMarkupElement *e, NSString
   return [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: info];
 }
 
-/* A <prop> element as the schema's JSON form. */
-static NSDictionary *TRPropJSON(TRMarkupElement *p, NSString **why)
-{
-  NSDictionary *a = p.attributes;
-  NSString *type = a[@"type"] ?: @"string";
-  NSMutableDictionary *j = [NSMutableDictionary dictionaryWithObject: type forKey: @"type"];
-  if (a[@"values"])
-    {
-      NSMutableArray *vs = [NSMutableArray array];
-      for (NSString *v in [a[@"values"] componentsSeparatedByString: @","])
-        {
-          NSString *t = [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
-          if ([t length]) [vs addObject: t];
-        }
-      j[@"values"] = vs;
-    }
-  NSString *req = [a[@"required"] lowercaseString];
-  if ([req isEqualToString: @"yes"] || [req isEqualToString: @"true"]) j[@"required"] = @YES;
-  if (a[@"min"]) j[@"min"] = @([a[@"min"] doubleValue]);
-  if (a[@"max"]) j[@"max"] = @([a[@"max"] doubleValue]);
-  if (a[@"description"]) j[@"description"] = a[@"description"];
-  NSString *d = a[@"default"];
-  if (d)
-    {
-      if ([type isEqualToString: @"boolean"])
-        {
-          NSString *l = [d lowercaseString];
-          if ([l isEqualToString: @"yes"] || [l isEqualToString: @"true"]) j[@"default"] = @YES;
-          else if ([l isEqualToString: @"no"] || [l isEqualToString: @"false"]) j[@"default"] = @NO;
-          else { *why = [NSString stringWithFormat: @"default=\"%@\": use yes or no", d]; return nil; }
-        }
-      else if ([type isEqualToString: @"number"]) j[@"default"] = @([d doubleValue]);
-      else if ([type isEqualToString: @"list"])
-        {
-          NSMutableArray *vs = [NSMutableArray array];
-          for (NSString *v in [d componentsSeparatedByString: @","])
-            {
-              NSString *t = [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
-              if ([t length]) [vs addObject: t];
-            }
-          j[@"default"] = vs;
-        }
-      else j[@"default"] = d;
-    }
-  return j;
-}
-
 /* A prop's value as text for {name}. */
 static NSString *TRPropText(id v)
 {
@@ -282,7 +235,7 @@ static NSString *TRPropText(id v)
             {
               NSString *pn = k.attributes[@"name"];
               NSString *why = nil;
-              NSDictionary *pj = TRPropJSON(k, &why);
+              NSDictionary *pj = TRPropJSONForElement(k, &why);
               TRProp *p = pj ? [TRProp propWithJSONObject: pj] : nil;
               if ([pn length] == 0 || p == nil)
                 {

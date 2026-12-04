@@ -5,6 +5,72 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `-tr_setRoleValue:forProp:` works on roles with slots too (list-row, row-list...): the
+  props change and the app's slotted children stay where they are. `<list-row>` has a `detail` slot
+  under its subtitle (tags, as Geary's list shows them), and `<row-list>` a `heading-end` slot (a key
+  hint at the heading's end). `<text>` takes the label kinds (the type ramp). From mail-client.
+- **Changed:** Tab and Shift-Tab in a `<textarea>` move focus, as a form field's do (AdwEntryRow, a
+  WinUI TextBox); `accepts-tab="yes"` (`TRTextArea.acceptsTab`) types a tab, for a code-style area.
+  From App Starter's Windows QA. Its other finding there, an entry-row's invalid message not showing
+  without help=, was the slot frame-pass fix above; roles.m now checks it.
+- **Added:** `-tr_setRoleValue:forProp:` and `-tr_roleValueForProp:` change a role's props after load
+  (a nav-item's badge or selection, an avatar's name, a tag's text): the role is built again with that
+  prop and its styles, texts and hidden parts go onto the existing views, so the pack's rules apply as
+  at load and controls keep their actions. Roles without slots. `<nav-item badge-kind="accent">`
+  marks a count that needs attention (libadwaita draws it in the accent). `-tr_setAvatarName:` uses
+  it. The outline ring follows each corner's radius (it was square). From mail-client (Mail's main
+  window on roles) and adwaita.
+- **Added:** `outline`, `outline-color`, `outline-style`, `outline-width` and `outline-offset` are painted:
+  a ring after the border, following its radius, taking no layout space (it was accepted for packs but
+  never drawn, and an author's `outline` was an unknown property). libadwaita's focus ring is
+  `outline: 2px solid; outline-offset: -2px`, so a pack can show focus without moving the row (an
+  entry-row's `border: 2px` focus look grew it by 4px). A ring outside the box is clipped to it. From
+  mail-client.
+- **Fixed:** an icon from a theme's "-symbolic" image (or a template image) on a `<label icon=>`
+  (list-row, nav-item, empty-state icons) was drawn in the image's own grey, invisible in dark. It's
+  now drawn in the label's colour (CSS `color`, else the control text colour), as GTK draws symbolic
+  icons; `TRIconImageView.iconColor`, `TRIconImageIsSymbolic()`. Lint no longer checks an avatar's
+  initials for contrast (decorative; libadwaita's palette is under 3:1 on three colours). From
+  adwaita.
+- **Added:** `<avatar name="Kim Aho" size="32"/>` (AdwAvatar): initials, round, on one of 14 colours
+  picked from the name as libadwaita picks them (`g_str_hash(name) % 14 + 1`), so a person has the
+  colour they have in GNOME apps. Packs set `--tr-avatar-N` and `--tr-avatar-N-text` (N = 1 to 14)
+  or style `.tr-avatar-color-N`; initials are 40% of size=. `-tr_setAvatarName:` changes the name after
+  load (a row filled in from a template): new initials, and the colour the pack gives that name.
+  From mail-client and adwaita.
+- **Added:** `trellis-lint --roles` reports what the loader rejects: a role's unknown or mistyped props
+  (`<list-row bogus=>`), and an unknown `<label kind=>`, which the loader now rejects too (it used to
+  load unstyled). The roles' schema comes from the fallback pack, now in the engine
+  (`TRFallbackRolesSource()`, `TRRolePropsSchema()`, `TRLabelKinds()`), so lint needs no AppKit.
+  `--tr-icon-size` sets a button icon's size (a pack can say 16, as libadwaita draws them), else the
+  title's font size. A mark (`-tr_markRange:`) takes the active pack's `--tr-mark`. From adwaita.
+- **Added:** `<list-row action="pick:">`: a click anywhere on the row sends the action with the row as
+  sender (AdwActionRow), and controls in the row keep their clicks. `icon=` shows at the row's start
+  (`tr-list-row-icon`). Both were in design-roles.md but not built, so `action=` was "unknown prop".
+  Keyboard activation is still to come. From adwaita (aimanager's ask sheet).
+- **Added:** `<textarea kind="document">` (a flat editor filling its place: a composer's body) and
+  `kind="quote"` (muted quoted text), drawn by the role pack (the fallback: no background, the text
+  inset). CSS `padding` on a textarea now insets its text, where it used to only grow the frame.
+  Marks: `-[TRTextArea tr_markRange:]`, `-tr_clearMarks` and `tr_markedRanges` draw a range on the
+  new `--tr-mark` token's colour (CSS `Mark` unless the pack sets it), moving with edits and
+  surviving restyles. From mail-client (Compose on roles, gap 4).
+- **Added:** lint rule `split-pane-margin` (`TRLintRuleSplitPaneMargin`): a `<split>` pane fills its
+  slot, so `margin` on it is ignored; use `padding`, or a box inside with the margin. From
+  mail-client.
+- **Fixed:** views added after load inside a role's slot (a `display: contents` box) were never
+  given their frames: token chips in an `<entry-row>` stayed at their first size, a pill with no
+  name in it (Mail's To row). Rows in a `<group>` likewise kept their old width when the window
+  widened, so an entry-row's focus ring ended short of the group's edge. The frame pass skipped a
+  subtree the engine hadn't relaid, and a slot box always looks that way, since the engine lays its
+  children out from the parent. Slots are now always walked.
+- **Fixed:** a `<window-header>` button Trellis draws (a styled one, such as the fallback pack's
+  `primary`) was only as tall as its padded title, beside the theme's taller toolbar buttons (Mail's
+  Send under Adwaita without a role pack). It now takes the height of the header's tallest item.
+- **Fixed:** under Adwaita, replacing a window's content view that held a `<window-header>` with
+  commands crashed (GNUstep's "Assertion failed in TRBoxView, method convertRect:fromView:"): the
+  header took its toolbar off while it was still leaving the window, and the window, resizing,
+  rebuilt its cursor rects over the half-removed views. The header now takes it off once it has
+  left. trellis-render hit it capturing App Starter's form, taller than the screen, in strips.
 - **Fixed:** on GNUstep a thin `<split>` divider could only be grabbed on its 1pt line (and the
   click on the first pane's side of it was dropped), so a divider a theme highlighted wouldn't move.
   A thin divider now grabs from 3pt either side, as AppKit's does, with the resize cursor over that

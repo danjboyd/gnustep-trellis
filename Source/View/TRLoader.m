@@ -1313,6 +1313,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
      on the control inside); the generic wiring below skips it. */
   BOOL roleActionAsProp = isRole && ![n isEqualToString: @"window-header"];
 
+  if (([n isEqualToString: @"label"] || [n isEqualToString: @"text"]) && a[@"kind"] && ![TRLabelKinds() containsObject: a[@"kind"]])
+    {
+      /* The type ramp (since 0.13); an unknown kind used to load unstyled. */
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ kind=\"%@\">: use %@", n, a[@"kind"],
+                                            [TRLabelKinds() componentsJoinedByString: @", "]);
+      return nil;
+    }
   if (isRole && [n isEqualToString: @"window-header"])
     {
       v = [self windowHeaderForElement: e document: doc owner: owner error: error];
@@ -1357,6 +1364,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           m[@"text"] = body;
           rp = m;
         }
+      if ([n isEqualToString: @"avatar"])
+        {
+          /* Initials, and a colour as libadwaita picks one: g_str_hash of
+             the name (djb2 over signed bytes) % 14 + 1, so a name gets the
+             colour it has in GNOME apps. The initials are 40% of the size. */
+          NSMutableDictionary *m = [rp mutableCopy];
+          uint32_t h = 5381;
+          for (const char *p = [rp[@"name"] UTF8String] ?: ""; *p; p++) h = (h << 5) + h + (uint32_t)(int32_t)(int8_t)*p;
+          m[@"color"] = @(h % 14 + 1);
+          m[@"initials"] = [TRTokenField initialsForToken: rp[@"name"]];
+          rp = m;
+        }
       if ([n isEqualToString: @"person"] && [rp[@"initials"] length] == 0 && [rp[@"name"] length])
         {
           /* Initials from the name, as a token chip shows them. */
@@ -1367,6 +1386,20 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
       if (v == nil) return nil;
       TRHideEmptyTemplateParts(v);
+      {
+        extern void TRRoleNoteLoaded(NSView *v, NSString *name, NSDictionary *props);
+        TRRoleNoteLoaded(v, n, rp);
+      }
+      if ([n isEqualToString: @"avatar"] && [v isKindOfClass: [TRBoxView class]])
+        {
+          /* size= (a template's style can't take a prop): the circle, and
+             initials at 40% of it. */
+          CGFloat d = [rp[@"size"] doubleValue] > 0 ? [rp[@"size"] doubleValue] : 32;
+          [(TRBoxView *)v setStyleDeclarations: [NSString stringWithFormat: @"width: %gpx; height: %gpx", d, d]];
+          NSView *ini = [TRLoader viewWithIdentifier: @"tr-avatar-initials" inView: v];
+          if ([[ini superview] isKindOfClass: [TRBoxView class]])
+            [(TRBoxView *)[ini superview] setStyleDeclarations: [NSString stringWithFormat: @"font-size: %gpx", round(d * 0.4)] forSubview: ini];
+        }
       if ([n isEqualToString: @"person"])
         {
           /* The picture when there is one, else the initials. */
@@ -1477,6 +1510,31 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                 { [b setKeyEquivalent: @"\e"]; cancelSet = YES; }
             }
           objc_setAssociatedObject(v, &kTRFormActionsKey, sorted, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+      if ([n isEqualToString: @"list-row"] && [rp[@"action"] length] && [v isKindOfClass: [TRBoxView class]])
+        {
+          /* action= (since 0.13): the whole row activates (AdwActionRow),
+             with the row as the sender; controls in it keep their clicks. */
+          NSString *act = rp[@"action"];
+          if (!TRActionAllowed(act))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@' is not allowed here (allowed: %@)",
+                                                    act, TRAllowedActionList());
+              return nil;
+            }
+          SEL rsel = NSSelectorFromString(act);
+          if (owner != nil && ![owner respondsToSelector: rsel])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@': %@ does not implement -%@",
+                                                    act, NSStringFromClass([owner class]), act);
+              return nil;
+            }
+          __weak id weakOwner = owner;
+          __weak NSView *weakRow = v;
+          [(TRBoxView *)v tr_setClickTarget: nil handler: ^{
+            NSView *row = weakRow;
+            if (row) [NSApp sendAction: rsel to: weakOwner from: row];
+          }];
         }
       if ([n isEqualToString: @"switch-row"])
         {
@@ -1846,10 +1904,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"textarea"])
     {
+      if (a[@"kind"] && ![TRTextAreaKinds() containsObject: a[@"kind"]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<textarea kind=\"%@\">: use %@", a[@"kind"],
+                                                [TRTextAreaKinds() componentsJoinedByString: @" or "]);
+          return nil;
+        }
       TRTextArea *ta = [[TRTextArea alloc] initWithFrame: NSMakeRect(0, 0, 200, 60)];
       [ta setString: a[@"value"] ?: text ?: @""];
       if (a[@"placeholder"]) ta.placeholderString = a[@"placeholder"];
       if (a[@"rows"] && [a[@"rows"] integerValue] > 0) ta.minimumLines = (NSUInteger)[a[@"rows"] integerValue];
+      ta.acceptsTab = TRYes(a[@"accepts-tab"]);
       if (a[@"editable"] && !TRYes(a[@"editable"])) [ta setEditable: NO];
       if (owner != nil && [owner respondsToSelector: @selector(textDidChange:)]) [ta setDelegate: owner];
       [[ta undoManager] removeAllActions];
@@ -1924,7 +1989,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               if (error) *error = TRLoadError(doc, e, @"icon= is for <button> and <label>, not <%@>", n);
               return nil;
             }
-          NSImage *img = TRIconImage(a[@"icon"], [[b font] pointSize], TRIconRightToLeft(e));
+          /* --tr-icon-size (since 0.13): the pack's button icon size
+             (libadwaita: 16), else the title's font size. */
+          CGFloat iconSize = [[TRMarkupDocument builtinCustomProperties][@"--tr-icon-size"] doubleValue];
+          NSImage *img = TRIconImage(a[@"icon"], iconSize > 0 ? iconSize : [[b font] pointSize], TRIconRightToLeft(e));
           if (img == nil) TRWarnMissingIcon(a[@"icon"]);   /* the theme lacks it: the title only */
           else
             {

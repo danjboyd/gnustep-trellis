@@ -461,6 +461,22 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     @"--tr-sidebar": @"-tr-window-background",
     @"--tr-warning": @"-tr-warning-background", @"--tr-warning-text": @"-tr-warning-text",
     @"--tr-highlight": @"Highlight", @"--tr-highlight-text": @"HighlightText",
+    @"--tr-mark": @"Mark",
+    /* <avatar>'s 14 colours (libadwaita's count), each with its text colour. */
+    @"--tr-avatar-1": @"#a63030", @"--tr-avatar-1-text": @"#ffffff",
+    @"--tr-avatar-2": @"#a66630", @"--tr-avatar-2-text": @"#ffffff",
+    @"--tr-avatar-3": @"#a69c30", @"--tr-avatar-3-text": @"#ffffff",
+    @"--tr-avatar-4": @"#78a630", @"--tr-avatar-4-text": @"#ffffff",
+    @"--tr-avatar-5": @"#42a630", @"--tr-avatar-5-text": @"#ffffff",
+    @"--tr-avatar-6": @"#30a654", @"--tr-avatar-6-text": @"#ffffff",
+    @"--tr-avatar-7": @"#30a68a", @"--tr-avatar-7-text": @"#ffffff",
+    @"--tr-avatar-8": @"#308aa6", @"--tr-avatar-8-text": @"#ffffff",
+    @"--tr-avatar-9": @"#3054a6", @"--tr-avatar-9-text": @"#ffffff",
+    @"--tr-avatar-10": @"#4230a6", @"--tr-avatar-10-text": @"#ffffff",
+    @"--tr-avatar-11": @"#7830a6", @"--tr-avatar-11-text": @"#ffffff",
+    @"--tr-avatar-12": @"#a6309c", @"--tr-avatar-12-text": @"#ffffff",
+    @"--tr-avatar-13": @"#a63066", @"--tr-avatar-13-text": @"#ffffff",
+    @"--tr-avatar-14": @"#727272", @"--tr-avatar-14-text": @"#ffffff",
   };
 }
 

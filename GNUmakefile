@@ -341,7 +341,7 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/schedule > obj/gui-tests/schedule.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/schedule.log; then echo "SCHEDULE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/schedule.log | grep -E "^FAIL|SCHEDULE"; \
-	  NSZombieEnabled=YES timeout 300 scripts/run-headless.sh obj/gui-tests/resize-fresh Tests/View/split-drawer.trellis $$(find dogfood Examples -name "*.trellis" | sort) > obj/gui-tests/resizefresh.log 2>&1 || status=1; \
+	  NSZombieEnabled=YES timeout 300 scripts/run-headless.sh obj/gui-tests/resize-fresh Tests/View/split-drawer.trellis Tests/Markup/good/app-starter-form.trellis Tests/Markup/good/roles.trellis $$(find dogfood Examples -name "*.trellis" | sort) > obj/gui-tests/resizefresh.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/resizefresh.log; then echo "RESIZEFRESH FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -E "^FAIL|RESIZEFRESH" obj/gui-tests/resizefresh.log; \
 	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/template-compile > obj/gui-tests/templatecompile.log 2>&1 || status=1; \

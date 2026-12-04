@@ -144,6 +144,20 @@ TR_MAIN_THREAD
 - (void)tr_setRoleText:(nullable NSString *)text;
 @end
 
+/* A role's props after load (since 0.13), for roles without slots
+   (nav-item, avatar, tag, badge, ...): the role is built again from its
+   props with this one changed, and the new build's styles, texts and
+   hidden parts go onto these views, so the pack's rules apply as at
+   load; controls keep their targets and actions.
+     [item tr_setRoleValue: @"12" forProp: @"badge"];
+     [item tr_setRoleValue: @"yes" forProp: @"selected"];
+   Returns NO (nothing changed) for a view that isn't a loaded role, an
+   unknown prop, or a value the prop doesn't take. */
+@interface NSView (TRRoleProps)
+- (nullable NSString *)tr_roleValueForProp:(NSString *)prop;
+- (BOOL)tr_setRoleValue:(nullable NSString *)value forProp:(NSString *)prop;
+@end
+
 /* An <avatar>'s name after load (since 0.13): its initials and its
    colour slot follow, styled by the pack as at load (a row filled in
    from a template). On any other view these do nothing (nil). */

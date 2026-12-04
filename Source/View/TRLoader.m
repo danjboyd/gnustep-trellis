@@ -1386,6 +1386,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
       if (v == nil) return nil;
       TRHideEmptyTemplateParts(v);
+      {
+        extern void TRRoleNoteLoaded(NSView *v, NSString *name, NSDictionary *props);
+        TRRoleNoteLoaded(v, n, rp);
+      }
       if ([n isEqualToString: @"avatar"] && [v isKindOfClass: [TRBoxView class]])
         {
           /* size= (a template's style can't take a prop): the circle, and
@@ -1395,8 +1399,6 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           NSView *ini = [TRLoader viewWithIdentifier: @"tr-avatar-initials" inView: v];
           if ([[ini superview] isKindOfClass: [TRBoxView class]])
             [(TRBoxView *)[ini superview] setStyleDeclarations: [NSString stringWithFormat: @"font-size: %gpx", round(d * 0.4)] forSubview: ini];
-          extern void TRAvatarNoteLoaded(NSView *v, NSString *name, CGFloat size);
-          TRAvatarNoteLoaded(v, rp[@"name"], d);
         }
       if ([n isEqualToString: @"person"])
         {

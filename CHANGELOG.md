@@ -5,6 +5,13 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `-tr_setRoleValue:forProp:` and `-tr_roleValueForProp:` change a role's props after load
+  (a nav-item's badge or selection, an avatar's name, a tag's text): the role is built again with that
+  prop and its styles, texts and hidden parts go onto the existing views, so the pack's rules apply as
+  at load and controls keep their actions. Roles without slots. `<nav-item badge-kind="accent">`
+  marks a count that needs attention (libadwaita draws it in the accent). `-tr_setAvatarName:` uses
+  it. The outline ring follows each corner's radius (it was square). From mail-client (Mail's main
+  window on roles) and adwaita.
 - **Added:** `outline`, `outline-color`, `outline-style`, `outline-width` and `outline-offset` are painted:
   a ring after the border, following its radius, taking no layout space (it was accepted for packs but
   never drawn, and an author's `outline` was an unknown property). libadwaita's focus ring is

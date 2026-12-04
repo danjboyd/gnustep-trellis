@@ -421,6 +421,9 @@ int main(void)
     [t setFrame: NSMakeRect(0, 0, 200, 40)];
     [t layoutTrellis];
     Expect("...and takes no layout space", NSEqualSizes([a frame].size, [p2 frame].size));
+    NSBitmapImageRep *rr = Render(@"background-color: #00ff00; border-radius: 12px; outline: 2px solid #ff0000; outline-offset: -2px");
+    Expect("...following the border's rounded corners (a corner pixel isn't ringed; an edge's middle is)",
+           !IsRed(rr, 1, 1) && IsRed(rr, 60, 0) && IsRed(rr, 0, [rr pixelsHigh] / 2));
     NSBitmapImageRep *n = Render(@"background-color: #00ff00; outline: none");
     Expect("outline: none paints nothing", !IsRed(n, 60, 0));
   }

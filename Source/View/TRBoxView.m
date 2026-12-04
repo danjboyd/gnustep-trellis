@@ -2962,10 +2962,20 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
   NSRect outer = NSInsetRect(b, -(offset + width), -(offset + width));
   NSRect inner = NSInsetRect(outer, width, width);
   if (NSWidth(inner) <= 0 || NSHeight(inner) <= 0) return;
+  /* Each corner follows the border's radius at that corner (the shorthand
+     is stored as the four corners), grown or shrunk by the offset. */
   CGFloat radius = MIN(MAX(0, [d[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
-  CGFloat ro = MAX(0, radius + offset + width), ri = MAX(0, ro - width);
-  NSBezierPath *ring = [NSBezierPath bezierPathWithRoundedRect: outer xRadius: ro yRadius: ro];
-  [ring appendBezierPath: [NSBezierPath bezierPathWithRoundedRect: inner xRadius: ri yRadius: ri]];
+  static NSString *const ck[4] = { @"border-top-left-radius", @"border-top-right-radius",
+                                   @"border-bottom-right-radius", @"border-bottom-left-radius" };
+  CGFloat ro[4], ri[4];
+  for (int i = 0; i < 4; i++)
+    {
+      CGFloat r = d[ck[i]] ? MIN(MAX(0, [d[ck[i]] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2) : radius;
+      ro[i] = r > 0 ? MAX(0, r + offset + width) : 0;
+      ri[i] = MAX(0, ro[i] - width);
+    }
+  NSBezierPath *ring = TRCornerPath(outer, ro);
+  [ring appendBezierPath: TRCornerPath(inner, ri)];
 #ifdef GNUSTEP
   [ring setWindingRule: NSEvenOddWindingRule];
 #else

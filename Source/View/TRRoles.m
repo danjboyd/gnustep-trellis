@@ -697,55 +697,101 @@ void TRRegisterFocusWithinRoot(TRBoxView *root, NSString *css)
   [gTRFocusRoots addObject: root];
 }
 
-/* ---- <avatar> after load ---- */
+/* ---- Role props after load ---- */
 
-@interface TRBoxView (TRAvatarParsedStyle)
+@interface TRBoxView (TRRolePropsParsedStyle)
 - (void)trellisSetParsedStyle:(TRStyle *)style forSubview:(NSView *)view;
 @end
 
-static char kTRAvatarNameKey, kTRAvatarSizeKey;
+static char kTRRoleNameKey, kTRRolePropsKey;
 
-void TRAvatarNoteLoaded(NSView *v, NSString *name, CGFloat size)
+/* The loader notes each role it builds: its name and its props as text. */
+void TRRoleNoteLoaded(NSView *v, NSString *name, NSDictionary *props)
 {
-  objc_setAssociatedObject(v, &kTRAvatarNameKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
-  objc_setAssociatedObject(v, &kTRAvatarSizeKey, @(size), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  NSMutableDictionary *text = [NSMutableDictionary dictionary];
+  NSDictionary *schema = TRRolePropsSchema().elements[name];
+  for (NSString *k in props)
+    {
+      if (schema[k] == nil && ![@[ @"action", @"arg", @"icon" ] containsObject: k]) continue;   /* computed */
+      id val = props[k];
+      if ([val isKindOfClass: [NSArray class]]) text[k] = [val componentsJoinedByString: @", "];
+      else if ([val isKindOfClass: [NSNumber class]])
+        text[k] = (strcmp([val objCType], @encode(BOOL)) == 0 || [val class] == [@YES class]) ? ([val boolValue] ? @"yes" : @"no")
+                                                                                              : [NSString stringWithFormat: @"%g", [val doubleValue]];
+      else if (val) text[k] = [val description];
+    }
+  objc_setAssociatedObject(v, &kTRRoleNameKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  objc_setAssociatedObject(v, &kTRRolePropsKey, text, OBJC_ASSOCIATION_COPY_NONATOMIC);
 }
 
-@implementation NSView (TRAvatar)
-- (NSString *)tr_avatarName { return objc_getAssociatedObject(self, &kTRAvatarNameKey); }
+static NSString *TRXMLAttr(NSString *v)
+{
+  return [[[[v ?: @"" stringByReplacingOccurrencesOfString: @"&" withString: @"&amp;"]
+             stringByReplacingOccurrencesOfString: @"<" withString: @"&lt;"]
+            stringByReplacingOccurrencesOfString: @"\"" withString: @"&quot;"]
+           stringByReplacingOccurrencesOfString: @">" withString: @"&gt;"];
+}
 
+/* The fresh build's look onto the old views, while the two trees match. */
+static void TRCopyLook(NSView *old, NSView *fresh)
+{
+  if (![old isKindOfClass: [TRBoxView class]] || ![fresh isKindOfClass: [TRBoxView class]]) return;
+  NSArray *os = [old subviews], *ns = [fresh subviews];
+  if ([os count] != [ns count]) return;
+  TRBoxView *ob = (TRBoxView *)old, *nb = (TRBoxView *)fresh;
+  for (NSUInteger i = 0; i < [os count]; i++)
+    {
+      NSView *o = os[i], *n = ns[i];
+      if ([o class] != [n class]) continue;
+      TRNode *nn = [nb nodeForSubview: n];
+      if (nn && [ob nodeForSubview: o]) [ob trellisSetParsedStyle: nn.style forSubview: o];
+      [ob setHidden: [nb isSubviewHidden: n] forSubview: o];
+      if ([o isKindOfClass: [NSButton class]]) [(NSButton *)o setTitle: [(NSButton *)n title]];
+      else if ([o isKindOfClass: [NSTextField class]]) [(NSTextField *)o setStringValue: [(NSTextField *)n stringValue]];
+      if ([o isKindOfClass: [NSTextField class]] || [o isKindOfClass: [NSButton class]]) [ob invalidateSubview: o];
+      TRCopyLook(o, n);
+    }
+}
+
+@implementation NSView (TRRoleProps)
+- (NSString *)tr_roleValueForProp:(NSString *)prop
+{
+  return [objc_getAssociatedObject(self, &kTRRolePropsKey) objectForKey: prop];
+}
+
+- (BOOL)tr_setRoleValue:(NSString *)value forProp:(NSString *)prop
+{
+  NSString *name = objc_getAssociatedObject(self, &kTRRoleNameKey);
+  NSDictionary *props = objc_getAssociatedObject(self, &kTRRolePropsKey);
+  if (name == nil || prop == nil || ![[self superview] isKindOfClass: [TRBoxView class]]) return NO;
+  if (TRRolePropsSchema().elements[name][prop] == nil && ![@[ @"icon" ] containsObject: prop]) return NO;
+  NSMutableDictionary *p = [props mutableCopy];
+  if (value) p[prop] = value; else [p removeObjectForKey: prop];
+  if ([p isEqualToDictionary: props]) return YES;
+  NSMutableString *src = [NSMutableString stringWithFormat: @"<row><%@ id=\"tr-role-rebuild\" no-outlet=\"yes\"", name];
+  for (NSString *k in p) [src appendFormat: @" %@=\"%@\"", k, TRXMLAttr(p[k])];
+  [src appendFormat: @"/></row>"];
+  NSError *err = nil;
+  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: src name: @"role" error: &err];
+  TRBoxView *fresh = doc ? [TRLoader loadDocument: doc owner: nil error: &err] : nil;
+  NSView *nv = fresh ? [TRLoader viewWithIdentifier: @"tr-role-rebuild" inView: fresh] : nil;
+  if (![nv isKindOfClass: [TRBoxView class]]) return NO;   /* not a value the prop takes */
+  TRBoxView *box = (TRBoxView *)[self superview];
+  NSView *freshParent = [nv superview];
+  if ([freshParent isKindOfClass: [TRBoxView class]] && [(TRBoxView *)freshParent nodeForSubview: nv])
+    [box trellisSetParsedStyle: [(TRBoxView *)freshParent nodeForSubview: nv].style forSubview: self];
+  TRCopyLook(self, nv);
+  objc_setAssociatedObject(self, &kTRRolePropsKey, p, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  [self setNeedsDisplay: YES];
+  return YES;
+}
+@end
+
+@implementation NSView (TRAvatar)
+- (NSString *)tr_avatarName { return [self tr_roleValueForProp: @"name"]; }
 - (void)tr_setAvatarName:(NSString *)name
 {
-  NSNumber *size = objc_getAssociatedObject(self, &kTRAvatarSizeKey);
-  if (size == nil || ![[self superview] isKindOfClass: [TRBoxView class]]) return;
-  if ([name isEqualToString: [self tr_avatarName]]) return;
-  /* Built again from markup, so the pack's rules pick the colour as they
-     did at load; its styles (the circle's, the initials') come across. */
-  NSString *esc = [[[[name ?: @"" stringByReplacingOccurrencesOfString: @"&" withString: @"&amp;"]
-                     stringByReplacingOccurrencesOfString: @"<" withString: @"&lt;"]
-                    stringByReplacingOccurrencesOfString: @"\"" withString: @"&quot;"]
-                   stringByReplacingOccurrencesOfString: @">" withString: @"&gt;"];
-  NSString *src = [NSString stringWithFormat: @"<row><avatar id=\"a\" no-outlet=\"yes\" name=\"%@\" size=\"%g\"/></row>",
-                            esc, [size doubleValue]];
-  NSError *err = nil;
-  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: src name: @"avatar" error: &err];
-  TRBoxView *fresh = doc ? [TRLoader loadDocument: doc owner: nil error: &err] : nil;
-  NSView *nv = fresh ? [TRLoader viewWithIdentifier: @"a" inView: fresh] : nil;
-  TRBoxView *box = (TRBoxView *)[self superview];
-  TRNode *nn = [nv isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)nv).node : nil;
-  if (nn == nil) return;
-  [box trellisSetParsedStyle: nn.style forSubview: self];
-  NSTextField *oldIni = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-avatar-initials" inView: self];
-  NSTextField *newIni = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-avatar-initials" inView: nv];
-  if ([oldIni isKindOfClass: [NSTextField class]] && [newIni isKindOfClass: [NSTextField class]]
-      && [[oldIni superview] isKindOfClass: [TRBoxView class]] && [[newIni superview] isKindOfClass: [TRBoxView class]])
-    {
-      [oldIni setStringValue: [newIni stringValue]];
-      TRNode *ln = [(TRBoxView *)[newIni superview] nodeForSubview: newIni];
-      if (ln) [(TRBoxView *)[oldIni superview] trellisSetParsedStyle: ln.style forSubview: oldIni];
-      [(TRBoxView *)[oldIni superview] invalidateSubview: oldIni];
-    }
-  objc_setAssociatedObject(self, &kTRAvatarNameKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
-  [self setNeedsDisplay: YES];
+  if ([objc_getAssociatedObject(self, &kTRRoleNameKey) isEqualToString: @"avatar"])
+    [self tr_setRoleValue: name forProp: @"name"];
 }
 @end

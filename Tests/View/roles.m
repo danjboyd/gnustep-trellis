@@ -518,6 +518,38 @@ int main(void)
             [icw close];
             [shape setName: nil];
           }
+          /* A role's props after load: a nav-item's count, selection and a
+             "hot" count, as Mail's sidebar changes them. */
+          {
+            TRBoxView *nb = Load(@"<column><nav-sidebar><nav-item id=\"ni\" no-outlet=\"yes\" title=\"Inbox\" action=\"toggled:\" badge=\"3\"/>"
+                                 @"<nav-item no-outlet=\"yes\" title=\"Sent\" action=\"toggled:\"/></nav-sidebar></column>", owner, &err);
+            if (nb == nil) printf("     nav load: %s\n", [[err localizedDescription] UTF8String]);
+            NSView *ni = Find(nb, @"ni");
+            NSString *(^bgOf)(NSView *) = ^NSString *(NSView *v) {
+              return [v isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)v).node.style.otherDeclarations[@"background-color"] : nil;
+            };
+            NSTextField *badge = FindText(ni, @"3");
+            NSString *unselected = bgOf(ni);
+            BOOL a1 = [ni tr_setRoleValue: @"12" forProp: @"badge"];
+            BOOL a2 = [ni tr_setRoleValue: @"yes" forProp: @"selected"];
+            BOOL a3 = [ni tr_setRoleValue: @"accent" forProp: @"badge-kind"];
+            [nb layoutTrellis];
+            TRBoxView *badgeBox = (TRBoxView *)[badge superview];
+            NSString *badgeColour = [badgeBox nodeForSubview: badge].style.otherDeclarations[@"color"];
+            printf("     nav-item: badge '%s' colour %s, row bg %s -> %s\n", [[badge stringValue] UTF8String], [badgeColour UTF8String],
+                   [unselected UTF8String], [bgOf(ni) UTF8String]);
+            Expect("nav-item after load: badge text, selected look and an accent count follow tr_setRoleValue:",
+                   a1 && a2 && a3 && [[badge stringValue] isEqualToString: @"12"] && bgOf(ni) != nil && ![bgOf(ni) isEqualToString: unselected ?: @""]
+                   && [[ni tr_roleValueForProp: @"selected"] isEqualToString: @"yes"] && Contains(badgeColour, @"ccent"));
+            [ni tr_setRoleValue: @"" forProp: @"badge"];
+            [nb layoutTrellis];
+            Expect("...an empty badge hides the count", [badgeBox isSubviewHidden: badge]);
+            Expect("...a value the prop doesn't take, or an unknown prop, changes nothing",
+                   ![ni tr_setRoleValue: @"hot" forProp: @"badge-kind"] && ![ni tr_setRoleValue: @"x" forProp: @"bogus"]);
+            owner.toggles = 0;
+            [(NSButton *)FindButton(ni, @"Inbox") performClick: nil];
+            Expect("...and its button still sends the item's action", owner.toggles == 1);
+          }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:
             @"<components roles-version=\"1\"><kind element=\"switch-row\" name=\"default\">-tr-on-text: On; -tr-off-text: Off</kind></components>"

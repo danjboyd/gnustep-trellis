@@ -9,6 +9,11 @@ version may change the API listed in docs/api.md, and says so here.
   click on the first pane's side of it was dropped), so a divider a theme highlighted wouldn't move.
   A thin divider now grabs from 3pt either side, as AppKit's does, with the resize cursor over that
   band. From mail-client (under Adwaita).
+- **Fixed:** on GNUstep, Trellis's timers piled up in `NSModalPanelRunLoopMode` and
+  `NSEventTrackingRunLoopMode` ("there are 1000 timers scheduled in mode ...", from Mail). Each
+  deferred layout in a burst, each wheel notch and each layout animation made a new timer in those
+  modes, and a fired timer stays in a mode's list until that mode next runs. Each box now keeps one
+  timer per job and moves its fire date. From mail-client.
 - **Fixed:** GNUstep logged "given negative width" (and height) at launch when a split pane or an
   early `layoutTrellis` squeezed a scroll box below its scroller: `-[NSScrollView setFrame:]`
   autoresized the clip view negative before tiling it. A scroll box now leaves its subviews to

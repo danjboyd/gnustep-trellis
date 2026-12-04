@@ -803,6 +803,85 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
   TRBoxView *b = box;
   [b runScheduledLayout];
 }
+- (void)timerFired:(id)timer { (void)timer; [self fire]; }
+@end
+
+/* One NSTimer, added to its run-loop modes once and moved with
+   -setFireDate: after that. A timer made per use and added to several
+   modes stays in each mode's list after it fires until that mode next
+   runs; GNUstep's NSModalPanelRunLoopMode and NSEventTrackingRunLoopMode
+   rarely run, so a burst of deferred layouts (or wheel notches, or
+   animations) left thousands there ("there are 1000 timers scheduled in
+   mode ...", seen in Mail), each one walked by the next menu or panel. */
+@interface TRRearmTimer : NSObject
+{
+@public
+  NSTimer *_timer;
+  __weak id _target;
+  SEL _action;
+  NSArray *_modes;
+  NSTimeInterval _repeat;   /* > 0: fire every _repeat seconds until -stop */
+  BOOL _armed;
+}
+- (void)fireAfter:(NSTimeInterval)delay;
+- (void)repeatEvery:(NSTimeInterval)interval;
+- (void)stop;
+- (BOOL)armed;
+- (void)invalidate;
+@end
+
+@implementation TRRearmTimer
+static TRRearmTimer *TRRearmTimerMake(id target, SEL action, NSArray *modes)
+{
+  TRRearmTimer *t = [TRRearmTimer new];
+  t->_target = target;
+  t->_action = action;
+  t->_modes = [modes copy];
+  return t;
+}
+- (void)fireAfter:(NSTimeInterval)delay
+{
+  NSDate *when = [NSDate dateWithTimeIntervalSinceNow: MAX(0, delay)];
+  if (_timer == nil)
+    {
+      /* Repeating, so the run loop keeps it after it fires; -tick: moves
+         it to the next fire date, or far off when nothing is due. */
+      _timer = [[NSTimer alloc] initWithFireDate: when interval: 1e6 target: self
+                                        selector: @selector(tick:) userInfo: nil repeats: YES];
+      for (NSString *m in _modes) [[NSRunLoop currentRunLoop] addTimer: _timer forMode: m];
+    }
+  else
+    [_timer setFireDate: when];
+  _armed = YES;
+}
+- (void)repeatEvery:(NSTimeInterval)interval
+{
+  _repeat = interval;
+  [self fireAfter: interval];
+}
+- (void)stop
+{
+  _armed = NO;
+  _repeat = 0;
+  [_timer setFireDate: [NSDate distantFuture]];
+}
+- (BOOL)armed { return _armed; }
+- (void)invalidate
+{
+  _armed = NO;
+  [_timer invalidate];
+  _timer = nil;
+}
+- (void)tick:(NSTimer *)timer
+{
+  (void)timer;
+  id target = _target;
+  if (target == nil) { [self invalidate]; return; }
+  if (!_armed) { [_timer setFireDate: [NSDate distantFuture]]; return; }
+  if (_repeat > 0) [_timer setFireDate: [NSDate dateWithTimeIntervalSinceNow: _repeat]];
+  else { _armed = NO; [_timer setFireDate: [NSDate distantFuture]]; }
+  ((void (*)(id, SEL, id))objc_msgSend)(target, _action, self);
+}
 @end
 
 /* A scheduled layout runs as a run-loop performer in the modes a window
@@ -864,7 +943,7 @@ static BOOL TRCoalesceOn(void)
 @end
 
 @implementation TRAnimationTicker
-- (void)tick:(NSTimer *)timer
+- (void)tick:(TRRearmTimer *)timer
 {
   TRBoxView *b = box;
   if (b == nil) { [timer invalidate]; return; }
@@ -1314,6 +1393,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   BOOL _keyLoopDirty;
   BOOL _tearingDown;
   TRLayoutTrigger *_trigger;
+  TRRearmTimer *_deferTimer;      /* a burst's layout at the frame deadline */
   BOOL _managesKeyViewLoop;
   __weak NSView *_firstKeyView;
   __weak NSView *_lastKeyView;
@@ -1324,7 +1404,8 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   /* Layout transitions (on the root). */
   BOOL _animateNextLayout;
   NSMutableArray<TRFrameAnimation *> *_animations;
-  NSTimer *_animationTimer;
+  TRRearmTimer *_animationTimer;   /* armed while a layout animates */
+  TRAnimationTicker *_animationTicker;
   NSTimeInterval _animationStart, _animationDuration;
   int _animationEasing;
   double _collectedDuration;
@@ -1337,7 +1418,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   /* Gestures: a wheel's open gesture (ended by a timer), a background drag. */
   BOOL _wheelOpen;
   TRGestureKind _wheelKind;
-  NSTimer *_wheelEndTimer;
+  TRRearmTimer *_wheelEndTimer;
   NSPoint _wheelLocation;
   BOOL _dragDown, _dragPanning;
   NSPoint _dragStart, _dragLast;
@@ -1521,14 +1602,13 @@ static void TRRefreshColours(NSView *v)
 
 - (void)tr_endWheelGesture
 {
-  [_wheelEndTimer invalidate];
-  _wheelEndTimer = nil;
+  [_wheelEndTimer stop];
   if (!_wheelOpen) return;
   _wheelOpen = NO;
   [self tr_sendGesture: _wheelKind phase: TRGesturePhaseEnded amount: 0 at: _wheelLocation event: nil];
 }
 
-- (void)tr_wheelTimer:(NSTimer *)t
+- (void)tr_wheelTimer:(id)t
 {
   (void)t;
   [self tr_endWheelGesture];
@@ -1543,8 +1623,7 @@ static void TRRefreshColours(NSView *v)
   if (_wheelOpen && _wheelKind != kind) [self tr_endWheelGesture];
   if (phased)
     {
-      [_wheelEndTimer invalidate];
-      _wheelEndTimer = nil;
+      [_wheelEndTimer stop];
       if (began) { _wheelOpen = YES; _wheelKind = kind; }
       else if (!_wheelOpen)
         {
@@ -1563,11 +1642,9 @@ static void TRRefreshColours(NSView *v)
   _wheelKind = kind;
   _wheelLocation = p;
   [self tr_sendGesture: kind phase: first ? TRGesturePhaseBegan : TRGesturePhaseChanged amount: amount at: p event: event];
-  [_wheelEndTimer invalidate];
-  _wheelEndTimer = [NSTimer timerWithTimeInterval: 0.3 target: self selector: @selector(tr_wheelTimer:)
-                                          userInfo: nil repeats: NO];
-  [[NSRunLoop currentRunLoop] addTimer: _wheelEndTimer forMode: NSDefaultRunLoopMode];
-  [[NSRunLoop currentRunLoop] addTimer: _wheelEndTimer forMode: NSEventTrackingRunLoopMode];
+  if (_wheelEndTimer == nil)
+    _wheelEndTimer = TRRearmTimerMake(self, @selector(tr_wheelTimer:), @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode ]);
+  [_wheelEndTimer fireAfter: 0.3];
 }
 
 - (BOOL)tr_handleGestureScroll:(NSEvent *)event
@@ -1658,12 +1735,12 @@ static void TRRefreshColours(NSView *v)
 - (void)stepLayoutAnimation
 {
   TRBoxView *root = [self rootBox];
-  if (root->_animationTimer != nil) [root animationTick];
+  if ([root->_animationTimer armed]) [root animationTick];
 }
 
 - (BOOL)isAnimatingLayout
 {
-  return _animationTimer != nil;
+  return [_animationTimer armed];
 }
 
 - (void)layoutTrellisAnimated
@@ -1675,8 +1752,7 @@ static void TRRefreshColours(NSView *v)
 
 - (void)finishLayoutAnimation
 {
-  [_animationTimer invalidate];
-  _animationTimer = nil;
+  [_animationTimer stop];
   for (TRFrameAnimation *a in _animations)
     {
       NSView *v = a->view;
@@ -1745,6 +1821,8 @@ static void TRRefreshColours(NSView *v)
       [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: _trigger];
       _trigger->box = nil;
     }
+  [_deferTimer invalidate];
+  [_wheelEndTimer invalidate];
   [_animationTimer invalidate];
   _animationTimer = nil;
   /* Nodes can outlive the box (a caller may hold _node): their measure
@@ -2099,9 +2177,9 @@ static NSView *TRFocusedViewIn(NSView *box)
     {
       /* A burst: lay out at this frame's deadline, once. */
       _layoutDeferred = YES;
-      [_trigger performSelector: @selector(fire) withObject: nil
-                     afterDelay: TRFrameInterval - since
-                        inModes: TRLayoutRunLoopModes()];
+      if (_deferTimer == nil)
+        _deferTimer = TRRearmTimerMake(_trigger, @selector(timerFired:), TRLayoutRunLoopModes());
+      [_deferTimer fireAfter: TRFrameInterval - since];
       return;
     }
   [[NSRunLoop currentRunLoop] performSelector: @selector(fire)
@@ -2115,6 +2193,7 @@ static NSView *TRFocusedViewIn(NSView *box)
    frame deadline). */
 static void TRCancelTrigger(TRBoxView *b, id trigger)
 {
+  [b->_deferTimer stop];
   if (trigger == nil) return;
   [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: trigger];
   [NSObject cancelPreviousPerformRequestsWithTarget: trigger];
@@ -2262,7 +2341,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   /* A running animation ends where it was heading before the new frames
      go in; an animated layout then starts from the views' current frames. */
   NSMutableDictionary *current = nil;
-  if (_animationTimer != nil)
+  if ([_animationTimer armed])
     {
       if (animate)
         {
@@ -2321,12 +2400,15 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
           NSView *v = a->view;
           if (v) [v setFrame: a->from];
         }
-      TRAnimationTicker *tk = [TRAnimationTicker new];
-      tk->box = self;
-      _animationTimer = [NSTimer timerWithTimeInterval: 1.0 / 60 target: tk selector: @selector(tick:)
-                                              userInfo: nil repeats: YES];
-      [[NSRunLoop currentRunLoop] addTimer: _animationTimer forMode: NSDefaultRunLoopMode];
-      [[NSRunLoop currentRunLoop] addTimer: _animationTimer forMode: NSModalPanelRunLoopMode];
+      if (_animationTimer == nil)
+        {
+          /* The ticker holds the box weakly; this box holds the ticker
+             through the timer's target slot (weak), so keep it here. */
+          _animationTicker = [TRAnimationTicker new];
+          _animationTicker->box = self;
+          _animationTimer = TRRearmTimerMake(_animationTicker, @selector(tick:), @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode ]);
+        }
+      [_animationTimer repeatEvery: 1.0 / 60];
     }
   if (_keyLoopDirty)
     {

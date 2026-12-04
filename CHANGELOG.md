@@ -3,7 +3,7 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## Unreleased
+## 0.13.0 (2026-12-04)
 
 - **Fixed:** on GNUstep, dragging a `<split>` divider in a wide window lagged behind the pointer and
   kept moving after the button came up: each queued drag was laid out and redrawn in turn. The drag

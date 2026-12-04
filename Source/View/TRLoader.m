@@ -1478,6 +1478,31 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             }
           objc_setAssociatedObject(v, &kTRFormActionsKey, sorted, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
+      if ([n isEqualToString: @"list-row"] && [rp[@"action"] length] && [v isKindOfClass: [TRBoxView class]])
+        {
+          /* action= (since 0.13): the whole row activates (AdwActionRow),
+             with the row as the sender; controls in it keep their clicks. */
+          NSString *act = rp[@"action"];
+          if (!TRActionAllowed(act))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@' is not allowed here (allowed: %@)",
+                                                    act, TRAllowedActionList());
+              return nil;
+            }
+          SEL rsel = NSSelectorFromString(act);
+          if (owner != nil && ![owner respondsToSelector: rsel])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@': %@ does not implement -%@",
+                                                    act, NSStringFromClass([owner class]), act);
+              return nil;
+            }
+          __weak id weakOwner = owner;
+          __weak NSView *weakRow = v;
+          [(TRBoxView *)v tr_setClickTarget: nil handler: ^{
+            NSView *row = weakRow;
+            if (row) [NSApp sendAction: rsel to: weakOwner from: row];
+          }];
+        }
       if ([n isEqualToString: @"switch-row"])
         {
           /* The whole row is the switch's click target; its title names it. */

@@ -53,11 +53,13 @@ static void Expect(const char *what, BOOL ok)
 @property (nonatomic) NSInteger view;
 @property (nonatomic, copy) NSString *problem;
 @property (nonatomic) NSInteger toggles;
+@property (nonatomic, weak) id picked;
 - (void)relaunch:(id)sender;
 @end
 @implementation Owner
 - (void)relaunch:(id)sender { (void)sender; }
 - (void)toggled:(id)sender { (void)sender; self.toggles++; }
+- (void)pickRow:(id)sender { self.picked = sender; }
 - (void)go:(id)sender { self.went = [sender respondsToSelector: @selector(tr_actionArgument)] ? [sender tr_actionArgument] : @"?"; }
 - (void)switchView:(id)sender { self.view = [(NSSegmentedControl *)sender selectedSegment]; }
 @end
@@ -368,6 +370,52 @@ int main(void)
           Expect("...and turns on with a truthy value", sbound.on);
           owner.problem = @"";
           [sww close];
+
+          /* <list-row action=>: the whole row activates, the row as sender;
+             a control in it keeps its click. icon= at the start. */
+          {
+            TRBoxView *lb = Load(@"<column><row-list heading=\"Options\">"
+                                 @"<list-row id=\"lr\" no-outlet=\"yes\" title=\"Ship Thursday\" subtitle=\"Tag and build\" icon=\"search\" action=\"pickRow:\">"
+                                 @"<button id=\"lrb\" no-outlet=\"yes\" slot=\"end\" action=\"toggled:\">Edit</button></list-row>"
+                                 @"</row-list></column>", owner, &err);
+            if (lb == nil) printf("     list-row load: %s\n", [[err localizedDescription] UTF8String]);
+            NSWindow *lw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 480, 200) styleMask: NSWindowStyleMaskTitled
+                                                         backing: NSBackingStoreBuffered defer: YES];
+            [lw setReleasedWhenClosed: NO];
+            [lw setContentView: lb];
+            [lb layoutTrellis];
+            TRBoxView *lr = (TRBoxView *)Find(lb, @"lr");
+            NSView *lrRoot = [[lr subviews] count] == 1 && [[lr subviews][0] isKindOfClass: [TRBoxView class]] ? [lr subviews][0] : lr;
+            NSTextField *lt = FindText(lr, @"Ship Thursday");
+            NSPoint inT = [lt convertPoint: NSMakePoint(NSMidX([lt bounds]), NSMidY([lt bounds])) toView: nil];
+            NSView *lhit = [[lw contentView] hitTest: [[[lw contentView] superview] convertPoint: inT fromView: nil]];
+            owner.picked = nil;
+            [lhit mouseDown: [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: inT modifierFlags: 0 timestamp: 0
+                                            windowNumber: [lw windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1]];
+            [lhit mouseUp: [NSEvent mouseEventWithType: NSEventTypeLeftMouseUp location: inT modifierFlags: 0 timestamp: 0
+                                          windowNumber: [lw windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 0]];
+            Expect("list-row action=: a click on its title activates the row, the row as sender",
+                   owner.picked != nil && (owner.picked == lr || owner.picked == lrRoot || [lr isDescendantOf: owner.picked] || [(NSView *)owner.picked isDescendantOf: lr]));
+            NSButton *lrb = (NSButton *)Find(lb, @"lrb");
+            NSPoint inB = [lrb convertPoint: NSMakePoint(NSMidX([lrb bounds]), NSMidY([lrb bounds])) toView: nil];
+            Expect("...and its own button keeps its click", [[lw contentView] hitTest: [[[lw contentView] superview] convertPoint: inB fromView: nil]] == lrb);
+            NSMutableArray *stack = [NSMutableArray arrayWithObject: lr];
+            BOOL hasIcon = NO;
+            while ([stack count])
+              {
+                NSView *x = [stack lastObject];
+                [stack removeLastObject];
+                if ([NSStringFromClass([x class]) rangeOfString: @"Icon"].location != NSNotFound && ![x isHidden] && NSWidth([x frame]) > 4) hasIcon = YES;
+                [stack addObjectsFromArray: [x subviews]];
+              }
+            Expect("list-row icon=: an icon at the start", hasIcon);
+            NSError *le = nil;
+            Expect("list-row action= naming a missing method is a load error",
+                   Load(@"<column><row-list><list-row title=\"x\" action=\"nope:\"/></row-list></column>", owner, &le) == nil
+                   && Contains([le localizedDescription], @"does not implement"));
+            [lw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
+            [lw close];
+          }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:
             @"<components roles-version=\"1\"><kind element=\"switch-row\" name=\"default\">-tr-on-text: On; -tr-off-text: Off</kind></components>"

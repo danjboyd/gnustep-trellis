@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<list-row action="pick:">`: a click anywhere on the row sends the action with the row as
+  sender (AdwActionRow), and controls in the row keep their clicks. `icon=` shows at the row's start
+  (`tr-list-row-icon`). Both were in design-roles.md but not built, so `action=` was "unknown prop".
+  Keyboard activation is still to come. From adwaita (aimanager's ask sheet).
 - **Added:** `<textarea kind="document">` (a flat editor filling its place: a composer's body) and
   `kind="quote"` (muted quoted text), drawn by the role pack (the fallback: no background, the text
   inset). CSS `padding` on a textarea now insets its text, where it used to only grow the frame.

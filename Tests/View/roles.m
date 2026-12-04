@@ -495,6 +495,37 @@ int main(void)
                  && D(@"r2")[@"color"] == nil);
           if (![D(@"r1")[@"color"] isEqualToString: @"#111111"]) printf("     r1=%s r2=%s r3=%s\n", [[D(@"r1") description] UTF8String], [[D(@"r2") description] UTF8String], [[D(@"r3") description] UTF8String]);
           [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+          /* A pack's rules reach the app's elements in its slots (under the
+             app's own), and a dialog's buttons in its actions row, counted
+             in the order shown. */
+          TRRolePack *sp2 = [TRRolePack packWithComponentsString:
+            @"<components roles-version=\"1\" dialog-order=\"secondary primary\"><style>"
+            @".y-body > field { color: #123456; letter-spacing: 1px; }"
+            @".y-actions > button { flex-grow: 1; color: #0000aa; } .y-actions > button:last-child { color: #aa0000; }</style>"
+            @"<component name=\"group\"><prop name=\"heading\" type=\"string\" default=\"\"/><prop name=\"description\" type=\"string\" default=\"\"/>"
+            @"<column class=\"y-body\"><slot/></column></component>"
+            @"<component name=\"dialog\"><prop name=\"title\" type=\"string\" default=\"\"/><prop name=\"text\" type=\"string\" default=\"\"/>"
+            @"<column><column><slot/></column><row id=\"tr-dialog-actions\" class=\"y-actions\"/></column></component>"
+            @"</components>" name: @"slot pack" error: &err];
+          [TRRolePack registerPack: sp2 forTheme: [TRRolePack activeThemeName]];
+          TRBoxView *yb = Load(@"<column><style>#f2 { color: #654321 }</style>"
+                               @"<group><field id=\"f1\" no-outlet=\"yes\"/><field id=\"f2\" no-outlet=\"yes\"/></group>"
+                               @"<dialog id=\"yd\" no-outlet=\"yes\" title=\"Q\"><button id=\"one\" no-outlet=\"yes\">One</button>"
+                               @"<button id=\"two\" no-outlet=\"yes\">Two</button></dialog></column>", nil, &err);
+          if (yb == nil) printf("     slot pack load: %s\n", [[err localizedDescription] UTF8String]);
+          NSDictionary *(^Y)(NSString *) = ^NSDictionary *(NSString *i) {
+            NSView *v = Find(yb, i);
+            TRBoxView *pb = (TRBoxView *)[v superview];
+            return [pb isKindOfClass: [TRBoxView class]] ? [pb nodeForSubview: v].style.otherDeclarations : nil; };
+          Expect("pack rules reach a plain element in a role's slot (> through the slot); the app's rule still wins",
+                 [Y(@"f1")[@"color"] isEqualToString: @"#123456"] && [Y(@"f2")[@"color"] isEqualToString: @"#654321"]
+                 && Y(@"f2")[@"letter-spacing"] != nil);
+          NSView *v1 = Find(yb, @"one"), *v2 = Find(yb, @"two");
+          TRBoxView *ab = (TRBoxView *)[v1 superview];
+          Expect("dialog buttons: the pack's actions-row rules apply; :last-child is the last shown",
+                 [ab isKindOfClass: [TRBoxView class]] && [ab nodeForSubview: v1].style.flexGrow == 1 && [ab nodeForSubview: v2].style.flexGrow == 1
+                 && [Y(@"one")[@"color"] isEqualToString: @"#0000aa"] && [Y(@"two")[@"color"] isEqualToString: @"#aa0000"]);
+          [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         }
         {
           /* <person>: initials from the name, picture or initials, a remove slot;

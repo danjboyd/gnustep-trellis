@@ -82,6 +82,18 @@ use site (AdwPreferencesGroup's rounded first and last rows, a SettingsCard
 group drawn as one card). Selectors don't reach *into* a nested role's
 template, only its root.
 
+Since 0.13 the same holds for the app's plain elements in a slot (a field
+in a group, a button in a toast): the pack's rules match them as if they
+sat in the template, under the app's own rules, which still win. A slot is
+a `display: contents` box, so what's put in it is a child of the slot's
+parent: `.adw-group-body > field` matches, as does
+`.adw-group-body > .adw-list-row` for a nested role. A dialog's buttons
+match in the pack's actions row (`id="tr-dialog-actions"`), in the order
+they're shown: `.adw-dialog-actions > button { flex: 1 1 0 }` gives
+AdwAlertDialog's equal-width responses, and `:last-child` is the last one
+shown. Conditional rules (container queries, `-tr-state`) don't reach
+slotted elements yet.
+
 ## Row focus and bare fields (packs)
 
 - `<kind element="entry-row" name="focus">CSS</kind>` (also `list-row`): applied to the row's root

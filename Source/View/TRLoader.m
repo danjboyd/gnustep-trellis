@@ -933,6 +933,22 @@ static TRElementSchema *gTRLoadSchema;
 static BOOL gTRLoadInspecting;
 static char kTRDocumentOptionsKey;
 static char kTRComponentBaseStyleKey;
+static char kTRComponentDocKey;   /* a role's body document (its pack's rules), on the body's root box */
+
+/* A role pack's rules for an app element in one of its slots: the pack's
+   document matched against the element as if it sat under `host` (the
+   slot, or the row it moves to) among `siblings`. Unconditional rules
+   only; they go under the app's own. */
+static NSString *TRPackDeclarationsFor(TRMarkupDocument *packDoc, TRMarkupElement *host, NSArray *siblings,
+                                       TRMarkupElement *e)
+{
+  if (packDoc == nil || host == nil) return nil;
+  TRMarkupElement *standIn = [e hostedStandInWithParent: host siblings: siblings];
+  NSMutableArray *parts = [NSMutableArray array];
+  for (TRMatchedDeclarations *m in [packDoc declarationsForElement: standIn])
+    if (m.condition == nil) [parts addObject: m.declarations];
+  return [parts count] ? [parts componentsJoinedByString: @"; "] : nil;
+}
 static char kTRFormActionsKey;
 /* The slot a component's body is about to be built into (roles' selectors
    across bodies): set around building each slot child. */
@@ -2783,12 +2799,22 @@ void TRUpdateThemeTokens(void)
     if (![sorted containsObject: p]) [sorted addObject: p];
   pairs = sorted;
   NSMutableArray *buttons = [NSMutableArray array], *kinds = [NSMutableArray array];
+  /* The pack's rules see the buttons in its actions row, in this order
+     (.adw-dialog-actions > button, :last-child is the last shown). */
+  TRMarkupDocument *packDoc = objc_getAssociatedObject(content, &kTRComponentDocKey);
+  TRMarkupElement *actionsEl = nil;
+  for (TRMarkupElement *pe in [packDoc allElements])
+    if ([[pe identifier] isEqualToString: @"tr-dialog-actions"]) { actionsEl = pe; break; }
+  NSMutableArray *buttonOrder = [NSMutableArray array];
+  for (NSArray *p in pairs) [buttonOrder addObject: p[0]];
   for (NSArray *p in pairs)
     {
       TRMarkupElement *c = p[0];
       NSView *bv = p[1];
       [bv removeFromSuperview];
       [actions addSubview: bv];
+      objc_setAssociatedObject(bv, &kTRComponentBaseStyleKey, TRPackDeclarationsFor(packDoc, actionsEl, buttonOrder, c),
+                               OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       if (![self applyStylesOf: c toView: bv inBox: actions document: doc error: error]) return nil;
       [buttons addObject: bv];
       [kinds addObject: c.attributes[@"kind"] ?: @"secondary"];
@@ -2871,6 +2897,7 @@ void TRUpdateThemeTokens(void)
     if (m.condition == nil) [rootDecl addObject: m.declarations];
   objc_setAssociatedObject(box, &kTRComponentBaseStyleKey, [rootDecl componentsJoinedByString: @"; "],
                            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  objc_setAssociatedObject(box, &kTRComponentDocKey, fdoc, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   /* Slots. */
   for (NSString *sn in slots)
     {
@@ -2882,6 +2909,9 @@ void TRUpdateThemeTokens(void)
       TRMarkupElement *slotElement = nil;
       for (TRMarkupElement *fe in [fdoc allElements])
         if ([[fe identifier] isEqualToString: [@"trslot-" stringByAppendingString: sn]]) { slotElement = fe; break; }
+      /* The slot is a display: contents box: what's put in it counts as a
+         child of the slot's parent (.tr-group-body > .tr-list-row). */
+      if (slotElement.parent != nil) slotElement = slotElement.parent;
       for (TRMarkupElement *c in kids)
         {
           gTRPendingHostParent = slotElement;
@@ -2904,6 +2934,13 @@ void TRUpdateThemeTokens(void)
                   return nil;
                 }
               [ph setHidden: hide forSubview: cv];
+            }
+          /* The pack's rules for it there (.tr-dialog-actions > button),
+             under the app's. A role's root already matched them (host). */
+          if (objc_getAssociatedObject(cv, &kTRComponentBaseStyleKey) == nil)
+            {
+              NSString *pd = TRPackDeclarationsFor(fdoc, slotElement, kids, c);
+              if (pd) objc_setAssociatedObject(cv, &kTRComponentBaseStyleKey, pd, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
           if (![self applyStylesOf: c toView: cv inBox: ph document: doc error: error]) return nil;
         }

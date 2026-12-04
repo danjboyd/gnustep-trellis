@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a `<window-header>` button Trellis draws (a styled one, such as the fallback pack's
+  `primary`) was only as tall as its padded title, beside the theme's taller toolbar buttons (Mail's
+  Send under Adwaita without a role pack). It now takes the height of the header's tallest item.
 - **Fixed:** under Adwaita, replacing a window's content view that held a `<window-header>` with
   commands crashed (GNUstep's "Assertion failed in TRBoxView, method convertRect:fromView:"): the
   header took its toolbar off while it was still leaving the window, and the window, resizing,

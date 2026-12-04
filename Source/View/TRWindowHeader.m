@@ -6,6 +6,7 @@
 */
 
 #import "TRWindowHeader.h"
+#import "TRLoader.h"
 #import "TRBoxView.h"
 #import "TRRoles.h"
 #import "TRNode.h"
@@ -161,6 +162,7 @@ static NSUInteger gTRHeaderSerial;
   _order = [self tr_placedIdentifiers];
   _titlebarItem = nil;
   /* Each item at its natural size, its styles applied. */
+  CGFloat tallest = 0;
   for (NSView *item in _items)
     if ([item isKindOfClass: [TRBoxView class]])
       {
@@ -169,7 +171,23 @@ static NSUInteger gTRHeaderSerial;
         TRRect f = wrap.node.layoutFrame;
         [wrap setFrame: NSMakeRect(0, 0, ceil(f.width), ceil(f.height))];
         [wrap layoutTrellis];
+        tallest = MAX(tallest, ceil(f.height));
       }
+  /* A button Trellis draws (a styled one: the fallback pack's primary)
+     is as tall as the bar's other items, which the theme draws at its
+     toolbar height; at its own size it sat small beside them (Mail's
+     Send under Adwaita without a pack). */
+  for (NSView *item in _items)
+    {
+      NSView *inner = [[item subviews] firstObject];
+      if (![item isKindOfClass: [TRBoxView class]] || ![inner isKindOfClass: [NSButton class]]
+          || ![[(NSButton *)inner cell] isKindOfClass: [TRFlatButtonCell class]]
+          || NSHeight([item frame]) >= tallest) continue;
+      TRBoxView *wrap = (TRBoxView *)item;
+      [wrap setStyleDeclarations: @"align-items: stretch"];
+      [wrap setFrame: NSMakeRect(0, 0, NSWidth([wrap frame]), tallest)];
+      [wrap layoutTrellis];
+    }
   /* A theme that hosts a view in its title bar may take the search (it
      says NO when it can't: no caption to host it); otherwise the search
      stays in the toolbar. */

@@ -183,6 +183,39 @@ int main(void)
              gToolbarOffWhileInWindow == 0);
       [w close];
 
+      /* A primary Trellis draws (the fallback pack fills it) is as tall as
+         the bar's other items, not just its padded title. One with a big
+         font sets the bar's height here, so the others must match it. */
+      {
+        TRMarkupDocument *pd = [TRMarkupDocument documentWithString:
+          @"<column><window-header id=\"ph\" no-outlet=\"yes\" title=\"Compose\">"
+          @"<button id=\"pc\" no-outlet=\"yes\" kind=\"secondary\" action=\"compose:\" style=\"font-size: 22px\">Attach</button>"
+          @"<button id=\"ps\" no-outlet=\"yes\" kind=\"primary\" action=\"compose:\">Send</button>"
+          @"</window-header><label>Body</label></column>" name: @"p.trellis" error: &err];
+        TRBoxView *pb = pd ? [TRLoader loadDocument: pd owner: owner error: &err] : nil;
+        NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 500, 300) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: YES];
+        [pw setReleasedWhenClosed: NO];
+        [pw setContentView: pb];
+        Turn();
+        TRWindowHeader *ph = (TRWindowHeader *)[TRLoader viewWithIdentifier: @"ph" inView: pb];
+        NSView *sendWrap = nil, *attachWrap = nil;
+        for (NSView *it in ph.items)
+          {
+            NSButton *b = [[it subviews] firstObject];
+            if ([[b title] isEqualToString: @"Send"]) sendWrap = it;
+            if ([[b title] isEqualToString: @"Attach"]) attachWrap = it;
+          }
+        NSView *send = [[sendWrap subviews] firstObject];
+        printf("     header items: Attach %.0f tall, Send %.0f (button %.0f)\n", NSHeight([attachWrap frame]),
+               NSHeight([sendWrap frame]), NSHeight([send frame]));
+        Expect("a header's primary is as tall as its tallest item, the button filling it",
+               sendWrap != nil && NSHeight([attachWrap frame]) > 24 && fabs(NSHeight([sendWrap frame]) - NSHeight([attachWrap frame])) < 0.5
+               && fabs(NSHeight([send frame]) - NSHeight([sendWrap frame])) < 0.5);
+        [pw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
+        [pw close];
+      }
+
       /* slot="end": a secondary or toggle at the trailing group. */
       {
         TRMarkupDocument *ed = [TRMarkupDocument documentWithString:

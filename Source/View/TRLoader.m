@@ -404,8 +404,33 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
     }
   NSSize s = [t length] ? [t size] : NSZeroSize;
   CGFloat gap = (is.width > 0 && s.width > 0) ? 4 : 0;
+  /* A title wider than the button (a nav-item squeezed by its badge) is
+     cut at its end with an ellipsis and starts at the leading edge, not
+     clipped on both sides around the middle. */
+  CGFloat room = NSWidth(frame) - is.width - gap;
+  BOOL cut = NO;
+  if ([t length] && s.width > room + 0.5 && room > 0)
+    {
+      NSMutableAttributedString *m = [t mutableCopy];
+      NSDictionary *attrs = [t attributesAtIndex: 0 effectiveRange: NULL];
+      NSAttributedString *dots = [[NSAttributedString alloc] initWithString: @"\u2026" attributes: attrs];
+      NSUInteger keep = [m length];
+      while (keep > 0)
+        {
+          keep--;
+          NSMutableAttributedString *c = [[m attributedSubstringFromRange: NSMakeRange(0, keep)] mutableCopy];
+          [c appendAttributedString: dots];
+          if ([c size].width <= room || keep == 0) { t = c; break; }
+        }
+      s = [t size];
+      cut = YES;
+    }
   CGFloat total = is.width + gap + s.width;
-  CGFloat x = NSMidX(frame) - total / 2;
+  NSTextAlignment align = cut ? NSTextAlignmentLeft : [self alignment];
+  CGFloat x = align == NSTextAlignmentLeft || align == NSTextAlignmentNatural ? NSMinX(frame)
+            : align == NSTextAlignmentRight ? NSMaxX(frame) - total
+            : NSMidX(frame) - total / 2;
+  if (!cut && (align == NSTextAlignmentNatural || align == NSTextAlignmentJustified)) x = NSMidX(frame) - total / 2;
   if (is.width > 0)
     {
       NSRect ir = [view centerScanRect: NSMakeRect(x, NSMidY(frame) - is.height / 2, is.width, is.height)];
@@ -1615,6 +1640,40 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         {
           v = [self dialogFromContent: (TRBoxView *)v element: e document: doc error: error];
           if (v == nil) return nil;
+        }
+      if ([n isEqualToString: @"page"] && [v isKindOfClass: [TRBoxView class]])
+        {
+          /* A page scrolls when it's taller than its window (AdwPreferences-
+             Page, a WinUI settings page), its form's actions staying in view
+             below it (unless the pack puts them in the header). The scroll
+             reports its content's height, so a window sized to fit the page
+             still fits it all; it shrinks and scrolls only when it must. */
+          TRBoxView *frame = [TRBoxView boxWithStyle: @"flex-direction: column; flex-grow: 1; min-height: 0"];
+          TRScrollBox *sc = [[TRScrollBox alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+          [sc setIdentifier: @"tr-page-scroll"];
+          [sc setAutohidesScrollers: YES];   /* a page that fits shows no scroller */
+          [frame addSubview: sc style: @"flex: 1 1 auto; min-height: 0"];
+          TRBoxView *content = [sc contentBox];
+          __weak TRBoxView *weakContent = content;
+          TRNode *scNode = [frame nodeForSubview: sc];
+          scNode.measureBlock = ^TRSize(TRSize avail, TRMeasureMode wm, TRMeasureMode hm) {
+            (void)wm; (void)hm;
+            TRBoxView *cb = weakContent;
+            if (cb == nil) return TRSizeMake(0, 0);
+            [cb.node layoutWithAvailableSize: TRSizeMake(avail.width, NAN) direction: [cb inheritedLayoutDirection]];
+            TRRect f = cb.node.layoutFrame;
+            return TRSizeMake(isnan(avail.width) ? f.width : avail.width, f.height);
+          };
+          [content addSubview: v];
+          if (![[TRRolePack formActionsPlacementForActiveTheme] isEqualToString: @"header"])
+            for (TRBoxView *fa in [TRLoader tr_allViewsOfClass: [TRBoxView class] in: v])
+              {
+                if ([objc_getAssociatedObject(fa, &kTRFormActionsKey) count] == 0) continue;
+                [fa removeFromSuperview];
+                [frame addSubview: fa style: TRResolveVars(@"align-self: center; width: 100%; max-width: 640px; "
+                                                           @"padding: var(--tr-space-s) var(--tr-space-m) var(--tr-space-m)", doc, e)];
+              }
+          v = frame;
         }
       if ([n isEqualToString: @"toast"])
         {

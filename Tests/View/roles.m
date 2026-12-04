@@ -600,6 +600,46 @@ int main(void)
                    && reply != nil && NSWidth([reply frame]) > 10 && due != nil && NSWidth([due frame]) > 10
                    && FindText(lane, @"Important") != nil && FindText(lane, @"5") != nil && FindText(lane, @"J K move") != nil);
             Expect("list-row slot=\"detail\": its children sit under the subtitle", below && NSMinX(dueR) <= NSMinX(subR) + 1);
+            /* A template's row, filled in before the app adds it (Mail's lanes). */
+            NSError *te = nil;
+            TRMarkupDocument *td = [TRMarkupDocument documentWithString:
+              @"<column><row-list id=\"tl\" no-outlet=\"yes\" heading=\"FYI\"/></column><template id=\"fyiRow\"><list-row title=\"From\" subtitle=\"Subject\"/></template>"
+              name: @"t.trellis" error: &te];
+            TRBoxView *tlb = td ? [TRLoader loadDocument: td owner: nil error: &te] : nil;
+            NSView *trow = [TRLoader instantiateTemplate: @"fyiRow" ofDocument: td owner: nil error: &te];
+            BOOL setBefore = [trow tr_setRoleValue: @"ODA DataHub" forProp: @"title"];
+            [tlb addSubview: trow];
+            [tlb setFrame: NSMakeRect(0, 0, 400, 300)];
+            [tlb layoutTrellis];
+            Expect("a template's role, props set before it's added: the new title shows once it is",
+                   setBefore && FindText(trow, @"ODA DataHub") != nil && FindText(trow, @"From") == nil);
+          }
+          /* A page taller than its window scrolls; its footer form-actions
+             stay in view below; a window sized to fit still gets it all
+             (App Starter at 125% on Windows). */
+          {
+            NSMutableString *rows = [NSMutableString string];
+            for (int i = 0; i < 12; i++) [rows appendFormat: @"<entry-row label=\"Field %d\"><field no-outlet=\"yes\"/></entry-row>", i];
+            TRBoxView *pb = Load([NSString stringWithFormat: @"<column><page><group heading=\"Setup\">%@</group>"
+                                  @"<form-actions><button id=\"pcreate\" no-outlet=\"yes\" kind=\"primary\">Create app</button></form-actions>"
+                                  @"</page></column>", rows], nil, &err);
+            NSSize full = [pb fittingSizeForWidth: 480];
+            NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 480, 300) styleMask: NSWindowStyleMaskTitled
+                                                         backing: NSBackingStoreBuffered defer: YES];
+            [pw setReleasedWhenClosed: NO];
+            [pw setContentView: pb];
+            [pb layoutTrellis];
+            NSScrollView *ps = (NSScrollView *)Find(pb, @"tr-page-scroll");
+            NSView *create = Find(pb, @"pcreate");
+            NSRect cr = [create convertRect: [create bounds] toView: pb];
+            printf("     page: fits %.0f tall; in 300: scroll %.0f of %.0f; create %s\n", full.height, NSHeight([ps frame]),
+                   NSHeight([[ps documentView] frame]), [NSStringFromRect(cr) UTF8String]);
+            Expect("<page> taller than its window scrolls, its form actions staying in view",
+                   [ps isKindOfClass: [NSScrollView class]] && NSHeight([[ps documentView] frame]) > NSHeight([ps frame]) + 50
+                   && NSContainsRect([pb bounds], cr) && NSHeight(cr) > 10 && ![create isDescendantOf: ps]);
+            Expect("...and a window sized to fit it gets the whole page", full.height > 400);
+            [pw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
+            [pw close];
           }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:

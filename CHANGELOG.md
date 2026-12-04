@@ -5,10 +5,20 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a borderless or styled button's title (Trellis draws it) was always centred, and one
+  too long for the button was clipped on both sides ("...onger place na..."). It now follows
+  `text-align`, and a title that doesn't fit is cut at its end with an ellipsis, starting at the
+  leading edge (a nav-item squeezed by its count). From adwaita.
+- **Changed:** a `<page>` scrolls when it's taller than its window (AdwPreferencesPage, a WinUI
+  settings page): its content sits in a scroll box whose scroller shows only when needed, and a
+  `<form-actions>` in it is pinned below the scroll, in view (unless the pack puts actions in the
+  header). The scroll reports its content's full height, so `-sizeWindowToFitWidth:` still fits the
+  whole page when there's room. App Starter's Create button was behind the Windows taskbar at 125%.
 - **Added:** `-tr_setRoleValue:forProp:` works on roles with slots too (list-row, row-list...): the
   props change and the app's slotted children stay where they are. `<list-row>` has a `detail` slot
   under its subtitle (tags, as Geary's list shows them), and `<row-list>` a `heading-end` slot (a key
-  hint at the heading's end). `<text>` takes the label kinds (the type ramp). From mail-client.
+  hint at the heading's end). `<text>` takes the label kinds (the type ramp). The setter also works on
+  a template's role before the app adds it to a box. From mail-client.
 - **Changed:** Tab and Shift-Tab in a `<textarea>` move focus, as a form field's do (AdwEntryRow, a
   WinUI TextBox); `accepts-tab="yes"` (`TRTextArea.acceptsTab`) types a tab, for a code-style area.
   From App Starter's Windows QA. Its other finding there, an entry-row's invalid message not showing

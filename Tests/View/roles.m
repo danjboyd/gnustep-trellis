@@ -856,6 +856,20 @@ int main(void)
           Expect("tokens set in an entry-row: each chip laid out, its name readable",
                  [[tk subviews] count] == 3 && NSHeight([chip frame]) < 40 && NSWidth([chipName frame]) > 30
                  && [[chipName stringValue] isEqualToString: @"Kim Aho"] && NSHeight([tk frame]) >= NSHeight([chip frame]));
+          /* The same skip left a group's rows at their old width when the
+             window widened (an entry-row's focus ring ended short). */
+          TRBoxView *gb = Load(@"<column style=\"padding: 12px\"><group heading=\"Message\">"
+                               @"<entry-row id=\"gr1\" no-outlet=\"yes\" label=\"To\"><field no-outlet=\"yes\"/>"
+                               @"<button no-outlet=\"yes\" slot=\"end\" kind=\"flat\">Cc</button></entry-row></group></column>", owner, &err);
+          [tkw setContentView: gb];
+          [gb layoutTrellis];
+          [gb layoutTrellis];
+          NSView *gr1 = Find(gb, @"gr1");
+          CGFloat narrow = NSWidth([gr1 frame]);
+          [tkw setContentSize: NSMakeSize(800, 160)];
+          [gb layoutTrellis];
+          printf("     group row: %.0f, then %.0f in an 800 window\n", narrow, NSWidth([gr1 frame]));
+          Expect("a group's entry-row follows the window when it widens", NSWidth([gr1 frame]) > narrow + 250);
           [tkw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
           [tkw close];
         }

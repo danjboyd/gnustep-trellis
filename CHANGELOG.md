@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- `<checkbox wraps="yes">` and `<radio wraps="yes">`: a long title wraps to the width it's given, the
+  mark beside the first line at its usual size (TRWrapButton). Works with themes that draw the whole
+  check box themselves (Adwaita): the theme draws the mark, Trellis the wrapped title. The render lint
+  measures it at its width.
 - **Fixed:** a border with uneven widths (a keycap's heavier bottom edge) drew square corners
   whatever its `border-radius`. When the sides share a colour and a solid style, it's now drawn as
   one rounded ring. From adwaita.

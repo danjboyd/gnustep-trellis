@@ -4,6 +4,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRWrapButton.h"
 #import "TRInspect.h"
 #import "TRBoxView.h"
 #import "TRViewMeasure.h"
@@ -129,6 +130,9 @@ static NSDictionary *TRDumpView(NSView *v, TRNode *node)
     {
       NSCell *cell = [(NSControl *)v cell];
       NSSize ic = TRCellSize(cell);
+      /* A wrapping checkbox or radio: what it needs at the width it has. */
+      if ([v isKindOfClass: [TRWrapButton class]])
+        ic = [(TRWrapButton *)v trellisSizeForWidth: NSWidth(f)];
       d[@"intrinsic"] = @{@"width": @(ceil(ic.width)), @"height": @(ceil(ic.height))};
       if ([cell type] == NSTextCellType && ![v isKindOfClass: [NSButton class]]
           && ![v isKindOfClass: [NSPopUpButton class]])

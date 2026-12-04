@@ -5,6 +5,7 @@
 */
 
 #import <Foundation/Foundation.h>
+#include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 #include "TRTrace.h"
 
 #if defined(__APPLE__)
@@ -31,7 +32,6 @@ static void *TRTraceSymbol(const char *name)
 }
 #else
 #include <dlfcn.h>
-#include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 static void *TRTraceSymbol(const char *name)
 {
   void *p = dlsym(RTLD_DEFAULT, name);

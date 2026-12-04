@@ -52,6 +52,12 @@ static NSSize TRWrappedCellSize(NSCell *cell, CGFloat cellWidth)
 NSSize TRCellSize(NSCell *cell)
 {
   NSSize s = [cell cellSize];
+#ifndef GNUSTEP
+  /* AppKit image cells can report zero for proportional image scaling. */
+  if ([cell isKindOfClass: [NSImageCell class]] && [cell image] != nil
+      && s.width == 0 && s.height == 0)
+    s = [[cell image] size];
+#endif
   if ([cell isKindOfClass: [NSSliderCell class]])
     {
       NSSliderCell *sc = (NSSliderCell *)cell;

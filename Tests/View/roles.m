@@ -447,7 +447,11 @@ int main(void)
             TRTextArea *mt = (TRTextArea *)Find(mb, @"mt");
             [mt tr_markRange: NSMakeRange(0, 4)];
             NSColor *mc = [[[mt textStorage] attribute: NSBackgroundColorAttributeName atIndex: 1 effectiveRange: NULL]
+#ifdef GNUSTEP
                             colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+                            colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
             Expect("a mark takes the pack's --tr-mark", mc != nil && [mc greenComponent] > 0.9 && [mc redComponent] < 0.1);
             [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
             TRRolePack *ip = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"><theme-tokens>--tr-icon-size: 19px</theme-tokens></components>"

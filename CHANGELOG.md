@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** `border-radius` with two to four values (`10px 0 10px 0`) rounded every corner at the
+  first value. The shorthand now sets each corner (top-left clockwise, as CSS does), replaces earlier
+  corner longhands, and a later longhand still overrides its corner. A style written back with
+  `cssText` keeps its per-corner radii and per-side border colours when read again. From
+  trellis-conformance.
 - `<checkbox wraps="yes">` and `<radio wraps="yes">`: a long title wraps to the width it's given, the
   mark beside the first line at its usual size (TRWrapButton). Works with themes that draw the whole
   check box themselves (Adwaita): the theme draws the mark, Trellis the wrapped title. The render lint

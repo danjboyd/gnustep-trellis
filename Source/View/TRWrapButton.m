@@ -69,7 +69,18 @@ static CGFloat TRLineHeight(NSFont *f)
 
 /* Where the title starts: after the mark and a small gap (Adwaita's 4pt
    indicator gap less its 2pt end pad; GNUstep's image-text distance). */
-- (CGFloat)tr_titleX { return ceil([self tr_markSize].width) + 2; }
+- (CGFloat)tr_titleX
+{
+  CGFloat markW = ceil([self tr_markSize].width);
+#ifndef GNUSTEP
+  /* AppKit's own one-line title position (22 for a regular checkbox, where
+     the mark is 18), so a wrapped title lines up with unwrapped ones. */
+  NSSize one = [self cellSize];
+  CGFloat x = NSMinX([self titleRectForBounds: NSMakeRect(0, 0, one.width, one.height)]);
+  if (x > markW && x <= markW + 12) return ceil(x);
+#endif
+  return markW + 2;
+}
 
 - (CGFloat)tr_lineHeight { return TRLineHeight([self font]); }
 

@@ -42,6 +42,7 @@ NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
   NSMutableDictionary<NSString *, NSString *> *_kinds;   /* "element kind" -> declarations */
   NSArray *_headerOrder;
   NSString *_formActionsPlacement;
+  NSString *_entryRowMeta;
   NSArray *_formActionsOrder;
   NSString *_toastPlacement;
   NSArray *_dialogOrder;
@@ -90,6 +91,15 @@ NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
 {
   for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
     if (p.formActionsPlacement) return p.formActionsPlacement;
+  return @"footer";
+}
+
+- (NSString *)entryRowMeta { return _entryRowMeta; }
+- (void)setEntryRowMeta:(NSString *)m { _entryRowMeta = [m copy]; }
++ (NSString *)entryRowMetaForActiveTheme
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    if (p.entryRowMeta) return p.entryRowMeta;
   return @"footer";
 }
 
@@ -203,6 +213,7 @@ static NSMutableSet *gTRVersionWarned;
   if (ra[@"dialog-order"]) p.dialogOrder = list(ra[@"dialog-order"]);
   if (ra[@"toast-placement"]) p.toastPlacement = ra[@"toast-placement"];
   if (ra[@"form-actions-placement"]) p.formActionsPlacement = ra[@"form-actions-placement"];
+  if (ra[@"entry-row-meta"]) p.entryRowMeta = ra[@"entry-row-meta"];
   if (ra[@"form-actions-order"]) p.formActionsOrder = list(ra[@"form-actions-order"]);
   /* <theme-tokens>--tr-radius: 4px; --tr-space-m: 8px</theme-tokens>: the
      --tr-* values while this pack's theme is active. */
@@ -517,8 +528,23 @@ void TRGroupCollectEntryMeta(NSView *group)
 {
   TRBoxView *footer = (TRBoxView *)[TRLoader viewWithIdentifier: @"tr-group-footer" inView: group];
   if (![footer isKindOfClass: [TRBoxView class]]) return;
+  NSString *mode = [TRRolePack entryRowMetaForActiveTheme];
+  if ([mode isEqualToString: @"row"]) return;
   NSMutableArray *rows = [NSMutableArray array];
   TRCollectEntryRows(group, rows);
+  if ([mode isEqualToString: @"auto"])
+    {
+      /* Several lines in one caption don't say which row they're for:
+         they stay under their rows. One goes to the caption. */
+      NSUInteger withMeta = 0;
+      for (NSView *row in rows)
+        for (NSString *ident in @[ @"tr-entry-row-help", @"tr-entry-row-status", @"tr-entry-row-count" ])
+          {
+            NSTextField *l = (NSTextField *)[TRLoader viewWithIdentifier: ident inView: row];
+            if ([l isKindOfClass: [NSTextField class]] && [[l stringValue] length]) { withMeta++; break; }
+          }
+      if (withMeta >= 2) return;
+    }
   for (NSView *row in rows)
     {
       NSView *meta = [TRLoader viewWithIdentifier: @"tr-entry-row-meta" inView: row];

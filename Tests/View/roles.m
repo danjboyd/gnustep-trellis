@@ -667,6 +667,26 @@ int main(void)
             [pw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
             [pw close];
           }
+          /* entry-row-meta="auto": a group with a footer keeps several help
+             lines under their rows, and puts a single one in the footer. */
+          {
+            TRRolePack *mp2 = [TRRolePack packWithComponentsString:
+              @"<components roles-version=\"1\" entry-row-meta=\"auto\"><component name=\"group\" description=\"g\">"
+              @"<prop name=\"heading\" type=\"string\" default=\"\"/><prop name=\"description\" type=\"string\" default=\"\"/>"
+              @"<column class=\"tr-group\"><label>{heading}</label><column class=\"tr-group-body\"><slot/></column>"
+              @"<column id=\"tr-group-footer\"/></column></component></components>" name: @"meta pack" error: &err];
+            if (mp2 == nil) printf("     meta pack: %s\n", [[err localizedDescription] UTF8String]);
+            [TRRolePack registerPack: mp2 forTheme: [TRRolePack activeThemeName]];
+            TRBoxView *two = Load(@"<column><group heading=\"About\"><entry-row id=\"r1\" no-outlet=\"yes\" label=\"Name\" help=\"Letters only\"><field no-outlet=\"yes\"/></entry-row>"
+                                  @"<entry-row id=\"r2\" no-outlet=\"yes\" label=\"What\" help=\"A sentence\"><field no-outlet=\"yes\"/></entry-row></group></column>", nil, &err);
+            TRBoxView *one = Load(@"<column><group heading=\"About\"><entry-row id=\"s1\" no-outlet=\"yes\" label=\"Name\" help=\"Letters only\"><field no-outlet=\"yes\"/></entry-row>"
+                                  @"<entry-row no-outlet=\"yes\" label=\"What\"><field no-outlet=\"yes\"/></entry-row></group></column>", nil, &err);
+            [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+            NSView *h1 = FindText(two, @"Letters only"), *h2 = FindText(two, @"A sentence"), *hs = FindText(one, @"Letters only");
+            BOOL inRows = h1 && h2 && [h1 isDescendantOf: Find(two, @"r1")] && [h2 isDescendantOf: Find(two, @"r2")];
+            BOOL inFooter = hs && [hs isDescendantOf: Find(one, @"tr-group-footer")];
+            Expect("entry-row-meta=\"auto\": two help lines stay under their rows; a lone one goes to the group footer", inRows && inFooter);
+          }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:
             @"<components roles-version=\"1\"><kind element=\"switch-row\" name=\"default\">-tr-on-text: On; -tr-off-text: Off</kind></components>"

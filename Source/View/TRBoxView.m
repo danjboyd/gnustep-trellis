@@ -1157,6 +1157,97 @@ static char kTRClickHandlerKey, kTRClickTargetKey;
 @implementation TRWeakBox
 @end
 
+/* ---- Gestures (TRGesture.h) ---- */
+
+@implementation TRGesture
+{
+@public
+  TRGestureKind _kind;
+  TRGesturePhase _phase;
+  CGFloat _zoomFactor, _panDelta, _velocity;
+  NSPoint _location;
+  NSString *_childKey;
+  __weak NSView *_view;
+  NSEvent *_event;
+}
+- (TRGestureKind)kind { return _kind; }
+- (TRGesturePhase)phase { return _phase; }
+- (CGFloat)zoomFactor { return _zoomFactor; }
+- (CGFloat)panDelta { return _panDelta; }
+- (CGFloat)velocity { return _velocity; }
+- (NSPoint)locationInView { return _location; }
+- (NSString *)childKey { return _childKey; }
+- (NSView *)view { return _view; }
+- (NSEvent *)event { return _event; }
+- (NSString *)description
+{
+  static const char *phases[] = { "began", "changed", "ended" };
+  return [NSString stringWithFormat: @"<TRGesture %s %s factor=%g delta=%g key=%@>",
+           _kind == TRGestureKindZoom ? "zoom" : "pan", phases[_phase], _zoomFactor, _panDelta, _childKey];
+}
+@end
+
+static char kTRDataValuesKey;
+
+@implementation NSView (TRDataValues)
+- (NSString *)tr_dataValueForName:(NSString *)name
+{
+  return [objc_getAssociatedObject(self, &kTRDataValuesKey) objectForKey: name];
+}
+- (void)tr_setDataValue:(NSString *)value forName:(NSString *)name
+{
+  NSMutableDictionary *d = objc_getAssociatedObject(self, &kTRDataValuesKey);
+  if (d == nil && value == nil) return;
+  if (d == nil)
+    {
+      d = [NSMutableDictionary dictionary];
+      objc_setAssociatedObject(self, &kTRDataValuesKey, d, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+  if (value) d[name] = [value copy]; else [d removeObjectForKey: name];
+}
+@end
+
+/* A scroll on a box with gesture actions: is it one (zoom or pan), and
+   how much? NO for a scroll the box leaves to the views around it. */
+static BOOL TRGestureFromScroll(NSEvent *e, TRGestureAxis axis, TRGestureKind *kind, CGFloat *amount)
+{
+  CGFloat dx = [e deltaX], dy = [e deltaY];
+  BOOL precise = NO;
+#ifndef GNUSTEP
+  precise = [e hasPreciseScrollingDeltas];
+  dx = [e scrollingDeltaX];
+  dy = [e scrollingDeltaY];
+  if ([e momentumPhase] != NSEventPhaseNone) return NO;   /* no momentum (TRGesture.h) */
+#endif
+  NSUInteger mods = [e modifierFlags];
+  if (mods & (NSEventModifierFlagControl | NSEventModifierFlagCommand))
+    {
+      /* A wheel notch is about 10% (1 line); a trackpad's points less so. */
+      CGFloat lines = precise ? dy / 10.0 : dy;
+      lines = MAX(-10, MIN(10, lines));
+      if (lines == 0) return NO;
+      *kind = TRGestureKindZoom;
+      *amount = pow(1.1, lines);
+      return YES;
+    }
+  CGFloat line = precise ? 1 : 10;   /* points per wheel line */
+  CGFloat along, across;
+  if (axis == TRGestureAxisHorizontal)
+    {
+      if ((mods & NSEventModifierFlagShift) && dx == 0) { along = dy; across = 0; }
+      else { along = dx; across = dy; }
+    }
+  else
+    {
+      along = dy; across = dx;
+      if (mods & NSEventModifierFlagShift) return NO;
+    }
+  if (along == 0 || fabs(along) < fabs(across)) return NO;
+  *kind = TRGestureKindPan;
+  *amount = along * line;
+  return YES;
+}
+
 @implementation TRBoxView
 {
   TRNode *_node;
@@ -1194,6 +1285,17 @@ static char kTRClickHandlerKey, kTRClickTargetKey;
   BOOL _opaqueKnown, _opaque;
   BOOL _inSetFrame;               /* -setFrame: is running (Cocoa calls -setFrameSize: from it) */
   __unsafe_unretained TRStyle *_opaqueStyle;
+  /* Gestures: a wheel's open gesture (ended by a timer), a background drag. */
+  BOOL _wheelOpen;
+  TRGestureKind _wheelKind;
+  NSTimer *_wheelEndTimer;
+  NSPoint _wheelLocation;
+  BOOL _dragDown, _dragPanning;
+  NSPoint _dragStart, _dragLast;
+  NSTimeInterval _dragLastTime;
+  CGFloat _dragVelocity;
+  /* Keyed children removed since the last frame pass: data-key -> frame. */
+  NSMutableDictionary<NSString *, NSValue *> *_departedKeyedFrames;
 }
 
 /* A light/dark flip (or a palette reload) without a theme switch: box
@@ -1243,6 +1345,14 @@ static void TRRefreshColours(NSView *v)
 - (NSView *)hitTest:(NSPoint)point
 {
   NSView *hit = [super hitTest: point];
+  /* A pan by dragging: text and images inside the box are its background
+     (a passive text field would otherwise track the click itself). */
+  if (hit != nil && hit != self && _panAction != NULL
+      && objc_getAssociatedObject(self, &kTRClickHandlerKey) == nil
+      && (([hit isKindOfClass: [NSTextField class]] && ![(NSTextField *)hit isEditable] && ![(NSTextField *)hit isSelectable]
+           && ![hit isKindOfClass: [TRRichLabel class]])   /* its links keep their clicks */
+          || [hit isKindOfClass: [NSImageView class]]))
+    return self;
   if (hit == nil || objc_getAssociatedObject(self, &kTRClickHandlerKey) == nil) return hit;
   TRWeakBox *w = objc_getAssociatedObject(self, &kTRClickTargetKey);
   NSView *target = w ? w->view : nil;
@@ -1257,16 +1367,211 @@ static void TRRefreshColours(NSView *v)
 - (void)mouseDown:(NSEvent *)event
 {
   if (objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil) return;   /* acted on at mouse-up */
+  if (_panAction != NULL)
+    {
+      _dragDown = YES;
+      _dragPanning = NO;
+      _dragStart = _dragLast = [self convertPoint: [event locationInWindow] fromView: nil];
+      _dragLastTime = [event timestamp];
+      _dragVelocity = 0;
+      return;
+    }
   [super mouseDown: event];
+}
+
+- (void)mouseDragged:(NSEvent *)event
+{
+  if (!_dragDown) { [super mouseDragged: event]; return; }
+  NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
+  BOOL horizontal = _gestureAxis == TRGestureAxisHorizontal;
+  /* Down is positive on the vertical axis, whichever way the box flips. */
+  CGFloat ySign = [self isFlipped] ? 1 : -1;
+  if (!_dragPanning)
+    {
+      CGFloat moved = horizontal ? p.x - _dragStart.x : (p.y - _dragStart.y) * ySign;
+      if (fabs(moved) < 3) return;   /* a click, not a drag, so far */
+      _dragPanning = YES;
+      [self tr_sendGesture: TRGestureKindPan phase: TRGesturePhaseBegan amount: 0 at: _dragStart event: event];
+    }
+  CGFloat d = horizontal ? p.x - _dragLast.x : (p.y - _dragLast.y) * ySign;
+  NSTimeInterval dt = [event timestamp] - _dragLastTime;
+  if (dt > 0) _dragVelocity = d / dt;
+  _dragLast = p;
+  _dragLastTime = [event timestamp];
+  if (d != 0) [self tr_sendGesture: TRGestureKindPan phase: TRGesturePhaseChanged amount: d at: p event: event];
 }
 
 - (void)mouseUp:(NSEvent *)event
 {
+  if (_dragDown)
+    {
+      _dragDown = NO;
+      if (_dragPanning)
+        {
+          _dragPanning = NO;
+          /* A pause before letting go is no fling. */
+          CGFloat v = ([event timestamp] - _dragLastTime) < 0.1 ? _dragVelocity : 0;
+          [self tr_sendGesture: TRGestureKindPan phase: TRGesturePhaseEnded amount: 0 at: _dragLast event: event velocity: v];
+        }
+      return;
+    }
   void (^h)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
   if (h == nil) { [super mouseUp: event]; return; }
   NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
   if (NSPointInRect(p, [self bounds])) h();
 }
+
+/* ---- Gestures ---- */
+
+- (BOOL)tr_hasGestureActions
+{
+  return _zoomAction != NULL || _panAction != NULL;
+}
+
+/* The data-key of the child under p (box coordinates). */
+- (NSString *)tr_childKeyAt:(NSPoint)p
+{
+  for (NSView *v in [[self subviews] reverseObjectEnumerator])
+    {
+      if ([v isHidden] || !NSPointInRect(p, [v frame])) continue;
+      NSString *k = [v tr_dataValueForName: @"key"];
+      if (k) return k;
+    }
+  return nil;
+}
+
+- (void)tr_sendGesture:(TRGestureKind)kind phase:(TRGesturePhase)phase amount:(CGFloat)amount
+                    at:(NSPoint)p event:(NSEvent *)event
+{
+  [self tr_sendGesture: kind phase: phase amount: amount at: p event: event velocity: 0];
+}
+
+- (void)tr_sendGesture:(TRGestureKind)kind phase:(TRGesturePhase)phase amount:(CGFloat)amount
+                    at:(NSPoint)p event:(NSEvent *)event velocity:(CGFloat)velocity
+{
+  SEL sel = kind == TRGestureKindZoom ? _zoomAction : _panAction;
+  if (sel == NULL) return;
+  TRGesture *g = [TRGesture new];
+  g->_kind = kind;
+  g->_phase = phase;
+  g->_zoomFactor = (kind == TRGestureKindZoom && phase != TRGesturePhaseEnded) ? amount : 1;
+  if (kind == TRGestureKindZoom && phase != TRGesturePhaseEnded && amount <= 0) g->_zoomFactor = 1;
+  g->_panDelta = (kind == TRGestureKindPan && phase != TRGesturePhaseEnded) ? amount : 0;
+  g->_velocity = phase == TRGesturePhaseEnded ? velocity : 0;
+  g->_location = p;
+  g->_childKey = [self tr_childKeyAt: p];
+  g->_view = self;
+  g->_event = event;
+  [NSApp sendAction: sel to: [self gestureTarget] from: g];
+}
+
+- (void)tr_endWheelGesture
+{
+  [_wheelEndTimer invalidate];
+  _wheelEndTimer = nil;
+  if (!_wheelOpen) return;
+  _wheelOpen = NO;
+  [self tr_sendGesture: _wheelKind phase: TRGesturePhaseEnded amount: 0 at: _wheelLocation event: nil];
+}
+
+- (void)tr_wheelTimer:(NSTimer *)t
+{
+  (void)t;
+  [self tr_endWheelGesture];
+}
+
+/* One gesture's event, from a scroll or a pinch: phases from AppKit's
+   trackpad events, else (a wheel) began at the first, ended by a pause. */
+- (void)tr_gestureEvent:(NSEvent *)event kind:(TRGestureKind)kind amount:(CGFloat)amount phased:(BOOL)phased
+               began:(BOOL)began ended:(BOOL)ended
+{
+  NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
+  if (_wheelOpen && _wheelKind != kind) [self tr_endWheelGesture];
+  if (phased)
+    {
+      [_wheelEndTimer invalidate];
+      _wheelEndTimer = nil;
+      if (began) { _wheelOpen = YES; _wheelKind = kind; }
+      else if (!_wheelOpen)
+        {
+          /* Joined mid-way (the pointer came in during a swipe). */
+          _wheelOpen = YES;
+          _wheelKind = kind;
+          [self tr_sendGesture: kind phase: TRGesturePhaseBegan amount: kind == TRGestureKindZoom ? 1 : 0 at: p event: event];
+        }
+      _wheelLocation = p;
+      if (ended) { _wheelOpen = NO; [self tr_sendGesture: kind phase: TRGesturePhaseEnded amount: 0 at: p event: event]; }
+      else [self tr_sendGesture: kind phase: began ? TRGesturePhaseBegan : TRGesturePhaseChanged amount: amount at: p event: event];
+      return;
+    }
+  BOOL first = !_wheelOpen;
+  _wheelOpen = YES;
+  _wheelKind = kind;
+  _wheelLocation = p;
+  [self tr_sendGesture: kind phase: first ? TRGesturePhaseBegan : TRGesturePhaseChanged amount: amount at: p event: event];
+  [_wheelEndTimer invalidate];
+  _wheelEndTimer = [NSTimer timerWithTimeInterval: 0.3 target: self selector: @selector(tr_wheelTimer:)
+                                          userInfo: nil repeats: NO];
+  [[NSRunLoop currentRunLoop] addTimer: _wheelEndTimer forMode: NSDefaultRunLoopMode];
+  [[NSRunLoop currentRunLoop] addTimer: _wheelEndTimer forMode: NSEventTrackingRunLoopMode];
+}
+
+- (BOOL)tr_handleGestureScroll:(NSEvent *)event
+{
+  if (![self tr_hasGestureActions]) return NO;
+  TRGestureKind kind;
+  CGFloat amount = 0;
+  BOOL phased = NO, ended = NO;
+#ifndef GNUSTEP
+  NSEventPhase ph = [event phase];
+  if (ph != NSEventPhaseNone && [event momentumPhase] == NSEventPhaseNone)
+    {
+      phased = YES;
+      BOOL began = (ph & (NSEventPhaseBegan | NSEventPhaseMayBegin)) != 0;
+      ended = (ph & (NSEventPhaseEnded | NSEventPhaseCancelled)) != 0;
+      /* A trackpad gesture keeps what it began as (a pan stays a pan
+         when the fingers drift across the axis). */
+      if ((ended || !began) && _wheelOpen)
+        {
+          if (ended) { [self tr_gestureEvent: event kind: _wheelKind amount: 0 phased: YES began: NO ended: YES]; return YES; }
+          if (!TRGestureFromScroll(event, _gestureAxis, &kind, &amount) || kind != _wheelKind)
+            {
+              kind = _wheelKind;
+              amount = kind == TRGestureKindZoom ? 1 : 0;
+            }
+          [self tr_gestureEvent: event kind: kind amount: amount phased: YES began: NO ended: NO];
+          return YES;
+        }
+      if (began)
+        {
+          /* Which gesture isn't known until the fingers move: wait for
+             the first changed event. */
+          return NO;
+        }
+    }
+#endif
+  if (!TRGestureFromScroll(event, _gestureAxis, &kind, &amount)) return NO;
+  [self tr_gestureEvent: event kind: kind amount: amount phased: phased began: phased && !_wheelOpen ? YES : NO ended: ended];
+  return YES;
+}
+
+- (void)scrollWheel:(NSEvent *)event
+{
+  if ([self tr_handleGestureScroll: event]) return;
+  [super scrollWheel: event];
+}
+
+#ifndef GNUSTEP
+- (void)magnifyWithEvent:(NSEvent *)event
+{
+  if (_zoomAction == NULL) { [super magnifyWithEvent: event]; return; }
+  NSEventPhase ph = [event phase];
+  BOOL began = (ph & NSEventPhaseBegan) != 0;
+  BOOL ended = (ph & (NSEventPhaseEnded | NSEventPhaseCancelled)) != 0;
+  CGFloat f = MAX(0.01, 1 + [event magnification]);
+  [self tr_gestureEvent: event kind: TRGestureKindZoom amount: f phased: YES began: began ended: ended];
+}
+#endif
 
 + (BOOL)reducesMotion
 {
@@ -1508,6 +1813,14 @@ static void TRRefreshColours(NSView *v)
 
 - (void)willRemoveSubview:(NSView *)view
 {
+  /* A keyed child leaving: a newcomer with its data-key, in the next
+     frame pass, moves from here (an app rebuilding its children). */
+  NSString *key = [view tr_dataValueForName: @"key"];
+  if (key && ![view isHidden] && [_placed containsObject: view])
+    {
+      if (_departedKeyedFrames == nil) _departedKeyedFrames = [NSMutableDictionary dictionary];
+      _departedKeyedFrames[key] = [NSValue valueWithRect: [view frame]];
+    }
   TRNode *n = [self nodeForSubview: view];
   if (n != nil) [_node removeChild: n];
   [_signatures removeObjectForKey: view];
@@ -2168,7 +2481,14 @@ static NSUInteger gTRAppliedStamp = 0;
       if (!hidden)
         {
           NSRect old = [v frame];
-          if (gTRCollecting && transition > 0 && wasShown && !NSEqualRects(old, nf))
+          BOOL fromKey = NO;
+          if (!wasShown && !wasHidden && _departedKeyedFrames != nil && ![_placed containsObject: v])
+            {
+              NSString *key = [v tr_dataValueForName: @"key"];
+              NSValue *was = key ? _departedKeyedFrames[key] : nil;
+              if (was) { old = [was rectValue]; fromKey = YES; }
+            }
+          if (gTRCollecting && transition > 0 && (wasShown || fromKey) && !NSEqualRects(old, nf))
             {
               TRFrameAnimation *a = [TRFrameAnimation new];
               a->view = v;
@@ -2202,6 +2522,7 @@ static NSUInteger gTRAppliedStamp = 0;
         [(TRBoxView *)v applyFramesInheriting: transition easing: easing];
     }
   if (root) gTRAppliedStamp = outerApplied;
+  _departedKeyedFrames = nil;
   _applyingFrames = NO;
 }
 

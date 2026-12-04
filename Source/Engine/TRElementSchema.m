@@ -436,7 +436,7 @@ static id TRCheckValue(TRProp *p, NSString *raw, NSString *name, NSString *prop,
   NSDictionary *a = e.attributes;
   for (NSString *attr in e.attributeOrder)
     {
-      if ([TRCommonElementAttributes() containsObject: attr]) continue;
+      if ([TRCommonElementAttributes() containsObject: attr] || [attr hasPrefix: @"data-"]) continue;
       if (TRIsThemeSpecificAttribute(attr) && [TRRoleElementNames() containsObject: name])
         {
           out[attr] = a[attr];

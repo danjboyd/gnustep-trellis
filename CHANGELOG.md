@@ -5,6 +5,16 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- Zoom and pan gestures: `zoom-action=` and `pan-action=` on a `<row>`, `<column>` or `<box>`
+  (`gesture-axis="horizontal"`, the default, or `"vertical"`) send the action with a `TRGesture` as
+  the sender: a trackpad pinch or Ctrl+wheel zooms (`zoomFactor`, above 1 zooms in); a swipe, tilt
+  wheel, Shift+wheel or drag on the box's background pans (`panDelta` in points, `velocity` at
+  release). Each event has a phase (began, changed, ended; a wheel's gesture ends 0.3s after its last
+  notch), the pointer, and `childKey`: the `data-key` of the child under it. Scrolls across the axis
+  still scroll, inside and around the box. `data-NAME=` on any element sets values the app reads with
+  `-[NSView tr_dataValueForName:]`. Under `-tr-layout-transition`, a new child with the `data-key` of
+  a child just removed moves from where that one was, so a rebuilt row animates. For Mail's calendar
+  timeline.
 - **Fixed:** trellis-render on Windows left the top of a render taller than about the screen
   transparent (GNUstep reads the PNG back from the window, which Windows caps near the screen
   height: 788 rows on a 1024x768 runner). It now captures such a render in strips and stitches them;

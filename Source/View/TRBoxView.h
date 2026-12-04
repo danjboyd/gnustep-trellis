@@ -9,6 +9,7 @@
 
 #import <AppKit/AppKit.h>
 #import "TrellisEngine.h"
+#import "TRGesture.h"
 
 TR_ASSUME_NONNULL_BEGIN
 
@@ -143,6 +144,13 @@ TR_MAIN_THREAD
 @property (nonatomic, readonly, getter=isAnimatingLayout) BOOL animatingLayout;
 @property (class, nonatomic, readonly) BOOL reducesMotion;
 + (void)setReducesMotionOverride:(nullable NSNumber *)reduce;   /* nil: follow the system */
+/* Zoom and pan gestures (TRGesture.h; since 0.13): the action is sent to
+   gestureTarget (nil: up the responder chain) with a TRGesture as the
+   sender. zoom-action=, pan-action= and gesture-axis= in markup. */
+@property (nonatomic, weak, nullable) id gestureTarget;
+@property (nonatomic, nullable) SEL zoomAction;
+@property (nonatomic, nullable) SEL panAction;
+@property (nonatomic) TRGestureAxis gestureAxis;
 /* Test hooks (a fixed animation clock, one animation frame) are in
    TRBoxView+Testing.h since 0.12. */
 

@@ -229,6 +229,9 @@ font has one (nothing otherwise); in runs it slants if there is none.
   resizes never animate, and nothing animates when the user asks for
   reduced motion. Use it on the root of a screen with expanders or
   dismissable banners; keep it at 150-250 ms.
+  When the app rebuilds a box's children (new views), a child with the
+  same `data-key="..."` as one it replaced glides from where that one was
+  (since 0.13); others just appear.
 - **Colours: use system colours,** so the UI follows Light/Dark on macOS
   and the GNUstep theme (Adwaita light or dark, Gumdrop). Use `Canvas` with
   `CanvasText` for a content background and its text,

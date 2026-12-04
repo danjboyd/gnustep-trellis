@@ -612,10 +612,13 @@ static void TRLintTrellis(NSString *path, NSString *header)
       if (ident && !inTemplate && ![noOutlet isEqualToString: @"yes"] && ![outlets containsObject: ident])
         TRReport(where, @"error", @"outlet", [NSString stringWithFormat:
           @"id '%@' has no matching outlet in %@ (%@)", ident, cls, header]);
-      NSString *action = e.attributes[@"action"];
-      if (action && ![actions containsObject: action])
-        TRReport(where, @"error", @"action", [NSString stringWithFormat:
-          @"action '%@' is not declared by %@ (%@)", action, cls, header]);
+      for (NSString *k in @[@"action", @"zoom-action", @"pan-action"])
+        {
+          NSString *action = e.attributes[k];
+          if (action && ![actions containsObject: action])
+            TRReport(where, @"error", @"action", [NSString stringWithFormat:
+              @"%@ '%@' is not declared by %@ (%@)", k, action, cls, header]);
+        }
     }
 }
 

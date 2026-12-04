@@ -197,6 +197,11 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 
 /* ------------------------------------------------------------------ */
 
+@interface TRBoxView (TRGestureScroll)
+- (BOOL)tr_hasGestureActions;
+- (BOOL)tr_handleGestureScroll:(NSEvent *)event;
+@end
+
 @implementation TRScrollBox
 {
   TRBoxView *_box;
@@ -225,6 +230,24 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 - (TRBoxView *)contentBox
 {
   return _box;
+}
+
+/* A box around this scroll view with gesture actions (TRGesture.h) gets
+   the scrolls this one doesn't take: a zoom, or a pan along an axis this
+   one doesn't scroll. */
+- (void)scrollWheel:(NSEvent *)event
+{
+  for (NSView *a = [self superview]; a != nil; a = [a superview])
+    {
+      if (![a isKindOfClass: [TRBoxView class]]) continue;
+      TRBoxView *b = (TRBoxView *)a;
+      if (![b tr_hasGestureActions]) continue;
+      BOOL zoom = ([event modifierFlags] & (NSEventModifierFlagControl | NSEventModifierFlagCommand)) != 0;
+      BOOL free = b.gestureAxis == TRGestureAxisHorizontal ? ![self hasHorizontalScroller] : ![self hasVerticalScroller];
+      if ((zoom || free) && [b tr_handleGestureScroll: event]) return;
+      break;
+    }
+  [super scrollWheel: event];
 }
 
 - (void)layoutContent
@@ -2199,6 +2222,48 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   if (a[@"arg"])
     objc_setAssociatedObject(v, &kTRActionArgumentKey, a[@"arg"], OBJC_ASSOCIATION_COPY_NONATOMIC);
+  /* data-NAME= (TRGesture.h): values the app reads back from the view. */
+  for (NSString *attr in e.attributeOrder)
+    if ([attr hasPrefix: @"data-"] && [attr length] > 5)
+      [v tr_setDataValue: a[attr] forName: [attr substringFromIndex: 5]];
+  /* zoom-action= pan-action= gesture-axis= (TRGesture.h). */
+  if (a[@"zoom-action"] || a[@"pan-action"] || a[@"gesture-axis"])
+    {
+      if (![v isKindOfClass: [TRBoxView class]]
+          || !([n isEqualToString: @"row"] || [n isEqualToString: @"column"] || [n isEqualToString: @"box"]))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"zoom-action=, pan-action= and gesture-axis= are for <row>, <column> and <box>, not <%@>", n);
+          return nil;
+        }
+      TRBoxView *gb = (TRBoxView *)v;
+      NSString *axis = a[@"gesture-axis"];
+      if (axis && !([axis isEqualToString: @"horizontal"] || [axis isEqualToString: @"vertical"]))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"gesture-axis=\"%@\": horizontal or vertical", axis);
+          return nil;
+        }
+      gb.gestureAxis = [axis isEqualToString: @"vertical"] ? TRGestureAxisVertical : TRGestureAxisHorizontal;
+      for (NSString *k in @[@"zoom-action", @"pan-action"])
+        {
+          NSString *ga = a[k];
+          if (ga == nil) continue;
+          if (!TRActionAllowed(ga))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@' is not allowed here (allowed: %@)",
+                                                    k, ga, TRAllowedActionList());
+              return nil;
+            }
+          SEL gsel = NSSelectorFromString(ga);
+          if (owner != nil && ![owner respondsToSelector: gsel])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@': %@ does not implement -%@",
+                                                    k, ga, NSStringFromClass([owner class]), ga);
+              return nil;
+            }
+          if ([k isEqualToString: @"zoom-action"]) gb.zoomAction = gsel; else gb.panAction = gsel;
+        }
+      gb.gestureTarget = owner;
+    }
 
   /* Bindings: recorded now, bound to the data context once loaded. */
   if (a[@"bind"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])

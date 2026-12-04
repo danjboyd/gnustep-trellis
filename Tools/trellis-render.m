@@ -122,9 +122,69 @@ static void TROutline(NSView *v, NSPoint origin)
 
 /* ---- Rendering ---- */
 
-static NSData *TRRenderPNG(TRBoxView *box, BOOL outlines)
+#ifdef GNUSTEP
+/* A render taller than its window can be. GNUstep reads the PNG back from
+   the window's backing store, and Windows caps a window near the screen
+   height (788 rows on a 1024x768 runner), so the rows above it came out
+   transparent. Instead: the box goes in a holder the window's height, is
+   shifted up one strip at a time, and each strip is read back and copied
+   into one bitmap. The window background goes under it, as TRSnapshot
+   does. */
+static NSBitmapImageRep *TRStitchedBitmap(TRBoxView *box, CGFloat stripH)
 {
-  NSBitmapImageRep *rep = [TRSnapshot bitmapForView: box error: NULL];
+  NSWindow *win = [box window];
+  NSRect bb = [box frame];
+  CGFloat W = NSWidth(bb), H = NSHeight(bb);
+  NSView *holder = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, W, stripH)];
+  [win setContentView: holder];
+  [holder addSubview: box];
+  NSBitmapImageRep *out = nil;
+  for (CGFloat top = 0; top < H; top += stripH)
+    {
+      CGFloat h = MIN(stripH, H - top);
+      /* The box's row `top` (from its top) at the holder's top edge. */
+      [box setFrameOrigin: NSMakePoint(0, stripH - H + top)];
+      [holder display];
+      NSRect r = NSMakeRect(0, stripH - h, W, h);
+      NSBitmapImageRep *strip = [holder bitmapImageRepForCachingDisplayInRect: r];
+      if (strip == nil) return nil;
+      [holder cacheDisplayInRect: r toBitmapImageRep: strip];
+      if (out == nil)
+        out = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: [strip pixelsWide]
+                                                      pixelsHigh: (NSInteger)ceil(H)
+                                                   bitsPerSample: [strip bitsPerSample]
+                                                 samplesPerPixel: [strip samplesPerPixel]
+                                                        hasAlpha: [strip hasAlpha] isPlanar: NO
+                                                  colorSpaceName: [strip colorSpaceName]
+                                                     bytesPerRow: [strip bytesPerRow] bitsPerPixel: [strip bitsPerPixel]];
+      if (out == nil || [out bytesPerRow] != [strip bytesPerRow]) return nil;
+      NSInteger rows = MIN([strip pixelsHigh], [out pixelsHigh] - (NSInteger)top);
+      memcpy([out bitmapData] + (NSInteger)top * [out bytesPerRow], [strip bitmapData], rows * [strip bytesPerRow]);
+    }
+  [box removeFromSuperview];
+  [box setFrameOrigin: NSZeroPoint];
+  [win setContentView: box];
+  if (out == nil) return nil;
+  NSGraphicsContext *ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep: out];
+  [NSGraphicsContext saveGraphicsState];
+  [NSGraphicsContext setCurrentContext: ctx];
+  [[NSColor windowBackgroundColor] set];
+  NSRectFillUsingOperation(NSMakeRect(0, 0, W, H), NSCompositeDestinationOver);
+  [NSGraphicsContext restoreGraphicsState];
+  return out;
+}
+#endif
+
+/* stripH > 0: capture in strips that tall (TRStitchedBitmap). */
+static NSData *TRRenderPNG(TRBoxView *box, BOOL outlines, CGFloat stripH)
+{
+  NSBitmapImageRep *rep = nil;
+#ifdef GNUSTEP
+  if (stripH > 0) rep = TRStitchedBitmap(box, stripH);
+#else
+  (void)stripH;
+#endif
+  if (rep == nil) rep = [TRSnapshot bitmapForView: box error: NULL];
   if (rep == nil) return nil;
   if (outlines)
     {
@@ -297,15 +357,22 @@ int main(int argc, const char **argv)
 #endif
           [box setFrame: NSMakeRect(0, 0, W, H)];
           [box layoutTrellis];
+          CGFloat stripH = 0;
 #ifdef GNUSTEP
-          /* GNUstep reads the PNG back from the window's backing store, and
-             Windows makes a window no taller than about the screen: rows
-             beyond it come out transparent. Say so rather than write a
-             partial render silently. */
-          if (png && NSHeight([[win contentView] frame]) + 0.5 < H)
-            fprintf(stderr, "trellis-render: warning: the window is only %g tall for a %g-tall render "
-                    "(the screen limits it); the PNG's top %g rows will be blank. Use --height or a taller screen.\n",
-                    NSHeight([[win contentView] frame]), H, H - NSHeight([[win contentView] frame]));
+          /* Windows caps a window near the screen height: capture a taller
+             render in strips (TRStitchedBitmap). TRELLIS_RENDER_STRIP=N
+             forces N-tall strips, to test that path where windows aren't
+             capped. */
+          {
+            CGFloat winH = NSHeight([[win contentView] frame]);
+            NSString *force = [[NSProcessInfo processInfo] environment][@"TRELLIS_RENDER_STRIP"];
+            if ([force doubleValue] > 0) stripH = MIN([force doubleValue], H);
+            else if (winH + 0.5 < H) stripH = floor(winH);
+            if (png && stripH > 0 && stripH < H && [force doubleValue] <= 0)
+              fprintf(stderr, "trellis-render: the window is only %g tall for a %g-tall render (the screen limits it): "
+                      "capturing it in strips\n", winH, H);
+            if (stripH >= H) stripH = 0;
+          }
 #endif
 
           NSDictionary *tree = TRFrameTreeForView(box);
@@ -331,7 +398,7 @@ int main(int argc, const char **argv)
             }
           if (png)
             {
-              NSData *data = TRRenderPNG(box, outlines);
+              NSData *data = TRRenderPNG(box, outlines, stripH);
               if (data == nil || ![data writeToFile: TRWithSuffix(png, suffix) atomically: YES])
                 TRDie(1, @"cannot write %@", TRWithSuffix(png, suffix));
             }

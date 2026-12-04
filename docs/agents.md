@@ -358,7 +358,9 @@ it a row. Lint reports this as `stretched`.
 - **Equal buttons that wrap:** `#options { flex-wrap: wrap; gap: 6px }` and
   `#options > button { flex: 1 1 160px }` (in a row).
 - **Truncating vs wrapping:** labels don't wrap by default. Use `<text>` or
-  `wraps="yes"` for paragraphs.
+  `wraps="yes"` for paragraphs. A long `<checkbox>` or `<radio>` title takes
+  `wraps="yes"` too: it wraps to the width given, with the mark beside the
+  first line (`wraps=` on a `<button>` is an error).
 - **Page layout:** use a grid with `grid-template-areas` on the root,
   and swap the areas in a container query for narrow widths (see
   `Examples/TrellisDemo/Dashboard.trellis`).

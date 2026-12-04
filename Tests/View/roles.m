@@ -16,6 +16,7 @@
 #import "TRIcon.h"
 #import "TRWindowHeader.h"
 #import "TRSwitch.h"
+#import "TRWrapButton.h"
 #import "TRTextArea.h"
 #import "TRInspect.h"
 #import "TRLint.h"
@@ -612,6 +613,24 @@ int main(void)
           if (!editable) printf("     (System list not editable here: skipped)\n");
         }
 #endif
+        /* <checkbox wraps="yes">: the title wraps to the width given; the
+           plain checkbox stays one line; wraps= on a button is an error. */
+        {
+          NSString *longT = @"Send me a summary of what changed each morning, with the agent's notes on anything that needs me";
+          TRBoxView *wb = Load([NSString stringWithFormat: @"<column style=\"width: 220px\"><checkbox id=\"w1\" no-outlet=\"yes\" wraps=\"yes\">%@</checkbox>"
+                                 @"<checkbox id=\"w2\" no-outlet=\"yes\">Short</checkbox><radio id=\"w3\" no-outlet=\"yes\" wraps=\"yes\">%@</radio></column>", longT, longT], nil, &err);
+          [wb setFrame: NSMakeRect(0, 0, 220, 600)];
+          [wb layoutTrellis];
+          NSButton *w1 = (NSButton *)Find(wb, @"w1"), *w2 = (NSButton *)Find(wb, @"w2"), *w3 = (NSButton *)Find(wb, @"w3");
+          CGFloat one = [[w2 cell] cellSize].height;
+          Expect("checkbox wraps=: the title wraps within the column, several lines tall",
+                 [w1 isKindOfClass: [TRWrapButton class]] && NSWidth([w1 frame]) <= 220.5 && NSHeight([w1 frame]) > one * 2);
+          Expect("radio wraps=: the same, a radio still",
+                 [w3 isKindOfClass: [TRWrapButton class]] && NSHeight([w3 frame]) > one * 2);
+          Expect("a checkbox without wraps= keeps one line", ![w2 isKindOfClass: [TRWrapButton class]] && NSHeight([w2 frame]) <= one + 0.5);
+          Expect("button wraps=: an error naming checkbox, radio and label",
+                 Contains(ErrorText(@"<column><button wraps=\"yes\">Go</button></column>"), @"wraps= is for <checkbox>"));
+        }
         Expect("--tr-success-text is a built-in token", [TRMarkupDocument builtinCustomProperties][@"--tr-success-text"] != nil);
         /* entry-row status= / status-kind= / count=. */
         TRBoxView *sb = Load(@"<column><entry-row id=\"s1\" no-outlet=\"yes\" label=\"Name\" status=\"Available\" status-kind=\"success\"><field no-outlet=\"yes\"/></entry-row>"

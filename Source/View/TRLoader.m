@@ -15,6 +15,7 @@
 #import "TRIcon.h"
 #import "TRTextArea.h"
 #import "TRSwitch.h"
+#import "TRWrapButton.h"
 #import "TRPopover+Internal.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
@@ -1825,7 +1826,16 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                                                   : @"kind= is for <button> and <field>");
           return nil;
         }
-      NSButton *b = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+      /* wraps="yes" (since 0.13): a long checkbox or radio title wraps to
+         its width, the mark level with the first line. */
+      BOOL wrapTitle = TRYes(a[@"wraps"]);
+      if (wrapTitle && [n isEqualToString: @"button"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<button wraps=\"yes\">: wraps= is for <checkbox>, <radio> and <label>");
+          return nil;
+        }
+      NSButton *b = wrapTitle ? [[TRWrapButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
+                              : [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       BOOL flat = [n isEqualToString: @"button"] && a[@"bordered"] != nil && !TRYes(a[@"bordered"]);
       /* A theme pack's kind may ask for a borderless button. */
       NSString *kindBordered = (a[@"kind"] && a[@"bordered"] == nil) ? TRKindDirective(@"button", a[@"kind"], @"bordered") : nil;

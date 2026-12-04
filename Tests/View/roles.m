@@ -18,6 +18,7 @@
 #import "TRSwitch.h"
 #import "TRWrapButton.h"
 #import "TRTextArea.h"
+#import "TRTokenField.h"
 #import "TRInspect.h"
 #import "TRLint.h"
 #import "TRNode.h"
@@ -835,6 +836,29 @@ int main(void)
         NSView *to = Find(cb, @"to"), *cc = Find(cb, @"cc"), *rcpt = Find(cb, @"rcpt");
         Expect("entry-row: a slot=end child sits after the field, inside the row", [cc isDescendantOf: to]
                && NSMinX([cc convertRect: [cc bounds] toView: to]) >= NSMaxX([rcpt convertRect: [rcpt bounds] toView: to]) - 1);
+        /* Tokens added after load, in an entry-row's slot (a display:
+           contents box): the frame pass used to skip the slot, so the
+           chips kept their first frames and their names didn't show. */
+        {
+          TRBoxView *tkb = Load(@"<column><entry-row label=\"To\"><tokens id=\"tk\" no-outlet=\"yes\"/></entry-row></column>", owner, &err);
+          NSWindow *tkw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 480, 160) styleMask: NSWindowStyleMaskTitled
+                                                        backing: NSBackingStoreBuffered defer: YES];
+          [tkw setReleasedWhenClosed: NO];
+          [tkw setContentView: tkb];
+          [tkb layoutTrellis];
+          TRTokenField *tk = (TRTokenField *)Find(tkb, @"tk");
+          [tk setTokens: @[ @"Kim Aho <kim@example.com>", @"Sam Rivera" ]];
+          [tkb layoutTrellis];
+          NSView *chip = [[tk subviews] firstObject];
+          NSTextField *chipName = nil;
+          for (NSView *x in [chip subviews]) if ([x isKindOfClass: [NSTextField class]]) chipName = (NSTextField *)x;
+          printf("     token chip %s, name %s\n", [NSStringFromRect([chip frame]) UTF8String], [NSStringFromRect([chipName frame]) UTF8String]);
+          Expect("tokens set in an entry-row: each chip laid out, its name readable",
+                 [[tk subviews] count] == 3 && NSHeight([chip frame]) < 40 && NSWidth([chipName frame]) > 30
+                 && [[chipName stringValue] isEqualToString: @"Kim Aho"] && NSHeight([tk frame]) >= NSHeight([chip frame]));
+          [tkw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
+          [tkw close];
+        }
         Expect("kind=flat and kind=pill paint (styled cells)",
                ![[(NSButton *)cc cell] isMemberOfClass: [NSButtonCell class]]
                && ![[(NSButton *)Find(cb, @"pl") cell] isMemberOfClass: [NSButtonCell class]]);

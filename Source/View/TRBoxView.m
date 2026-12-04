@@ -2545,9 +2545,13 @@ static NSUInteger gTRAppliedStamp = 0;
          only the path to it. Since the layout before this one, not just
          in this one: a layout whose frames never reached the views (a
          measuring pass, a content-height query) would otherwise leave the
-         views on an older size (Mail AI, 0.12.0). */
+         views on an older size (Mail AI, 0.12.0). Never a display:
+         contents box (a role's slot): the engine lays out its children
+         from the parent and never this node, so it always looks
+         unchanged; skipping it left children added later (a token
+         field's chips, in an entry-row) at their first frames. */
       if ([v isKindOfClass: [TRBoxView class]]
-          && !(!hidden && wasShown && gTRSkipUnchangedApply
+          && !(!hidden && wasShown && gTRSkipUnchangedApply && st.display != TRDisplayContents
                && TRNodeSubtreeUnchangedSinceStamp(c, gTRAppliedStamp)))
         [(TRBoxView *)v applyFramesInheriting: transition easing: easing];
     }

@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** views added after load inside a role's slot (a `display: contents` box) were never
+  given their frames: token chips in an `<entry-row>` stayed at their first size, a pill with no
+  name in it (Mail's To row). The frame pass skipped a subtree the engine hadn't relaid, and a slot
+  box always looks that way, since the engine lays its children out from the parent. Slots are now
+  always walked.
 - **Fixed:** a `<window-header>` button Trellis draws (a styled one, such as the fallback pack's
   `primary`) was only as tall as its padded title, beside the theme's taller toolbar buttons (Mail's
   Send under Adwaita without a role pack). It now takes the height of the header's tallest item.

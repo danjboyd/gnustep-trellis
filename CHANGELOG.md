@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** on GNUstep, dragging a `<split>` divider in a wide window lagged behind the pointer and
+  kept moving after the button came up: each queued drag was laid out and redrawn in turn. The drag
+  now jumps to the newest position. From mail-client.
 - **Added:** `<components entry-row-meta="auto|row|footer">`: where a group's entry-rows show their
   help, status and count when the pack's group has a footer. `footer` (the default) puts them all in
   the group's caption, `row` keeps each under its row, and `auto` uses the caption for a single line

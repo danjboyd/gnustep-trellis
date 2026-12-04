@@ -11,6 +11,7 @@
 #import <objc/runtime.h>
 #import "TRPopover+Internal.h"
 #import "TRTokenField.h"
+#include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static char kTRBindingSpecKey, kTRBindingObserversKey, kTRBoundListKey;
 static NSMutableArray *gTRPending;   /* the current load's bound views */

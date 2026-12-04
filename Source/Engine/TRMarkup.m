@@ -6,6 +6,7 @@
 
 #import "TRMarkup.h"
 #import "TRStyle.h"
+#include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 NSErrorDomain const TRMarkupErrorDomain = @"TRMarkupErrorDomain";
 NSString *const TRMarkupErrorLineKey = @"line";

@@ -7,6 +7,7 @@
 #import "TRStyle+Internal.h"
 #import "TRNode.h"
 #import "TRGrid.h"
+#include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 NSErrorDomain const TRStyleErrorDomain = @"TRStyleErrorDomain";
 

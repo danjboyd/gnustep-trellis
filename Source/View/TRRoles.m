@@ -776,7 +776,10 @@ static void TRCopyLook(NSView *old, NSView *fresh)
 {
   NSString *name = objc_getAssociatedObject(self, &kTRRoleNameKey);
   NSDictionary *props = objc_getAssociatedObject(self, &kTRRolePropsKey);
-  if (name == nil || prop == nil || ![[self superview] isKindOfClass: [TRBoxView class]]) return NO;
+  /* In a box, or a root box of its own (a template's row before the app
+     adds it to its list). */
+  BOOL inBox = [[self superview] isKindOfClass: [TRBoxView class]];
+  if (name == nil || prop == nil || (!inBox && ![self isKindOfClass: [TRBoxView class]])) return NO;
   if (TRRolePropsSchema().elements[name][prop] == nil && ![@[ @"icon" ] containsObject: prop]) return NO;
   NSMutableDictionary *p = [props mutableCopy];
   if (value) p[prop] = value; else [p removeObjectForKey: prop];
@@ -789,10 +792,15 @@ static void TRCopyLook(NSView *old, NSView *fresh)
   TRBoxView *fresh = doc ? [TRLoader loadDocument: doc owner: nil error: &err] : nil;
   NSView *nv = fresh ? [TRLoader viewWithIdentifier: @"tr-role-rebuild" inView: fresh] : nil;
   if (![nv isKindOfClass: [TRBoxView class]]) return NO;   /* not a value the prop takes */
-  TRBoxView *box = (TRBoxView *)[self superview];
   NSView *freshParent = [nv superview];
-  if ([freshParent isKindOfClass: [TRBoxView class]] && [(TRBoxView *)freshParent nodeForSubview: nv])
-    [box trellisSetParsedStyle: [(TRBoxView *)freshParent nodeForSubview: nv].style forSubview: self];
+  TRStyle *rootStyle = [freshParent isKindOfClass: [TRBoxView class]] ? [(TRBoxView *)freshParent nodeForSubview: nv].style : nil;
+  if (rootStyle != nil && inBox)
+    [(TRBoxView *)[self superview] trellisSetParsedStyle: rootStyle forSubview: self];
+  else if (rootStyle != nil)
+    {
+      ((TRBoxView *)self).node.style = rootStyle;   /* a root: its own node */
+      [(TRBoxView *)self setNeedsTrellisLayout];
+    }
   TRCopyLook(self, nv);
   objc_setAssociatedObject(self, &kTRRolePropsKey, p, OBJC_ASSOCIATION_COPY_NONATOMIC);
   [self setNeedsDisplay: YES];

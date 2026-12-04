@@ -600,6 +600,19 @@ int main(void)
                    && reply != nil && NSWidth([reply frame]) > 10 && due != nil && NSWidth([due frame]) > 10
                    && FindText(lane, @"Important") != nil && FindText(lane, @"5") != nil && FindText(lane, @"J K move") != nil);
             Expect("list-row slot=\"detail\": its children sit under the subtitle", below && NSMinX(dueR) <= NSMinX(subR) + 1);
+            /* A template's row, filled in before the app adds it (Mail's lanes). */
+            NSError *te = nil;
+            TRMarkupDocument *td = [TRMarkupDocument documentWithString:
+              @"<column><row-list id=\"tl\" no-outlet=\"yes\" heading=\"FYI\"/></column><template id=\"fyiRow\"><list-row title=\"From\" subtitle=\"Subject\"/></template>"
+              name: @"t.trellis" error: &te];
+            TRBoxView *tlb = td ? [TRLoader loadDocument: td owner: nil error: &te] : nil;
+            NSView *trow = [TRLoader instantiateTemplate: @"fyiRow" ofDocument: td owner: nil error: &te];
+            BOOL setBefore = [trow tr_setRoleValue: @"ODA DataHub" forProp: @"title"];
+            [tlb addSubview: trow];
+            [tlb setFrame: NSMakeRect(0, 0, 400, 300)];
+            [tlb layoutTrellis];
+            Expect("a template's role, props set before it's added: the new title shows once it is",
+                   setBefore && FindText(trow, @"ODA DataHub") != nil && FindText(trow, @"From") == nil);
           }
           /* A page taller than its window scrolls; its footer form-actions
              stay in view below; a window sized to fit still gets it all

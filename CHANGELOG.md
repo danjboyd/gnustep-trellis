@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<components entry-row-meta="auto|row|footer">`: where a group's entry-rows show their
+  help, status and count when the pack's group has a footer. `footer` (the default) puts them all in
+  the group's caption, `row` keeps each under its row, and `auto` uses the caption for a single line
+  and keeps several under their rows, so each says which field it's about. From adwaita and App
+  Starter.
 - **Fixed:** a borderless or styled button's title (Trellis draws it) was always centred, and one
   too long for the button was clipped on both sides ("...onger place na..."). It now follows
   `text-align`, and a title that doesn't fit is cut at its end with an ellipsis, starting at the

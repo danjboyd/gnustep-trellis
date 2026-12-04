@@ -108,6 +108,13 @@ TR_MAIN_THREAD
    (GNOME's suggested action in the header bar), when it has one. */
 @property (nonatomic, copy, nullable) NSString *formActionsPlacement;
 + (NSString *)formActionsPlacementForActiveTheme;
+/* entry-row-meta= on <components> (since 0.13): where a <group>'s
+   entry-rows show their help, status and count when the pack's group has
+   a footer (tr-group-footer): "footer" (the default: all in the group's
+   caption), "row" (each under its row), or "auto" (the footer when one
+   row has such a line, under each row when several do; decided at load). */
+@property (nonatomic, copy, nullable) NSString *entryRowMeta;
++ (NSString *)entryRowMetaForActiveTheme;
 /* form-actions-order="…" on <components>: a footer's button order, when it
    differs from the dialog's (WinUI: a ContentDialog puts the primary first,
    a page's footer puts it last). Absent: the dialog order. */

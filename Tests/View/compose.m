@@ -280,6 +280,10 @@ int main(void)
         [rt trellisApplyDeclarations: @{ @"font-size": @"20px" }];
         f0 = [[rt textStorage] attribute: NSFontAttributeName atIndex: 0 effectiveRange: NULL];
         Expect("restyling keeps the bold (and takes the new size)", ([fm traitsOfFont: f0] & NSBoldFontMask) && fabs([f0 pointSize] - 20) < 0.5);
+        int before = counter.posted;
+        [rt setSelectedRange: NSMakeRange(2, 0)];
+        Expect("setting the selection from code posts the format notification", counter.posted > before);
+        [rt setSelectedRange: NSMakeRange(0, 5)];
         [rt tr_toggleBold: nil];
         Expect("bold again on an all-bold selection removes it", [[rt tr_HTMLString] isEqualToString: @"<p>Hello world</p>"]);
         [rt setSelectedRange: NSMakeRange(11, 0)];

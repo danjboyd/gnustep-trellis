@@ -549,11 +549,22 @@ static NSDictionary *TRMeaningOf(NSDictionary *attrs)
   [[NSNotificationCenter defaultCenter] postNotificationName: TRTextAreaFormatDidChangeNotification object: self];
 }
 
+/* Every selection change, the user's or code's, ends in the platform's
+   primitive setter: the ranges form on AppKit, the single range on
+   GNUstep (its ranges form calls that). */
+#ifdef GNUSTEP
+- (void)setSelectedRange:(NSRange)range affinity:(NSSelectionAffinity)affinity stillSelecting:(BOOL)still
+{
+  [super setSelectedRange: range affinity: affinity stillSelecting: still];
+  if (_rich && !still) [self tr_postFormatChange];
+}
+#else
 - (void)setSelectedRanges:(NSArray *)ranges affinity:(NSSelectionAffinity)affinity stillSelecting:(BOOL)still
 {
   [super setSelectedRanges: ranges affinity: affinity stillSelecting: still];
   if (_rich && !still) [self tr_postFormatChange];
 }
+#endif
 
 - (BOOL)shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)string
 {

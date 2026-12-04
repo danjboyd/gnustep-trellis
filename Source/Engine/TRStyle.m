@@ -676,6 +676,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
 @implementation TRStyle
 {
   NSMutableDictionary<NSString *, NSString *> *_other;
+  NSDictionary<NSString *, NSString *> *_otherSnapshot;   /* -otherDeclarations' copy until the next change */
   /* Logical sides (margin-inline-start and so on) map to different
      physical edges in a right-to-left box. _s holds the edges as mapped
      for ltr; once a logical side is set, _rtlEdges holds them as mapped
@@ -741,9 +742,12 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   return c;
 }
 
+/* Read on every draw (the box's outline, each child's shadow), so the
+   copy is made once per change, not per call. */
 - (NSDictionary *)otherDeclarations
 {
-  return [_other copy];
+  if (_otherSnapshot == nil) _otherSnapshot = [_other copy];
+  return _otherSnapshot;
 }
 
 - (void)changed
@@ -866,6 +870,7 @@ const TRStyleStorage *TRStyleStorageForDirection(TRStyle *st, TRDirection dir)
       if (ok) TRGetEdges(&_s, _rtlEdges);
       TRPutEdges(&_s, ltr);
       _other = other;
+      _otherSnapshot = nil;
     }
   if (ok) ok = [self _set: p value: value string: sv];
   if (!ok)
@@ -920,6 +925,7 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
 
 - (BOOL)_set:(NSString *)p value:(id)obj string:(NSString *)v
 {
+  _otherSnapshot = nil;   /* every change to _other comes through here */
   int k;
   TRValue len;
   TRFloat f;

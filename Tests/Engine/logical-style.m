@@ -82,6 +82,23 @@ int main(void)
              [rb[@"border-bottom-right-radius"] doubleValue] == 10 && rb[@"border-bottom-left-radius"] != nil
              && [rb[@"border-bottom-left-radius"] doubleValue] == 0 && [rb[@"border-bottom-color"] isEqualToString: @"blue"]);
       /* The names deprecated in 0.12 still work. */
+      /* otherDeclarations is cached between changes (0.13.1): a later
+         change shows, an earlier result doesn't change under its holder,
+         and a copy doesn't share the cache. */
+      {
+        TRStyle *cs = [TRStyle styleWithDeclarations: @"color: red; box-shadow: 0 1px 2px black" error: NULL];
+        NSDictionary *d1 = cs.otherDeclarations, *d1b = cs.otherDeclarations;
+        [cs setCSSValue: @"blue" forProperty: @"color" error: NULL];
+        [cs setCSSValue: @"4px" forProperty: @"border-radius" error: NULL];
+        NSDictionary *d2 = cs.otherDeclarations;
+        TRStyle *cc = [cs copy];
+        [cc setCSSValue: @"none" forProperty: @"box-shadow" error: NULL];
+        Expect("otherDeclarations: cached until a change, which then shows; a copy keeps its own",
+               d1 == d1b && [d1[@"color"] isEqual: @"red"] && d1[@"border-radius"] == nil
+               && [d2[@"color"] isEqual: @"blue"] && [d2[@"border-radius"] isEqual: @"4px"]
+               && [cc.otherDeclarations[@"box-shadow"] isEqual: @"none"]
+               && [cs.otherDeclarations[@"box-shadow"] isEqual: @"0 1px 2px black"]);
+      }
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
       TRStyle *old = [TRStyle styleWithDeclarations: @"width: 5px"];

@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Faster:** drawing a box. `TRStyle -otherDeclarations` copied its dictionary on every call, and
+  0.13's outline and child-shadow passes call it on every draw; it now returns one copy per change.
+  The child-shadow pass tests for a shadow before asking whether the child is hidden. Measured with
+  Performance Dashboard v0.1.12 (`gstrace bench`, 5 abba pairs, the same bench binary on both): box
+  draws went from 8.6% slower than v0.12.1 to 20% faster; layout, apply and engine are level.
 - **Added:** rich composing: `<textarea rich="yes">` (and `html=` for its starting text). Bold,
   italic, underline, links, bulleted and numbered lists and quotes, in the textarea's own font and
   the theme's link and muted colours. Ctrl/Cmd-B, -I and -U; `tr_toggleBold:`, `tr_toggleItalic:`,

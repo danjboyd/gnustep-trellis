@@ -3118,12 +3118,16 @@ static BOOL TRParseShadow(NSString *layer, CGFloat len[4], NSUInteger *count, NS
 
 static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
 {
+  /* Runs on every draw: the cheap test (has a shadow at all) first. */
   for (NSView *s in [box subviews])
     {
-      if (![s isKindOfClass: [TRBoxView class]] || [box isSubviewHidden: s]) continue;
+      if (![s isKindOfClass: [TRBoxView class]]) continue;
       TRBoxView *b = (TRBoxView *)s;
-      if (b.node.style.display == TRDisplayContents) { TRCollectShadowed(b, out); continue; }
-      if (b.node.style.otherDeclarations[@"box-shadow"] != nil) [out addObject: b];
+      TRStyle *st = b.node.style;
+      BOOL contents = st.display == TRDisplayContents;
+      if (!contents && st.otherDeclarations[@"box-shadow"] == nil) continue;
+      if ([box isSubviewHidden: s]) continue;
+      if (contents) TRCollectShadowed(b, out); else [out addObject: b];
     }
 }
 

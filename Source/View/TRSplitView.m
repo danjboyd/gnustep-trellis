@@ -443,7 +443,7 @@ static void TRReadPaneSizing(TRSplitPane *p, TRStyle *st, BOOL row)
   for (NSUInteger i = 0; i < n; i++)
     {
       TRSplitPane *p = shown[i];
-      CGFloat sz = round(p->size);
+      CGFloat sz = MAX(0, round(p->size));   /* never negative (gnustep-trellis #3) */
       if (i == n - 1) sz = MAX(0, [self length] - pos);   /* absorb rounding */
       NSRect f = _direction == TRSplitDirectionRow ? NSMakeRect(pos, 0, sz, s.height)
                                                    : NSMakeRect(0, pos, s.width, sz);

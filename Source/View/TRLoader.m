@@ -225,6 +225,15 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
       [self setBorderType: NSNoBorder];
       [self setDrawsBackground: NO];
       [self setDocumentView: _box];
+#ifdef GNUSTEP
+      /* -[NSScrollView setFrame:] autoresizes the clip view and scrollers
+         before it tiles them; shrinking below the scroller's width, that
+         pass alone gives the clip view a negative width (a warning each
+         time, and -tile gives up on too small a size). -tile places them
+         after every frame change anyway (gnustep-trellis #3; found by
+         trellis-conformance in gnustep-gui's source). */
+      [self setAutoresizesSubviews: NO];
+#endif
     }
   return self;
 }
@@ -276,6 +285,10 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   if (_overlay < 0 && [self hasVerticalScroller] && [self frame].size.width > 0)
     _overlay = fabs(cs.width - [self frame].size.width) < 0.5 ? 1 : 0;
 #endif
+  /* A scroll view narrower than a legacy scroller: GNUstep's content
+     size goes negative where AppKit's stops at 0 (gnustep-trellis #3). */
+  cs.width = MAX(0, cs.width);
+  cs.height = MAX(0, cs.height);
   [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
 #ifdef GNUSTEP
   /* Overlay scrollers: like AppKit's overlay style, have one only when
@@ -290,6 +303,8 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
           CGFloat w = cs.width;
           [self setHasVerticalScroller: needs];
           cs = [self contentSize];
+          cs.width = MAX(0, cs.width);
+          cs.height = MAX(0, cs.height);
           if (fabs(cs.width - w) > 0.5)   /* not overlay after all: lay out again */
             [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
         }

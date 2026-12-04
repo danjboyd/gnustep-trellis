@@ -82,14 +82,29 @@ static NSEvent *Wheel(NSWindow *w, NSPoint pInWindow, NSUInteger mods, CGFloat d
 /* A trackpad scroll, as AppKit gets it: continuous point deltas with a
    phase (or a momentum phase). Sent straight to a view: its location is
    not the pointer's, so these checks don't read childKey. The
-   momentum phase is CoreGraphics' (kCGMomentumScrollPhase*). */
+   momentum phase is CoreGraphics' (kCGMomentumScrollPhase*). The phase
+   is AppKit's, mapped to CoreGraphics' numbering (Changed is 4 in
+   NSEventPhase but Ended in kCGScrollPhase*). */
+static int64_t TRCGScrollPhase(NSUInteger phase)
+{
+  switch (phase)
+    {
+      case NSEventPhaseBegan:     return kCGScrollPhaseBegan;
+      case NSEventPhaseChanged:   return kCGScrollPhaseChanged;
+      case NSEventPhaseEnded:     return kCGScrollPhaseEnded;
+      case NSEventPhaseCancelled: return kCGScrollPhaseCancelled;
+      case NSEventPhaseMayBegin:  return kCGScrollPhaseMayBegin;
+      default:                    return 0;
+    }
+}
+
 static NSEvent *Swipe(NSUInteger phase, NSUInteger momentum, NSUInteger mods, int32_t dx, int32_t dy)
 {
   CGEventRef c = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, dy, dx);
   CGEventSetIntegerValueField(c, kCGScrollWheelEventIsContinuous, 1);
   CGEventSetIntegerValueField(c, kCGScrollWheelEventPointDeltaAxis1, dy);
   CGEventSetIntegerValueField(c, kCGScrollWheelEventPointDeltaAxis2, dx);
-  CGEventSetIntegerValueField(c, kCGScrollWheelEventScrollPhase, (int64_t)phase);
+  CGEventSetIntegerValueField(c, kCGScrollWheelEventScrollPhase, TRCGScrollPhase(phase));
   CGEventSetIntegerValueField(c, kCGScrollWheelEventMomentumPhase, (int64_t)momentum);
   CGEventSetFlags(c, (CGEventFlags)mods);
   NSEvent *e = [NSEvent eventWithCGEvent: c];

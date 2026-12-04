@@ -107,7 +107,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 
 ## Since 0.12 (draft)
 
-docs/migration-0.12.md lists every rename. In short: the tables above
+docs/migration-0.13.md covers moving from 0.12 (no renames or removals). docs/migration-0.12.md lists every 0.12 rename. In short: the tables above
 still describe 0.11's spellings, which keep working with a deprecation
 warning; the 0.12 names are `-setCSSValue:forProperty:error:`, `cssText`,
 `-setMarginForAllEdges:` and friends, `TRVirtualScrollPosition*`,

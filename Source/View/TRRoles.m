@@ -696,3 +696,56 @@ void TRRegisterFocusWithinRoot(TRBoxView *root, NSString *css)
     }
   [gTRFocusRoots addObject: root];
 }
+
+/* ---- <avatar> after load ---- */
+
+@interface TRBoxView (TRAvatarParsedStyle)
+- (void)trellisSetParsedStyle:(TRStyle *)style forSubview:(NSView *)view;
+@end
+
+static char kTRAvatarNameKey, kTRAvatarSizeKey;
+
+void TRAvatarNoteLoaded(NSView *v, NSString *name, CGFloat size)
+{
+  objc_setAssociatedObject(v, &kTRAvatarNameKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  objc_setAssociatedObject(v, &kTRAvatarSizeKey, @(size), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+@implementation NSView (TRAvatar)
+- (NSString *)tr_avatarName { return objc_getAssociatedObject(self, &kTRAvatarNameKey); }
+
+- (void)tr_setAvatarName:(NSString *)name
+{
+  NSNumber *size = objc_getAssociatedObject(self, &kTRAvatarSizeKey);
+  if (size == nil || ![[self superview] isKindOfClass: [TRBoxView class]]) return;
+  if ([name isEqualToString: [self tr_avatarName]]) return;
+  /* Built again from markup, so the pack's rules pick the colour as they
+     did at load; its styles (the circle's, the initials') come across. */
+  NSString *esc = [[[[name ?: @"" stringByReplacingOccurrencesOfString: @"&" withString: @"&amp;"]
+                     stringByReplacingOccurrencesOfString: @"<" withString: @"&lt;"]
+                    stringByReplacingOccurrencesOfString: @"\"" withString: @"&quot;"]
+                   stringByReplacingOccurrencesOfString: @">" withString: @"&gt;"];
+  NSString *src = [NSString stringWithFormat: @"<row><avatar id=\"a\" no-outlet=\"yes\" name=\"%@\" size=\"%g\"/></row>",
+                            esc, [size doubleValue]];
+  NSError *err = nil;
+  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: src name: @"avatar" error: &err];
+  TRBoxView *fresh = doc ? [TRLoader loadDocument: doc owner: nil error: &err] : nil;
+  NSView *nv = fresh ? [TRLoader viewWithIdentifier: @"a" inView: fresh] : nil;
+  TRBoxView *box = (TRBoxView *)[self superview];
+  TRNode *nn = [nv isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)nv).node : nil;
+  if (nn == nil) return;
+  [box trellisSetParsedStyle: nn.style forSubview: self];
+  NSTextField *oldIni = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-avatar-initials" inView: self];
+  NSTextField *newIni = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-avatar-initials" inView: nv];
+  if ([oldIni isKindOfClass: [NSTextField class]] && [newIni isKindOfClass: [NSTextField class]]
+      && [[oldIni superview] isKindOfClass: [TRBoxView class]] && [[newIni superview] isKindOfClass: [TRBoxView class]])
+    {
+      [oldIni setStringValue: [newIni stringValue]];
+      TRNode *ln = [(TRBoxView *)[newIni superview] nodeForSubview: newIni];
+      if (ln) [(TRBoxView *)[oldIni superview] trellisSetParsedStyle: ln.style forSubview: oldIni];
+      [(TRBoxView *)[oldIni superview] invalidateSubview: oldIni];
+    }
+  objc_setAssociatedObject(self, &kTRAvatarNameKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  [self setNeedsDisplay: YES];
+}
+@end

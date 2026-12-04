@@ -1395,6 +1395,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           NSView *ini = [TRLoader viewWithIdentifier: @"tr-avatar-initials" inView: v];
           if ([[ini superview] isKindOfClass: [TRBoxView class]])
             [(TRBoxView *)[ini superview] setStyleDeclarations: [NSString stringWithFormat: @"font-size: %gpx", round(d * 0.4)] forSubview: ini];
+          extern void TRAvatarNoteLoaded(NSView *v, NSString *name, CGFloat size);
+          TRAvatarNoteLoaded(v, rp[@"name"], d);
         }
       if ([n isEqualToString: @"person"])
         {

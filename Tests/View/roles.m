@@ -480,6 +480,13 @@ int main(void)
                    FindText(a1, @"KA") != nil && FindText(a2, @"ZÅ") != nil
                    && fabs(NSWidth([a1 frame]) - 32) < 0.5 && fabs(NSHeight([a2 frame]) - 48) < 0.5);
             Expect("avatar: name= is required", ErrorText(@"<row><avatar/></row>") != nil);
+            /* A row from a template, filled in from code: the name after load. */
+            NSString *before = bg(a1);
+            [a1 tr_setAvatarName: @"Sam Rivera"];
+            [ab layoutTrellis];
+            Expect("-tr_setAvatarName: after load: the new initials and the colour slot for the new name",
+                   [[a1 tr_avatarName] isEqualToString: @"Sam Rivera"] && FindText(a1, @"SR") != nil && FindText(a1, @"KA") == nil
+                   && [bg(a1) isEqualToString: bg(a3)] && ![bg(a1) isEqualToString: before] && fabs(NSWidth([a1 frame]) - 32) < 0.5);
           }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:

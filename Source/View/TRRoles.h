@@ -144,6 +144,14 @@ TR_MAIN_THREAD
 - (void)tr_setRoleText:(nullable NSString *)text;
 @end
 
+/* An <avatar>'s name after load (since 0.13): its initials and its
+   colour slot follow, styled by the pack as at load (a row filled in
+   from a template). On any other view these do nothing (nil). */
+@interface NSView (TRAvatar)
+- (nullable NSString *)tr_avatarName;
+- (void)tr_setAvatarName:(NSString *)name;
+@end
+
 /* An <entry-row>'s help and invalid state (help=, invalid=,
    bind-invalid=). A non-empty message puts the row in its error look:
    the message replaces the help (label id tr-entry-row-help) in the

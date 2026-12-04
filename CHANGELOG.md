@@ -8,7 +8,9 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** `<avatar name="Kim Aho" size="32"/>` (AdwAvatar): initials, round, on one of 14 colours
   picked from the name as libadwaita picks them (`g_str_hash(name) % 14 + 1`), so a person has the
   colour they have in GNOME apps. Packs set `--tr-avatar-N` and `--tr-avatar-N-text` (N = 1 to 14)
-  or style `.tr-avatar-color-N`; initials are 40% of size=. From mail-client and adwaita.
+  or style `.tr-avatar-color-N`; initials are 40% of size=. `-tr_setAvatarName:` changes the name after
+  load (a row filled in from a template): new initials, and the colour the pack gives that name.
+  From mail-client and adwaita.
 - **Added:** `trellis-lint --roles` reports what the loader rejects: a role's unknown or mistyped props
   (`<list-row bogus=>`), and an unknown `<label kind=>`, which the loader now rejects too (it used to
   load unstyled). The roles' schema comes from the fallback pack, now in the engine

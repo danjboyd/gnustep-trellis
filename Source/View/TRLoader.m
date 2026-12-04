@@ -309,6 +309,21 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
             [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
         }
     }
+  /* Legacy scrollers that auto-hide (a <page>): a scroller, and its column,
+     only when the content, laid out at the full width, doesn't fit;
+     GNUstep's own autohide left the column taken. */
+  else if (_overlay == 0 && [self autohidesScrollers])
+    {
+      CGFloat full = MAX(0, NSWidth([self frame]));
+      [_box.node layoutWithAvailableSize: TRSizeMake(full, NAN) direction: [_box inheritedLayoutDirection]];
+      BOOL needs = ceil(_box.node.layoutFrame.height) > NSHeight([self frame]) + 0.5;
+      if (needs != [self hasVerticalScroller]) [self setHasVerticalScroller: needs];
+      cs = [self contentSize];
+      cs.width = MAX(0, cs.width);
+      cs.height = MAX(0, cs.height);
+      if (fabs(cs.width - full) > 0.5)
+        [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
+    }
 #endif
   CGFloat h = MAX(ceil(_box.node.layoutFrame.height), cs.height);
   /* The box lays itself out when its size changes (-setFrame:); lay out
@@ -1660,19 +1675,37 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             (void)wm; (void)hm;
             TRBoxView *cb = weakContent;
             if (cb == nil) return TRSizeMake(0, 0);
-            [cb.node layoutWithAvailableSize: TRSizeMake(avail.width, NAN) direction: [cb inheritedLayoutDirection]];
-            TRRect f = cb.node.layoutFrame;
-            return TRSizeMake(isnan(avail.width) ? f.width : avail.width, f.height);
+            /* As the content will lay out at that width (its fitting size,
+               which restores its layout). */
+            NSSize f = [cb fittingSizeForWidth: isnan(avail.width) ? 0 : avail.width];
+            return TRSizeMake(isnan(avail.width) ? f.width : avail.width, ceil(f.height));
           };
           [content addSubview: v];
           if (![[TRRolePack formActionsPlacementForActiveTheme] isEqualToString: @"header"])
-            for (TRBoxView *fa in [TRLoader tr_allViewsOfClass: [TRBoxView class] in: v])
-              {
-                if ([objc_getAssociatedObject(fa, &kTRFormActionsKey) count] == 0) continue;
-                [fa removeFromSuperview];
-                [frame addSubview: fa style: TRResolveVars(@"align-self: center; width: 100%; max-width: 640px; "
-                                                           @"padding: var(--tr-space-s) var(--tr-space-m) var(--tr-space-m)", doc, e)];
-              }
+            {
+              /* The pinned actions line up with the page: its side and
+                 bottom padding and its body's width, as the pack set them
+                 (WinUI: 40px sides, a 560px body). */
+              TRStyle *ps = ((TRBoxView *)v).node.style;
+              TRBoxView *body = nil;
+              for (NSView *sv in [v subviews]) if ([sv isKindOfClass: [TRBoxView class]]) { body = (TRBoxView *)sv; break; }
+              CGFloat (^pt)(TRValue) = ^CGFloat(TRValue x) { return x.unit == TRUnitPoint ? x.value : 0; };
+              CGFloat padL = pt([ps paddingForEdge: TREdgeLeft]), padR = pt([ps paddingForEdge: TREdgeRight]);
+              CGFloat padB = pt([ps paddingForEdge: TREdgeBottom]);
+              TRValue bodyMax = body ? body.node.style.maxWidth : (TRValue){ 0, TRUnitUndefined, 0 };
+              NSString *maxCSS = bodyMax.unit == TRUnitPoint ? [NSString stringWithFormat: @"max-width: %gpx; ", bodyMax.value] : @"";
+              for (TRBoxView *fa in [TRLoader tr_allViewsOfClass: [TRBoxView class] in: v])
+                {
+                  if ([objc_getAssociatedObject(fa, &kTRFormActionsKey) count] == 0) continue;
+                  [fa removeFromSuperview];
+                  TRBoxView *band = [TRBoxView boxWithStyle: [NSString stringWithFormat:
+                    @"flex-direction: column; align-items: center; flex-shrink: 0; padding: 0 %gpx %gpx %gpx", padR, padB, padL]];
+                  [band setIdentifier: @"tr-page-actions"];
+                  [band addSubview: fa style: [maxCSS length] ? [NSString stringWithFormat: @"align-self: center; width: 100%%; %@", maxCSS]
+                                                              : @"align-self: stretch"];
+                  [frame addSubview: band style: @"flex-shrink: 0"];
+                }
+            }
           v = frame;
         }
       if ([n isEqualToString: @"toast"])

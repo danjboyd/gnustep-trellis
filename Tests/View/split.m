@@ -7,6 +7,7 @@
    frame the split gives them), and load errors.
    Prints SPLIT OK. */
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRSplitView.h"
@@ -430,6 +431,45 @@ int main(void)
         [qw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
         [qw close];
       }
+
+#ifdef GNUSTEP
+      /* A thin divider grabs from a band wider than it draws: 2pt into
+         the first pane (GNUstep's own -mouseDown: drops that click) and
+         2pt into the second. The click goes through -hitTest:, as a real
+         one does. */
+      {
+        TRBoxView *tb = Load(@"<column style=\"height: 200px\"><split id=\"thin\" no-outlet=\"yes\" style=\"flex: 1\">"
+                             @"<box style=\"width: 200px\"/><box/></split></column>", &err);
+        NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 600, 200)
+                                                   styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: YES];
+        [tw setReleasedWhenClosed: NO];
+        [tw setContentView: tb];
+        [tb layoutTrellis];
+        TRSplitView *ts = (TRSplitView *)[TRLoader viewWithIdentifier: @"thin" inView: tb];
+        CGFloat x0 = [ts.dividerPositions[0] doubleValue];
+        BOOL both = YES;
+        for (int side = -1; side <= 1; side += 2)
+          {
+            CGFloat before = [ts.dividerPositions[0] doubleValue];
+            NSPoint at = [ts convertPoint: NSMakePoint(before + side * 2 + ([ts dividerThickness] / 2), 100) toView: nil];
+            NSView *hit = [[tw contentView] hitTest: [[tw contentView] convertPoint: at fromView: nil]];
+            [NSApp postEvent: Mouse(NSLeftMouseDragged, tw, NSMakePoint(at.x + 40, at.y)) atStart: NO];
+            [NSApp postEvent: Mouse(NSLeftMouseUp, tw, NSMakePoint(at.x + 40, at.y)) atStart: NO];
+            [hit mouseDown: Mouse(NSLeftMouseDown, tw, at)];
+            CGFloat after = [ts.dividerPositions[0] doubleValue];
+            printf("     thin divider, %s side: hit %s, %.0f -> %.0f\n", side < 0 ? "first-pane" : "second-pane",
+                   object_getClassName(hit), before, after);
+            if (hit != ts || fabs(after - before - 40) > 1) both = NO;
+          }
+        Expect("a thin divider drags from 2pt either side of it (GNUstep grabs only its 1pt otherwise)",
+               both && [ts.dividerPositions[0] doubleValue] > x0 + 79);
+        NSPoint far = [ts convertPoint: NSMakePoint([ts.dividerPositions[0] doubleValue] - 20, 100) toView: nil];
+        Expect("...and a click well inside a pane still goes to the pane",
+               [[tw contentView] hitTest: [[tw contentView] convertPoint: far fromView: nil]] != ts);
+        [tw close];
+      }
+#endif
 
       /* Errors. */
       Expect("direction=\"diagonal\" is an error",

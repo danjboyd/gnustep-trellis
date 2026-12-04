@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** on GNUstep a thin `<split>` divider could only be grabbed on its 1pt line (and the
+  click on the first pane's side of it was dropped), so a divider a theme highlighted wouldn't move.
+  A thin divider now grabs from 3pt either side, as AppKit's does, with the resize cursor over that
+  band. From mail-client (under Adwaita).
 - **Fixed:** GNUstep logged "given negative width" (and height) at launch when a split pane or an
   early `layoutTrellis` squeezed a scroll box below its scroller: `-[NSScrollView setFrame:]`
   autoresized the clip view negative before tiling it. A scroll box now leaves its subviews to

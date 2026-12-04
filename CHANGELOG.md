@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** trellis-render on Windows left the top of a render taller than about the screen
+  transparent (GNUstep reads the PNG back from the window, which Windows caps near the screen
+  height: 788 rows on a 1024x768 runner). It now captures such a render in strips and stitches them;
+  `TRELLIS_RENDER_STRIP=N` forces N-tall strips. From winuitheme.
 - Role packs: a pack's rules now reach the app's plain elements in a role's slots (a field in a
   group), under the app's own rules, and a dialog's buttons in the pack's actions row, in the order
   shown (`.adw-dialog-actions > button { flex: 1 1 0 }`). A slot counts as its parent for `>`, for

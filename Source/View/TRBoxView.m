@@ -1126,7 +1126,8 @@ static BOOL TRIsPaintOnlyProperty(NSString *name)
              @"border-bottom-color", @"border-style", @"border-left-style", @"border-top-style",
              @"border-right-style", @"border-bottom-style", @"border-radius", @"box-shadow",
              @"border-top-left-radius", @"border-top-right-radius", @"border-bottom-right-radius", @"border-bottom-left-radius",
-             @"cursor", @"outline", @"outline-color", @"outline-style", @"-tr-layout-transition", nil];
+             @"cursor", @"outline", @"outline-color", @"outline-style", @"outline-width", @"outline-offset",
+             @"-tr-layout-transition", nil];
   });
   return [paint containsObject: name];
 }
@@ -2921,7 +2922,57 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
   TR_TRACE_BEGIN("Draw", trace);
   [self drawBoxInRect: dirty];
   [self tr_drawChildShadows];
+  [self tr_drawOutline];
   TR_TRACE_END("Draw", trace);
+}
+
+/* outline (since 0.13): a ring that takes no layout space, after the
+   border, following the border radius, clipped to the box: libadwaita's
+   focus ring is outline: 2px solid; outline-offset: -2px, inside the box,
+   so a focused row doesn't move. A positive offset (outside the box) is
+   clipped to it. */
+- (void)tr_drawOutline
+{
+  NSDictionary *d = _node.style.otherDeclarations;
+  NSString *shorthand = d[@"outline"];
+  if (shorthand == nil && d[@"outline-style"] == nil && d[@"outline-width"] == nil && d[@"outline-color"] == nil) return;
+  CGFloat width = 3;   /* CSS's medium */
+  NSString *style = @"none", *colour = nil;
+  for (NSString *w in [[shorthand ?: @"" stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]
+                        componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]])
+    {
+      if ([w length] == 0) continue;
+      NSString *l = [w lowercaseString];
+      if ([@[ @"none", @"hidden", @"solid", @"dashed", @"dotted", @"double", @"auto" ] containsObject: l]) style = l;
+      else if ([l hasSuffix: @"px"] || ([l doubleValue] > 0 && [l rangeOfCharacterFromSet: [NSCharacterSet letterCharacterSet]].location == NSNotFound))
+        width = [l doubleValue];
+      else if ([l isEqualToString: @"thin"]) width = 1;
+      else if ([l isEqualToString: @"medium"]) width = 3;
+      else if ([l isEqualToString: @"thick"]) width = 5;
+      else colour = colour ? [colour stringByAppendingFormat: @" %@", w] : w;
+    }
+  if (d[@"outline-style"]) style = [d[@"outline-style"] lowercaseString];
+  if (d[@"outline-width"]) width = [d[@"outline-width"] doubleValue];
+  if (d[@"outline-color"]) colour = d[@"outline-color"];
+  if ([style isEqualToString: @"none"] || [style isEqualToString: @"hidden"] || width <= 0) return;
+  NSColor *c = colour ? TRColorFromCSS(colour) : (d[@"color"] ? TRColorFromCSS(d[@"color"]) : [NSColor controlTextColor]);
+  if (c == nil) return;
+  CGFloat offset = [d[@"outline-offset"] doubleValue];
+  NSRect b = [self bounds];
+  NSRect outer = NSInsetRect(b, -(offset + width), -(offset + width));
+  NSRect inner = NSInsetRect(outer, width, width);
+  if (NSWidth(inner) <= 0 || NSHeight(inner) <= 0) return;
+  CGFloat radius = MIN(MAX(0, [d[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
+  CGFloat ro = MAX(0, radius + offset + width), ri = MAX(0, ro - width);
+  NSBezierPath *ring = [NSBezierPath bezierPathWithRoundedRect: outer xRadius: ro yRadius: ro];
+  [ring appendBezierPath: [NSBezierPath bezierPathWithRoundedRect: inner xRadius: ri yRadius: ri]];
+#ifdef GNUSTEP
+  [ring setWindingRule: NSEvenOddWindingRule];
+#else
+  [ring setWindingRule: NSWindingRuleEvenOdd];
+#endif
+  [c set];
+  [ring fill];
 }
 
 /* The children as laid out, looking through display: contents boxes (a

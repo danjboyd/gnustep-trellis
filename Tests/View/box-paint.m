@@ -404,6 +404,26 @@ int main(void)
     if (reds != 2) printf("     separator runs: %ld\n", (long)reds);
     [win close];
   }
+  /* outline (libadwaita's focus ring): painted inside with a negative
+     offset, no layout space, so the box keeps its frame. */
+  {
+    NSBitmapImageRep *o = Render(@"background-color: #00ff00; outline: 2px solid #ff0000; outline-offset: -2px");
+    NSInteger midY = [o pixelsHigh] / 2;
+    BOOL edge = IsRed(o, 60, 0) && IsRed(o, 0, midY) && IsRed(o, 119, midY);
+    NSColor *in = [[o colorAtX: 60 y: midY] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+    Expect("outline: 2px with outline-offset: -2px paints a ring at the box's edge, inside it",
+           edge && [in greenComponent] > 0.9 && [in redComponent] < 0.1);
+    TRBoxView *t = [[TRBoxView alloc] initWithStyle: @"padding: 0"];
+    TRBoxView *a = [TRBoxView boxWithStyle: @"width: 50px; height: 20px; outline: 2px solid red; outline-offset: -2px"];
+    TRBoxView *p2 = [TRBoxView boxWithStyle: @"width: 50px; height: 20px"];
+    [t addSubview: a];
+    [t addSubview: p2];
+    [t setFrame: NSMakeRect(0, 0, 200, 40)];
+    [t layoutTrellis];
+    Expect("...and takes no layout space", NSEqualSizes([a frame].size, [p2 frame].size));
+    NSBitmapImageRep *n = Render(@"background-color: #00ff00; outline: none");
+    Expect("outline: none paints nothing", !IsRed(n, 60, 0));
+  }
   printf(gFail ? "BOXPAINT FAIL (%d)\n" : "BOXPAINT OK\n", gFail);
   return gFail ? 1 : 0;
 }

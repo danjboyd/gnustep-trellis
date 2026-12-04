@@ -5,6 +5,12 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `outline`, `outline-color`, `outline-style`, `outline-width` and `outline-offset` are painted:
+  a ring after the border, following its radius, taking no layout space (it was accepted for packs but
+  never drawn, and an author's `outline` was an unknown property). libadwaita's focus ring is
+  `outline: 2px solid; outline-offset: -2px`, so a pack can show focus without moving the row (an
+  entry-row's `border: 2px` focus look grew it by 4px). A ring outside the box is clipped to it. From
+  mail-client.
 - **Fixed:** an icon from a theme's "-symbolic" image (or a template image) on a `<label icon=>`
   (list-row, nav-item, empty-state icons) was drawn in the image's own grey, invisible in dark. It's
   now drawn in the label's colour (CSS `color`, else the control text colour), as GTK draws symbolic

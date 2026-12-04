@@ -461,6 +461,7 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     @"--tr-sidebar": @"-tr-window-background",
     @"--tr-warning": @"-tr-warning-background", @"--tr-warning-text": @"-tr-warning-text",
     @"--tr-highlight": @"Highlight", @"--tr-highlight-text": @"HighlightText",
+    @"--tr-mark": @"Mark",
   };
 }
 

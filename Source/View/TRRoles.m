@@ -24,6 +24,7 @@ void TRUpdateThemeTokens(void);   /* TRLoader.m */
 
 NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo", @"flat", @"pill" ]; }
 NSArray *TRFieldKinds(void) { return @[ @"search", @"title" ]; }
+NSArray *TRTextAreaKinds(void) { return @[ @"document", @"quote" ]; }
 NSArray *TRSplitKinds(void) { return @[ @"sidebar", @"inspector" ]; }
 NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
 
@@ -570,6 +571,12 @@ static NSMutableSet *gTRVersionWarned;
       [fallback setDeclarations: @"background-color: var(--tr-surface); border: 1px solid var(--tr-border); "
                                  @"border-radius: 999px; padding: 2px var(--tr-space-m); font-size: var(--tr-small-font-size)"
                      forElement: @"button" kind: @"pill"];
+      /* <textarea kind=>: a flat editor filling its place (a composer's
+         body), and muted quoted text. */
+      [fallback setDeclarations: @"background-color: transparent; padding: var(--tr-space-l) var(--tr-space-xl)"
+                     forElement: @"textarea" kind: @"document"];
+      [fallback setDeclarations: @"background-color: transparent; color: var(--tr-muted); padding: var(--tr-space-s) var(--tr-space-xl)"
+                     forElement: @"textarea" kind: @"quote"];
       /* A toggle while on (<button kind="pill" checked=>: a filter chip). */
       [fallback setDeclarations: @"background-color: var(--tr-accent); border-color: var(--tr-accent); color: var(--tr-accent-text)"
                      forElement: @"button" kind: @"pill-checked"];

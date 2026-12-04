@@ -1846,6 +1846,12 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"textarea"])
     {
+      if (a[@"kind"] && ![TRTextAreaKinds() containsObject: a[@"kind"]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<textarea kind=\"%@\">: use %@", a[@"kind"],
+                                                [TRTextAreaKinds() componentsJoinedByString: @" or "]);
+          return nil;
+        }
       TRTextArea *ta = [[TRTextArea alloc] initWithFrame: NSMakeRect(0, 0, 200, 60)];
       [ta setString: a[@"value"] ?: text ?: @""];
       if (a[@"placeholder"]) ta.placeholderString = a[@"placeholder"];

@@ -297,7 +297,8 @@ font has one (nothing otherwise); in runs it slants if there is none.
     `--tr-surface`, `--tr-window`, `--tr-muted`, `--tr-border`,
     `--tr-accent`, `--tr-accent-text`, `--tr-link`, `--tr-danger`,
     `--tr-warning` / `--tr-warning-text`, `--tr-highlight` /
-    `--tr-highlight-text`.
+    `--tr-highlight-text`, `--tr-mark` (a marked range's background,
+    since 0.13).
 
   ```css
   .app  { --gap: var(--tr-space-m); gap: var(--gap); padding: var(--tr-space-l); }

@@ -5,6 +5,12 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<textarea kind="document">` (a flat editor filling its place: a composer's body) and
+  `kind="quote"` (muted quoted text), drawn by the role pack (the fallback: no background, the text
+  inset). CSS `padding` on a textarea now insets its text, where it used to only grow the frame.
+  Marks: `-[TRTextArea tr_markRange:]`, `-tr_clearMarks` and `tr_markedRanges` draw a range on the
+  new `--tr-mark` token's colour (CSS `Mark` unless the pack sets it), moving with edits and
+  surviving restyles. From mail-client (Compose on roles, gap 4).
 - **Added:** lint rule `split-pane-margin` (`TRLintRuleSplitPaneMargin`): a `<split>` pane fills its
   slot, so `margin` on it is ignored; use `padding`, or a box inside with the margin. From
   mail-client.

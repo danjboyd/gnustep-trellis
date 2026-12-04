@@ -17,6 +17,7 @@
 #import "TRLoader.h"
 #import "TRWrapButton.h"
 #import "TRToggleButton.h"
+#import "TRTextArea.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
@@ -2533,6 +2534,11 @@ static NSUInteger gTRAppliedStamp = 0;
                 }
             }
           [v setFrame: nf];
+          /* A textarea insets its text by its CSS padding (its frame,
+             like any leaf's, includes it). */
+          if ([v isKindOfClass: [TRTextArea class]])
+            [(TRTextArea *)v tr_setTextPadding: NSMakeSize(MAX([c layoutPaddingForEdge: TREdgeLeft], [c layoutPaddingForEdge: TREdgeRight]),
+                                                            MAX([c layoutPaddingForEdge: TREdgeTop], [c layoutPaddingForEdge: TREdgeBottom]))];
           /* A box invalidates itself in -setFrame:; other views here. */
           if (![v isKindOfClass: [TRBoxView class]] && !NSEqualRects(old, nf))
             TRInvalidateFrameChange(v, old);

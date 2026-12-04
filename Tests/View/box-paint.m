@@ -5,6 +5,8 @@
    the layout without touching its style, so showing it again restores
    the style's own display. AccentColor and LinkText are never grey. A
    button with background-color and border-radius draws them (R5).
+   Box colours parsed once and reused (Phase D) still follow every
+   restyle, every spelling, and a system colour's change between draws.
    Prints BOXPAINT OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -59,6 +61,30 @@ static NSInteger RedRun(NSBitmapImageRep *rep, NSInteger y, NSInteger *transitio
     }
   if (transitions) *transitions = t;
   return n;
+}
+
+/* The colour at the middle of each subview of root, from the top-left. */
+static NSColor *PixelIn(TRBoxView *root, NSView *v, CGFloat dx, CGFloat dy)
+{
+  [root display];
+  NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
+  [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+  CGFloat sc = [rep pixelsWide] / NSWidth([root bounds]);
+  NSRect f = [v convertRect: [v bounds] toView: root];
+  CGFloat y = [root isFlipped] ? NSMinY(f) + dy : NSHeight([root bounds]) - NSMaxY(f) + dy;
+  return [[rep colorAtX: (NSInteger)((NSMinX(f) + dx) * sc) y: (NSInteger)(y * sc)]
+           colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+}
+
+static BOOL Near(NSColor *c, CGFloat r, CGFloat g, CGFloat b)
+{
+  return c != nil && fabs([c redComponent] - r) < 0.1 && fabs([c greenComponent] - g) < 0.1
+         && fabs([c blueComponent] - b) < 0.1;
+}
+
+static BOOL SameColor(NSColor *a, NSColor *b)
+{
+  return Near(a, [b redComponent], [b greenComponent], [b blueComponent]);
 }
 
 int main(void)
@@ -159,6 +185,89 @@ int main(void)
         printf("     accent border pixel: %.2f %.2f %.2f\n", [c redComponent], [c greenComponent], [c blueComponent]);
         Expect("border: 2px solid accentcolor set after layout paints a blue edge",
                [c blueComponent] > 0.6 && [c redComponent] < 0.5);
+      }
+
+
+      /* Phase D: box colours are parsed once per CSS text and reused.
+         Every restyle must still repaint with the new colour, a box
+         sharing the old text keeps it, other spellings of a colour work,
+         border colours follow too, and a system colour (canvas) is never
+         frozen: it follows a change of the system colours between draws. */
+      {
+        TRBoxView *root = [[TRBoxView alloc] initWithStyle:
+          @"flex-direction: row; gap: 4px; padding: 4px; background-color: #ffffff"];
+        TRBoxView *p = [[TRBoxView alloc] initWithStyle: nil];
+        TRBoxView *q = [[TRBoxView alloc] initWithStyle: nil];
+        TRBoxView *u = [[TRBoxView alloc] initWithStyle: nil];
+        TRBoxView *s = [[TRBoxView alloc] initWithStyle: nil];
+        [root addSubview: p style: @"width: 40px; height: 40px; background-color: #ff0000"];
+        [root addSubview: q style: @"width: 40px; height: 40px; background-color: #ff0000"];
+        [root addSubview: u style: @"width: 40px; height: 40px; background-color: #FF0000"];
+        [root addSubview: s style: @"width: 40px; height: 40px; background-color: canvas"];
+        NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 184, 48)
+                                                   styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [pw setReleasedWhenClosed: NO];
+        [pw setContentView: root];
+        [root setFrame: NSMakeRect(0, 0, 184, 48)];
+        [root layoutTrellis];
+        Expect("paint cache: two boxes with the same colour text both paint it",
+               Near(PixelIn(root, p, 20, 20), 1, 0, 0) && Near(PixelIn(root, q, 20, 20), 1, 0, 0));
+        Expect("paint cache: an upper-case spelling paints the same colour",
+               Near(PixelIn(root, u, 20, 20), 1, 0, 0));
+        [root setStyleDeclarations: @"background-color: #00ff00" forSubview: p];
+        [root layoutTrellis];
+        Expect("paint cache: a restyled box repaints with its new colour",
+               Near(PixelIn(root, p, 20, 20), 0, 1, 0));
+        Expect("paint cache: the box still using the old text keeps it",
+               Near(PixelIn(root, q, 20, 20), 1, 0, 0));
+        [root setStyleDeclarations: @"background-color: rgb(0, 0, 255)" forSubview: p];
+        [root layoutTrellis];
+        Expect("paint cache: rgb() after a hex colour repaints",
+               Near(PixelIn(root, p, 20, 20), 0, 0, 1));
+        [root setStyleDeclarations: @"background-color: #ff0000" forSubview: p];
+        [root layoutTrellis];
+        Expect("paint cache: going back to a cached text repaints it",
+               Near(PixelIn(root, p, 20, 20), 1, 0, 0));
+        [root setStyleDeclarations: @"border: 4px solid #0000ff" forSubview: q];
+        [root layoutTrellis];
+        Expect("paint cache: a border colour paints", Near(PixelIn(root, q, 20, 1), 0, 0, 1));
+        [root setStyleDeclarations: @"border-top-color: #00ff00" forSubview: q];
+        [root layoutTrellis];
+        Expect("paint cache: a per-side colour change repaints that side only",
+               Near(PixelIn(root, q, 20, 1), 0, 1, 0) && Near(PixelIn(root, q, 1, 20), 0, 0, 1));
+
+        NSColor *before = PixelIn(root, s, 20, 20);
+#ifdef GNUSTEP
+        /* GNUstep has no appearance API: change the system colour list
+           the way a theme change does, then redraw. */
+        NSColorList *sys = [NSColorList colorListNamed: @"System"];
+        NSColor *old = [sys colorWithKey: @"textBackgroundColor"];
+        NSColor *probe = [NSColor colorWithCalibratedRed: 0.2 green: 0.6 blue: 0.4 alpha: 1];
+        [sys setColor: probe forKey: @"textBackgroundColor"];
+        [[NSNotificationCenter defaultCenter] postNotificationName: NSSystemColorsDidChangeNotification
+                                                            object: nil];
+        [s setNeedsDisplay: YES];
+        NSColor *after = PixelIn(root, s, 20, 20);
+        printf("     canvas: %.2f %.2f %.2f -> %.2f %.2f %.2f\n", [before redComponent], [before greenComponent],
+               [before blueComponent], [after redComponent], [after greenComponent], [after blueComponent]);
+        Expect("paint cache: canvas follows a system colour change between draws",
+               Near(after, 0.2, 0.6, 0.4));
+        if (old) [sys setColor: old forKey: @"textBackgroundColor"];
+        [[NSNotificationCenter defaultCenter] postNotificationName: NSSystemColorsDidChangeNotification
+                                                            object: nil];
+#else
+        [root setAppearance: [NSAppearance appearanceNamed: NSAppearanceNameDarkAqua]];
+        [s setNeedsDisplay: YES];
+        NSColor *after = PixelIn(root, s, 20, 20);
+        printf("     canvas: %.2f %.2f %.2f -> %.2f %.2f %.2f\n", [before redComponent], [before greenComponent],
+               [before blueComponent], [after redComponent], [after greenComponent], [after blueComponent]);
+        Expect("paint cache: canvas follows the appearance between draws",
+               !SameColor(before, after) && [after redComponent] < 0.5);
+        [root setAppearance: [NSAppearance appearanceNamed: NSAppearanceNameAqua]];
+        [s setNeedsDisplay: YES];
+        Expect("paint cache: and back", SameColor(PixelIn(root, s, 20, 20), before));
+#endif
       }
 
       /* Hiding. */

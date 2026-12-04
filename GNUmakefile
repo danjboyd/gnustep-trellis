@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.12.0
+VERSION = 0.13.0
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 
@@ -92,7 +92,7 @@ ifneq ($(findstring mingw,$(GNUSTEP_TARGET_OS))$(findstring windows,$(GNUSTEP_TA
   trellis-render_TOOL_LIBS += -lshell32
   trellis-bench_TOOL_LIBS += -lpsapi -lpthread   # clock_gettime64 is in winpthreads
   libTrellisEngine_LIBRARIES_DEPEND_UPON += -ldispatch
-  libTrellis_LIBRARIES_DEPEND_UPON += -ldispatch
+  libTrellis_LIBRARIES_DEPEND_UPON += -ldispatch -lpthread   # the frame scheduler's clock_gettime (winpthreads)
 endif
 
 # --- Trellis Preview app -----------------------------------------------------
@@ -252,6 +252,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/layout-transition.m -o obj/gui-tests/layout-transition $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/gestures.m -o obj/gui-tests/gestures $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/negative-sizes.m -o obj/gui-tests/negative-sizes $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/runloop-timers.m -o obj/gui-tests/runloop-timers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rich-text.m -o obj/gui-tests/rich-text $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/box-paint.m -o obj/gui-tests/box-paint $(GUI_TEST_LIBS)
@@ -259,6 +260,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/text-measure.m -o obj/gui-tests/text-measure $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/api-compat.m -o obj/gui-tests/api-compat $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/apply-skip.m -o obj/gui-tests/apply-skip $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/schedule.m -o obj/gui-tests/schedule $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/resize-fresh.m -o obj/gui-tests/resize-fresh $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/template-compile.m -o obj/gui-tests/template-compile $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/async-load.m -o obj/gui-tests/async-load $(GUI_TEST_LIBS)
@@ -316,6 +318,9 @@ check-gui:: all
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/negative-sizes > obj/gui-tests/negsizes.log 2>&1 || status=1; \
 	  if grep -q "given negative" obj/gui-tests/negsizes.log; then echo "NEGATIVE-SIZES FAIL: GNUstep warned of a negative frame"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/negsizes.log | tail -1; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/runloop-timers > obj/gui-tests/rltimers.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/rltimers.log; then echo "RUNLOOP-TIMERS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/rltimers.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/rich-text > obj/gui-tests/richtext.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/richtext.log; then echo "RICHTEXT FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/richtext.log | tail -1; \
@@ -333,6 +338,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/apply-skip > obj/gui-tests/applyskip.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/applyskip.log; then echo "APPLYSKIP FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/applyskip.log | tail -1; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/schedule > obj/gui-tests/schedule.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/schedule.log; then echo "SCHEDULE FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/schedule.log | grep -E "^FAIL|SCHEDULE"; \
 	  NSZombieEnabled=YES timeout 300 scripts/run-headless.sh obj/gui-tests/resize-fresh Tests/View/split-drawer.trellis Tests/Markup/good/app-starter-form.trellis Tests/Markup/good/roles.trellis $$(find dogfood Examples -name "*.trellis" | sort) > obj/gui-tests/resizefresh.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/resizefresh.log; then echo "RESIZEFRESH FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -E "^FAIL|RESIZEFRESH" obj/gui-tests/resizefresh.log; \

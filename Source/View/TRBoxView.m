@@ -20,6 +20,7 @@
 #import "TRTextArea.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
+#include <time.h>
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static char kTRTabIndexKey, kTRA11yLabelKey, kTRA11yTitleKey, kTRA11yRoleKey, kTRA11yCollectionKey, kTRA11yPositionKey;
@@ -806,6 +807,85 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
   TRBoxView *b = box;
   [b runScheduledLayout];
 }
+- (void)timerFired:(id)timer { (void)timer; [self fire]; }
+@end
+
+/* One NSTimer, added to its run-loop modes once and moved with
+   -setFireDate: after that. A timer made per use and added to several
+   modes stays in each mode's list after it fires until that mode next
+   runs; GNUstep's NSModalPanelRunLoopMode and NSEventTrackingRunLoopMode
+   rarely run, so a burst of deferred layouts (or wheel notches, or
+   animations) left thousands there ("there are 1000 timers scheduled in
+   mode ...", seen in Mail), each one walked by the next menu or panel. */
+@interface TRRearmTimer : NSObject
+{
+@public
+  NSTimer *_timer;
+  __weak id _target;
+  SEL _action;
+  NSArray *_modes;
+  NSTimeInterval _repeat;   /* > 0: fire every _repeat seconds until -stop */
+  BOOL _armed;
+}
+- (void)fireAfter:(NSTimeInterval)delay;
+- (void)repeatEvery:(NSTimeInterval)interval;
+- (void)stop;
+- (BOOL)armed;
+- (void)invalidate;
+@end
+
+@implementation TRRearmTimer
+static TRRearmTimer *TRRearmTimerMake(id target, SEL action, NSArray *modes)
+{
+  TRRearmTimer *t = [TRRearmTimer new];
+  t->_target = target;
+  t->_action = action;
+  t->_modes = [modes copy];
+  return t;
+}
+- (void)fireAfter:(NSTimeInterval)delay
+{
+  NSDate *when = [NSDate dateWithTimeIntervalSinceNow: MAX(0, delay)];
+  if (_timer == nil)
+    {
+      /* Repeating, so the run loop keeps it after it fires; -tick: moves
+         it to the next fire date, or far off when nothing is due. */
+      _timer = [[NSTimer alloc] initWithFireDate: when interval: 1e6 target: self
+                                        selector: @selector(tick:) userInfo: nil repeats: YES];
+      for (NSString *m in _modes) [[NSRunLoop currentRunLoop] addTimer: _timer forMode: m];
+    }
+  else
+    [_timer setFireDate: when];
+  _armed = YES;
+}
+- (void)repeatEvery:(NSTimeInterval)interval
+{
+  _repeat = interval;
+  [self fireAfter: interval];
+}
+- (void)stop
+{
+  _armed = NO;
+  _repeat = 0;
+  [_timer setFireDate: [NSDate distantFuture]];
+}
+- (BOOL)armed { return _armed; }
+- (void)invalidate
+{
+  _armed = NO;
+  [_timer invalidate];
+  _timer = nil;
+}
+- (void)tick:(NSTimer *)timer
+{
+  (void)timer;
+  id target = _target;
+  if (target == nil) { [self invalidate]; return; }
+  if (!_armed) { [_timer setFireDate: [NSDate distantFuture]]; return; }
+  if (_repeat > 0) [_timer setFireDate: [NSDate dateWithTimeIntervalSinceNow: _repeat]];
+  else { _armed = NO; [_timer setFireDate: [NSDate distantFuture]]; }
+  ((void (*)(id, SEL, id))objc_msgSend)(target, _action, self);
+}
 @end
 
 /* A scheduled layout runs as a run-loop performer in the modes a window
@@ -825,6 +905,33 @@ static NSArray *TRLayoutRunLoopModes(void)
 }
 static const NSUInteger TRLayoutPerformOrder = 500000;
 
+/* Frame-budget scheduling. */
+static int gTRCoalesce = -1;   /* -1: not decided yet */
+static const double TRFrameInterval = 1.0 / 60;
+static double TRMonotonicNow(void)
+{
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+static BOOL TRCoalesceOn(void)
+{
+  if (gTRCoalesce < 0)
+    {
+      /* Default on GNUstep (measured: busy -54% and no missed frames in
+         bursts at 400 cards); off on Cocoa, where its display cycle
+         already kept frames on time and coalescing added late ticks
+         (trellis-conformance, f7ad466). TRELLIS_FRAME_COALESCE=0/1. */
+      const char *e = getenv("TRELLIS_FRAME_COALESCE");
+#ifdef GNUSTEP
+      gTRCoalesce = (e && e[0] == '0') ? 0 : 1;
+#else
+      gTRCoalesce = (e && e[0] == '1') ? 1 : 0;
+#endif
+    }
+  return gTRCoalesce == 1;
+}
+
 /* The target of a box's animation timer, holding the box weakly (an
    NSTimer retains its target). */
 @interface TRAnimationTicker : NSObject
@@ -840,7 +947,7 @@ static const NSUInteger TRLayoutPerformOrder = 500000;
 @end
 
 @implementation TRAnimationTicker
-- (void)tick:(NSTimer *)timer
+- (void)tick:(TRRearmTimer *)timer
 {
   TRBoxView *b = box;
   if (b == nil) { [timer invalidate]; return; }
@@ -1280,6 +1387,10 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   BOOL _applyingFrames;
   NSUInteger _appliedStamp;       /* a tree root: the stamp of the last layout whose frames it applied */
   BOOL _layoutScheduled;
+  BOOL _layoutDeferred;          /* scheduled for a frame deadline, not the next turn */
+  double _lastLayoutTime;        /* monotonic seconds of the last root layout */
+  NSMutableArray *_heldDirty;    /* rects invalidated while a layout is deferred (NSValue) */
+  BOOL _replaying;               /* drawing the held rects one by one */
   /* The Tab order may have changed since it was last built: set by every
      scheduled layout (the tree, a style, a hidden flag or a tab index
      changed) and by a pass that shows or hides a view; a pass caused
@@ -1287,6 +1398,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   BOOL _keyLoopDirty;
   BOOL _tearingDown;
   TRLayoutTrigger *_trigger;
+  TRRearmTimer *_deferTimer;      /* a burst's layout at the frame deadline */
   BOOL _managesKeyViewLoop;
   __weak NSView *_firstKeyView;
   __weak NSView *_lastKeyView;
@@ -1297,7 +1409,8 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   /* Layout transitions (on the root). */
   BOOL _animateNextLayout;
   NSMutableArray<TRFrameAnimation *> *_animations;
-  NSTimer *_animationTimer;
+  TRRearmTimer *_animationTimer;   /* armed while a layout animates */
+  TRAnimationTicker *_animationTicker;
   NSTimeInterval _animationStart, _animationDuration;
   int _animationEasing;
   double _collectedDuration;
@@ -1310,7 +1423,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   /* Gestures: a wheel's open gesture (ended by a timer), a background drag. */
   BOOL _wheelOpen;
   TRGestureKind _wheelKind;
-  NSTimer *_wheelEndTimer;
+  TRRearmTimer *_wheelEndTimer;
   NSPoint _wheelLocation;
   BOOL _dragDown, _dragPanning;
   NSPoint _dragStart, _dragLast;
@@ -1364,9 +1477,9 @@ static void TRRefreshColours(NSView *v)
   objc_setAssociatedObject(self, &kTRClickHandlerKey, handler, OBJC_ASSOCIATION_COPY_NONATOMIC);
 }
 
-- (NSView *)hitTest:(NSPoint)point
+/* A switch-row's click target: what -hitTest: hands on (below). */
+- (NSView *)tr_clickTargetHit:(NSView *)hit
 {
-  NSView *hit = [super hitTest: point];
   /* A pan by dragging: plain boxes, text and images inside the box are
      its background, and the box takes the click itself, so the drag's
      events keep coming here when the app replaces its children mid-drag
@@ -1494,14 +1607,13 @@ static void TRRefreshColours(NSView *v)
 
 - (void)tr_endWheelGesture
 {
-  [_wheelEndTimer invalidate];
-  _wheelEndTimer = nil;
+  [_wheelEndTimer stop];
   if (!_wheelOpen) return;
   _wheelOpen = NO;
   [self tr_sendGesture: _wheelKind phase: TRGesturePhaseEnded amount: 0 at: _wheelLocation event: nil];
 }
 
-- (void)tr_wheelTimer:(NSTimer *)t
+- (void)tr_wheelTimer:(id)t
 {
   (void)t;
   [self tr_endWheelGesture];
@@ -1516,8 +1628,7 @@ static void TRRefreshColours(NSView *v)
   if (_wheelOpen && _wheelKind != kind) [self tr_endWheelGesture];
   if (phased)
     {
-      [_wheelEndTimer invalidate];
-      _wheelEndTimer = nil;
+      [_wheelEndTimer stop];
       if (began) { _wheelOpen = YES; _wheelKind = kind; }
       else if (!_wheelOpen)
         {
@@ -1536,11 +1647,9 @@ static void TRRefreshColours(NSView *v)
   _wheelKind = kind;
   _wheelLocation = p;
   [self tr_sendGesture: kind phase: first ? TRGesturePhaseBegan : TRGesturePhaseChanged amount: amount at: p event: event];
-  [_wheelEndTimer invalidate];
-  _wheelEndTimer = [NSTimer timerWithTimeInterval: 0.3 target: self selector: @selector(tr_wheelTimer:)
-                                          userInfo: nil repeats: NO];
-  [[NSRunLoop currentRunLoop] addTimer: _wheelEndTimer forMode: NSDefaultRunLoopMode];
-  [[NSRunLoop currentRunLoop] addTimer: _wheelEndTimer forMode: NSEventTrackingRunLoopMode];
+  if (_wheelEndTimer == nil)
+    _wheelEndTimer = TRRearmTimerMake(self, @selector(tr_wheelTimer:), @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode ]);
+  [_wheelEndTimer fireAfter: 0.3];
 }
 
 - (BOOL)tr_handleGestureScroll:(NSEvent *)event
@@ -1631,12 +1740,12 @@ static void TRRefreshColours(NSView *v)
 - (void)stepLayoutAnimation
 {
   TRBoxView *root = [self rootBox];
-  if (root->_animationTimer != nil) [root animationTick];
+  if ([root->_animationTimer armed]) [root animationTick];
 }
 
 - (BOOL)isAnimatingLayout
 {
-  return _animationTimer != nil;
+  return [_animationTimer armed];
 }
 
 - (void)layoutTrellisAnimated
@@ -1648,8 +1757,7 @@ static void TRRefreshColours(NSView *v)
 
 - (void)finishLayoutAnimation
 {
-  [_animationTimer invalidate];
-  _animationTimer = nil;
+  [_animationTimer stop];
   for (TRFrameAnimation *a in _animations)
     {
       NSView *v = a->view;
@@ -1718,6 +1826,8 @@ static void TRRefreshColours(NSView *v)
       [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: _trigger];
       _trigger->box = nil;
     }
+  [_deferTimer invalidate];
+  [_wheelEndTimer invalidate];
   [_animationTimer invalidate];
   _animationTimer = nil;
   /* Nodes can outlive the box (a caller may hold _node): their measure
@@ -1787,8 +1897,7 @@ static void TRRefreshColours(NSView *v)
   TRBoxView *root = [self rootBox];
   if (!root->_layoutScheduled) return;
   /* The performer would find nothing to do; take it off the run loop. */
-  if (root->_trigger != nil)
-    [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: root->_trigger];
+  TRCancelTrigger(root, root->_trigger);
   [root runScheduledLayout];
 }
 
@@ -2068,6 +2177,16 @@ static NSView *TRFocusedViewIn(NSView *box)
       _trigger = [TRLayoutTrigger new];
       _trigger->box = self;
     }
+  double since = TRMonotonicNow() - _lastLayoutTime;
+  if (TRCoalesceOn() && _lastLayoutTime > 0 && since >= 0 && since < TRFrameInterval && [self window] != nil)
+    {
+      /* A burst: lay out at this frame's deadline, once. */
+      _layoutDeferred = YES;
+      if (_deferTimer == nil)
+        _deferTimer = TRRearmTimerMake(_trigger, @selector(timerFired:), TRLayoutRunLoopModes());
+      [_deferTimer fireAfter: TRFrameInterval - since];
+      return;
+    }
   [[NSRunLoop currentRunLoop] performSelector: @selector(fire)
                                        target: _trigger
                                      argument: nil
@@ -2075,12 +2194,29 @@ static NSView *TRFocusedViewIn(NSView *box)
                                         modes: TRLayoutRunLoopModes()];
 }
 
+/* Takes a scheduled layout's performer off the run loop (next turn or
+   frame deadline). */
+static void TRCancelTrigger(TRBoxView *b, id trigger)
+{
+  [b->_deferTimer stop];
+  if (trigger == nil) return;
+  [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: trigger];
+  [NSObject cancelPreviousPerformRequestsWithTarget: trigger];
+}
+
++ (BOOL)coalescesLayoutToFrames { return TRCoalesceOn(); }
++ (void)setCoalescesLayoutToFrames:(BOOL)flag { gTRCoalesce = flag ? 1 : 0; }
+
 - (void)cancelScheduledLayout
 {
   if (!_layoutScheduled) return;
   _layoutScheduled = NO;
-  if (_trigger != nil)
-    [[NSRunLoop currentRunLoop] cancelPerformSelectorsWithTarget: _trigger];
+  _layoutDeferred = NO;
+  TRCancelTrigger(self, _trigger);
+  /* Rects held for the deferred layout go back to normal invalidation. */
+  NSArray *held = _heldDirty;
+  _heldDirty = nil;
+  for (NSValue *v in held) [super setNeedsDisplayInRect: [v rectValue]];
 }
 
 - (void)runScheduledLayout
@@ -2185,7 +2321,22 @@ static NSView *TRFocusedViewIn(NSView *box)
 
 - (void)layoutRoot
 {
+  /* A layout that ends a deferral keeps holding invalidated rects while
+     it moves views, then draws everything held, rect by rect. */
+  BOOL holding = _layoutDeferred;
+  TRCancelTrigger(self, _trigger);
+  [self layoutRootBody];
+  if (holding)
+    {
+      _layoutDeferred = NO;
+      [self drawHeldDirtyRects];
+    }
+}
+
+- (void)layoutRootBody
+{
   _layoutScheduled = NO;
+  _lastLayoutTime = TRMonotonicNow();
   BOOL animate = _animateNextLayout && ![[self class] reducesMotion] && [self window] != nil
                  && ![self inLiveResize];
   _animateNextLayout = NO;
@@ -2195,7 +2346,7 @@ static NSView *TRFocusedViewIn(NSView *box)
   /* A running animation ends where it was heading before the new frames
      go in; an animated layout then starts from the views' current frames. */
   NSMutableDictionary *current = nil;
-  if (_animationTimer != nil)
+  if ([_animationTimer armed])
     {
       if (animate)
         {
@@ -2254,12 +2405,15 @@ static NSView *TRFocusedViewIn(NSView *box)
           NSView *v = a->view;
           if (v) [v setFrame: a->from];
         }
-      TRAnimationTicker *tk = [TRAnimationTicker new];
-      tk->box = self;
-      _animationTimer = [NSTimer timerWithTimeInterval: 1.0 / 60 target: tk selector: @selector(tick:)
-                                              userInfo: nil repeats: YES];
-      [[NSRunLoop currentRunLoop] addTimer: _animationTimer forMode: NSDefaultRunLoopMode];
-      [[NSRunLoop currentRunLoop] addTimer: _animationTimer forMode: NSModalPanelRunLoopMode];
+      if (_animationTimer == nil)
+        {
+          /* The ticker holds the box weakly; this box holds the ticker
+             through the timer's target slot (weak), so keep it here. */
+          _animationTicker = [TRAnimationTicker new];
+          _animationTicker->box = self;
+          _animationTimer = TRRearmTimerMake(_animationTicker, @selector(tick:), @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode ]);
+        }
+      [_animationTimer repeatEvery: 1.0 / 60];
     }
   if (_keyLoopDirty)
     {
@@ -2393,6 +2547,7 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
 
 - (void)recalculateTrellisKeyViewLoop
 {
+  [self layoutTrellisIfNeeded];
   if (!_managesKeyViewLoop) return;
   /* Only the outermost Trellis box (scrolled content joins its loop): a
      box inside another one, such as scrolled content laid out on its own,
@@ -2568,6 +2723,143 @@ static NSUInteger gTRAppliedStamp = 0;
   if (root) gTRAppliedStamp = outerApplied;
   _departedKeyedFrames = nil;
   _applyingFrames = NO;
+}
+
+/* A deferred layout holds the tree's drawing until it runs (the window
+   keeps its needs-display marks and draws at the frame deadline), so a
+   frame never shows new content in old places. */
+/* While its layout is deferred, a root keeps each invalidated rect apart
+   instead of letting GNUstep grow one union rect at the opaque ancestor
+   (scattered changes in a burst would union to most of the window, and
+   every view inside it would redraw). They are drawn one by one after
+   the deferred layout. */
+static const NSUInteger TRHeldDirtyLimit = 48;
+
+- (void)setNeedsDisplayInRect:(NSRect)r
+{
+  if (_layoutDeferred && !_replaying && ![self isNestedBox] && !NSIsEmptyRect(r))
+    {
+      if (_heldDirty == nil) _heldDirty = [NSMutableArray array];
+      if ([_heldDirty count] < TRHeldDirtyLimit)
+        {
+          [_heldDirty addObject: [NSValue valueWithRect: r]];
+#ifdef GNUSTEP
+          [[self window] setViewsNeedDisplay: YES];
+#endif
+          return;
+        }
+    }
+  [super setNeedsDisplayInRect: r];
+}
+
+- (void)setNeedsDisplay:(BOOL)flag
+{
+  if (flag && _layoutDeferred && !_replaying && ![self isNestedBox])
+    {
+      [self setNeedsDisplayInRect: [self bounds]];
+      return;
+    }
+  [super setNeedsDisplay: flag];
+}
+
+/* Draws the rects held during a deferred layout, each on its own. */
+- (void)drawHeldDirtyRects
+{
+  NSArray *rects = _heldDirty;
+  _heldDirty = nil;
+  NSWindow *w = [self window];
+#ifndef GNUSTEP
+  /* Cocoa: layer-backed windows draw at the Core Animation commit; the
+     held rects simply go back to the normal invalidation. */
+  for (NSValue *v in rects) [super setNeedsDisplayInRect: [v rectValue]];
+  (void)w;
+  return;
+#else
+  if (w == nil || [rects count] == 0)
+    {
+      for (NSValue *v in rects) [super setNeedsDisplayInRect: [v rectValue]];
+      return;
+    }
+  /* One change arrives as several rects (the label's own mark, its old
+     and new frames, its row's and card's): merge rects that contain or
+     mostly overlap each other, so each area draws once. */
+  NSMutableArray *merged = [NSMutableArray array];
+  for (NSValue *v in rects)
+    {
+      NSRect r = [v rectValue];
+      BOOL changed = YES;
+      while (changed)
+        {
+          changed = NO;
+          for (NSUInteger i = 0; i < [merged count]; i++)
+            {
+              NSRect m = [merged[i] rectValue];
+              NSRect x = NSIntersectionRect(m, r);
+              CGFloat small = MIN(NSWidth(m) * NSHeight(m), NSWidth(r) * NSHeight(r));
+              if (!NSIsEmptyRect(x) && NSWidth(x) * NSHeight(x) >= 0.5 * small)
+                {
+                  r = NSUnionRect(m, r);
+                  [merged removeObjectAtIndex: i];
+                  changed = YES;
+                  break;
+                }
+            }
+        }
+      [merged addObject: [NSValue valueWithRect: r]];
+    }
+  _replaying = YES;
+  [w disableFlushWindow];
+  [super displayIfNeeded];       /* what is already invalid draws first */
+  for (NSValue *v in merged)
+    {
+      [super setNeedsDisplayInRect: [v rectValue]];
+      [super displayIfNeeded];
+    }
+  [w enableFlushWindow];
+  [w flushWindowIfNeeded];
+  _replaying = NO;
+#endif
+}
+
+- (void)displayIfNeeded
+{
+  if (_layoutDeferred && ![self isNestedBox]) return;
+  [super displayIfNeeded];
+}
+
+- (void)displayIfNeededInRect:(NSRect)r
+{
+  if (_layoutDeferred && ![self isNestedBox]) return;
+  [super displayIfNeededInRect: r];
+}
+
+- (void)displayIfNeededInRectIgnoringOpacity:(NSRect)r
+{
+  if (_layoutDeferred && ![self isNestedBox]) return;
+  [super displayIfNeededInRectIgnoringOpacity: r];
+}
+
+- (void)displayIfNeededIgnoringOpacity
+{
+  if (_layoutDeferred && ![self isNestedBox]) return;
+  [super displayIfNeededIgnoringOpacity];
+}
+
+#ifndef GNUSTEP
+- (void)viewWillDraw
+{
+  /* A draw that comes anyway (Cocoa's display cycle, -display) lays out
+     first. */
+  if (_layoutScheduled && ![self isNestedBox]) [self layoutTrellisIfNeeded];
+  [super viewWillDraw];
+}
+#endif
+
+- (NSView *)hitTest:(NSPoint)p
+{
+  /* A click during a burst lands where things are going to be drawn. */
+  if (![self isNestedBox]) { if (_layoutDeferred) [self layoutTrellisIfNeeded]; }
+  return [self tr_clickTargetHit: [super hitTest: p]];
 }
 
 - (void)setFrameSize:(NSSize)size
@@ -2926,6 +3218,23 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
   TR_TRACE_END("Draw", trace);
 }
 
+/* Parsed colours by CSS text. Only hex and rgb() forms are kept: they
+   are pure functions of the text. System colours (canvas, accentcolor...)
+   are looked up every time, since they follow the appearance and theme. */
+static NSColor *TRPaintColor(NSString *css)
+{
+  if (css == nil) return nil;
+  static NSMutableDictionary *cache;
+  if (cache == nil) cache = [NSMutableDictionary new];
+  NSColor *c = cache[css];
+  if (c != nil) return c;
+  c = TRColorFromCSS(css);
+  unichar first = [css length] ? [css characterAtIndex: 0] : 0;
+  if (c != nil && (first == '#' || first == 'r' || first == 'R') && [cache count] < 1024)
+    cache[css] = c;
+  return c;
+}
+
 /* outline (since 0.13): a ring that takes no layout space, after the
    border, following the border radius, clipped to the box: libadwaita's
    focus ring is outline: 2px solid; outline-offset: -2px, inside the box,
@@ -3080,7 +3389,7 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
     radii[k] = d[cornerKeys[k]] ? MIN(MAX(0, [d[cornerKeys[k]] doubleValue]), MIN(NSWidth(r), NSHeight(r)) / 2) : radius;
   if (bg)
     {
-      NSColor *c = TRColorFromCSS(bg);
+      NSColor *c = TRPaintColor(bg);
       if (c)
         {
           [c set];
@@ -3090,15 +3399,20 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
   NSString *seps = d[@"-tr-separators"];
   if ([seps length]) [self tr_drawSeparators: seps];
   /* Per-side widths, colours and styles (border-right: ... and friends). */
-  static NSString *const sides[4] = { @"left", @"top", @"right", @"bottom" };
+  static NSString *const colorKeys[4] = { @"border-left-color", @"border-top-color",
+                                          @"border-right-color", @"border-bottom-color" };
+  static NSString *const styleKeys[4] = { @"border-left-style", @"border-top-style",
+                                          @"border-right-style", @"border-bottom-style" };
+  NSString *allStyle = d[@"border-style"];
+  if (allStyle != nil) allStyle = [allStyle lowercaseString];
   CGFloat w[4];
   NSString *col[4], *sty[4];
   BOOL uniform = YES;
   for (int e = 0; e < 4; e++)
     {
       w[e] = [_node layoutBorderForEdge: (TREdge)e];
-      col[e] = d[[NSString stringWithFormat: @"border-%@-color", sides[e]]] ?: bc;
-      sty[e] = d[[NSString stringWithFormat: @"border-%@-style", sides[e]]] ?: [d[@"border-style"] lowercaseString];
+      col[e] = d[colorKeys[e]] ?: bc;
+      sty[e] = d[styleKeys[e]] ?: allStyle;
       if (e > 0 && (w[e] != w[0] || !TRSameString(col[e], col[0]) || !TRSameString(sty[e], sty[0])))
         uniform = NO;
     }
@@ -3106,7 +3420,7 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
     {
       if (bw > 0)
         {
-          NSColor *c = bc ? TRColorFromCSS(bc) : [NSColor grayColor];
+          NSColor *c = bc ? TRPaintColor(bc) : [NSColor grayColor];
           if (c)
             {
               [c set];
@@ -3148,7 +3462,7 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
   for (int e = 0; e < 4; e++)
     {
       if (w[e] <= 0) continue;
-      NSColor *c = col[e] ? TRColorFromCSS(col[e]) : [NSColor grayColor];
+      NSColor *c = col[e] ? TRPaintColor(col[e]) : [NSColor grayColor];
       if (c == nil) continue;
       [c set];
       TRStrokeEdge(r, (TREdge)e, w[e], sty[e]);

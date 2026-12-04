@@ -11,10 +11,19 @@
 
      cards.first_ms, cards.unchanged_ms, cards.unchanged_draws
      cards.resize_ms, cards.resize_worst_ms, cards.resize_draws
+     cards.resize_layout_ms, cards.resize_boxdraw_ms, cards.resize_labeldraw_ms
+                                                  (where a resize step goes)
      cards.restyle_ms, cards.restyle_draws        (one card's background)
      cards.text_ms, cards.text_draws              (one label's text)
      list.scroll_ms, list.scroll_worst_ms, list.scroll_draws, list.scroll_layouts
      list.page_ms, list.page_layouts              (80 px steps: new rows)
+     burst.<mode>.layouts, .box_draws, .busy_ms, .late_ticks, .worst_tick_ms,
+       .input_wait_p50_ms/.p95/.max (a 1 ms probe's lateness: how long an
+       input event would wait), .click_handle_mean_ms/.max, .last_shown_ms
+                                                  (120 text changes 2 ms apart, with
+                                                   clicks every 5 ms and autodisplay;
+                                                   mode turn = one layout per run-loop
+                                                   turn, frame = coalescesLayoutToFrames)
 
    GUI program: run it through scripts/run-headless.sh.
      scripts/run-headless.sh obj/trellis-gui-bench [--cards N] [--wrap 0|1]
@@ -27,15 +36,49 @@
 #import "TRBoxView.h"
 #import "TRVirtualBox.h"
 #include <time.h>
+#ifdef GNUSTEP
+#define TRBenchAnyEventMask NSAnyEventMask
+#else
+#define TRBenchAnyEventMask NSEventMaskAny
+#endif
 
 static long gDraws = 0, gLayouts = 0;
+/* Time inside -layoutTrellis, box -drawRect: and label -drawRect:. */
+static double gLayoutTime, gBoxDrawTime, gLabelDrawTime;
+static double Now(void);
+static double gLastDraw;
 
 /* Counting subclass: every box in the scenarios is one of these. */
 @interface BenchBox : TRBoxView
 @end
 @implementation BenchBox
-- (void)drawRect:(NSRect)r { gDraws++; [super drawRect: r]; }
-- (void)layoutTrellis { gLayouts++; [super layoutTrellis]; }
+- (void)drawRect:(NSRect)r
+{
+  double t = Now();
+  gDraws++;
+  [super drawRect: r];
+  gBoxDrawTime += Now() - t;
+  gLastDraw = Now();
+}
+- (void)layoutTrellis
+{
+  double t = Now();
+  gLayouts++;
+  [super layoutTrellis];
+  gLayoutTime += Now() - t;
+}
+@end
+
+@interface BenchLabel : NSTextField
+@end
+@implementation BenchLabel
+- (void)drawRect:(NSRect)r
+{
+  double t = Now();
+  [super drawRect: r];
+  gLabelDrawTime += Now() - t;
+  gLastDraw = Now();
+}
 @end
 
 static double Now(void)
@@ -53,7 +96,7 @@ static void Out(NSString *key, double v)
 
 static NSTextField *Label(NSString *s, BOOL wrap)
 {
-  NSTextField *t = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+  NSTextField *t = [[BenchLabel alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
   [t setStringValue: s];
   [t setEditable: NO];
   [t setSelectable: NO];
@@ -133,6 +176,7 @@ static void Cards(int nCards, BOOL wrap)
   int steps = 0;
   double worst = 0, total = 0;
   gDraws = 0;
+  gLayoutTime = gBoxDrawTime = gLabelDrawTime = 0;
   for (double width = 1200; width >= 400; width -= 8, steps++)
     {
       t0 = Now();
@@ -145,6 +189,9 @@ static void Cards(int nCards, BOOL wrap)
   Out(@"cards.resize_ms", total * 1e3 / steps);
   Out(@"cards.resize_worst_ms", worst * 1e3);
   Out(@"cards.resize_draws", (double)gDraws / steps);
+  Out(@"cards.resize_layout_ms", gLayoutTime * 1e3 / steps);
+  Out(@"cards.resize_boxdraw_ms", gBoxDrawTime * 1e3 / steps);
+  Out(@"cards.resize_labeldraw_ms", gLabelDrawTime * 1e3 / steps);
   [w setContentSize: NSMakeSize(1200, 800)];
   Frame(w);
 
@@ -176,6 +223,184 @@ static void Cards(int nCards, BOOL wrap)
     }
   Out(@"cards.text_ms", (Now() - t0) * 1e3 / n);
   Out(@"cards.text_draws", (double)gDraws / n);
+  [w orderOut: nil];
+}
+
+/* ---- Burst: many changes in a short time ---- */
+
+/* gLastDraw: declared above */
+
+/* Drives a burst the way an app sees one: the run loop through NSApp's
+   event loop (windows draw by autodisplay, as in a running app), an
+   update timer (text changes, -invalidateSubview:), a 60 Hz tick that
+   only measures how late it fires (a frame the app would miss), and a
+   mouse-down/up pair posted every 5 ms over a card (hit-testing goes
+   through the window), whose time from post to handling is the input
+   latency. Mode turn: TRBoxView.coalescesLayoutToFrames = NO; frame: YES. */
+@interface BurstDriver : NSObject
+{
+@public
+  NSWindow *win;
+  NSArray *labels;
+  NSPoint click;
+  int updatesLeft;
+  unsigned seed;
+  double nextTick, lastUpdateAt, worstTick;
+  int lateTicks;
+  double busy;
+  double nextProbe;
+  NSMutableArray *probeLate;   /* ms each 1 ms probe fired late */
+}
+@end
+
+@implementation BurstDriver
+- (void)update:(NSTimer *)t
+{
+  if (updatesLeft <= 0) { [t invalidate]; return; }
+  double t0 = Now();
+  seed = seed * 1103515245u + 12345u;
+  NSTextField *l = labels[(seed >> 8) % [labels count]];
+  [l setStringValue: (updatesLeft & 1) ? @"A changed value" : @"Some value text that may wrap at narrow widths"];
+  [(TRBoxView *)[l superview] invalidateSubview: l];   /* as app code tells Trellis */
+  updatesLeft--;
+  lastUpdateAt = Now();
+  busy += lastUpdateAt - t0;
+}
+- (void)tick:(NSTimer *)t
+{
+  double now = Now();
+  double late = now - nextTick;
+  if (late > worstTick) worstTick = late;
+  if (late > 1.0 / 120) lateTicks++;
+  nextTick += 1.0 / 60;
+  while (nextTick < now) nextTick += 1.0 / 60;
+}
+/* A 1 ms timer: how late it fires is how long an input event arriving
+   then would wait for the main thread (independent of how the bench
+   polls its event queue). */
+- (void)probe:(NSTimer *)t
+{
+  double now = Now();
+  [probeLate addObject: @((now - nextProbe) * 1e3)];
+  nextProbe += 0.001;
+  while (nextProbe < now) nextProbe += 0.001;
+}
+- (void)post:(NSTimer *)t
+{
+  NSTimeInterval ts = Now();
+  NSEvent *down = [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: click modifierFlags: 0
+                                    timestamp: ts windowNumber: [win windowNumber] context: nil
+                                  eventNumber: 0 clickCount: 1 pressure: 1];
+  NSEvent *up = [NSEvent mouseEventWithType: NSEventTypeLeftMouseUp location: click modifierFlags: 0
+                                  timestamp: ts windowNumber: [win windowNumber] context: nil
+                                eventNumber: 0 clickCount: 1 pressure: 0];
+  [NSApp postEvent: down atStart: NO];
+  [NSApp postEvent: up atStart: NO];
+}
+@end
+
+static void RunBurst(NSWindow *w, NSArray *labels, NSPoint click, BOOL coalesce, NSString *mode)
+{
+  [TRBoxView setCoalescesLayoutToFrames: coalesce];
+  BurstDriver *d = [BurstDriver new];
+  d->win = w; d->labels = labels; d->click = click;
+  d->updatesLeft = 120;
+  d->seed = 7;
+  long layouts0 = gLayouts, draws0 = gDraws;
+  double layoutTime0 = gLayoutTime, boxDraw0 = gBoxDrawTime, labelDraw0 = gLabelDrawTime;
+  double start = Now();
+  d->nextTick = start + 1.0 / 60;
+  d->nextProbe = start + 0.001;
+  d->probeLate = [NSMutableArray array];
+  NSTimer *pr = [NSTimer scheduledTimerWithTimeInterval: 0.001 target: d selector: @selector(probe:) userInfo: nil repeats: YES];
+  NSTimer *u = [NSTimer scheduledTimerWithTimeInterval: 0.002 target: d selector: @selector(update:) userInfo: nil repeats: YES];
+  NSTimer *f = [NSTimer scheduledTimerWithTimeInterval: 1.0 / 60 target: d selector: @selector(tick:) userInfo: nil repeats: YES];
+  /* Clicks every TRELLIS_BENCH_CLICK_MS ms (default 100: a fast user;
+     5 shows what a hit-test flush does to coalescing). */
+  const char *cms = getenv("TRELLIS_BENCH_CLICK_MS");
+  double clickEvery = (cms && atof(cms) > 0) ? atof(cms) / 1000.0 : 0.1;
+  NSTimer *p = [NSTimer scheduledTimerWithTimeInterval: clickEvery target: d selector: @selector(post:) userInfo: nil repeats: YES];
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 0.6];
+  double worstClick = 0, sumClick = 0;
+  int clicks = 0;
+  while ([until timeIntervalSinceNow] > 0)
+    {
+      NSEvent *e = [NSApp nextEventMatchingMask: TRBenchAnyEventMask untilDate: until
+                                         inMode: NSDefaultRunLoopMode dequeue: YES];
+      if (e == nil) continue;
+      double h0 = Now();
+      [NSApp sendEvent: e];
+      if ([e type] == NSEventTypeLeftMouseDown)
+        {
+          /* Handling a click: hit-testing, which runs a pending layout. */
+          double h = Now() - h0;
+          if (h > worstClick) worstClick = h;
+          sumClick += h;
+          clicks++;
+        }
+    }
+  [p invalidate]; [u invalidate]; [f invalidate]; [pr invalidate];
+  /* Drain the clicks still queued. */
+  NSEvent *e;
+  while ((e = [NSApp nextEventMatchingMask: TRBenchAnyEventMask untilDate: [NSDate distantPast]
+                                    inMode: NSDefaultRunLoopMode dequeue: YES]) != nil) ;
+  double busy = d->busy + (gLayoutTime - layoutTime0) + (gBoxDrawTime - boxDraw0) + (gLabelDrawTime - labelDraw0);
+  Out([NSString stringWithFormat: @"burst.%@.layouts", mode], (double)(gLayouts - layouts0));
+  Out([NSString stringWithFormat: @"burst.%@.box_draws", mode], (double)(gDraws - draws0));
+  Out([NSString stringWithFormat: @"burst.%@.busy_ms", mode], busy * 1e3);
+  Out([NSString stringWithFormat: @"burst.%@.late_ticks", mode], (double)d->lateTicks);
+  Out([NSString stringWithFormat: @"burst.%@.worst_tick_ms", mode], d->worstTick * 1e3);
+  NSArray *pl = [d->probeLate sortedArrayUsingSelector: @selector(compare:)];
+  double p50 = [pl count] ? [pl[[pl count] / 2] doubleValue] : -1;
+  double p95 = [pl count] ? [pl[([pl count] * 95) / 100] doubleValue] : -1;
+  double pmax = [pl count] ? [[pl lastObject] doubleValue] : -1;
+  Out([NSString stringWithFormat: @"burst.%@.input_wait_p50_ms", mode], p50);
+  Out([NSString stringWithFormat: @"burst.%@.input_wait_p95_ms", mode], p95);
+  Out([NSString stringWithFormat: @"burst.%@.input_wait_max_ms", mode], pmax);
+  Out([NSString stringWithFormat: @"burst.%@.click_handle_mean_ms", mode], clicks ? sumClick / clicks * 1e3 : -1);
+  Out([NSString stringWithFormat: @"burst.%@.click_handle_max_ms", mode], worstClick * 1e3);
+  Out([NSString stringWithFormat: @"burst.%@.last_shown_ms", mode],
+      gLastDraw > d->lastUpdateAt ? (gLastDraw - d->lastUpdateAt) * 1e3 : -1);
+}
+
+static void Burst(int nCards)
+{
+  NSWindow *w = Window(NSMakeRect(0, 0, 1200, 800));
+  BenchBox *root = [[BenchBox alloc] initWithStyle:
+    @"flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px; "
+    @"align-content: flex-start; background-color: #f4f4f4"];
+  NSMutableArray *labels = [NSMutableArray array];
+  BenchBox *firstCard = nil;
+  for (int c = 0; c < nCards; c++)
+    {
+      BenchBox *card = [[BenchBox alloc] initWithStyle:
+        @"flex: 1 1 220px; flex-direction: column; gap: 4px; padding: 8px; "
+        @"border: 1px solid #ccc; border-radius: 4px; background-color: #fff"];
+      [root addSubview: card style: @""];
+      if (firstCard == nil) firstCard = card;
+      for (int r = 0; r < 4; r++)
+        {
+          BenchBox *row = [[BenchBox alloc] initWithStyle: @"flex-direction: row; gap: 6px; align-items: baseline"];
+          [card addSubview: row style: @""];
+          [row addSubview: Label(@"Label", NO) style: @"flex: 0 0 auto"];
+          NSTextField *v = Label(@"Some value text that may wrap at narrow widths", YES);
+          [row addSubview: v style: @"flex: 1 1 0"];
+          [labels addObject: v];
+        }
+    }
+  [w setContentView: root];
+  [w orderFront: nil];
+  [root layoutTrellis];
+  [w display];
+  Frame(w);
+  /* A click on the first card's padding (window coordinates). */
+  NSRect cf = [firstCard convertRect: [firstCard bounds] toView: nil];
+  NSPoint click = NSMakePoint(NSMinX(cf) + 3, NSMinY(cf) + 3);
+  BOOL was = [TRBoxView coalescesLayoutToFrames];
+  RunBurst(w, labels, click, NO, @"turn");
+  Frame(w);
+  RunBurst(w, labels, click, YES, @"frame");
+  [TRBoxView setCoalescesLayoutToFrames: was];
   [w orderOut: nil];
 }
 
@@ -265,6 +490,7 @@ int main(int argc, char **argv)
       [NSApplication sharedApplication];
       Cards(nCards, wrap);
       List();
+      Burst(nCards);
     }
   return 0;
 }

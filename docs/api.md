@@ -196,10 +196,12 @@ initWithStyle:]` raises; to check a style, create the box and call
 nil and an error with `file:line:col`. Typed setters (`TRStyle`
 properties) don't fail.
 
-Changes don't lay out at once. Setting a style, adding a view or changing
-a label's text schedules one layout per run-loop turn; it runs before the
-window draws, also while an event is tracked (a slider drag, an open
-menu). A layout repaints only views whose frame, visibility or style
+Changes don't lay out at once. Setting a style, adding or removing a
+view, hiding one, or `-invalidateSubview:` schedules one layout per
+run-loop turn; it runs before the window draws, also while an event is
+tracked (a slider drag, an open menu). Trellis can't see
+`-setStringValue:` on a control: after changing a label's text, call
+`-invalidateSubview:` on its box (or the next layout picks it up). A layout repaints only views whose frame, visibility or style
 changed. To read frames right after a change, call
 `-layoutTrellisIfNeeded` (since 0.12): it lays out only if a change is
 pending, and costs nothing otherwise. `-layoutTrellis` always lays out;

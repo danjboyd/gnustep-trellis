@@ -3,7 +3,7 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## Unreleased
+## 0.13.0 (2026-12-04)
 
 - **Fixed:** on GNUstep, dragging a `<split>` divider in a wide window lagged behind the pointer and
   kept moving after the button came up: each queued drag was laid out and redrawn in turn. The drag
@@ -95,6 +95,11 @@ version may change the API listed in docs/api.md, and says so here.
   click on the first pane's side of it was dropped), so a divider a theme highlighted wouldn't move.
   A thin divider now grabs from 3pt either side, as AppKit's does, with the resize cursor over that
   band. From mail-client (under Adwaita).
+- **Fixed:** on GNUstep, Trellis's timers piled up in `NSModalPanelRunLoopMode` and
+  `NSEventTrackingRunLoopMode` ("there are 1000 timers scheduled in mode ...", from Mail). Each
+  deferred layout in a burst, each wheel notch and each layout animation made a new timer in those
+  modes, and a fired timer stays in a mode's list until that mode next runs. Each box now keeps one
+  timer per job and moves its fire date. From mail-client.
 - **Fixed:** GNUstep logged "given negative width" (and height) at launch when a split pane or an
   early `layoutTrellis` squeezed a scroll box below its scroller: `-[NSScrollView setFrame:]`
   autoresized the clip view negative before tiling it. A scroll box now leaves its subviews to
@@ -624,6 +629,27 @@ version may change the API listed in docs/api.md, and says so here.
   findings gain `line` (the element's source line) when built from a
   .trellis file. trellis-render's frame dump and PNG now come from
   libTrellis, so the tool and the API give the same findings.
+- **Added (scheduling, draft):** `TRBoxView.coalescesLayoutToFrames`.
+  A change that comes within one frame (1/60 s) of the tree's last layout
+  waits for that frame's deadline, so a burst of changes lays out once
+  per frame; a lone change still lays out on the next run-loop turn.
+  While deferred the tree doesn't draw (GNUstep) or lays out before it
+  draws (Cocoa), and `-layoutTrellisIfNeeded`, `-layoutTrellis`,
+  hit-testing, the key-view loop and live resize run the deferred layout
+  at once. Default on for GNUstep, off for macOS (whose display cycle
+  already kept frames on time); `TRELLIS_FRAME_COALESCE=0`/`1` overrides.
+  Measured (trellis-gui-bench burst, 120 changes 2 ms apart, 400 cards,
+  Linux): main-thread time -54%, late frames 3 [0-12] -> 0 [0-0]. The
+  cost: a click during a burst runs the pending layout first, about
+  +5 ms of click handling at 400 cards (0.5 -> 5.0 ms mean).
+- **Docs:** `-setStringValue:` on a control doesn't schedule a layout;
+  call `-invalidateSubview:` after changing a label's text (docs/api.md
+  said otherwise).
+
+## 0.12.1 (2026-12-02)
+
+A fix for a 0.12.0 layout regression; no API change.
+
 - **Fixed (layout):** after a window resize, views inside nested boxes
   could keep frames from the old size (0.12.0 regression). The frame
   pass skipped a nested box the engine had served from its cache in the

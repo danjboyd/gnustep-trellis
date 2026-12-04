@@ -5,6 +5,17 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- Filter chips: a `<button checked=>` toggle now shows its state through its pack. While it is on,
+  the pack's `<kind element="button" name="KIND-checked">` declarations apply on top of its kind's
+  (`pill-checked` for `<button kind="pill" checked="no">`, the filter chip), following clicks, the
+  keyboard, `-setState:` and bindings. The fallback pack fills an on pill with the accent. For
+  AIManager's filter chips.
+- **Fixed:** declarations set on a view or subview that also had conditional styles (a container
+  query or a state) were dropped the next time a condition started or stopped matching, since the
+  rebuild started from the style as it was when the first condition was added.
+- **Fixed:** with gnustep-base 1.32 (MSYS2 today) Trellis didn't compile: Foundation no longer
+  includes libdispatch, so files using `dispatch_once` now include `<dispatch/dispatch.h>`
+  themselves. From winuitheme.
 - Zoom and pan gestures: `zoom-action=` and `pan-action=` on a `<row>`, `<column>` or `<box>`
   (`gesture-axis="horizontal"`, the default, or `"vertical"`) send the action with a `TRGesture` as
   the sender: a trackpad pinch or Ctrl+wheel zooms (`zoomFactor`, above 1 zooms in); a swipe, tilt

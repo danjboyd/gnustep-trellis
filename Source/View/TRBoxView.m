@@ -16,6 +16,7 @@
 #import "TRSplitView.h"
 #import "TRLoader.h"
 #import "TRWrapButton.h"
+#import "TRToggleButton.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
@@ -1249,6 +1250,21 @@ static BOOL TRGestureFromScroll(NSEvent *e, TRGestureAxis axis, TRGestureKind *k
   return YES;
 }
 
+/* Declarations set on a node: on its base style too when it has
+   conditional styles (container queries, states), so the next match
+   change rebuilds from them instead of dropping them; the overlays are
+   then re-applied on the next pass. */
+static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError **error)
+{
+  BOOL ok = [n.style applyDeclarations: declarations error: error];
+  if (ok && n->_conditions != nil)
+    {
+      [n->_baseStyle applyDeclarations: declarations error: NULL];
+      if (n->_matchedMask != 0) { n->_matchedMask = ~0ULL; [n markDirty]; }
+    }
+  return ok;
+}
+
 @implementation TRBoxView
 {
   TRNode *_node;
@@ -1782,11 +1798,11 @@ static void TRRefreshColours(NSView *v)
 - (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error
 {
   NSString *before = [self layoutPending] ? nil : TRLayoutText(_node.style);
-  BOOL ok = [_node.style applyDeclarations: declarations error: error];
+  BOOL ok = TRNodeApplyDeclarations(_node, declarations, error);
   [self trellisStyleDidChange];
   /* A paint-only change (a background, a border colour) repaints the box
      without a layout. */
-  if (before == nil || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
+  if (before == nil || _node->_conditions != nil || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
   return ok;
 }
 
@@ -1890,6 +1906,8 @@ static void TRRefreshColours(NSView *v)
     }
   [_node addChild: n];
   if (declarations) [self setStyleDeclarations: declarations forSubview: view];
+  /* A toggle's on-state style lives on its node here. */
+  if ([view isKindOfClass: [TRToggleButton class]]) [(TRToggleButton *)view tr_attachedToBox: self node: n];
   [self scheduleLayout];
 }
 
@@ -1924,10 +1942,10 @@ static void TRRefreshColours(NSView *v)
       return NO;
     }
   NSString *before = [self layoutPending] ? nil : TRLayoutText(n.style);
-  BOOL ok = [n.style applyDeclarations: declarations error: error];
+  BOOL ok = TRNodeApplyDeclarations(n, declarations, error);
   TRApplyTextStyle(view, n.style.otherDeclarations);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
-  if (before == nil || ![TRLayoutText(n.style) isEqualToString: before])
+  if (before == nil || n->_conditions != nil || ![TRLayoutText(n.style) isEqualToString: before])
     {
       [_signatures removeObjectForKey: view];
       [self scheduleLayout];

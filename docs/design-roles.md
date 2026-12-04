@@ -103,6 +103,12 @@ slotted elements yet.
 - `<kind element="entry-field" name="default">CSS</kind>`: applied to the field in an
   entry-row. `-tr-bordered: no` turns off its bezel and fill, and the textarea's field bezel, so
   the row itself can be the entry.
+- `<kind element="button" name="KIND-checked">CSS</kind>`: applied on top of the button's kind
+  while a `<button checked=>` toggle is on (KIND is its `kind=`, or `default` without one), and
+  removed when it turns off, by a click, the keyboard, `-setState:` or a binding.
+  `-tr-theme-style: NAME` there swaps the theme style while on. A filter chip is
+  `<button kind="pill" checked="no" action="filterChanged:">Waiting</button>`: the fallback
+  fills `pill-checked` with the accent; `flat-checked` uses the selection colour.
 
 ## The roles
 

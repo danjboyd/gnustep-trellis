@@ -550,6 +550,21 @@ int main(void)
             [(NSButton *)FindButton(ni, @"Inbox") performClick: nil];
             Expect("...and its button still sends the item's action", owner.toggles == 1);
           }
+          /* An invalid message on an entry-row with no help=, in a group
+             (App Starter, Windows QA): it shows (the slot frame pass left
+             the label at 10x10 before 31e36ac). */
+          {
+            TRBoxView *ivb = Load(@"<column><group heading=\"About\"><entry-row id=\"ivr\" no-outlet=\"yes\" label=\"What it does\">"
+                                  @"<textarea no-outlet=\"yes\"/></entry-row></group></column>", nil, &err);
+            NSView *ivr = Find(ivb, @"ivr");
+            [ivr tr_setEntryRowInvalid: @"Say a bit more"];
+            [ivb layoutTrellis];
+            NSTextField *msg = FindText(ivb, @"Say a bit more");
+            BOOL shown = msg != nil && NSHeight([msg frame]) > 8 && NSWidth([msg frame]) > 50;
+            for (NSView *p = msg; p && p != ivb; p = [p superview])
+              if ([p isHidden] || ([[p superview] isKindOfClass: [TRBoxView class]] && [(TRBoxView *)[p superview] isSubviewHidden: p])) shown = NO;
+            Expect("entry-row in a group, no help=: an invalid message shows", shown);
+          }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:
             @"<components roles-version=\"1\"><kind element=\"switch-row\" name=\"default\">-tr-on-text: On; -tr-off-text: Off</kind></components>"

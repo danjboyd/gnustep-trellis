@@ -239,6 +239,18 @@ static NSColor *TRMarkColor(void)
   [self setNeedsDisplay: YES];
 }
 
+/* Tab leaves the field, as in a form (unless acceptsTab). */
+- (void)insertTab:(id)sender
+{
+  if (_acceptsTab) { [super insertTab: sender]; return; }
+  [[self window] selectKeyViewFollowingView: self];
+}
+- (void)insertBacktab:(id)sender
+{
+  if (_acceptsTab) { [super insertBacktab: sender]; return; }
+  [[self window] selectKeyViewPrecedingView: self];
+}
+
 - (BOOL)becomeFirstResponder { [self setNeedsDisplay: YES]; return [super becomeFirstResponder]; }
 - (BOOL)resignFirstResponder { [self setNeedsDisplay: YES]; return [super resignFirstResponder]; }
 

@@ -215,6 +215,33 @@ int main(void)
       [dta tr_clearMarks];
       Expect("...and clears", [dta.tr_markedRanges count] == 0
              && [[dta textStorage] attribute: NSBackgroundColorAttributeName atIndex: 13 effectiveRange: NULL] == nil);
+      /* Tab leaves a textarea, as in a form; accepts-tab types one. */
+      {
+        TRMarkupDocument *td = [TRMarkupDocument documentWithString:
+          @"<column><textarea id=\"ta\" no-outlet=\"yes\" rows=\"2\"/><field id=\"after\" no-outlet=\"yes\"/>"
+          @"<textarea id=\"code\" no-outlet=\"yes\" rows=\"2\" accepts-tab=\"yes\"/></column>" name: @"t.trellis" error: &err];
+        TRBoxView *tb = td ? [TRLoader loadDocument: td owner: nil options: nil error: &err] : nil;
+        NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 200) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [tw setReleasedWhenClosed: NO];
+        [tw setContentView: tb];
+        [tb layoutTrellis];
+        [tw makeKeyAndOrderFront: nil];
+        TRTextArea *ta = (TRTextArea *)Find(tb, @"ta"), *code = (TRTextArea *)Find(tb, @"code");
+        NSView *after = Find(tb, @"after");
+        [tw makeFirstResponder: ta];
+        [ta insertTab: nil];
+        id fr = [tw firstResponder];
+        BOOL movedOn = fr == after || ([fr isKindOfClass: [NSText class]] && [(NSText *)fr delegate] == (id)after);
+        Expect("Tab in a textarea moves focus to the next field, typing nothing", movedOn && [[ta string] length] == 0);
+        [tw makeFirstResponder: ta];
+        [ta insertBacktab: nil];
+        Expect("...and Shift-Tab moves back, typing nothing", [tw firstResponder] != ta && [[ta string] length] == 0);
+        [tw makeFirstResponder: code];
+        [code insertTab: nil];
+        Expect("accepts-tab=\"yes\": Tab types a tab", [[code string] isEqualToString: @"\t"] && [tw firstResponder] == code);
+        [tw close];
+      }
       NSError *ke = nil;
       TRMarkupDocument *bd = [TRMarkupDocument documentWithString: @"<column><textarea kind=\"fancy\"/></column>" name: @"b.trellis" error: &ke];
       Expect("textarea kind=\"fancy\" is an error naming document and quote",

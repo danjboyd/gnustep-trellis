@@ -23,6 +23,10 @@ NS_ASSUME_NONNULL_BEGIN
 @interface TRTextArea : NSTextView <TRSizeForWidth>
 @property (nonatomic, copy, nullable) NSString *placeholderString;
 @property (nonatomic) NSUInteger minimumLines;   /* rows=; default 3 */
+/* Tab and Shift-Tab move focus, as a form field's do (AdwEntryRow, a
+   WinUI TextBox); accepts-tab="yes" (YES here) types a tab instead, for
+   a code-style area (since 0.13). */
+@property (nonatomic) BOOL acceptsTab;
 /* Drawn as the theme draws a text field (its bezel and fill), with the
    text inset to match: set for a textarea in an <entry-row>, so it looks
    like the row's other fields. A CSS background-color turns it off. */

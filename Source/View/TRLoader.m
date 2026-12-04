@@ -1914,6 +1914,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       [ta setString: a[@"value"] ?: text ?: @""];
       if (a[@"placeholder"]) ta.placeholderString = a[@"placeholder"];
       if (a[@"rows"] && [a[@"rows"] integerValue] > 0) ta.minimumLines = (NSUInteger)[a[@"rows"] integerValue];
+      ta.acceptsTab = TRYes(a[@"accepts-tab"]);
       if (a[@"editable"] && !TRYes(a[@"editable"])) [ta setEditable: NO];
       if (owner != nil && [owner respondsToSelector: @selector(textDidChange:)]) [ta setDelegate: owner];
       [[ta undoManager] removeAllActions];

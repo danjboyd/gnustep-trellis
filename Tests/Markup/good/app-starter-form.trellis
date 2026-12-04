@@ -10,7 +10,7 @@
 
   <group heading="About the app" description="Describe it in a few words. Your app's agent asks you for the rest.">
     <entry-row id="nameRow" label="Name" help="Letters and numbers, starting with a letter"><field id="appName" placeholder="InvoiceTracker"/></entry-row>
-    <entry-row id="purposeRow" label="What it does"><textarea id="purpose" placeholder="A few sentences: what it does and who uses it" rows="3"/></entry-row>
+    <entry-row id="purposeRow" label="What it does" help="At least a sentence: 20 characters or more"><textarea id="purpose" placeholder="A few sentences: what it does and who uses it" rows="3"/></entry-row>
   </group>
 
   <group heading="Setup">

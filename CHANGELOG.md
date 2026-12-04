@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Changed:** Tab and Shift-Tab in a `<textarea>` move focus, as a form field's do (AdwEntryRow, a
+  WinUI TextBox); `accepts-tab="yes"` (`TRTextArea.acceptsTab`) types a tab, for a code-style area.
+  From App Starter's Windows QA. Its other finding there, an entry-row's invalid message not showing
+  without help=, was the slot frame-pass fix above; roles.m now checks it.
 - **Added:** `-tr_setRoleValue:forProp:` and `-tr_roleValueForProp:` change a role's props after load
   (a nav-item's badge or selection, an avatar's name, a tag's text): the role is built again with that
   prop and its styles, texts and hidden parts go onto the existing views, so the pack's rules apply as

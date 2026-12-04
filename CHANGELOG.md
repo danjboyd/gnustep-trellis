@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `-tr_setRoleValue:forProp:` works on roles with slots too (list-row, row-list...): the
+  props change and the app's slotted children stay where they are. `<list-row>` has a `detail` slot
+  under its subtitle (tags, as Geary's list shows them), and `<row-list>` a `heading-end` slot (a key
+  hint at the heading's end). `<text>` takes the label kinds (the type ramp). From mail-client.
 - **Changed:** Tab and Shift-Tab in a `<textarea>` move focus, as a form field's do (AdwEntryRow, a
   WinUI TextBox); `accepts-tab="yes"` (`TRTextArea.acceptsTab`) types a tab, for a code-style area.
   From App Starter's Windows QA. Its other finding there, an entry-row's invalid message not showing

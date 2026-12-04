@@ -431,6 +431,11 @@ int main(void)
               }
             Expect("roles lint: a role's unknown prop and an unknown label kind are errors (caption is fine)", propErr == 1 && kindErr == 1);
             Expect("the loader rejects an unknown label kind", Contains(ErrorText(@"<column><label kind=\"body\">Hi</label></column>"), @"body-strong"));
+            TRBoxView *txb = Load(@"<column style=\"width: 300px\"><text id=\"tc\" no-outlet=\"yes\" kind=\"caption\">Small print</text>"
+                                  @"<text id=\"tb\" no-outlet=\"yes\">Body</text></column>", nil, &err);
+            Expect("<text> takes the label kinds (caption: smaller than body)",
+                   [[(NSTextField *)Find(txb, @"tc") font] pointSize] < [[(NSTextField *)Find(txb, @"tb") font] pointSize]);
+            Expect("...and refuses an unknown one", Contains(ErrorText(@"<column><text kind=\"body\">Hi</text></column>"), @"<text kind"));
           }
           /* A pack's --tr-mark colours marks. */
           {
@@ -564,6 +569,33 @@ int main(void)
             for (NSView *p = msg; p && p != ivb; p = [p superview])
               if ([p isHidden] || ([[p superview] isKindOfClass: [TRBoxView class]] && [(TRBoxView *)[p superview] isSubviewHidden: p])) shown = NO;
             Expect("entry-row in a group, no help=: an invalid message shows", shown);
+          }
+          /* Mail's message list: row-list and list-row props after load,
+             their slotted children left in place; tags under the subtitle
+             (slot="detail"); a hint at the heading's end (slot="heading-end"). */
+          {
+            TRBoxView *mb = Load(@"<column style=\"width: 420px\"><row-list id=\"lane\" no-outlet=\"yes\" heading=\"Needs me\" count=\"2\">"
+                                 @"<label slot=\"heading-end\" kind=\"caption\">J K move</label>"
+                                 @"<list-row id=\"mr\" no-outlet=\"yes\" title=\"Quarterly plan\" subtitle=\"Jordan Lee\" meta=\"11:21\">"
+                                 @"<tag slot=\"end\" kind=\"accent\">Reply</tag><tag slot=\"detail\">Due Fri</tag><tag slot=\"detail\">High</tag>"
+                                 @"</list-row></row-list></column>", nil, &err);
+            if (mb == nil) printf("     lane load: %s\n", [[err localizedDescription] UTF8String]);
+            NSView *lane = Find(mb, @"lane"), *mr = Find(mb, @"mr");
+            BOOL ok1 = [mr tr_setRoleValue: @"Budget review" forProp: @"title"];
+            BOOL ok2 = [mr tr_setRoleValue: @"Sam Rivera" forProp: @"subtitle"];
+            BOOL ok3 = [mr tr_setRoleValue: @"yes" forProp: @"selected"];
+            BOOL ok4 = [lane tr_setRoleValue: @"Important" forProp: @"heading"];
+            BOOL ok5 = [lane tr_setRoleValue: @"5" forProp: @"count"];
+            [mb layoutTrellis];
+            NSTextField *sub = FindText(mr, @"Sam Rivera"), *due = FindText(mr, @"Due Fri"), *reply = FindText(mr, @"Reply");
+            NSView *duePill = [due superview];
+            NSRect subR = [sub convertRect: [sub bounds] toView: mr], dueR = [duePill convertRect: [duePill bounds] toView: mr];
+            BOOL below = [mr isFlipped] ? NSMinY(dueR) >= NSMaxY(subR) - 0.5 : NSMaxY(dueR) <= NSMinY(subR) + 0.5;
+            Expect("list-row and row-list props after load, slotted children kept (an end tag, detail tags)",
+                   ok1 && ok2 && ok3 && ok4 && ok5 && FindText(mr, @"Budget review") != nil && sub != nil
+                   && reply != nil && NSWidth([reply frame]) > 10 && due != nil && NSWidth([due frame]) > 10
+                   && FindText(lane, @"Important") != nil && FindText(lane, @"5") != nil && FindText(lane, @"J K move") != nil);
+            Expect("list-row slot=\"detail\": its children sit under the subtitle", below && NSMinX(dueR) <= NSMinX(subR) + 1);
           }
           /* A pack's On/Off text follows the switch. */
           TRRolePack *op = [TRRolePack packWithComponentsString:

@@ -1313,10 +1313,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
      on the control inside); the generic wiring below skips it. */
   BOOL roleActionAsProp = isRole && ![n isEqualToString: @"window-header"];
 
-  if ([n isEqualToString: @"label"] && a[@"kind"] && ![TRLabelKinds() containsObject: a[@"kind"]])
+  if (([n isEqualToString: @"label"] || [n isEqualToString: @"text"]) && a[@"kind"] && ![TRLabelKinds() containsObject: a[@"kind"]])
     {
       /* The type ramp (since 0.13); an unknown kind used to load unstyled. */
-      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<label kind=\"%@\">: use %@", a[@"kind"],
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ kind=\"%@\">: use %@", n, a[@"kind"],
                                             [TRLabelKinds() componentsJoinedByString: @", "]);
       return nil;
     }

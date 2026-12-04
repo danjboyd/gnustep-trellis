@@ -434,6 +434,8 @@ void TRRolesInstallKindProvider(void)
   if (done) return;
   done = YES;
   TRSetKindDeclarationsProvider(^NSString *(NSString *element, NSString *kind) {
+    /* <text> (wrapping prose) takes the label type ramp too. */
+    if ([element isEqualToString: @"text"]) return TRKindCSS(@"label", kind);
     return TRKindCSS(element, kind);
   });
 }
@@ -732,6 +734,13 @@ static NSString *TRXMLAttr(NSString *v)
            stringByReplacingOccurrencesOfString: @">" withString: @"&gt;"];
 }
 
+static BOOL TRHoldsSlot(NSView *v)
+{
+  if ([[v identifier] hasPrefix: @"trslot-"]) return YES;
+  for (NSView *s in [v subviews]) if (TRHoldsSlot(s)) return YES;
+  return NO;
+}
+
 /* The fresh build's look onto the old views, while the two trees match. */
 static void TRCopyLook(NSView *old, NSView *fresh)
 {
@@ -743,9 +752,13 @@ static void TRCopyLook(NSView *old, NSView *fresh)
     {
       NSView *o = os[i], *n = ns[i];
       if ([o class] != [n class]) continue;
+      /* A slot holds the app's children: left as it is. */
+      if ([[o identifier] hasPrefix: @"trslot-"]) continue;
       TRNode *nn = [nb nodeForSubview: n];
-      if (nn && [ob nodeForSubview: o]) [ob trellisSetParsedStyle: nn.style forSubview: o];
-      [ob setHidden: [nb isSubviewHidden: n] forSubview: o];
+      if (nn && [ob nodeForSubview: o] && !TRHoldsSlot(o)) [ob trellisSetParsedStyle: nn.style forSubview: o];
+      /* Shown or hidden follows the new props for template parts (an
+         empty badge); a box holding a slot keeps what its children gave it. */
+      if (!TRHoldsSlot(o)) [ob setHidden: [nb isSubviewHidden: n] forSubview: o];
       if ([o isKindOfClass: [NSButton class]]) [(NSButton *)o setTitle: [(NSButton *)n title]];
       else if ([o isKindOfClass: [NSTextField class]]) [(NSTextField *)o setStringValue: [(NSTextField *)n stringValue]];
       if ([o isKindOfClass: [NSTextField class]] || [o isKindOfClass: [NSButton class]]) [ob invalidateSubview: o];

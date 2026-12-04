@@ -810,6 +810,9 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-row-list { gap: var(--tr-space-xs); }\n"
   @"  .tr-row-list-head { align-items: baseline; gap: var(--tr-space-s); }\n"
   @"  .tr-row-list-heading { font-weight: bold; }\n"
+  @"  .tr-row-list-head-space { flex-grow: 1; }\n"
+  @"  .tr-row-list-head-end { align-items: center; gap: var(--tr-space-s); }\n"
+  @"  .tr-list-row-detail { gap: var(--tr-space-xs); flex-wrap: wrap; padding-top: var(--tr-space-xs); }\n"
   @"  .tr-row-list-count { color: var(--tr-muted); }\n"
   @"  .tr-row-list-rows { border: 1px solid var(--tr-border); border-radius: var(--tr-radius); background-color: var(--tr-surface);\n"
   @"                      -tr-separators: 1px solid var(--tr-border); }\n"
@@ -914,7 +917,8 @@ static NSString *const kTRFallbackRoles =
   @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
   @"  <column class=\"tr-row-list\">\n"
   @"    <row class=\"tr-row-list-head\"><label class=\"tr-row-list-heading\">{heading}</label>"
-  @"<label class=\"tr-row-list-count\">{count}</label></row>\n"
+  @"<label class=\"tr-row-list-count\">{count}</label><box class=\"tr-row-list-head-space\"/>"
+  @"<row class=\"tr-row-list-head-end\"><slot name=\"heading-end\"/></row></row>\n"
   @"    <column class=\"tr-row-list-rows\"><slot/></column>\n"
   @"  </column>\n"
   @"</component>\n"
@@ -928,7 +932,8 @@ static NSString *const kTRFallbackRoles =
   @"  <row class=\"tr-list-row tr-list-row-unread-{unread} tr-list-row-selected-{selected}\">\n"
   @"    <row class=\"tr-list-row-start\"><label class=\"tr-list-row-icon tr-list-row-icon-{icon}\" icon=\"{icon}\"/><slot name=\"start\"/></row>\n"
   @"    <column class=\"tr-list-row-text\"><label class=\"tr-list-row-title\">{title}</label>"
-  @"<label class=\"tr-list-row-subtitle\">{subtitle}</label></column>\n"
+  @"<label class=\"tr-list-row-subtitle\">{subtitle}</label>"
+  @"<row class=\"tr-list-row-detail\"><slot name=\"detail\"/></row></column>\n"
   @"    <label class=\"tr-list-row-meta\">{meta}</label>\n"
   @"    <row class=\"tr-list-row-end\"><slot name=\"end\"/></row>\n"
   @"  </row>\n"
@@ -1112,9 +1117,9 @@ NSArray *TRRolesFindings(TRMarkupDocument *doc)
               TRRoleFinding(out, @"error", e.line, m);
             }
         }
-      if ([n isEqualToString: @"label"] && kind != nil && ![TRLabelKinds() containsObject: kind])
+      if (([n isEqualToString: @"label"] || [n isEqualToString: @"text"]) && kind != nil && ![TRLabelKinds() containsObject: kind])
         TRRoleFinding(out, @"error", e.line, [NSString stringWithFormat:
-          @"<label kind=\"%@\">: use %@", kind, [TRLabelKinds() componentsJoinedByString: @", "]]);
+          @"<%@ kind=\"%@\">: use %@", n, kind, [TRLabelKinds() componentsJoinedByString: @", "]]);
       if (role || kinded)
         for (TRMatchedDeclarations *m in [doc rawDeclarationsForElement: e])
           {

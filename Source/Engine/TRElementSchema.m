@@ -869,6 +869,8 @@ static NSString *const kTRFallbackRoles =
   @"<kind element=\"label\" name=\"subtitle\">font-size: var(--tr-title-font-size); font-weight: bold</kind>\n"
   @"<kind element=\"label\" name=\"body-strong\">font-weight: bold</kind>\n"
   @"<kind element=\"label\" name=\"caption\">font-size: var(--tr-small-font-size); color: var(--tr-muted)</kind>\n"
+  @"<kind element=\"label\" name=\"caption-heading\">font-size: var(--tr-small-font-size); font-weight: bold</kind>\n"
+  @"<kind element=\"label\" name=\"dim\">color: var(--tr-muted)</kind>\n"
 
   @"<component name=\"tag\" description=\"A short status label on a row\">\n"
   @"  <prop name=\"kind\" type=\"enum\" values=\"neutral, accent, warning, success, error\" default=\"neutral\"/>\n"
@@ -1044,7 +1046,7 @@ static NSString *const kTRFallbackRoles =
 
 NSString *TRFallbackRolesSource(void) { return kTRFallbackRoles; }
 
-NSArray<NSString *> *TRLabelKinds(void) { return @[ @"title", @"subtitle", @"body-strong", @"caption" ]; }
+NSArray<NSString *> *TRLabelKinds(void) { return @[ @"title", @"subtitle", @"body-strong", @"caption", @"caption-heading", @"dim" ]; }
 
 /* The roles' props, from the fallback pack's <component>s. */
 TRElementSchema *TRRolePropsSchema(void)

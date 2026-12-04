@@ -137,7 +137,7 @@ plain GNUstep theme and for any theme without a pack of its own.
 | form-actions | buttons (kinds), a `hint` slot; Return presses the primary, Escape the cancel | the buttons join the window-header (`form-actions-placement="header"`): Cancel at the start, the suggested action at the end | a footer band, primary first (dialog order) | a footer, the default at the right | a footer row in the dialog order |
 | page | (children): a centred column, `max-width` from the pack | AdwClamp (520) | a 640-ish content column | the same | 640px |
 | kbd | text: a keycap (`<kbd>Ctrl</kbd>`) | a keycap | a keycap | a keycap | a bordered box |
-| label kind | title, subtitle, body-strong, caption: the type ramp | title-1..4, heading, caption | Title, Subtitle, BodyStrong, Caption | Mac text styles | sizes from the tokens |
+| label kind | title, subtitle, body-strong, caption, caption-heading, dim: the type ramp | title-1..4, heading, caption, caption-heading, dim-label | Title, Subtitle, BodyStrong, Caption | Mac text styles | sizes from the tokens |
 | empty-state | icon, title, text, compact (a header-sized variant that doesn't fill the page); buttons | AdwStatusPage | a centred icon, title and text | the same, with Mac metrics | the same |
 | card | (children) | `.card` | Card (layer fill, stroke, radius) | a rounded box with a material-like fill | a rounded box |
 | dialog | title, text; one content child (field, textarea, tokens or a box) under the text; buttons | AdwAlertDialog: cancel left of the default, default at the end | ContentDialog: primary first, Close last | NSAlert order: default at the right | a sheet |

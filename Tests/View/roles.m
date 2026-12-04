@@ -430,6 +430,14 @@ int main(void)
                 if ([f[@"message"] rangeOfString: @"<label kind=\"body\">"].location != NSNotFound) kindErr++;
               }
             Expect("roles lint: a role's unknown prop and an unknown label kind are errors (caption is fine)", propErr == 1 && kindErr == 1);
+            {
+              TRBoxView *lk = Load(@"<column><label id=\"ch\" kind=\"caption-heading\">MON</label><label id=\"dm\" kind=\"dim\">Free</label><label id=\"pl\">Free</label></column>", nil, &err);
+              NSTextField *ch = (NSTextField *)Find(lk, @"ch"), *dm = (NSTextField *)Find(lk, @"dm"), *pl = (NSTextField *)Find(lk, @"pl");
+              Expect("label kinds caption-heading (small, bold) and dim (muted) load with the fallback pack",
+                     lk != nil && [[ch font] pointSize] < [[pl font] pointSize]
+                     && ([[NSFontManager sharedFontManager] traitsOfFont: [ch font]] & NSBoldFontMask)
+                     && ![[dm textColor] isEqual: [pl textColor]]);
+            }
             Expect("the loader rejects an unknown label kind", Contains(ErrorText(@"<column><label kind=\"body\">Hi</label></column>"), @"body-strong"));
             TRBoxView *txb = Load(@"<column style=\"width: 300px\"><text id=\"tc\" no-outlet=\"yes\" kind=\"caption\">Small print</text>"
                                   @"<text id=\"tb\" no-outlet=\"yes\">Body</text></column>", nil, &err);

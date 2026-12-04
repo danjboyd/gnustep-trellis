@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** label kinds `caption-heading` (small and bold) and `dim` (secondary text colour), after
+  libadwaita's `.caption-heading` and `.dim-label`, with fallback rules. From adwaita and Mail.
 - **Added:** `TRResolvedKindCSS(element, kind)`: `TRKindCSS` with `var()` resolved against Trellis's
   and the active pack's tokens, for style strings given to code-built views (which don't resolve
   `var()`). From mail-client.

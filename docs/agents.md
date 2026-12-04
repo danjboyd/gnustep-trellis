@@ -373,6 +373,15 @@ it a row. Lint reports this as `stretched`.
 - **Hide on narrow screens:** `@container (max-width: 499px) { #share { display: none } }`.
 - **Scrolling content:** wrap it in `<scroll>`. The scroll view takes the
   remaining space (`flex: 1`), and its content is a column.
+- **Filter chips:** a row of `<button kind="pill" checked="no"
+  action="filterChanged:">Waiting</button>`, not `<tag>` (a tag is a status
+  label: no action, no focus). Read `[sender state]` in the action; the
+  theme's pack draws a chip that is on (an accent pill under Adwaita).
+- **Zoom and pan (a timeline):** `zoom-action=` and `pan-action=` on the
+  row; give each child a `data-key`. The action gets a `TRGesture`: rebuild
+  the children for the new range and lay out, with
+  `-tr-layout-transition` on the row, and a child keeping its `data-key`
+  glides from where it was. `gesture-axis="vertical"` for a column.
 - **Long lists and walls (hundreds of items or more): `<virtual>`.** Only
   the items on screen get views, so 10,000 rows cost what 30 do. Each
   item is a copy of a `<template>`; the owner's code (or a sample file)

@@ -627,9 +627,92 @@ static void TRReadPaneSizing(TRSplitPane *p, TRStyle *st, BOOL row)
   if (!_applying && _tracking) [self syncSizesFromFrames];
 }
 
+#ifdef GNUSTEP
+/* A thin divider is 1pt to grab on GNUstep (AppKit grabs it from a wider
+   band than it draws), and GNUstep's -mouseDown: drops a click inside the
+   first pane's frame, so a wider band can't go through it: the band is
+   3pt either side, -hitTest: hands it to the split, and the split drags
+   the divider itself (gnustep-trellis; from Mail under Adwaita). */
+static const CGFloat TRSplitGrab = 3;
+
+- (NSInteger)tr_dividerAtPoint:(NSPoint)p
+{
+  NSInteger n = (NSInteger)[[self shown] count] - 1;
+  BOOL row = (_direction == TRSplitDirectionRow);
+  CGFloat grab = [self dividerThickness] < 2 * TRSplitGrab ? TRSplitGrab : 0;
+  NSInteger best = -1;
+  CGFloat bestDist = CGFLOAT_MAX;
+  for (NSInteger i = 0; i < n; i++)
+    {
+      NSRect r = NSInsetRect([self rectOfDivider: i], row ? -grab : 0, row ? 0 : -grab);
+      if (!NSPointInRect(p, r)) continue;
+      CGFloat d = row ? fabs(p.x - NSMidX(r)) : fabs(p.y - NSMidY(r));
+      if (d < bestDist) { bestDist = d; best = i; }
+    }
+  return best;
+}
+
+- (NSView *)hitTest:(NSPoint)point
+{
+  if (!_disabled && ![self isHidden] && NSPointInRect(point, [self frame]))
+    {
+      NSPoint p = [self convertPoint: point fromView: [self superview]];
+      if ([self tr_dividerAtPoint: p] >= 0) return self;
+    }
+  return [super hitTest: point];
+}
+
+- (void)resetCursorRects
+{
+  NSInteger n = (NSInteger)[[self shown] count] - 1;
+  BOOL row = (_direction == TRSplitDirectionRow);
+  CGFloat grab = [self dividerThickness] < 2 * TRSplitGrab ? TRSplitGrab : 0;
+  NSCursor *c = row ? [NSCursor resizeLeftRightCursor] : [NSCursor resizeUpDownCursor];
+  for (NSInteger i = 0; i < n && !_disabled; i++)
+    [self addCursorRect: NSInsetRect([self rectOfDivider: i], row ? -grab : 0, row ? 0 : -grab) cursor: c];
+}
+
+/* Drags divider k until the button comes up, through -setDividerPositions:
+   (the panes' limits, saving), as the keyboard moves one. */
+- (void)tr_dragDivider:(NSInteger)k from:(NSEvent *)down
+{
+  BOOL row = (_direction == TRSplitDirectionRow);
+  NSPoint p = [self convertPoint: [down locationInWindow] fromView: nil];
+  NSRect r = [self rectOfDivider: k];
+  CGFloat offset = row ? p.x - NSMinX(r) : p.y - NSMinY(r);
+  for (;;)
+    {
+      NSEvent *e = [NSApp nextEventMatchingMask: NSLeftMouseDraggedMask | NSLeftMouseUpMask
+                                      untilDate: [NSDate distantFuture]
+                                         inMode: NSEventTrackingRunLoopMode dequeue: YES];
+      if (e == nil) break;
+      NSPoint q = [self convertPoint: [e locationInWindow] fromView: nil];
+      NSMutableArray *a = [[self dividerPositions] mutableCopy];
+      if (k < (NSInteger)[a count])
+        {
+          a[k] = @((row ? q.x : q.y) - offset);
+          [self setDividerPositions: a];
+          [self displayIfNeeded];
+        }
+      if ([e type] == NSLeftMouseUp) break;
+    }
+}
+#endif
+
 - (void)mouseDown:(NSEvent *)event
 {
   if (_disabled) return;
+#ifdef GNUSTEP
+  NSInteger k = [self tr_dividerAtPoint: [self convertPoint: [event locationInWindow] fromView: nil]];
+  if (k >= 0)
+    {
+      [self tr_dragDivider: k from: event];
+      [[self window] invalidateCursorRectsForView: self];
+      if (_action && _target)
+        [NSApp sendAction: _action to: _target from: self];
+      return;
+    }
+#endif
   /* NSSplitView tracks the drag inside -mouseDown: on both platforms. */
   _tracking = YES;
   [super mouseDown: event];

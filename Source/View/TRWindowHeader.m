@@ -99,16 +99,17 @@ static NSUInteger gTRHeaderSerial;
    to the document but live elsewhere (here, in the toolbar). */
 - (NSArray *)trellisAuxiliaryViews { return [_items copy]; }
 
-- (void)viewWillMoveToWindow:(NSWindow *)w
-{
-  if (_installed != nil && w != _installed) [self tr_uninstall];
-  [super viewWillMoveToWindow: w];
-}
-
+/* Installed and uninstalled once the move is done, not before: taking
+   the toolbar off resizes the window, which can handle events (and
+   rebuild cursor rects over the whole view tree) while this header's
+   content view is still half out of it: GNUstep asserted in
+   -convertRect:fromView: under Adwaita when an app replaced a content
+   view holding a header. */
 - (void)viewDidMoveToWindow
 {
   [super viewDidMoveToWindow];
   NSWindow *w = [self window];
+  if (_installed != nil && w != _installed) [self tr_uninstall];
   if (w != nil && w != _installed) [self tr_install];
 }
 
@@ -206,7 +207,11 @@ static NSUInteger gTRHeaderSerial;
 - (void)tr_uninstall
 {
   NSWindow *w = _installed;
-  if (w != nil && [w toolbar] == _toolbar) [w setToolbar: nil];
+  /* Only a toolbar this header put there: with none (a title-only
+     header), nil == nil cleared the window's toolbar while its content
+     view was being removed, and a theme that tiles its decoration then
+     (Adwaita) converted rects across the half-removed tree. */
+  if (w != nil && _toolbar != nil && [w toolbar] == _toolbar) [w setToolbar: nil];
   if (w != nil && _titlebarItem != nil && [w respondsToSelector: @selector(setGSThemeTitlebarAccessoryView:)])
     [(id<TRThemeWindowHooks>)w setGSThemeTitlebarAccessoryView: nil];
   _titlebarItem = nil;

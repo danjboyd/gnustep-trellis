@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** under Adwaita, replacing a window's content view that held a `<window-header>` with
+  commands crashed (GNUstep's "Assertion failed in TRBoxView, method convertRect:fromView:"): the
+  header took its toolbar off while it was still leaving the window, and the window, resizing,
+  rebuilt its cursor rects over the half-removed views. The header now takes it off once it has
+  left. trellis-render hit it capturing App Starter's form, taller than the screen, in strips.
 - **Fixed:** on GNUstep a thin `<split>` divider could only be grabbed on its 1pt line (and the
   click on the first pane's side of it was dropped), so a divider a theme highlighted wouldn't move.
   A thin divider now grabs from 3pt either side, as AppKit's does, with the resize cursor over that

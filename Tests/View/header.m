@@ -6,7 +6,8 @@
    - items keep their outlets and actions, are found by id, and kinded
      ones keep their pack's styles;
    - a swap in place puts the new header up (title, items) and keeps a
-     typed search; leaving the window takes the toolbar away;
+     typed search; leaving the window takes the toolbar away, once the
+     header is out of the window (not while it leaves);
    - errors: a second header, a child that isn't a button or search
      field, an unknown prop.
    Prints HEADER OK. */
@@ -15,6 +16,20 @@
 #import "TRLoader.h"
 #import "TRWindowHeader.h"
 #import "TRRoles.h"
+#import <objc/runtime.h>
+
+/* -[NSWindow setToolbar: nil] while a watched view is still in a window:
+   taking the toolbar off resizes the window, which may handle events and
+   rebuild cursor rects over a half-removed tree (an assertion in GNUstep
+   under Adwaita). */
+static IMP gSetToolbar;
+static __weak NSView *gWatched;
+static int gToolbarOffWhileInWindow = -1;
+static void WatchSetToolbar(id self, SEL _cmd, NSToolbar *t)
+{
+  if (t == nil && gWatched != nil) gToolbarOffWhileInWindow = [gWatched window] != nil;
+  ((void (*)(id, SEL, NSToolbar *))gSetToolbar)(self, _cmd, t);
+}
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -159,9 +174,13 @@ int main(void)
       Expect("...and the typed search kept", [[owner.query stringValue] isEqualToString: @"budget"]);
 
       /* Leaving the window. */
+      gSetToolbar = method_setImplementation(class_getInstanceMethod([NSWindow class], @selector(setToolbar:)), (IMP)WatchSetToolbar);
+      gWatched = h2;
       [w setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 500, 300)]];
       Turn();
       Expect("leaving the window takes the toolbar away", [w toolbar] == nil && h2.toolbar == nil);
+      Expect("...once the header is out of the window, not while it is leaving",
+             gToolbarOffWhileInWindow == 0);
       [w close];
 
       /* slot="end": a secondary or toggle at the trailing group. */

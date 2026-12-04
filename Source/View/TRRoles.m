@@ -439,6 +439,40 @@ NSString *TRKindCSS(NSString *element, NSString *kind)
   return [css count] ? [css componentsJoinedByString: @";"] : nil;
 }
 
+NSString *TRResolvedKindCSS(NSString *element, NSString *kind)
+{
+  NSString *s = TRKindCSS(element, kind);
+  if (s == nil || [s rangeOfString: @"var("].location == NSNotFound) return s;
+  NSMutableDictionary *vars = [[TRMarkupDocument builtinCustomProperties] mutableCopy] ?: [NSMutableDictionary dictionary];
+  [vars addEntriesFromDictionary: [TRRolePack themeTokensForActiveTheme]];
+  /* A few passes, for tokens whose values use other tokens. */
+  for (int pass = 0; pass < 4 && [s rangeOfString: @"var("].location != NSNotFound; pass++)
+    {
+      NSMutableString *out = [NSMutableString string];
+      NSUInteger i = 0, n = [s length];
+      while (i < n)
+        {
+          NSRange r = [s rangeOfString: @"var(" options: 0 range: NSMakeRange(i, n - i)];
+          if (r.location == NSNotFound) { [out appendString: [s substringFromIndex: i]]; break; }
+          [out appendString: [s substringWithRange: NSMakeRange(i, r.location - i)]];
+          /* The matching parenthesis, so a fallback may hold its own var(). */
+          NSUInteger j = NSMaxRange(r), depth = 1;
+          while (j < n && depth) { unichar c = [s characterAtIndex: j++]; if (c == '(') depth++; else if (c == ')') depth--; }
+          if (depth) { [out appendString: [s substringFromIndex: r.location]]; break; }
+          NSString *inner = [s substringWithRange: NSMakeRange(NSMaxRange(r), j - 1 - NSMaxRange(r))];
+          NSRange comma = [inner rangeOfString: @","];
+          NSString *name = [(comma.location == NSNotFound ? inner : [inner substringToIndex: comma.location])
+                            stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+          NSString *fb = comma.location == NSNotFound ? nil
+            : [[inner substringFromIndex: NSMaxRange(comma)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+          [out appendString: vars[name] ?: fb ?: @""];
+          i = j;
+        }
+      s = out;
+    }
+  return s;
+}
+
 void TRRolesInstallKindProvider(void)
 {
   static BOOL done;

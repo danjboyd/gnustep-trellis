@@ -3,6 +3,12 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased
+
+- **Added:** `TRResolvedKindCSS(element, kind)`: `TRKindCSS` with `var()` resolved against Trellis's
+  and the active pack's tokens, for style strings given to code-built views (which don't resolve
+  `var()`). From mail-client.
+
 ## 0.13.0 (2026-12-04)
 
 - **Fixed:** on GNUstep, dragging a `<split>` divider in a wide window lagged behind the pointer and

@@ -667,6 +667,19 @@ int main(void)
             [pw setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
             [pw close];
           }
+          /* TRResolvedKindCSS: the pack's var() resolved for code-built views. */
+          {
+            TRRolePack *vp = [TRRolePack packWithComponentsString:
+              @"<components roles-version=\"1\"><theme-tokens>--tr-vtest: 13px; --tr-vtest2: var(--tr-vtest)</theme-tokens>"
+              @"<kind element=\"label\" name=\"caption\">font-size: var(--tr-vtest2); color: var(--tr-nope, #123456)</kind></components>" name: @"var pack" error: &err];
+            [TRRolePack registerPack: vp forTheme: [TRRolePack activeThemeName]];
+            NSString *raw = TRKindCSS(@"label", @"caption"), *res = TRResolvedKindCSS(@"label", @"caption");
+            [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+            printf("     kind css: %s -> %s\n", [raw UTF8String], [res UTF8String]);
+            Expect("TRResolvedKindCSS resolves the pack's tokens (nested) and fallbacks",
+                   [raw rangeOfString: @"var("].location != NSNotFound && [res rangeOfString: @"var("].location == NSNotFound
+                   && [res rangeOfString: @"13px"].location != NSNotFound && [res rangeOfString: @"#123456"].location != NSNotFound);
+          }
           /* entry-row-meta="auto": a group with a footer keeps several help
              lines under their rows, and puts a single one in the footer. */
           {

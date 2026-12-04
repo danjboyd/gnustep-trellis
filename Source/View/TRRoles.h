@@ -60,6 +60,11 @@ TR_EXTERN NSArray<NSString *> *TRPopoverKinds(void);  /* suggestions */
    "split-pane" (the side pane of <split kind=>) and "popover-selected"
    (the selected row of <popover kind=>). */
 TR_EXTERN NSString * _Nullable TRKindCSS(NSString *element, NSString *kind);
+/* TRKindCSS with var() resolved against Trellis's tokens and the active
+   theme's pack tokens (since 0.13.1): for style strings given to
+   code-built views (addSubview:style:), which don't resolve var().
+   A document's own --tr-* overrides don't apply here. */
+TR_EXTERN NSString * _Nullable TRResolvedKindCSS(NSString *element, NSString *kind);
 /* The value of a -tr-<name> directive in the active theme's declarations
    for <element kind=>, or nil. */
 TR_EXTERN NSString * _Nullable TRKindDirective(NSString *element, NSString *kind, NSString *name);

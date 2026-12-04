@@ -686,6 +686,18 @@ static const CGFloat TRSplitGrab = 3;
                                       untilDate: [NSDate distantFuture]
                                          inMode: NSEventTrackingRunLoopMode dequeue: YES];
       if (e == nil) break;
+      /* Only the newest position counts: a relayout can take longer than
+         the pointer's next move, and replaying every queued drag left the
+         divider crawling after the mouse, its button-up last in line
+         (Mail, Dan chat #8260). */
+      while ([e type] != NSLeftMouseUp)
+        {
+          NSEvent *next = [NSApp nextEventMatchingMask: NSLeftMouseDraggedMask | NSLeftMouseUpMask
+                                             untilDate: [NSDate distantPast]
+                                                inMode: NSEventTrackingRunLoopMode dequeue: YES];
+          if (next == nil) break;
+          e = next;
+        }
       NSPoint q = [self convertPoint: [e locationInWindow] fromView: nil];
       NSMutableArray *a = [[self dividerPositions] mutableCopy];
       if (k < (NSInteger)[a count])

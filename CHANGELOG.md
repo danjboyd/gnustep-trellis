@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** keyboard activation for `<list-row action=>`: the row is a Tab stop (before any controls
+  in it), Return, Enter and Space send its action, and focus on it turns on its focus-within state,
+  so the pack's `list-row` `focus` kind draws the ring. The fallback pack gets one: a 2px inset accent
+  outline, as libadwaita's focus ring. A switch-row still leaves focus to its switch.
 - **Faster:** drawing a box. `TRStyle -otherDeclarations` copied its dictionary on every call, and
   0.13's outline and child-shadow passes call it on every draw; it now returns one copy per change.
   The child-shadow pass tests for a shadow before asking whether the child is hidden. Measured with

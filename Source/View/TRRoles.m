@@ -731,7 +731,8 @@ void TRUpdateFocusWithin(NSWindow *w)
   for (TRBoxView *root in [gTRFocusRoots allObjects])
     {
       if ([root window] != w) continue;
-      BOOL on = frView != nil && frView != root && [frView isDescendantOf: root];
+      /* An action row focused itself counts too (it draws the same ring). */
+      BOOL on = frView != nil && [frView isDescendantOf: root];
       if (on == [root.node hasTrellisState: @"focus-within"]) continue;
       [root.node setTrellisState: @"focus-within" active: on];
       [root setNeedsTrellisLayout];

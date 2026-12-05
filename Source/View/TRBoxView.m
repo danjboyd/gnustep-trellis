@@ -1504,6 +1504,58 @@ static void TRRefreshColours(NSView *v)
   return self;
 }
 
+/* An action row (a click handler with no target of its own, as
+   <list-row action=> sets) takes keyboard focus and activates on Return,
+   Enter or Space, as AdwActionRow and a WinUI list item do (since
+   0.13.1). A row whose target is a control (a switch-row) leaves focus to
+   that control. */
+- (BOOL)tr_isActionRow
+{
+  return objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil
+      && objc_getAssociatedObject(self, &kTRClickTargetKey) == nil;
+}
+- (BOOL)acceptsFirstResponder { return [self tr_isActionRow] || [super acceptsFirstResponder]; }
+- (BOOL)canBecomeKeyView
+{
+  if ([self tr_isActionRow]) return ![self isHiddenOrHasHiddenAncestor] && [self window] != nil;
+  return [super canBecomeKeyView];
+}
+void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
+/* The window records its new first responder after these return, so
+   the row's focus ring follows a turn later. */
+- (void)tr_refreshFocusWithin { TRUpdateFocusWithin([self window]); }
+- (BOOL)becomeFirstResponder
+{
+  BOOL ok = [super becomeFirstResponder];
+  if (ok && [self tr_isActionRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
+  return ok;
+}
+- (BOOL)resignFirstResponder
+{
+  BOOL ok = [super resignFirstResponder];
+  if (ok && [self tr_isActionRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
+  return ok;
+}
+- (void)keyDown:(NSEvent *)event
+{
+  if ([self tr_isActionRow])
+    {
+      NSString *ch = [event charactersIgnoringModifiers];
+      NSUInteger mods = [event modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption);
+      if ([ch length] == 1 && mods == 0)
+        {
+          unichar c = [ch characterAtIndex: 0];
+          if (c == '\r' || c == 3 /* Enter */ || c == ' ')
+            {
+              void (^handler)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+              if (handler) handler();
+              return;
+            }
+        }
+    }
+  [super keyDown: event];
+}
+
 - (void)mouseDown:(NSEvent *)event
 {
   if (objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil) return;   /* acted on at mouse-up */
@@ -2496,6 +2548,8 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
   if ([v isHidden]) return;
   if ([v isKindOfClass: [TRBoxView class]])
     {
+      /* An action row is a stop itself, before the controls inside it. */
+      if ([(TRBoxView *)v tr_isActionRow] && TRTabIndexImpl(v) >= 0) [out addObject: v];
       for (TRNode *c in ((TRBoxView *)v).node.children)
         if ([c.context isKindOfClass: [NSView class]]) TRCollectKeyViews(c.context, out);
       return;

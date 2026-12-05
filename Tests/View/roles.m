@@ -409,6 +409,37 @@ int main(void)
                 [stack addObjectsFromArray: [x subviews]];
               }
             Expect("list-row icon=: an icon at the start", hasIcon);
+            /* Keyboard (0.13.1): the action row is a Tab stop before its own
+               controls; Return and Space activate it; focus on it turns on
+               its focus-within state (the pack's focus ring). */
+            {
+              TRBoxView *ar = [lr acceptsFirstResponder] ? lr : ([lrRoot acceptsFirstResponder] ? (TRBoxView *)lrRoot : nil);
+              [lb recalculateTrellisKeyViewLoop];
+              NSEvent *(^key)(NSString *) = ^NSEvent *(NSString *c) {
+                return [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                                    windowNumber: [lw windowNumber] context: nil characters: c charactersIgnoringModifiers: c
+                                       isARepeat: NO keyCode: 0];
+              };
+              owner.picked = nil;
+              [ar keyDown: key(@"\r")];
+              BOOL byReturn = owner.picked != nil;
+              owner.picked = nil;
+              [ar keyDown: key(@" ")];
+              BOOL bySpace = owner.picked != nil;
+              owner.picked = nil;
+              [ar keyDown: key(@"x")];
+              BOOL notByX = owner.picked == nil;
+              [lw makeFirstResponder: ar];
+              [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
+              TRBoxView *ringRoot = [ar.node hasTrellisState: @"focus-within"] ? ar : nil;
+              for (NSView *x = ar; ringRoot == nil && x != nil; x = [x superview])
+                if ([x isKindOfClass: [TRBoxView class]] && [((TRBoxView *)x).node hasTrellisState: @"focus-within"]) ringRoot = (TRBoxView *)x;
+              printf("     action row %s; next key view %s\n", ar ? "focusable" : "NOT focusable", [NSStringFromClass([[ar nextKeyView] class]) UTF8String]);
+              Expect("list-row action=: the row takes focus, a Tab stop before its own button",
+                     ar != nil && [ar nextKeyView] == Find(lb, @"lrb"));
+              Expect("...Return and Space activate it (a letter doesn't)", byReturn && bySpace && notByX);
+              Expect("...and focus on the row turns on its focus ring state", ringRoot != nil && [lw firstResponder] == ar);
+            }
             NSError *le = nil;
             Expect("list-row action= naming a missing method is a load error",
                    Load(@"<column><row-list><list-row title=\"x\" action=\"nope:\"/></row-list></column>", owner, &le) == nil

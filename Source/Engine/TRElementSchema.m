@@ -871,6 +871,8 @@ static NSString *const kTRFallbackRoles =
   @"<kind element=\"label\" name=\"caption\">font-size: var(--tr-small-font-size); color: var(--tr-muted)</kind>\n"
   @"<kind element=\"label\" name=\"caption-heading\">font-size: var(--tr-small-font-size); font-weight: bold</kind>\n"
   @"<kind element=\"label\" name=\"dim\">color: var(--tr-muted)</kind>\n"
+  /* A focused action row (keyboard): an inset ring, so nothing moves. */
+  @"<kind element=\"list-row\" name=\"focus\">outline: 2px solid var(--tr-accent); outline-offset: -2px</kind>\n"
 
   @"<component name=\"tag\" description=\"A short status label on a row\">\n"
   @"  <prop name=\"kind\" type=\"enum\" values=\"neutral, accent, warning, success, error\" default=\"neutral\"/>\n"

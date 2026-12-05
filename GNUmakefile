@@ -270,6 +270,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/inspect-dump.m -o obj/gui-tests/inspect-dump $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/registry.m -o obj/gui-tests/registry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-grow.m -o obj/gui-tests/scroll-grow $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-subclass.m -o obj/gui-tests/scroll-subclass $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/components.m -o obj/gui-tests/components $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/agent-safety.m -o obj/gui-tests/agent-safety $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/binding.m -o obj/gui-tests/binding $(GUI_TEST_LIBS)
@@ -367,6 +368,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-grow > obj/gui-tests/scrollgrow.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/scrollgrow.log; then echo "SCROLLGROW FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scrollgrow.log | grep -E "^FAIL|SCROLLGROW"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-subclass > obj/gui-tests/scrollsubclass.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/scrollsubclass.log; then echo "SCROLLSUBCLASS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/scrollsubclass.log | grep -E "^FAIL|SCROLLSUBCLASS"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/components > obj/gui-tests/components.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/components.log; then echo "COMPONENTS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/components.log | grep -E "^FAIL|COMPONENTS"; \

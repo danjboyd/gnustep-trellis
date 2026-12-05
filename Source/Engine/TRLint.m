@@ -94,9 +94,14 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
   /* display: contents draws no box: its children join this node's flow
      (their frames are relative to it at this node's origin), and it isn't
      checked as a box itself. */
+  /* Frame dumps from older tools may have no style, or a non-string one:
+     a message to nil returns a zeroed range (location 0), not NSNotFound. */
+  BOOL (^styleHas)(NSDictionary *, NSString *) = ^BOOL(NSDictionary *d, NSString *what) {
+    id st = d[@"style"];
+    return [st isKindOfClass: [NSString class]] && [st rangeOfString: what].location != NSNotFound;
+  };
   BOOL (^isContents)(NSDictionary *) = ^BOOL(NSDictionary *d) {
-    return [d[@"style"] isKindOfClass: [NSString class]]
-        && [d[@"style"] rangeOfString: @"display: contents"].location != NSNotFound;
+    return styleHas(d, @"display: contents");
   };
   BOOL clips = [ov isEqualToString: @"hidden"] || [ov isEqualToString: @"scroll"]
             || [ov isEqualToString: @"auto"];
@@ -127,7 +132,7 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
         }
       /* A <split>'s pane fills its slot: the split sets its frame from
          the pane sizes, and a margin would move it off the divider. */
-      if ([n[@"class"] isEqualToString: @"TRSplitView"] && [c[@"style"] rangeOfString: @"margin"].location != NSNotFound)
+      if ([n[@"class"] isEqualToString: @"TRSplitView"] && styleHas(c, @"margin"))
         TRAdd(out, @"split-pane-margin", @"warning", c, cp,
               [NSString stringWithFormat: @"%@: a <split> pane fills its slot, so margin= is ignored; "
                                           @"use padding on the pane, or a box inside it with the margin", TRNodeName(c, cp)]);

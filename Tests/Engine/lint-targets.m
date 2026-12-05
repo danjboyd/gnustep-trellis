@@ -1,6 +1,7 @@
 /* The touch-target lint (WCAG 2.2, 2.5.8): small controls are flagged
    only when their 24 px circle reaches another target; hidden controls,
    non-interactive views and targets in another scroller don't count.
+   Also the split-pane-margin rule on frame dumps without a style.
    Prints LINTTARGETS OK. */
 #import <Foundation/Foundation.h>
 #import "TRLint.h"
@@ -58,6 +59,19 @@ int main(void)
                                    @{@"overflow": @"scroll"});
       Expect("targets in another scroller don't count",
              Targets(@[Btn(@"out", 0, 0, 16, 16), scroller]) == 0);
+      /* Workforce: legacy frame dumps without a style field. */
+      NSUInteger (^SplitMargins)(id) = ^NSUInteger(id style) {
+        NSDictionary *pane = Box(0, 0, 100, 100, nil, style ? @{@"style": style} : nil);
+        NSMutableDictionary *split = [Box(0, 0, 100, 100, @[pane], nil) mutableCopy];
+        split[@"class"] = @"TRSplitView";
+        NSUInteger n = 0;
+        for (NSDictionary *f in TRLintFrameTree(split, 100, 100))
+          if ([f[@"rule"] isEqualToString: @"split-pane-margin"]) n++;
+        return n;
+      };
+      Expect("split-pane-margin: a pane with no style, an empty or a non-string one isn't flagged",
+             SplitMargins(nil) == 0 && SplitMargins(@"") == 0 && SplitMargins(@42) == 0);
+      Expect("split-pane-margin: a pane with margin is still flagged", SplitMargins(@"margin: 4px") == 1);
       NSArray *f = TRLintFrameTree(Box(0, 0, 400, 300, @[Btn(@"close", 0, 0, 16, 16), Btn(@"pin", 18, 0, 16, 16)], nil), 400, 300);
       NSString *msg = [f count] ? f[0][@"message"] : @"";
       Expect("the message names the target, its size and the neighbour",

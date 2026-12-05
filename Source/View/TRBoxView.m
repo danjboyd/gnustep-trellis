@@ -1257,6 +1257,7 @@ static NSString *TRLayoutText(TRStyle *st)
 
 @interface TRScrollBox (TRBoxViewLayout)
 - (BOOL)trellisLayingOutContent;
+- (void)trellisLayoutContentForBox;
 - (void)layoutContent;
 @end
 
@@ -2362,7 +2363,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   if ([sv isKindOfClass: [TRScrollBox class]] && [(TRScrollBox *)sv contentBox] == self
       && ![(TRScrollBox *)sv trellisLayingOutContent])
     {
-      [(TRScrollBox *)sv layoutContent];
+      [(TRScrollBox *)sv trellisLayoutContentForBox];
       return;
     }
   TRCheckMainThread("-layoutTrellis");

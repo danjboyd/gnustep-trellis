@@ -5,6 +5,14 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a `TRScrollBox` subclass that resizes its content box after `[super layoutContent]`
+  (Workforce's chart scroll box) recursed until the stack overflowed: the resize asked the scroll box
+  for a layout, which called the subclass again. A layout the content box asks for now lays the box
+  out while any `-layoutContent` of the scroll box is running. `-layoutContent` is still not public
+  API. scroll-subclass.m.
+- **Fixed:** the `split-pane-margin` lint flagged every pane in a frame dump with no `style` field
+  (dumps from older tools): a message to nil gave a range at 0, not `NSNotFound`. A missing or
+  non-string style no longer counts (reported by Workforce, reproduced by trellis-conformance).
 - **Added:** keyboard activation for `<list-row action=>`: the row is a Tab stop (before any controls
   in it), Return, Enter and Space send its action, and focus on it turns on its focus-within state,
   so the pack's `list-row` `focus` kind draws the ring. The fallback pack gets one: a 2px inset accent

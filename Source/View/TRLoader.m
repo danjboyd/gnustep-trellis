@@ -210,9 +210,20 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   int _overlay;            /* -1 not known yet, 0 legacy, 1 overlay scrollers */
   BOOL _inSetFrame;        /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
   BOOL _layingOut;         /* -layoutContent running */
+  BOOL _boxAsked;          /* -layoutContent called for the content box's own layout */
 }
 
-- (BOOL)trellisLayingOutContent { return _layingOut; }
+/* Also while a subclass's -layoutContent runs after [super layoutContent]
+   (Workforce resizes its content box there): that resize asks for a
+   layout, which must lay the box out, not call the subclass again. */
+- (BOOL)trellisLayingOutContent { return _layingOut || _boxAsked; }
+
+- (void)trellisLayoutContentForBox
+{
+  _boxAsked = YES;
+  [self layoutContent];
+  _boxAsked = NO;
+}
 
 - (instancetype)initWithFrame:(NSRect)frame
 {

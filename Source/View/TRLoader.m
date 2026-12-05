@@ -210,6 +210,7 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   int _overlay;            /* -1 not known yet, 0 legacy, 1 overlay scrollers */
   BOOL _inSetFrame;        /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
   BOOL _layingOut;         /* -layoutContent running */
+  BOOL _horizontal;        /* scrollsHorizontally */
   BOOL _boxAsked;          /* -layoutContent called for the content box's own layout */
 }
 
@@ -217,6 +218,16 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
    (Workforce resizes its content box there): that resize asks for a
    layout, which must lay the box out, not call the subclass again. */
 - (BOOL)trellisLayingOutContent { return _layingOut || _boxAsked; }
+
+- (BOOL)scrollsHorizontally { return _horizontal; }
+
+- (void)setScrollsHorizontally:(BOOL)on
+{
+  if (on == _horizontal) return;
+  _horizontal = on;
+  if (!on) [self setHasHorizontalScroller: NO];
+  [self layoutContent];
+}
 
 - (void)trellisLayoutContentForBox
 {
@@ -336,11 +347,30 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
         [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
     }
 #endif
+  /* Sideways scrolling: as wide as the content's max-content width, or
+     the viewport. The horizontal scroller shows only when needed; a
+     legacy one takes height, so the height is read after it. The content
+     is never laid out at the viewport's width first, so the scroll
+     position stays (Workforce's org chart lost it that way). */
+  CGFloat width = cs.width;
+  if (_horizontal)
+    {
+      [_box.node layoutWithAvailableSize: TRSizeMake(NAN, NAN) direction: [_box inheritedLayoutDirection]];
+      CGFloat want = ceil(_box.node.layoutFrame.width);
+      BOOL needs = want > cs.width + 0.5;
+      if (needs != [self hasHorizontalScroller])
+        {
+          [self setHasHorizontalScroller: needs];
+          cs.height = MAX(0, [self contentSize].height);
+        }
+      width = MAX(cs.width, want);
+      [_box.node layoutWithAvailableSize: TRSizeMake(width, NAN) direction: [_box inheritedLayoutDirection]];
+    }
   CGFloat h = MAX(ceil(_box.node.layoutFrame.height), cs.height);
   /* The box lays itself out when its size changes (-setFrame:); lay out
      here only when it didn't, so a resize isn't laid out twice. */
   NSSize old = [_box frame].size;
-  [_box setFrame: NSMakeRect(0, 0, cs.width, h)];
+  [_box setFrame: NSMakeRect(0, 0, width, h)];
   if (NSEqualSizes(old, [_box frame].size)) [_box layoutTrellis];
 }
 
@@ -1785,7 +1815,16 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       container = YES;
     }
   else if ([n isEqualToString: @"scroll"])
-    v = [[TRScrollBox alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+    {
+      NSString *hz = a[@"horizontal"];
+      if (hz && ![hz isEqualToString: @"auto"] && ![hz isEqualToString: @"no"])
+        {
+          if (error) *error = TRLoadError(doc, e, @"<scroll horizontal=\"%@\">: use auto or no", hz);
+          return nil;
+        }
+      v = [[TRScrollBox alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+      if ([hz isEqualToString: @"auto"]) [(TRScrollBox *)v setScrollsHorizontally: YES];
+    }
   else if ([n isEqualToString: @"virtual"])
     {
       NSString *layout = a[@"layout"] ?: @"list";

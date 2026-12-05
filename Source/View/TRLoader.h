@@ -247,9 +247,15 @@ TR_EXTERN void TRUpdateThemeTokens(void);
 @property (nonatomic, copy) NSArray<NSString *> *selectedTitles;
 @end
 
-/* An NSScrollView whose document view is a Trellis column. */
+/* An NSScrollView whose document view is a Trellis column.
+   scrollsHorizontally (<scroll horizontal="auto">, since 0.13.1): the
+   content box is as wide as its content's max-content width, or the
+   viewport if that is wider; a horizontal scroller shows only when it is
+   wider, and the scroll position is kept across layouts. Text in it
+   doesn't wrap unless its box has a width. */
 @interface TRScrollBox : NSScrollView
 @property (nonatomic, readonly) TRBoxView *contentBox;
+@property (nonatomic) BOOL scrollsHorizontally;
 @end
 
 TR_ASSUME_NONNULL_END

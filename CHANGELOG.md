@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<scroll horizontal="auto">` (`TRScrollBox scrollsHorizontally`): the content box
+  takes its content's max-content width, or the viewport's if that is wider. A horizontal scroller
+  shows only when the content is wider, and the scroll position stays across layouts and resizes.
+  Text in it doesn't wrap unless its box has a width. `horizontal=` takes `auto` or `no`. This
+  replaces Workforce's private `-layoutContent` override for its org chart.
 - **Fixed:** a `TRScrollBox` subclass that resizes its content box after `[super layoutContent]`
   (Workforce's chart scroll box) recursed until the stack overflowed: the resize asked the scroll box
   for a layout, which called the subclass again. A layout the content box asks for now lays the box

@@ -374,7 +374,11 @@ it a row. Lint reports this as `stretched`.
   number of columns follows the width, and you don't need a query.
 - **Hide on narrow screens:** `@container (max-width: 499px) { #share { display: none } }`.
 - **Scrolling content:** wrap it in `<scroll>`. The scroll view takes the
-  remaining space (`flex: 1`), and its content is a column.
+  remaining space (`flex: 1`), and its content is a column. Content
+  wider than the window (a chart, a timeline, an org chart):
+  `<scroll horizontal="auto">`. The content takes its natural width and
+  scrolls sideways when it doesn't fit. Text in it doesn't wrap unless
+  its box has a width.
 - **Filter chips:** a row of `<button kind="pill" checked="no"
   action="filterChanged:">Waiting</button>`, not `<tag>` (a tag is a status
   label: no action, no focus). Read `[sender state]` in the action; the

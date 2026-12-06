@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** in the fallback pack, the first and last rows of a boxed list (`<row-list>`, a group's
+  rows) take the list's corner radius, so the list-row focus ring and a selected row's background
+  follow the corners instead of cutting across them (noted by adwaita, whose pack does the same).
 - **Added:** `<scroll horizontal="auto">` (`TRScrollBox scrollsHorizontally`): the content box
   takes its content's max-content width, or the viewport's if that is wider. A horizontal scroller
   shows only when the content is wider, and the scroll position stays across layouts and resizes.

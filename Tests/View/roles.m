@@ -439,6 +439,15 @@ int main(void)
                      ar != nil && [ar nextKeyView] == Find(lb, @"lrb"));
               Expect("...Return and Space activate it (a letter doesn't)", byReturn && bySpace && notByX);
               Expect("...and focus on the row turns on its focus ring state", ringRoot != nil && [lw firstResponder] == ar);
+              /* The only row is first and last: the ring follows the boxed
+                 list's corners (adwaita's note; its pack does the same). */
+              NSDictionary *rd = ringRoot.node.style.otherDeclarations;
+              printf("     row corners: %s %s %s %s\n", [[rd[@"border-top-left-radius"] description] UTF8String],
+                     [[rd[@"border-top-right-radius"] description] UTF8String], [[rd[@"border-bottom-right-radius"] description] UTF8String],
+                     [[rd[@"border-bottom-left-radius"] description] UTF8String]);
+              Expect("...and the fallback pack rounds a boxed list's end rows, so the ring follows its corners",
+                     [rd[@"border-top-left-radius"] doubleValue] > 0 && [rd[@"border-top-right-radius"] doubleValue] > 0
+                     && [rd[@"border-bottom-left-radius"] doubleValue] > 0 && [rd[@"border-bottom-right-radius"] doubleValue] > 0);
             }
             NSError *le = nil;
             Expect("list-row action= naming a missing method is a load error",

@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `TRDialogWillShowNotification` and `TRDialogDidEndNotification` (object: the window;
+  `TRDialogPanelKey`: the dialog's panel), so a theme can dim the window behind a `<dialog>` as
+  libadwaita's AdwDialog does. WillShow comes once the panel is placed, before it is ordered front;
+  DidEnd after it is ordered out, before the completion. From adwaita.
 - **Fixed:** `calc()`, `min()`, `max()` and `clamp()` in `border-radius` and its corner longhands
   were ignored when painting (the corner drew square); they are now worked out to px when the style
   is set. The fallback pack's end-row corners use it: the list's radius less its 1px border.

@@ -31,6 +31,10 @@
 
 static NSMapTable *gTRShownDialogs;   /* window -> dialog, both weak */
 
+NSString *const TRDialogWillShowNotification = @"TRDialogWillShowNotification";
+NSString *const TRDialogDidEndNotification = @"TRDialogDidEndNotification";
+NSString *const TRDialogPanelKey = @"TRDialogPanel";
+
 @implementation TRDialog
 {
   TRBoxView *_content;
@@ -172,6 +176,9 @@ static NSString *TRXMLEscape(NSString *s)
   [_panel setFrame: NSMakeRect(round(x), round(y), size.width, size.height) display: NO];
   [_content setFrame: NSMakeRect(0, 0, size.width, size.height)];
   [_content layoutTrellis];
+  [[NSNotificationCenter defaultCenter] postNotificationName: TRDialogWillShowNotification
+                                                      object: window
+                                                    userInfo: @{TRDialogPanelKey: _panel}];
   if (![_panel parentWindow]) [window addChildWindow: _panel ordered: NSWindowAbove];
   [_panel makeKeyAndOrderFront: nil];
   if (gTRShownDialogs == nil)
@@ -186,6 +193,10 @@ static NSString *TRXMLEscape(NSString *s)
   NSWindow *parent = _parent;
   if (parent) [parent removeChildWindow: _panel];
   [_panel orderOut: nil];
+  if (parent)
+    [[NSNotificationCenter defaultCenter] postNotificationName: TRDialogDidEndNotification
+                                                        object: parent
+                                                      userInfo: @{TRDialogPanelKey: _panel}];
   if (parent)
     {
       if ([gTRShownDialogs objectForKey: parent] == self) [gTRShownDialogs removeObjectForKey: parent];

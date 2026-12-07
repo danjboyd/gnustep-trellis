@@ -53,6 +53,25 @@ static NSString *ErrorText(NSString *src)
 }
 static BOOL Contains(NSString *s, NSString *p) { return s && [s rangeOfString: p].location != NSNotFound; }
 
+/* Records the dialog notifications (selector-based: GNUstep marks the
+   block form non-portable). */
+@interface NoteLog : NSObject
+@property (nonatomic, strong) NSMutableArray *seen;
+@property (nonatomic, weak) NSWindow *window;
+@property (nonatomic) int *calls;
+@property (nonatomic) int callsAtEnd;
+@end
+@implementation NoteLog
+- (void)note:(NSNotification *)n
+{
+  BOOL show = [[n name] isEqualToString: TRDialogWillShowNotification];
+  NSWindow *pn = n.userInfo[TRDialogPanelKey];
+  if (!show) self.callsAtEnd = *self.calls;
+  [self.seen addObject: [NSString stringWithFormat: @"%@:%d:%d", show ? @"show" : @"end", n.object == self.window,
+                                                     pn != nil && ![pn isVisible]]];
+}
+@end
+
 int main(void)
 {
   @autoreleasepool
@@ -103,6 +122,29 @@ int main(void)
       [d beginForWindow: w completion: ^(NSButton *p) { got = p; calls++; }];
       [d end];
       Expect("-end: the completion gets nil", !d.shown && got == nil && calls == 3 && [TRDialog shownDialogForWindow: w] == nil);
+      /* For a theme that dims the window behind a dialog (adwaita): WillShow
+         before the panel is ordered front, DidEnd after it is ordered out
+         and before the completion; object the window, the panel in userInfo. */
+      {
+        NoteLog *nl = [NoteLog new];
+        nl.seen = [NSMutableArray array];
+        nl.window = w;
+        nl.calls = &calls;
+        nl.callsAtEnd = -1;
+        [[NSNotificationCenter defaultCenter] addObserver: nl selector: @selector(note:) name: TRDialogWillShowNotification object: nil];
+        [[NSNotificationCenter defaultCenter] addObserver: nl selector: @selector(note:) name: TRDialogDidEndNotification object: nil];
+        [d beginForWindow: w completion: ^(NSButton *p) { got = p; calls++; }];
+        [d beginForWindow: w completion: nil];   /* already shown: no second WillShow */
+        [d end];
+        [[NSNotificationCenter defaultCenter] removeObserver: nl];
+        NSArray *seen = nl.seen;
+        int callsAtEnd = nl.callsAtEnd;
+        printf("     dialog notifications: %s\n", [[seen componentsJoinedByString: @" "] UTF8String]);
+        Expect("WillShow before the panel shows and DidEnd after it's gone, once each, the window as object",
+               [seen isEqual: (@[ @"show:1:1", @"end:1:1" ])]);
+        Expect("...DidEnd before the completion runs", callsAtEnd == 3 && calls == 4);
+        calls = 3;
+      }
 
       /* A form that isn't valid keeps the dialog up. */
       owner.invalid = YES;

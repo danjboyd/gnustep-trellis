@@ -27,10 +27,19 @@
 */
 
 #import <AppKit/AppKit.h>
+#import "TrellisEngine.h"
 
 @class TRBoxView;
 
 NS_ASSUME_NONNULL_BEGIN
+
+/* Around a shown dialog, for a theme that dims the window behind it (as
+   libadwaita's AdwDialog does): object is the window; userInfo has the
+   dialog's panel under TRDialogPanelKey. WillShow comes once the panel
+   is placed, before it is ordered front; DidEnd after it is ordered out. */
+TR_EXTERN NSString *const TRDialogWillShowNotification;
+TR_EXTERN NSString *const TRDialogDidEndNotification;
+TR_EXTERN NSString *const TRDialogPanelKey;
 
 typedef void (^TRDialogCompletion)(NSButton * _Nullable pressed);
 

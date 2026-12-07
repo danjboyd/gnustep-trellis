@@ -339,7 +339,7 @@ int main(void)
          it comes back when the query stops matching. */
       {
         TRBoxView *cr = Load(@"<column class=\"wrap\"><split id=\"cs\" class=\"cs\">"
-                             @"<box id=\"side\" class=\"side\"/><box id=\"main\"/></split></column>"
+                             @"<box id=\"side\" class=\"side\"><label id=\"sl\" no-outlet=\"yes\">Side</label></box><box id=\"main\"/></split></column>"
                              @"<style> .wrap { container-type: inline-size; } .cs { height: 100px; flex: none; }"
                              @" .side { width: 120px; }"
                              @" @container (max-width: 500px) { .side { display: none; } } </style>", &err);
@@ -359,6 +359,15 @@ int main(void)
         [cr layoutTrellis];
         Expect("container query display: none hides the pane", [cs isPaneHidden: side] && [[cs subviews] count] == 1);
         Expect("the other pane takes the width", fabs(NSWidth([mainPane frame]) - NSWidth([cs bounds])) < 1);
+        /* Its views can still be found and sampled while it's out
+           (peoplemanager: "sample: no view with id"). */
+        NSError *serr = nil;
+        BOOL sampled = [TRLoader applySample: @{ @"sl": @"Sampled" } toView: cr error: &serr];
+        NSTextField *sl = (NSTextField *)[TRLoader viewWithIdentifier: @"sl" inView: cr];
+        if (!sampled) printf("     sample: %s\n", [[serr localizedDescription] UTF8String]);
+        Expect("...its views are still found by id and take a sample",
+               [TRLoader viewWithIdentifier: @"side" inView: cr] == side && sl != nil && sampled
+               && [[sl stringValue] isEqualToString: @"Sampled"]);
         [cr setFrame: NSMakeRect(0, 0, 800, 200)];
         [cr layoutTrellis];
         Expect("wider again: the side pane comes back at its size",

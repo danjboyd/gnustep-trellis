@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** `+viewWithIdentifier:inView:`, `+applySample:toView:error:` (and so `trellis-render
+  --sample`) and the state kept across a reload missed the views in a `<split>` pane hidden by a
+  container query, or by `-setHidden:forPane:`: the split takes such a pane out of its subviews.
+  Reported by peoplemanager.
 - **Added:** `TRDialogWillShowNotification` and `TRDialogDidEndNotification` (object: the window;
   `TRDialogPanelKey`: the dialog's panel), so a theme can dim the window behind a `<dialog>` as
   libadwaita's AdwDialog does. WillShow comes once the panel is placed, before it is ordered front;

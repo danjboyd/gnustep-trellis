@@ -108,6 +108,18 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   [self applySizes];
 }
 
+/* A pane hidden by a container query is out of -subviews until it shows
+   again; the loader's walks (viewWithIdentifier:inView:, applySample:,
+   state kept across a reload) still reach its views (peoplemanager:
+   ids in a pane a max-width query hid were "no view with id"). */
+- (NSArray *)trellisAuxiliaryViews
+{
+  NSMutableArray *a = [NSMutableArray array];
+  for (TRSplitPane *p in _panes)
+    if (p->view && [p->view superview] != self) [a addObject: p->view];
+  return a;
+}
+
 - (NSArray<NSView *> *)panes
 {
   NSMutableArray *a = [NSMutableArray array];

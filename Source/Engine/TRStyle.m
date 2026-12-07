@@ -1209,7 +1209,18 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
          four values, clockwise from top-left as margin's are; only the
          horizontal radii before a "/" (corners are drawn circular). It
          replaces earlier longhands, as a shorthand does. */
-      NSString *h = [[v componentsSeparatedByString: @"/"] firstObject];
+      /* A slash inside calc() divides; only a top-level slash separates
+         horizontal and vertical radii. */
+      NSUInteger end = [v length];
+      NSInteger depth = 0;
+      for (NSUInteger i = 0; i < [v length]; i++)
+        {
+          unichar c = [v characterAtIndex: i];
+          if (c == '(') depth++;
+          else if (c == ')') depth--;
+          else if (c == '/' && depth == 0) { end = i; break; }
+        }
+      NSString *h = [v substringToIndex: end];
       NSMutableArray *t = [NSMutableArray array];
       for (NSString *tok in TRTokens(h)) [t addObject: TRPaintLengthToken(tok)];
       if ([t count] < 1 || [t count] > 4) return NO;

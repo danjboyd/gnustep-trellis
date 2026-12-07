@@ -74,6 +74,13 @@ int main(void)
              && [rc[@"border-top-right-radius"] doubleValue] == 3 && [rc[@"border-bottom-left-radius"] doubleValue] == 8);
       NSDictionary *r1c = [TRStyle styleWithDeclarations: @"border-radius: calc(10px + 2px)" error: NULL].otherDeclarations;
       Expect("...and a one-value calc() shorthand", [r1c[@"border-radius"] doubleValue] == 12);
+      NSDictionary *rdiv = [TRStyle styleWithDeclarations: @"border-radius: calc(12px / 2)" error: NULL].otherDeclarations;
+      NSDictionary *rslash = [TRStyle styleWithDeclarations:
+        @"border-radius: calc(12px / 2) min(8px, 3px) / 4px" error: NULL].otherDeclarations;
+      Expect("radius division inside calc is not the elliptical-radius separator",
+             [rdiv[@"border-radius"] doubleValue] == 6
+             && [rslash[@"border-top-left-radius"] doubleValue] == 6
+             && [rslash[@"border-top-right-radius"] doubleValue] == 3);
       NSDictionary *r2 = [TRStyle styleWithDeclarations: @"border-radius: 8px 2px / 4px" error: NULL].otherDeclarations;
       Expect("border-radius 2 values (and a / part): TL/BR 8, TR/BL 2",
              [r2[@"border-top-left-radius"] doubleValue] == 8 && [r2[@"border-bottom-right-radius"] doubleValue] == 8

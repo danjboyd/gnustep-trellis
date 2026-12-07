@@ -63,6 +63,17 @@ int main(void)
       Expect("border-radius 4 values: TL 10, TR 0, BR 10, BL 0",
              [r4[@"border-top-left-radius"] doubleValue] == 10 && [r4[@"border-top-right-radius"] doubleValue] == 0
              && [r4[@"border-bottom-right-radius"] doubleValue] == 10 && [r4[@"border-bottom-left-radius"] doubleValue] == 0);
+      /* Painting reads a corner with -doubleValue: calc() is worked out
+         to px when the style is set (a calc() radius drew square). */
+      NSDictionary *rc = [TRStyle styleWithDeclarations:
+        @"border-radius: calc(6px - 1px) max(2px, 3px); border-bottom-left-radius: calc(4px * 2)" error: NULL].otherDeclarations;
+      printf("     calc radii: %s %s %s %s\n", [rc[@"border-top-left-radius"] UTF8String], [rc[@"border-top-right-radius"] UTF8String],
+             [rc[@"border-bottom-right-radius"] UTF8String], [rc[@"border-bottom-left-radius"] UTF8String]);
+      Expect("border-radius with calc()/max(): worked out to px (TL/BR 5, TR 3, BL longhand 8)",
+             [rc[@"border-top-left-radius"] doubleValue] == 5 && [rc[@"border-bottom-right-radius"] doubleValue] == 5
+             && [rc[@"border-top-right-radius"] doubleValue] == 3 && [rc[@"border-bottom-left-radius"] doubleValue] == 8);
+      NSDictionary *r1c = [TRStyle styleWithDeclarations: @"border-radius: calc(10px + 2px)" error: NULL].otherDeclarations;
+      Expect("...and a one-value calc() shorthand", [r1c[@"border-radius"] doubleValue] == 12);
       NSDictionary *r2 = [TRStyle styleWithDeclarations: @"border-radius: 8px 2px / 4px" error: NULL].otherDeclarations;
       Expect("border-radius 2 values (and a / part): TL/BR 8, TR/BL 2",
              [r2[@"border-top-left-radius"] doubleValue] == 8 && [r2[@"border-bottom-right-radius"] doubleValue] == 8

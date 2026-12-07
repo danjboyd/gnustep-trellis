@@ -817,12 +817,12 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-row-list-rows { border: 1px solid var(--tr-border); border-radius: var(--tr-radius); background-color: var(--tr-surface);\n"
   @"                      -tr-separators: 1px solid var(--tr-border); }\n"
   @"  .tr-list-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }\n"
-  /* The end rows of a boxed list follow its corners,
+  /* The end rows of a boxed list follow its corners, inside its 1px border,
      so a focus ring or a selection doesn't cut across them. */
   @"  .tr-row-list-rows > .tr-list-row:first-child, .tr-group-body > .tr-list-row:first-child {\n"
-  @"    border-top-left-radius: var(--tr-radius); border-top-right-radius: var(--tr-radius); }\n"
+  @"    border-top-left-radius: calc(var(--tr-radius) - 1px); border-top-right-radius: calc(var(--tr-radius) - 1px); }\n"
   @"  .tr-row-list-rows > .tr-list-row:last-child, .tr-group-body > .tr-list-row:last-child {\n"
-  @"    border-bottom-left-radius: var(--tr-radius); border-bottom-right-radius: var(--tr-radius); }\n"
+  @"    border-bottom-left-radius: calc(var(--tr-radius) - 1px); border-bottom-right-radius: calc(var(--tr-radius) - 1px); }\n"
   @"  .tr-list-row-start { align-items: center; gap: var(--tr-space-xs); }\n"
   @"  .tr-list-row-end { align-items: center; gap: var(--tr-space-xs); }\n"
   @"  .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"

@@ -464,6 +464,18 @@ static BOOL TRParseCalc(NSString *t, TRValue *out)
 }
 
 /* Parses a length-percentage, plus auto/none when allowed. */
+/* A corner radius is read with -doubleValue when painting, so a math
+   function in one is worked out here, to px, when it has no percentage
+   part (radius percentages aren't supported). Other tokens are kept. */
+static NSString *TRPaintLengthToken(NSString *t)
+{
+  TRValue v;
+  if (TRIsMathFunction(t) && TRParseCalc(t, &v)
+      && (v.unit == TRUnitPoint || (v.unit == TRUnitCalc && v.pct == 0)))
+    return [NSString stringWithFormat: @"%gpx", v.value];
+  return t;
+}
+
 static BOOL TRParseLength(NSString *tok, TRValue *out, BOOL allowAuto, BOOL allowNone)
 {
   NSString *t = [tok lowercaseString];
@@ -1198,7 +1210,8 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
          horizontal radii before a "/" (corners are drawn circular). It
          replaces earlier longhands, as a shorthand does. */
       NSString *h = [[v componentsSeparatedByString: @"/"] firstObject];
-      NSArray *t = TRTokens(h);
+      NSMutableArray *t = [NSMutableArray array];
+      for (NSString *tok in TRTokens(h)) [t addObject: TRPaintLengthToken(tok)];
       if ([t count] < 1 || [t count] > 4) return NO;
       static NSString *const corners[4] = { @"border-top-left-radius", @"border-top-right-radius",
                                             @"border-bottom-right-radius", @"border-bottom-left-radius" };
@@ -1222,6 +1235,7 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
           [_other removeObjectForKey: [NSString stringWithFormat: @"border-%@-%@", side,
                                          [p substringFromIndex: 7]]];
       if ([p hasSuffix: @"-style"] && [p hasPrefix: @"border-"]) v = [v lowercaseString];
+      if ([p hasPrefix: @"border-"] && [p hasSuffix: @"-radius"]) v = TRPaintLengthToken(v);
       _other[p] = v;
       return YES;
     }

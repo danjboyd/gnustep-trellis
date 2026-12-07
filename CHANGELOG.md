@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** `calc()`, `min()`, `max()` and `clamp()` in `border-radius` and its corner longhands
+  were ignored when painting (the corner drew square); they are now worked out to px when the style
+  is set. The fallback pack's end-row corners use it: the list's radius less its 1px border.
 - **Fixed:** in the fallback pack, the first and last rows of a boxed list (`<row-list>`, a group's
   rows) take the list's corner radius, so the list-row focus ring and a selected row's background
   follow the corners instead of cutting across them (noted by adwaita, whose pack does the same).

@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** lint rule `label-padding` (`TRLintRuleLabelPadding`): padding on a `<label>`, `<text>`
+  or text field makes its frame bigger but doesn't move its text, which still starts at the frame's
+  edge. Wrap the label in a `<box>` with the padding, or use margin. Found building a mockup.
 - **Fixed:** a `nav-item`'s whole row is its click target, as in AdwSidebar and a WinUI
   NavigationView item; before, only the title's words took the click. The title button no longer
   shows a pressed look, which drew its text white. The title button is still the action's sender,

@@ -72,6 +72,21 @@ int main(void)
       Expect("split-pane-margin: a pane with no style, an empty or a non-string one isn't flagged",
              SplitMargins(nil) == 0 && SplitMargins(@"") == 0 && SplitMargins(@42) == 0);
       Expect("split-pane-margin: a pane with margin is still flagged", SplitMargins(@"margin: 4px") == 1);
+      NSUInteger (^LabelPads)(NSString *, id) = ^NSUInteger(NSString *cls, id style) {
+        NSMutableDictionary *l = [@{@"class": cls, @"x": @0, @"y": @0, @"width": @80, @"height": @20} mutableCopy];
+        if (style) l[@"style"] = style;
+        NSUInteger n = 0;
+        for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 200, 100, @[l], nil), 200, 100))
+          if ([f[@"rule"] isEqualToString: @"label-padding"]) n++;
+        return n;
+      };
+      Expect("label-padding: a label with padding is flagged (longhand, shorthand, logical, a rich label)",
+             LabelPads(@"NSTextField", @"padding-left: 10px; padding-top: 0px") == 1 && LabelPads(@"NSTextField", @"padding: 0 4px") == 1
+             && LabelPads(@"NSTextField", @"color: red; padding-inline-start: 6px") == 1 && LabelPads(@"TRRichLabel", @"padding: 2px") == 1);
+      Expect("label-padding: zero padding, no style, a textarea or a box aren't flagged",
+             LabelPads(@"NSTextField", @"padding-left: 0px; padding-top: 0px") == 0 && LabelPads(@"NSTextField", nil) == 0
+             && LabelPads(@"NSTextField", @42) == 0 && LabelPads(@"TRTextArea", @"padding: 6px") == 0
+             && LabelPads(@"TRBoxView", @"padding: 6px") == 0 && LabelPads(@"NSTextField", @"margin: 4px") == 0);
       NSArray *f = TRLintFrameTree(Box(0, 0, 400, 300, @[Btn(@"close", 0, 0, 16, 16), Btn(@"pin", 18, 0, 16, 16)], nil), 400, 300);
       NSString *msg = [f count] ? f[0][@"message"] : @"";
       Expect("the message names the target, its size and the neighbour",

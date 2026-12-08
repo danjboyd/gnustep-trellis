@@ -188,6 +188,10 @@ font has one (nothing otherwise); in runs it slants if there is none.
   `auto`), `padding`, `border` (width only for layout), `position`
   (`relative`, `absolute`, `static`), `top`, `right`, `bottom`, `left`, `inset`,
   `overflow`, `box-sizing`, `direction`.
+  `padding` insets a box's children and a `<textarea>`'s text. A
+  `<label>` or `<text>` isn't a box: padding makes its frame bigger
+  but its text still starts at the edge (lint: `label-padding`). Put
+  the label in a `<box>` with the padding, or use `margin`.
 - **Logical properties** follow each box's `direction` (horizontal writing
   only): `margin-inline-start`/`-end`, `padding-inline-*`,
   `border-inline-*`, `inset-inline-*`, the `-block-*` forms (top and

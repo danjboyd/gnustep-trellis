@@ -39,6 +39,9 @@ TR_EXTERN TRLintRule const TRLintRuleLowContrast;
 TR_EXTERN TRLintRule const TRLintRuleTouchTarget;
 /* A <split> pane with a margin, which the split ignores (since 0.13). */
 TR_EXTERN TRLintRule const TRLintRuleSplitPaneMargin;
+/* Padding on a label or text field, which doesn't inset its text (since
+   0.13.1). */
+TR_EXTERN TRLintRule const TRLintRuleLabelPadding;
 /* Load errors reported as findings by TRLintFindingsForDocument (since
    0.13): an element the loader doesn't know or doesn't allow, an id with
    no outlet on the owner class, an action the owner class doesn't

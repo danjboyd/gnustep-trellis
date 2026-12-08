@@ -136,6 +136,28 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
         TRAdd(out, @"split-pane-margin", @"warning", c, cp,
               [NSString stringWithFormat: @"%@: a <split> pane fills its slot, so margin= is ignored; "
                                           @"use padding on the pane, or a box inside it with the margin", TRNodeName(c, cp)]);
+      /* A label or text field is a native text view, not a box: padding
+         makes its frame bigger, but its text still starts at the frame's
+         edge (a <textarea> does inset its text). */
+      if (([c[@"class"] isEqualToString: @"NSTextField"] || [c[@"class"] isEqualToString: @"TRRichLabel"])
+          && [c[@"style"] isKindOfClass: [NSString class]])
+        {
+          NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:
+            @"(^|[;\\s])padding(-(left|right|top|bottom|inline-start|inline-end|block-start|block-end|inline|block))?\\s*:\\s*([^;]*)"
+                                                                              options: 0 error: NULL];
+          BOOL padded = NO;
+          for (NSTextCheckingResult *m in [re matchesInString: c[@"style"] options: 0 range: NSMakeRange(0, [c[@"style"] length])])
+            {
+              NSString *v = [c[@"style"] substringWithRange: [m rangeAtIndex: 4]];
+              for (NSString *tok in [v componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]])
+                if ([tok length] && [tok doubleValue] != 0) padded = YES;
+            }
+          if (padded)
+            TRAdd(out, TRLintRuleLabelPadding, @"warning", c, cp,
+                  [NSString stringWithFormat: @"%@: padding on a label or text field makes its frame bigger but doesn't move "
+                                              @"its text; put the label in a <box> with the padding, or use margin",
+                                              TRNodeName(c, cp)]);
+        }
       if (!clips && (cx < -kTol || cy < -kTol || cx + cw > w + farTol || cy + ch > h + farTol))
         TRAdd(out, @"overflow", @"warning", c, cp,
               [NSString stringWithFormat: @"%@ (%g,%g %gx%g) overflows %@ (%gx%g)",
@@ -323,6 +345,7 @@ TRLintRule const TRLintRuleOffscreen = @"offscreen";
 TRLintRule const TRLintRuleLowContrast = @"low-contrast";
 TRLintRule const TRLintRuleTouchTarget = @"touch-target";
 TRLintRule const TRLintRuleSplitPaneMargin = @"split-pane-margin";
+TRLintRule const TRLintRuleLabelPadding = @"label-padding";
 TRLintRule const TRLintRuleElement = @"element";
 TRLintRule const TRLintRuleOutlet = @"outlet";
 TRLintRule const TRLintRuleAction = @"action";

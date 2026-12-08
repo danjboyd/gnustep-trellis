@@ -327,9 +327,10 @@ NSColor *TRColorFromCSS(NSString *css)
       {
 #ifdef GNUSTEP
         /* A theme's own value for a system colour, by its name in the
-           System list (Adwaita sets systemRedColor to libadwaita's error
-           red; libs-gui's +systemRedColor is plain red). Asked only when the
-           list has the key: libs-gui logs every miss. */
+           System list (Adwaita, from its PR #158 on, sets systemRedColor and
+           successTextColor per appearance from libadwaita; without them
+           libs-gui's +systemRedColor is plain red). Asked only when the list
+           has the key: libs-gui logs every miss. */
         {
           NSColorList *system = [NSColorList colorListNamed: @"System"];
           NSArray *keys = [system allKeys];

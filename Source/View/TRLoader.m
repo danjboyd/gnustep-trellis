@@ -1617,6 +1617,26 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             if (row) [NSApp sendAction: rsel to: weakOwner from: row];
           }];
         }
+      if ([n isEqualToString: @"nav-item"] && [v isKindOfClass: [TRBoxView class]])
+        {
+          /* The whole row is the place's click target (AdwSidebar, a
+             NavigationView item), not just its title's words, with the
+             title button as the sender as before. The title doesn't flash
+             a pressed look: a borderless button's highlight drew its text
+             in the theme's selected-text colour (white). Whatever button
+             the pack's template has, the first one is the title. */
+          NSButton *title = nil;
+          for (NSView *b in [TRLoader tr_allViewsOfClass: [NSButton class] in: v]) { title = (NSButton *)b; break; }
+          if (title != nil)
+            {
+              [[title cell] setHighlightsBy: NSNoCellMask];
+              __weak NSButton *weakTitle = title;
+              [(TRBoxView *)v tr_setClickTarget: title handler: ^{
+                NSButton *b = weakTitle;
+                if (b != nil && [b isEnabled] && [b action] != NULL) [NSApp sendAction: [b action] to: [b target] from: b];
+              }];
+            }
+        }
       if ([n isEqualToString: @"switch-row"])
         {
           /* The whole row is the switch's click target; its title names it. */

@@ -1311,6 +1311,27 @@ int main(void)
         for (NSView *s in [Find(nb, @"sent") subviews]) if ([s isKindOfClass: [NSButton class]]) sentButton = (NSButton *)s;
         [sentButton performClick: nil];
         Expect("nav-item: a click sends its action with its arg", [owner.went isEqualToString: @"sent"]);
+        {
+          /* The whole row is the click target, not just the title's words,
+             and the title doesn't flash a pressed (white) look. */
+          NSWindow *nw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 260, 300) styleMask: NSWindowStyleMaskTitled
+                                                       backing: NSBackingStoreBuffered defer: YES];
+          [nw setReleasedWhenClosed: NO];
+          [nw setContentView: nb];
+          [nb layoutTrellis];
+          NSView *inbox = Find(nb, @"inbox");
+          NSPoint blank = [inbox convertPoint: NSMakePoint(NSMaxX([inbox bounds]) - 2, NSMidY([inbox bounds])) toView: nil];
+          NSView *nhit = [[nw contentView] hitTest: [[[nw contentView] superview] convertPoint: blank fromView: nil]];
+          owner.went = nil;
+          [nhit mouseDown: [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: blank modifierFlags: 0 timestamp: 0
+                                          windowNumber: [nw windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1]];
+          [nhit mouseUp: [NSEvent mouseEventWithType: NSEventTypeLeftMouseUp location: blank modifierFlags: 0 timestamp: 0
+                                        windowNumber: [nw windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 0]];
+          Expect("nav-item: a click beside the title (the row's empty end) sends its action with its arg",
+                 [owner.went isEqualToString: @"inbox"]);
+          Expect("...and its title button has no pressed highlight", sentButton != nil && [[sentButton cell] highlightsBy] == NSNoCellMask);
+          [nw close];
+        }
         NSSegmentedControl *vs = (NSSegmentedControl *)Find(nb, @"vs");
         Expect("view-switcher: a segmented control with the items, the selected one selected",
                [vs isKindOfClass: [NSSegmentedControl class]] && [vs segmentCount] == 2

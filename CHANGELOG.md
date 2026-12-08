@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a `nav-item`'s whole row is its click target, as in AdwSidebar and a WinUI
+  NavigationView item; before, only the title's words took the click. The title button no longer
+  shows a pressed look, which drew its text white. The title button is still the action's sender,
+  and this works with any pack's nav-item template.
 - **Fixed:** `+viewWithIdentifier:inView:`, `+applySample:toView:error:` (and so `trellis-render
   --sample`) and the state kept across a reload missed the views in a `<split>` pane hidden by a
   container query, or by `-setHidden:forPane:`: the split takes such a pane out of its subviews.

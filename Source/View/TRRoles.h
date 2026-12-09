@@ -53,7 +53,7 @@ TR_EXTERN const NSInteger TRRolesVersion;
 TR_EXTERN NSArray<NSString *> *TRButtonKinds(void);   /* primary, secondary, destructive, close, undo, flat, pill */
 TR_EXTERN NSArray<NSString *> *TRFieldKinds(void);    /* search, title */
 TR_EXTERN NSArray<NSString *> *TRTextAreaKinds(void); /* document, quote (since 0.13) */
-TR_EXTERN NSArray<NSString *> *TRSplitKinds(void);    /* sidebar, inspector */
+TR_EXTERN NSArray<NSString *> *TRSplitKinds(void);    /* sidebar, inspector, bottom-panel (0.13.1) */
 TR_EXTERN NSArray<NSString *> *TRPopoverKinds(void);  /* suggestions */
 /* The CSS part of the active theme's declarations for <element kind=>
    (directives left out), or nil. Elements beyond the markup ones:

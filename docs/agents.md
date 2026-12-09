@@ -469,6 +469,11 @@ it a row. Lint reports this as `stretched`.
     out of the view tree (its `superview` is nil): to show it again keep
     the split (an outlet) and call `-setHidden: NO forPane:`, never
     `[pane superview]`.
+  - `kind="bottom-panel"` (since 0.13.1) stacks the panes (no
+    `direction=` needed) and gives the last one the theme's panel look:
+    a terminal or log under the content. Close it with `-setHidden:
+    YES forPane:`; its view stays alive (a terminal keeps running) and
+    it opens again at the height it had.
   - With `kind="sidebar"` or `"inspector"`, `collapse-below=` folds the
     side pane away when the split is narrow: a length (`"560px"`) or
     `"auto"` (since 0.13.1), which folds it when the split can't fit it

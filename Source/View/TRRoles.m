@@ -25,7 +25,7 @@ void TRUpdateThemeTokens(void);   /* TRLoader.m */
 NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo", @"flat", @"pill" ]; }
 NSArray *TRFieldKinds(void) { return @[ @"search", @"title" ]; }
 NSArray *TRTextAreaKinds(void) { return @[ @"document", @"quote" ]; }
-NSArray *TRSplitKinds(void) { return @[ @"sidebar", @"inspector" ]; }
+NSArray *TRSplitKinds(void) { return @[ @"sidebar", @"inspector", @"bottom-panel" ]; }
 NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
 
 /* The fallback pack: plain boxes and labels drawn from the theme's
@@ -299,6 +299,8 @@ static NSMutableSet *gTRVersionWarned;
                      forElement: @"split-pane" kind: @"sidebar"];
       [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-left: 1px solid var(--tr-border)"
                      forElement: @"split-pane" kind: @"inspector"];
+      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-top: 1px solid var(--tr-border)"
+                     forElement: @"split-pane" kind: @"bottom-panel"];
       [fallback setDeclarations: @"background-color: var(--tr-window); border: 1px solid var(--tr-border); "
                                  @"border-radius: var(--tr-radius); padding: var(--tr-space-xs)"
                      forElement: @"popover" kind: @"suggestions"];

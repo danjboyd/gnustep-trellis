@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<split kind="bottom-panel">`: the panes stack and the last one is a panel under the
+  content (a terminal, a log), with the theme's look (fallback: the sidebar colour and a top
+  border; a pack sets `<kind element="split-pane" name="bottom-panel">`). Closed with
+  `-setHidden:forPane:`, its view lives on and it opens again at its height. Asked for by
+  deployment.
 - **Added:** `<avatar-group max= size=>`: avatars stacked, each overlapping the last by a quarter of
   the size, with a "+N" circle past max and one accessible name for the stack. The frame dump marks
   it `overlaps: allowed`, and the lint's overlap rule skips such a box. Asked for by deployment.

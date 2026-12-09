@@ -306,8 +306,10 @@ int main(void)
           NSEvent *e = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: mods
                                        timestamp: 0 windowNumber: [kw windowNumber] context: nil
                                       characters: s charactersIgnoringModifiers: s isARepeat: NO keyCode: 0];
-          if (focusable) [kw sendEvent: e]; else [ks keyDown: e];
+          [kw sendEvent: e];
         };
+        if (!focusable) printf("     SKIP keyboard checks: the split isn't a Tab stop here\n");
+        else {
         CGFloat d0 = [[ks dividerPositions][0] doubleValue];
         key(NSRightArrowFunctionKey, 0);
         Expect("Right moves the divider 10pt", [[ks dividerPositions][0] doubleValue] == d0 + 10);
@@ -324,6 +326,41 @@ int main(void)
                [[ks dividerPositions][0] doubleValue]);
         Expect("] then Left moves the second divider", [[ks dividerPositions][1] doubleValue] == d1 - 10
                && [[ks dividerPositions][0] doubleValue] == 300);
+        /* A key that comes up the responder chain from a pane's content
+           (the split isn't first responder) leaves the divider alone
+           (Workforce: Home in a read-only transcript moved it). */
+        [kw makeFirstResponder: nil];
+        NSArray *d2 = [ks dividerPositions];
+        unichar home = NSHomeFunctionKey;
+        NSString *hs = [NSString stringWithCharacters: &home length: 1];
+        [ks keyDown: [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0
+                                     timestamp: 0 windowNumber: [kw windowNumber] context: nil
+                                    characters: hs charactersIgnoringModifiers: hs isARepeat: NO keyCode: 0]];
+        Expect("Home bubbling up from a pane doesn't move the divider", [[ks dividerPositions] isEqual: d2]);
+#ifdef GNUSTEP
+        /* A divider drag doesn't make the split first responder. */
+        {
+          NSRect f0 = [[[ks subviews] firstObject] frame];
+          NSRect dr = [ks convertRect: NSMakeRect(NSMaxX(f0), 0, [ks dividerThickness], NSHeight([ks bounds])) toView: nil];
+          NSPoint at = NSMakePoint(NSMidX(dr), NSMidY(dr));
+          NSEvent *(^mouse)(NSEventType) = ^(NSEventType t) {
+            return [NSEvent mouseEventWithType: t location: at modifierFlags: 0 timestamp: 0
+                                  windowNumber: [kw windowNumber] context: nil eventNumber: 0
+                                    clickCount: 1 pressure: 1];
+          };
+          /* Through the event queue, as a real click comes (it sets
+             NSApp's current event). */
+          [NSApp postEvent: mouse(NSEventTypeLeftMouseDown) atStart: NO];
+          [NSApp postEvent: mouse(NSEventTypeLeftMouseUp) atStart: NO];
+          NSEvent *down = [NSApp nextEventMatchingMask: NSLeftMouseDownMask untilDate: [NSDate distantPast]
+                                                inMode: NSDefaultRunLoopMode dequeue: YES];
+          if (down != nil) [kw sendEvent: down];
+          printf("     after a divider click the first responder is %s\n",
+                 [[[kw firstResponder] className] UTF8String]);
+          Expect("a divider click doesn't focus the split", [kw firstResponder] != ks);
+        }
+#endif
+        }
         /* Disabled: no keyboard moves, no focus. */
         ks.enabled = NO;
         CGFloat before = [[ks dividerPositions][1] doubleValue];
@@ -334,6 +371,31 @@ int main(void)
         Expect("disabled split: keys don't move it, no focus",
                [[ks dividerPositions][1] doubleValue] == before && ![ks acceptsFirstResponder]);
         [kw close];
+      }
+      /* End goes as far as leaves the panes after it their minimums
+         (Workforce's drawer: End squeezed the top pane instead). */
+      {
+        TRBoxView *er = Load(@"<column><split id=\"es\" direction=\"column\" class=\"es\"><box class=\"top\"/><box class=\"drawer\"/></split></column>"
+                             @"<style> .es { flex: 1; } .top { min-height: 100px; } .drawer { height: 150px; min-height: 80px; } </style>", &err);
+        if (er == nil) { printf("end spec: %s\n", [[err localizedDescription] UTF8String]); return 2; }
+        NSWindow *ew = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 500)
+                                                   styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [ew setReleasedWhenClosed: NO];
+        [er setFrame: NSMakeRect(0, 0, 400, 500)];
+        [ew setContentView: er];
+        [er layoutTrellis];
+        TRSplitView *es = (TRSplitView *)[TRLoader viewWithIdentifier: @"es" inView: er];
+        CGFloat len = NSHeight([es bounds]), thick = [es dividerThickness];
+        [es setDividerPositions: @[ @(CGFLOAT_MAX / 4) ]];
+        NSArray *sub = [es subviews];
+        printf("     end: split %.0f, top %.0f, drawer %.0f\n", len,
+               NSHeight([sub[0] frame]), NSHeight([sub[1] frame]));
+        Expect("as far as it goes: the drawer at its minimum", NSHeight([sub[1] frame]) == 80
+               && NSHeight([sub[0] frame]) == len - thick - 80);
+        [es setDividerPositions: @[ @0 ]];
+        Expect("Home: the top pane at its minimum", NSHeight([sub[0] frame]) == 100);
+        [ew close];
       }
       /* A container query's display: none hides a pane like hidden, and
          it comes back when the query stops matching. */

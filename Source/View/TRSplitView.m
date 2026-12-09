@@ -674,11 +674,16 @@ static void TRReadPaneSizing(TRSplitPane *p, TRStyle *st, BOOL row)
   NSUInteger n = [shown count];
   if (n < 2) return;
   if (!_sized && [self length] > 0) [self assignInitialSizes];
-  CGFloat thick = [self dividerThickness], start = 0;
+  CGFloat thick = [self dividerThickness], start = 0, length = [self length];
   for (NSUInteger i = 0; i + 1 < n && i < [positions count]; i++)
     {
-      CGFloat want = [positions[i] doubleValue] - start;
-      shown[i]->size = TRClampPane(shown[i], want);
+      /* No further than leaves the panes after it their minimums: End
+         asks for "as far as it goes", and a pane taken past that was
+         squeezed back below where it started. */
+      CGFloat rest = 0;
+      for (NSUInteger j = i + 1; j < n; j++) rest += shown[j]->min;
+      CGFloat want = MIN([positions[i] doubleValue] - start, length - start - (n - 1 - i) * thick - rest);
+      shown[i]->size = TRClampPane(shown[i], MAX(0, want));
       start += shown[i]->size + thick;
     }
   /* The last pane takes the rest, within its limits (applySizes fits). */
@@ -934,6 +939,14 @@ static const CGFloat TRSplitGrab = 3;
 {
   if (_disabled || [[self shown] count] < 2) return NO;
 #ifdef GNUSTEP
+  /* A Tab stop, but a click doesn't focus it, as on macOS: GNUstep's
+     window makes the clicked view first responder, and a split that
+     kept the focus after a divider drag took Home, End and the arrows
+     meant for the content around it (Workforce, workforce-winqa). */
+  NSEvent *e = [NSApp currentEvent];
+  NSEventType t = [e type];
+  if (t == NSEventTypeLeftMouseDown || t == NSEventTypeRightMouseDown || t == NSEventTypeOtherMouseDown)
+    return NO;
   return YES;
 #else
   /* Like buttons: a Tab stop only with full keyboard access on. */
@@ -982,7 +995,10 @@ static const CGFloat TRSplitGrab = 3;
 
 - (void)keyDown:(NSEvent *)event
 {
-  if (_disabled) { [super keyDown: event]; return; }
+  /* Only when the split has the focus: a key a pane's view doesn't
+     handle comes up the responder chain through here, and Home in a
+     read-only transcript moved the divider (Workforce, workforce-winqa). */
+  if (_disabled || [[self window] firstResponder] != self) { [super keyDown: event]; return; }
   NSString *chars = [event charactersIgnoringModifiers];
   NSArray *pos = [self dividerPositions];
   NSInteger n = (NSInteger)[pos count];

@@ -1106,6 +1106,32 @@ int main(void)
              && [TextsIn(Find(box, @"rl")) containsObject: @"2"] && [TextsIn(Find(box, @"rl")) containsObject: @"3"]);
       Expect("card and empty-state", [TextsIn(Find(box, @"cd")) containsObject: @"Inside the card"]
              && [TextsIn(Find(box, @"es")) containsObject: @"Nothing here"]);
+      {
+        /* card kind= (T7): an in-content callout, tinted by kind; plain by default. */
+        TRMarkupDocument *kd = [TRMarkupDocument documentWithString:
+          @"<column><card id=\"k0\" no-outlet=\"yes\"><label>Plain</label></card>"
+          @"<card id=\"k1\" no-outlet=\"yes\" kind=\"error\"><label>No progress for 3 hours.</label></card>"
+          @"<card id=\"k2\" no-outlet=\"yes\" kind=\"warning\"><label>Quiet</label></card></column>"
+                                                               name: @"cardkind.trellis" error: NULL];
+        TRBoxView *kb = [TRLoader loadDocument: kd owner: nil error: &err];
+        NSString *(^borderOf)(NSString *) = ^NSString *(NSString *i) {
+          NSView *v = Find(kb, i);
+          if (![v isKindOfClass: [TRBoxView class]]) return nil;
+          NSDictionary *od = [[(TRBoxView *)v node].style otherDeclarations];
+          return od[@"border-color"] ?: od[@"border"];
+        };
+        NSString *b0 = borderOf(@"k0"), *b1 = borderOf(@"k1"), *b2 = borderOf(@"k2");
+        Expect("card kind=error and warning tint the outline; a plain card keeps its own",
+               kb != nil && Contains(b1, @"error") && Contains(b2, @"warning") && b0 != nil && ![b0 isEqual: b1]
+               && [TextsIn(Find(kb, @"k1")) containsObject: @"No progress for 3 hours."]);
+        if (!(Contains(b1, @"error") && Contains(b2, @"warning")))
+          printf("     card borders: plain %s error %s warning %s\n", [b0 UTF8String], [b1 UTF8String], [b2 UTF8String]);
+        Expect("card kind takes the tag's names, not others", Contains(ErrorText(@"<column><card kind=\"purple\"/></column>"), @"kind")
+               && ErrorText(@"<column><card kind=\"info\"/><card kind=\"success\"/></column>") == nil);
+        BOOL ks = [Find(kb, @"k0") tr_setRoleValue: @"error" forProp: @"kind"];
+        [kb layoutTrellis];
+        Expect("card kind follows tr_setRoleValue:", ks && Contains(borderOf(@"k0"), @"error"));
+      }
 
       /* Props are Trellis's. */
       Expect("an invalid kind is a prop error", Contains(ErrorText(@"<column><tag kind=\"purple\">x</tag></column>"), @"kind"));

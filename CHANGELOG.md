@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<card kind="info|success|warning|error">`: a tinted card for an in-content callout
+  (an error in a pane, say); the default is the plain card. The template's class is
+  `tr-card tr-card-{kind}`. The fallback pack tints only the outline (warning uses
+  `--tr-warning-text`, so it shows on a pale fill), and a theme's pack fills it. `banner` stays
+  the full-width strip. Asked for by deployment (GAPS T7), with adwaita's A2 answer.
 - **Changed:** a `<split>` pane hidden while the keyboard was in it gives the keyboard back to that
   view when it's shown again (a terminal panel is ready to type in when it reopens). The terminal
   fixture now also types into COTTerminalView before and after reopening (cocoa-terminal's

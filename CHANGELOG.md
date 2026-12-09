@@ -3,7 +3,7 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## Unreleased
+## 0.13.1 (2026-12-09)
 
 - **Added:** `<view type="X" id="i" keep="yes">`: `+replaceBox:` moves the old tree's live view
   (same id, same class) into the new tree instead of building a new one, so a running terminal,

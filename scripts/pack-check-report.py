@@ -141,6 +141,7 @@ figure.fail figcaption {{ color:var(--bad); }}
 </style></head><body>
 <h1>Pack check: {esc(theme)}</h1>
 <p class="meta">{len(runs)} renders · {summary["lintErrors"]} lint error(s) ·
+{len(summary["failedRenders"])} crashed{(" (" + esc(", ".join(summary["failedRenders"])) + ")") if summary["failedRenders"] else ""} ·
 pack errors: {esc("; ".join(summary["packErrors"]) or "none")} ·
 appearances: {esc(", ".join(appearances))}{(" (" + esc(", ".join(unsupported)) + ": identical to " + esc(appearances[0]) + ", so not supported)") if unsupported else ""} ·
 roles that fell through to the fallback: {fell_html}</p>
@@ -148,8 +149,11 @@ roles that fell through to the fallback: {fell_html}</p>
 </body></html>"""
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
+    crashed = summary["failedRenders"]
     print(f"pack-check: {len(runs)} renders, {summary['lintErrors']} lint error(s), "
-          f"fell through: {fell_html}")
+          f"{len(summary['loadErrors'])} load error(s), {len(crashed)} crashed"
+          + (f" ({', '.join(crashed)})" if crashed else "")
+          + f", fell through: {fell_html}")
 
 
 if __name__ == "__main__":

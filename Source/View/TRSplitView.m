@@ -6,6 +6,8 @@
 
 #import "TRSplitView.h"
 #import "TRNode+Internal.h"
+#import "TRIcon.h"
+#import "TRLoader.h"
 
 @interface TRSplitPane : NSObject
 {
@@ -22,9 +24,18 @@
   NSView *parked;      /* holds the view while it's out */
   CGFloat collapseBelow;   /* folds away while the split is shorter (0: never) */
   BOOL collapseAuto;       /* ...shorter than this pane plus what the others need */
+  BOOL folded;             /* out because the split is too narrow (collapse-below) */
 }
 @end
 @implementation TRSplitPane
+@end
+
+@class TRSplitView;
+@interface TRFoldPanel : NSPanel
+{
+@public
+  __weak TRSplitView *split;
+}
 @end
 
 @interface TRSplitView ()
@@ -34,6 +45,17 @@
 - (void)save;
 - (void)park:(TRSplitPane *)p hidden:(BOOL)hidden;
 - (BOOL)syncStyleHidden;
+@end
+
+@implementation TRFoldPanel
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return NO; }
+- (void)cancelOperation:(id)sender { (void)sender; [split hideFoldedPane]; }
+- (void)keyDown:(NSEvent *)e
+{
+  if ([[e charactersIgnoringModifiers] isEqualToString: @"\e"]) [split hideFoldedPane];
+  else [super keyDown: e];
+}
 @end
 
 static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
@@ -57,6 +79,8 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   BOOL _disabled;        /* no dragging, no keyboard */
   BOOL _syncing;         /* re-reading the panes' display: none */
   TRNode *_ownQueryNode; /* the query container when the split isn't in a box */
+  NSPanel *_overlay;       /* a folded pane shown over the content */
+  TRSplitPane *_overlaid;  /* ...that pane */
 }
 
 - (instancetype)initWithDirection:(TRSplitDirection)direction
@@ -305,7 +329,7 @@ static CGFloat TRPaneWant(TRSplitPane *p)
 {
   if (_syncing) return NO;
   _syncing = YES;
-  BOOL changed = NO;
+  BOOL changed = NO, foldChanged = NO;
   TRNode *cq = [self tr_queryContainerNode];
   for (TRSplitPane *p in [_panes copy])
     {
@@ -332,12 +356,17 @@ static CGFloat TRPaneWant(TRSplitPane *p)
             }
           below += [self dividerThickness] * others;
         }
-      p->styleHidden = (b.node.style.display == TRDisplayNone)
-                    || (below > 0 && len > 0 && len < below);
+      BOOL foldedNow = below > 0 && len > 0 && len < below;
+      p->styleHidden = (b.node.style.display == TRDisplayNone) || foldedNow;
+      if (foldedNow != p->folded) { p->folded = foldedNow; foldChanged = YES; }
       BOOL eff = p->userHidden || p->styleHidden;
+      /* Room again: an overlaid pane goes back into the split. */
+      if (!eff && p == _overlaid) [self hideFoldedPane];
       if (eff != p->hidden) { [self park: p hidden: eff]; changed = YES; }
     }
   _syncing = NO;
+  if (foldChanged)
+    [[NSNotificationCenter defaultCenter] postNotificationName: TRSplitViewFoldDidChangeNotification object: self];
   return changed;
 }
 
@@ -980,4 +1009,217 @@ static NSSize TRPaneNaturalSize(NSView *v, CGFloat width)
              : NSMakeSize(across, along);
 }
 
+
+/* ---- A folded pane shown over the content ---- */
+
+NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChangeNotification";
+
+- (NSView *)foldedPane
+{
+  for (TRSplitPane *p in _panes)
+    if (p->folded && !p->userHidden) return p->view ?: p->parked;
+  return nil;
+}
+
+- (BOOL)isFoldedPaneShown { return _overlay != nil && [_overlay isVisible]; }
+
+- (BOOL)foldedPaneIsAtEnd
+{
+  NSView *v = [self foldedPane];
+  TRSplitPane *p = v ? [self infoForPane: v] : nil;
+  return p != nil && p == [_panes lastObject] && [_panes count] > 1;
+}
+
+- (void)toggleFoldedPane:(id)sender
+{
+  (void)sender;
+  if ([self isFoldedPaneShown]) [self hideFoldedPane]; else [self showFoldedPane];
+}
+
+- (void)tr_overlayBack:(id)sender { (void)sender; [self hideFoldedPane]; }
+
+- (void)showFoldedPane
+{
+  NSView *pane = [self foldedPane];
+  NSWindow *w = [self window];
+  if (pane == nil || w == nil || [self isFoldedPaneShown]) return;
+  TRSplitPane *p = [self infoForPane: pane];
+  BOOL atEnd = (p == [_panes lastObject] && [_panes count] > 1);
+  BOOL row = (_direction == TRSplitDirectionRow);
+  /* Its own size, or (an inspector wider than most of the split) the
+     whole split, instead of the content, with a back button. */
+  NSRect sr = [self convertRect: [self bounds] toView: nil];
+  CGFloat want = TRPaneWant(p);
+  CGFloat full = row ? NSWidth(sr) : NSHeight(sr);
+  BOOL instead = atEnd && (want <= 0 || want > full * 0.75);
+  CGFloat len = instead ? full : MIN(want > 0 ? want : full * 0.8, full);
+  NSRect r = sr;
+  if (row) { r.size.width = len; if (atEnd) r.origin.x = NSMaxX(sr) - len; }
+  else { r.size.height = len; if (!atEnd) r.origin.y = NSMaxY(sr) - len; }
+  NSRect screen = r;
+  if ([w respondsToSelector: @selector(convertRectToScreen:)]) screen = [w convertRectToScreen: r];
+  else { NSPoint o = [w frame].origin; screen.origin.x += o.x; screen.origin.y += o.y; }
+
+  TRBoxView *content = [TRBoxView boxWithStyle: @"flex-direction: column; align-items: stretch"];
+  if (atEnd)
+    {
+      /* The way back to the content (AdwNavigationSplitView's back
+         button). */
+      TRBoxView *bar = [TRBoxView boxWithStyle: @"flex-direction: row; align-items: center; padding: 4px"];
+      NSButton *back = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 24, 24)];
+      [back setBordered: NO];
+      [back setTitle: @""];
+      NSImage *img = TRIconImage(@"back", 16, [self tr_isRightToLeft]);
+      if (img) [back setImage: img];
+      [back setImagePosition: NSImageOnly];
+      [back setTarget: self];
+      [back setAction: @selector(tr_overlayBack:)];
+      [back setIdentifier: @"tr-fold-back"];
+      [back tr_setAccessibilityLabel: @"Back"];
+      [bar addSubview: back style: @"width: 24px; height: 24px"];
+      [content addSubview: bar];
+    }
+  _overlaid = p;
+  [content addSubview: pane style: @"flex-grow: 1; align-self: stretch"];
+  if (_overlay == nil)
+    {
+      _overlay = [[TRFoldPanel alloc] initWithContentRect: NSMakeRect(0, 0, NSWidth(screen), NSHeight(screen))
+                                                styleMask: NSWindowStyleMaskBorderless
+                                                  backing: NSBackingStoreBuffered defer: NO];
+      [_overlay setReleasedWhenClosed: NO];
+      [_overlay setHasShadow: YES];
+      [_overlay setHidesOnDeactivate: NO];
+      ((TRFoldPanel *)_overlay)->split = self;
+      [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(tr_parentBecameKey:)
+                                                   name: NSWindowDidBecomeKeyNotification object: w];
+      [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(tr_navActivated:)
+                                                   name: @"TRNavItemDidActivateNotification" object: nil];
+    }
+  [_overlay setContentView: content];
+  [_overlay setFrame: screen display: NO];
+  [content setFrame: NSMakeRect(0, 0, NSWidth(screen), NSHeight(screen))];
+  [content layoutTrellis];
+  if (![_overlay parentWindow]) [w addChildWindow: _overlay ordered: NSWindowAbove];
+  [_overlay makeKeyAndOrderFront: nil];
+  [[NSNotificationCenter defaultCenter] postNotificationName: TRSplitViewFoldDidChangeNotification object: self];
+}
+
+- (void)hideFoldedPane
+{
+  if (_overlay == nil) return;
+  TRSplitPane *p = _overlaid;
+  _overlaid = nil;
+  NSWindow *parent = [_overlay parentWindow];
+  if (parent) [parent removeChildWindow: _overlay];
+  [_overlay orderOut: nil];
+  /* The pane goes back to being parked: the split puts it in when
+     there's room. */
+  NSView *pane = p ? (p->view ?: p->parked) : nil;
+  if (pane && [pane superview] != self)
+    {
+      [pane removeFromSuperview];
+      if (p->hidden) p->parked = pane;
+    }
+  [_overlay setContentView: nil];
+  [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowDidBecomeKeyNotification object: nil];
+  [[NSNotificationCenter defaultCenter] removeObserver: self name: @"TRNavItemDidActivateNotification" object: nil];
+  _overlay = nil;
+  [parent makeKeyWindow];
+  [[NSNotificationCenter defaultCenter] postNotificationName: TRSplitViewFoldDidChangeNotification object: self];
+}
+
+/* The user went back to the window: the overlay goes, as a popover does. */
+- (void)tr_parentBecameKey:(NSNotification *)n
+{
+  (void)n;
+  if ([self isFoldedPaneShown]) [self hideFoldedPane];
+}
+
+/* A place picked in an overlaid sidebar: it has done its job. */
+- (void)tr_navActivated:(NSNotification *)n
+{
+  NSView *row = [n object];
+  NSView *pane = _overlaid ? (_overlaid->view ?: _overlaid->parked) : nil;
+  if (pane && [row isKindOfClass: [NSView class]] && [row isDescendantOf: pane])
+    [self performSelector: @selector(hideFoldedPane) withObject: nil afterDelay: 0];
+}
+
+- (BOOL)tr_isRightToLeft
+{
+  NSView *v = [self superview];
+  return [v isKindOfClass: [TRBoxView class]] && [(TRBoxView *)v inheritedLayoutDirection] == TRDirectionRTL;
+}
 @end
+
+/* <fold-button split="id">: shown only while that split has a pane
+   folded away; a click shows it over the content (or puts it back). */
+@implementation TRFoldButton
+{
+  __weak TRSplitView *_split;
+}
+
+- (instancetype)initWithFrame:(NSRect)frame
+{
+  if ((self = [super initWithFrame: frame]))
+    {
+      [self setBordered: NO];
+      [self setTitle: @""];
+      [self setImagePosition: NSImageOnly];
+      [self setTarget: self];
+      [self setAction: @selector(tr_toggle:)];
+      [[self cell] setHighlightsBy: NSNoCellMask];
+    }
+  return self;
+}
+
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver: self]; }
+
+- (TRSplitView *)split
+{
+  TRSplitView *sv = _split;
+  if (sv == nil && [_splitIdentifier length] && [self window])
+    {
+      NSView *top = [[self window] contentView];
+      NSView *found = [TRLoader viewWithIdentifier: _splitIdentifier inView: top];
+      if ([found isKindOfClass: [TRSplitView class]])
+        {
+          sv = (TRSplitView *)found;
+          _split = sv;
+          [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(tr_foldChanged:)
+                                                       name: TRSplitViewFoldDidChangeNotification object: sv];
+        }
+    }
+  return sv;
+}
+
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  [self tr_sync];
+}
+
+- (void)tr_foldChanged:(NSNotification *)n { (void)n; [self tr_sync]; }
+
+- (void)tr_sync
+{
+  TRSplitView *sv = [self split];
+  BOOL show = sv != nil && [sv foldedPane] != nil;
+  if (show)
+    {
+      BOOL atEnd = [sv foldedPaneIsAtEnd];
+      NSImage *img = TRIconImage(@"sidebar-show", 16, atEnd != [sv tr_isRightToLeft]);
+      if (img) [self setImage: img];
+      if ([[self tr_accessibilityLabel] length] == 0 || [[self tr_accessibilityLabel] hasPrefix: @"Show "])
+        [self tr_setAccessibilityLabel: atEnd ? @"Show details" : @"Show sidebar"];
+    }
+  NSView *sup = [self superview];
+  if ([sup isKindOfClass: [TRBoxView class]])
+    {
+      if ([(TRBoxView *)sup isSubviewHidden: self] == show) [(TRBoxView *)sup setHidden: !show forSubview: self];
+    }
+  else if ([self isHidden] == show) [self setHidden: !show];
+}
+
+- (void)tr_toggle:(id)sender { [[self split] toggleFoldedPane: sender]; }
+@end
+

@@ -1547,6 +1547,80 @@ int main(void)
         [fw close];
       }
 
+      /* Fold-back (deployment): <fold-button split=> shows only while the
+         split's pane is folded; it shows the pane over the content, and
+         Esc, a nav-item pick or room again puts it back. */
+      {
+        Owner *ko = [Owner new];
+        TRBoxView *kb = Load(@"<column style=\"width: 100%; height: 100%\">"
+          @"<row id=\"hdr\" no-outlet=\"yes\" style=\"height: 32px\"><fold-button id=\"fbs\" no-outlet=\"yes\" split=\"outer2\"/>"
+          @"<fold-button id=\"fbi\" no-outlet=\"yes\" split=\"inner2\"/></row>"
+          @"<split id=\"outer2\" no-outlet=\"yes\" kind=\"sidebar\" collapse-below=\"auto\" style=\"flex: 1\">"
+          @"<nav-sidebar id=\"side2\" no-outlet=\"yes\" style=\"width: 240px\"><nav-item id=\"ni2\" no-outlet=\"yes\" title=\"Agents\" action=\"go:\" arg=\"agents\"/></nav-sidebar>"
+          @"<split id=\"inner2\" no-outlet=\"yes\" kind=\"inspector\" collapse-below=\"auto\">"
+          @"<column style=\"flex-grow: 1\"><label>Agents</label></column>"
+          @"<column id=\"insp2\" no-outlet=\"yes\" style=\"width: 380px\"><label>Planning agent</label></column>"
+          @"</split></split></column>", ko, &err);
+        if (kb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        NSWindow *kw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 1200, 500)
+                                                   styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [kw setReleasedWhenClosed: NO];
+        [kw setContentView: kb];
+        [kb layoutTrellis];
+        [kw orderFront: nil];
+        TRSplitView *outer = (TRSplitView *)Find(kb, @"outer2"), *inner = (TRSplitView *)Find(kb, @"inner2");
+        TRFoldButton *fbs = (TRFoldButton *)Find(kb, @"fbs"), *fbi = (TRFoldButton *)Find(kb, @"fbi");
+        TRBoxView *hdr = (TRBoxView *)Find(kb, @"hdr");
+        NSView *side = Find(kb, @"side2");
+        BOOL wideHidden = [hdr isSubviewHidden: fbs] && [hdr isSubviewHidden: fbi] && [outer foldedPane] == nil;
+        [kw setContentSize: NSMakeSize(800, 500)];
+        [kb setFrame: NSMakeRect(0, 0, 800, 500)];
+        [kb layoutTrellis];
+        BOOL sideButton = ![hdr isSubviewHidden: fbs] && [hdr isSubviewHidden: fbi] && [outer foldedPane] == side
+                          && [[fbs tr_accessibilityLabel] isEqualToString: @"Show sidebar"];
+        Expect("fold-button: hidden while nothing is folded; at 800 the sidebar's button shows, the inspector's doesn't",
+               wideHidden && sideButton);
+        [fbs performClick: nil];
+        BOOL over = [outer isFoldedPaneShown] && [side window] != nil && [side window] != kw
+                    && fabs(NSWidth([[side window] frame]) - 240) < 1;
+        Expect("...its click shows the sidebar over the content at its own width", over);
+        NSButton *pick = (NSButton *)[TRLoader viewWithIdentifier: @"tr-nav-item-title" inView: Find(kb, @"ni2")];
+        if (![pick isKindOfClass: [NSButton class]])
+          for (NSView *b in [Find(kb, @"ni2") subviews]) if ([b isKindOfClass: [NSButton class]]) pick = (NSButton *)b;
+        ko.went = nil;
+        [pick performClick: nil];
+        [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
+        Expect("...picking a place in it sends the action and puts the sidebar back",
+               [ko.went isEqualToString: @"agents"] && ![outer isFoldedPaneShown] && [side superview] == nil);
+        [kw setContentSize: NSMakeSize(600, 500)];
+        [kb setFrame: NSMakeRect(0, 0, 600, 500)];
+        [kb layoutTrellis];
+        [fbi performClick: nil];
+        NSView *insp = Find(kb, @"insp2");
+        NSWindow *iw = [insp window];
+        BOOL instead = [inner isFoldedPaneShown] && iw != nil && iw != kw && fabs(NSWidth([iw frame]) - 380) < 1
+                       && [TRLoader viewWithIdentifier: @"tr-fold-back" inView: [iw contentView]] != nil
+                       && [[fbi tr_accessibilityLabel] isEqualToString: @"Show details"];
+        Expect("...at 600 the inspector's button shows it over the content at its width, with a back button",
+               instead);
+        [inner hideFoldedPane];
+        [kw setContentSize: NSMakeSize(450, 500)];
+        [kb setFrame: NSMakeRect(0, 0, 450, 500)];
+        [kb layoutTrellis];
+        [fbi performClick: nil];
+        Expect("...and at 450, wider than most of the split, instead of the content",
+               [inner isFoldedPaneShown] && fabs(NSWidth([[insp window] frame]) - 450) < 1);
+        [inner hideFoldedPane];
+        [kw setContentSize: NSMakeSize(1200, 500)];
+        [kb setFrame: NSMakeRect(0, 0, 1200, 500)];
+        [kb layoutTrellis];
+        Expect("...and wide again both panes are back in their splits and the buttons hide",
+               [side superview] == outer && [insp superview] == inner && [hdr isSubviewHidden: fbs] && [hdr isSubviewHidden: fbi]);
+        Expect("a fold-button needs split=", Contains(ErrorText(@"<column><fold-button/></column>"), @"split="));
+        [kw close];
+      }
+
       /* <split kind="bottom-panel"> (deployment's T4): stacked, the last
          pane is the panel with the theme's look; closed and opened again
          it keeps its height, and its view lives on while closed. */

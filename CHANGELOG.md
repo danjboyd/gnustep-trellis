@@ -5,6 +5,14 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<fold-button split="id">`: a flat sidebar button, shown only while that split has a pane
+  folded away by `collapse-below=`, that shows the pane over the content (AdwOverlaySplitView,
+  NavigationSplitView): a sidebar at its own width; an inspector too, or instead of the content
+  with a back button when it's wider than three quarters of the split. Esc, a click back in the
+  window, the back button, picking a `<nav-item>` in it, or room again puts it back. TRSplitView:
+  `-foldedPane`, `-isFoldedPaneShown`, `-showFoldedPane`, `-hideFoldedPane`, `-toggleFoldedPane:`,
+  `TRSplitViewFoldDidChangeNotification`. A nav-item's title button now sends its action through
+  a relay (still the sender). Asked for by deployment.
 - **Fixed:** a foldable row-list under a pack whose template has no toggle (Adwaita's) showed no
   chevron: the loader now adds one after the heading and count. The avatar-group's "+N" circle is
   readable in dark (surface fill, text colour, a border). A list-row's subtitle and meta are meant

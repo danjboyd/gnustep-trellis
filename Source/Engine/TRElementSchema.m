@@ -249,7 +249,7 @@ static NSString *TROrList(NSArray *values)
     set = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"virtual", @"label", @"text",
                                  @"field", @"button", @"checkbox", @"radio", @"popup", @"image", @"slider",
                                  @"progress", @"separator", @"spacer", @"view", @"split", @"segmented",
-                                 @"textarea", @"popover", @"tokens", @"switch", nil];
+                                 @"textarea", @"popover", @"tokens", @"switch", @"fold-button", nil];
   });
   return set;
 }

@@ -1561,6 +1561,24 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           m[@"foldable"] = @"yes";
           rp = m;
         }
+      if ([n isEqualToString: @"avatar-group"])
+        {
+          /* Only avatars; "+N" for those past max. */
+          NSUInteger count = 0;
+          for (TRMarkupElement *c in e.children)
+            {
+              if (![c.name isEqualToString: @"avatar"])
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"element", @"<avatar-group> holds only <avatar>s, not <%@>", c.name);
+                  return nil;
+                }
+              count++;
+            }
+          NSInteger max = [rp[@"max"] integerValue] > 0 ? [rp[@"max"] integerValue] : 3;
+          NSMutableDictionary *m = [rp mutableCopy];
+          m[@"more"] = (NSInteger)count > max ? [NSString stringWithFormat: @"+%ld", (long)(count - max)] : @"";
+          rp = m;
+        }
       if ([n isEqualToString: @"avatar"])
         {
           /* Initials, and a colour as libadwaita picks one: g_str_hash of
@@ -1596,6 +1614,60 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           NSView *ini = [TRLoader viewWithIdentifier: @"tr-avatar-initials" inView: v];
           if ([[ini superview] isKindOfClass: [TRBoxView class]])
             [(TRBoxView *)[ini superview] setStyleDeclarations: [NSString stringWithFormat: @"font-size: %gpx", round(d * 0.4)] forSubview: ini];
+        }
+      if ([n isEqualToString: @"avatar-group"] && [v isKindOfClass: [TRBoxView class]])
+        {
+          /* Each avatar after the first overlaps the last by a quarter of
+             the size (as GNOME and WinUI stacks do); an avatar without its
+             own size= takes the group's; past max they're hidden and the
+             "+N" circle counts them. The lint knows this overlap is meant. */
+          CGFloat d = [rp[@"size"] doubleValue] > 0 ? [rp[@"size"] doubleValue] : 24;
+          NSInteger max = [rp[@"max"] integerValue] > 0 ? [rp[@"max"] integerValue] : 3;
+          NSString *overlap = [NSString stringWithFormat: @"margin-inline-start: -%gpx", round(d / 4)];
+          TRBoxView *slot = (TRBoxView *)[TRLoader viewWithIdentifier: @"trslot-" inView: v];
+          NSArray *kids = [slot isKindOfClass: [TRBoxView class]] ? [[slot subviews] copy] : @[];
+          NSMutableArray *names = [NSMutableArray array];
+          NSUInteger i = 0;
+          for (TRMarkupElement *c in e.children)
+            {
+              if (i >= [kids count]) break;
+              NSView *av = kids[i];
+              if (c.attributes[@"size"] == nil && [av isKindOfClass: [TRBoxView class]])
+                {
+                  [(TRBoxView *)av setStyleDeclarations: [NSString stringWithFormat: @"width: %gpx; height: %gpx", d, d]];
+                  NSView *ini = [TRLoader viewWithIdentifier: @"tr-avatar-initials" inView: av];
+                  if ([[ini superview] isKindOfClass: [TRBoxView class]])
+                    [(TRBoxView *)[ini superview] setStyleDeclarations: [NSString stringWithFormat: @"font-size: %gpx", round(d * 0.4)]
+                                                          forSubview: ini];
+                }
+              if (i > 0) [slot setStyleDeclarations: overlap forSubview: av];
+              if ((NSInteger)i >= max) [slot setHidden: YES forSubview: av];
+              if ([c.attributes[@"name"] length]) [names addObject: c.attributes[@"name"]];
+              i++;
+            }
+          NSView *more = [TRLoader viewWithIdentifier: @"tr-avatar-group-more" inView: v];
+          if ([[more superview] isKindOfClass: [TRBoxView class]] && [more isKindOfClass: [TRBoxView class]])
+            {
+              TRBoxView *mh = (TRBoxView *)[more superview];
+              if ([rp[@"more"] length] == 0) [mh setHidden: YES forSubview: more];
+              else
+                {
+                  [mh setStyleDeclarations: [NSString stringWithFormat: @"width: %gpx; height: %gpx; %@", d, d, overlap] forSubview: more];
+                  NSView *mt = [TRLoader viewWithIdentifier: @"tr-avatar-group-more-text" inView: more];
+                  if ([[mt superview] isKindOfClass: [TRBoxView class]])
+                    [(TRBoxView *)[mt superview] setStyleDeclarations: [NSString stringWithFormat: @"font-size: %gpx", round(d * 0.4)]
+                                                         forSubview: mt];
+                }
+            }
+          /* One name for the stack: "Jordan Lee, Sam Rivera and 2 more". */
+          if ([v tr_accessibilityLabel] == nil && [names count])
+            {
+              NSArray *shown = [names subarrayWithRange: NSMakeRange(0, MIN((NSUInteger)max, [names count]))];
+              NSString *label = [shown componentsJoinedByString: @", "];
+              if ([names count] > [shown count])
+                label = [NSString stringWithFormat: @"%@ and %lu more", label, (unsigned long)([names count] - [shown count])];
+              [v tr_setAccessibilityLabel: label];
+            }
         }
       if ([n isEqualToString: @"person"])
         {

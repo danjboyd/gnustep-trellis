@@ -176,6 +176,7 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
       TRLintNode(c, cp, ax, ay, vw, vh, insideScroller || clips, out);
     }
   if (isContents(n)) return;   /* its parent checked its children's overlaps */
+  if ([n[@"overlaps"] isEqual: @"allowed"]) return;   /* meant to (an avatar-group) */
   for (NSUInteger i = 0; i < [flow count]; i++)
     for (NSUInteger j = i + 1; j < [flow count]; j++)
       {

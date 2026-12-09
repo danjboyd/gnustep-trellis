@@ -83,6 +83,16 @@ int main(void)
       };
       Expect("split-pane-squeezed: a shown pane with no width is flagged, one with room isn't",
              Squeezed(0) == 1 && Squeezed(200) == 0);
+      NSUInteger (^Overlaps)(BOOL) = ^NSUInteger(BOOL allowed) {
+        NSMutableDictionary *stack = [Box(0, 0, 60, 24, @[Box(0, 0, 24, 24, nil, nil), Box(18, 0, 24, 24, nil, nil)], nil) mutableCopy];
+        if (allowed) stack[@"overlaps"] = @"allowed";
+        NSUInteger n = 0;
+        for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 100, 50, @[stack], nil), 100, 50))
+          if ([f[@"rule"] isEqualToString: @"overlap"]) n++;
+        return n;
+      };
+      Expect("overlap: children that overlap are flagged, unless their box allows it (an avatar-group)",
+             Overlaps(NO) == 1 && Overlaps(YES) == 0);
       NSUInteger (^LabelPads)(NSString *, id) = ^NSUInteger(NSString *cls, id style) {
         NSMutableDictionary *l = [@{@"class": cls, @"x": @0, @"y": @0, @"width": @80, @"height": @20} mutableCopy];
         if (style) l[@"style"] = style;

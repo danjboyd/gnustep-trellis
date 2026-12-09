@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<avatar-group max= size=>`: avatars stacked, each overlapping the last by a quarter of
+  the size, with a "+N" circle past max and one accessible name for the stack. The frame dump marks
+  it `overlaps: allowed`, and the lint's overlap rule skips such a box. Asked for by deployment.
 - **Added:** `<disclosure title=… expanded= autosave= action=>`: a line with a chevron that opens
   to show its children (a chat's folded tool call; an Expander). The title is a button (a Tab
   stop); the whole line takes the click. And `<row-list folded="yes">` (or `foldable="yes"`): a

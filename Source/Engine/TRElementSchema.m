@@ -135,7 +135,7 @@ NSSet<NSString *> *TRRoleElementNames(void)
     set = [NSSet setWithObjects: @"window-header", @"nav-sidebar", @"nav-item", @"row-list", @"list-row",
                                  @"group", @"entry-row", @"tag", @"badge", @"view-switcher", @"view-item",
                                  @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", @"page", @"form-actions", @"person",
-                                 @"avatar", @"disclosure", nil];
+                                 @"avatar", @"avatar-group", @"disclosure", nil];
   });
   return set;
 }
@@ -775,6 +775,9 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-form-actions-buttons { align-items: center; gap: var(--tr-space-s); flex-shrink: 0; }\n"
   @"  .tr-avatar { border-radius: 999px; align-items: center; justify-content: center; flex-shrink: 0; align-self: center; }\n"
   @"  .tr-avatar-initials { font-weight: bold; }\n"
+  @"  .tr-avatar-group { align-items: center; align-self: flex-start; }\n"
+  @"  .tr-avatar-group-more { background-color: var(--tr-muted); }\n"
+  @"  .tr-avatar-group-more .tr-avatar-initials { color: var(--tr-window); }\n"
   @"  .tr-avatar-color-1 { background-color: var(--tr-avatar-1); } .tr-avatar-color-1 .tr-avatar-initials { color: var(--tr-avatar-1-text); }\n"
   @"  .tr-avatar-color-2 { background-color: var(--tr-avatar-2); } .tr-avatar-color-2 .tr-avatar-initials { color: var(--tr-avatar-2-text); }\n"
   @"  .tr-avatar-color-3 { background-color: var(--tr-avatar-3); } .tr-avatar-color-3 .tr-avatar-initials { color: var(--tr-avatar-3-text); }\n"
@@ -1020,6 +1023,13 @@ static NSString *const kTRFallbackRoles =
   @"  <prop name=\"size\" type=\"number\" min=\"16\" max=\"128\" default=\"32\"/>\n"
   @"  <row class=\"tr-avatar tr-avatar-color-{color}\">"
   @"<label id=\"tr-avatar-initials\" class=\"tr-avatar-initials\">{initials}</label></row>\n"
+  @"</component>\n"
+  @"<component name=\"avatar-group\" description=\"People's avatars stacked, each overlapping the last (a chat's members)\">\n"
+  @"  <prop name=\"max\" type=\"number\" min=\"1\" max=\"20\" default=\"3\"/>\n"
+  @"  <prop name=\"size\" type=\"number\" min=\"16\" max=\"128\" default=\"24\"/>\n"
+  @"  <row class=\"tr-avatar-group\"><slot/>"
+  @"<row id=\"tr-avatar-group-more\" class=\"tr-avatar tr-avatar-group-more\">"
+  @"<label id=\"tr-avatar-group-more-text\" class=\"tr-avatar-initials\">{more}</label></row></row>\n"
   @"</component>\n"
   @"<component name=\"person\" description=\"A person: their picture (or initials) and name, optionally removable\">\n"
   @"  <prop name=\"name\" type=\"string\" default=\"\"/>\n"

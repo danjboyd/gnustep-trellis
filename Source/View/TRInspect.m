@@ -71,6 +71,11 @@ static NSDictionary *TRDumpView(NSView *v, TRNode *node)
   if (line) d[@"line"] = @(line);
   d[@"class"] = NSStringFromClass([v class]);
   if (TRIsInteractive(v)) d[@"interactive"] = @YES;
+  /* A role whose children overlap on purpose (an avatar-group's stack). */
+  {
+    extern NSString *TRRoleNameOfView(NSView *v);
+    if ([TRRoleNameOfView(v) isEqualToString: @"avatar-group"]) d[@"overlaps"] = @"allowed";
+  }
   NSRect f = [v frame];
   d[@"x"] = @(f.origin.x);
   d[@"y"] = @(f.origin.y);

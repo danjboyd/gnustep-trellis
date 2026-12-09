@@ -787,6 +787,12 @@ void TRRoleNoteLoaded(NSView *v, NSString *name, NSDictionary *props)
   objc_setAssociatedObject(v, &kTRRolePropsKey, text, OBJC_ASSOCIATION_COPY_NONATOMIC);
 }
 
+/* The role a loaded view was built for, or nil (for the frame dump). */
+NSString *TRRoleNameOfView(NSView *v)
+{
+  return v ? objc_getAssociatedObject(v, &kTRRoleNameKey) : nil;
+}
+
 static NSString *TRXMLAttr(NSString *v)
 {
   return [[[[v ?: @"" stringByReplacingOccurrencesOfString: @"&" withString: @"&amp;"]

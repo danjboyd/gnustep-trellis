@@ -133,7 +133,7 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", @"avatar", @"disclosure", nil];
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", @"avatar", @"avatar-group", @"disclosure", nil];
       Expect("the fallback pack has the in-flow roles, toast, dialog and nav, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 
@@ -1401,6 +1401,42 @@ int main(void)
         Expect("an unknown split or popover kind is an error",
                Contains(ErrorText(@"<column><split kind=\"drawer\"><box/><box/></split></column>"), @"sidebar or inspector")
                && Contains(ErrorText(@"<column><field id=\"f\" no-outlet=\"yes\"/><popover anchor=\"f\" kind=\"menu\"/></column>"), @"suggestions"));
+      }
+
+      /* <avatar-group> (deployment's T6). */
+      {
+        TRBoxView *gb = Load(@"<column><avatar-group id=\"g\" no-outlet=\"yes\" max=\"3\">"
+          @"<avatar name=\"Jordan Lee\"/><avatar name=\"Sam Rivera\"/><avatar name=\"Host agent\"/>"
+          @"<avatar name=\"Build agent\"/><avatar name=\"Planning agent\"/></avatar-group></column>", nil, &err);
+        if (gb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        [gb setFrame: NSMakeRect(0, 0, 300, 100)];
+        [gb layoutTrellis];
+        NSView *g = Find(gb, @"g");
+        NSView *slot = [TRLoader viewWithIdentifier: @"trslot-" inView: g];
+        NSArray *avs = [slot subviews];
+        NSView *more = [TRLoader viewWithIdentifier: @"tr-avatar-group-more" inView: g];
+        NSTextField *moreText = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-avatar-group-more-text" inView: g];
+        BOOL sized = [avs count] == 5 && NSWidth([avs[0] frame]) == 24 && NSHeight([avs[1] frame]) == 24;
+        NSRect a0 = [avs[0] convertRect: [avs[0] bounds] toView: gb], a1 = [avs[1] convertRect: [avs[1] bounds] toView: gb];
+        BOOL overlaps = fabs((NSMaxX(a0) - NSMinX(a1)) - 6) < 0.5;
+        BOOL hiddenPast = [(TRBoxView *)slot isSubviewHidden: avs[3]] && [(TRBoxView *)slot isSubviewHidden: avs[4]]
+                          && ![(TRBoxView *)slot isSubviewHidden: avs[2]];
+        Expect("avatar-group: avatars take the group's size (24) and each overlaps the last by a quarter",
+               sized && overlaps);
+        if (!(sized && overlaps)) printf("     a0 %s a1 %s\n", [NSStringFromRect(a0) UTF8String], [NSStringFromRect(a1) UTF8String]);
+        Expect("...past max they hide and a +N circle counts them, and the stack has one name",
+               hiddenPast && [[moreText stringValue] isEqualToString: @"+2"] && ![more isHidden]
+               && [[g tr_accessibilityLabel] isEqualToString: @"Jordan Lee, Sam Rivera, Host agent and 2 more"]);
+        NSUInteger overlapFindings = 0;
+        for (TRLintFinding *f in TRLintFindingsForView(gb, NSMakeSize(300, 100)))
+          if ([f.rule isEqualToString: @"overlap"]) overlapFindings++;
+        Expect("...and the lint knows the overlap is meant", overlapFindings == 0);
+        TRBoxView *two = Load(@"<column><avatar-group id=\"g2\" no-outlet=\"yes\"><avatar name=\"Ana Ruiz\"/><avatar name=\"Lee Chen\"/></avatar-group></column>", nil, &err);
+        Expect("...no +N within max", [[TRLoader viewWithIdentifier: @"tr-avatar-group-more" inView: Find(two, @"g2")] superview] != nil
+               && [(TRBoxView *)[[TRLoader viewWithIdentifier: @"tr-avatar-group-more" inView: Find(two, @"g2")] superview]
+                   isSubviewHidden: [TRLoader viewWithIdentifier: @"tr-avatar-group-more" inView: Find(two, @"g2")]]);
+        Expect("an avatar-group holds only avatars",
+               Contains(ErrorText(@"<column><avatar-group><label>x</label></avatar-group></column>"), @"only <avatar>"));
       }
 
       /* <disclosure> and a foldable row-list (deployment's T3, T2). */

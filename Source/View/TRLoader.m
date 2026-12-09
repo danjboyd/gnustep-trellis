@@ -1360,8 +1360,9 @@ static void TRInstallFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStr
           NSArray *after = [subs subarrayWithRange: NSMakeRange(at + 1, [subs count] - at - 1)];
           BOOL movable = YES;
           for (NSView *x in after) if (![x isKindOfClass: [TRBoxView class]]) movable = NO;
-          /* Icon-sized: a theme's button padding would push it off the text. */
-          [head addSubview: b style: @"width: 16px; height: 16px; align-self: center"];
+          /* A 24pt target around the 16pt glyph, and the head line centred
+             on it (a baseline row would leave the text above the chevron). */
+          [head addSubview: b style: @"width: 24px; height: 24px; align-self: center; margin-inline-start: -4px"];
           if (movable)
             for (NSView *x in after)
               {
@@ -1382,8 +1383,11 @@ static void TRInstallFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStr
       [toggle setImagePosition: [[toggle title] length] ? NSImageLeft : NSImageOnly];
       if ([name length] && [[toggle title] length] == 0 && [[toggle tr_accessibilityLabel] length] == 0)
         [toggle tr_setAccessibilityLabel: name];
-      /* The whole head, not only the button, takes the click. */
+      /* The whole head, not only the button, takes the click; its line
+         is centred on the 24pt button (a baseline row would leave the
+         text above the chevron). */
       NSView *head = [toggle superview];
+      if ([head isKindOfClass: [TRBoxView class]] && head != root) [(TRBoxView *)head setStyleDeclarations: @"align-items: center"];
       if ([head isKindOfClass: [TRBoxView class]] && head != root)
         {
           __weak NSButton *weakToggle = toggle;

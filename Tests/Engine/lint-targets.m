@@ -104,6 +104,17 @@ int main(void)
       };
       Expect("clipped-text: a label meant to end in an ellipsis isn't flagged for width, still is for height",
              Clipped(NO, 15) == 1 && Clipped(YES, 15) == 0 && Clipped(YES, 10) == 1);
+      NSUInteger (^IconButton)(BOOL) = ^NSUInteger(BOOL iconOnly) {
+        NSMutableDictionary *b = [@{@"class": @"NSButton", @"x": @0, @"y": @0, @"width": @24, @"height": @24,
+                                    @"intrinsic": @{@"width": @12, @"height": @12}} mutableCopy];
+        if (iconOnly) b[@"iconOnly"] = @YES;
+        NSUInteger n = 0;
+        for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 100, 50, @[b], nil), 100, 50))
+          if ([f[@"rule"] isEqualToString: @"stretched"]) n++;
+        return n;
+      };
+      Expect("stretched: a push button twice its height is flagged; a flat icon button padded to a 24px target isn't",
+             IconButton(NO) == 1 && IconButton(YES) == 0);
       NSUInteger (^LabelPads)(NSString *, id) = ^NSUInteger(NSString *cls, id style) {
         NSMutableDictionary *l = [@{@"class": cls, @"x": @0, @"y": @0, @"width": @80, @"height": @20} mutableCopy];
         if (style) l[@"style"] = style;

@@ -9,6 +9,9 @@ version may change the API listed in docs/api.md, and says so here.
   chevron: the loader now adds one after the heading and count. The avatar-group's "+N" circle is
   readable in dark (surface fill, text colour, a border). A list-row's subtitle and meta are meant
   to end in "…" when narrow, so the lint no longer calls that clipped (frame dump: `ellipsizes`).
+  The fold chevron is a 24pt target around its glyph, with the heading line centred on it; a flat
+  icon-only button's natural size is its glyph (frame dump `iconOnly`), so the lint's undersized
+  and stretched rules don't fault theme padding.
   `Tests/Integration/trellis-terminal-pane.m`: CocoaTerminal's COTTerminalView in a bottom panel
   (built outside `make`; cocoa-terminal ran it on Windows). Found by deployment.
 - **Added:** `<split kind="bottom-panel">`: the panes stack and the last one is a panel under the

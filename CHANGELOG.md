@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- Split: Home, End and the arrows move a divider only while the split has the focus. A key a pane's content doesn't handle no longer moves it on its way up the responder chain. On GNUstep a divider click no longer focuses the split; it's still a Tab stop. End (and -setDividerPositions:) now stops where the panes after it keep their minimums, instead of squeezing the pane before it (from Workforce's Windows run).
+
 ## 0.13.1 (2026-12-09)
 
 - **Added:** `<view type="X" id="i" keep="yes">`: `+replaceBox:` moves the old tree's live view

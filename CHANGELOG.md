@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<disclosure title=… expanded= autosave= action=>`: a line with a chevron that opens
+  to show its children (a chat's folded tool call; an Expander). The title is a button (a Tab
+  stop); the whole line takes the click. And `<row-list folded="yes">` (or `foldable="yes"`): a
+  chevron after the count folds the rows away, like AdwExpanderRow; `autosave=` keeps the state.
+  Both work with any pack's template: what folds is the default slot. Asked for by deployment.
 - **Added:** `<nav-item badge-kind="warning|error">`, for a count of trouble (stuck agents, failed
   jobs). The fallback draws the count in the warning or error colour; a pack draws its own (Adwaita:
   a tinted pill, once its template takes the new values). Asked for by deployment.

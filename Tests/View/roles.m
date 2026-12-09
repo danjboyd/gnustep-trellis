@@ -133,7 +133,7 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", @"avatar", nil];
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", @"avatar", @"disclosure", nil];
       Expect("the fallback pack has the in-flow roles, toast, dialog and nav, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 
@@ -1401,6 +1401,73 @@ int main(void)
         Expect("an unknown split or popover kind is an error",
                Contains(ErrorText(@"<column><split kind=\"drawer\"><box/><box/></split></column>"), @"sidebar or inspector")
                && Contains(ErrorText(@"<column><field id=\"f\" no-outlet=\"yes\"/><popover anchor=\"f\" kind=\"menu\"/></column>"), @"suggestions"));
+      }
+
+      /* <disclosure> and a foldable row-list (deployment's T3, T2). */
+      {
+        Owner *fo = [Owner new];
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey: @"TRFold test-architects"];
+        NSString *src = @"<column style=\"width: 400px\">"
+          @"<disclosure id=\"d\" no-outlet=\"yes\" title=\"Asked the Build agent · 4 min\" action=\"pickRow:\">"
+          @"<label id=\"ans\" no-outlet=\"yes\">Yes, about a day.</label></disclosure>"
+          @"<row-list id=\"arch\" no-outlet=\"yes\" heading=\"Architects\" count=\"6\" folded=\"yes\" autosave=\"test-architects\">"
+          @"<list-row id=\"r1\" no-outlet=\"yes\" title=\"Planning agent\"/></row-list>"
+          @"<row-list id=\"plain\" no-outlet=\"yes\" heading=\"Needs you\"><list-row title=\"Build agent\"/></row-list>"
+          @"</column>";
+        TRBoxView *fb = Load(src, fo, &err);
+        if (fb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        NSWindow *fw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 400) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [fw setReleasedWhenClosed: NO];
+        [fb setFrame: NSMakeRect(0, 0, 400, 400)];
+        [fw setContentView: fb];
+        [fb layoutTrellis];
+        TRBoxView *d = (TRBoxView *)Find(fb, @"d");
+        NSView *ans = Find(fb, @"ans");
+        NSButton *dt = (NSButton *)[TRLoader viewWithIdentifier: @"tr-fold-toggle" inView: d];
+        BOOL (^shown)(NSView *) = ^BOOL(NSView *x) {
+          for (NSView *y = x; y != nil && y != fb; y = [y superview])
+            if ([y window] == nil || ([[y superview] isKindOfClass: [TRBoxView class]] && [(TRBoxView *)[y superview] isSubviewHidden: y]))
+              return NO;
+          return YES;
+        };
+        BOOL closedFirst = !shown(ans) && ![[d tr_roleValueForProp: @"expanded"] boolValue];
+        [dt performClick: nil];
+        [fb layoutTrellis];
+        Expect("disclosure: closed at first; its button opens it, sends its action from the disclosure, keeps its title",
+               closedFirst && shown(ans) && [[d tr_roleValueForProp: @"expanded"] boolValue]
+               && fo.picked == d && [[dt title] hasPrefix: @"Asked the Build agent"] && [dt image] != nil);
+        /* A click at the far end of the head line closes it again. */
+        NSView *head = [dt superview];
+        NSRect hr = [head convertRect: [head bounds] toView: nil];
+        NSPoint p = NSMakePoint(NSMaxX(hr) - 3, NSMidY(hr));
+        NSView *hit = [[fw contentView] hitTest: [[[fw contentView] superview] convertPoint: p fromView: nil]];
+        NSEvent *down = [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: p modifierFlags: 0 timestamp: 0
+                                       windowNumber: [fw windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+        NSEvent *up = [NSEvent mouseEventWithType: NSEventTypeLeftMouseUp location: p modifierFlags: 0 timestamp: 0
+                                     windowNumber: [fw windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 0];
+        [hit mouseDown: down];
+        [hit mouseUp: up];
+        [fb layoutTrellis];
+        Expect("...the whole head line is the click target", !shown(ans) && ![[d tr_roleValueForProp: @"expanded"] boolValue]);
+        TRBoxView *arch = (TRBoxView *)Find(fb, @"arch"), *plain = (TRBoxView *)Find(fb, @"plain");
+        NSView *r1 = Find(fb, @"r1");
+        NSButton *at = (NSButton *)[TRLoader viewWithIdentifier: @"tr-fold-toggle" inView: arch];
+        NSButton *pt = (NSButton *)[TRLoader viewWithIdentifier: @"tr-fold-toggle" inView: plain];
+        BOOL foldedFirst = !shown(r1);
+        [at performClick: nil];
+        [fb layoutTrellis];
+        Expect("row-list folded=\"yes\": its rows start folded and its chevron opens them, named by the heading",
+               foldedFirst && shown(r1) && ![[arch tr_roleValueForProp: @"folded"] boolValue]
+               && [[at tr_accessibilityLabel] isEqualToString: @"Architects"]);
+        Expect("...a row-list without folded= has no chevron", pt != nil && !shown(pt));
+        TRBoxView *again = Load(src, fo, &err);
+        Expect("...autosave= brings back the state the user left it in",
+               ![[(TRBoxView *)Find(again, @"arch") tr_roleValueForProp: @"folded"] boolValue]);
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey: @"TRFold test-architects"];
+        Expect("a disclosure needs a title",
+               Contains(ErrorText(@"<column><disclosure><label>x</label></disclosure></column>"), @"title"));
+        [fw close];
       }
 
       /* collapse-below="auto", nested (deployment's Agents screen): the

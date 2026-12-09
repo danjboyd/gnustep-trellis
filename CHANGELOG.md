@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Changed:** a `<split>` pane hidden while the keyboard was in it gives the keyboard back to that
+  view when it's shown again (a terminal panel is ready to type in when it reopens). The terminal
+  fixture now also types into COTTerminalView before and after reopening (cocoa-terminal's
+  addition; passes on Windows with PowerShell and cmd.exe).
 - **Added:** `<fold-button split="id">`: a flat sidebar button, shown only while that split has a pane
   folded away by `collapse-below=`, that shows the pane over the content (AdwOverlaySplitView,
   NavigationSplitView): a sidebar at its own width; an inspector too, or instead of the content

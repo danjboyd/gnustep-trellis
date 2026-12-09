@@ -463,7 +463,9 @@ it a row. Lint reports this as `stretched`.
     `[split setHidden: YES forPane: pane]` in code (`-isPaneHidden:`).
     The pane and its divider leave and the other panes take its space;
     shown again, it comes back in its place at the size it had. Focus in
-    a pane being hidden moves to the next view. Use it for a sidebar or
+    a pane being hidden moves to the next view, and goes back to where it
+    was when the pane is shown again (since 0.13.1: a terminal panel the
+    user was typing in is ready to type in when it reopens). Use it for a sidebar or
     inspector the user toggles. (`-setHidden:forSubview:` is for box
     children; a pane belongs to the split.) While hidden, the pane is
     out of the view tree (its `superview` is nil): to show it again keep

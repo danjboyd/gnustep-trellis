@@ -1393,6 +1393,42 @@ int main(void)
                && Contains(ErrorText(@"<column><field id=\"f\" no-outlet=\"yes\"/><popover anchor=\"f\" kind=\"menu\"/></column>"), @"suggestions"));
       }
 
+      /* collapse-below="auto", nested (deployment's Agents screen): the
+         outer sidebar folds first, then the inner inspector; the main
+         content never gets squeezed to nothing. */
+      {
+        TRBoxView *nb = Load(@"<row>"
+          @"<split id=\"outer\" no-outlet=\"yes\" kind=\"sidebar\" collapse-below=\"auto\" style=\"flex: 1\">"
+          @"<column id=\"side\" no-outlet=\"yes\" style=\"width: 240px\"><label>Today</label></column>"
+          @"<split id=\"inner\" no-outlet=\"yes\" kind=\"inspector\" collapse-below=\"auto\">"
+          @"<column id=\"list\" no-outlet=\"yes\" style=\"flex-grow: 1\"><label>Agents</label></column>"
+          @"<column id=\"insp\" no-outlet=\"yes\" style=\"width: 380px\"><label>Planning agent</label></column>"
+          @"</split></split></row>", nil, &err);
+        if (nb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        TRSplitView *outer = (TRSplitView *)Find(nb, @"outer"), *inner = (TRSplitView *)Find(nb, @"inner");
+        NSView *side = Find(nb, @"side"), *insp = Find(nb, @"insp"), *list = Find(nb, @"list");
+        CGFloat widths[] = {1200, 800, 600, 1200};
+        BOOL sideShown[4], inspShown[4];
+        CGFloat listW[4];
+        for (int i = 0; i < 4; i++)
+          {
+            [nb setFrame: NSMakeRect(0, 0, widths[i], 400)];
+            [nb layoutTrellis];
+            sideShown[i] = ![outer isPaneHidden: side];
+            inspShown[i] = ![inner isPaneHidden: insp];
+            listW[i] = NSWidth([list frame]);
+          }
+        Expect("collapse-below=auto: wide, all three panes show",
+               sideShown[0] && inspShown[0] && listW[0] >= 360);
+        Expect("...at 800 the outer sidebar folds first and the inspector stays",
+               !sideShown[1] && inspShown[1] && listW[1] >= 360);
+        Expect("...at 600 the inspector folds too and the list fills the window",
+               !sideShown[2] && !inspShown[2] && listW[2] >= 590);
+        Expect("...and wide again, both come back", sideShown[3] && inspShown[3]);
+        Expect("collapse-below takes px or auto",
+               Contains(ErrorText(@"<row><split kind=\"sidebar\" collapse-below=\"wide\"><column/><column/></split></row>"), @"or auto"));
+      }
+
       /* -tr-system(key, fallback). */
       {
         NSColorList *sys = [NSColorList colorListNamed: @"System"];

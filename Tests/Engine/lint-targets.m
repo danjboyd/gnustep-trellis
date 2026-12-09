@@ -72,6 +72,17 @@ int main(void)
       Expect("split-pane-margin: a pane with no style, an empty or a non-string one isn't flagged",
              SplitMargins(nil) == 0 && SplitMargins(@"") == 0 && SplitMargins(@42) == 0);
       Expect("split-pane-margin: a pane with margin is still flagged", SplitMargins(@"margin: 4px") == 1);
+      NSUInteger (^Squeezed)(double) = ^NSUInteger(double mainWidth) {
+        NSMutableDictionary *split = [Box(0, 0, 600, 100, @[Box(0, 0, mainWidth, 100, nil, nil),
+                                                           Box(mainWidth + 1, 0, 600 - mainWidth - 1, 100, nil, nil)], nil) mutableCopy];
+        split[@"class"] = @"TRSplitView";
+        NSUInteger n = 0;
+        for (NSDictionary *f in TRLintFrameTree(split, 600, 100))
+          if ([f[@"rule"] isEqualToString: @"split-pane-squeezed"]) n++;
+        return n;
+      };
+      Expect("split-pane-squeezed: a shown pane with no width is flagged, one with room isn't",
+             Squeezed(0) == 1 && Squeezed(200) == 0);
       NSUInteger (^LabelPads)(NSString *, id) = ^NSUInteger(NSString *cls, id style) {
         NSMutableDictionary *l = [@{@"class": cls, @"x": @0, @"y": @0, @"width": @80, @"height": @20} mutableCopy];
         if (style) l[@"style"] = style;

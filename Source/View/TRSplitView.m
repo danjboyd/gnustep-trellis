@@ -21,6 +21,7 @@
   BOOL fromStyle;      /* sizes from the pane's style (re-read as it changes) */
   NSView *parked;      /* holds the view while it's out */
   CGFloat collapseBelow;   /* folds away while the split is shorter (0: never) */
+  BOOL collapseAuto;       /* ...shorter than this pane plus what the others need */
 }
 @end
 @implementation TRSplitPane
@@ -152,6 +153,61 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   [self applySizes];
 }
 
+- (void)setCollapsesWhenNarrowForPane:(NSView *)pane
+{
+  TRSplitPane *p = [self infoForPane: pane];
+  if (p == nil) return;
+  p->collapseAuto = YES;
+  p->collapseBelow = 0;
+  [self applySizes];
+}
+
+/* A main pane (one that doesn't fold) needs its min size, or this much
+   when it has none: about a narrow phone's width, as libadwaita's
+   breakpoints assume. */
+static const CGFloat TRSplitMainFloor = 360;
+
+/* What a folding pane would take: its initial size, else its min, else
+   its current size. */
+static CGFloat TRPaneWant(TRSplitPane *p)
+{
+  if (!isnan(p->initial)) return TRClampPane(p, p->initial);
+  if (p->min > 0) return p->min;
+  return p->size > 0 ? p->size : 0;
+}
+
+/* The length needed along `row` to show every pane not hidden by markup
+   or code, a folding pane at what it would take, a main pane at its
+   need: a nested split in the same direction counts its own panes, so an
+   outer pane folds before an inner one does. */
+- (CGFloat)tr_neededLengthAlongRow:(BOOL)row
+{
+  CGFloat need = 0;
+  NSUInteger n = 0;
+  for (TRSplitPane *p in _panes)
+    {
+      if (p->userHidden) continue;
+      n++;
+      if (p->collapseAuto || p->collapseBelow > 0) need += TRPaneWant(p);
+      else need += [self tr_needOfMainPane: p alongRow: row];
+    }
+  if (n > 1) need += [self dividerThickness] * (n - 1);
+  return need;
+}
+
+- (CGFloat)tr_needOfMainPane:(TRSplitPane *)p alongRow:(BOOL)row
+{
+  NSView *v = p->view ?: p->parked;
+  /* A box that holds only a split (how the loader nests one) asks it. */
+  while ([v isKindOfClass: [TRBoxView class]] && [[v subviews] count] == 1
+         && ![v isKindOfClass: [TRSplitView class]])
+    v = [[v subviews] firstObject];
+  if ([v isKindOfClass: [TRSplitView class]]
+      && ([(TRSplitView *)v direction] == TRSplitDirectionRow) == row)
+    return MAX(p->min, [(TRSplitView *)v tr_neededLengthAlongRow: row]);
+  return p->min > 0 ? p->min : TRSplitMainFloor;
+}
+
 - (BOOL)isPaneHidden:(NSView *)pane
 {
   TRSplitPane *p = [self infoForPane: pane];
@@ -260,8 +316,24 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
       NSSize fs = [b frame].size;
       [b.node layoutWithAvailableSize: TRSizeMake(fs.width, fs.height) direction: [b inheritedLayoutDirection]];
       CGFloat len = [self length];
+      CGFloat below = p->collapseBelow;
+      if (p->collapseAuto)
+        {
+          /* This pane, a divider, and what the panes that stay need. */
+          BOOL row = (_direction == TRSplitDirectionRow);
+          below = TRPaneWant(p);
+          NSUInteger others = 0;
+          for (TRSplitPane *q in _panes)
+            {
+              if (q == p || q->userHidden) continue;
+              others++;
+              if ((q->collapseAuto || q->collapseBelow > 0)) { if (!q->hidden) below += TRPaneWant(q); }
+              else below += [self tr_needOfMainPane: q alongRow: row];
+            }
+          below += [self dividerThickness] * others;
+        }
       p->styleHidden = (b.node.style.display == TRDisplayNone)
-                    || (p->collapseBelow > 0 && len > 0 && len < p->collapseBelow);
+                    || (below > 0 && len > 0 && len < below);
       BOOL eff = p->userHidden || p->styleHidden;
       if (eff != p->hidden) { [self park: p hidden: eff]; changed = YES; }
     }

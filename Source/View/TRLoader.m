@@ -1973,12 +1973,15 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                 {
                   /* Judged on the split's own width, not a container's. */
                   NSString *cb = a[@"collapse-below"];
-                  if (![cb hasSuffix: @"px"] || [cb doubleValue] <= 0)
+                  if ([cb isEqualToString: @"auto"])
+                    [sv setCollapsesWhenNarrowForPane: pv];
+                  else if (![cb hasSuffix: @"px"] || [cb doubleValue] <= 0)
                     {
-                      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split collapse-below=\"%@\">: a length in px", cb);
+                      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split collapse-below=\"%@\">: a length in px, or auto", cb);
                       return nil;
                     }
-                  [sv setCollapseBelow: [cb doubleValue] forPane: pv];
+                  else
+                    [sv setCollapseBelow: [cb doubleValue] forPane: pv];
                 }
             }
           else

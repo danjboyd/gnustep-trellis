@@ -58,6 +58,13 @@ TR_MAIN_THREAD
    direction (markup: collapse-below= with kind=; since 0.13), and comes
    back when it's longer, unless hidden otherwise. 0: never. */
 - (void)setCollapseBelow:(CGFloat)length forPane:(NSView *)pane;
+/* The pane folds away while the split is too short for it plus what the
+   other panes need: a pane that doesn't fold needs its min size, or 360
+   points without one; a split nested in it (same direction) needs what
+   its own panes do, so an outer sidebar folds before an inner inspector
+   (markup: collapse-below="auto"; since 0.13.1). The app shows a way
+   back (a sidebar button) while -isPaneHidden: says it's folded. */
+- (void)setCollapsesWhenNarrowForPane:(NSView *)pane;
 - (BOOL)isPaneHidden:(NSView *)pane;
 
 /* Sizing along the split's direction. NAN (initial) or 0/CGFLOAT_MAX

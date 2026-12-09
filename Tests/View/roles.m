@@ -1582,17 +1582,23 @@ int main(void)
         Expect("fold-button: hidden while nothing is folded; at 800 the sidebar's button shows, the inspector's doesn't",
                wideHidden && sideButton);
         [fbs performClick: nil];
+        BOOL dimmed = NO;
+        for (NSView *x in [[outer superview] subviews])
+          if ([NSStringFromClass([x class]) isEqualToString: @"TRFoldDim"] && NSEqualRects([x frame], [outer frame])) dimmed = YES;
         BOOL over = [outer isFoldedPaneShown] && [side window] != nil && [side window] != kw
-                    && fabs(NSWidth([[side window] frame]) - 240) < 1;
-        Expect("...its click shows the sidebar over the content at its own width", over);
+                    && fabs(NSWidth([[side window] frame]) - 240) < 1 && dimmed;
+        Expect("...its click shows the sidebar over the content at its own width, the content lightly dimmed", over);
         NSButton *pick = (NSButton *)[TRLoader viewWithIdentifier: @"tr-nav-item-title" inView: Find(kb, @"ni2")];
         if (![pick isKindOfClass: [NSButton class]])
           for (NSView *b in [Find(kb, @"ni2") subviews]) if ([b isKindOfClass: [NSButton class]]) pick = (NSButton *)b;
         ko.went = nil;
         [pick performClick: nil];
         [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
-        Expect("...picking a place in it sends the action and puts the sidebar back",
-               [ko.went isEqualToString: @"agents"] && ![outer isFoldedPaneShown] && [side superview] == nil);
+        BOOL undimmed = YES;
+        for (NSView *x in [[outer superview] subviews])
+          if ([NSStringFromClass([x class]) isEqualToString: @"TRFoldDim"]) undimmed = NO;
+        Expect("...picking a place in it sends the action and puts the sidebar back, undimmed",
+               [ko.went isEqualToString: @"agents"] && ![outer isFoldedPaneShown] && [side superview] == nil && undimmed);
         [kw setContentSize: NSMakeSize(600, 500)];
         [kb setFrame: NSMakeRect(0, 0, 600, 500)];
         [kb layoutTrellis];

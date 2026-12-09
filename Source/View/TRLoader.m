@@ -2106,7 +2106,15 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"split"])
     {
-      NSString *dir = a[@"direction"] ?: @"row";
+      /* kind="bottom-panel" (since 0.13.1) stacks: the panel is the last
+         pane, under the content (a terminal, a log). */
+      BOOL bottomPanel = [a[@"kind"] isEqualToString: @"bottom-panel"];
+      if (bottomPanel && a[@"direction"] && ![a[@"direction"] isEqualToString: @"column"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split kind=\"bottom-panel\"> stacks its panes: leave out direction= or use column");
+          return nil;
+        }
+      NSString *dir = a[@"direction"] ?: (bottomPanel ? @"column" : @"row");
       if (![dir isEqualToString: @"row"] && ![dir isEqualToString: @"column"])
         {
           if (error) *error = TRLoadError(doc, e, @"<split direction=\"%@\">: use row or column", dir);
@@ -2124,12 +2132,12 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       NSString *splitKind = a[@"kind"];
       if (splitKind && ![TRSplitKinds() containsObject: splitKind])
         {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split kind=\"%@\">: use sidebar or inspector", splitKind);
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split kind=\"%@\">: use sidebar, inspector or bottom-panel", splitKind);
           return nil;
         }
       if (a[@"collapse-below"] && !splitKind)
         {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split collapse-below=> needs kind=\"sidebar\" or \"inspector\"");
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split collapse-below=> needs kind=\"sidebar\", \"inspector\" or \"bottom-panel\"");
           return nil;
         }
       NSUInteger paneIndex = 0, paneCount = [e.children count];
@@ -2161,7 +2169,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
              the pane itself, which the split sizes. */
           NSMutableArray *base = [NSMutableArray array];
           BOOL side = splitKind != nil && (([splitKind isEqualToString: @"sidebar"] && paneIndex == 0)
-                                           || ([splitKind isEqualToString: @"inspector"] && paneIndex == paneCount - 1));
+                                           || (([splitKind isEqualToString: @"inspector"] || [splitKind isEqualToString: @"bottom-panel"])
+                                               && paneIndex == paneCount - 1));
           paneIndex++;
           if (side)
             {

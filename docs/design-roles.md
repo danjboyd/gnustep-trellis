@@ -57,7 +57,7 @@ window under WinUITheme, and a Mac window on macOS.
   - `<button kind="primary|secondary|destructive|close|undo">`
   - `<field kind="search">`
   - `<tokens>` inside an `<entry-row>`
-  - `<split kind="sidebar|inspector">`
+  - `<split kind="sidebar|inspector|bottom-panel">`
   A button without `kind=` is an ordinary button, as now.
 - **New elements, without a prefix:** window-header, nav-sidebar,
   nav-item, row-list, list-row, group, entry-row, tag, badge,
@@ -143,7 +143,7 @@ plain GNUstep theme and for any theme without a pack of its own.
 | empty-state | icon, title, text, compact (a header-sized variant that doesn't fill the page); buttons | AdwStatusPage | a centred icon, title and text | the same, with Mac metrics | the same |
 | card | (children) | `.card` | Card (layer fill, stroke, radius) | a rounded box with a material-like fill | a rounded box |
 | dialog | title, text; one content child (field, textarea, tokens or a box) under the text; buttons | AdwAlertDialog: cancel left of the default, default at the end | ContentDialog: primary first, Close last | NSAlert order: default at the right | a sheet |
-| split kind | kind=sidebar or inspector | AdwNavigationSplitView or OverlaySplitView; collapses when narrow | NavigationView pane; folds to a rail of icons | NSSplitView sidebar and inspector | TRSplitView, as now |
+| split kind | kind=sidebar or inspector; since 0.13.1 bottom-panel (stacked, the last pane is the panel: a terminal or log under the content; hide it with `-setHidden:forPane:` and it keeps its height and its view) | AdwNavigationSplitView or OverlaySplitView; collapses when narrow; a bottom panel with a top border | NavigationView pane; folds to a rail of icons | NSSplitView sidebar and inspector; a bottom pane | TRSplitView, as now |
 
 ### Decisions taken with Mail
 

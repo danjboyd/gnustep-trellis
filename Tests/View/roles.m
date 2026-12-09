@@ -1399,7 +1399,7 @@ int main(void)
                [pop isKindOfClass: [TRPopover class]] && [[pop.contentBox node].style otherDeclarations][@"background-color"] != nil
                && [pop.selectedStyle rangeOfString: @"border-radius"].location != NSNotFound);
         Expect("an unknown split or popover kind is an error",
-               Contains(ErrorText(@"<column><split kind=\"drawer\"><box/><box/></split></column>"), @"sidebar or inspector")
+               Contains(ErrorText(@"<column><split kind=\"drawer\"><box/><box/></split></column>"), @"inspector or bottom-panel")
                && Contains(ErrorText(@"<column><field id=\"f\" no-outlet=\"yes\"/><popover anchor=\"f\" kind=\"menu\"/></column>"), @"suggestions"));
       }
 
@@ -1504,6 +1504,42 @@ int main(void)
         Expect("a disclosure needs a title",
                Contains(ErrorText(@"<column><disclosure><label>x</label></disclosure></column>"), @"title"));
         [fw close];
+      }
+
+      /* <split kind="bottom-panel"> (deployment's T4): stacked, the last
+         pane is the panel with the theme's look; closed and opened again
+         it keeps its height, and its view lives on while closed. */
+      {
+        TRBoxView *pb = Load(@"<column style=\"width: 100%; height: 100%\">"
+          @"<split id=\"bp\" no-outlet=\"yes\" kind=\"bottom-panel\" style=\"flex: 1\">"
+          @"<column id=\"content\" no-outlet=\"yes\" style=\"flex-grow: 1\"><label>Agents</label></column>"
+          @"<column id=\"term\" no-outlet=\"yes\" style=\"height: 200px\"><label>$ make check</label></column>"
+          @"</split></column>", nil, &err);
+        if (pb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        [pb setFrame: NSMakeRect(0, 0, 600, 600)];
+        [pb layoutTrellis];
+        TRSplitView *bp = (TRSplitView *)Find(pb, @"bp");
+        TRBoxView *term = (TRBoxView *)Find(pb, @"term");
+        NSView *content = Find(pb, @"content");
+        NSDictionary *td = [term.node.style otherDeclarations];
+        BOOL stacked = [bp direction] == TRSplitDirectionColumn && NSHeight([term frame]) == 200
+                       && NSWidth([term frame]) == 600 && NSHeight([content frame]) > 300;
+        Expect("split kind=bottom-panel: stacked, the panel last at its height, with the theme's panel look",
+               stacked && td[@"background-color"] != nil && [content isKindOfClass: [TRBoxView class]]
+               && [((TRBoxView *)content).node.style otherDeclarations][@"background-color"] == nil);
+        [bp setDividerPositions: @[ @(600 - 260 - [bp dividerThickness]) ]];
+        [bp setHidden: YES forPane: term];
+        [pb setFrame: NSMakeRect(0, 0, 700, 700)];
+        [pb layoutTrellis];
+        BOOL closedFills = [bp isPaneHidden: term] && [term superview] == nil && NSHeight([content frame]) == 700;
+        [bp setHidden: NO forPane: term];
+        [pb layoutTrellis];
+        Expect("...closed, the content fills and the panel's view lives on; opened again it keeps the height it was dragged to",
+               closedFills && [term superview] == bp && fabs(NSHeight([term frame]) - 260) < 1);
+        if (!(closedFills && fabs(NSHeight([term frame]) - 260) < 1))
+          printf("     closedFills %d term h %g\n", closedFills, NSHeight([term frame]));
+        Expect("...and direction=\"row\" with it is an error",
+               Contains(ErrorText(@"<column><split kind=\"bottom-panel\" direction=\"row\"><box/><box/></split></column>"), @"stacks"));
       }
 
       /* collapse-below="auto", nested (deployment's Agents screen): the

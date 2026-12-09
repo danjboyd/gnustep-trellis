@@ -64,7 +64,12 @@ int main(void)
       [sc setAutohidesScrollers: YES];
       [root layoutTrellis];
       Expect("autohidesScrollers reads back YES", [sc autohidesScrollers]);
+#ifdef GNUSTEP
       Expect("short content: no vertical scroller", ![sc hasVerticalScroller]);
+#else
+      Expect("short content: AppKit hides the enabled vertical scroller",
+             [sc hasVerticalScroller] && [[sc verticalScroller] isHidden]);
+#endif
 #ifdef GNUSTEP
       Expect("gnustep-gui's own autohiding stays off", ![[sc valueForKey: @"_autohidesScrollers"] boolValue]);
 #endif

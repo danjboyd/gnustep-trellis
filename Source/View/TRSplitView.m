@@ -138,6 +138,29 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   return nil;
 }
 
+/* Puts `view` in old's pane, keeping the pane's sizes and hidden state
+   (replaceBox's keep="yes"). */
+- (BOOL)tr_exchangePane:(NSView *)old withView:(NSView *)view
+{
+  if (old == nil || view == nil || old == view) return NO;
+  for (TRSplitPane *p in _panes)
+    {
+      if (p->view != old && p->parked != old) continue;
+      if ([view superview] != nil) [view removeFromSuperview];
+      [view setFrame: [old frame]];
+      [view setAutoresizingMask: [old autoresizingMask]];
+      if (p->view == old) p->view = view;
+      if (p->parked == old) p->parked = view;
+      if (p->focusInside != nil && [p->focusInside isDescendantOf: old]) p->focusInside = nil;
+      _parking = YES;   /* the pane stays: only its view changes */
+      if ([old superview] == self) [self replaceSubview: old with: view];
+      else [old removeFromSuperview];
+      _parking = NO;
+      return YES;
+    }
+  return NO;
+}
+
 - (void)addPane:(NSView *)pane
 {
   TRSplitPane *p = [TRSplitPane new];

@@ -5,11 +5,14 @@
    - by id: focus and a field's selection, typed text, check box,
      pop-up, scroll position carry over; a bound field keeps the model's
      value;
-   - a document that doesn't load leaves the old tree in place.
+   - a document that doesn't load leaves the old tree in place;
+   - <view type= keep="yes">: the live view moves into the new tree (in a
+     box or a split pane, hidden and shown), with focus inside it.
    Prints SWAP OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRSplitView.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -29,6 +32,34 @@ static void Expect(const char *what, BOOL ok)
 @property (nonatomic, copy) NSString *name;
 @end
 @implementation Model
+@end
+
+/* A live view (a terminal, say): counts instances; the keyboard goes to
+   an inner view. */
+static int gLiveMade = 0;
+@interface LiveInner : NSView
+@end
+@implementation LiveInner
+- (BOOL)acceptsFirstResponder { return YES; }
+@end
+@interface LiveView : NSView
+@property (nonatomic, strong) LiveInner *inner;
+@end
+@implementation LiveView
+- (instancetype)initWithFrame:(NSRect)r
+{
+  if ((self = [super initWithFrame: r]))
+    {
+      gLiveMade++;
+      _inner = [[LiveInner alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+      [self addSubview: _inner];
+    }
+  return self;
+}
+@end
+@interface OtherLive : NSView
+@end
+@implementation OtherLive
 @end
 
 static TRMarkupDocument *Doc(NSString *s)
@@ -56,6 +87,13 @@ static NSString *Version(int v)
 }
 
 static NSView *Find(NSView *r, NSString *i) { return [TRLoader viewWithIdentifier: i inView: r]; }
+static NSError *ErrorFor(NSString *src)
+{
+  NSError *e = nil;
+  TRMarkupDocument *d = [TRMarkupDocument documentWithString: src name: @"e.trellis" error: &e];
+  if (d == nil) return e;
+  return [TRLoader loadDocument: d owner: nil error: &e] ? nil : e;
+}
 
 int main(void)
 {
@@ -131,6 +169,70 @@ int main(void)
       Expect("a nested box is replaced at its position (between L and R, new width)",
              mid2 != nil && [mid2 superview] == outer && NSMinX([mid2 frame]) == 30 && NSWidth([mid2 frame]) == 80
              && NSMinX([right frame]) == 110);
+
+      /* 4. keep="yes": the live view itself moves across. */
+      TRBoxView *k1 = [TRLoader loadDocument: Doc(@"<column><label>one</label>"
+                         @"<view id=\"term\" no-outlet=\"yes\" type=\"LiveView\" keep=\"yes\" style=\"height: 60px\"/>"
+                         @"<view id=\"plain\" no-outlet=\"yes\" type=\"LiveView\" style=\"height: 20px\"/></column>")
+                                         owner: nil error: &err];
+      [w setContentView: k1];
+      [k1 setFrame: NSMakeRect(0, 0, 400, 300)];
+      [k1 layoutTrellis];
+      LiveView *term = (LiveView *)Find(k1, @"term");
+      NSView *plain = Find(k1, @"plain");
+      [w makeFirstResponder: term.inner];
+      int made = gLiveMade;
+      NSError *ke = nil;
+      TRBoxView *kbad = [TRLoader replaceBox: k1 withDocument: Doc(@"<column><view id=\"term\" type=\"LiveView\" keep=\"yes\"/><nonsense/></column>")
+                                      owner: nil options: nil error: &ke];
+      Expect("keep: a version that doesn't load leaves the live view in the old tree",
+             kbad == nil && [term superview] == k1 && [w contentView] == k1);
+      TRBoxView *k2 = [TRLoader replaceBox: k1 withDocument: Doc(@"<column><label>two</label><label>more</label>"
+                         @"<view id=\"term\" no-outlet=\"yes\" type=\"LiveView\" keep=\"yes\" style=\"height: 90px\"/>"
+                         @"<view id=\"plain\" no-outlet=\"yes\" type=\"LiveView\" style=\"height: 20px\"/></column>")
+                                      owner: nil options: nil error: &err];
+      [k2 layoutTrellis];
+      if (!k2) printf("     keep swap: %s\n", [[err localizedDescription] UTF8String]);
+      Expect("keep: the same instance is in the new tree; a view without keep is new",
+             k2 != nil && Find(k2, @"term") == term && [term superview] == k2 && Find(k2, @"plain") != plain
+             && gLiveMade == made + 1);
+      Expect("keep: it takes the new version's place and style", NSHeight([term frame]) == 90
+             && [[k2 subviews] count] == 4 && [k2 nodeForSubview: term] != nil);
+      Expect("keep: the keyboard stays in it", [w firstResponder] == term.inner);
+      TRBoxView *k3 = [TRLoader replaceBox: k2 withDocument: Doc(@"<column><view id=\"term\" no-outlet=\"yes\" type=\"OtherLive\" keep=\"yes\"/></column>")
+                                      owner: nil options: nil error: &err];
+      Expect("keep: a different type= builds a new view", k3 != nil && [Find(k3, @"term") isKindOfClass: [OtherLive class]]);
+      Expect("keep needs an id", ErrorFor(@"<column><view type=\"LiveView\" keep=\"yes\"/></column>") != nil);
+
+      /* 5. In a bottom panel, hidden and shown again. */
+      NSString *(^Panel)(BOOL) = ^NSString *(BOOL hidden) {
+        return [NSString stringWithFormat: @"<column><split id=\"sp\" no-outlet=\"yes\" kind=\"bottom-panel\" style=\"flex-grow: 1\">"
+                @"<column><label>main</label></column>"
+                @"<view id=\"term\" no-outlet=\"yes\" type=\"LiveView\" keep=\"yes\" style=\"height: 80px\"%@/></split></column>",
+                hidden ? @" hidden=\"yes\"" : @""];
+      };
+      TRBoxView *p1 = [TRLoader loadDocument: Doc(Panel(NO)) owner: nil error: &err];
+      [w setContentView: p1];
+      [p1 setFrame: NSMakeRect(0, 0, 400, 300)];
+      [p1 layoutTrellis];
+      LiveView *pt = (LiveView *)Find(p1, @"term");
+      [w makeFirstResponder: pt.inner];
+      TRBoxView *p2 = [TRLoader replaceBox: p1 withDocument: Doc(Panel(NO)) owner: nil options: nil error: &err];
+      [p2 layoutTrellis];
+      TRSplitView *sp2 = (TRSplitView *)Find(p2, @"sp");
+      Expect("keep in a split pane: same instance, a pane of the new split, focus kept",
+             pt != nil && Find(p2, @"term") == pt && [pt superview] == sp2 && [[sp2 panes] containsObject: pt]
+             && [w firstResponder] == pt.inner);
+      TRBoxView *p3 = [TRLoader replaceBox: p2 withDocument: Doc(Panel(YES)) owner: nil options: nil error: &err];
+      [p3 layoutTrellis];
+      TRSplitView *sp3 = (TRSplitView *)Find(p3, @"sp");
+      Expect("...hidden in the next version: still that instance, out of the split",
+             [[sp3 panes] containsObject: pt] && [pt superview] != sp3);
+      TRBoxView *p4 = [TRLoader replaceBox: p3 withDocument: Doc(Panel(NO)) owner: nil options: nil error: &err];
+      [p4 layoutTrellis];
+      TRSplitView *sp4 = (TRSplitView *)Find(p4, @"sp");
+      Expect("...shown again: the same instance is back in the split",
+             Find(p4, @"term") == pt && [pt superview] == sp4 && NSHeight([pt frame]) > 0);
       [w close];
     }
   printf("%s\n", gFail ? "SWAP FAIL" : "SWAP OK");

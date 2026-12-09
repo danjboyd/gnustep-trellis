@@ -1398,6 +1398,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
      changed) and by a pass that shows or hides a view; a pass caused
      only by a new frame (live resize) leaves it alone. */
   BOOL _keyLoopDirty;
+  TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
   BOOL _tearingDown;
   TRLayoutTrigger *_trigger;
   TRRearmTimer *_deferTimer;      /* a burst's layout at the frame deadline */
@@ -2016,7 +2017,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
       _departedKeyedFrames[key] = [NSValue valueWithRect: [view frame]];
     }
   TRNode *n = [self nodeForSubview: view];
-  if (n != nil) [_node removeChild: n];
+  if (n != nil && n != _exchangeNode) [_node removeChild: n];
   [_signatures removeObjectForKey: view];
   TRTextMeasureCache *tc = [_textCaches objectForKey: view];
   if (tc != nil) { tc->_view = nil; [_textCaches removeObjectForKey: view]; }
@@ -2024,9 +2025,31 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
   [self scheduleLayout];
 }
 
+/* Puts `view` where `old` is, on old's node: its place, style, conditions
+   and hidden state stay (replaceBox's keep="yes"). Neither may be a
+   TRBoxView, whose node is its own. */
+- (BOOL)tr_exchangeSubview:(NSView *)old withView:(NSView *)view
+{
+  TRNode *n = [self nodeForSubview: old];
+  if (n == nil || view == nil || view == old
+      || [old isKindOfClass: [TRBoxView class]] || [view isKindOfClass: [TRBoxView class]])
+    return NO;
+  if ([view superview] != nil) [view removeFromSuperview];
+  [view setFrame: [old frame]];
+  _exchangeNode = n;
+  [old removeFromSuperview];
+  [self addSubview: view];
+  _exchangeNode = nil;
+  [n markDirty];
+  [self scheduleLayout];
+  return YES;
+}
+
 - (void)attachSubview:(NSView *)view declarations:(NSString *)declarations
 {
   TRNode *n;
+  TRNode *reuse = _exchangeNode;
+  _exchangeNode = nil;
   if ([view isKindOfClass: [TRBoxView class]])
     {
       n = [(TRBoxView *)view node];
@@ -2040,12 +2063,14 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
          it lays out as an empty box, sized by its style. (A measured node
          is rounded to the pixel grid as text is, floor/ceil, which can
          overlap a neighbour by a pixel.) */
-      n = [TRNode node];
+      n = reuse ?: [TRNode node];
+      n.measureBlock = nil;
+      n.baselineBlock = nil;
       n.context = view;
     }
   else
     {
-      n = [TRNode node];
+      n = reuse ?: [TRNode node];
       n.context = view;
       /* Cell-based controls measure through a per-leaf cache, so live
          resize mostly does no text measuring (TRTextMeasureCache). The
@@ -2072,7 +2097,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
       NSString *ident = [(id)view identifier];
       if ([ident length]) n.identifier = ident;
     }
-  [_node addChild: n];
+  if (reuse == nil) [_node addChild: n];
   if (declarations) [self setStyleDeclarations: declarations forSubview: view];
   /* A toggle's on-state style lives on its node here. */
   if ([view isKindOfClass: [TRToggleButton class]]) [(TRToggleButton *)view tr_attachedToBox: self node: n];

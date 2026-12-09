@@ -135,7 +135,7 @@ NSSet<NSString *> *TRRoleElementNames(void)
     set = [NSSet setWithObjects: @"window-header", @"nav-sidebar", @"nav-item", @"row-list", @"list-row",
                                  @"group", @"entry-row", @"tag", @"badge", @"view-switcher", @"view-item",
                                  @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", @"page", @"form-actions", @"person",
-                                 @"avatar", nil];
+                                 @"avatar", @"disclosure", nil];
   });
   return set;
 }
@@ -814,6 +814,12 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-row-list-head-end { align-items: center; gap: var(--tr-space-s); }\n"
   @"  .tr-list-row-detail { gap: var(--tr-space-xs); flex-wrap: wrap; padding-top: var(--tr-space-xs); }\n"
   @"  .tr-row-list-count { color: var(--tr-muted); }\n"
+  @"  .tr-row-list-toggle { align-self: center; }\n"
+  @"  .tr-row-list-foldable-no { display: none; }\n"
+  @"  .tr-disclosure { gap: var(--tr-space-xs); }\n"
+  @"  .tr-disclosure-head { align-items: center; }\n"
+  @"  .tr-disclosure-toggle { color: var(--tr-muted); }\n"
+  @"  .tr-disclosure-content { gap: var(--tr-space-xs); padding-inline-start: 20px; }\n"
   @"  .tr-row-list-rows { border: 1px solid var(--tr-border); border-radius: var(--tr-radius); background-color: var(--tr-surface);\n"
   @"                      -tr-separators: 1px solid var(--tr-border); }\n"
   @"  .tr-list-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }\n"
@@ -927,9 +933,15 @@ static NSString *const kTRFallbackRoles =
   @"<component name=\"row-list\" description=\"A list of things to act on\">\n"
   @"  <prop name=\"heading\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"foldable\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <prop name=\"folded\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <prop name=\"action\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"autosave\" type=\"string\" default=\"\"/>\n"
   @"  <column class=\"tr-row-list\">\n"
   @"    <row class=\"tr-row-list-head\"><label class=\"tr-row-list-heading\">{heading}</label>"
-  @"<label class=\"tr-row-list-count\">{count}</label><box class=\"tr-row-list-head-space\"/>"
+  @"<label class=\"tr-row-list-count\">{count}</label><button id=\"tr-fold-toggle\" "
+  @"class=\"tr-row-list-toggle tr-row-list-foldable-{foldable}\" bordered=\"no\" icon=\"chevron-down\"/>"
+  @"<box class=\"tr-row-list-head-space\"/>"
   @"<row class=\"tr-row-list-head-end\"><slot name=\"heading-end\"/></row></row>\n"
   @"    <column class=\"tr-row-list-rows\"><slot/></column>\n"
   @"  </column>\n"
@@ -985,6 +997,17 @@ static NSString *const kTRFallbackRoles =
   @"    <label class=\"tr-nav-item-badge tr-nav-item-badge-kind-{badge-kind} tr-nav-item-badge-{badge}\">{badge}</label>\n"
   @"    <label class=\"tr-nav-item-key\">{key}</label>\n"
   @"  </row>\n"
+  @"</component>\n"
+  @"<component name=\"disclosure\" description=\"A line that opens to show more (an expander)\">\n"
+  @"  <prop name=\"title\" type=\"string\" required=\"yes\"/>\n"
+  @"  <prop name=\"expanded\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <prop name=\"action\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"autosave\" type=\"string\" default=\"\"/>\n"
+  @"  <column class=\"tr-disclosure tr-disclosure-expanded-{expanded}\">\n"
+  @"    <row class=\"tr-disclosure-head\"><button id=\"tr-fold-toggle\" class=\"tr-disclosure-toggle\" bordered=\"no\" "
+  @"icon=\"chevron-right\">{title}</button></row>\n"
+  @"    <column class=\"tr-disclosure-content\"><slot/></column>\n"
+  @"  </column>\n"
   @"</component>\n"
   @"<component name=\"form-actions\" description=\"A form's commit buttons (and a hint), placed by the pack\">\n"
   @"  <row class=\"tr-form-actions\">\n"

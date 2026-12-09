@@ -1247,6 +1247,115 @@ static BOOL TRAllHidden(TRBoxView *b)
     if (![b isSubviewHidden: s]) return NO;
   return YES;
 }
+/* Folding for <disclosure> and a foldable row-list. The state is the
+   role's prop (expanded, or folded), so the template's {prop} classes
+   follow it; the slot (the app's content) is hidden in code, so it works
+   with any pack's template. autosave= keeps the state in the user's
+   defaults under "TRFold <name>". */
+/* A boolean prop's value: the schema gives an NSNumber, a set one a string. */
+static BOOL TRPropYes(id v)
+{
+  if ([v isKindOfClass: [NSNumber class]]) return [v boolValue];
+  return [v isKindOfClass: [NSString class]] && TRYes(v);
+}
+
+static NSString *TRFoldDefaultsKey(NSString *name)
+{
+  return [name length] ? [@"TRFold " stringByAppendingString: name] : nil;
+}
+
+static void TRApplyFold(TRBoxView *root, NSButton *toggle, NSView *body, NSString *prop, BOOL openWhenYes, BOOL open)
+{
+  NSString *value = (open == openWhenYes) ? @"yes" : @"no";
+  if (TRPropYes([root tr_roleValueForProp: prop]) != (open == openWhenYes)) [root tr_setRoleValue: value forProp: prop];
+  /* What folds is the slot, with the boxes around it that hold nothing
+     else (a row-list's bordered card), so no empty frame stays. */
+  NSView *fold = body;
+  while (fold != nil && [fold superview] != root && [[fold superview] isKindOfClass: [TRBoxView class]]
+         && [[[fold superview] subviews] count] == 1)
+    fold = [fold superview];
+  NSView *holder = [fold superview];
+  if ([holder isKindOfClass: [TRBoxView class]] && [(TRBoxView *)holder isSubviewHidden: fold] == open)
+    [(TRBoxView *)holder setHidden: !open forSubview: fold];
+  if (toggle != nil)
+    {
+      /* The chevron points at what opens: down when open, toward the
+         reading end when closed. */
+      BOOL rtl = [root inheritedLayoutDirection] == TRDirectionRTL;
+      CGFloat sz = [[toggle font] pointSize];
+      NSImage *img = TRIconImage(open ? @"chevron-down" : @"chevron-right", sz, rtl);
+      if (img) [toggle setImage: img];
+#ifndef GNUSTEP
+      if ([toggle respondsToSelector: @selector(setAccessibilityExpanded:)]) [toggle setAccessibilityExpanded: open];
+#endif
+      if ([[toggle superview] isKindOfClass: [TRBoxView class]]) [(TRBoxView *)[toggle superview] invalidateSubview: toggle];
+    }
+}
+
+@interface TRFoldTarget : NSObject
+{
+@public
+  __weak TRBoxView *root;
+  __weak NSButton *toggle;
+  __weak NSView *body;
+  __weak id owner;
+  NSString *prop, *autosave;
+  BOOL openWhenYes;
+  SEL action;
+}
+- (void)toggle:(id)sender;
+@end
+
+@implementation TRFoldTarget
+- (void)toggle:(id)sender
+{
+  TRBoxView *r = root;
+  if (r == nil) return;
+  BOOL open = TRPropYes([r tr_roleValueForProp: prop]) == openWhenYes;
+  /* Saved first: re-rendering the role for its new prop value reads it. */
+  NSString *key = TRFoldDefaultsKey(autosave);
+  if (key) [[NSUserDefaults standardUserDefaults] setBool: !open forKey: key];
+  TRApplyFold(r, toggle, body, prop, openWhenYes, !open);
+  if (action) [NSApp sendAction: action to: owner from: r];
+}
+@end
+
+static char kTRFoldTargetKey;
+
+static void TRInstallFold(TRBoxView *root, NSButton *toggle, NSView *body, NSString *prop, BOOL openWhenYes,
+                          NSString *autosave, NSString *name, SEL action, id owner)
+{
+  TRFoldTarget *t = [TRFoldTarget new];
+  t->root = root; t->toggle = toggle; t->body = body; t->owner = owner;
+  t->prop = prop; t->openWhenYes = openWhenYes; t->action = action;
+  t->autosave = [autosave length] ? [autosave copy] : nil;
+  objc_setAssociatedObject(root, &kTRFoldTargetKey, t, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  BOOL open = TRPropYes([root tr_roleValueForProp: prop]) == openWhenYes;
+  NSString *key = TRFoldDefaultsKey(t->autosave);
+  if (key && [[NSUserDefaults standardUserDefaults] objectForKey: key])
+    open = [[NSUserDefaults standardUserDefaults] boolForKey: key];
+  if (toggle != nil)
+    {
+      [toggle setTarget: t];
+      [toggle setAction: @selector(toggle:)];
+      [[toggle cell] setHighlightsBy: NSNoCellMask];
+      [toggle setImagePosition: [[toggle title] length] ? NSImageLeft : NSImageOnly];
+      if ([name length] && [[toggle title] length] == 0 && [[toggle tr_accessibilityLabel] length] == 0)
+        [toggle tr_setAccessibilityLabel: name];
+      /* The whole head, not only the button, takes the click. */
+      NSView *head = [toggle superview];
+      if ([head isKindOfClass: [TRBoxView class]] && head != root)
+        {
+          __weak NSButton *weakToggle = toggle;
+          [(TRBoxView *)head tr_setClickTarget: toggle handler: ^{
+            NSButton *b = weakToggle;
+            if (b != nil && [b isEnabled]) [b performClick: nil];
+          }];
+        }
+    }
+  TRApplyFold(root, toggle, body, prop, openWhenYes, open);
+}
+
 static void TRHideEmptyTemplateParts(NSView *v)
 {
   for (NSView *s in [[v subviews] copy])
@@ -1445,6 +1554,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           m[@"text"] = body;
           rp = m;
         }
+      if ([n isEqualToString: @"row-list"] && (a[@"folded"] || a[@"autosave"]) && !a[@"foldable"])
+        {
+          /* folded= (or autosave=) makes a row-list foldable. */
+          NSMutableDictionary *m = [rp mutableCopy];
+          m[@"foldable"] = @"yes";
+          rp = m;
+        }
       if ([n isEqualToString: @"avatar"])
         {
           /* Initials, and a colour as libadwaita picks one: g_str_hash of
@@ -1636,6 +1752,43 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                 if (b != nil && [b isEnabled] && [b action] != NULL) [NSApp sendAction: [b action] to: [b target] from: b];
               }];
             }
+        }
+      if (([n isEqualToString: @"disclosure"] || ([n isEqualToString: @"row-list"] && TRPropYes(rp[@"foldable"])))
+          && [v isKindOfClass: [TRBoxView class]])
+        {
+          /* Folding (since 0.13.1): <disclosure> opens and closes; a
+             row-list with folded= or foldable="yes" folds its rows away
+             (AdwExpanderRow, a WinUI Expander). The pack's template marks
+             its toggle button id="tr-fold-toggle" (else its first button);
+             what folds is the slot. The whole head is the click target. */
+          BOOL disc = [n isEqualToString: @"disclosure"];
+          NSString *act = rp[@"action"];
+          SEL fsel = NULL;
+          if ([act length])
+            {
+              if (!TRActionAllowed(act))
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@' is not allowed here (allowed: %@)",
+                                                        act, TRAllowedActionList());
+                  return nil;
+                }
+              fsel = NSSelectorFromString(act);
+              if (owner != nil && ![owner respondsToSelector: fsel])
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@': %@ does not implement -%@",
+                                                        act, NSStringFromClass([owner class]), act);
+                  return nil;
+                }
+            }
+          NSButton *toggle = (NSButton *)[TRLoader viewWithIdentifier: @"tr-fold-toggle" inView: v];
+          if (![toggle isKindOfClass: [NSButton class]])
+            {
+              toggle = nil;
+              for (NSView *b in [TRLoader tr_allViewsOfClass: [NSButton class] in: v]) { toggle = (NSButton *)b; break; }
+            }
+          NSView *body = [TRLoader viewWithIdentifier: @"trslot-" inView: v];   /* the default slot */
+          TRInstallFold((TRBoxView *)v, toggle, body, disc ? @"expanded" : @"folded", disc,
+                        rp[@"autosave"], disc ? rp[@"title"] : rp[@"heading"], fsel, owner);
         }
       if ([n isEqualToString: @"switch-row"])
         {

@@ -212,6 +212,7 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   BOOL _layingOut;         /* -layoutContent running */
   BOOL _horizontal;        /* scrollsHorizontally */
   BOOL _boxAsked;          /* -layoutContent called for the content box's own layout */
+  BOOL _autohide;          /* GNUstep: -autohidesScrollers, which Trellis does itself */
 }
 
 /* Also while a subclass's -layoutContent runs after [super layoutContent]
@@ -228,6 +229,24 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   if (!on) [self setHasHorizontalScroller: NO];
   [self layoutContent];
 }
+
+#ifdef GNUSTEP
+/* Trellis shows and hides the scroller itself (-layoutContentNow), so
+   gnustep-gui's own autohiding stays off. In gnustep-gui 0.32 it also
+   weighs a horizontal scroller nobody asked for: with content right at
+   the fit line, showing the vertical scroller narrowed the clip view, a
+   horizontal one came, then went, and -tile and -reflectScrolledClipView:
+   recursed until the stack overflowed (AIManager's ask view). */
+- (void)setAutohidesScrollers:(BOOL)flag
+{
+  [super setAutohidesScrollers: NO];
+  if (flag == _autohide) return;
+  _autohide = flag;
+  if ([self window] != nil) [self layoutContent];
+}
+
+- (BOOL)autohidesScrollers { return _autohide; }
+#endif
 
 - (void)trellisLayoutContentForBox
 {

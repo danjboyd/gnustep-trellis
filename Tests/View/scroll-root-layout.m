@@ -57,6 +57,17 @@ int main(void)
           Expect("root layout applies the change inside the scroll",
                  ![on isHidden] && [off isHidden] && NSMinX([on frame]) == 9 && NSMinY([on frame]) == 5);
         }
+      /* Autohiding (AIManager sets it on its scrolls): Trellis decides,
+         and on GNUstep the kit's own autohiding stays off (gnustep-gui
+         0.32's recursed with content at the fit line). */
+      NSScrollView *sc = (NSScrollView *)[TRLoader viewWithIdentifier: @"sc" inView: root];
+      [sc setAutohidesScrollers: YES];
+      [root layoutTrellis];
+      Expect("autohidesScrollers reads back YES", [sc autohidesScrollers]);
+      Expect("short content: no vertical scroller", ![sc hasVerticalScroller]);
+#ifdef GNUSTEP
+      Expect("gnustep-gui's own autohiding stays off", ![[sc valueForKey: @"_autohidesScrollers"] boolValue]);
+#endif
       [w close];
     }
   printf("SCROLLROOT %s\n", gFail ? "FAIL" : "OK");

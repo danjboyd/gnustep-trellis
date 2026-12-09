@@ -61,6 +61,20 @@ static NSString *TRAccessibilityRoleImpl(NSView *);
 /* Off only in tests that compare against a full frame pass. */
 BOOL gTRSkipUnchangedApply = YES;
 
+/* The content boxes of <scroll>s (each a layout root of its own) with a
+   layout waiting. A layout of a root outside one lays it out too, before
+   returning: the frame pass skips a subtree the engine didn't change, so
+   it never reaches the scroll view, and a change inside the scroll
+   (display: none on a row's button) waited for the content box's own
+   turn of the run loop (AIManager's ask view, 0.12 and 0.13). */
+static NSHashTable *gTRPendingContentBoxes;
+
+static BOOL TRIsScrollContentBox(TRBoxView *b)
+{
+  NSScrollView *sv = [b enclosingScrollView];
+  return [sv isKindOfClass: [TRScrollBox class]] && [(TRScrollBox *)sv contentBox] == b;
+}
+
 @interface TRBoxView (TRSchedulingForward)
 - (void)scheduleLayout;
 @end
@@ -1947,10 +1961,21 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
   [[self rootBox] scheduleLayout];
 }
 
+/* Lays out the scroll contents inside this tree that have a layout
+   waiting (gTRPendingContentBoxes). Each removes itself as it lays out;
+   one inside another goes with its outer content box's layout. */
+- (void)tr_layOutPendingScrollContents
+{
+  if ([gTRPendingContentBoxes count] == 0) return;
+  for (TRBoxView *b in [gTRPendingContentBoxes allObjects])
+    if ([gTRPendingContentBoxes containsObject: b] && b->_layoutScheduled && b != self && [b isDescendantOf: self])
+      [b layoutTrellis];
+}
+
 - (void)layoutTrellisIfNeeded
 {
   TRBoxView *root = [self rootBox];
-  if (!root->_layoutScheduled) return;
+  if (!root->_layoutScheduled) { [root tr_layOutPendingScrollContents]; return; }
   /* The performer would find nothing to do; take it off the run loop. */
   TRCancelTrigger(root, root->_trigger);
   [root runScheduledLayout];
@@ -2251,6 +2276,11 @@ static NSView *TRFocusedViewIn(NSView *box)
   _keyLoopDirty = YES;
   if (_layoutScheduled) return;
   _layoutScheduled = YES;
+  if (TRIsScrollContentBox(self))
+    {
+      if (gTRPendingContentBoxes == nil) gTRPendingContentBoxes = [NSHashTable weakObjectsHashTable];
+      [gTRPendingContentBoxes addObject: self];
+    }
   if (_trigger == nil)
     {
       _trigger = [TRLayoutTrigger new];
@@ -2415,6 +2445,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
 - (void)layoutRootBody
 {
   _layoutScheduled = NO;
+  [gTRPendingContentBoxes removeObject: self];
   _lastLayoutTime = TRMonotonicNow();
   BOOL animate = _animateNextLayout && ![[self class] reducesMotion] && [self window] != nil
                  && ![self inLiveResize];
@@ -2494,6 +2525,10 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
         }
       [_animationTimer repeatEvery: 1.0 / 60];
     }
+  /* Scroll contents inside this tree with a layout waiting (see
+     gTRPendingContentBoxes). Each removes itself as it lays out; one
+     inside another goes with its outer content box's layout. */
+  [self tr_layOutPendingScrollContents];
   if (_keyLoopDirty)
     {
       _keyLoopDirty = NO;

@@ -1360,7 +1360,8 @@ static void TRInstallFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStr
           NSArray *after = [subs subarrayWithRange: NSMakeRange(at + 1, [subs count] - at - 1)];
           BOOL movable = YES;
           for (NSView *x in after) if (![x isKindOfClass: [TRBoxView class]]) movable = NO;
-          [head addSubview: b style: @"align-self: center"];
+          /* Icon-sized: a theme's button padding would push it off the text. */
+          [head addSubview: b style: @"width: 16px; height: 16px; align-self: center"];
           if (movable)
             for (NSView *x in after)
               {

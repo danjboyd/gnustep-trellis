@@ -141,7 +141,7 @@ plain GNUstep theme and for any theme without a pack of its own.
 | kbd | text: a keycap (`<kbd>Ctrl</kbd>`) | a keycap | a keycap | a keycap | a bordered box |
 | label kind | title, subtitle, body-strong, caption, caption-heading, dim: the type ramp | title-1..4, heading, caption, caption-heading, dim-label | Title, Subtitle, BodyStrong, Caption | Mac text styles | sizes from the tokens |
 | empty-state | icon, title, text, compact (a header-sized variant that doesn't fill the page); buttons | AdwStatusPage | a centred icon, title and text | the same, with Mac metrics | the same |
-| card | (children) | `.card` | Card (layer fill, stroke, radius) | a rounded box with a material-like fill | a rounded box |
+| card | (children); since 0.13.1 `kind` (neutral, info, success, warning, error: an in-content callout, class `tr-card-{kind}`; the fallback tints the outline, a pack fills it; a full-width strip is a `banner`) | `.card` | Card (layer fill, stroke, radius) | a rounded box with a material-like fill | a rounded box |
 | dialog | title, text; one content child (field, textarea, tokens or a box) under the text; buttons | AdwAlertDialog: cancel left of the default, default at the end | ContentDialog: primary first, Close last | NSAlert order: default at the right | a sheet |
 | split kind | kind=sidebar or inspector; since 0.13.1 bottom-panel (stacked, the last pane is the panel: a terminal or log under the content; hide it with `-setHidden:forPane:` and it keeps its height and its view) | AdwNavigationSplitView or OverlaySplitView; collapses when narrow; a bottom panel with a top border | NavigationView pane; folds to a rail of icons | NSSplitView sidebar and inspector; a bottom pane | TRSplitView, as now |
 

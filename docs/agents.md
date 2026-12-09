@@ -482,7 +482,14 @@ it a row. Lint reports this as `stretched`.
     `auto`, the sidebar folds first, then the inspector. Without it, a
     narrow window squeezes the main pane to nothing (lint:
     `split-pane-squeezed`). A folded pane is hidden, so give the user a
-    way back (a sidebar button) while `-isPaneHidden:` says so.
+    way back: `<fold-button split="id"/>` (since 0.13.1), in the header,
+    shows only while that split has a pane folded; its click shows the
+    pane over the content (a sidebar at its width; an inspector too, or,
+    wider than three quarters of the split, instead of the content, with
+    a back button). Esc, a click back in the window, picking a
+    `<nav-item>` in it, or room to show it again puts it back. In code:
+    `-foldedPane`, `-showFoldedPane`, `-hideFoldedPane` and
+    `TRSplitViewFoldDidChangeNotification`.
   - Until the user drags a divider (or autosave restores sizes), a pane
     follows its CSS size as it changes, container queries included
     (since 0.13), and a pane box fills the space the split gives it.

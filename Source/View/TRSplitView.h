@@ -65,6 +65,25 @@ TR_MAIN_THREAD
    (markup: collapse-below="auto"; since 0.13.1). The app shows a way
    back (a sidebar button) while -isPaneHidden: says it's folded. */
 - (void)setCollapsesWhenNarrowForPane:(NSView *)pane;
+
+/* A pane folded away by collapse-below= can be shown over the content
+   (since 0.13.1), as AdwOverlaySplitView and NavigationSplitView do: a
+   sidebar slides over at its own width; an inspector too, or, wider than
+   most of the split, instead of the content with a back button. Esc, a
+   click back in the window, the back button, picking a <nav-item> in it,
+   or room to show it again puts it back. <fold-button split="id"> is the
+   header button for this: shown only while a pane is folded.
+   TRSplitViewFoldDidChangeNotification (object: the split) comes when a
+   pane folds or unfolds, and when the overlay opens or closes. */
+TR_EXTERN NSString *const TRSplitViewFoldDidChangeNotification;
+- (nullable NSView *)foldedPane;
+- (BOOL)isFoldedPaneShown;
+- (void)showFoldedPane;
+- (void)hideFoldedPane;
+- (void)toggleFoldedPane:(nullable id)sender;
+/* YES when the folded pane is the last (an inspector, not a sidebar). */
+- (BOOL)foldedPaneIsAtEnd;
+- (BOOL)tr_isRightToLeft;
 - (BOOL)isPaneHidden:(NSView *)pane;
 
 /* Sizing along the split's direction. NAN (initial) or 0/CGFLOAT_MAX
@@ -103,6 +122,15 @@ TR_MAIN_THREAD
 @property (nonatomic, nullable) SEL action;
 
 @end
+
+/* <fold-button split="id"> (since 0.13.1): a flat sidebar button shown
+   only while the split with that id has a pane folded away; a click
+   shows the pane over the content, or puts it back. */
+@interface TRFoldButton : NSButton
+@property (nonatomic, copy, nullable) NSString *splitIdentifier;
+@property (nonatomic, readonly, nullable) TRSplitView *split;
+@end
+
 
 TR_ASSUME_NONNULL_END
 

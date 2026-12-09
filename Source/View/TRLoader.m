@@ -1292,6 +1292,23 @@ static void TRApplyFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStrin
     }
 }
 
+@interface TRNavRelay : NSObject
+{
+@public
+  __weak id target;
+  SEL action;
+}
+- (void)fire:(id)sender;
+@end
+@implementation TRNavRelay
+- (void)fire:(id)sender
+{
+  [NSApp sendAction: action to: target from: sender];
+  [[NSNotificationCenter defaultCenter] postNotificationName: @"TRNavItemDidActivateNotification" object: sender];
+}
+@end
+static char kTRNavRelayKey;
+
 @interface TRLoader (TRFoldViews)
 + (NSArray *)tr_allViewsOfClass:(Class)cls in:(NSView *)v;
 @end
@@ -1867,6 +1884,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                 NSButton *b = weakTitle;
                 if (b != nil && [b isEnabled] && [b action] != NULL) [NSApp sendAction: [b action] to: [b target] from: b];
               }];
+              /* Every activation (click, keyboard) goes through a relay that
+                 then says so: an overlaid sidebar closes once a place is
+                 picked in it. The title stays the sender. */
+              if ([title action] != NULL)
+                {
+                  TRNavRelay *relay = [TRNavRelay new];
+                  relay->target = [title target];
+                  relay->action = [title action];
+                  objc_setAssociatedObject(title, &kTRNavRelayKey, relay, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                  [title setTarget: relay];
+                  [title setAction: @selector(fire:)];
+                }
             }
         }
       if (([n isEqualToString: @"disclosure"] || ([n isEqualToString: @"row-list"] && TRPropYes(rp[@"foldable"])))
@@ -2640,6 +2669,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"spacer"])
     v = [[NSView alloc] initWithFrame: NSZeroRect];
+  else if ([n isEqualToString: @"fold-button"])
+    {
+      /* The way to a pane a split folded away (collapse-below=). */
+      if ([a[@"split"] length] == 0)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<fold-button> needs split=\"id\" (the split whose pane folds)");
+          return nil;
+        }
+      TRFoldButton *fb = [[TRFoldButton alloc] initWithFrame: NSMakeRect(0, 0, 24, 24)];
+      fb.splitIdentifier = a[@"split"];
+      v = fb;
+    }
   else if ([n isEqualToString: @"view"])
     {
       NSString *type = a[@"type"];

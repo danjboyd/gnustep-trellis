@@ -3,11 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## Unreleased
+## 0.13.2 (2026-12-09)
 
 - **Fixed:** `-layoutTrellis` (and `-layoutTrellisIfNeeded`) on a document's root lays out the `<scroll>` contents inside it that have a change waiting, as 0.11 did. Since 0.12 the frame pass skipped the unchanged subtree holding the scroll, so a `display: none` set inside a scroll waited for the content box's own layout on a later run-loop turn (AIManager's ask view).
 - **Fixed (GNUstep):** a `<scroll>` or `<page>` with `setAutohidesScrollers: YES` no longer switches on gnustep-gui's own autohiding. Trellis already shows and hides the scroller itself. In gnustep-gui 0.32 the kit's version could recurse until the stack overflowed when the content sat right at the fit line (AIManager's ask view). `-autohidesScrollers` still reads back what was set.
-- Split: Home, End and the arrows move a divider only while the split has the focus. A key a pane's content doesn't handle no longer moves it on its way up the responder chain. On GNUstep a divider click no longer focuses the split; it's still a Tab stop. End (and -setDividerPositions:) now stops where the panes after it keep their minimums, instead of squeezing the pane before it (from Workforce's Windows run).
+- **Fixed:** split: Home, End and the arrows move a divider only while the split has the focus. A key a pane's content doesn't handle no longer moves it on its way up the responder chain. On GNUstep a divider click no longer focuses the split; it's still a Tab stop. End (and -setDividerPositions:) now stops where the panes after it keep their minimums, instead of squeezing the pane before it (from Workforce's Windows run).
 
 ## 0.13.1 (2026-12-09)
 

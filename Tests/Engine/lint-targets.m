@@ -93,6 +93,17 @@ int main(void)
       };
       Expect("overlap: children that overlap are flagged, unless their box allows it (an avatar-group)",
              Overlaps(NO) == 1 && Overlaps(YES) == 0);
+      NSUInteger (^Clipped)(BOOL, double) = ^NSUInteger(BOOL ellipsizes, double height) {
+        NSMutableDictionary *l = [@{@"class": @"NSTextField", @"x": @0, @"y": @0, @"width": @80, @"height": @(height),
+                                    @"text": @"Wants to run a script", @"needed": @{@"width": @150, @"height": @15}} mutableCopy];
+        if (ellipsizes) l[@"ellipsizes"] = @YES;
+        NSUInteger n = 0;
+        for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 200, 100, @[l], nil), 200, 100))
+          if ([f[@"rule"] isEqualToString: @"clipped-text"]) n++;
+        return n;
+      };
+      Expect("clipped-text: a label meant to end in an ellipsis isn't flagged for width, still is for height",
+             Clipped(NO, 15) == 1 && Clipped(YES, 15) == 0 && Clipped(YES, 10) == 1);
       NSUInteger (^LabelPads)(NSString *, id) = ^NSUInteger(NSString *cls, id style) {
         NSMutableDictionary *l = [@{@"class": cls, @"x": @0, @"y": @0, @"width": @80, @"height": @20} mutableCopy];
         if (style) l[@"style"] = style;

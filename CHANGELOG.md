@@ -5,6 +5,12 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a foldable row-list under a pack whose template has no toggle (Adwaita's) showed no
+  chevron: the loader now adds one after the heading and count. The avatar-group's "+N" circle is
+  readable in dark (surface fill, text colour, a border). A list-row's subtitle and meta are meant
+  to end in "…" when narrow, so the lint no longer calls that clipped (frame dump: `ellipsizes`).
+  `Tests/Integration/trellis-terminal-pane.m`: CocoaTerminal's COTTerminalView in a bottom panel
+  (built outside `make`; cocoa-terminal ran it on Windows). Found by deployment.
 - **Added:** `<split kind="bottom-panel">`: the panes stack and the last one is a panel under the
   content (a terminal, a log), with the theme's look (fallback: the sidebar colour and a top
   border; a pack sets `<kind element="split-pane" name="bottom-panel">`). Closed with

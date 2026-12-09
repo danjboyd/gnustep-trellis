@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<components header-items="native">` in a role pack: a `<window-header>` button with `icon=` becomes a native toolbar item, its icon (24pt, or `--tr-header-icon-size`) above its title as the toolbar's own caption, instead of the styled button as the item's view. GNUstep's toolbar drops custom views taller than 32pt, so an icon-above-label button vanished from the bar (fun-themes, Gumdrop). A click, the overflow menu and the button's key equivalent all press the button, so its action, `confirm=` and enabled state still apply. The default, `view`, is unchanged.
 - **Added:** the pack gallery (`Tests/Packs/gallery/`, ten standard role-only screens) and `scripts/pack-check.sh`, which renders them under a theme in each appearance and width, fails on lint errors and pack load errors, and writes a contact sheet. See docs/pack-testing.md.
 - **Added:** `trellis-render --json` lists which pack drew each role (`rolePacks`), the active theme name and any `packError`.
 - **Changed (fallback pack):** a `<split kind="sidebar">` pane starts at 220px and an inspector at 300px (an app's own width still wins), instead of half the window; a banner's buttons wrap to their own line when the text would get narrower than 160px; a list row's title, like its subtitle and meta, is meant to end in "…", so the lint doesn't call it clipped.

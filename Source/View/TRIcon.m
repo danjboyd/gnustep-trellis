@@ -409,3 +409,18 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
 #endif
 }
 @end
+
+static char kTRButtonIconKey;
+void TRSetButtonIconName(NSButton *button, NSString *icon, BOOL mirrored)
+{
+  if (button == nil) return;
+  objc_setAssociatedObject(button, &kTRButtonIconKey, [icon length] ? @[ icon, @(mirrored) ] : nil,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+NSString *TRButtonIconName(NSButton *button, BOOL *mirrored)
+{
+  NSArray *v = button ? objc_getAssociatedObject(button, &kTRButtonIconKey) : nil;
+  if (mirrored) *mirrored = [v count] == 2 && [v[1] boolValue];
+  return [v count] ? v[0] : nil;
+}

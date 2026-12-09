@@ -10,6 +10,7 @@
 #import "TRBoxView.h"
 #import "TRRoles.h"
 #import "TRNode.h"
+#import "TRIcon.h"
 
 /* -[NSWindow setSubtitle:] is macOS 11 and newer libs-gui (Adwaita
    alpha26); called only where the window answers it. */
@@ -36,6 +37,34 @@ static NSUInteger gTRHeaderSerial;
 @interface TRWindowHeader () <NSToolbarDelegate>
 @end
 
+/* A native header item's target: it presses the button, so the button's
+   own action relay (confirm=, the app's target) runs, from a click, the
+   overflow menu or the key equivalent; and it enables the item while the
+   button is enabled. */
+@interface TRHeaderItemRelay : NSObject
+@property (nonatomic, weak) NSButton *button;
+- (void)press:(id)sender;
+@end
+@implementation TRHeaderItemRelay
+- (void)press:(id)sender
+{
+  (void)sender;
+  NSButton *b = _button;
+  if (b != nil && [b isEnabled]) [b performClick: b];
+}
+- (BOOL)validateToolbarItem:(NSToolbarItem *)item { (void)item; return [_button isEnabled]; }
+- (BOOL)validateMenuItem:(NSMenuItem *)item { (void)item; return [_button isEnabled]; }
+- (BOOL)validateUserInterfaceItem:(id)item { (void)item; return [_button isEnabled]; }
+@end
+
+/* The button inside a header item's wrapper (a box holding one button). */
+static NSButton *TRHeaderItemButton(NSView *v)
+{
+  if ([v isKindOfClass: [NSButton class]]) return (NSButton *)v;
+  NSView *inner = [[v subviews] firstObject];
+  return [inner isKindOfClass: [NSButton class]] ? (NSButton *)inner : nil;
+}
+
 @implementation TRWindowHeader
 {
   NSMutableArray<NSView *> *_items;
@@ -47,6 +76,8 @@ static NSUInteger gTRHeaderSerial;
   NSString *_prefix;               /* this header's item identifiers */
   NSView *_titlebarItem;           /* the search, when the window hosts it in its title bar */
   NSString *_title, *_subtitle;
+  NSMutableDictionary<NSString *, TRHeaderItemRelay *> *_relays;   /* header-items="native" */
+  BOOL _native, _nativeShown;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -211,11 +242,21 @@ static NSUInteger gTRHeaderSerial;
       _installed = w;
       return;
     }
+  /* Decided before the toolbar exists: GNUstep asks the delegate for its
+     items as soon as it's set. */
+  _native = [[TRRolePack headerItemsForActiveTheme] isEqualToString: @"native"];
+  _relays = [NSMutableDictionary dictionary];
+  BOOL anyNative = NO;
+  if (_native)
+    for (NSView *item in _items)
+      if (TRButtonIconName(TRHeaderItemButton(item), NULL)) anyNative = YES;
+  _nativeShown = anyNative;
   _toolbar = [[NSToolbar alloc] initWithIdentifier: [@"TRHeader." stringByAppendingString: _prefix]];
   [_toolbar setDelegate: self];
   [_toolbar setAllowsUserCustomization: NO];
   [_toolbar setAutosavesConfiguration: NO];
-  [_toolbar setDisplayMode: NSToolbarDisplayModeIconOnly];
+  /* Native items show the toolbar's own caption under the icon. */
+  [_toolbar setDisplayMode: anyNative ? NSToolbarDisplayModeIconAndLabel : NSToolbarDisplayModeIconOnly];
   [w setToolbar: _toolbar];
   if (_title) [w setTitle: _title];
   if (_subtitle) TRSetWindowSubtitle(w, _subtitle);
@@ -233,10 +274,34 @@ static NSUInteger gTRHeaderSerial;
   if (w != nil && _titlebarItem != nil && [w respondsToSelector: @selector(setGSThemeTitlebarAccessoryView:)])
     [(id<TRThemeWindowHooks>)w setGSThemeTitlebarAccessoryView: nil];
   _titlebarItem = nil;
+  _relays = nil;
   [_toolbar setDelegate: nil];
   _toolbar = nil;
   _installed = nil;
 }
+
+/* A native item's button isn't in the window's view tree, so its key
+   equivalent comes through the header (which is). */
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+  NSUInteger mask = NSEventModifierFlagShift | NSEventModifierFlagControl
+                  | NSEventModifierFlagOption | NSEventModifierFlagCommand;
+  for (TRHeaderItemRelay *r in [_relays allValues])
+    {
+      NSButton *b = r.button;
+      NSString *k = [b keyEquivalent];
+      if ([k length] == 0 || ![b isEnabled]) continue;
+      if ([[event charactersIgnoringModifiers] isEqualToString: k]
+          && ([event modifierFlags] & mask) == ([b keyEquivalentModifierMask] & mask))
+        {
+          [r press: self];
+          return YES;
+        }
+    }
+  return [super performKeyEquivalent: event];
+}
+
+- (BOOL)tr_hasNativeItems { return [_relays count] > 0; }
 
 /* ---- NSToolbarDelegate ---- */
 
@@ -250,10 +315,41 @@ static NSUInteger gTRHeaderSerial;
   if (i >= [_items count]) return nil;
   NSView *v = _items[i];
   NSToolbarItem *it = [[NSToolbarItem alloc] initWithItemIdentifier: ident];
+  NSButton *nb = _native ? TRHeaderItemButton(v) : nil;
+  BOOL mirrored = NO;
+  NSString *icon = TRButtonIconName(nb, &mirrored);
+  if (icon != nil)
+    {
+      /* header-items="native": the icon at the toolbar's size, the title
+         as its caption, a press of the button as its action. */
+      CGFloat size = [[TRMarkupDocument builtinCustomProperties][@"--tr-header-icon-size"] doubleValue];
+      NSImage *img = TRIconImage(icon, size > 0 ? size : 24, mirrored);
+      TRHeaderItemRelay *relay = [TRHeaderItemRelay new];
+      relay.button = nb;
+      _relays[ident] = relay;
+      [it setLabel: [nb title] ?: @""];
+      [it setPaletteLabel: [nb title] ?: @""];
+      if (img) [it setImage: img];
+      [it setTarget: relay];
+      [it setAction: @selector(press:)];
+      [it setEnabled: [nb isEnabled]];
+      if ([[nb toolTip] length]) [it setToolTip: [nb toolTip]];
+      if ([it respondsToSelector: @selector(setVisibilityPriority:)] && [_kinds[i] isEqualToString: @"primary"])
+        [it setVisibilityPriority: NSToolbarItemVisibilityPriorityHigh];
+      return it;
+    }
   NSView *inner = [[v subviews] firstObject];
   NSString *label = [inner isKindOfClass: [NSButton class]] ? [(NSButton *)inner title]
                   : ([inner isKindOfClass: [NSTextField class]] ? [[(NSTextField *)inner cell] placeholderString] : nil);
-  [it setLabel: label ?: @""];
+  /* With native items the bar shows captions: a custom view (the search)
+     keeps its label for the overflow menu only. */
+  if (_native && _nativeShown)
+    {
+      [it setPaletteLabel: label ?: @""];
+      [it setLabel: @""];
+    }
+  else
+    [it setLabel: label ?: @""];
   [it setView: v];
 #ifdef GNUSTEP
   [it setMinSize: [v frame].size];

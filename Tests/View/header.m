@@ -311,6 +311,84 @@ int main(void)
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
 
+      /* header-items="native" (fun-themes, Gumdrop): a button with icon=
+         becomes a native toolbar item, the icon above its title as the
+         toolbar's caption; a click, the overflow menu and the key
+         equivalent press the button; the search stays a view, with no
+         caption of its own. */
+      {
+        TRRolePack *np = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\" header-items=\"native\"></components>" name: @"native pack" error: &err];
+        if (np == nil) printf("     native pack: %s\n", [[err localizedDescription] UTF8String]);
+        [TRRolePack registerPack: np forTheme: [TRRolePack activeThemeName]];
+        Expect("header-items=native reads back", [[TRRolePack headerItemsForActiveTheme] isEqualToString: @"native"]);
+        Owner *no = [Owner new];
+        NSString *src = @"<column style=\"padding: 0\">"
+          @"<window-header id=\"hdr\" no-outlet=\"yes\" title=\"Postbox\">"
+          @"<button id=\"composeButton\" kind=\"secondary\" icon=\"plus\" action=\"compose:\">New Message</button>"
+          @"<button id=\"find\" no-outlet=\"yes\" kind=\"secondary\" icon=\"back\" action=\"find:\">Reply</button>"
+          @"<field id=\"query\" kind=\"search\" placeholder=\"Search messages\"/>"
+          @"</window-header><label id=\"body\" no-outlet=\"yes\">Content</label></column>";
+        TRBoxView *nbx = [TRLoader loadDocument: [TRMarkupDocument documentWithString: src name: @"n.trellis" error: NULL]
+                                          owner: no options: nil error: &err];
+        if (nbx == nil) printf("     native doc: %s\n", [[err localizedDescription] UTF8String]);
+        NSWindow *nw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 600, 300)
+                                                   styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [nw setReleasedWhenClosed: NO];
+        [nw setContentView: nbx];
+        Turn();
+        NSToolbar *ntb = [nw toolbar];
+        NSToolbarItem *compose = nil, *search = nil;
+        for (NSToolbarItem *it in [ntb items])
+          {
+            if ([[it label] isEqualToString: @"New Message"]) compose = it;
+            if ([[it itemIdentifier] hasPrefix: @"TRHeader.search."]) search = it;
+          }
+        Expect("native: the toolbar shows icons and labels", [ntb displayMode] == NSToolbarDisplayModeIconAndLabel);
+        Expect("native: an icon button is an item with an image and its title as the label, no custom view",
+               compose != nil && [compose image] != nil && [compose view] == nil);
+        Expect("native: the item's image is the toolbar's size (24pt), not the button's",
+               compose != nil && [[compose image] size].height >= 23);
+        Expect("native: the search stays a view, its caption empty (no duplicate text)",
+               search != nil && [search view] != nil && [[search label] length] == 0
+               && [[search paletteLabel] isEqualToString: @"Search messages"]);
+        Expect("native: the search's view is in the header's window", [[search view] window] == nw);
+        int before = no.composed;
+        if (compose) [NSApp sendAction: [compose action] to: [compose target] from: compose];
+        Expect("native: a click presses the button (its action runs once)", no.composed == before + 1);
+        NSButton *cb = no.composeButton;
+        [cb setEnabled: NO];
+        BOOL valid = [[compose target] respondsToSelector: @selector(validateToolbarItem:)]
+                   && [(id)[compose target] validateToolbarItem: compose];
+        Expect("native: a disabled button disables its item (validation)", !valid);
+        [NSApp sendAction: [compose action] to: [compose target] from: compose];
+        Expect("native: ...and pressing it then does nothing", no.composed == before + 1);
+        [cb setEnabled: YES];
+        TRWindowHeader *nh = (TRWindowHeader *)[TRLoader viewWithIdentifier: @"hdr" inView: nbx];
+        [cb setKeyEquivalent: @"n"];   /* as an app sets one */
+        NSUInteger cmd = [cb keyEquivalentModifierMask];
+        NSEvent *ke = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: cmd
+                                      timestamp: 0 windowNumber: [nw windowNumber] context: nil
+                                     characters: [cb keyEquivalent] charactersIgnoringModifiers: [cb keyEquivalent]
+                                      isARepeat: NO keyCode: 0];
+        BOOL handled = [[nw contentView] performKeyEquivalent: ke];
+#ifdef GNUSTEP
+        /* The header view is hidden; AppKit may not offer a hidden view key
+           equivalents (trellis-conformance to confirm on macOS). */
+        Expect("native: the button's key equivalent still presses it, through the header",
+               [[cb keyEquivalent] length] && handled && no.composed == before + 2);
+#else
+        (void)handled;
+#endif
+        (void)nh;
+        [nw close];
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+        Expect("without the pack: back to view items", [[TRRolePack headerItemsForActiveTheme] isEqualToString: @"view"]);
+        Expect("header-items= takes only view or native", [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\" header-items=\"big\"></components>" name: @"bad" error: NULL] == nil);
+      }
+
       /* Errors. */
       Expect("a second header is an error", Contains(ErrorText(
         @"<column><window-header title=\"a\"/><window-header title=\"b\"/></column>"), @"one <window-header>"));

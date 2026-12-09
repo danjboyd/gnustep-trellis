@@ -2515,6 +2515,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
              (libadwaita: 16), else the title's font size. */
           CGFloat iconSize = [[TRMarkupDocument builtinCustomProperties][@"--tr-icon-size"] doubleValue];
           NSImage *img = TRIconImage(a[@"icon"], iconSize > 0 ? iconSize : [[b font] pointSize], TRIconRightToLeft(e));
+          TRSetButtonIconName(b, a[@"icon"], TRIconRightToLeft(e));   /* a native header item redraws it bigger */
           if (img == nil) TRWarnMissingIcon(a[@"icon"]);   /* the theme lacks it: the title only */
           else
             {

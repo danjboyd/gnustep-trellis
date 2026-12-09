@@ -106,6 +106,13 @@ NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
 - (NSString *)toastPlacement { return _toastPlacement; }
 - (void)setToastPlacement:(NSString *)p { _toastPlacement = [p copy]; }
 
++ (NSString *)headerItemsForActiveTheme
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    if (p.headerItems) return p.headerItems;
+  return @"view";
+}
+
 + (NSString *)toastPlacementForActiveTheme
 {
   for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
@@ -247,6 +254,18 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
   if (ra[@"header-order"]) p.headerOrder = list(ra[@"header-order"]);
   if (ra[@"dialog-order"]) p.dialogOrder = list(ra[@"dialog-order"]);
   if (ra[@"toast-placement"]) p.toastPlacement = ra[@"toast-placement"];
+  if (ra[@"header-items"])
+    {
+      if (![@[ @"view", @"native" ] containsObject: ra[@"header-items"]])
+        {
+          if (error)
+            *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
+              NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@: <components header-items=\"%@\">: use view or native",
+                                           name, ra[@"header-items"]]}];
+          return nil;
+        }
+      p.headerItems = ra[@"header-items"];
+    }
   if (ra[@"form-actions-placement"]) p.formActionsPlacement = ra[@"form-actions-placement"];
   if (ra[@"entry-row-meta"]) p.entryRowMeta = ra[@"entry-row-meta"];
   if (ra[@"form-actions-order"]) p.formActionsOrder = list(ra[@"form-actions-order"]);

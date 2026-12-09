@@ -125,6 +125,16 @@ TR_MAIN_THREAD
    a page's footer puts it last). Absent: the dialog order. */
 @property (nonatomic, copy, nullable) NSArray<NSString *> *formActionsOrder;
 + (NSArray<NSString *> *)formActionsOrderForActiveTheme;
+/* header-items="view|native" on <components> (after 0.13.2): how a
+   <window-header>'s buttons go into the toolbar. view (the default): the
+   styled button itself is the item's view. native: a button with icon= is
+   a native toolbar item, its icon above its title as the toolbar's own
+   caption (Aqua, NeXT); GNUstep's toolbar drops custom views taller than
+   32pt, so a big icon-and-label button can't be a view there. A click,
+   the overflow menu and the key equivalent all press the button, so its
+   action, confirm= and enabled state still apply. */
+@property (nonatomic, copy, nullable) NSString *headerItems;
++ (NSString *)headerItemsForActiveTheme;
 
 /* Token values while this pack's theme is active (--tr-radius,
    --tr-space-m, ...; the file form is <theme-tokens>). Packs earlier in

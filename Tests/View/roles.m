@@ -1439,11 +1439,6 @@ int main(void)
                              @"subtitle=\"Wants to run a script on the test server. Allow it?\"/></row-list></column>", nil, &err);
         [eb setFrame: NSMakeRect(0, 0, 160, 100)];
         [eb layoutTrellis];
-        NSUInteger clipped = 0;
-        for (TRLintFinding *f in TRLintFindingsForView(eb, NSMakeSize(160, 100)))
-          if ([f.rule isEqualToString: @"clipped-text"] && [f.message rangeOfString: @"Wants"].location == NSNotFound
-              && [f.message rangeOfString: @"Build agent"].location == NSNotFound) {}
-          else if ([f.rule isEqualToString: @"clipped-text"]) clipped++;
         NSDictionary *tree = TRFrameTreeForView(eb);
         NSMutableArray *walk = [NSMutableArray arrayWithObject: tree];
         BOOL subtitleMarked = NO;
@@ -1454,6 +1449,10 @@ int main(void)
             if (nd[@"children"]) [walk addObjectsFromArray: nd[@"children"]];
           }
         Expect("a list-row's subtitle is meant to end in an ellipsis: the frame dump says so", subtitleMarked);
+        NSUInteger clippedFindings = 0;
+        for (TRLintFinding *f in TRLintFindingsForView(eb, NSMakeSize(160, 100)))
+          if ([f.rule isEqualToString: @"clipped-text"]) clippedFindings++;
+        Expect("...so the lint doesn't call the narrow row's cut subtitle clipped", clippedFindings == 0);
         Expect("an avatar-group holds only avatars",
                Contains(ErrorText(@"<column><avatar-group><label>x</label></avatar-group></column>"), @"only <avatar>"));
       }

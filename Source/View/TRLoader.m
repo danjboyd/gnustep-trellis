@@ -1292,6 +1292,10 @@ static void TRApplyFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStrin
     }
 }
 
+@interface TRLoader (TRFoldViews)
++ (NSArray *)tr_allViewsOfClass:(Class)cls in:(NSView *)v;
+@end
+
 @interface TRFoldTarget : NSObject
 {
 @public
@@ -1334,6 +1338,41 @@ static void TRInstallFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStr
   NSString *key = TRFoldDefaultsKey(t->autosave);
   if (key && [[NSUserDefaults standardUserDefaults] objectForKey: key])
     open = [[NSUserDefaults standardUserDefaults] boolForKey: key];
+  if (toggle == nil && [name length])
+    {
+      /* The pack's template has no toggle (a row-list from before
+         folding): add a chevron button after the heading's labels. */
+      NSTextField *heading = nil;
+      for (NSView *f in [TRLoader tr_allViewsOfClass: [NSTextField class] in: root])
+        if ([[(NSTextField *)f stringValue] isEqualToString: name]) { heading = (NSTextField *)f; break; }
+      TRBoxView *head = [[heading superview] isKindOfClass: [TRBoxView class]] ? (TRBoxView *)[heading superview] : nil;
+      if (head != nil)
+        {
+          NSButton *b = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 16, 16)];
+          [b setBordered: NO];
+          [b setTitle: @""];
+          [b setIdentifier: @"tr-fold-toggle"];
+          /* After the last label of the run that starts with the heading
+             (heading, count); the boxes after it move behind the button. */
+          NSArray *subs = [[head subviews] copy];
+          NSUInteger at = [subs indexOfObject: heading];
+          while (at + 1 < [subs count] && [subs[at + 1] isKindOfClass: [NSTextField class]]) at++;
+          NSArray *after = [subs subarrayWithRange: NSMakeRange(at + 1, [subs count] - at - 1)];
+          BOOL movable = YES;
+          for (NSView *x in after) if (![x isKindOfClass: [TRBoxView class]]) movable = NO;
+          [head addSubview: b style: @"align-self: center"];
+          if (movable)
+            for (NSView *x in after)
+              {
+                BOOL wasHidden = [head isSubviewHidden: x];
+                [x removeFromSuperview];
+                [head addSubview: x];
+                if (wasHidden) [head setHidden: YES forSubview: x];
+              }
+          toggle = b;
+          t->toggle = b;
+        }
+    }
   if (toggle != nil)
     {
       [toggle setTarget: t];
@@ -1905,6 +1944,19 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           NSView *bt = [TRLoader viewWithIdentifier: @"tr-banner-title" inView: v];
           if (bt != nil && [rp[@"title"] length] == 0 && [[bt superview] isKindOfClass: [TRBoxView class]])
             [(TRBoxView *)[bt superview] setHidden: YES forSubview: bt];
+        }
+      if ([n isEqualToString: @"list-row"])
+        {
+          /* Its subtitle and meta end in "…" when the row is narrow, as
+             libadwaita's rows do: meant, so the lint doesn't call it
+             clipped. Found by text, so any pack's template works. */
+          extern void TRMarkEllipsizes(NSView *v);
+          for (NSView *t in [TRLoader tr_allViewsOfClass: [NSTextField class] in: v])
+            {
+              NSString *sv = [(NSTextField *)t stringValue];
+              if ([sv length] && ([sv isEqualToString: rp[@"subtitle"] ?: @""] || [sv isEqualToString: rp[@"meta"] ?: @""]))
+                TRMarkEllipsizes(t);
+            }
         }
       if ([n isEqualToString: @"list-row"])
         for (TRMarkupElement *c in e.children)

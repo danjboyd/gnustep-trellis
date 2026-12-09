@@ -1435,6 +1435,25 @@ int main(void)
         Expect("...no +N within max", [[TRLoader viewWithIdentifier: @"tr-avatar-group-more" inView: Find(two, @"g2")] superview] != nil
                && [(TRBoxView *)[[TRLoader viewWithIdentifier: @"tr-avatar-group-more" inView: Find(two, @"g2")] superview]
                    isSubviewHidden: [TRLoader viewWithIdentifier: @"tr-avatar-group-more" inView: Find(two, @"g2")]]);
+        TRBoxView *eb = Load(@"<column style=\"width: 160px\"><row-list><list-row id=\"el\" no-outlet=\"yes\" title=\"Build agent\" "
+                             @"subtitle=\"Wants to run a script on the test server. Allow it?\"/></row-list></column>", nil, &err);
+        [eb setFrame: NSMakeRect(0, 0, 160, 100)];
+        [eb layoutTrellis];
+        NSUInteger clipped = 0;
+        for (TRLintFinding *f in TRLintFindingsForView(eb, NSMakeSize(160, 100)))
+          if ([f.rule isEqualToString: @"clipped-text"] && [f.message rangeOfString: @"Wants"].location == NSNotFound
+              && [f.message rangeOfString: @"Build agent"].location == NSNotFound) {}
+          else if ([f.rule isEqualToString: @"clipped-text"]) clipped++;
+        NSDictionary *tree = TRFrameTreeForView(eb);
+        NSMutableArray *walk = [NSMutableArray arrayWithObject: tree];
+        BOOL subtitleMarked = NO;
+        while ([walk count])
+          {
+            NSDictionary *nd = walk[0]; [walk removeObjectAtIndex: 0];
+            if ([nd[@"text"] hasPrefix: @"Wants"] && [nd[@"ellipsizes"] boolValue]) subtitleMarked = YES;
+            if (nd[@"children"]) [walk addObjectsFromArray: nd[@"children"]];
+          }
+        Expect("a list-row's subtitle is meant to end in an ellipsis: the frame dump says so", subtitleMarked);
         Expect("an avatar-group holds only avatars",
                Contains(ErrorText(@"<column><avatar-group><label>x</label></avatar-group></column>"), @"only <avatar>"));
       }
@@ -1501,6 +1520,29 @@ int main(void)
         Expect("...autosave= brings back the state the user left it in",
                ![[(TRBoxView *)Find(again, @"arch") tr_roleValueForProp: @"folded"] boolValue]);
         [[NSUserDefaults standardUserDefaults] removeObjectForKey: @"TRFold test-architects"];
+        /* A pack whose row-list template predates folding (Adwaita's PR
+           158): the loader adds the chevron after the heading and count. */
+        TRRolePack *op = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><component name=\"row-list\">"
+          @"<prop name=\"heading\" type=\"string\" default=\"\"/><prop name=\"count\" type=\"string\" default=\"\"/>"
+          @"<column><row id=\"oh\"><label>{heading}</label><label>{count}</label><box style=\"flex-grow: 1\"/>"
+          @"<row><slot name=\"heading-end\"/></row></row><column><slot/></column></column>"
+          @"</component></components>" name: @"old pack" error: &err];
+        [TRRolePack registerPack: op forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *ob = Load(@"<column><row-list id=\"ol\" no-outlet=\"yes\" heading=\"Legacy\" count=\"2\" folded=\"yes\">"
+                             @"<list-row id=\"or1\" no-outlet=\"yes\" title=\"Old importer\"/></row-list></column>", nil, &err);
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+        [ob setFrame: NSMakeRect(0, 0, 400, 200)];
+        [ob layoutTrellis];
+        NSButton *ot = (NSButton *)[TRLoader viewWithIdentifier: @"tr-fold-toggle" inView: Find(ob, @"ol")];
+        NSArray *ohs = [[ot superview] subviews];
+        BOOL placed = [ot isKindOfClass: [NSButton class]] && [ohs count] == 5 && ohs[2] == ot && [ot image] != nil;
+        BOOL wasFolded = [(TRBoxView *)[[Find(ob, @"or1") superview] superview] isSubviewHidden: [Find(ob, @"or1") superview]]
+                         || [[Find(ob, @"or1") superview] isHidden];
+        [ot performClick: nil];
+        Expect("...a pack template without a toggle gets a chevron after the heading and count, and it works",
+               placed && ![[Find(ob, @"ol") tr_roleValueForProp: @"folded"] boolValue]);
+        if (!placed) printf("     ot %p subviews %lu wasFolded %d\n", ot, (unsigned long)[ohs count], wasFolded);
         Expect("a disclosure needs a title",
                Contains(ErrorText(@"<column><disclosure><label>x</label></disclosure></column>"), @"title"));
         [fw close];

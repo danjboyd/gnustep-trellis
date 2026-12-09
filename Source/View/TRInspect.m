@@ -25,6 +25,15 @@ NSErrorDomain const TRSnapshotErrorDomain = @"TRSnapshotErrorDomain";
 
 /* ---- Frame tree ---- */
 
+/* A label meant to end in "…" when narrow (a list-row's subtitle and
+   meta): the lint doesn't call its cut width clipped. */
+static char kTREllipsizesKey;
+void TRMarkEllipsizes(NSView *v)
+{
+  if (v) objc_setAssociatedObject(v, &kTREllipsizesKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+
 #ifndef GNUSTEP
 static NSAppearance *gAppearance;   /* the dumped tree's appearance (macOS) */
 #endif
@@ -146,6 +155,7 @@ static NSDictionary *TRDumpView(NSView *v, TRNode *node)
           if ([text length])
             {
               d[@"text"] = text;
+              if ([objc_getAssociatedObject(v, &kTREllipsizesKey) boolValue]) d[@"ellipsizes"] = @YES;
               NSSize need;
               TRViewIsClipped(v, &need);
               d[@"needed"] = @{@"width": @(ceil(need.width)), @"height": @(ceil(need.height))};

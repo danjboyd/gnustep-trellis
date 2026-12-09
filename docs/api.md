@@ -205,7 +205,10 @@ tracked (a slider drag, an open menu). Trellis can't see
 changed. To read frames right after a change, call
 `-layoutTrellisIfNeeded` (since 0.12): it lays out only if a change is
 pending, and costs nothing otherwise. `-layoutTrellis` always lays out;
-prefer letting the scheduled layout run. `-setNeedsTrellisLayout`
+prefer letting the scheduled layout run. Either one, on a document's
+root, also lays out the `<scroll>` contents inside it that have a change
+waiting (since 0.13.2; each scroll's content box is a layout root of its
+own). `-setNeedsTrellisLayout`
 schedules one for a change Trellis can't see, and `needsTrellisLayout`
 says whether one is pending. A layout re-applies frames only where the
 engine laid something out anew: an unchanged part of the tree costs

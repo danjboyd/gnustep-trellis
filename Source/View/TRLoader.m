@@ -2012,14 +2012,15 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       if ([n isEqualToString: @"list-row"])
         {
-          /* Its subtitle and meta end in "…" when the row is narrow, as
+          /* Its title, subtitle and meta end in "…" when the row is narrow, as
              libadwaita's rows do: meant, so the lint doesn't call it
              clipped. Found by text, so any pack's template works. */
           extern void TRMarkEllipsizes(NSView *v);
           for (NSView *t in [TRLoader tr_allViewsOfClass: [NSTextField class] in: v])
             {
               NSString *sv = [(NSTextField *)t stringValue];
-              if ([sv length] && ([sv isEqualToString: rp[@"subtitle"] ?: @""] || [sv isEqualToString: rp[@"meta"] ?: @""]))
+              if ([sv length] && ([sv isEqualToString: rp[@"title"] ?: @""] || [sv isEqualToString: rp[@"subtitle"] ?: @""]
+                                  || [sv isEqualToString: rp[@"meta"] ?: @""]))
                 TRMarkEllipsizes(t);
             }
         }

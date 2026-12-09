@@ -806,9 +806,12 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-person-remove-no { display: none; }\n"
   @"  .tr-page { flex-grow: 1; align-items: center; padding: var(--tr-space-l) var(--tr-space-m); }\n"
   @"  .tr-page-body { width: 100%; max-width: 640px; gap: var(--tr-space-l); }\n"
-  @"  .tr-banner { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);\n"
-  @"               background-color: var(--tr-surface); border-bottom: 1px solid var(--tr-border); }\n"
-  @"  .tr-banner-text { flex-grow: 1; flex-shrink: 1; }\n"
+  @"  .tr-banner { align-items: center; gap: var(--tr-space-s) var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);\n"
+  @"               flex-wrap: wrap; background-color: var(--tr-surface); border-bottom: 1px solid var(--tr-border); }\n"
+  /* Narrow: the text keeps a readable measure and the buttons wrap to
+     their own line, at the end (the pack gallery's stress view at 480). */
+  @"  .tr-banner-text { flex-grow: 1; flex-shrink: 1; flex-basis: 200px; min-width: 160px; }\n"
+  @"  .tr-banner-actions { margin-left: auto; }\n"
   @"  .tr-banner-title { font-weight: bold; flex-shrink: 0; }\n"
   @"  .tr-banner-warning .tr-banner-title { color: var(--tr-warning-text); }\n"
   @"  .tr-banner-error .tr-banner-title { color: var(--tr-danger); }\n"

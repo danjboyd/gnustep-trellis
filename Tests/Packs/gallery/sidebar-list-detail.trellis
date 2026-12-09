@@ -1,0 +1,68 @@
+<!-- Pack gallery: the three-pane app. A nav sidebar with badge kinds, a
+     row-list with selection and folding, an inspector. Render at 480, 900
+     and 1280: the sidebar folds first, then the inspector. Made-up data. -->
+<column class="app" no-outlet="yes">
+<split kind="sidebar" collapse-below="auto">
+  <nav-sidebar>
+    <nav-item action="noop:" title="Today" badge="3" badge-kind="accent" key="1"/>
+    <nav-item action="noop:" title="Agents" badge="3" badge-kind="error" selected="yes" key="2"/>
+    <nav-item action="noop:" title="Rulebook" badge="1" badge-kind="warning"/>
+    <nav-item action="noop:" title="Projects" badge="12"/>
+    <nav-item action="noop:" title="Archive"/>
+  </nav-sidebar>
+  <split kind="inspector" collapse-below="auto">
+    <column class="list">
+      <row class="bar"><field kind="search" placeholder="Search agents"/></row>
+      <scroll class="rows">
+        <column class="lists">
+          <row-list heading="Needs you" count="3">
+            <list-row title="Planning agent" subtitle="No progress for 3 hours, mid-import" meta="2 h" selected="yes" action="noop:">
+              <avatar slot="start" name="Planning Agent" size="32"/>
+              <tag slot="end" kind="error">Stuck</tag>
+            </list-row>
+            <list-row title="Build agent" subtitle="Wants to run a script on the test server" meta="5 min" unread="yes" action="noop:">
+              <avatar slot="start" name="Build Agent" size="32"/>
+              <tag slot="end" kind="warning">Asks</tag>
+            </list-row>
+            <list-row title="Docs agent" subtitle="Draft ready for review" meta="9:40" action="noop:">
+              <avatar slot="start" name="Docs Agent" size="32"/>
+            </list-row>
+          </row-list>
+          <row-list heading="Working" count="4" foldable="yes">
+            <list-row title="Search agent" subtitle="Indexing the archive" meta="now" action="noop:"/>
+            <list-row title="Mail agent" subtitle="Sorting 214 messages" meta="now" action="noop:"/>
+            <list-row title="Test agent" subtitle="Running 1,204 checks" meta="now" action="noop:"/>
+            <list-row title="Lint agent" subtitle="Reading the style guide" meta="1 min" action="noop:"/>
+          </row-list>
+          <row-list heading="Architects" count="6" folded="yes">
+            <list-row title="Hidden agent" subtitle="Folded away" action="noop:"/>
+          </row-list>
+        </column>
+      </scroll>
+    </column>
+    <column class="inspector">
+      <row class="who"><avatar name="Planning Agent" size="48"/><column><label kind="subtitle">Planning agent</label><label kind="dim">Started 09:12 · Project Atlas</label></column></row>
+      <card kind="error"><label kind="body-strong">No progress for 3 hours.</label><label wraps="yes">The fleet doctor nudged it and left it for you.</label></card>
+      <group heading="Details">
+        <list-row title="Model" meta="Large"/>
+        <list-row title="Host" meta="build-07"/>
+        <switch-row title="Pause when idle"><switch state="yes"/></switch-row>
+      </group>
+      <disclosure title="Last tool call · 3 h ago"><label wraps="yes">Imported 4,000 of 12,000 rows, then stopped.</label></disclosure>
+      <row class="actions"><button action="noop:">Open chat</button><button kind="primary" action="noop:">Nudge</button></row>
+    </column>
+  </split>
+</split>
+</column>
+<style>
+  .app { flex-grow: 1; }
+  .app > split { flex-grow: 1; }
+  .list { flex-grow: 1; }
+  .bar { padding: var(--tr-space-s) var(--tr-space-m); }
+  .bar field { flex-grow: 1; }
+  .rows { flex-grow: 1; }
+  .lists { gap: var(--tr-space-l); padding: var(--tr-space-m); }
+  .inspector { gap: var(--tr-space-m); padding: var(--tr-space-l); }
+  .who { gap: var(--tr-space-m); align-items: center; }
+  .actions { gap: var(--tr-space-s); justify-content: flex-end; }
+</style>

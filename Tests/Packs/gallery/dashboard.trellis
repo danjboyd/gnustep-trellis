@@ -1,0 +1,36 @@
+<!-- Pack gallery: a dashboard. Banners of each kind (with and without a
+     title and an action), cards of each kind with dim text on the tint,
+     stats, tags, progress. Made-up data. -->
+<column class="dash" no-outlet="yes">
+  <window-header title="Overview" subtitle="Updated 2 minutes ago">
+    <button kind="primary" action="noop:">New report</button>
+  </window-header>
+  <view-switcher><view-item title="Day" selected="yes"/><view-item title="Week"/><view-item title="Month"/></view-switcher>
+  <banner kind="info" title="New." text="Reports can now be shared with a link."><button action="noop:">Try it</button></banner>
+  <banner kind="success" text="All 14 agents reported in."/>
+  <banner kind="warning" title="Quiet." text="Two agents haven't reported since noon."><button action="noop:">Show</button><button action="noop:">Mute</button></banner>
+  <banner kind="error" title="Sync failed." text="The archive server didn't answer at 14:02."><button kind="primary" action="noop:">Retry</button></banner>
+  <row class="stats">
+    <card class="stat"><label kind="caption-heading">Open</label><label kind="title">24</label><label kind="dim">+3 since yesterday</label></card>
+    <card class="stat"><label kind="caption-heading">Waiting on you</label><label kind="title">5</label><tag kind="warning">2 overdue</tag></card>
+    <card class="stat"><label kind="caption-heading">Done this week</label><label kind="title">61</label><progress value="61" max="80" a11y-label="Weekly target"/></card>
+    <card class="stat"><label kind="caption-heading">Errors</label><label kind="title">1</label><tag kind="error">Sync</tag></card>
+  </row>
+  <row class="callouts">
+    <card kind="info"><label kind="body-strong">Info</label><label wraps="yes">The fleet doctor checks every hour.</label><label kind="dim">Dim secondary text</label></card>
+    <card kind="success"><label kind="body-strong">Success</label><label wraps="yes">All agents reported in.</label><label kind="dim">Dim secondary text</label></card>
+    <card kind="warning"><label kind="body-strong">Warning</label><label wraps="yes">Two agents are quiet.</label><label kind="dim">Dim secondary text</label></card>
+    <card kind="error"><label kind="body-strong">Error</label><label wraps="yes">No progress for 3 hours.</label><label kind="dim">Dim secondary text</label></card>
+  </row>
+  <row-list heading="Recent" count="3">
+    <list-row title="Weekly summary" subtitle="Shared with 4 people" meta="Mon"><tag slot="end" kind="success">Sent</tag></list-row>
+    <list-row title="Import status" subtitle="4,000 of 12,000 rows" meta="9:04"><tag slot="end" kind="accent">Running</tag></list-row>
+    <list-row title="Archive sync" subtitle="Server didn't answer" meta="14:02"><tag slot="end" kind="error">Failed</tag></list-row>
+  </row-list>
+</column>
+<style>
+  .dash { gap: var(--tr-space-m); padding: var(--tr-space-l); }
+  .stats, .callouts { gap: var(--tr-space-m); flex-wrap: wrap; }
+  .stat { flex-grow: 1; flex-basis: 160px; gap: var(--tr-space-xs); }
+  .callouts card { flex-grow: 1; flex-basis: 180px; }
+</style>

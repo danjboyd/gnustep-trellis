@@ -1,0 +1,29 @@
+<!-- Pack gallery: the hard cases. Long German compounds, wrapping check
+     box and radio titles at 480 (winuitheme #232), right-to-left text,
+     big numbers in badges, a large title, a long button label. -->
+<column class="stress" no-outlet="yes">
+  <label kind="title" wraps="yes">Datenschutzgrundverordnungskonformitätsprüfung</label>
+  <banner kind="warning" title="Achtung." text="Die Kraftfahrzeughaftpflichtversicherungsbeitragsrückerstattung wurde noch nicht bearbeitet."><button action="noop:">Rechtsschutzversicherungsgesellschaften öffnen</button></banner>
+  <group heading="Benachrichtigungseinstellungen" description="Diese Einstellungen gelten für alle Geräte, auf denen Sie angemeldet sind, einschließlich Mobiltelefonen und Tablets.">
+    <switch-row title="Benachrichtigungen bei Statusänderungen der Arbeitsablaufautomatisierung" subtitle="Auch wenn die Anwendung im Hintergrund läuft"><switch state="yes"/></switch-row>
+    <entry-row label="Unternehmensbezeichnung" help="Wie sie auf Rechnungen und Lieferscheinen erscheint"><field placeholder="Musterfirma GmbH &amp; Co. KG"/></entry-row>
+  </group>
+  <column class="wrapchecks">
+    <checkbox wraps="yes" state="on">Send me a weekly summary of everything that happened in all of my projects, including the archived ones</checkbox>
+    <checkbox wraps="yes">Also include the projects I was invited to but haven't opened yet</checkbox>
+    <radio wraps="yes" state="on" action="noop:">Keep a copy of every message on this computer, even after it's deleted on the server</radio>
+    <radio wraps="yes" action="noop:">Keep only the last 30 days</radio>
+  </column>
+  <row-list heading="Badges and meta" count="3">
+    <list-row title="A very long subject line that should truncate or wrap rather than push the meta out of the row" subtitle="Someone with an unusually long display name, Esq." meta="Yesterday, 23:59"><badge slot="end" count="9999"/></list-row>
+    <list-row title="مرحبا بالعالم" subtitle="نص من اليمين إلى اليسار" meta="الثلاثاء"><tag slot="end" kind="accent">جديد</tag></list-row>
+    <list-row title="שלום עולם" subtitle="טקסט מימין לשמאל" meta="יום ג׳"/>
+  </row-list>
+  <row class="btns"><button kind="primary" action="noop:">Save and continue to the next step</button><button action="noop:">Cancel</button></row>
+  <row class="tags"><tag kind="neutral">Ausnahmegenehmigung</tag><tag kind="accent">Zwischenstand</tag><tag kind="success">Abgeschlossen</tag><tag kind="warning">Überfällig</tag><tag kind="error">Fehlgeschlagen</tag></row>
+</column>
+<style>
+  .stress { gap: var(--tr-space-m); padding: var(--tr-space-l); }
+  .wrapchecks { gap: var(--tr-space-s); }
+  .btns, .tags { gap: var(--tr-space-s); flex-wrap: wrap; }
+</style>

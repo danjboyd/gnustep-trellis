@@ -330,9 +330,14 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
                                  @"padding: var(--tr-space-xs) var(--tr-space-m)"
                      forElement: @"button" kind: @"destructive"];
       [fallback setDeclarations: @"width: 220px" forElement: @"field" kind: @"search"];
-      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-right: 1px solid var(--tr-border)"
+      /* A side pane starts at a sidebar's width, not half the window (the
+         pack gallery's sidebar-list-detail at 900). The app's own width
+         on the pane wins; a drag wins over both. */
+      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-right: 1px solid var(--tr-border); "
+                                 @"width: 220px; min-width: 160px"
                      forElement: @"split-pane" kind: @"sidebar"];
-      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-left: 1px solid var(--tr-border)"
+      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-left: 1px solid var(--tr-border); "
+                                 @"width: 300px; min-width: 220px"
                      forElement: @"split-pane" kind: @"inspector"];
       [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-top: 1px solid var(--tr-border)"
                      forElement: @"split-pane" kind: @"bottom-panel"];

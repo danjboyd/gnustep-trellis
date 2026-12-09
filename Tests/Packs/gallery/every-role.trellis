@@ -1,0 +1,90 @@
+<!-- Pack gallery: every role, in each of its kinds, side by side. Made-up data. -->
+<column class="gallery" no-outlet="yes">
+  <label kind="title">Every role</label>
+
+  <label kind="caption-heading">Buttons</label>
+  <row class="line">
+    <button kind="primary" action="noop:">Primary</button>
+    <button kind="secondary" action="noop:">Secondary</button>
+    <button action="noop:">Plain</button>
+    <button kind="flat" action="noop:">Flat</button>
+    <button kind="destructive" confirm="Delete the draft?" action="noop:">Delete</button>
+    <button kind="primary" enabled="no" action="noop:">Disabled</button>
+  </row>
+  <row class="line">
+    <button kind="pill" checked="yes" action="noop:">Waiting</button>
+    <button kind="pill" checked="no" action="noop:">Blocked</button>
+    <button kind="pill" checked="no" action="noop:">Done</button>
+    <field kind="search" placeholder="Search"/>
+  </row>
+
+  <label kind="caption-heading">Type ramp</label>
+  <label kind="title">Title</label>
+  <label kind="subtitle">Subtitle</label>
+  <label kind="body-strong">Body strong</label>
+  <label>Body text, the default.</label>
+  <label kind="caption">Caption</label>
+  <label kind="dim">Dim secondary text</label>
+  <row class="line"><kbd>Ctrl</kbd><label>+</label><kbd>K</kbd><label kind="caption">to search</label></row>
+
+  <label kind="caption-heading">Tags, badges, avatars</label>
+  <row class="line">
+    <tag kind="neutral">Neutral</tag><tag kind="accent">Accent</tag><tag kind="success">Success</tag>
+    <tag kind="warning">Warning</tag><tag kind="error">Error</tag>
+    <badge count="3"/><badge count="128"/>
+  </row>
+  <row class="line">
+    <avatar name="Jordan Lee"/><avatar name="Sam Rivera" size="48"/><avatar name="Hana Abe" size="24"/>
+    <avatar-group max="3"><avatar name="Jordan Lee"/><avatar name="Sam Rivera"/><avatar name="Hana Abe"/><avatar name="Ola Berg"/><avatar name="Ravi Nair"/></avatar-group>
+  </row>
+
+  <label kind="caption-heading">View switcher</label>
+  <view-switcher>
+    <view-item title="List" icon="list-bullet" selected="yes"/>
+    <view-item title="Files" icon="attach"/>
+    <view-item title="Search" icon="search"/>
+  </view-switcher>
+
+  <label kind="caption-heading">Banners</label>
+  <banner kind="info" title="Update ready." text="Relaunch to use the new version.">
+    <button kind="primary" action="noop:">Relaunch</button>
+  </banner>
+  <banner kind="warning" text="Two agents have been quiet since noon."/>
+  <banner kind="error" title="Sync failed." text="The server didn't answer.">
+    <button action="noop:">Retry</button>
+    <button action="noop:">Details</button>
+  </banner>
+
+  <label kind="caption-heading">Cards</label>
+  <row class="cards">
+    <card><label kind="body-strong">Neutral</label><label kind="dim">Dim text</label></card>
+    <card kind="info"><label kind="body-strong">Info</label><label kind="dim">Dim text</label></card>
+    <card kind="success"><label kind="body-strong">Success</label><label kind="dim">Dim text</label></card>
+    <card kind="warning"><label kind="body-strong">Warning</label><label kind="dim">Dim text</label></card>
+    <card kind="error"><label kind="body-strong">Error</label><label kind="dim">Dim text</label></card>
+  </row>
+
+  <label kind="caption-heading">Lists and groups</label>
+  <row-list heading="Needs you" count="2">
+    <list-row title="Quarterly plan" subtitle="Jordan Lee" meta="11:21" unread="yes" selected="yes">
+      <tag slot="end" kind="accent">Reply</tag>
+    </list-row>
+    <list-row title="Team offsite" subtitle="Sam Rivera" meta="Tue"><badge slot="end" count="3"/></list-row>
+  </row-list>
+  <group heading="Account" description="How others see you.">
+    <entry-row label="Name"><field placeholder="Your name"/></entry-row>
+    <switch-row title="Show me as away" subtitle="After 10 minutes idle"><switch state="yes"/></switch-row>
+  </group>
+  <disclosure title="Asked the Build agent · 4 min" expanded="yes"><label>Yes, about a day.</label></disclosure>
+  <disclosure title="Folded step"><label>Hidden until opened.</label></disclosure>
+
+  <label kind="caption-heading">Empty state</label>
+  <empty-state compact="yes" icon="search" title="Nothing waiting" text="Mail you're asked about shows up here."/>
+</column>
+
+<style>
+  .gallery { gap: var(--tr-space-m); padding: var(--tr-space-xl); }
+  .line { gap: var(--tr-space-s); align-items: center; flex-wrap: wrap; }
+  .cards { gap: var(--tr-space-m); flex-wrap: wrap; }
+  .cards card { width: 140px; }
+</style>

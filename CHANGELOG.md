@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** the pack gallery (`Tests/Packs/gallery/`, ten standard role-only screens) and `scripts/pack-check.sh`, which renders them under a theme in each appearance and width, fails on lint errors and pack load errors, and writes a contact sheet. See docs/pack-testing.md.
+- **Added:** `trellis-render --json` lists which pack drew each role (`rolePacks`), the active theme name and any `packError`.
+- **Changed (fallback pack):** a `<split kind="sidebar">` pane starts at 220px and an inspector at 300px (an app's own width still wins), instead of half the window; a banner's buttons wrap to their own line when the text would get narrower than 160px; a list row's title, like its subtitle and meta, is meant to end in "…", so the lint doesn't call it clipped.
 - **Fixed:** a role pack can define `--tr-*` tokens of its own in `<theme-tokens>` and use them in its components; they were out of scope while the pack was checked, so the pack failed to load (fun-themes, Gumdrop).
 - **Added:** `+[TRRolePack packLoadError]`: why the active theme's pack didn't load. `trellis-render` exits 3 when it's set, so a test of a pack can't pass on the fallback.
 

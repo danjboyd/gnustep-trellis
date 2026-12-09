@@ -392,13 +392,36 @@ int main(int argc, const char **argv)
                 printf("%s %s [%s] %s\n", [suffix ?: @"" UTF8String], [f[@"severity"] UTF8String],
                        [f[@"rule"] UTF8String], [f[@"message"] UTF8String]);
             }
+          /* Which pack drew each role on the screen: a pack test reports
+             the roles that fell through to the fallback. */
+          NSMutableDictionary *rolePacks = [NSMutableDictionary dictionary];
+          {
+            extern NSString *TRRoleNameOfView(NSView *v);
+            NSMutableArray *stack = [NSMutableArray arrayWithObject: box];
+            while ([stack count])
+              {
+                NSView *v = [stack lastObject];
+                [stack removeLastObject];
+                NSString *role = TRRoleNameOfView(v);
+                if ([role length] && rolePacks[role] == nil)
+                  {
+                    TRRolePack *rp = [TRRolePack packForRole: role];
+                    rolePacks[role] = rp == nil ? @"none"
+                                    : rp == [TRRolePack fallbackPack] ? @"fallback" : ([rp name] ?: @"?");
+                  }
+                [stack addObjectsFromArray: [v subviews]];
+              }
+          }
           if (json)
             {
-              NSDictionary *doc = @{
+              NSMutableDictionary *doc = [@{
                 @"trellis": @"0.1", @"source": file ?: [NSString stringWithFormat: @"sample:%@", screen],
                 @"theme": theme ?: @"default",
                 @"viewport": @{@"width": @(W), @"height": @(H), @"scale": @1},
-                @"root": tree, @"lint": lint };
+                @"root": tree, @"lint": lint } mutableCopy];
+              doc[@"rolePacks"] = rolePacks;
+              doc[@"activeTheme"] = [TRRolePack activeThemeName];
+              if ([TRRolePack packLoadError]) doc[@"packError"] = [TRRolePack packLoadError];
               NSData *data = [NSJSONSerialization dataWithJSONObject: doc
                                                              options: NSJSONWritingPrettyPrinted error: NULL];
               if (![data writeToFile: TRWithSuffix(json, suffix) atomically: YES])

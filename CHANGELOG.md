@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Docs:** `-setStyleDeclarations:` and `...forSubview:` merge: they change only the properties
+  they name, as they always have. TRBoxView.h and docs/api.md now say so, and point layout switches
+  at `@container` / `-addConditionalStyle:when:` (asked by aimanager after a narrow layout's height
+  outlived it).
 - **Added:** `<card kind="info|success|warning|error">`: a tinted card for an in-content callout
   (an error in a pane, say); the default is the plain card. The template's class is
   `tr-card tr-card-{kind}`. The fallback pack tints only the outline (warning uses

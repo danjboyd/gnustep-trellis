@@ -25,6 +25,7 @@
   CGFloat collapseBelow;   /* folds away while the split is shorter (0: never) */
   BOOL collapseAuto;       /* ...shorter than this pane plus what the others need */
   BOOL folded;             /* out because the split is too narrow (collapse-below) */
+  __weak NSView *focusInside; /* had the keyboard when the pane went out */
 }
 @end
 @implementation TRSplitPane
@@ -289,8 +290,12 @@ static CGFloat TRPaneWant(TRSplitPane *p)
       NSWindow *w = [self window];
       id fr = [w firstResponder];
       if ([fr isKindOfClass: [NSText class]] && [(NSText *)fr isFieldEditor]) fr = [(NSText *)fr delegate];
+      p->focusInside = nil;
       if ([fr isKindOfClass: [NSView class]] && [fr isDescendantOf: pane])
         {
+          /* Given back when the pane comes back (a terminal panel the
+             user was typing in). */
+          p->focusInside = fr;
           NSView *target = nil, *v = [fr nextKeyView];
           for (int i = 0; v != nil && v != fr && i < 256; i++, v = [v nextKeyView])
             if (v != self && ![v isDescendantOf: pane] && [v window] == w && [v canBecomeKeyView])
@@ -313,6 +318,10 @@ static CGFloat TRPaneWant(TRSplitPane *p)
       if (before) [self addSubview: pane positioned: NSWindowBelow relativeTo: before];
       else [self addSubview: pane];
       p->parked = nil;
+      NSView *back = p->focusInside;
+      p->focusInside = nil;
+      if (back != nil && [back isDescendantOf: pane] && [self window] != nil && [back acceptsFirstResponder])
+        [[self window] makeFirstResponder: back];
       if (_sized)
         {
           NSMutableArray *others = [[self shown] mutableCopy];

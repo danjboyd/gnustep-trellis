@@ -1634,7 +1634,7 @@ int main(void)
         TRBoxView *pb = Load(@"<column style=\"width: 100%; height: 100%\">"
           @"<split id=\"bp\" no-outlet=\"yes\" kind=\"bottom-panel\" style=\"flex: 1\">"
           @"<column id=\"content\" no-outlet=\"yes\" style=\"flex-grow: 1\"><label>Agents</label></column>"
-          @"<column id=\"term\" no-outlet=\"yes\" style=\"height: 200px\"><label>$ make check</label></column>"
+          @"<column id=\"term\" no-outlet=\"yes\" style=\"height: 200px\"><field id=\"cmd\" no-outlet=\"yes\" style=\"width: 200px\"/></column>"
           @"</split></column>", nil, &err);
         if (pb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
         [pb setFrame: NSMakeRect(0, 0, 600, 600)];
@@ -1659,6 +1659,26 @@ int main(void)
                closedFills && [term superview] == bp && fabs(NSHeight([term frame]) - 260) < 1);
         if (!(closedFills && fabs(NSHeight([term frame]) - 260) < 1))
           printf("     closedFills %d term h %g\n", closedFills, NSHeight([term frame]));
+        /* The keyboard goes back into a panel that had it when it closed. */
+        NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 600, 600) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [pw setReleasedWhenClosed: NO];
+        [pb removeFromSuperview];
+        [pw setContentView: pb];
+        [pb layoutTrellis];
+        NSTextField *cmd = (NSTextField *)Find(pb, @"cmd");
+        [pw makeFirstResponder: cmd];
+        id frIn = [pw firstResponder];
+        BOOL typingThere = frIn == cmd || ([frIn isKindOfClass: [NSText class]] && [(NSText *)frIn delegate] == (id)cmd);
+        [bp setHidden: YES forPane: term];
+        id frOut = [pw firstResponder];
+        BOOL leftPanel = !([frOut isKindOfClass: [NSView class]] && [(NSView *)frOut isDescendantOf: term]);
+        [bp setHidden: NO forPane: term];
+        id frBack = [pw firstResponder];
+        BOOL backInPanel = frBack == cmd || ([frBack isKindOfClass: [NSText class]] && [(NSText *)frBack delegate] == (id)cmd);
+        Expect("...closed while typing in it, the keyboard leaves the panel; opened again, it goes back to where it was",
+               typingThere && leftPanel && backInPanel);
+        [pw close];
         Expect("...and direction=\"row\" with it is an error",
                Contains(ErrorText(@"<column><split kind=\"bottom-panel\" direction=\"row\"><box/><box/></split></column>"), @"stacks"));
       }

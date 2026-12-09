@@ -35,6 +35,33 @@ static void Spin(NSTimeInterval s)
   [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: s]];
 }
 
+/* Types text as key events through the window, so the pane's terminal gets
+   them only if it's first responder. */
+static void TypeKeys(NSWindow *w, NSString *text)
+{
+  for (NSUInteger i = 0; i < [text length]; i++)
+    {
+      NSString *c = [text substringWithRange: NSMakeRange(i, 1)];
+      [w sendEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0
+                                    timestamp: 0 windowNumber: [w windowNumber] context: nil
+                                   characters: c charactersIgnoringModifiers: c isARepeat: NO keyCode: 0]];
+    }
+}
+
+/* Waits for a screen line that is exactly `line`: the command's output, not
+   the typed command, which has "echo " and the prompt before it. */
+static BOOL WaitForLine(COTTerminalView *term, NSString *line)
+{
+  for (int i = 0; i < 100; i++)
+    {
+      for (NSString *l in [term.session visibleLines])
+        if ([[l stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] isEqualToString: line]) return YES;
+      Spin(0.1);
+    }
+  for (NSString *l in [term.session visibleLines]) printf("     | %s\n", [l UTF8String]);
+  return NO;
+}
+
 int main(void)
 {
   @autoreleasepool
@@ -75,6 +102,10 @@ int main(void)
              && rows1 > 2 && cols1 > 20);
       printf("     grid %lux%lu, pane %s\n", (unsigned long)cols1, (unsigned long)rows1, [NSStringFromRect([pane frame]) UTF8String]);
 
+      Expect("the terminal takes the keyboard", [w makeFirstResponder: term]);
+      TypeKeys(w, @"echo trellis-one\r");
+      Expect("a typed command runs, and its output is on screen", WaitForLine(term, @"trellis-one"));
+
       [bp setHidden: YES forPane: pane];
       [root layoutTrellis];
       Spin(0.3);
@@ -92,6 +123,11 @@ int main(void)
       Expect("...and its grid follows the wider pane",
              term.session.columns > cols1 && term.session.rows == rows1);
       printf("     grid %lux%lu after resize\n", (unsigned long)term.session.columns, (unsigned long)term.session.rows);
+      Expect("...and what was on screen is still there", WaitForLine(term, @"trellis-one"));
+      printf("     first responder after reopening: %s\n", [w firstResponder] == term ? "the terminal" : "not the terminal");
+      [w makeFirstResponder: term];
+      TypeKeys(w, @"echo trellis-two\r");
+      Expect("typing works again after reopening", WaitForLine(term, @"trellis-two"));
       [w close];
     }
   printf("%s\n", failures ? "TERMINAL-PANE FAIL" : "TERMINAL-PANE OK");

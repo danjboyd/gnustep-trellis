@@ -598,6 +598,16 @@ int main(void)
             Expect("nav-item after load: badge text, selected look and an accent count follow tr_setRoleValue:",
                    a1 && a2 && a3 && [[badge stringValue] isEqualToString: @"12"] && bgOf(ni) != nil && ![bgOf(ni) isEqualToString: unselected ?: @""]
                    && [[ni tr_roleValueForProp: @"selected"] isEqualToString: @"yes"] && Contains(badgeColour, @"ccent"));
+            BOOL e1 = [ni tr_setRoleValue: @"error" forProp: @"badge-kind"];
+            [nb layoutTrellis];
+            NSString *errColour = [badgeBox nodeForSubview: badge].style.otherDeclarations[@"color"];
+            BOOL w1 = [ni tr_setRoleValue: @"warning" forProp: @"badge-kind"];
+            [nb layoutTrellis];
+            NSString *warnColour = [badgeBox nodeForSubview: badge].style.otherDeclarations[@"color"];
+            Expect("...badge-kind error and warning (a count of trouble) take the danger and warning colours",
+                   e1 && w1 && Contains(errColour, @"error") && Contains(warnColour, @"warning"));
+            if (!(Contains(errColour, @"error") && Contains(warnColour, @"warning")))
+              printf("     error %s warning %s\n", [errColour UTF8String], [warnColour UTF8String]);
             [ni tr_setRoleValue: @"" forProp: @"badge"];
             [nb layoutTrellis];
             Expect("...an empty badge hides the count", [badgeBox isSubviewHidden: badge]);

@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<nav-item badge-kind="warning|error">`, for a count of trouble (stuck agents, failed
+  jobs). The fallback draws the count in the warning or error colour; a pack draws its own (Adwaita:
+  a tinted pill, once its template takes the new values). Asked for by deployment.
 - **Added:** `<split kind="sidebar|inspector" collapse-below="auto">`
   (`-setCollapsesWhenNarrowForPane:`): the side pane folds away when the split can't fit it plus
   what the other panes need (a main pane's `min-width`, or 360px). A nested split counts its own

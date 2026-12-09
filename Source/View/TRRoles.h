@@ -139,6 +139,10 @@ TR_MAIN_THREAD
    on macOS. */
 + (NSString *)activeThemeName;
 + (TRRolePack *)fallbackPack;
+/* Why the active theme's Resources/Trellis/roles.trellis didn't load (nil
+   when it loaded or there is none). Roles then come from the fallback, so
+   a test of a pack should fail on this: trellis-render exits 3. */
++ (nullable NSString *)packLoadError;
 /* The lookup order above, for a theme (registered, theme bundle,
    built in, fallback; the ones that exist). */
 + (NSArray<TRRolePack *> *)packsForTheme:(NSString *)themeName;

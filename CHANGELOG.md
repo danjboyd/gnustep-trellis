@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a role pack can define `--tr-*` tokens of its own in `<theme-tokens>` and use them in its components; they were out of scope while the pack was checked, so the pack failed to load (fun-themes, Gumdrop).
+- **Added:** `+[TRRolePack packLoadError]`: why the active theme's pack didn't load. `trellis-render` exits 3 when it's set, so a test of a pack can't pass on the fallback.
+
 ## 0.13.2 (2026-12-09)
 
 - **Fixed:** `-layoutTrellis` (and `-layoutTrellisIfNeeded`) on a document's root lays out the `<scroll>` contents inside it that have a change waiting, as 0.11 did. Since 0.12 the frame pass skipped the unchanged subtree holding the scroll, so a `display: none` set inside a scroll waited for the content box's own layout on a later run-loop turn (AIManager's ask view).

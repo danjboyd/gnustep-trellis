@@ -126,8 +126,43 @@ NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
 static NSMutableDictionary<NSString *, TRRolePack *> *gTRRegisteredPacks;
 static NSMutableDictionary *gTRThemeBundlePacks;   /* theme name -> pack or NSNull */
 static NSMutableSet *gTRVersionWarned;
+static NSString *gTRPackLoadError;   /* the last theme pack that failed to load */
+
++ (NSString *)packLoadError { return gTRPackLoadError; }
+
+/* The --tr-* values a pack's <theme-tokens> set, read straight from the
+   source so they're in scope while its components are checked (a pack
+   may define tokens of its own, such as --tr-gumdrop-info). */
+static NSDictionary *TRPackTokensInSource(NSString *source)
+{
+  NSMutableDictionary *t = [NSMutableDictionary dictionary];
+  NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:
+    @"<theme-tokens\\b[^>]*>(.*?)</theme-tokens\\s*>" options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
+  for (NSTextCheckingResult *m in [re matchesInString: source options: 0 range: NSMakeRange(0, [source length])])
+    for (NSString *piece in [[source substringWithRange: [m rangeAtIndex: 1]] componentsSeparatedByString: @";"])
+      {
+        NSRange colon = [piece rangeOfString: @":"];
+        if (colon.location == NSNotFound) continue;
+        NSString *k = [[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *v = [[piece substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if ([k hasPrefix: @"--tr-"] && [v length]) t[k] = v;
+      }
+  return t;
+}
 
 + (instancetype)packWithComponentsString:(NSString *)source name:(NSString *)name error:(NSError **)error
+{
+  NSDictionary *own = TRPackTokensInSource(source);
+  if ([own count] == 0) return [self tr_packWithComponentsString: source name: name error: error];
+  NSDictionary *saved = [TRMarkupDocument builtinCustomProperties];
+  NSMutableDictionary *scope = [saved mutableCopy] ?: [NSMutableDictionary dictionary];
+  [scope addEntriesFromDictionary: own];
+  [TRMarkupDocument setBuiltinCustomProperties: scope];
+  @try { return [self tr_packWithComponentsString: source name: name error: error]; }
+  @finally { [TRMarkupDocument setBuiltinCustomProperties: saved]; }
+}
+
++ (instancetype)tr_packWithComponentsString:(NSString *)source name:(NSString *)name error:(NSError **)error
 {
   NSError *err = nil;
   TRMarkupDocument *doc = [TRMarkupDocument documentWithString: source name: name error: &err];
@@ -352,7 +387,11 @@ static NSMutableSet *gTRVersionWarned;
     {
       NSError *err = nil;
       p = [self packWithComponentsFile: path error: &err];
-      if (p == nil) NSLog(@"Trellis: the %@ theme's role pack doesn't load: %@", themeName, [err localizedDescription]);
+      if (p == nil)
+        {
+          gTRPackLoadError = [NSString stringWithFormat: @"the %@ theme's role pack doesn't load: %@", themeName, [err localizedDescription]];
+          NSLog(@"Trellis: %@", gTRPackLoadError);
+        }
     }
   gTRThemeBundlePacks[themeName] = p ?: (id)[NSNull null];
   return p;

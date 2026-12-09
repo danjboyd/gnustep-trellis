@@ -19,6 +19,7 @@
 #import "TRVirtualBox.h"
 #import "TRSplitView.h"
 #import "TRInspect.h"
+#import "TRRoles.h"
 #import "TRAppKitCompat.h"
 #import "TRIsolation.h"
 #ifdef GNUSTEP
@@ -414,6 +415,14 @@ int main(int argc, const char **argv)
 #ifdef GNUSTEP
           [win close];
 #endif
+        }
+      /* A theme pack that didn't load leaves every role on the fallback:
+         a test of that pack must not pass. */
+      NSString *packErr = [TRRolePack packLoadError];
+      if (packErr)
+        {
+          fprintf(stderr, "trellis-render: %s\n", [packErr UTF8String]);
+          return 3;
         }
       return lintErrors ? 1 : 0;
     }

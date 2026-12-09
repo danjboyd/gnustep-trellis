@@ -485,6 +485,21 @@ int main(void)
                    [[(NSTextField *)Find(txb, @"tc") font] pointSize] < [[(NSTextField *)Find(txb, @"tb") font] pointSize]);
             Expect("...and refuses an unknown one", Contains(ErrorText(@"<column><text kind=\"body\">Hi</text></column>"), @"<text kind"));
           }
+          /* A pack's own --tr-* token is in scope while its components
+             are checked (fun-themes' Gumdrop pack: --tr-gumdrop-info). */
+          {
+            NSError *te = nil;
+            TRRolePack *tp = [TRRolePack packWithComponentsString:
+              @"<components roles-version=\"1\"><theme-tokens>--tr-gumdrop-info: #e9f2ff</theme-tokens>"
+              @"<style>.sample { background-color: var(--tr-gumdrop-info); }</style>"
+              @"<component name=\"card\"><column class=\"sample\"><slot/></column></component></components>"
+                                                             name: @"own-token pack" error: &te];
+            if (tp == nil) printf("     own-token pack: %s\n", [[te localizedDescription] UTF8String]);
+            Expect("a pack's own --tr-* token resolves inside its components", tp != nil);
+            Expect("...and stays out of scope for other documents",
+                   [TRMarkupDocument builtinCustomProperties][@"--tr-gumdrop-info"] == nil);
+            Expect("no theme pack failed to load here", [TRRolePack packLoadError] == nil);
+          }
           /* A pack's --tr-mark colours marks. */
           {
             TRRolePack *mp = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"><theme-tokens>--tr-mark: #00ff00</theme-tokens></components>"

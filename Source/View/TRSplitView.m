@@ -47,6 +47,28 @@
 - (BOOL)syncStyleHidden;
 @end
 
+/* The light shade over the content while a folded pane is shown over it
+   (libadwaita's overlay sidebar dims what's behind); a click on it puts
+   the pane back. */
+@interface TRFoldDim : NSView
+{
+@public
+  __weak TRSplitView *split;
+}
+@end
+@implementation TRFoldDim
+- (void)drawRect:(NSRect)r
+{
+  [[NSColor colorWithCalibratedWhite: 0 alpha: 0.12] set];
+#ifdef GNUSTEP
+  NSRectFillUsingOperation(r, NSCompositeSourceOver);
+#else
+  NSRectFillUsingOperation(r, NSCompositingOperationSourceOver);
+#endif
+}
+- (void)mouseDown:(NSEvent *)e { (void)e; [split hideFoldedPane]; }
+@end
+
 @implementation TRFoldPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)canBecomeMainWindow { return NO; }
@@ -80,6 +102,7 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   BOOL _syncing;         /* re-reading the panes' display: none */
   TRNode *_ownQueryNode; /* the query container when the split isn't in a box */
   NSPanel *_overlay;       /* a folded pane shown over the content */
+  NSView *_dim;            /* ...and the light shade over the content behind it */
   TRSplitPane *_overlaid;  /* ...that pane */
 }
 
@@ -1099,6 +1122,20 @@ NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChang
   [_overlay setFrame: screen display: NO];
   [content setFrame: NSMakeRect(0, 0, NSWidth(screen), NSHeight(screen))];
   [content layoutTrellis];
+  NSView *sup = [self superview];
+  if ([sup isKindOfClass: [TRBoxView class]] && _dim == nil)
+    {
+      TRFoldDim *dim = [[TRFoldDim alloc] initWithFrame: [self frame]];
+      dim->split = self;
+      NSRect f = [self frame];
+      CGFloat top = [sup isFlipped] ? NSMinY(f) : NSHeight([sup bounds]) - NSMaxY(f);
+      [(TRBoxView *)sup addSubview: dim style: [NSString stringWithFormat:
+        @"position: absolute; left: %gpx; top: %gpx; width: %gpx; height: %gpx", NSMinX(f), top, NSWidth(f), NSHeight(f)]];
+      [(TRBoxView *)sup layoutTrellis];
+      _dim = dim;
+    }
+  [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(tr_parentBecameKey:)
+                                               name: NSWindowDidResizeNotification object: w];
   if (![_overlay parentWindow]) [w addChildWindow: _overlay ordered: NSWindowAbove];
   [_overlay makeKeyAndOrderFront: nil];
   [[NSNotificationCenter defaultCenter] postNotificationName: TRSplitViewFoldDidChangeNotification object: self];
@@ -1121,7 +1158,10 @@ NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChang
       if (p->hidden) p->parked = pane;
     }
   [_overlay setContentView: nil];
+  [_dim removeFromSuperview];
+  _dim = nil;
   [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowDidBecomeKeyNotification object: nil];
+  [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowDidResizeNotification object: nil];
   [[NSNotificationCenter defaultCenter] removeObserver: self name: @"TRNavItemDidActivateNotification" object: nil];
   _overlay = nil;
   [parent makeKeyWindow];

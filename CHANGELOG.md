@@ -5,6 +5,11 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<view type="X" id="i" keep="yes">`: `+replaceBox:` moves the old tree's live view
+  (same id, same class) into the new tree instead of building a new one, so a running terminal,
+  video or web view survives a redraw. It takes the new version's place, style and hidden state
+  (a `<split>` pane too), and keeps the keyboard if it was inside. A different `type=` builds a
+  new view; `keep` needs an `id=`. Asked for by aimanager-next (T8).
 - **Docs:** `-setStyleDeclarations:` and `...forSubview:` merge: they change only the properties
   they name, as they always have. TRBoxView.h and docs/api.md now say so, and point layout switches
   at `@container` / `-addConditionalStyle:when:` (asked by aimanager after a narrow layout's height

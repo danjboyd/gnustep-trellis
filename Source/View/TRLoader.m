@@ -1313,6 +1313,18 @@ static char kTRNavRelayKey;
 + (NSArray *)tr_allViewsOfClass:(Class)cls in:(NSView *)v;
 @end
 
+/* <view type= keep="yes">: replaceBox moves the live view into the new
+   tree instead of building another (a running terminal, a video). */
+@interface TRBoxView (TRKeepExchange)
+- (BOOL)tr_exchangeSubview:(NSView *)old withView:(NSView *)view;
+@end
+@interface TRSplitView (TRKeepExchange)
+- (BOOL)tr_exchangePane:(NSView *)old withView:(NSView *)view;
+@end
+static NSHashTable *gTRKeptViews;           /* weak: views built from keep="yes" */
+static NSMutableDictionary *gTRKeepOffer;   /* during a replaceBox load: id -> the old tree's kept view */
+static NSMutableArray *gTRKeepSwaps;        /* during a replaceBox load: @[stand-in, kept view] */
+
 @interface TRFoldTarget : NSObject
 {
 @public
@@ -2685,8 +2697,39 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     {
       NSString *type = a[@"type"];
       Class cls = type ? NSClassFromString(type) : Nil;
+      NSString *keepAttr = a[@"keep"];
+      BOOL keep = NO;
+      if (keepAttr && !TRFlag(keepAttr, @"keep", &keep))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<view keep=\"%@\">: use yes or no", keepAttr);
+          return nil;
+        }
+      if (keep && [a[@"id"] length] == 0)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<view keep=\"yes\"> needs an id= (replaceBox matches the view by it)");
+          return nil;
+        }
       if (cls && [cls isSubclassOfClass: [NSView class]])
-        v = [[cls alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+        {
+          NSView *kept = keep ? gTRKeepOffer[a[@"id"]] : nil;
+          if (kept != nil && [kept class] == cls)
+            {
+              /* A stand-in until the load succeeds; then the live view
+                 takes its place (the old tree is untouched till then). */
+              [gTRKeepOffer removeObjectForKey: a[@"id"]];
+              v = [[NSView alloc] initWithFrame: [kept frame]];
+              [gTRKeepSwaps addObject: @[ v, kept ]];
+            }
+          else
+            {
+              v = [[cls alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+              if (keep)
+                {
+                  if (gTRKeptViews == nil) gTRKeptViews = [NSHashTable weakObjectsHashTable];
+                  [gTRKeptViews addObject: v];
+                }
+            }
+        }
       else
         {
           TRPlaceholderView *ph = [TRPlaceholderView boxWithStyle:
@@ -3717,6 +3760,17 @@ static NSView *TRFocusedView(NSWindow *w, NSRange *selection)
   return [fr isKindOfClass: [NSView class]] ? fr : nil;
 }
 
+/* keep="yes" views under v by id, hidden panes included. */
+static void TRCollectKept(NSView *v, NSMutableDictionary *offer)
+{
+  if ([gTRKeptViews containsObject: v] && [[v identifier] length] && offer[[v identifier]] == nil)
+    {
+      offer[[v identifier]] = v;
+      return;   /* its own subviews are its business */
+    }
+  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRCollectKept(c, offer);
+}
+
 static BOOL TRViewIsInside(NSView *v, NSView *root)
 {
   for (NSView *p = v; p != nil; p = [p superview]) if (p == root) return YES;
@@ -3727,7 +3781,17 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
                   options:(TRLoadOptions *)options error:(NSError **)error
 {
   TRCheckMainThreadEntry("+replaceBox:withDocument:");
+  /* keep="yes" views in the old tree, offered to the new one by id. */
+  NSMutableDictionary *offer = [NSMutableDictionary dictionary];
+  if ([gTRKeptViews count]) TRCollectKept(old, offer);
+  NSMutableDictionary *savedOffer = gTRKeepOffer;
+  NSMutableArray *savedSwaps = gTRKeepSwaps;
+  gTRKeepOffer = offer;
+  gTRKeepSwaps = [NSMutableArray array];
   TRBoxView *box = [self loadDocument: doc owner: owner options: options error: error];
+  NSArray *swaps = gTRKeepSwaps;
+  gTRKeepOffer = savedOffer;
+  gTRKeepSwaps = savedSwaps;
   if (box == nil) return nil;   /* the old tree stays */
 
   NSMutableDictionary *state = [NSMutableDictionary dictionary];
@@ -3736,6 +3800,30 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
   NSRange sel = NSMakeRange(NSNotFound, 0);
   NSView *focused = win ? TRFocusedView(win, &sel) : nil;
   NSString *focusId = focused && TRViewIsInside(focused, old) ? [focused identifier] : nil;
+
+  /* The live views move in now (out of the old tree, which is going). */
+  NSView *keptFocus = nil;
+  for (NSArray *pair in swaps)
+    {
+      NSView *stand = pair[0], *kept = pair[1];
+      if (focused && TRViewIsInside(focused, kept)) keptFocus = focused;
+      NSView *sup = [stand superview];
+      BOOL done = NO;
+      if ([sup isKindOfClass: [TRBoxView class]]) done = [(TRBoxView *)sup tr_exchangeSubview: stand withView: kept];
+      else if ([sup isKindOfClass: [TRSplitView class]]) done = [(TRSplitView *)sup tr_exchangePane: stand withView: kept];
+      else if (sup != nil)
+        {
+          [kept removeFromSuperview];
+          [kept setFrame: [stand frame]];
+          [kept setAutoresizingMask: [stand autoresizingMask]];
+          [sup replaceSubview: stand with: kept];
+          done = YES;
+        }
+      if (!done)
+        for (TRSplitView *sv in [self tr_allViewsOfClass: [TRSplitView class] in: box])
+          if ([sv tr_exchangePane: stand withView: kept]) { done = YES; break; }
+      if (done) [gTRKeptViews addObject: kept];
+    }
 
   NSView *sv = [old superview];
   if (win != nil && [win contentView] == old)
@@ -3781,6 +3869,8 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
             }
         }
     }
+  else if (win && keptFocus && TRViewIsInside(keptFocus, box))
+    [win makeFirstResponder: keptFocus];   /* inside a kept view: the same view, moved */
   else if (win && focused && TRViewIsInside(focused, old))
     [win makeFirstResponder: box];   /* the focused view is gone: keep focus in the new tree */
   return box;

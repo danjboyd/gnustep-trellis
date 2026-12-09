@@ -134,8 +134,13 @@ TR_MAIN_THREAD
    had: the focused view (and a field's selection), editable fields'
    text, check boxes, radio buttons, pop-ups, segmented controls and
    sliders (unless bound: those follow the model), and scroll positions
-   (scroll views and virtual lists). Returns the new box; if the document
-   doesn't load, returns nil with the error and leaves oldBox in place. */
+   (scroll views and virtual lists). A <view type="X" id="i" keep="yes">
+   (since 0.13.1) isn't rebuilt: the old tree's view with that id and
+   exactly that class moves into the new tree, in the new version's place
+   (style, hidden state, split pane), and keeps the keyboard if it had it,
+   so a running terminal survives a redraw. Returns the new box; if the
+   document doesn't load, returns nil with the error and leaves oldBox
+   (and its kept views) in place. */
 + (nullable TRBoxView *)replaceBox:(TRBoxView *)oldBox withDocument:(TRMarkupDocument *)document
                              owner:(nullable id)owner options:(nullable TRLoadOptions *)options
                              error:(NSError **)error;

@@ -77,7 +77,7 @@ the user's settings. trellis-render refuses to run without it.
   `separator`, `spacer`, `segmented` (since 0.5), `split` (resizable
   panes, since 0.5), `virtual`, `switch` (on/off, `state="yes"`, since 0.13;
   in a `switch-row` for a setting),
-  and `view type="MyNSViewSubclass"`.
+  and `view type="MyNSViewSubclass"` (since 0.13.1, `keep="yes"` with an `id=` keeps the live instance across `replaceBox`: a running terminal, a video).
 - **Text:** put a label's or button's text in its content:
   `<button>Save</button>`.
 - **Outlets:** `id="search"` sets the owner's `search` property. Every id

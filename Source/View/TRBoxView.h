@@ -56,7 +56,15 @@ TR_MAIN_THREAD
    should fail loudly. Valid declarations before a bad one still apply.
    In Swift the error forms are the throwing apply...() and
    addSubview(_:validatingStyle:) (their ObjC names would collide with
-   the short forms'). */
+   the short forms').
+   The set... methods merge, like element.style.setProperty in a browser,
+   not like replacing style.cssText: each call changes only the
+   properties it names. Everything else stays, including what the markup's
+   style= and class rules set, and anything an earlier call set. To undo
+   a property, name it: `height: auto`, or `initial` (the property's
+   initial value). For a layout that switches at a width, prefer an
+   @container rule in the stylesheet, or -addConditionalStyle:when:. It
+   applies only while its condition holds, so nothing is left over. */
 - (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error
     TR_SWIFT_NAME(applyStyleDeclarations(_:));
 - (void)setStyleDeclarations:(NSString *)declarations;

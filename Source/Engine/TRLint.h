@@ -39,6 +39,8 @@ TR_EXTERN TRLintRule const TRLintRuleLowContrast;
 TR_EXTERN TRLintRule const TRLintRuleTouchTarget;
 /* A <split> pane with a margin, which the split ignores (since 0.13). */
 TR_EXTERN TRLintRule const TRLintRuleSplitPaneMargin;
+/* A shown <split> pane that got no room (since 0.13.1). */
+TR_EXTERN TRLintRule const TRLintRuleSplitPaneSqueezed;
 /* Padding on a label or text field, which doesn't inset its text (since
    0.13.1). */
 TR_EXTERN TRLintRule const TRLintRuleLabelPadding;

@@ -469,6 +469,15 @@ it a row. Lint reports this as `stretched`.
     out of the view tree (its `superview` is nil): to show it again keep
     the split (an outlet) and call `-setHidden: NO forPane:`, never
     `[pane superview]`.
+  - With `kind="sidebar"` or `"inspector"`, `collapse-below=` folds the
+    side pane away when the split is narrow: a length (`"560px"`) or
+    `"auto"` (since 0.13.1), which folds it when the split can't fit it
+    plus what the other panes need (a main pane needs its `min-width`,
+    or 360px). In a sidebar split holding an inspector split, both
+    `auto`, the sidebar folds first, then the inspector. Without it, a
+    narrow window squeezes the main pane to nothing (lint:
+    `split-pane-squeezed`). A folded pane is hidden, so give the user a
+    way back (a sidebar button) while `-isPaneHidden:` says so.
   - Until the user drags a divider (or autosave restores sizes), a pane
     follows its CSS size as it changes, container queries included
     (since 0.13), and a pane box fills the space the split gives it.

@@ -136,6 +136,14 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
         TRAdd(out, @"split-pane-margin", @"warning", c, cp,
               [NSString stringWithFormat: @"%@: a <split> pane fills its slot, so margin= is ignored; "
                                           @"use padding on the pane, or a box inside it with the margin", TRNodeName(c, cp)]);
+      /* A shown pane the split gave no room: its panes' sizes add up to
+         more than the split has (a sidebar and an inspector in a narrow
+         window). */
+      if ([n[@"class"] isEqualToString: @"TRSplitView"] && [kids count] > 1 && (cw < 1 || ch < 1))
+        TRAdd(out, @"split-pane-squeezed", @"warning", c, cp,
+              [NSString stringWithFormat: @"%@: this <split> pane got no room, as the other panes take it all; "
+                                          @"give the side pane collapse-below=\"auto\" (or a px length) so it folds away when narrow",
+                                          TRNodeName(c, cp)]);
       /* A label or text field is a native text view, not a box: padding
          makes its frame bigger, but its text still starts at the frame's
          edge (a <textarea> does inset its text). */
@@ -345,6 +353,7 @@ TRLintRule const TRLintRuleOffscreen = @"offscreen";
 TRLintRule const TRLintRuleLowContrast = @"low-contrast";
 TRLintRule const TRLintRuleTouchTarget = @"touch-target";
 TRLintRule const TRLintRuleSplitPaneMargin = @"split-pane-margin";
+TRLintRule const TRLintRuleSplitPaneSqueezed = @"split-pane-squeezed";
 TRLintRule const TRLintRuleLabelPadding = @"label-padding";
 TRLintRule const TRLintRuleElement = @"element";
 TRLintRule const TRLintRuleOutlet = @"outlet";

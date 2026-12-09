@@ -5,6 +5,13 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** `<split kind="sidebar|inspector" collapse-below="auto">`
+  (`-setCollapsesWhenNarrowForPane:`): the side pane folds away when the split can't fit it plus
+  what the other panes need (a main pane's `min-width`, or 360px). A nested split counts its own
+  panes, so in a sidebar split holding an inspector split the sidebar folds first, then the
+  inspector, as AdwNavigationSplitView and OverlaySplitView do. Lint rule `split-pane-squeezed`
+  (`TRLintRuleSplitPaneSqueezed`) flags a shown pane the split gave no room. Reported by deployment,
+  whose 600px window kept the sidebar and inspector and dropped the list.
 - **Added:** lint rule `label-padding` (`TRLintRuleLabelPadding`): padding on a `<label>`, `<text>`
   or text field makes its frame bigger but doesn't move its text, which still starts at the frame's
   edge. Wrap the label in a `<box>` with the padding, or use margin. Found building a mockup.

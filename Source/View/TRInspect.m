@@ -147,6 +147,14 @@ static NSDictionary *TRDumpView(NSView *v, TRNode *node)
       /* A wrapping checkbox or radio: what it needs at the width it has. */
       if ([v isKindOfClass: [TRWrapButton class]])
         ic = [(TRWrapButton *)v trellisSizeForWidth: NSWidth(f)];
+      /* A flat icon-only button: the theme's padding around the glyph is
+         decoration, not a minimum (a pack's chevron, a toolbar icon). */
+      if ([v isKindOfClass: [NSButton class]] && ![(NSButton *)v isBordered]
+          && [(NSButton *)v imagePosition] == NSImageOnly && [(NSButton *)v image] != nil)
+        {
+          ic = [[(NSButton *)v image] size];
+          d[@"iconOnly"] = @YES;   /* padded to a target size on purpose */
+        }
       d[@"intrinsic"] = @{@"width": @(ceil(ic.width)), @"height": @(ceil(ic.height))};
       if ([cell type] == NSTextCellType && ![v isKindOfClass: [NSButton class]]
           && ![v isKindOfClass: [NSPopUpButton class]])

@@ -817,7 +817,7 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-row-list-head-end { align-items: center; gap: var(--tr-space-s); }\n"
   @"  .tr-list-row-detail { gap: var(--tr-space-xs); flex-wrap: wrap; padding-top: var(--tr-space-xs); }\n"
   @"  .tr-row-list-count { color: var(--tr-muted); }\n"
-  @"  .tr-row-list-toggle { align-self: center; width: 16px; height: 16px; }\n"
+  @"  .tr-row-list-toggle { align-self: center; width: 24px; height: 24px; margin-inline-start: -4px; }\n"
   @"  .tr-row-list-foldable-no { display: none; }\n"
   @"  .tr-disclosure { gap: var(--tr-space-xs); }\n"
   @"  .tr-disclosure-head { align-items: center; }\n"

@@ -69,7 +69,7 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
      stretched far beyond their natural height: usually a flex-basis or
      align-items: stretch meant for the other axis. */
   NSString *cls = n[@"class"];
-  if (intrinsic && !n[@"needed"] &&
+  if (intrinsic && !n[@"needed"] && ![n[@"iconOnly"] boolValue] &&
       ([cls hasSuffix: @"Button"] || [cls hasSuffix: @"PopUpButton"] || [cls isEqualToString: @"NSTextField"]))
     {
       double ih = [intrinsic[@"height"] doubleValue];

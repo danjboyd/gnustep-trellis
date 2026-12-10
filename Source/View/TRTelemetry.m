@@ -58,7 +58,8 @@ static char kTRTelemetrySessionKey, kTRActionRelayKey;
   NSString *documentId;
   __weak NSView *lastFocus;
   NSMutableSet *visible;           /* ids in their scroll view's visible area */
-  NSMutableSet *pendingScroll;     /* scroll views to report this turn (NSValue of the view) */
+  NSMutableSet *pendingScroll;     /* scroll views to report this turn, held until then: one freed before the
+                                      flush (a closed window, rebuilt rows) was messaged after it was gone */
   NSMutableArray *watchedClips;
   BOOL flushQueued;
 }
@@ -129,7 +130,7 @@ static NSScrollView *TRScrollOfClip(NSView *clip)
 {
   NSScrollView *sv = TRScrollOfClip([n object]);
   if (sv == nil) return;
-  [pendingScroll addObject: [NSValue valueWithNonretainedObject: sv]];
+  [pendingScroll addObject: sv];
   if (!flushQueued)
     {
       flushQueued = YES;
@@ -145,10 +146,9 @@ static NSScrollView *TRScrollOfClip(NSView *clip)
   flushQueued = NO;
   NSSet *views = [pendingScroll copy];
   [pendingScroll removeAllObjects];
-  for (NSValue *v in views)
+  for (NSScrollView *sv in views)
     {
-      NSScrollView *sv = [v nonretainedObjectValue];
-      if (sv == nil) continue;
+      if ([sv window] == nil) continue;  /* gone from screen since: nothing to report */
       NSString *i = TRIdOf(sv);
       NSPoint o = [[sv contentView] bounds].origin;
       if (i) [self emit: TRInteractionScroll element: i configure: ^(TRInteraction *e) { e->_offset = o; }];

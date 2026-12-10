@@ -137,6 +137,23 @@ int main(void)
       Expect("rows scrolled out disappear, rows scrolled in appear",
              [gone containsObject: @"row-00"] && [came containsObject: @"row-20"] && ![came containsObject: @"row-00"]);
 
+      /* A scroll view freed between its scroll and the flush (a closed
+         window, rebuilt rows) isn't messaged: Mail crashed in -flushScroll
+         on a dangling pointer. NSZombieEnabled turns that into a log line. */
+      {
+        NSUInteger before = [[owner kind: TRInteractionScroll] count];
+        @autoreleasepool
+          {
+            NSScrollView *gone = (NSScrollView *)Find(box, @"list");
+            [[gone contentView] scrollToPoint: NSMakePoint(0, 40)];
+            [gone removeFromSuperview];
+          }
+        sv = nil;
+        Turn();
+        Expect("a scroll view removed before the flush reports no scroll (and isn't messaged once freed)",
+               [[owner kind: TRInteractionScroll] count] == before);
+      }
+
       /* No observer: nothing changes. */
       Owner *plain = [Owner new];
       TRLoadOptions *o2 = [TRLoadOptions new];

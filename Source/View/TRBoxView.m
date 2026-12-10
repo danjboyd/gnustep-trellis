@@ -648,18 +648,23 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       return;
     }
   if ([view isKindOfClass: [NSTextField class]]) TRApplyFieldChrome((NSTextField *)view, decls);
-  if (![view isKindOfClass: [NSControl class]] || [decls count] == 0) return;
+  if (![view isKindOfClass: [NSControl class]]) return;
+  /* --tr-font-family (a pack's theme token, since 0.13.3): the face for
+     every control without a font-family of its own (NeXT: Helvetica). */
+  NSString *themeFamily = decls[@"font-family"] ? nil : [TRMarkupDocument builtinCustomProperties][@"--tr-font-family"];
+  if ([decls count] == 0 && themeFamily == nil) return;
   NSControl *ctl = (NSControl *)view;
   NSString *v;
   NSFont *font = [ctl font];
   if (font != nil && ((v = decls[@"font-size"]) != nil || decls[@"font-weight"] != nil
-                       || decls[@"font-style"] != nil || decls[@"font-family"] != nil))
+                       || decls[@"font-style"] != nil || decls[@"font-family"] != nil || themeFamily != nil))
     {
       CGFloat size = v ? [v doubleValue] : [font pointSize];
       NSString *w = decls[@"font-weight"], *fs = decls[@"font-style"];
-      BOOL bold = w && ([w isEqualToString: @"bold"] || [w integerValue] >= 600);
+      BOOL bold = w ? ([w isEqualToString: @"bold"] || [w integerValue] >= 600)
+                    : (([[NSFontManager sharedFontManager] traitsOfFont: font] & NSBoldFontMask) != 0);
       BOOL italic = fs && ([fs isEqualToString: @"italic"] || [fs hasPrefix: @"oblique"]);
-      NSFont *f = TRFontForFamily(decls[@"font-family"], size, bold);
+      NSFont *f = TRFontForFamily(decls[@"font-family"] ?: themeFamily, size, bold);
       if (f == nil) f = bold ? [NSFont boldSystemFontOfSize: size] : [NSFont systemFontOfSize: size];
       if (italic && f)
         {
@@ -2119,6 +2124,9 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
     }
   if (reuse == nil) [_node addChild: n];
   if (declarations) [self setStyleDeclarations: declarations forSubview: view];
+  else if (reuse == nil && [view isKindOfClass: [NSControl class]]
+           && [TRMarkupDocument builtinCustomProperties][@"--tr-font-family"] != nil)
+    TRApplyTextStyle(view, @{});   /* the pack's --tr-font-family */
   /* A toggle's on-state style lives on its node here. */
   if ([view isKindOfClass: [TRToggleButton class]]) [(TRToggleButton *)view tr_attachedToBox: self node: n];
   [self scheduleLayout];
@@ -2689,6 +2697,11 @@ static NSButton *TRFindReturnButton(NSView *v)
 
 - (void)tr_syncDefaultButton
 {
+#ifndef GNUSTEP
+  /* AppKit makes a Return button the window's default itself, and manages
+     it as the button comes and goes (trellis-conformance). */
+  return;
+#endif
   NSWindow *w = [self window];
   if (w == nil || [self superview] == nil || [[self superview] isKindOfClass: [TRBoxView class]]) return;
   NSButtonCell *current = [w defaultButtonCell];
@@ -2703,10 +2716,12 @@ static NSButton *TRFindReturnButton(NSView *v)
 
 - (void)viewWillMoveToWindow:(NSWindow *)newWindow
 {
+#ifdef GNUSTEP
   NSWindow *old = [self window];
   if (old != nil && old != newWindow && _defaultCell != nil && [old defaultButtonCell] == (id)_defaultCell)
     [old setDefaultButtonCell: nil];
   if (old != newWindow) _defaultCell = nil;
+#endif
   [super viewWillMoveToWindow: newWindow];
 }
 

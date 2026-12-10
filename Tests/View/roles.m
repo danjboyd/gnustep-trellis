@@ -532,6 +532,31 @@ int main(void)
                    [TRMarkupDocument builtinCustomProperties][@"--tr-gumdrop-info"] == nil);
             Expect("no theme pack failed to load here", [TRRolePack packLoadError] == nil);
           }
+          /* Built-in packs: NeXT loads, implements every role the fallback
+             does (nothing falls through), and the TrellisRolePack default
+             turns it on for the plain GNUstep theme only. */
+          {
+            Expect("the built-in packs include NeXT", [[TRRolePack builtinPackNames] containsObject: @"NeXT"]);
+            TRRolePack *nx = [TRRolePack builtinPackNamed: @"NeXT"];
+            Expect("the NeXT pack loads", nx != nil);
+            NSMutableSet *missing = [[[TRRolePack fallbackPack] roleNames] mutableCopy];
+            [missing minusSet: [nx roleNames] ?: [NSSet set]];
+            Expect("the NeXT pack implements every role the fallback does", nx != nil && [missing count] == 0);
+            if ([missing count]) printf("     NeXT lacks: %s\n", [[[missing allObjects] componentsJoinedByString: @", "] UTF8String]);
+            Expect("an unknown built-in pack is nil", [TRRolePack builtinPackNamed: @"Nope"] == nil);
+            NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+            NSMutableDictionary *vol = [[ud volatileDomainForName: NSArgumentDomain] mutableCopy] ?: [NSMutableDictionary dictionary];
+            NSDictionary *saved = [vol copy];
+            vol[@"TrellisRolePack"] = @"NeXT";
+            [ud removeVolatileDomainForName: NSArgumentDomain];
+            [ud setVolatileDomain: vol forName: NSArgumentDomain];
+            BOOL inPlain = [[TRRolePack packsForTheme: @"GNUstep"] containsObject: nx];
+            BOOL inOther = [[TRRolePack packsForTheme: @"Adwaita"] containsObject: nx];
+            [ud removeVolatileDomainForName: NSArgumentDomain];
+            [ud setVolatileDomain: saved forName: NSArgumentDomain];
+            Expect("TrellisRolePack=NeXT: used for the plain GNUstep theme, not for another theme", inPlain && !inOther);
+            Expect("...and only while the default is set", ![[TRRolePack packsForTheme: @"GNUstep"] containsObject: nx]);
+          }
           /* A pack's --tr-mark colours marks. */
           {
             TRRolePack *mp = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"><theme-tokens>--tr-mark: #00ff00</theme-tokens></components>"

@@ -149,6 +149,12 @@ TR_MAIN_THREAD
    on macOS. */
 + (NSString *)activeThemeName;
 + (TRRolePack *)fallbackPack;
+/* Packs compiled into Trellis (since 0.13.3): "NeXT" (NeXTSTEP 3.3 for
+   the plain GNUstep theme). Opt-in: an app registers one
+   (+registerPack:forTheme:), or the user sets the TrellisRolePack default
+   to its name, which applies while the plain GNUstep theme is active. */
++ (NSArray<NSString *> *)builtinPackNames;
++ (nullable TRRolePack *)builtinPackNamed:(NSString *)name;
 /* Why the active theme's Resources/Trellis/roles.trellis didn't load (nil
    when it loaded or there is none). Roles then come from the fallback, so
    a test of a pack should fail on this: trellis-render exits 3. */

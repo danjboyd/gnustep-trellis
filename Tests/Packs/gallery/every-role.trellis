@@ -9,7 +9,7 @@
     <button action="noop:">Plain</button>
     <button kind="flat" action="noop:">Flat</button>
     <button kind="destructive" confirm="Delete the draft?" action="noop:">Delete</button>
-    <button kind="primary" enabled="no" action="noop:">Disabled</button>
+    <button kind="primary" disabled="yes" action="noop:">Disabled</button>
   </row>
   <row class="line">
     <button kind="pill" checked="yes" action="noop:">Waiting</button>

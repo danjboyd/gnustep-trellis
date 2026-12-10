@@ -5,6 +5,10 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** the NeXT pack, built into Trellis: NeXTSTEP 3.3's greys, bevels, square corners and Helvetica for every role, under the plain GNUstep theme. Opt-in: the `TrellisRolePack` default set to `NeXT`, or `+[TRRolePack builtinPackNamed:]` registered by an app. See docs/pack-next.md.
+- **Added:** `--tr-font-family` in a pack's theme tokens: the face for every control without a font-family of its own.
+- **Changed:** `trellis-render` parses the file again once the theme is up, so the active packs' tokens and kinds apply as they do in an app.
+- **Changed (GNUstep only):** the window default-button sync; AppKit already manages its own default button (trellis-conformance).
 - **Added:** a document's root sets the window's default button cell to its visible, enabled Return button (a form's primary, `default="yes"`) when the window has none, follows it as it's hidden, shown or swapped, and clears it on leaving the window. An app's own default cell is never replaced. Themes that pulse the default button (Gumdrop) now see it.
 - **Added:** `-tr-bezel: square` in a pack's button kind (`default` for a button without `kind=`): a square bevel button instead of the rounded push button (the NeXT pack).
 - **Fixed:** a group's shared entry-row label column starts at the pack's own `min-width` on the label, instead of resetting it to the widest label (fun-themes, Gumdrop).

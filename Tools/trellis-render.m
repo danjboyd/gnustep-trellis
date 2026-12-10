@@ -324,11 +324,16 @@ int main(int argc, const char **argv)
               return 3;
             }
           [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
-          if (file)
-            {
-              doc = [TRMarkupDocument documentWithContentsOfFile: file error: &err];
-              if (doc == nil) TRDie(1, @"%@", [err localizedDescription]);
-            }
+        }
+      /* Parsed again now the theme is up, as an app parses after launch:
+         the active packs' tokens (a theme bundle's, a TrellisRolePack
+         built-in's, --pack's) are then in scope. */
+      if (file)
+        {
+          NSError *err = nil;
+          TRUpdateThemeTokens();
+          doc = [TRMarkupDocument documentWithContentsOfFile: file error: &err];
+          if (doc == nil) TRDie(1, @"%@", [err localizedDescription]);
         }
       /* On macOS no NSApplication or window is created: the view tree draws
          straight into a bitmap (cacheDisplayInRect:), so rendering never

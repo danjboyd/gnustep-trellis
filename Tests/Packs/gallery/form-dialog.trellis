@@ -18,7 +18,7 @@
     <form-actions>
       <label slot="hint" kind="dim">Ctrl+Return creates it</label>
       <button action="noop:">Cancel</button>
-      <button kind="primary" enabled="no" action="noop:">Create project</button>
+      <button kind="primary" disabled="yes" action="noop:">Create project</button>
     </form-actions>
   </page>
   <dialog id="confirmDelete" title="Delete the project?" text="Atlas and its 3 chats are deleted for everyone. Type the name to confirm.">

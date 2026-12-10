@@ -402,6 +402,9 @@ int main(void)
         [db layoutTrellis];
         Turn();
         Expect("the primary (Return) button is the window's default button cell", [dw defaultButtonCell] == [save cell]);
+#ifdef GNUSTEP
+        /* AppKit manages its default button itself; Trellis does this on
+           GNUstep only. */
         [(TRBoxView *)[save superview] setHidden: YES forSubview: save];
         [db layoutTrellis];
         Turn();
@@ -418,6 +421,7 @@ int main(void)
         [db layoutTrellis];
         Turn();
         Expect("an app's own default cell is kept", [dw defaultButtonCell] == mine);
+#endif
         [dw close];
       }
 

@@ -331,6 +331,35 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
 #endif
 }
 
+extern NSArray<NSString *> *TRBuiltinPackNames(void);   /* TRBuiltinPacks.m */
+extern NSString *TRBuiltinPackSource(NSString *name);
+
++ (NSArray<NSString *> *)builtinPackNames { return TRBuiltinPackNames(); }
+
++ (TRRolePack *)builtinPackNamed:(NSString *)name
+{
+  static NSMutableDictionary *loaded;
+  if (name == nil) return nil;
+  if (loaded == nil) loaded = [NSMutableDictionary dictionary];
+  id cached = loaded[name];
+  if (cached) return cached == [NSNull null] ? nil : cached;
+  NSString *src = TRBuiltinPackSource(name);
+  NSError *err = nil;
+  TRRolePack *p = src ? [self packWithComponentsString: src name: [NSString stringWithFormat: @"Trellis %@ pack", name] error: &err] : nil;
+  if (src && p == nil) NSLog(@"Trellis: the built-in %@ pack doesn't load: %@", name, [err localizedDescription]);
+  loaded[name] = p ?: (id)[NSNull null];
+  return p;
+}
+
+/* The TrellisRolePack default: a built-in pack the user picked for the
+   plain GNUstep theme. */
+static TRRolePack *TRUserBuiltinPack(NSString *themeName)
+{
+  if (![themeName isEqualToString: @"GNUstep"]) return nil;
+  NSString *name = [[NSUserDefaults standardUserDefaults] stringForKey: @"TrellisRolePack"];
+  return [name length] ? [TRRolePack builtinPackNamed: name] : nil;
+}
+
 + (TRRolePack *)fallbackPack
 {
   static TRRolePack *fallback;
@@ -429,6 +458,8 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
 {
   NSMutableArray *out = [NSMutableArray array];
   TRRolePack *p = gTRRegisteredPacks[themeName];
+  if (p) [out addObject: p];
+  p = TRUserBuiltinPack(themeName);
   if (p) [out addObject: p];
   p = [self themeBundlePackForTheme: themeName];
   if (p) [out addObject: p];

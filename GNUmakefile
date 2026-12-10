@@ -59,6 +59,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRPopover.m \
 	Source/View/TRTokenField.m \
 	Source/View/TRRoles.m \
+	Source/View/TRBuiltinPacks.m \
 	Source/View/TRWindowHeader.m \
 	Source/View/TRToast.m \
 	Source/View/TRDialog.m \
@@ -144,6 +145,7 @@ CASE_RUNNER = LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/trellis-case
 LINT = LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/trellis-lint
 
 check:: all
+	@python3 -I scripts/embed-packs.py --check
 	@echo "== engine cases"
 	@$(CASE_RUNNER) Tests/Engine/cases
 	@echo "== virtual layout"

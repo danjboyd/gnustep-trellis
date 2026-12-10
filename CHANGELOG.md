@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (trellis-render, pack-check on Windows):** a render wider than the screen allows a window is captured in tiles, as one taller than it already was in strips; a 1280-wide render on a 1024-wide runner lost everything right of x=1044 (winuitheme). `TRELLIS_RENDER_TILE_W=N` forces N-wide tiles; Tests/View/render-tiles.sh checks a tiled render is the same PNG as the whole one.
 - **Added:** hover and pressed looks for `nav-item` rows and action `list-row`s. A role pack styles them with `hover` and `pressed` kinds (`<kind element="nav-item" name="pressed">`), applied as `(-tr-state: hover)` / `(-tr-state: pressed)` conditions on the row; Trellis sets the states from the pointer, a press on the row, or a press on its title. The fallback lays a state layer over the row (`-tr-tint: var(--tr-hover-fill)`, `var(--tr-pressed-fill)`: 7% and 16% of the text colour, as libadwaita), so a selected row keeps its colour. Mail's held-down look (Dan's chat #9527; mail-client, adwaita).
 - **Added:** `-tr-tint: <colour>` paints a colour over a box's background, under its children, following its corners (a state layer, or a card ageing toward yellow: Card Table item 6). Tokens `--tr-hover-fill`, `--tr-pressed-fill`.
 - **Fixed:** a font change from a container query or an `@zoom` rule is measured in the same layout. A label was measured with its old font until the next layout, so a wrapping title that needed a second line was clipped (cardtable).

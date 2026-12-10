@@ -124,44 +124,55 @@ static void TROutline(NSView *v, NSPoint origin)
 /* ---- Rendering ---- */
 
 #ifdef GNUSTEP
-/* A render taller than its window can be. GNUstep reads the PNG back from
+/* A render bigger than its window can be. GNUstep reads the PNG back from
    the window's backing store, and Windows caps a window near the screen
-   height (788 rows on a 1024x768 runner), so the rows above it came out
-   transparent. Instead: the box goes in a holder the window's height, is
-   shifted up one strip at a time, and each strip is read back and copied
-   into one bitmap. The window background goes under it, as TRSnapshot
-   does. */
-static NSBitmapImageRep *TRStitchedBitmap(TRBoxView *box, CGFloat stripH)
+   size (788 rows on a 1024x768 runner), so what lay beyond came out
+   transparent or blank (winuitheme: a 1280-wide render on a 1024-wide
+   runner lost everything right of x=1044). Instead: the box goes in a
+   holder one tile in size, is shifted one tile at a time, and each tile
+   is read back and copied into one bitmap. The window background goes
+   under it, as TRSnapshot does. */
+static NSBitmapImageRep *TRStitchedBitmap(TRBoxView *box, CGFloat tileW, CGFloat tileH)
 {
   NSWindow *win = [box window];
   NSRect bb = [box frame];
   CGFloat W = NSWidth(bb), H = NSHeight(bb);
-  NSView *holder = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, W, stripH)];
+  if (tileW <= 0 || tileW > W) tileW = W;
+  if (tileH <= 0 || tileH > H) tileH = H;
+  NSView *holder = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, tileW, tileH)];
   [win setContentView: holder];
   [holder addSubview: box];
   NSBitmapImageRep *out = nil;
-  for (CGFloat top = 0; top < H; top += stripH)
-    {
-      CGFloat h = MIN(stripH, H - top);
-      /* The box's row `top` (from its top) at the holder's top edge. */
-      [box setFrameOrigin: NSMakePoint(0, stripH - H + top)];
-      [holder display];
-      NSRect r = NSMakeRect(0, stripH - h, W, h);
-      NSBitmapImageRep *strip = [holder bitmapImageRepForCachingDisplayInRect: r];
-      if (strip == nil) return nil;
-      [holder cacheDisplayInRect: r toBitmapImageRep: strip];
-      if (out == nil)
-        out = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: [strip pixelsWide]
-                                                      pixelsHigh: (NSInteger)ceil(H)
-                                                   bitsPerSample: [strip bitsPerSample]
-                                                 samplesPerPixel: [strip samplesPerPixel]
-                                                        hasAlpha: [strip hasAlpha] isPlanar: NO
-                                                  colorSpaceName: [strip colorSpaceName]
-                                                     bytesPerRow: [strip bytesPerRow] bitsPerPixel: [strip bitsPerPixel]];
-      if (out == nil || [out bytesPerRow] != [strip bytesPerRow]) return nil;
-      NSInteger rows = MIN([strip pixelsHigh], [out pixelsHigh] - (NSInteger)top);
-      memcpy([out bitmapData] + (NSInteger)top * [out bytesPerRow], [strip bitmapData], rows * [strip bytesPerRow]);
-    }
+  NSInteger bpp = 0;   /* bytes per pixel */
+  for (CGFloat top = 0; top < H; top += tileH)
+    for (CGFloat left = 0; left < W; left += tileW)
+      {
+        CGFloat h = MIN(tileH, H - top), w = MIN(tileW, W - left);
+        /* The box's point (left, top from its top) at the holder's top-left. */
+        [box setFrameOrigin: NSMakePoint(-left, tileH - H + top)];
+        [holder display];
+        NSRect r = NSMakeRect(0, tileH - h, w, h);
+        NSBitmapImageRep *tile = [holder bitmapImageRepForCachingDisplayInRect: r];
+        if (tile == nil) return nil;
+        [holder cacheDisplayInRect: r toBitmapImageRep: tile];
+        if (out == nil)
+          {
+            bpp = [tile bitsPerPixel] / 8;
+            out = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: (NSInteger)ceil(W)
+                                                          pixelsHigh: (NSInteger)ceil(H)
+                                                       bitsPerSample: [tile bitsPerSample]
+                                                     samplesPerPixel: [tile samplesPerPixel]
+                                                            hasAlpha: [tile hasAlpha] isPlanar: NO
+                                                      colorSpaceName: [tile colorSpaceName]
+                                                         bytesPerRow: 0 bitsPerPixel: [tile bitsPerPixel]];
+          }
+        if (out == nil || bpp <= 0 || [tile bitsPerPixel] / 8 != bpp || [tile isPlanar]) return nil;
+        NSInteger rows = MIN([tile pixelsHigh], [out pixelsHigh] - (NSInteger)top);
+        NSInteger cols = MIN([tile pixelsWide], [out pixelsWide] - (NSInteger)left);
+        for (NSInteger y = 0; y < rows; y++)
+          memcpy([out bitmapData] + ((NSInteger)top + y) * [out bytesPerRow] + (NSInteger)left * bpp,
+                 [tile bitmapData] + y * [tile bytesPerRow], cols * bpp);
+      }
   [box removeFromSuperview];
   [box setFrameOrigin: NSZeroPoint];
   [win setContentView: box];
@@ -176,14 +187,14 @@ static NSBitmapImageRep *TRStitchedBitmap(TRBoxView *box, CGFloat stripH)
 }
 #endif
 
-/* stripH > 0: capture in strips that tall (TRStitchedBitmap). */
-static NSData *TRRenderPNG(TRBoxView *box, BOOL outlines, CGFloat stripH)
+/* tileW / tileH > 0: capture in tiles that size (TRStitchedBitmap). */
+static NSData *TRRenderPNG(TRBoxView *box, BOOL outlines, CGFloat tileW, CGFloat tileH)
 {
   NSBitmapImageRep *rep = nil;
 #ifdef GNUSTEP
-  if (stripH > 0) rep = TRStitchedBitmap(box, stripH);
+  if (tileW > 0 || tileH > 0) rep = TRStitchedBitmap(box, tileW, tileH);
 #else
-  (void)stripH;
+  (void)tileW; (void)tileH;
 #endif
   if (rep == nil) rep = [TRSnapshot bitmapForView: box error: NULL];
   if (rep == nil) return nil;
@@ -384,28 +395,33 @@ int main(int argc, const char **argv)
 #endif
           [box setFrame: NSMakeRect(0, 0, W, H)];
           [box layoutTrellis];
-          CGFloat stripH = 0;
+          CGFloat stripH = 0, stripW = 0;
 #ifdef GNUSTEP
-          /* Windows caps a window near the screen height: capture a taller
-             render in strips (TRStitchedBitmap). TRELLIS_RENDER_STRIP=N
-             forces N-tall strips, to test that path where windows aren't
-             capped. */
+          /* Windows caps a window near the screen size: capture a bigger
+             render in tiles (TRStitchedBitmap). TRELLIS_RENDER_STRIP=N
+             forces N-tall strips and TRELLIS_RENDER_TILE_W=N N-wide tiles,
+             to test that path where windows aren't capped. */
           {
             /* The window's frame says what was asked for, not what Windows
                granted (a window never ordered on screen isn't read back), so
-               go by the screen: anything taller than it, less a margin for
-               the window's metrics, is captured in strips. */
-            CGFloat winH = NSHeight([[win contentView] frame]);
-            CGFloat screenH = NSHeight([[NSScreen mainScreen] frame]);
-            CGFloat limit = winH;
-            if (screenH > 100) limit = MIN(limit, screenH - 40);
-            NSString *force = [[NSProcessInfo processInfo] environment][@"TRELLIS_RENDER_STRIP"];
-            if ([force doubleValue] > 0) stripH = MIN([force doubleValue], H);
-            else if (limit + 0.5 < H) stripH = floor(limit);
-            if (png && stripH > 0 && stripH < H && [force doubleValue] <= 0)
-              fprintf(stderr, "trellis-render: a %g-tall render is taller than the screen allows a window (%g): "
-                      "capturing it in strips\n", H, stripH);
+               go by the screen: anything bigger than it, less a margin for
+               the window's metrics, is captured in tiles. */
+            NSRect screen = [[NSScreen mainScreen] frame];
+            CGFloat winH = NSHeight([[win contentView] frame]), winW = NSWidth([[win contentView] frame]);
+            CGFloat limitH = winH, limitW = winW;
+            if (NSHeight(screen) > 100) limitH = MIN(limitH, NSHeight(screen) - 40);
+            if (NSWidth(screen) > 100) limitW = MIN(limitW, NSWidth(screen) - 20);
+            NSDictionary *env = [[NSProcessInfo processInfo] environment];
+            double forceH = [env[@"TRELLIS_RENDER_STRIP"] doubleValue], forceW = [env[@"TRELLIS_RENDER_TILE_W"] doubleValue];
+            if (forceH > 0) stripH = MIN(forceH, H);
+            else if (limitH + 0.5 < H) stripH = floor(limitH);
+            if (forceW > 0) stripW = MIN(forceW, W);
+            else if (limitW + 0.5 < W) stripW = floor(limitW);
+            if (png && ((stripH > 0 && stripH < H && forceH <= 0) || (stripW > 0 && stripW < W && forceW <= 0)))
+              fprintf(stderr, "trellis-render: a %gx%g render is bigger than the screen allows a window (%gx%g): "
+                      "capturing it in tiles\n", W, H, stripW > 0 ? stripW : W, stripH > 0 ? stripH : H);
             if (stripH >= H) stripH = 0;
+            if (stripW >= W) stripW = 0;
           }
 #endif
 
@@ -458,7 +474,7 @@ int main(int argc, const char **argv)
             }
           if (png)
             {
-              NSData *data = TRRenderPNG(box, outlines, stripH);
+              NSData *data = TRRenderPNG(box, outlines, stripW, stripH);
               if (data == nil || ![data writeToFile: TRWithSuffix(png, suffix) atomically: YES])
                 TRDie(1, @"cannot write %@", TRWithSuffix(png, suffix));
             }

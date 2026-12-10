@@ -445,6 +445,33 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
   if (any) [root tr_setTracksInteractionStates: YES];
 }
 
+#ifdef GNUSTEP
+/* The activating click (into a window that isn't key) doesn't press a
+   button, as on Cocoa, where buttons don't accept first mouse. GNUstep's
+   do: the press reached the button while the app activated, the release
+   was handled during the activation, and the button's tracking loop was
+   left waiting, stuck pressed, until the next click (cardtable, under
+   GNOME Shell; Dan clicking into Card Table from another app). A panel
+   that becomes key only when needed keeps click-through: its buttons get
+   no other click. */
+static IMP gTRButtonFirstMouse;
+static BOOL TRButtonAcceptsFirstMouse(id self, SEL _cmd, NSEvent *event)
+{
+  NSWindow *w = [(NSView *)self window];
+  if ([w isKindOfClass: [NSPanel class]] && [(NSPanel *)w becomesKeyOnlyIfNeeded])
+    return ((BOOL (*)(id, SEL, NSEvent *))gTRButtonFirstMouse)(self, _cmd, event);
+  return NO;
+}
+
+@implementation NSButton (TRFirstMouse)
++ (void)load
+{
+  Method m = class_getInstanceMethod([NSButton class], @selector(acceptsFirstMouse:));
+  if (m && gTRButtonFirstMouse == NULL) gTRButtonFirstMouse = method_setImplementation(m, (IMP)TRButtonAcceptsFirstMouse);
+}
+@end
+#endif
+
 @implementation TRFlatButtonCell
 {
   __weak NSView *_trView;   /* the button: GNUstep's -controlView is set only by NSButtonCell's own drawing */
@@ -468,9 +495,45 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
   if (v) TRSetPressedFromView(v, flag);
 }
 
+/* No highlight of the cell's own: a flat button's highlight drew its
+   title in the theme's selected-text colour (white) on its light fill,
+   so the label vanished while pressed (cardtable; a nav-item title had
+   the same, 0.13). The press shows as a layer instead (below). */
+- (instancetype)initTextCell:(NSString *)s
+{
+  if ((self = [super initTextCell: s]) != nil) [self setHighlightsBy: NSNoCellMask];
+  return self;
+}
+
+/* A row that tracks interaction states shows the press itself. */
+static BOOL TRPressShownAbove(NSView *v)
+{
+  for (NSView *a = [v superview]; a != nil; a = [a superview])
+    if ([a isKindOfClass: [TRBoxView class]] && [(TRBoxView *)a tr_tracksInteractionStates]) return YES;
+  return NO;
+}
+
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
 {
   if (view) _trView = view;
+  [self tr_drawWithFrame: frame inView: view];
+  /* Pressed, with no fill of its own to darken: the pressed layer. */
+  BOOL hasFill = _fillColor != nil;
+  if ([self isHighlighted] && !hasFill && !TRPressShownAbove(view))
+    {
+      NSString *css = [TRMarkupDocument builtinCustomProperties][@"--tr-pressed-fill"] ?: @"-tr-pressed-fill";
+      NSColor *c = TRColorFromCSS(css);
+      if (c)
+        {
+          CGFloat r = MIN(MAX(_cornerRadius, 4), MIN(NSWidth(frame), NSHeight(frame)) / 2);
+          [c set];
+          [[NSBezierPath bezierPathWithRoundedRect: frame xRadius: r yRadius: r] fill];
+        }
+    }
+}
+
+- (void)tr_drawWithFrame:(NSRect)frame inView:(NSView *)view
+{
   /* A transparent fill draws nothing (on GNUstep, setting clearColor and
      filling erased what came next). */
 #ifdef GNUSTEP
@@ -519,7 +582,9 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
   if (imageOnly) t = nil;
   NSSize is = [self tr_imageSize];
   if ([t length] == 0 && is.width <= 0) return;
-  BOOL dim = ![self isEnabled] || [self isHighlighted];
+  /* Dimmed when disabled; pressed, the title keeps its colour (a pressed
+     layer shows the press, -drawWithFrame:inView:). */
+  BOOL dim = ![self isEnabled];
   if ([t length] && dim)
     {
       NSMutableAttributedString *m = [t mutableCopy];

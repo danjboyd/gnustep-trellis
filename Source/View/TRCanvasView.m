@@ -17,8 +17,180 @@
 
 #ifdef GNUSTEP
 #define TRCanvasSourceOver NSCompositeSourceOver
+#include <dlfcn.h>
+#import <objc/runtime.h>
 #else
 #define TRCanvasSourceOver NSCompositingOperationSourceOver
+#endif
+
+#ifdef GNUSTEP
+/* Text in a zoomed canvas, on GNUstep's cairo back end. libs-back draws
+   glyphs with the cairo font's own advances (it ignores the layout's),
+   and its fonts hint metrics: under a scaled transform each advance is
+   rounded to device pixels, so words gain gaps and short labels clip
+   (cardtable at 0.8 under Adwaita). So while a canvas draws its world at
+   a scale other than 1, glyphs go where the layout put them (the
+   advances CairoGState -GSShowGlyphsWithAdvances::: is given, which
+   match what Trellis measured), drawn with an unhinted copy of the font
+   (cairo_show_glyphs). Everything else, and the canvas at 1, is
+   untouched. If the back end isn't the one this expects (no such class,
+   method or ivar, or no cairo), nothing is changed. */
+typedef struct _cairo_scaled_font TRCairoScaledFont;
+typedef struct _cairo_font_face TRCairoFontFace;
+typedef struct _cairo_font_options TRCairoFontOptions;
+typedef struct { double xx, yx, xy, yy, x0, y0; } TRCairoMatrix;
+typedef struct { unsigned long index; double x, y; } TRCairoGlyph;
+
+static struct {
+  BOOL tried, ready;
+  ptrdiff_t scaledOffset;
+  IMP draw;
+  TRCairoFontFace *(*getFace)(TRCairoScaledFont *);
+  void (*getFontMatrix)(TRCairoScaledFont *, TRCairoMatrix *);
+  void (*getCTM)(TRCairoScaledFont *, TRCairoMatrix *);
+  TRCairoFontOptions *(*optionsCreate)(void);
+  void (*optionsDestroy)(TRCairoFontOptions *);
+  void (*getOptions)(TRCairoScaledFont *, TRCairoFontOptions *);
+  void (*setHintMetrics)(TRCairoFontOptions *, int);
+  void (*setHintStyle)(TRCairoFontOptions *, int);
+  TRCairoScaledFont *(*create)(TRCairoFontFace *, const TRCairoMatrix *, const TRCairoMatrix *, const TRCairoFontOptions *);
+  void (*destroy)(TRCairoScaledFont *);
+  void (*currentPoint)(void *, double *, double *);
+  void (*setScaledFont)(void *, TRCairoScaledFont *);
+  int (*textToGlyphs)(TRCairoScaledFont *, double, double, const char *, int, TRCairoGlyph **, int *, void *, void *, void *);
+  void (*showGlyphs)(void *, const TRCairoGlyph *, int);
+  void (*moveTo)(void *, double, double);
+  void (*glyphFree)(TRCairoGlyph *);
+  IMP show;   /* CairoGState -GSShowGlyphsWithAdvances::: */
+} gTRCairo;
+/* The advances of the glyphs being shown (set around the original
+   -GSShowGlyphsWithAdvances:::, read in -drawGlyphs:length:on:). */
+static const NSSize *gTRAdvances;
+static size_t gTRAdvanceCount;
+static int gTRUnhintedText;   /* > 0 while a scaled canvas world draws */
+static char kTRUnhintedFontKey;
+
+/* Owns an unhinted cairo font for one CairoFontInfo (an associated object). */
+@interface TRUnhintedFont : NSObject
+{
+@public
+  TRCairoScaledFont *font;
+}
+@end
+@implementation TRUnhintedFont
+- (void)dealloc { if (font && gTRCairo.destroy) gTRCairo.destroy(font); }
+@end
+
+static void TRDrawGlyphsUnhinted(id self, SEL _cmd, const NSGlyph *glyphs, int length, void *ct)
+{
+  void (*orig)(id, SEL, const NSGlyph *, int, void *) = (void (*)(id, SEL, const NSGlyph *, int, void *))gTRCairo.draw;
+  if (gTRUnhintedText <= 0) { orig(self, _cmd, glyphs, length, ct); return; }
+  TRCairoScaledFont **slot = (TRCairoScaledFont **)((char *)(__bridge void *)self + gTRCairo.scaledOffset);
+  TRCairoScaledFont *hinted = *slot;
+  if (hinted == NULL) { orig(self, _cmd, glyphs, length, ct); return; }
+  TRUnhintedFont *u = objc_getAssociatedObject(self, &kTRUnhintedFontKey);
+  if (u == nil)
+    {
+      u = [TRUnhintedFont new];
+      TRCairoMatrix fm, ctm;
+      gTRCairo.getFontMatrix(hinted, &fm);
+      gTRCairo.getCTM(hinted, &ctm);
+      TRCairoFontOptions *o = gTRCairo.optionsCreate();
+      gTRCairo.getOptions(hinted, o);
+      gTRCairo.setHintMetrics(o, 1);   /* CAIRO_HINT_METRICS_OFF */
+      gTRCairo.setHintStyle(o, 1);     /* CAIRO_HINT_STYLE_NONE */
+      u->font = gTRCairo.create(gTRCairo.getFace(hinted), &fm, &ctm, o);
+      gTRCairo.optionsDestroy(o);
+      objc_setAssociatedObject(self, &kTRUnhintedFontKey, u, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+  if (u->font == NULL) { orig(self, _cmd, glyphs, length, ct); return; }
+  /* Glyphs at the layout's advances. */
+  if (gTRAdvances != NULL && gTRAdvanceCount == (size_t)length && length > 0)
+    {
+      unichar chars[length];
+      for (int i = 0; i < length; i++) chars[i] = (unichar)glyphs[i];
+      NSString *str = [[NSString alloc] initWithCharacters: chars length: length];
+      const char *utf8 = [str UTF8String];
+      double x0, y0;
+      gTRCairo.currentPoint(ct, &x0, &y0);
+      TRCairoGlyph *cg = NULL;
+      int n = 0;
+      if (utf8 && gTRCairo.textToGlyphs(u->font, x0, y0, utf8, -1, &cg, &n, NULL, NULL, NULL) == 0 && n == length)
+        {
+          double x = x0, y = y0;
+          for (int i = 0; i < n; i++)
+            {
+              cg[i].x = x;
+              cg[i].y = y;
+              x += gTRAdvances[i].width;
+              y -= gTRAdvances[i].height;   /* the text space is flipped here */
+            }
+          gTRCairo.setScaledFont(ct, u->font);
+          gTRCairo.showGlyphs(ct, cg, n);
+          gTRCairo.moveTo(ct, x, y);
+          gTRCairo.glyphFree(cg);
+          return;
+        }
+      if (cg) gTRCairo.glyphFree(cg);
+    }
+  *slot = u->font;
+  orig(self, _cmd, glyphs, length, ct);
+  *slot = hinted;
+}
+
+static void TRShowGlyphsWithAdvances(id self, SEL _cmd, const NSGlyph *glyphs, const NSSize *advances, size_t length)
+{
+  void (*orig)(id, SEL, const NSGlyph *, const NSSize *, size_t) = (void (*)(id, SEL, const NSGlyph *, const NSSize *, size_t))gTRCairo.show;
+  if (gTRUnhintedText <= 0) { orig(self, _cmd, glyphs, advances, length); return; }
+  const NSSize *savedA = gTRAdvances;
+  size_t savedN = gTRAdvanceCount;
+  gTRAdvances = advances;
+  gTRAdvanceCount = length;
+  orig(self, _cmd, glyphs, advances, length);
+  gTRAdvances = savedA;
+  gTRAdvanceCount = savedN;
+}
+
+static BOOL TRPrepareUnhintedText(void)
+{
+  if (gTRCairo.tried) return gTRCairo.ready;
+  gTRCairo.tried = YES;
+  /* TrellisCanvasHintedText=YES: leave the back end alone (the text then
+     draws as libs-back draws it under a scale). */
+  if ([[NSUserDefaults standardUserDefaults] boolForKey: @"TrellisCanvasHintedText"]) return NO;
+  Class c = NSClassFromString(@"CairoFontInfo");
+  SEL sel = NSSelectorFromString(@"drawGlyphs:length:on:");
+  Method m = c ? class_getInstanceMethod(c, sel) : NULL;
+  Ivar iv = c ? class_getInstanceVariable(c, "_scaled") : NULL;
+  Class gs = NSClassFromString(@"CairoGState");
+  Method sm = gs ? class_getInstanceMethod(gs, NSSelectorFromString(@"GSShowGlyphsWithAdvances:::")) : NULL;
+  if (m == NULL || iv == NULL || sm == NULL) return NO;
+  void *h = dlopen("libcairo.so.2", RTLD_LAZY | RTLD_NOLOAD);
+  if (h == NULL) h = RTLD_DEFAULT;
+#define TRSYM(field, name) gTRCairo.field = (__typeof__(gTRCairo.field))dlsym(h, name); if (gTRCairo.field == NULL) return NO
+  TRSYM(getFace, "cairo_scaled_font_get_font_face");
+  TRSYM(getFontMatrix, "cairo_scaled_font_get_font_matrix");
+  TRSYM(getCTM, "cairo_scaled_font_get_ctm");
+  TRSYM(optionsCreate, "cairo_font_options_create");
+  TRSYM(optionsDestroy, "cairo_font_options_destroy");
+  TRSYM(getOptions, "cairo_scaled_font_get_font_options");
+  TRSYM(setHintMetrics, "cairo_font_options_set_hint_metrics");
+  TRSYM(setHintStyle, "cairo_font_options_set_hint_style");
+  TRSYM(create, "cairo_scaled_font_create");
+  TRSYM(destroy, "cairo_scaled_font_destroy");
+  TRSYM(currentPoint, "cairo_get_current_point");
+  TRSYM(setScaledFont, "cairo_set_scaled_font");
+  TRSYM(textToGlyphs, "cairo_scaled_font_text_to_glyphs");
+  TRSYM(showGlyphs, "cairo_show_glyphs");
+  TRSYM(moveTo, "cairo_move_to");
+  TRSYM(glyphFree, "cairo_glyph_free");
+#undef TRSYM
+  gTRCairo.scaledOffset = ivar_getOffset(iv);
+  gTRCairo.draw = method_setImplementation(m, (IMP)TRDrawGlyphsUnhinted);
+  gTRCairo.show = method_setImplementation(sm, (IMP)TRShowGlyphsWithAdvances);
+  gTRCairo.ready = YES;
+  return YES;
+}
 #endif
 
 static const NSTimeInterval kTRCanvasGlide = 0.25;
@@ -29,6 +201,24 @@ static const NSTimeInterval kTRCanvasGlide = 0.25;
 @implementation TRCanvasWorld
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return NO; }
+#ifdef GNUSTEP
+/* Scaled: its text draws unhinted (see TRDrawGlyphsUnhinted). */
+- (BOOL)tr_scaled { return fabs(NSWidth([self bounds]) - NSWidth([self frame])) > 0.001; }
+- (void)displayRectIgnoringOpacity:(NSRect)r inContext:(NSGraphicsContext *)ctx
+{
+  BOOL on = [self tr_scaled] && TRPrepareUnhintedText();
+  if (on) gTRUnhintedText++;
+  [super displayRectIgnoringOpacity: r inContext: ctx];
+  if (on) gTRUnhintedText--;
+}
+- (void)displayIfNeededInRectIgnoringOpacity:(NSRect)r
+{
+  BOOL on = [self tr_scaled] && TRPrepareUnhintedText();
+  if (on) gTRUnhintedText++;
+  [super displayIfNeededInRectIgnoringOpacity: r];
+  if (on) gTRUnhintedText--;
+}
+#endif
 @end
 
 /* While moving (camera-snapshot="moving"): the picture taken at the

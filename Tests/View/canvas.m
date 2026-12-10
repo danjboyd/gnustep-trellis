@@ -11,8 +11,14 @@
      reduced motion); a view added from code gets its content's size;
    - load errors: min-zoom="0", a repeated key, an anchor to no child.
    Prints CANVAS OK. */
+#ifndef __APPLE__
+#define _GNU_SOURCE   /* dladdr */
+#endif
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
+#ifdef GNUSTEP
+#include <dlfcn.h>
+#endif
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRCanvasView.h"
@@ -233,6 +239,64 @@ int main(void)
                [cn[@"canvas"][@"count"] intValue] == 1 && [kid[@"key"] isEqual: @"far"]
                && [kid[@"world"][@"x"] doubleValue] == 400 && [kid[@"width"] doubleValue] == 120);
         [pw close];
+      }
+
+      /* Zoomed text keeps its measured width (GNUstep's cairo back end
+         drew glyphs at its own hinted advances under a scale: gaps in
+         words, clipped labels; found by cardtable). The ink of a long
+         line at 0.8 is 0.8 of its ink at 1, within 2 px. */
+      {
+        NSString *ts = @"<column style=\"flex-grow: 1\"><canvas id=\"tc\" no-outlet=\"yes\" style=\"flex-grow: 1; background-color: #ffffff\">"
+          @"<row data-key=\"t\" no-outlet=\"yes\" style=\"left: 10px; top: 10px\"><label style=\"color: #000000; font-size: %@px\">"
+          @"Turns scraped hearing dockets into rows; well lookup by API number</label></row>"
+          @"</canvas></column>";
+        ts = [NSString stringWithFormat: ts, @"12"];
+        TRBoxView *tr = [TRLoader loadDocument: [TRMarkupDocument documentWithString: ts name: @"tx.trellis" error: &err]
+                                         owner: nil options: nil error: &err];
+        NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 700, 120) styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [tw setReleasedWhenClosed: NO];
+        [tw setContentView: tr];
+        [tr setFrame: NSMakeRect(0, 0, 700, 120)];
+        [tr layoutTrellis];
+        [tw orderFront: nil];
+        TRCanvasView *tc = (TRCanvasView *)[TRLoader viewWithIdentifier: @"tc" inView: tr];
+        CGFloat (^ink)(CGFloat) = ^CGFloat(CGFloat scale) {
+          tc.camera = TRMakeCanvasCamera(0, 0, scale);
+          [tr display];
+          NSBitmapImageRep *rep = [tc bitmapImageRepForCachingDisplayInRect: [tc bounds]];
+          [tc cacheDisplayInRect: [tc bounds] toBitmapImageRep: rep];
+          CGFloat k = [rep pixelsWide] / NSWidth([tc bounds]);
+          NSInteger lo = NSIntegerMax, hi = -1;
+          for (NSInteger y = 0; y < [rep pixelsHigh]; y++)
+            for (NSInteger x = 0; x < [rep pixelsWide]; x++)
+              {
+                NSUInteger px[4] = {0};
+                [rep getPixel: px atX: x y: y];
+                if (px[0] < 128) { if (x < lo) lo = x; if (x > hi) hi = x; }
+              }
+          return hi >= lo ? (hi - lo + 1) / k : 0;
+        };
+        CGFloat w1 = ink(1), w8 = ink(0.8);
+        Expect("zoomed text keeps its measured width (ink at 0.8 is 0.8 of ink at 1, within 2 px)",
+               w1 > 200 && fabs(w8 - 0.8 * w1) <= 2);
+        if (!(w1 > 200 && fabs(w8 - 0.8 * w1) <= 2)) printf("     ink %.1f at 1, %.1f at 0.8 (want %.1f)\n", w1, w8, 0.8 * w1);
+#ifdef GNUSTEP
+        /* Under the default theme the hinted advances happen to round to
+           the same width (Adwaita's settings show the difference, 3 px
+           here), so also check the mechanism: once a zoomed canvas has
+           drawn, the cairo back end's glyph drawing is Trellis's. */
+        {
+          Class cfi = NSClassFromString(@"CairoFontInfo");
+          IMP imp = cfi ? class_getMethodImplementation(cfi, NSSelectorFromString(@"drawGlyphs:length:on:")) : NULL;
+          Dl_info di;
+          BOOL ours = imp && dladdr((void *)imp, &di) && di.dli_fname && strstr(di.dli_fname, "libTrellis") != NULL
+                      && strstr(di.dli_fname, "libTrellisEngine") == NULL;
+          Expect("a zoomed canvas draws its glyphs at the layout's advances (CairoFontInfo's drawing is Trellis's)",
+                 cfi == nil || ours || [[NSUserDefaults standardUserDefaults] boolForKey: @"TrellisCanvasHintedText"]);
+        }
+#endif
+        [tw close];
       }
 
       /* Errors. */

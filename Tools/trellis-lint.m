@@ -421,9 +421,12 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
       static NSSet *boxes;
       if (boxes == nil) boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", nil]
                                   setByAddingObjectsFromSet: TRRoleElementNames()];
+      /* z-index (0.14) orders a <canvas>'s children; elsewhere it does nothing. */
+      BOOL canvasChild = e.parent != nil && [e.parent.name isEqualToString: @"canvas"];
       for (NSString *k in [[TRAllDecls(doc, e) allKeys] sortedArrayUsingSelector: @selector(compare:)])
         if ([unsupported containsObject: k] || ([k isEqualToString: @"box-shadow"] && ![boxes containsObject: e.name])
-            || ([k isEqualToString: @"opacity"] && [boxes containsObject: e.name]))
+            || ([k isEqualToString: @"opacity"] && [boxes containsObject: e.name])
+            || ([k isEqualToString: @"z-index"] && !canvasChild))
           [found addObject: k];
       if ([found count] == 0) continue;
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];

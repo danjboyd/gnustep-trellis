@@ -54,6 +54,20 @@ static inline TRCanvasCamera TRMakeCanvasCamera(CGFloat x, CGFloat y, CGFloat sc
 
 @class TRCanvasView;
 
+/* Where an overlay sits on its anchor child: a corner, an edge's middle,
+   or the centre. The overlay's centre goes there, plus the offset. */
+typedef NS_ENUM(NSInteger, TRCanvasAnchor) {
+  TRCanvasAnchorTopLeft,
+  TRCanvasAnchorTop,
+  TRCanvasAnchorTopRight,
+  TRCanvasAnchorLeft,
+  TRCanvasAnchorCenter,
+  TRCanvasAnchorRight,
+  TRCanvasAnchorBottomLeft,
+  TRCanvasAnchorBottom,
+  TRCanvasAnchorBottomRight
+};
+
 typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
   TRCanvasDragPhaseBegan,
   TRCanvasDragPhaseChanged,
@@ -144,6 +158,24 @@ typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
 /* A child's content changed its size: measure it again (a TRBoxView
    without a fixed size) and lay it out. */
 - (void)invalidateSizeForKey:(NSString *)key;
+/* Overlays: a child placed on another child's edge or corner (a pin, a
+   token, a presence avatar), taking no room and moving with it. In
+   markup: anchor="c17" anchor-at="top-right" anchor-offset="-6px 6px"
+   (x then y; one value for both), and anchor-scale="none" to keep its
+   size on screen while the canvas zooms (the offset is then in screen
+   points, else world units). An overlay can be any element (a <label>
+   too). It hides while its anchor is missing or hidden. Overlays aren't
+   dragged, marquee-selected, snapped to or dropped on; a click on one is
+   reported with its key. */
+- (void)addOverlayView:(NSView *)view forKey:(NSString *)key anchorKey:(NSString *)anchorKey
+                    at:(TRCanvasAnchor)at offset:(NSPoint)offset scalesWithCanvas:(BOOL)scales;
+- (nullable NSString *)anchorKeyForKey:(NSString *)key;
+/* z-index among the canvas's children (and among overlays that keep
+   their screen size, which are always above). Default 0, and 1 for an
+   overlay; equal ones stay in the order they were added. */
+- (void)setZIndex:(NSInteger)z forKey:(NSString *)key;
+- (NSInteger)zIndexForKey:(NSString *)key;
+
 /* The topmost child at a point in the canvas's coordinates (nil: the
    background). */
 - (nullable NSString *)keyAtCanvasPoint:(NSPoint)p;

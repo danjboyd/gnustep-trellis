@@ -9,7 +9,7 @@
      dragging and back after;
    - -setPosition:forKey:animated: glides there (and doesn't under
      reduced motion); a view added from code gets its content's size;
-   - load errors: min-zoom="0", a repeated key, a <label> child.
+   - load errors: min-zoom="0", a repeated key, an anchor to no child.
    Prints CANVAS OK. */
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
@@ -240,8 +240,8 @@ int main(void)
       Expect("min-zoom=\"0\" fails the load", e1 != nil && [[e1 localizedDescription] rangeOfString: @"min-zoom"].location != NSNotFound);
       NSError *e2 = LoadError(@"<column><canvas><box data-key=\"a\" no-outlet=\"yes\"/><box data-key=\"a\" no-outlet=\"yes\"/></canvas></column>");
       Expect("two children with one key fail the load", e2 != nil && [[e2 localizedDescription] rangeOfString: @"key"].location != NSNotFound);
-      NSError *e3 = LoadError(@"<column><canvas><label>loose</label></canvas></column>");
-      Expect("a <label> child fails the load", e3 != nil && [[e3 localizedDescription] rangeOfString: @"<canvas> children"].location != NSNotFound);
+      NSError *e3 = LoadError(@"<column><canvas><label anchor=\"nope\">3</label></canvas></column>");
+      Expect("an overlay anchored to a key no child has fails the load", e3 != nil && [[e3 localizedDescription] rangeOfString: @"nope"].location != NSNotFound);
       [w close];
     }
   printf("%s\n", gFail ? "CANVAS FAIL" : "CANVAS OK");

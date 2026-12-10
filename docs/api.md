@@ -48,7 +48,9 @@ or registered element) sits at its `left` and `top`, at its `width` and
 `height` (else what its content needs), keyed by `data-key` (else `id`).
 Attributes: `min-zoom`, `max-zoom`, `zoom-action`, `pan-action` (sent to the
 owner with the canvas as the sender), `camera-snapshot="moving"`,
-`snap-grid`, `snap-guides` and `background-drag` (`pan` or `select`); an owner
+`snap-grid`, `snap-guides` and `background-drag` (`pan` or `select`); on a
+child, `anchor`, `anchor-at`, `anchor-offset` and `anchor-scale="none"` make an
+overlay, and `z-index` orders the children; an owner
 that adopts `TRCanvasDelegate` decides what drags and hears clicks and
 selection changes. The
 camera is a view transform: panning, zooming and moving one child lay
@@ -140,7 +142,7 @@ Every public header is annotated for nullability.
 
 | Symbol | Header | Notes |
 |---|---|---|
-| `TRCanvasView`: `camera`, `-setCamera:animated:`, `minZoom`, `maxZoom`, `visibleWorldRect`, `-panBy:`, `-zoomBy:aboutPoint:`, `-zoomToFitKey:`, `-zoomToFitKey:animated:`, `-zoomToFitAllAnimated:`, `-worldPointForCanvasPoint:`, `-canvasPointForWorldPoint:`, `-addChildView:forKey:position:`, `-removeChildForKey:`, `-childViewForKey:`, `childKeys`, `-positionForKey:`, `-setPosition:forKey:`, `-setPosition:forKey:animated:`, `-invalidateSizeForKey:`, `-frameForKey:`, `target`, `zoomAction`, `panAction`, `snapshotsWhileMoving`, `worldView`, `backgroundColor`, `-keyAtCanvasPoint:`, `selectedKeys`, `backgroundDragSelects`, `snapGrid`, `snapsToGuides`, `delegate`, `currentDrag`, `marqueeRect`; `TRCanvasCamera`, `TRMakeCanvasCamera()`; `TRCanvasDelegate`, `TRCanvasDrag`, `TRCanvasGuide`, `TRCanvasDragPhase` | TRCanvasView.h | `<canvas>`: children at app-given world positions under a pan/zoom camera (Card Table). |
+| `TRCanvasView`: `camera`, `-setCamera:animated:`, `minZoom`, `maxZoom`, `visibleWorldRect`, `-panBy:`, `-zoomBy:aboutPoint:`, `-zoomToFitKey:`, `-zoomToFitKey:animated:`, `-zoomToFitAllAnimated:`, `-worldPointForCanvasPoint:`, `-canvasPointForWorldPoint:`, `-addChildView:forKey:position:`, `-removeChildForKey:`, `-childViewForKey:`, `childKeys`, `-positionForKey:`, `-setPosition:forKey:`, `-setPosition:forKey:animated:`, `-invalidateSizeForKey:`, `-frameForKey:`, `target`, `zoomAction`, `panAction`, `snapshotsWhileMoving`, `worldView`, `backgroundColor`, `-keyAtCanvasPoint:`, `selectedKeys`, `backgroundDragSelects`, `snapGrid`, `snapsToGuides`, `delegate`, `currentDrag`, `marqueeRect`, `-addOverlayView:forKey:anchorKey:at:offset:scalesWithCanvas:`, `-anchorKeyForKey:`, `-setZIndex:forKey:`, `-zIndexForKey:`; `TRCanvasAnchor`; `TRCanvasCamera`, `TRMakeCanvasCamera()`; `TRCanvasDelegate`, `TRCanvasDrag`, `TRCanvasGuide`, `TRCanvasDragPhase` | TRCanvasView.h | `<canvas>`: children at app-given world positions under a pan/zoom camera (Card Table). |
 | `+[TRRolePack builtinPackNameForTheme:]` | TRRoles.h | The built-in pack a theme uses without asking: "macOS" for "Aqua". |
 
 ## Since 0.13 (draft)

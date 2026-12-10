@@ -91,6 +91,25 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
 /* Under the children: the snap grid while dragging. Over them: selection
    rings, the drop target, the marquee and the guides. Neither takes
    clicks. Both draw in the canvas's coordinates. */
+/* Overlays that keep their screen size: an unscaled layer over the
+   world. Only its subviews take clicks. */
+@interface TRCanvasPins : NSView
+@end
+@implementation TRCanvasPins
+- (BOOL)isFlipped { return YES; }
+- (BOOL)isOpaque { return NO; }
+- (NSView *)hitTest:(NSPoint)p { NSView *h = [super hitTest: p]; return h == self ? nil : h; }
+@end
+
+@interface TRCanvasAnchorSpec : NSObject
+@property (nonatomic, copy) NSString *anchorKey;
+@property (nonatomic) TRCanvasAnchor at;
+@property (nonatomic) NSPoint offset;
+@property (nonatomic) BOOL scales;
+@end
+@implementation TRCanvasAnchorSpec
+@end
+
 @interface TRCanvasView (TRCanvasLayers)
 - (void)drawOverlayInRect:(NSRect)r;
 - (void)drawUnderlayInRect:(NSRect)r;
@@ -127,7 +146,10 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   NSRect _marquee;                 /* world */
   TRCanvasDrag *_drag;
   BOOL _dragRefused;
-  NSArray<NSView *> *_stackBeforeDrag;   /* the world's subviews, back to front, before the dragged ones came up */
+  NSArray<NSView *> *_stackBeforeDrag;
+  NSMutableDictionary<NSString *, TRCanvasAnchorSpec *> *_anchors;   /* overlay key -> where */
+  NSMutableDictionary<NSString *, NSNumber *> *_z;
+  TRCanvasPins *_pins;   /* the world's subviews, back to front, before the dragged ones came up */
   TRCanvasLayer *_under, *_over;
   TRCanvasSnapshot *_snapshot;
   NSTimer *_restTimer;
@@ -151,6 +173,10 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
       [self addSubview: _under];
       _world = [[TRCanvasWorld alloc] initWithFrame: [self bounds]];
       [self addSubview: _world];
+      _anchors = [NSMutableDictionary dictionary];
+      _z = [NSMutableDictionary dictionary];
+      _pins = [[TRCanvasPins alloc] initWithFrame: [self bounds]];
+      [self addSubview: _pins];
       _over = [[TRCanvasLayer alloc] initWithFrame: [self bounds]];
       _over.canvas = self;
       _over.over = YES;
@@ -203,6 +229,8 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   [_world setNeedsDisplay: YES];
   [_under setFrame: b];
   [_over setFrame: b];
+  [_pins setFrame: b];
+  [self placeOverlaysAnchoredTo: nil screenOnly: YES];
   [_over setNeedsDisplay: YES];
   if (_snapGrid > 0 && _drag) [_under setNeedsDisplay: YES];
   if (_snapshot)
@@ -374,6 +402,7 @@ static CGFloat TREase(CGFloat t) { return t < 0.5 ? 2 * t * t : 1 - pow(-2 * t +
       NSView *v = _children[key];
       NSPoint a = [_glides[key][0] pointValue], z = [_glides[key][1] pointValue];
       [v setFrameOrigin: NSMakePoint(a.x + (z.x - a.x) * e, a.y + (z.y - a.y) * e)];
+      [self placeOverlaysAnchoredTo: key screenOnly: NO];
       [_world setNeedsDisplay: YES];
       if (k >= 1) [_glides removeObjectForKey: key];
     }
@@ -422,7 +451,123 @@ static NSSize TRCanvasChildSize(NSView *v)
   [_order addObject: key];
   [_keyOfView setObject: key forKey: view];
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view layoutTrellis];
+  [self applyZOrder];
+  [self placeOverlaysAnchoredTo: key screenOnly: NO];
   [_world setNeedsDisplay: YES];
+}
+
+/* ---- Overlays and z-index ---- */
+
+- (void)addOverlayView:(NSView *)view forKey:(NSString *)key anchorKey:(NSString *)anchorKey
+                    at:(TRCanvasAnchor)at offset:(NSPoint)offset scalesWithCanvas:(BOOL)scales
+{
+  if (view == nil || key == nil || anchorKey == nil) return;
+  if (_children[key]) [self removeChildForKey: key];
+  TRCanvasAnchorSpec *a = [TRCanvasAnchorSpec new];
+  a.anchorKey = anchorKey;
+  a.at = at;
+  a.offset = offset;
+  a.scales = scales;
+  _anchors[key] = a;
+  if (_z[key] == nil) _z[key] = @1;
+  NSSize s = TRCanvasChildSize(view);
+  [view setFrameSize: s];
+  [(scales ? (NSView *)_world : (NSView *)_pins) addSubview: view];
+  _children[key] = view;
+  [_order addObject: key];
+  [_keyOfView setObject: key forKey: view];
+  if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view layoutTrellis];
+  [self applyZOrder];
+  [self placeOverlay: key];
+}
+
+- (NSString *)anchorKeyForKey:(NSString *)key { return _anchors[key].anchorKey; }
+
+static NSPoint TRCanvasAnchorPoint(NSRect f, TRCanvasAnchor at)
+{
+  CGFloat xs[3] = { NSMinX(f), NSMidX(f), NSMaxX(f) }, ys[3] = { NSMinY(f), NSMidY(f), NSMaxY(f) };
+  return NSMakePoint(xs[at % 3], ys[at / 3]);
+}
+
+- (void)placeOverlay:(NSString *)key
+{
+  TRCanvasAnchorSpec *a = _anchors[key];
+  NSView *v = _children[key], *anchor = _children[a.anchorKey];
+  if (a == nil || v == nil) return;
+  BOOL show = anchor != nil && ![anchor isHidden];
+  [v setHidden: !show];
+  if (!show) return;
+  NSPoint p = TRCanvasAnchorPoint([anchor frame], a.at);
+  NSSize s = [v frame].size;
+  if (a.scales)
+    [v setFrameOrigin: NSMakePoint(p.x + a.offset.x - s.width / 2, p.y + a.offset.y - s.height / 2)];
+  else
+    {
+      NSPoint c = [self canvasPointForWorldPoint: p];
+      [v setFrameOrigin: NSMakePoint(round(c.x + a.offset.x - s.width / 2), round(c.y + a.offset.y - s.height / 2))];
+      [_pins setNeedsDisplay: YES];
+    }
+}
+
+/* Overlays on one anchor (nil: all); screenOnly: just those that keep
+   their screen size (after a camera move). */
+- (void)placeOverlaysAnchoredTo:(NSString *)anchorKey screenOnly:(BOOL)screenOnly
+{
+  if ([_anchors count] == 0) return;
+  for (NSString *k in [_anchors allKeys])
+    {
+      TRCanvasAnchorSpec *a = _anchors[k];
+      if (screenOnly && a.scales) continue;
+      if (anchorKey && ![a.anchorKey isEqualToString: anchorKey]) continue;
+      [self placeOverlay: k];
+    }
+}
+
+- (void)placeOverlaysForKeys:(NSArray *)keys
+{
+  for (NSString *k in keys) [self placeOverlaysAnchoredTo: k screenOnly: NO];
+}
+
+- (BOOL)isOverlay:(NSString *)key { return _anchors[key] != nil; }
+
+- (NSInteger)zIndexForKey:(NSString *)key { return [_z[key] integerValue]; }
+
+- (void)setZIndex:(NSInteger)z forKey:(NSString *)key
+{
+  _z[key] = @(z);
+  [self applyZOrder];
+}
+
+static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
+{
+  TRCanvasView *cv = (__bridge TRCanvasView *)ctx;
+  return [cv compareStackingOf: a with: b];
+}
+
+- (NSComparisonResult)compareStackingOf:(NSView *)a with:(NSView *)b
+{
+  NSString *ka = [_keyOfView objectForKey: a], *kb = [_keyOfView objectForKey: b];
+  NSInteger za = [_z[ka] integerValue], zb = [_z[kb] integerValue];
+  if (za != zb) return za < zb ? NSOrderedAscending : NSOrderedDescending;
+  NSUInteger ia = ka ? [_order indexOfObject: ka] : 0, ib = kb ? [_order indexOfObject: kb] : 0;
+  return ia < ib ? NSOrderedAscending : (ia > ib ? NSOrderedDescending : NSOrderedSame);
+}
+
+/* The world's (and the pin layer's) subviews by z-index, then the order
+   they were added. */
+- (void)applyZOrder
+{
+  for (NSView *layer in @[ _world, _pins ])
+    {
+      NSArray *sorted = [[layer subviews] sortedArrayUsingFunction: TRCanvasZCompare context: (__bridge void *)self];
+      if ([sorted isEqualToArray: [layer subviews]]) continue;
+      NSView *below = nil;
+      for (NSView *v in sorted)
+        {
+          [layer addSubview: v positioned: NSWindowAbove relativeTo: below];
+          below = v;
+        }
+    }
 }
 
 - (void)removeChildForKey:(NSString *)key
@@ -434,6 +579,9 @@ static NSSize TRCanvasChildSize(NSView *v)
   [_children removeObjectForKey: key];
   [_order removeObject: key];
   [_keyOfView removeObjectForKey: v];
+  [_anchors removeObjectForKey: key];
+  [_z removeObjectForKey: key];
+  [self placeOverlaysAnchoredTo: key screenOnly: NO];   /* its overlays hide */
   if ([_selected containsObject: key])
     {
       NSMutableArray *sel = [_selected mutableCopy];
@@ -466,6 +614,7 @@ static NSSize TRCanvasChildSize(NSView *v)
     {
       [_glides removeObjectForKey: key];
       [v setFrameOrigin: position];
+      [self placeOverlaysAnchoredTo: key screenOnly: NO];
       [_world setNeedsDisplay: YES];
       return;
     }
@@ -480,6 +629,8 @@ static NSSize TRCanvasChildSize(NSView *v)
   NSSize s = TRCanvasChildSize(v);
   [v setFrameSize: s];
   if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v layoutTrellis];
+  if (_anchors[key]) [self placeOverlay: key];
+  [self placeOverlaysAnchoredTo: key screenOnly: NO];
   [_world setNeedsDisplay: YES];
 }
 
@@ -491,12 +642,25 @@ static NSSize TRCanvasChildSize(NSView *v)
 
 - (NSString *)keyAtCanvasPoint:(NSPoint)p excluding:(NSArray *)skip
 {
+  return [self keyAtCanvasPoint: p excluding: skip overlays: YES];
+}
+
+- (NSString *)keyAtCanvasPoint:(NSPoint)p excluding:(NSArray *)skip overlays:(BOOL)overlays
+{
+  if (overlays)
+    for (NSView *v in [[_pins subviews] reverseObjectEnumerator])
+      {
+        if ([v isHidden] || !NSPointInRect(p, [v frame])) continue;
+        NSString *k = [_keyOfView objectForKey: v];
+        if (k && ![skip containsObject: k]) return k;
+      }
   NSPoint w = [self worldPointForCanvasPoint: p];
   for (NSView *v in [[_world subviews] reverseObjectEnumerator])
     {
       if ([v isHidden] || !NSPointInRect(w, [v frame])) continue;
       NSString *k = [_keyOfView objectForKey: v];
-      if (k && ![skip containsObject: k]) return k;
+      if (k == nil || [skip containsObject: k] || (!overlays && _anchors[k])) continue;
+      return k;
     }
   return nil;
 }
@@ -525,7 +689,7 @@ static BOOL TRCanvasWantsPress(NSView *v)
 {
   NSView *hit = [super hitTest: p];
   if (hit == nil || hit == self) return hit;
-  if (hit == _world || hit == (NSView *)_under || hit == (NSView *)_over || hit == (NSView *)_snapshot) return self;
+  if (hit == _world || hit == (NSView *)_under || hit == (NSView *)_over || hit == (NSView *)_pins || hit == (NSView *)_snapshot) return self;
   return TRCanvasWantsPress(hit) ? hit : self;
 }
 
@@ -591,7 +755,7 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
       CGFloat gx = 0, gy = 0;
       for (NSString *k in _order)
         {
-          if ([_drag.keys containsObject: k]) continue;
+          if ([_drag.keys containsObject: k] || _anchors[k]) continue;
           NSView *v = _children[k];
           if ([v isHidden]) continue;
           NSRect f = [v frame];
@@ -640,7 +804,7 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
 
 - (void)updateDropTargetAt:(NSPoint)canvasPoint
 {
-  NSString *t = [self keyAtCanvasPoint: canvasPoint excluding: _drag.keys];
+  NSString *t = [self keyAtCanvasPoint: canvasPoint excluding: _drag.keys overlays: NO];
   if (t && [_delegate respondsToSelector: @selector(canvas:canDropKeys:onKey:)]
       && ![_delegate canvas: self canDropKeys: _drag.keys onKey: t])
     t = nil;
@@ -659,6 +823,7 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
       [_glides removeObjectForKey: k];
       [_children[k] setFrameOrigin: [_drag.proposedPositions[k] pointValue]];
     }
+  [self placeOverlaysForKeys: _drag.keys];
   [_world setNeedsDisplay: YES];
 }
 
@@ -682,6 +847,7 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
         }
       _stackBeforeDrag = nil;
     }
+  [self applyZOrder];
   _drag = nil;
   [_under setNeedsDisplay: YES];
   [_over setNeedsDisplay: YES];
@@ -718,6 +884,7 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
   _snapshot.taken = _camera;
   _snapshot.now = _camera;
   [_world setHidden: YES];
+  [_pins setHidden: YES];
   [self addSubview: _snapshot positioned: NSWindowBelow relativeTo: _over];
 }
 
@@ -729,6 +896,8 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
   [_snapshot removeFromSuperview];
   _snapshot = nil;
   [_world setHidden: NO];
+  [_pins setHidden: NO];
+  [self placeOverlaysAnchoredTo: nil screenOnly: YES];
   [self setNeedsDisplay: YES];
 }
 
@@ -801,6 +970,14 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
   _lastDrag = p;
   _dragRefused = NO;
   NSString *key = [self keyAtCanvasPoint: p excluding: nil];
+  if (key && _anchors[key])
+    {
+      /* An overlay: a click, never a drag or a selection. */
+      _press = TRPressChild;
+      _pressKey = key;
+      _dragRefused = YES;
+      return;
+    }
   if (key)
     {
       _press = TRPressChild;
@@ -845,7 +1022,7 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
         _marquee = NSMakeRect(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y));
         NSMutableArray *sel = [_marqueeBase mutableCopy];
         for (NSString *k in _order)
-          if (![_children[k] isHidden] && NSIntersectsRect([_children[k] frame], _marquee) && ![sel containsObject: k])
+          if (!_anchors[k] && ![_children[k] isHidden] && NSIntersectsRect([_children[k] frame], _marquee) && ![sel containsObject: k])
             [sel addObject: k];
         [self changeSelection: sel];
         [_over setNeedsDisplay: YES];
@@ -911,9 +1088,9 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
           [self finishDrag];
           return;
         }
-      if (!moved && !_dragRefused)
+      if (!moved && (!_dragRefused || _anchors[_pressKey]))
         {
-          if (!shift && [_selected count] > 1) [self changeSelection: @[ _pressKey ]];
+          if (!shift && [_selected count] > 1 && !_anchors[_pressKey]) [self changeSelection: @[ _pressKey ]];
           if ([_delegate respondsToSelector: @selector(canvas:didClickKey:event:)]) [_delegate canvas: self didClickKey: _pressKey event: event];
         }
       return;

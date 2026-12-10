@@ -2321,17 +2321,28 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         if (bg) cv.backgroundColor = TRColorFromCSS(bg);
       }
       NSUInteger anon = 0;
+      NSMutableArray *anchored = [NSMutableArray array];   /* @[element, anchor key] */
       for (TRMarkupElement *c in e.children)
         {
           NSView *child = [self viewForElement: c document: doc owner: owner error: error];
           if (child == nil) return nil;
-          if (![child isKindOfClass: [TRBoxView class]])
+          NSView *placed = child;
+          TRStyle *st = nil;
+          if ([child isKindOfClass: [TRBoxView class]])
             {
-              if (error) *error = TRLoadError(doc, c, @"<canvas> children are <row>, <column>, <box> or registered elements, not <%@>", c.name);
-              return nil;
+              if (![self applyStylesOf: c toView: child inBox: nil document: doc error: error]) return nil;
+              st = ((TRBoxView *)child).style;
             }
-          if (![self applyStylesOf: c toView: child inBox: nil document: doc error: error]) return nil;
-          TRStyle *st = ((TRBoxView *)child).style;
+          else
+            {
+              /* A label, an image, a control: in a box of its own, which
+                 sizes to it. */
+              TRBoxView *wrap = [TRBoxView boxWithStyle: @"flex-direction: column; align-items: flex-start"];
+              [wrap addSubview: child];
+              if (![self applyStylesOf: c toView: child inBox: wrap document: doc error: error]) return nil;
+              st = [wrap nodeForSubview: child].style;
+              placed = wrap;
+            }
           TRValue l = [st insetForEdge: TREdgeLeft], t = [st insetForEdge: TREdgeTop];
           NSPoint at = NSMakePoint(l.unit == TRUnitPoint ? l.value : 0, t.unit == TRUnitPoint ? t.value : 0);
           NSString *key = c.attributes[@"data-key"] ?: c.attributes[@"id"] ?: [NSString stringWithFormat: @"tr-canvas-%lu", (unsigned long)anon++];
@@ -2340,8 +2351,58 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               if (error) *error = TRLoadError(doc, c, @"<canvas>: two children with the key \"%@\" (data-key, else id)", key);
               return nil;
             }
-          [cv addChildView: child forKey: key position: at];
+          NSDictionary *ca = c.attributes;
+          if (ca[@"anchor"])
+            {
+              NSArray *spots = @[ @"top-left", @"top", @"top-right", @"left", @"center", @"right", @"bottom-left", @"bottom", @"bottom-right" ];
+              NSString *spot = ca[@"anchor-at"] ?: @"center";
+              NSUInteger si = [spots indexOfObject: spot];
+              if (si == NSNotFound)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"anchor-at=\"%@\": use %@", spot, [spots componentsJoinedByString: @", "]);
+                  return nil;
+                }
+              NSPoint off = NSZeroPoint;
+              if (ca[@"anchor-offset"])
+                {
+                  NSMutableArray *nums = [NSMutableArray array];
+                  for (NSString *tok in [ca[@"anchor-offset"] componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]])
+                    {
+                      if ([tok length] == 0) continue;
+                      NSString *num = [tok hasSuffix: @"px"] ? [tok substringToIndex: [tok length] - 2] : tok;
+                      NSScanner *sc = [NSScanner scannerWithString: num];
+                      double d;
+                      if (![sc scanDouble: &d] || ![sc isAtEnd] || [nums count] == 2) { nums = nil; break; }
+                      [nums addObject: @(d)];
+                    }
+                  if ([nums count] == 0)
+                    {
+                      if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"anchor-offset=\"%@\": one or two lengths (\"-6px 6px\": x then y)", ca[@"anchor-offset"]);
+                      return nil;
+                    }
+                  off = NSMakePoint([nums[0] doubleValue], [[nums lastObject] doubleValue]);
+                }
+              NSString *sc = ca[@"anchor-scale"];
+              if (sc && ![sc isEqualToString: @"none"] && ![sc isEqualToString: @"canvas"])
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"anchor-scale=\"%@\": use none (keeps its size on screen) or canvas", sc);
+                  return nil;
+                }
+              [cv addOverlayView: placed forKey: key anchorKey: ca[@"anchor"] at: (TRCanvasAnchor)si offset: off
+                scalesWithCanvas: ![sc isEqualToString: @"none"]];
+              [anchored addObject: @[ c, ca[@"anchor"] ]];
+            }
+          else
+            [cv addChildView: placed forKey: key position: at];
+          NSString *z = st.otherDeclarations[@"z-index"];
+          if (z && ![z isEqualToString: @"auto"]) [cv setZIndex: [z integerValue] forKey: key];
         }
+      for (NSArray *pair in anchored)
+        if ([cv childViewForKey: pair[1]] == nil)
+          {
+            if (error) *error = TRLoadErrorOfKind(doc, pair[0], @"prop", @"anchor=\"%@\": no child of this <canvas> has that key", pair[1]);
+            return nil;
+          }
       v = cv;
     }
   else if ([n isEqualToString: @"split"])

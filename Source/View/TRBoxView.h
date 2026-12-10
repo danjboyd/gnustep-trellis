@@ -191,6 +191,13 @@ TR_MAIN_THREAD
    views it linked). */
 @property (nonatomic) BOOL managesKeyViewLoop;          /* default YES */
 - (void)recalculateTrellisKeyViewLoop;
+/* Interaction states (since 0.14): a box that tracks them sets the node
+   states "hover" (the pointer is over it) and "pressed" (held down on it,
+   or on its click target), which "(-tr-state: hover)" conditions (a role
+   pack's hover and pressed kinds) style. */
+- (void)tr_setTracksInteractionStates:(BOOL)on;
+- (BOOL)tr_tracksInteractionStates;
+- (void)tr_setInteractionState:(NSString *)state active:(BOOL)on;
 /* The first view in the loop (for -[NSWindow setInitialFirstResponder:]). */
 @property (nonatomic, readonly, nullable) NSView *firstKeyView;
 @end

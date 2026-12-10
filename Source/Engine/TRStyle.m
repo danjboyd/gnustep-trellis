@@ -628,7 +628,7 @@ static NSSet *TRVisualProperties(void)
       @"border-bottom-style", @"border-left-style", @"box-shadow", @"visibility", @"z-index",
       @"cursor", @"content", @"container-type", @"container-name",
       @"outline", @"outline-color", @"outline-style", @"outline-width", @"outline-offset",
-      @"-tr-layout-transition", @"-tr-separators", nil];
+      @"-tr-layout-transition", @"-tr-separators", @"-tr-tint", nil];
   });
   return set;
 }

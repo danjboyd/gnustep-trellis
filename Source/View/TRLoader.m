@@ -415,7 +415,34 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 
 /* ------------------------------------------------------------------ */
 
+void TRSetPressedFromView(NSView *v, BOOL pressed);   /* TRBoxView.m */
+static NSString *TRResolveVars(NSString *s, TRMarkupDocument *doc, TRMarkupElement *e);
+
+/* A pack's hover and pressed kinds for a role root ("nav-item hover"):
+   "(-tr-state: X)" conditions, and the box tracks the states. */
+static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocument *doc, TRMarkupElement *e)
+{
+  BOOL any = NO;
+  for (NSString *state in @[ @"hover", @"pressed" ])
+    {
+      NSString *css = TRResolveVars(TRKindCSS(role, state), doc, e);
+      if ([css length] == 0) continue;
+      NSError *err = nil;
+      if ([root addConditionalStyle: css when: [NSString stringWithFormat: @"(-tr-state: %@)", state] error: &err]) any = YES;
+      else NSLog(@"Trellis: a pack's %@ %@ kind doesn't parse: %@", role, state, [err localizedDescription]);
+    }
+  if (any) [root tr_setTracksInteractionStates: YES];
+}
+
 @implementation TRFlatButtonCell
+
+/* A press on a flat button (a nav-item's title) shows on the row that
+   tracks interaction states, if there is one. */
+- (void)highlight:(BOOL)flag withFrame:(NSRect)cellFrame inView:(NSView *)controlView
+{
+  [super highlight: flag withFrame: cellFrame inView: controlView];
+  TRSetPressedFromView(controlView, flag);
+}
 
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
 {
@@ -1895,6 +1922,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             }
           __weak id weakOwner = owner;
           __weak NSView *weakRow = v;
+          TRRegisterStateKinds((TRBoxView *)v, n, doc, e);
           [(TRBoxView *)v tr_setClickTarget: nil handler: ^{
             NSView *row = weakRow;
             if (row) [NSApp sendAction: rsel to: weakOwner from: row];
@@ -1913,6 +1941,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (title != nil)
             {
               [[title cell] setHighlightsBy: NSNoCellMask];
+              TRRegisterStateKinds((TRBoxView *)v, n, doc, e);   /* the row shows hover and press instead */
               __weak NSButton *weakTitle = title;
               [(TRBoxView *)v tr_setClickTarget: title handler: ^{
                 NSButton *b = weakTitle;

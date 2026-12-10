@@ -290,6 +290,20 @@ NSColor *TRColorFromCSS(NSString *css)
     });
     /* Soft warning tint: like Mark, a light pair that reads the same in
        both appearances (fixed, so it never flips to a dark brown). */
+    /* Hover and pressed state layers (0.14): the text colour, faint, so
+       they read in both appearances and over any fill (libadwaita: 7%
+       and 16%). */
+    if ([c isEqualToString: @"-tr-hover-fill"] || [c isEqualToString: @"-tr-pressed-fill"])
+      {
+        CGFloat alpha = [c isEqualToString: @"-tr-hover-fill"] ? 0.07 : 0.16;
+#ifdef GNUSTEP
+        /* A named system colour keeps its own alpha: go through RGB. */
+        NSColor *t = [[NSColor controlTextColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace] ?: [NSColor blackColor];
+        return [NSColor colorWithCalibratedRed: [t redComponent] green: [t greenComponent] blue: [t blueComponent] alpha: alpha];
+#else
+        return [[NSColor labelColor] colorWithAlphaComponent: alpha];   /* stays dynamic (Light/Dark) */
+#endif
+      }
     if ([c isEqualToString: @"-tr-warning-background"])
       return TRSRGB(0xFC/255.0, 0xEE/255.0, 0xDD/255.0, 1);
     if ([c isEqualToString: @"-tr-warning-text"])
@@ -1490,6 +1504,12 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   BOOL _wheelOpen;
   TRGestureKind _wheelKind;
   TRRearmTimer *_wheelEndTimer;
+  /* Interaction states (0.14): hover and pressed, for a pack's state kinds. */
+  BOOL _tracksStates;
+  BOOL _pressedInside;
+  NSTrackingRectTag _hoverTag;
+  NSRect _hoverWindowRect;
+  id _hoverArea;                   /* Cocoa: an NSTrackingArea */
   NSPoint _wheelLocation;
   BOOL _dragDown, _dragPanning;
   NSPoint _dragStart, _dragLast;
@@ -1624,7 +1644,13 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
 
 - (void)mouseDown:(NSEvent *)event
 {
-  if (objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil) return;   /* acted on at mouse-up */
+  if (objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil)
+    {
+      /* Acted on at mouse-up; pressed until then (while inside). */
+      _pressedInside = YES;
+      [self tr_setInteractionState: @"pressed" active: YES];
+      return;
+    }
   if (_panAction != NULL)
     {
       _dragDown = YES;
@@ -1639,6 +1665,12 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
 
 - (void)mouseDragged:(NSEvent *)event
 {
+  if (!_dragDown && _pressedInside && objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil)
+    {
+      NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
+      [self tr_setInteractionState: @"pressed" active: NSPointInRect(p, [self bounds])];
+      return;
+    }
   if (!_dragDown) { [super mouseDragged: event]; return; }
   NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
   BOOL horizontal = _gestureAxis == TRGestureAxisHorizontal;
@@ -1675,8 +1707,98 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
     }
   void (^h)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
   if (h == nil) { [super mouseUp: event]; return; }
+  _pressedInside = NO;
+  [self tr_setInteractionState: @"pressed" active: NO];
   NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
   if (NSPointInRect(p, [self bounds])) h();
+}
+
+/* ---- Interaction states (hover, pressed) ---- */
+
+- (BOOL)tr_tracksInteractionStates { return _tracksStates; }
+
+- (void)tr_setTracksInteractionStates:(BOOL)on
+{
+  if (on == _tracksStates) return;
+  _tracksStates = on;
+  [self tr_updateHoverTracking];
+}
+
+- (void)tr_setInteractionState:(NSString *)state active:(BOOL)on
+{
+  if (!_tracksStates || on == [_node hasTrellisState: state]) return;
+  [_node setTrellisState: state active: on];
+  [self setNeedsTrellisLayout];
+  [self setNeedsDisplay: YES];
+}
+
+#ifdef GNUSTEP
+/* GNUstep's views have no tracking areas: a tracking rect in window
+   coordinates, put back whenever the box's place in the window moves
+   (a frame change, a scroll, a draw after one). */
+- (void)tr_updateHoverTracking
+{
+  NSWindow *w = [self window];
+  NSRect r = (w && _tracksStates) ? [self convertRect: [self visibleRect] toView: nil] : NSZeroRect;
+  if (NSEqualRects(r, _hoverWindowRect) && (_hoverTag != 0) == !NSIsEmptyRect(r)) return;
+  if (_hoverTag != 0) { [self removeTrackingRect: _hoverTag]; _hoverTag = 0; }
+  _hoverWindowRect = r;
+  if (!NSIsEmptyRect(r))
+    {
+      NSPoint mouse = [self convertPoint: [w mouseLocationOutsideOfEventStream] fromView: nil];
+      BOOL inside = NSPointInRect(mouse, [self visibleRect]);
+      _hoverTag = [self addTrackingRect: [self visibleRect] owner: self userData: NULL assumeInside: inside];
+      [self tr_setInteractionState: @"hover" active: inside];
+    }
+  NSClipView *clip = (NSClipView *)[[self enclosingScrollView] contentView];
+  if (clip && _tracksStates)
+    {
+      [clip setPostsBoundsChangedNotifications: YES];
+      [[NSNotificationCenter defaultCenter] removeObserver: self name: NSViewBoundsDidChangeNotification object: clip];
+      [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(tr_clipScrolled:)
+                                                   name: NSViewBoundsDidChangeNotification object: clip];
+    }
+}
+- (void)tr_clipScrolled:(NSNotification *)n { [self tr_updateHoverTracking]; }
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  if (_tracksStates) [self tr_updateHoverTracking];
+}
+#else
+- (void)tr_updateHoverTracking
+{
+  if (_hoverArea) { [self removeTrackingArea: _hoverArea]; _hoverArea = nil; }
+  if (!_tracksStates) return;
+  _hoverArea = [[NSTrackingArea alloc] initWithRect: NSZeroRect
+                                            options: NSTrackingMouseEnteredAndExited | NSTrackingActiveInActiveApp | NSTrackingInVisibleRect
+                                              owner: self userInfo: nil];
+  [self addTrackingArea: _hoverArea];
+}
+#endif
+
+- (void)mouseEntered:(NSEvent *)event
+{
+  if (_tracksStates) { [self tr_setInteractionState: @"hover" active: YES]; return; }
+  [super mouseEntered: event];
+}
+
+- (void)mouseExited:(NSEvent *)event
+{
+  if (_tracksStates) { [self tr_setInteractionState: @"hover" active: NO]; return; }
+  [super mouseExited: event];
+}
+
+/* The nearest box that tracks interaction states, from a control inside
+   it (a nav-item's title button pressed): it shows the press. */
+void TRSetPressedFromView(NSView *v, BOOL pressed)
+{
+  for (NSView *a = v; a != nil; a = [a superview])
+    if ([a isKindOfClass: [TRBoxView class]] && [(TRBoxView *)a tr_tracksInteractionStates])
+      {
+        [(TRBoxView *)a tr_setInteractionState: @"pressed" active: pressed];
+        return;
+      }
 }
 
 /* ---- Gestures ---- */
@@ -3373,6 +3495,10 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
   if (_node.style.display == TRDisplayContents) return;   /* no box to draw */
   TR_TRACE_BEGIN("Draw", trace);
   [self drawBoxInRect: dirty];
+  [self tr_drawTint];
+#ifdef GNUSTEP
+  if (_tracksStates) [self tr_updateHoverTracking];   /* moved since? (cheap when not) */
+#endif
   [self tr_drawChildShadows];
   [self tr_drawOutline];
   TR_TRACE_END("Draw", trace);
@@ -3393,6 +3519,23 @@ static NSColor *TRPaintColor(NSString *css)
   if (c != nil && (first == '#' || first == 'r' || first == 'R') && [cache count] < 1024)
     cache[css] = c;
   return c;
+}
+
+/* -tr-tint (since 0.14): a colour laid over the box's background, under
+   its children, following its corners: a hover or pressed state layer
+   that leaves a selected row's colour showing through, or a card ageing
+   toward yellow. */
+- (void)tr_drawTint
+{
+  NSString *css = _node.style.otherDeclarations[@"-tr-tint"];
+  if (css == nil) return;
+  NSColor *c = TRPaintColor(css);
+  if (c == nil) return;
+  NSRect b = [self bounds];
+  CGFloat r = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
+  [c set];
+  if (r > 0) [[NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r] fill];
+  else [[NSBezierPath bezierPathWithRect: b] fill];   /* source-over, both kits */
 }
 
 /* outline (since 0.13): a ring that takes no layout space, after the

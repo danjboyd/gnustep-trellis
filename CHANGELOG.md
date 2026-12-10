@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** hover and pressed looks for `nav-item` rows and action `list-row`s. A role pack styles them with `hover` and `pressed` kinds (`<kind element="nav-item" name="pressed">`), applied as `(-tr-state: hover)` / `(-tr-state: pressed)` conditions on the row; Trellis sets the states from the pointer, a press on the row, or a press on its title. The fallback lays a state layer over the row (`-tr-tint: var(--tr-hover-fill)`, `var(--tr-pressed-fill)`: 7% and 16% of the text colour, as libadwaita), so a selected row keeps its colour. Mail's held-down look (Dan's chat #9527; mail-client, adwaita).
+- **Added:** `-tr-tint: <colour>` paints a colour over a box's background, under its children, following its corners (a state layer, or a card ageing toward yellow: Card Table item 6). Tokens `--tr-hover-fill`, `--tr-pressed-fill`.
 - **Faster:** a screen built from a role pack loads about 3x faster. A large component stylesheet (a pack's, ~12 KB) is parsed once and its rules shared, not parsed again for every component instance, and a component's template is expanded a run of text at a time instead of a character at a time (fun-themes' allocation trace).
 - **Changed:** an element's compiled style is kept on the element, not in a global weak-key table, so it goes with its document.
 - **Fixed:** Trellis's deadline timers (a burst's deferred layout, the wheel-gesture pause, layout animations) share one NSTimer per set of run-loop modes instead of one per box. Each box that ever had a burst left its own timer in NSModalPanelRunLoopMode and NSEventTrackingRunLoopMode, which GNUstep only clears when those modes run: Mail reached 5,000 after 45 minutes (found by mail-client).

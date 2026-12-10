@@ -463,6 +463,10 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     @"--tr-warning": @"-tr-warning-background", @"--tr-warning-text": @"-tr-warning-text",
     @"--tr-highlight": @"Highlight", @"--tr-highlight-text": @"HighlightText",
     @"--tr-mark": @"Mark",
+    /* <canvas> (0.14): selection rings, a drop target, alignment guides,
+       the snap grid while dragging. */
+    @"--tr-canvas-selection": @"AccentColor", @"--tr-canvas-drop": @"AccentColor",
+    @"--tr-guide": @"#ff2d78", @"--tr-canvas-grid": @"-tr-separator",
     /* <avatar>'s 14 colours (libadwaita's count), each with its text colour. */
     @"--tr-avatar-1": @"#a63030", @"--tr-avatar-1-text": @"#ffffff",
     @"--tr-avatar-2": @"#a66630", @"--tr-avatar-2-text": @"#ffffff",

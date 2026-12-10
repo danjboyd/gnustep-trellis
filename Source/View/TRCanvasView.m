@@ -13,6 +13,7 @@
 #import "TRCanvasView.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRRoles.h"
 
 #ifdef GNUSTEP
 #define TRCanvasSourceOver NSCompositeSourceOver
@@ -52,6 +53,54 @@ static const NSTimeInterval kTRCanvasGlide = 0.25;
 }
 @end
 
+/* ---- Drag model ---- */
+
+@interface TRCanvasGuide ()
+@property (nonatomic, readwrite) BOOL vertical;
+@property (nonatomic, readwrite) CGFloat position, from, to;
+@property (nonatomic, readwrite, copy) NSString *siblingKey;
+@end
+@implementation TRCanvasGuide
+- (NSString *)description
+{
+  return [NSString stringWithFormat: @"<guide %@=%g %g..%g %@>", _vertical ? @"x" : @"y", _position, _from, _to, _siblingKey];
+}
+@end
+
+@interface TRCanvasDrag ()
+@property (nonatomic, readwrite) TRCanvasDragPhase phase;
+@property (nonatomic, readwrite, copy) NSString *key;
+@property (nonatomic, readwrite, copy) NSArray<NSString *> *keys;
+@property (nonatomic, readwrite, copy) NSDictionary<NSString *, NSValue *> *proposedPositions;
+@property (nonatomic, readwrite, copy) NSDictionary<NSString *, NSValue *> *startPositions;
+@property (nonatomic, readwrite) BOOL snapped;
+@property (nonatomic, readwrite, copy) NSArray<TRCanvasGuide *> *guides;
+@property (nonatomic, readwrite, copy) NSString *dropTargetKey;
+@end
+@implementation TRCanvasDrag
+- (NSPoint)proposedPosition { return [_proposedPositions[_key] pointValue]; }
+@end
+
+/* A --tr-* colour (the active pack's, else Trellis's default). */
+static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
+{
+  NSString *c = [TRRolePack themeTokensForActiveTheme][token] ?: [TRMarkupDocument builtinCustomProperties][token];
+  return (c ? TRColorFromCSS(c) : nil) ?: fallback;
+}
+
+/* Under the children: the snap grid while dragging. Over them: selection
+   rings, the drop target, the marquee and the guides. Neither takes
+   clicks. Both draw in the canvas's coordinates. */
+@interface TRCanvasView (TRCanvasLayers)
+- (void)drawOverlayInRect:(NSRect)r;
+- (void)drawUnderlayInRect:(NSRect)r;
+@end
+
+@interface TRCanvasLayer : NSView
+@property (nonatomic, weak) TRCanvasView *canvas;
+@property (nonatomic) BOOL over;
+@end
+
 @implementation TRCanvasView
 {
   TRCanvasWorld *_world;
@@ -69,6 +118,17 @@ static const NSTimeInterval kTRCanvasGlide = 0.25;
   /* Background drag, and a moving snapshot. */
   BOOL _panning;
   NSPoint _lastDrag;
+  /* Press, drag, selection. */
+  enum { TRPressNone, TRPressBackground, TRPressMarquee, TRPressChild } _press;
+  NSString *_pressKey;
+  NSPoint _pressPoint;             /* canvas coordinates */
+  NSArray<NSString *> *_selected;
+  NSArray<NSString *> *_marqueeBase;
+  NSRect _marquee;                 /* world */
+  TRCanvasDrag *_drag;
+  BOOL _dragRefused;
+  NSArray<NSView *> *_stackBeforeDrag;   /* the world's subviews, back to front, before the dragged ones came up */
+  TRCanvasLayer *_under, *_over;
   TRCanvasSnapshot *_snapshot;
   NSTimer *_restTimer;
 }
@@ -84,8 +144,17 @@ static const NSTimeInterval kTRCanvasGlide = 0.25;
       _order = [NSMutableArray array];
       _keyOfView = [NSMapTable weakToStrongObjectsMapTable];
       _glides = [NSMutableDictionary dictionary];
+      _selected = @[];
+      _snapsToGuides = YES;
+      _under = [[TRCanvasLayer alloc] initWithFrame: [self bounds]];
+      _under.canvas = self;
+      [self addSubview: _under];
       _world = [[TRCanvasWorld alloc] initWithFrame: [self bounds]];
       [self addSubview: _world];
+      _over = [[TRCanvasLayer alloc] initWithFrame: [self bounds]];
+      _over.canvas = self;
+      _over.over = YES;
+      [self addSubview: _over];
       [self setAutoresizesSubviews: NO];
       [self applyCamera];
     }
@@ -132,6 +201,10 @@ static const NSTimeInterval kTRCanvasGlide = 0.25;
   CGFloat s = _camera.scale;
   [_world setBounds: NSMakeRect(_camera.offset.x, _camera.offset.y, NSWidth(b) / s, NSHeight(b) / s)];
   [_world setNeedsDisplay: YES];
+  [_under setFrame: b];
+  [_over setFrame: b];
+  [_over setNeedsDisplay: YES];
+  if (_snapGrid > 0 && _drag) [_under setNeedsDisplay: YES];
   if (_snapshot)
     {
       _snapshot.now = _camera;
@@ -361,7 +434,14 @@ static NSSize TRCanvasChildSize(NSView *v)
   [_children removeObjectForKey: key];
   [_order removeObject: key];
   [_keyOfView removeObjectForKey: v];
+  if ([_selected containsObject: key])
+    {
+      NSMutableArray *sel = [_selected mutableCopy];
+      [sel removeObject: key];
+      _selected = sel;
+    }
   [_world setNeedsDisplay: YES];
+  [_over setNeedsDisplay: YES];
 }
 
 - (NSView *)childViewForKey:(NSString *)key { return _children[key]; }
@@ -405,11 +485,226 @@ static NSSize TRCanvasChildSize(NSView *v)
 
 /* ---- Input ---- */
 
-- (BOOL)isBackgroundAt:(NSPoint)windowPoint
+/* The child (a direct subview of the world) at a canvas point, topmost
+   first; nil: the background. */
+- (NSString *)keyAtCanvasPoint:(NSPoint)p { return [self keyAtCanvasPoint: p excluding: nil]; }
+
+- (NSString *)keyAtCanvasPoint:(NSPoint)p excluding:(NSArray *)skip
 {
-  NSView *hit = [super hitTest: [[self superview] convertPoint: windowPoint fromView: nil]];
-  return hit == nil || hit == self || hit == _world || hit == (NSView *)_snapshot;
+  NSPoint w = [self worldPointForCanvasPoint: p];
+  for (NSView *v in [[_world subviews] reverseObjectEnumerator])
+    {
+      if ([v isHidden] || !NSPointInRect(w, [v frame])) continue;
+      NSString *k = [_keyOfView objectForKey: v];
+      if (k && ![skip containsObject: k]) return k;
+    }
+  return nil;
 }
+
+/* A control that wants the press itself: a button, an editable or
+   selectable field, a slider. A label (a field that is neither) doesn't. */
+static BOOL TRCanvasWantsPress(NSView *v)
+{
+  for (; v != nil; v = [v superview])
+    {
+      if ([v isKindOfClass: [TRCanvasView class]]) return NO;
+      if ([v isKindOfClass: [NSTextField class]])
+        {
+          NSTextField *f = (NSTextField *)v;
+          if ([f isEditable] || [f isSelectable]) return YES;
+          continue;
+        }
+      if ([v isKindOfClass: [NSControl class]] || [v isKindOfClass: [NSText class]]) return YES;
+    }
+  return NO;
+}
+
+/* Presses on a child's labels and background come here (to drag and
+   select); presses on its controls go to them. */
+- (NSView *)hitTest:(NSPoint)p
+{
+  NSView *hit = [super hitTest: p];
+  if (hit == nil || hit == self) return hit;
+  if (hit == _world || hit == (NSView *)_under || hit == (NSView *)_over || hit == (NSView *)_snapshot) return self;
+  return TRCanvasWantsPress(hit) ? hit : self;
+}
+
+- (NSArray<NSString *> *)selectedKeys { return _selected; }
+
+- (void)setSelectedKeys:(NSArray<NSString *> *)keys
+{
+  NSMutableArray *sel = [NSMutableArray array];
+  for (NSString *k in keys) if (_children[k] && ![sel containsObject: k]) [sel addObject: k];
+  _selected = [sel copy];
+  [_over setNeedsDisplay: YES];
+}
+
+- (void)changeSelection:(NSArray *)keys
+{
+  if ([keys isEqualToArray: _selected]) return;
+  [self setSelectedKeys: keys];
+  if ([_delegate respondsToSelector: @selector(canvasSelectionDidChange:)]) [_delegate canvasSelectionDidChange: self];
+}
+
+- (TRCanvasDrag *)currentDrag { return _drag; }
+- (NSRect)marqueeRect { return _press == TRPressMarquee ? _marquee : NSZeroRect; }
+
+static BOOL TRCanvasFreePlacement(NSEvent *e)
+{
+  NSUInteger m = [e modifierFlags];
+#ifdef GNUSTEP
+  /* GNUstep's default keyboard settings report Alt as Command. */
+  return (m & (NSEventModifierFlagOption | NSEventModifierFlagCommand)) != 0;
+#else
+  return (m & NSEventModifierFlagOption) != 0;
+#endif
+}
+
+/* Proposed positions for a drag by a world delta: the snap grid moves the
+   pressed child onto it, then a guide within a few screen points of a
+   sibling's edge or centre wins. */
+- (void)proposeDelta:(NSPoint)d free:(BOOL)free
+{
+  NSDictionary *start = _drag.startPositions;
+  BOOL snapped = NO;
+  NSMutableArray *guides = [NSMutableArray array];
+  if (!free && _snapGrid > 0)
+    {
+      NSPoint s0 = [start[_drag.key] pointValue];
+      NSPoint p = NSMakePoint(round((s0.x + d.x) / _snapGrid) * _snapGrid, round((s0.y + d.y) / _snapGrid) * _snapGrid);
+      d = NSMakePoint(p.x - s0.x, p.y - s0.y);
+      snapped = YES;
+    }
+  if (!free && _snapsToGuides)
+    {
+      NSRect box = NSZeroRect;
+      for (NSString *k in _drag.keys)
+        {
+          NSRect f = [_children[k] frame];
+          NSPoint s0 = [start[k] pointValue];
+          f.origin = NSMakePoint(s0.x + d.x, s0.y + d.y);
+          box = NSIsEmptyRect(box) ? f : NSUnionRect(box, f);
+        }
+      CGFloat tol = 5 / _camera.scale;
+      CGFloat bestX = tol + 1, bestY = tol + 1;
+      NSString *kx = nil, *ky = nil;
+      CGFloat gx = 0, gy = 0;
+      for (NSString *k in _order)
+        {
+          if ([_drag.keys containsObject: k]) continue;
+          NSView *v = _children[k];
+          if ([v isHidden]) continue;
+          NSRect f = [v frame];
+          CGFloat sx[3] = { NSMinX(f), NSMidX(f), NSMaxX(f) }, bx[3] = { NSMinX(box), NSMidX(box), NSMaxX(box) };
+          CGFloat sy[3] = { NSMinY(f), NSMidY(f), NSMaxY(f) }, by[3] = { NSMinY(box), NSMidY(box), NSMaxY(box) };
+          for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+              {
+                CGFloat dx = sx[i] - bx[j], dy = sy[i] - by[j];
+                if (fabs(dx) < fabs(bestX)) { bestX = dx; kx = k; gx = sx[i]; }
+                if (fabs(dy) < fabs(bestY)) { bestY = dy; ky = k; gy = sy[i]; }
+              }
+        }
+      if (kx && fabs(bestX) <= tol)
+        {
+          d.x += bestX;
+          NSRect f = [_children[kx] frame], b = NSOffsetRect(box, bestX, 0);
+          TRCanvasGuide *g = [TRCanvasGuide new];
+          g.vertical = YES; g.position = gx; g.siblingKey = kx;
+          g.from = MIN(NSMinY(f), NSMinY(b)); g.to = MAX(NSMaxY(f), NSMaxY(b));
+          [guides addObject: g];
+          snapped = YES;
+        }
+      if (ky && fabs(bestY) <= tol)
+        {
+          d.y += bestY;
+          NSRect f = [_children[ky] frame];
+          NSRect b = NSOffsetRect(box, (kx && fabs(bestX) <= tol) ? bestX : 0, bestY);
+          TRCanvasGuide *g = [TRCanvasGuide new];
+          g.vertical = NO; g.position = gy; g.siblingKey = ky;
+          g.from = MIN(NSMinX(f), NSMinX(b)); g.to = MAX(NSMaxX(f), NSMaxX(b));
+          [guides addObject: g];
+          snapped = YES;
+        }
+    }
+  NSMutableDictionary *prop = [NSMutableDictionary dictionary];
+  for (NSString *k in _drag.keys)
+    {
+      NSPoint s0 = [start[k] pointValue];
+      prop[k] = [NSValue valueWithPoint: NSMakePoint(s0.x + d.x, s0.y + d.y)];
+    }
+  _drag.proposedPositions = prop;
+  _drag.snapped = snapped;
+  _drag.guides = guides;
+}
+
+- (void)updateDropTargetAt:(NSPoint)canvasPoint
+{
+  NSString *t = [self keyAtCanvasPoint: canvasPoint excluding: _drag.keys];
+  if (t && [_delegate respondsToSelector: @selector(canvas:canDropKeys:onKey:)]
+      && ![_delegate canvas: self canDropKeys: _drag.keys onKey: t])
+    t = nil;
+  _drag.dropTargetKey = t;
+}
+
+- (BOOL)askDelegate
+{
+  return [_delegate respondsToSelector: @selector(canvas:shouldApplyDrag:)] && [_delegate canvas: self shouldApplyDrag: _drag];
+}
+
+- (void)moveToProposed
+{
+  for (NSString *k in _drag.keys)
+    {
+      [_glides removeObjectForKey: k];
+      [_children[k] setFrameOrigin: [_drag.proposedPositions[k] pointValue]];
+    }
+  [_world setNeedsDisplay: YES];
+}
+
+- (void)restoreDragStart:(BOOL)animated
+{
+  for (NSString *k in _drag.keys)
+    [self setPosition: [_drag.startPositions[k] pointValue] forKey: k animated: animated];
+}
+
+- (void)finishDrag
+{
+  /* Back to their places in the stack (a group stays behind its cards). */
+  if (_stackBeforeDrag)
+    {
+      NSView *below = nil;
+      for (NSView *v in _stackBeforeDrag)
+        {
+          if ([v superview] != _world) continue;
+          [_world addSubview: v positioned: NSWindowAbove relativeTo: below];
+          below = v;
+        }
+      _stackBeforeDrag = nil;
+    }
+  _drag = nil;
+  [_under setNeedsDisplay: YES];
+  [_over setNeedsDisplay: YES];
+}
+
+/* Escape cancels a drag: the children go back. */
+- (void)cancelOperation:(id)sender
+{
+  if (_drag == nil) return;
+  _drag.phase = TRCanvasDragPhaseCancelled;
+  [self askDelegate];
+  [self restoreDragStart: YES];
+  [self finishDrag];
+  _press = TRPressNone;
+}
+
+- (void)keyDown:(NSEvent *)event
+{
+  if (_drag && [[event charactersIgnoringModifiers] isEqualToString: @"\e"]) { [self cancelOperation: self]; return; }
+  [super keyDown: event];
+}
+
+- (BOOL)acceptsFirstResponder { return _drag != nil; }
 
 - (void)beginMoving
 {
@@ -423,7 +718,7 @@ static NSSize TRCanvasChildSize(NSView *v)
   _snapshot.taken = _camera;
   _snapshot.now = _camera;
   [_world setHidden: YES];
-  [self addSubview: _snapshot];
+  [self addSubview: _snapshot positioned: NSWindowBelow relativeTo: _over];
 }
 
 - (void)endMoving
@@ -499,27 +794,242 @@ static NSSize TRCanvasChildSize(NSView *v)
 
 - (void)mouseDown:(NSEvent *)event
 {
-  if (![self isBackgroundAt: [event locationInWindow]]) { [super mouseDown: event]; return; }
-  _panning = YES;
-  _lastDrag = [self convertPoint: [event locationInWindow] fromView: nil];
+  NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
+  BOOL shift = ([event modifierFlags] & NSEventModifierFlagShift) != 0;
   [self stopCameraGlide];
+  _pressPoint = p;
+  _lastDrag = p;
+  _dragRefused = NO;
+  NSString *key = [self keyAtCanvasPoint: p excluding: nil];
+  if (key)
+    {
+      _press = TRPressChild;
+      _pressKey = key;
+      if (shift)
+        {
+          NSMutableArray *sel = [_selected mutableCopy];
+          if ([sel containsObject: key]) [sel removeObject: key]; else [sel addObject: key];
+          [self changeSelection: sel];
+        }
+      else if (![_selected containsObject: key])
+        [self changeSelection: @[ key ]];
+      return;
+    }
+  _pressKey = nil;
+  if (shift != _backgroundDragSelects)
+    {
+      _press = TRPressMarquee;
+      _marqueeBase = shift ? _selected : @[];
+      NSPoint w = [self worldPointForCanvasPoint: p];
+      _marquee = NSMakeRect(w.x, w.y, 0, 0);
+      return;
+    }
+  _press = TRPressBackground;
+  _panning = YES;
 }
 
 - (void)mouseDragged:(NSEvent *)event
 {
-  if (!_panning) { [super mouseDragged: event]; return; }
   NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
-  [self beginMoving];
-  [self panBy: NSMakeSize(p.x - _lastDrag.x, p.y - _lastDrag.y)];
-  _lastDrag = p;
-  [self sendCameraActionZoomed: NO];
+  switch (_press)
+    {
+    case TRPressBackground:
+      [self beginMoving];
+      [self panBy: NSMakeSize(p.x - _lastDrag.x, p.y - _lastDrag.y)];
+      _lastDrag = p;
+      [self sendCameraActionZoomed: NO];
+      return;
+    case TRPressMarquee:
+      {
+        NSPoint a = [self worldPointForCanvasPoint: _pressPoint], b = [self worldPointForCanvasPoint: p];
+        _marquee = NSMakeRect(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y));
+        NSMutableArray *sel = [_marqueeBase mutableCopy];
+        for (NSString *k in _order)
+          if (![_children[k] isHidden] && NSIntersectsRect([_children[k] frame], _marquee) && ![sel containsObject: k])
+            [sel addObject: k];
+        [self changeSelection: sel];
+        [_over setNeedsDisplay: YES];
+        _lastDrag = p;
+        return;
+      }
+    case TRPressChild:
+      {
+        if (_dragRefused) return;
+        if (_drag == nil)
+          {
+            if (hypot(p.x - _pressPoint.x, p.y - _pressPoint.y) < 3) return;
+            NSMutableArray *keys = [NSMutableArray arrayWithObject: _pressKey];
+            if ([_selected containsObject: _pressKey])
+              for (NSString *k in _selected) if (![keys containsObject: k]) [keys addObject: k];
+            NSMutableDictionary *start = [NSMutableDictionary dictionary];
+            for (NSString *k in keys) start[k] = [NSValue valueWithPoint: [self positionForKey: k]];
+            _drag = [TRCanvasDrag new];
+            _drag.key = _pressKey;
+            _drag.keys = keys;
+            _drag.startPositions = start;
+            _drag.proposedPositions = start;
+            _drag.guides = @[];
+            _drag.phase = TRCanvasDragPhaseBegan;
+            if (![self askDelegate]) { _drag = nil; _dragRefused = YES; return; }
+            [[self window] makeFirstResponder: self];
+            /* The dragged children come to the front while they move. */
+            _stackBeforeDrag = [[_world subviews] copy];
+            for (NSString *k in keys) [_world addSubview: _children[k] positioned: NSWindowAbove relativeTo: nil];
+          }
+        _drag.phase = TRCanvasDragPhaseChanged;
+        [self proposeDelta: NSMakePoint((p.x - _pressPoint.x) / _camera.scale, (p.y - _pressPoint.y) / _camera.scale)
+                      free: TRCanvasFreePlacement(event)];
+        [self updateDropTargetAt: p];
+        if ([self askDelegate]) [self moveToProposed];
+        [_under setNeedsDisplay: YES];
+        [_over setNeedsDisplay: YES];
+        _lastDrag = p;
+        return;
+      }
+    default:
+      [super mouseDragged: event];
+    }
 }
 
 - (void)mouseUp:(NSEvent *)event
 {
-  if (!_panning) { [super mouseUp: event]; return; }
+  NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
+  BOOL moved = hypot(p.x - _pressPoint.x, p.y - _pressPoint.y) >= 3;
+  BOOL shift = ([event modifierFlags] & NSEventModifierFlagShift) != 0;
+  int press = _press;
+  _press = TRPressNone;
   _panning = NO;
-  [self endMoving];
+  if (press == TRPressChild)
+    {
+      if (_drag)
+        {
+          [self proposeDelta: NSMakePoint((p.x - _pressPoint.x) / _camera.scale, (p.y - _pressPoint.y) / _camera.scale)
+                        free: TRCanvasFreePlacement(event)];
+          [self updateDropTargetAt: p];
+          _drag.phase = TRCanvasDragPhaseEnded;
+          if ([self askDelegate]) [self moveToProposed]; else [self restoreDragStart: YES];
+          [self finishDrag];
+          return;
+        }
+      if (!moved && !_dragRefused)
+        {
+          if (!shift && [_selected count] > 1) [self changeSelection: @[ _pressKey ]];
+          if ([_delegate respondsToSelector: @selector(canvas:didClickKey:event:)]) [_delegate canvas: self didClickKey: _pressKey event: event];
+        }
+      return;
+    }
+  if (press == TRPressMarquee)
+    {
+      [_over setNeedsDisplay: YES];
+      if (moved) return;
+    }
+  else if (press == TRPressBackground)
+    {
+      [self endMoving];
+      if (moved) return;
+    }
+  else
+    {
+      [super mouseUp: event];
+      return;
+    }
+  /* A click on the background. */
+  if (!shift) [self changeSelection: @[]];
+  if ([_delegate respondsToSelector: @selector(canvas:didClickKey:event:)]) [_delegate canvas: self didClickKey: nil event: event];
 }
 
+/* ---- Drawing over and under the children ---- */
+
+- (NSRect)canvasRectForWorldRect:(NSRect)w
+{
+  NSPoint o = [self canvasPointForWorldPoint: w.origin];
+  return NSMakeRect(o.x, o.y, NSWidth(w) * _camera.scale, NSHeight(w) * _camera.scale);
+}
+
+- (void)drawUnderlayInRect:(NSRect)r
+{
+  if (_drag == nil || _snapGrid <= 0) return;
+  CGFloat step = _snapGrid * _camera.scale;
+  if (step < 4) return;   /* too dense to read */
+  NSColor *c = TRCanvasToken(@"--tr-canvas-grid", [NSColor gridColor]);
+  [[c colorWithAlphaComponent: [c alphaComponent] * 0.5] set];
+  NSRect b = [self bounds];
+  CGFloat x0 = fmod(-_camera.offset.x * _camera.scale, step), y0 = fmod(-_camera.offset.y * _camera.scale, step);
+  if (x0 < 0) x0 += step;
+  if (y0 < 0) y0 += step;
+  for (CGFloat x = x0; x < NSMaxX(b); x += step) NSRectFillUsingOperation(NSMakeRect(floor(x), NSMinY(b), 1, NSHeight(b)), TRCanvasSourceOver);
+  for (CGFloat y = y0; y < NSMaxY(b); y += step) NSRectFillUsingOperation(NSMakeRect(NSMinX(b), floor(y), NSWidth(b), 1), TRCanvasSourceOver);
+}
+
+/* A ring just outside the child, following its corners on screen. */
+static void TRCanvasRing(NSRect r, CGFloat radius, NSColor *c, CGFloat width)
+{
+  NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(r, -width, -width)
+                                                       xRadius: radius + width yRadius: radius + width];
+  [path setLineWidth: width];
+  [c set];
+  [path stroke];
+}
+
+- (CGFloat)screenRadiusOfChild:(NSView *)v
+{
+  if (![v isKindOfClass: [TRBoxView class]]) return 0;
+  CGFloat rad = [((TRBoxView *)v).style.otherDeclarations[@"border-radius"] doubleValue];
+  return MIN(MAX(0, rad), MIN(NSWidth([v frame]), NSHeight([v frame])) / 2) * _camera.scale;
+}
+
+- (void)drawOverlayInRect:(NSRect)r
+{
+  NSColor *sel = TRCanvasToken(@"--tr-canvas-selection", [NSColor selectedControlColor]);
+  for (NSString *k in _selected)
+    {
+      NSView *v = _children[k];
+      if (v == nil || [v isHidden]) continue;
+      TRCanvasRing([self canvasRectForWorldRect: [v frame]], [self screenRadiusOfChild: v], sel, 2);
+    }
+  if (_drag.dropTargetKey)
+    {
+      NSColor *drop = TRCanvasToken(@"--tr-canvas-drop", sel);
+      NSView *tv = _children[_drag.dropTargetKey];
+      NSRect f = [self canvasRectForWorldRect: [tv frame]];
+      /* A ring only: a fill over the target would also tint the dragged
+         children above it. */
+      TRCanvasRing(f, [self screenRadiusOfChild: tv], drop, 3);
+    }
+  if (_press == TRPressMarquee && !NSIsEmptyRect(_marquee))
+    {
+      NSRect m = [self canvasRectForWorldRect: _marquee];
+      [[sel colorWithAlphaComponent: 0.12] set];
+      NSRectFillUsingOperation(m, TRCanvasSourceOver);
+      NSBezierPath *path = [NSBezierPath bezierPathWithRect: NSInsetRect(m, 0.5, 0.5)];
+      [path setLineWidth: 1];
+      [sel set];
+      [path stroke];
+    }
+  if ([_drag.guides count])
+    {
+      [TRCanvasToken(@"--tr-guide", [NSColor redColor]) set];
+      for (TRCanvasGuide *g in _drag.guides)
+        {
+          NSPoint a = g.vertical ? NSMakePoint(g.position, g.from) : NSMakePoint(g.from, g.position);
+          NSPoint z = g.vertical ? NSMakePoint(g.position, g.to) : NSMakePoint(g.to, g.position);
+          a = [self canvasPointForWorldPoint: a];
+          z = [self canvasPointForWorldPoint: z];
+          NSRect line = g.vertical ? NSMakeRect(floor(a.x), a.y, 1, z.y - a.y) : NSMakeRect(a.x, floor(a.y), z.x - a.x, 1);
+          NSRectFillUsingOperation(line, TRCanvasSourceOver);
+        }
+    }
+}
+
+@end
+
+@implementation TRCanvasLayer
+- (BOOL)isFlipped { return YES; }
+- (BOOL)isOpaque { return NO; }
+- (NSView *)hitTest:(NSPoint)p { return nil; }
+- (void)drawRect:(NSRect)r
+{
+  TRCanvasView *cv = _canvas;
+  if (_over) [cv drawOverlayInRect: r]; else [cv drawUnderlayInRect: r];
+}
 @end

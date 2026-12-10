@@ -140,10 +140,9 @@ int main(void)
       NSPoint onCard = [cv canvasPointForWorldPoint: NSMakePoint(NSMidX(f17), NSMidY(f17))];
       NSView *hit = [root hitTest: [[root superview] convertPoint: onCard fromView: cv]];   /* hitTest: takes the superview's coordinates */
       NSView *c17 = [cv childViewForKey: @"c17"];
-      Expect("a click finds the child through the camera's scale", hit == c17 || [hit isDescendantOf: c17]);
-      if (!(hit == c17 || [hit isDescendantOf: c17]))
-        printf("     hit %s at %s (card at %s in canvas)\n", [NSStringFromClass([hit class]) UTF8String],
-               [NSStringFromPoint(onCard) UTF8String], [NSStringFromRect([c17 convertRect: [c17 bounds] toView: cv]) UTF8String]);
+      Expect("a press on a child comes to the canvas, which finds the child through the camera's scale",
+             hit == cv && [[cv keyAtCanvasPoint: onCard] isEqual: @"c17"]);
+      (void)c17;
 
       /* Moving one child. */
       gLayouts = 0;
@@ -166,12 +165,14 @@ int main(void)
 
       /* camera-snapshot="moving". */
       cv.snapshotsWhileMoving = YES;
+      NSUInteger idle = [[cv subviews] count];
       [cv mouseDown: Mouse(NSEventTypeLeftMouseDown, w, wp)];
       [cv mouseDragged: Mouse(NSEventTypeLeftMouseDragged, w, NSMakePoint(wp.x + 10, wp.y))];
-      BOOL swapped = [[cv worldView] isHidden] && [[cv subviews] count] == 2;
+      NSUInteger layers = [[cv subviews] count] - 1;
+      BOOL swapped = [[cv worldView] isHidden];
       [cv mouseUp: Mouse(NSEventTypeLeftMouseUp, w, NSMakePoint(wp.x + 10, wp.y))];
       Expect("camera-snapshot: a picture while dragging, the real views after",
-             swapped && ![[cv worldView] isHidden] && [[cv subviews] count] == 1);
+             swapped && layers == idle && ![[cv worldView] isHidden] && [[cv subviews] count] == idle);
       cv.snapshotsWhileMoving = NO;
 
       /* Glides. */

@@ -2263,6 +2263,35 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       cv.snapshotsWhileMoving = [snap isEqualToString: @"moving"];
+      if (a[@"snap-grid"])
+        {
+          double g = [a[@"snap-grid"] doubleValue];
+          if (!(g >= 0))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas snap-grid=\"%@\">: a length in world units (20px), or 0", a[@"snap-grid"]);
+              return nil;
+            }
+          cv.snapGrid = g;
+        }
+      for (NSString *k in @[ @"snap-guides" ])
+        if (a[k])
+          {
+            BOOL on = YES;
+            if (!TRFlag(a[k], k, &on))
+              {
+                if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas %@=\"%@\">: use yes or no", k, a[k]);
+                return nil;
+              }
+            cv.snapsToGuides = on;
+          }
+      NSString *bd = a[@"background-drag"];
+      if (bd && ![bd isEqualToString: @"pan"] && ![bd isEqualToString: @"select"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas background-drag=\"%@\">: use pan or select", bd);
+          return nil;
+        }
+      cv.backgroundDragSelects = [bd isEqualToString: @"select"];
+      if ([owner conformsToProtocol: @protocol(TRCanvasDelegate)]) cv.delegate = owner;
       /* Its own background-color (it isn't a box, so nothing else paints it). */
       {
         NSString *bg = nil;

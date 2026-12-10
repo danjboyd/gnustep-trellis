@@ -22,6 +22,11 @@
    about the pointer. zoom-action= and pan-action= go to the owner (the
    gesture target) with the canvas as the sender, after the camera moved.
 
+   Children are dragged, clicked and selected through the delegate (the
+   owner, when it adopts TRCanvasDelegate): see TRCanvasDrag. A press on
+   a control inside a child (a button, an editable field) goes to the
+   control.
+
    Copyright (C) 2026 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
@@ -46,6 +51,61 @@ static inline TRCanvasCamera TRMakeCanvasCamera(CGFloat x, CGFloat y, CGFloat sc
   TRCanvasCamera c = { { x, y }, scale };
   return c;
 }
+
+@class TRCanvasView;
+
+typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
+  TRCanvasDragPhaseBegan,
+  TRCanvasDragPhaseChanged,
+  TRCanvasDragPhaseEnded,
+  TRCanvasDragPhaseCancelled
+};
+
+/* A guide shown while dragging: a line in world coordinates where the
+   dragged children's edge or centre lines up with a sibling's. */
+@interface TRCanvasGuide : NSObject
+@property (nonatomic, readonly) BOOL vertical;       /* YES: x = position */
+@property (nonatomic, readonly) CGFloat position;
+@property (nonatomic, readonly) CGFloat from, to;    /* the line's extent along it */
+@property (nonatomic, readonly, copy) NSString *siblingKey;
+@end
+
+/* One drag of children (the selection, or the child under the pointer). */
+@interface TRCanvasDrag : NSObject
+@property (nonatomic, readonly) TRCanvasDragPhase phase;
+/* The child under the pointer when the drag began, and every child that
+   moves with it (the selection, that child first). */
+@property (nonatomic, readonly, copy) NSString *key;
+@property (nonatomic, readonly, copy) NSArray<NSString *> *keys;
+/* Where each would go: key -> NSValue (point), world coordinates, after
+   the snap grid and the guides. */
+@property (nonatomic, readonly, copy) NSDictionary<NSString *, NSValue *> *proposedPositions;
+@property (nonatomic, readonly) NSPoint proposedPosition;   /* key's */
+/* Where each was when the drag began. */
+@property (nonatomic, readonly, copy) NSDictionary<NSString *, NSValue *> *startPositions;
+/* NO when Option (Alt) was held, or nothing snapped. */
+@property (nonatomic, readonly) BOOL snapped;
+@property (nonatomic, readonly, copy) NSArray<TRCanvasGuide *> *guides;
+/* The topmost child under the pointer that isn't being dragged (a card
+   dropped on another, or on a group behind it), or nil. */
+@property (nonatomic, readonly, copy, nullable) NSString *dropTargetKey;
+@end
+
+@protocol TRCanvasDelegate <NSObject>
+@optional
+/* Without a delegate that answers YES, children can't be dragged: only
+   the app decides what moves. Began: YES starts it. Changed: YES moves
+   the children to the proposed positions now (live), NO leaves them.
+   Ended: YES keeps them there, NO glides them back. Cancelled: they go
+   back; the answer is ignored. */
+- (BOOL)canvas:(TRCanvasView *)canvas shouldApplyDrag:(TRCanvasDrag *)drag;
+/* A click (no drag) on a child, or on the background (key nil). */
+- (void)canvas:(TRCanvasView *)canvas didClickKey:(nullable NSString *)key event:(NSEvent *)event;
+/* Whether the child under a drag takes the drop (the target's hover
+   look). Default: every child does. */
+- (BOOL)canvas:(TRCanvasView *)canvas canDropKeys:(NSArray<NSString *> *)keys onKey:(NSString *)target;
+- (void)canvasSelectionDidChange:(TRCanvasView *)canvas;
+@end
 
 @interface TRCanvasView : NSView
 
@@ -84,8 +144,31 @@ static inline TRCanvasCamera TRMakeCanvasCamera(CGFloat x, CGFloat y, CGFloat sc
 /* A child's content changed its size: measure it again (a TRBoxView
    without a fixed size) and lay it out. */
 - (void)invalidateSizeForKey:(NSString *)key;
+/* The topmost child at a point in the canvas's coordinates (nil: the
+   background). */
+- (nullable NSString *)keyAtCanvasPoint:(NSPoint)p;
 /* The child's world frame (NSZeroRect: none). */
 - (NSRect)frameForKey:(NSString *)key;
+
+/* Selection: a click selects a child, Shift-click adds or removes it, a
+   click on the background clears it, and a marquee (a background drag
+   with Shift held, or any background drag with backgroundDragSelects)
+   selects the children it touches. Each selected child gets a ring
+   (--tr-canvas-selection). Setting it doesn't tell the delegate. */
+@property (nonatomic, copy) NSArray<NSString *> *selectedKeys;
+@property (nonatomic) BOOL backgroundDragSelects;   /* background-drag="select"; default pan */
+/* snap-grid= (world units; 0 off): a drag's proposed positions are
+   snapped to it, and the grid is drawn faintly while dragging. */
+@property (nonatomic) CGFloat snapGrid;
+/* Alignment guides while dragging (snap-guides="no" turns them off):
+   within a few screen points of a sibling's left, centre or right (top,
+   middle or bottom), the drag snaps to it and a --tr-guide line shows. */
+@property (nonatomic) BOOL snapsToGuides;   /* default YES */
+@property (nonatomic, weak, nullable) id<TRCanvasDelegate> delegate;
+/* The drag in progress (nil when none). */
+@property (nonatomic, readonly, nullable) TRCanvasDrag *currentDrag;
+/* The world rect a marquee covers while one is drawn (NSZeroRect: none). */
+@property (nonatomic, readonly) NSRect marqueeRect;
 
 /* zoom-action= / pan-action=: sent to the target with the canvas as the
    sender, after the camera changed (from input, or -zoomToFitKey:). */

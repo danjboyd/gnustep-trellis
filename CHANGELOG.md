@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (GNUstep):** loading a screen with roles leaked about 12 KiB per role instance whose template has an `id` (tag, card, kbd, avatar…): libs-gui's `-[NSView dealloc]` never releases a view's identifier, and Trellis set identifiers from substrings of the expanded source, so each one kept the whole source alive. Identifiers are now strings of their own, and a box clears its views' identifiers as it goes. A pack screen loaded 400 times now stays flat (it grew by ~170 MB). Found from fun-themes' allocation trace; in 0.13.0 to 0.13.2.
 - **Faster:** a screen built from a role pack loads about 3x faster. A large component stylesheet (a pack's, ~12 KB) is parsed once and its rules shared, not parsed again for every component instance, and a component's template is expanded a run of text at a time instead of a character at a time (fun-themes' allocation trace).
 - **Changed:** an element's compiled style is kept on the element, not in a global weak-key table, so it goes with its document.
 - **Fixed:** a pack's `split-pane` kind that sets no width (only a colour) keeps the fallback's pane width and min-width, instead of starting at half the split (adwaita, fun-themes).

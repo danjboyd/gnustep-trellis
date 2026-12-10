@@ -1913,6 +1913,15 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
   /* Nodes can outlive the box (a caller may hold _node): their measure
      blocks must not reach the views. */
   for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;
+#ifdef GNUSTEP
+  /* libs-gui's -[NSView dealloc] doesn't release the identifier: let it go
+     here, for this box and the controls it holds (a box under it does its
+     own). A control an app still holds loses its identifier, which only
+     the loader's lookups use. */
+  for (NSView *s in [self subviews])
+    if (![s isKindOfClass: [TRBoxView class]]) [s setIdentifier: nil];
+  [self setIdentifier: nil];
+#endif
 }
 
 - (BOOL)isFlipped

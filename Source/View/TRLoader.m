@@ -2851,7 +2851,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
 
   NSString *ident = [e identifier];
-  if (ident) [v setIdentifier: ident];
+  /* A string of its own, not a substring of the document's source: libs-gui
+     (0.32 and master) never releases a view's identifier in -dealloc, so a
+     substring kept the whole source alive, ~12 KiB a role instance per load
+     (fun-themes' trace). TRBoxView's -dealloc also clears them. */
+  if (ident) [v setIdentifier: [NSString stringWithString: ident]];
   if (a[@"tabindex"]) [v tr_setTabIndex: [a[@"tabindex"] integerValue]];
 
   /* Accessibility. label-for is resolved once the whole tree exists. */
@@ -3375,7 +3379,7 @@ void TRUpdateThemeTokens(void)
                          error:(NSError **)error
 {
   TRBoxView *box = [TRBoxView boxWithStyle: @"flex-direction: column"];
-  [box setIdentifier: [e identifier] ?: @""];
+  [box setIdentifier: [e identifier] ? [NSString stringWithString: [e identifier]] : @""];
   TRMarkupElement *fb = nil;
   for (TRMarkupElement *c in e.children)
     if ([c.name isEqualToString: @"fallback"]) { fb = c; break; }

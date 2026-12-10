@@ -557,6 +557,29 @@ int main(void)
             Expect("TrellisRolePack=NeXT: used for the plain GNUstep theme, not for another theme", inPlain && !inOther);
             Expect("...and only while the default is set", ![[TRRolePack packsForTheme: @"GNUstep"] containsObject: nx]);
           }
+          /* A released role's view identifiers are freed (libs-gui's NSView
+             never releases one: Trellis gives each view a string of its own
+             and its box clears them, or every role instance kept its whole
+             expanded source, ~12 KiB a load). */
+          {
+            __weak NSString *weakIdent = nil;
+            __weak NSView *weakLabel = nil;
+            @autoreleasepool {
+              TRBoxView *tb = Load(@"<column><tag kind=\"accent\">Leak check</tag></column>", nil, &err);
+              NSView *lab = Find(tb, @"tr-tag-text");
+              weakLabel = lab;
+              weakIdent = [lab identifier];
+              Expect("a tag's label carries its template id", [weakIdent isEqualToString: @"tr-tag-text"]);
+              tb = nil; lab = nil;
+            }
+            Expect("a released role's label is freed", weakLabel == nil);
+#ifdef GNUSTEP
+            /* Under NSZombieEnabled (make check-gui) freed strings stay as
+               zombies, so the weak reference isn't cleared: run it plain. */
+            if (getenv("NSZombieEnabled") == NULL)
+              Expect("...and so is its identifier (it would pin the expanded source)", weakIdent == nil);
+#endif
+          }
           /* A pack's --tr-mark colours marks. */
           {
             TRRolePack *mp = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"><theme-tokens>--tr-mark: #00ff00</theme-tokens></components>"

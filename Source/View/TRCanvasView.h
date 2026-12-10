@@ -119,6 +119,8 @@ typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
    look). Default: every child does. */
 - (BOOL)canvas:(TRCanvasView *)canvas canDropKeys:(NSArray<NSString *> *)keys onKey:(NSString *)target;
 - (void)canvasSelectionDidChange:(TRCanvasView *)canvas;
+/* A click on a connector. */
+- (void)canvas:(TRCanvasView *)canvas didClickConnectorKey:(NSString *)key;
 @end
 
 @class TRMarkupDocument, TRMarkupElement;
@@ -200,6 +202,24 @@ typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
 - (void)setIgnoresMouse:(BOOL)ignores forKey:(NSString *)key;
 - (BOOL)ignoresMouseForKey:(NSString *)key;
 - (NSInteger)zIndexForKey:(NSString *)key;
+
+/* Connectors (since 0.14): an arrow from one child's edge to another's,
+   along the line between their centres, under the children, redrawn as
+   either moves. In markup: <connector from="c3" to="c9" action="openLink:"
+   style="border-style: dashed; border-color: GrayText; border-width: 1.5px"/>
+   (data-key or id names it). The width stays the same on screen while
+   zooming. A click within a few screen points of one sends its action
+   (to the target, the canvas as sender, clickedConnectorKey set) and
+   tells the delegate. */
+- (void)addConnectorFrom:(NSString *)fromKey to:(NSString *)toKey forKey:(NSString *)key
+                   dashed:(BOOL)dashed colour:(nullable NSColor *)colour width:(CGFloat)width action:(nullable SEL)action;
+- (void)removeConnectorForKey:(NSString *)key;
+@property (nonatomic, readonly) NSArray<NSString *> *connectorKeys;
+/* The connector at a point in the canvas's coordinates (nil: none). */
+- (nullable NSString *)connectorKeyAtCanvasPoint:(NSPoint)p;
+/* The endpoints of a connector in world coordinates, as drawn now. */
+- (BOOL)getConnectorStart:(NSPoint *)start end:(NSPoint *)end forKey:(NSString *)key;
+@property (nonatomic, readonly, nullable) NSString *clickedConnectorKey;
 
 /* The topmost child at a point in the canvas's coordinates (nil: the
    background). */

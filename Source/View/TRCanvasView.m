@@ -197,9 +197,14 @@ static const NSTimeInterval kTRCanvasGlide = 0.25;
 
 /* The camera view: flipped, so world y runs down as in the box model. */
 @interface TRCanvasWorld : NSView
+@property (nonatomic, weak) TRCanvasView *canvas;
+@end
+@interface TRCanvasView (TRConnectorDrawing)
+- (void)drawConnectorsInWorldRect:(NSRect)r;
 @end
 @implementation TRCanvasWorld
 - (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)r { [_canvas drawConnectorsInWorldRect: r]; }
 - (BOOL)isOpaque { return NO; }
 #ifdef GNUSTEP
 /* Scaled: its text draws unhinted (see TRDrawGlyphsUnhinted). */
@@ -305,6 +310,19 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
 @implementation TRCanvasTemplate
 @end
 
+@interface TRCanvasConnector : NSObject
+{
+@public
+  NSString *from, *to;
+  BOOL dashed;
+  NSColor *colour;
+  CGFloat width;
+  SEL action;
+}
+@end
+@implementation TRCanvasConnector
+@end
+
 @interface TRCanvasAnchorSpec : NSObject
 @property (nonatomic, copy) NSString *anchorKey;
 @property (nonatomic) TRCanvasAnchor at;
@@ -354,6 +372,9 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   NSMutableDictionary<NSString *, TRCanvasAnchorSpec *> *_anchors;   /* overlay key -> where */
   NSMutableDictionary<NSString *, NSNumber *> *_z;
   NSMutableSet<NSString *> *_mouseIgnored;
+  NSMutableDictionary<NSString *, TRCanvasConnector *> *_connectors;
+  NSMutableArray<NSString *> *_connectorOrder;
+  NSString *_pressConnector;
   TRCanvasPins *_pins;
   NSArray<NSNumber *> *_thresholds;   /* cached; nil: work it out */
   /* Virtual items. */
@@ -393,6 +414,9 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
       _under.canvas = self;
       [self addSubview: _under];
       _world = [[TRCanvasWorld alloc] initWithFrame: [self bounds]];
+      _world.canvas = self;
+      _connectors = [NSMutableDictionary dictionary];
+      _connectorOrder = [NSMutableArray array];
       [self addSubview: _world];
       _anchors = [NSMutableDictionary dictionary];
       _z = [NSMutableDictionary dictionary];
@@ -684,6 +708,112 @@ static NSSize TRCanvasChildSize(NSView *v)
   [self applyZOrder];
   [self placeOverlaysAnchoredTo: key screenOnly: NO];
   [_world setNeedsDisplay: YES];
+}
+
+/* ---- Connectors ---- */
+
+- (void)addConnectorFrom:(NSString *)fromKey to:(NSString *)toKey forKey:(NSString *)key
+                   dashed:(BOOL)dashed colour:(NSColor *)colour width:(CGFloat)width action:(SEL)action
+{
+  if (fromKey == nil || toKey == nil || key == nil) return;
+  TRCanvasConnector *c = [TRCanvasConnector new];
+  c->from = [fromKey copy];
+  c->to = [toKey copy];
+  c->dashed = dashed;
+  c->colour = colour;
+  c->width = width > 0 ? width : 1.5;
+  c->action = action;
+  if (_connectors[key] == nil) [_connectorOrder addObject: key];
+  _connectors[key] = c;
+  [_world setNeedsDisplay: YES];
+}
+
+- (void)removeConnectorForKey:(NSString *)key
+{
+  if (_connectors[key] == nil) return;
+  [_connectors removeObjectForKey: key];
+  [_connectorOrder removeObject: key];
+  [_world setNeedsDisplay: YES];
+}
+
+- (NSArray<NSString *> *)connectorKeys { return [_connectorOrder copy]; }
+
+/* Where the segment from a rect's centre toward p leaves the rect. */
+static NSPoint TRRectExit(NSRect r, NSPoint p)
+{
+  NSPoint c = NSMakePoint(NSMidX(r), NSMidY(r));
+  CGFloat dx = p.x - c.x, dy = p.y - c.y;
+  if (fabs(dx) < 1e-9 && fabs(dy) < 1e-9) return c;
+  CGFloat tx = fabs(dx) > 1e-9 ? (NSWidth(r) / 2) / fabs(dx) : CGFLOAT_MAX;
+  CGFloat ty = fabs(dy) > 1e-9 ? (NSHeight(r) / 2) / fabs(dy) : CGFLOAT_MAX;
+  CGFloat t = MIN(tx, ty);
+  return NSMakePoint(c.x + dx * t, c.y + dy * t);
+}
+
+- (BOOL)getConnectorStart:(NSPoint *)start end:(NSPoint *)end forKey:(NSString *)key
+{
+  TRCanvasConnector *c = _connectors[key];
+  if (c == nil) return NO;
+  NSRect a = [self frameForKey: c->from], b = [self frameForKey: c->to];
+  if (NSIsEmptyRect(a) || NSIsEmptyRect(b)) return NO;
+  if ([_children[c->from] isHidden] || [_children[c->to] isHidden]) return NO;
+  NSPoint s0 = TRRectExit(a, NSMakePoint(NSMidX(b), NSMidY(b)));
+  NSPoint e0 = TRRectExit(b, NSMakePoint(NSMidX(a), NSMidY(a)));
+  if (start) *start = s0;
+  if (end) *end = e0;
+  return YES;
+}
+
+- (void)drawConnectorsInWorldRect:(NSRect)r
+{
+  if ([_connectorOrder count] == 0) return;
+  CGFloat s = _camera.scale > 0 ? _camera.scale : 1;
+  for (NSString *key in _connectorOrder)
+    {
+      TRCanvasConnector *c = _connectors[key];
+      NSPoint a, b;
+      if (![self getConnectorStart: &a end: &b forKey: key]) continue;
+      CGFloat w = c->width / s;
+      NSColor *col = c->colour ?: [NSColor grayColor];
+      NSBezierPath *line = [NSBezierPath bezierPath];
+      [line setLineWidth: w];
+      if (c->dashed)
+        {
+          CGFloat dash[2] = { 6 / s, 4 / s };
+          [line setLineDash: dash count: 2 phase: 0];
+        }
+      /* Stop short of the arrowhead's tip so the line doesn't poke through it. */
+      CGFloat len = hypot(b.x - a.x, b.y - a.y);
+      if (len < 1e-6) continue;
+      CGFloat ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+      CGFloat head = 9 / s, half = 4.5 / s;
+      NSPoint base = NSMakePoint(b.x - ux * head, b.y - uy * head);
+      [line moveToPoint: a];
+      [line lineToPoint: base];
+      [col set];
+      [line stroke];
+      NSBezierPath *arrow = [NSBezierPath bezierPath];
+      [arrow moveToPoint: b];
+      [arrow lineToPoint: NSMakePoint(base.x - uy * half, base.y + ux * half)];
+      [arrow lineToPoint: NSMakePoint(base.x + uy * half, base.y - ux * half)];
+      [arrow closePath];
+      [arrow fill];
+    }
+}
+
+- (NSString *)connectorKeyAtCanvasPoint:(NSPoint)p
+{
+  NSPoint w = [self worldPointForCanvasPoint: p];
+  CGFloat tol = 4 / (_camera.scale > 0 ? _camera.scale : 1);
+  for (NSString *key in [_connectorOrder reverseObjectEnumerator])
+    {
+      NSPoint a, b;
+      if (![self getConnectorStart: &a end: &b forKey: key]) continue;
+      CGFloat dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+      CGFloat t = l2 > 0 ? MAX(0, MIN(1, ((w.x - a.x) * dx + (w.y - a.y) * dy) / l2)) : 0;
+      if (hypot(w.x - (a.x + t * dx), w.y - (a.y + t * dy)) <= tol) return key;
+    }
+  return nil;
 }
 
 /* ---- Virtual items ---- */
@@ -1485,6 +1615,7 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
       return;
     }
   _pressKey = nil;
+  _pressConnector = [self connectorKeyAtCanvasPoint: p];
   if (shift != _backgroundDragSelects)
     {
       _press = TRPressMarquee;
@@ -1621,6 +1752,17 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
   else
     {
       [super mouseUp: event];
+      return;
+    }
+  /* A click on a connector. */
+  if (_pressConnector && [_pressConnector isEqual: [self connectorKeyAtCanvasPoint: p]])
+    {
+      NSString *k = _pressConnector;
+      _pressConnector = nil;
+      _clickedConnectorKey = k;
+      TRCanvasConnector *c = _connectors[k];
+      if (c->action && _target) [NSApp sendAction: c->action to: _target from: self];
+      if ([_delegate respondsToSelector: @selector(canvas:didClickConnectorKey:)]) [_delegate canvas: self didClickConnectorKey: k];
       return;
     }
   /* A click on the background. */

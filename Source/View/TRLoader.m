@@ -2387,6 +2387,53 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       NSMutableArray *anchored = [NSMutableArray array];   /* @[element, anchor key] */
       for (TRMarkupElement *c in e.children)
         {
+          if ([c.name isEqualToString: @"connector"])
+            {
+              /* An arrow between two children (TRCanvasView.h). */
+              NSDictionary *ca = c.attributes;
+              if ([ca[@"from"] length] == 0 || [ca[@"to"] length] == 0)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<connector> needs from= and to= (the children's keys)");
+                  return nil;
+                }
+              SEL csel = NULL;
+              if (ca[@"action"])
+                {
+                  if (!TRActionAllowed(ca[@"action"]))
+                    {
+                      if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@' is not allowed here (allowed: %@)",
+                                                            ca[@"action"], TRAllowedActionList());
+                      return nil;
+                    }
+                  csel = NSSelectorFromString(ca[@"action"]);
+                  if (owner != nil && ![owner respondsToSelector: csel])
+                    {
+                      if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@': %@ does not implement -%@",
+                                                            ca[@"action"], NSStringFromClass([owner class]), ca[@"action"]);
+                      return nil;
+                    }
+                }
+              NSMutableDictionary *cd = [NSMutableDictionary dictionary];
+              for (TRMatchedDeclarations *m in [doc declarationsForElement: c])
+                {
+                  if (m.condition != nil) continue;
+                  for (NSString *decl in [m.declarations componentsSeparatedByString: @";"])
+                    {
+                      NSRange colon = [decl rangeOfString: @":"];
+                      if (colon.location == NSNotFound) continue;
+                      cd[[[decl substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]] =
+                        [[decl substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                    }
+                }
+              NSString *bstyle = cd[@"border-style"];
+              NSColor *bcol = cd[@"border-color"] ? TRColorFromCSS(cd[@"border-color"]) : (cd[@"color"] ? TRColorFromCSS(cd[@"color"]) : nil);
+              CGFloat bw = cd[@"border-width"] ? [cd[@"border-width"] doubleValue] : 1.5;
+              NSString *ckey = ca[@"data-key"] ?: ca[@"id"] ?: [NSString stringWithFormat: @"tr-connector-%@-%@", ca[@"from"], ca[@"to"]];
+              [cv addConnectorFrom: ca[@"from"] to: ca[@"to"] forKey: ckey
+                            dashed: [bstyle isEqualToString: @"dashed"] || [bstyle isEqualToString: @"dotted"]
+                            colour: bcol width: bw action: csel];
+              continue;
+            }
           if ([c.name isEqualToString: @"template"])
             {
               /* For virtual items (TRCanvasDataSource): not drawn itself. */
@@ -2472,6 +2519,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (z && ![z isEqualToString: @"auto"]) [cv setZIndex: [z integerValue] forKey: key];
         }
       if ([owner conformsToProtocol: @protocol(TRCanvasDataSource)]) cv.dataSource = owner;
+      if (cv.target == nil && [cv.connectorKeys count]) cv.target = owner;
       for (NSArray *pair in anchored)
         if ([cv childViewForKey: pair[1]] == nil && NSIsEmptyRect([cv frameForKey: pair[1]]))
           {

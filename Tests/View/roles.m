@@ -1908,6 +1908,27 @@ int main(void)
         Expect("TRInspectOptions.roles: role findings, and a warning for a registry element shadowing a role",
                roleErr == 1 && shadow == 1);
       }
+      /* <inherit>: roles a pack leaves to the fallback on purpose. */
+      {
+        NSError *ie = nil;
+        TRRolePack *ip = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><inherit roles=\"avatar, avatar-group\"/><inherit role=\"disclosure\"/>"
+          @"<component name=\"tag\"><prop name=\"text\" type=\"string\" default=\"\"/><row><label>{text}</label></row></component></components>" name: @"inherit pack" error: &ie];
+        if (ip == nil) printf("     inherit pack: %s\n", [[ie localizedDescription] UTF8String]);
+        Expect("<inherit roles=/role=>: the pack loads and lists avatar, avatar-group and disclosure",
+               ip != nil && [ip.inheritedRoles isEqual: [NSSet setWithObjects: @"avatar", @"avatar-group", @"disclosure", nil]]);
+        NSString *theme = [TRRolePack activeThemeName];
+        [TRRolePack registerPack: ip forTheme: theme];
+        Expect("...an inherited role reports as a choice for the active theme; one the pack defines (tag) or just lacks (card) doesn't",
+               [TRRolePack isRoleInheritedForActiveTheme: @"avatar"] && ![TRRolePack isRoleInheritedForActiveTheme: @"tag"]
+               && ![TRRolePack isRoleInheritedForActiveTheme: @"card"]);
+        [TRRolePack registerPack: nil forTheme: theme];
+        NSError *be = nil;
+        TRRolePack *bp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><inherit roles=\"avatar, avtar\"/></components>" name: @"typo pack" error: &be];
+        Expect("...and a name that isn't a role fails the load, naming it",
+               bp == nil && [[be localizedDescription] rangeOfString: @"avtar"].location != NSNotFound);
+      }
      } @catch (NSException *x) {
       printf("FAIL exception: %s: %s\n", [[x name] UTF8String], [[x reason] UTF8String]);
       gFail++;

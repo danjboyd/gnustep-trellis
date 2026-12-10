@@ -47,6 +47,7 @@ NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
   NSString *_toastPlacement;
   NSArray *_dialogOrder;
   NSMutableDictionary<NSString *, NSString *> *_tokens;
+  NSSet<NSString *> *_inherited;
 }
 
 - (NSDictionary *)themeTokens { return [_tokens copy] ?: @{}; }
@@ -224,7 +225,7 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
   /* <kind> elements are the pack's, not components: out before the
      library is registered. */
   NSRegularExpression *kindRE = [NSRegularExpression regularExpressionWithPattern:
-    @"<(kind|theme-tokens)\\b[^>]*?(/>|>.*?</(kind|theme-tokens)\\s*>)" options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
+    @"<(kind|theme-tokens|inherit)\\b[^>]*?(/>|>.*?</(kind|theme-tokens|inherit)\\s*>)" options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
   NSString *library = [kindRE stringByReplacingMatchesInString: source options: 0
                                                          range: NSMakeRange(0, [source length]) withTemplate: @""];
   TRElementRegistry *reg = [TRElementRegistry new];
@@ -269,6 +270,28 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
   if (ra[@"form-actions-placement"]) p.formActionsPlacement = ra[@"form-actions-placement"];
   if (ra[@"entry-row-meta"]) p.entryRowMeta = ra[@"entry-row-meta"];
   if (ra[@"form-actions-order"]) p.formActionsOrder = list(ra[@"form-actions-order"]);
+  /* <inherit roles="avatar, avatar-group"/> (or role=): left to the next
+     pack on purpose. */
+  NSMutableSet *inherited = [NSMutableSet set];
+  for (TRMarkupElement *c in doc.root.children)
+    if ([c.name isEqualToString: @"inherit"])
+      for (NSString *r in list([NSString stringWithFormat: @"%@,%@", c.attributes[@"roles"] ?: @"", c.attributes[@"role"] ?: @""]))
+        {
+          if (![TRRoleElementNames() containsObject: r])
+            {
+              if (error)
+                *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
+                  NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu: <inherit> names \"%@\": not a role (roles: %@)",
+                                               name, (unsigned long)c.line, r,
+                                               [[[TRRoleElementNames() allObjects] sortedArrayUsingSelector: @selector(compare:)]
+                                                 componentsJoinedByString: @", "]]}];
+              return nil;
+            }
+          if ([p.roleNames containsObject: r])
+            NSLog(@"Trellis: role pack %@: <inherit> names %@, which the pack also defines (its own template wins)", name, r);
+          [inherited addObject: r];
+        }
+  p->_inherited = [inherited copy];
   /* <theme-tokens>--tr-radius: 4px; --tr-space-m: 8px</theme-tokens>: the
      --tr-* values while this pack's theme is active. */
   for (TRMarkupElement *c in doc.root.children)
@@ -302,6 +325,17 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
 - (NSInteger)rolesVersion { return _version; }
 - (TRElementRegistry *)registry { return _registry; }
 - (NSSet *)roleNames { return _registry.componentNames; }
+- (NSSet *)inheritedRoles { return _inherited ?: [NSSet set]; }
+
++ (BOOL)isRoleInheritedForActiveTheme:(NSString *)role
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    {
+      if ([p.roleNames containsObject: role]) return NO;
+      if ([p.inheritedRoles containsObject: role]) return YES;
+    }
+  return NO;
+}
 
 - (void)setDeclarations:(NSString *)declarations forElement:(NSString *)element kind:(NSString *)kind
 {

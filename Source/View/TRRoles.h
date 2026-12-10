@@ -16,6 +16,7 @@
        <style> ... </style>
        <kind element="button" name="primary">background-color: var(--tr-accent); ...</kind>
        <theme-tokens>--tr-radius: 4px; --tr-radius-l: 8px</theme-tokens>
+       <inherit roles="avatar, avatar-group"/>
        <component name="tag"> ... </component>
      </components>
 
@@ -142,6 +143,15 @@ TR_MAIN_THREAD
 @property (nonatomic, readonly, copy) NSDictionary<NSString *, NSString *> *themeTokens;
 - (void)setValue:(nullable NSString *)value forThemeToken:(NSString *)token;
 + (NSDictionary<NSString *, NSString *> *)themeTokensForActiveTheme;
+
+/* <inherit roles="avatar, avatar-group"/> (after 0.13.3): roles the pack
+   leaves to the next pack in the lookup (usually the fallback) on
+   purpose, so a pack test reports them as a choice, not a gap. Unknown
+   role names fail the pack's load. */
+@property (nonatomic, readonly, copy) NSSet<NSString *> *inheritedRoles;
+/* YES when the first of the active theme's packs to say anything about
+   the role leaves it on purpose (an earlier pack that has it wins). */
++ (BOOL)isRoleInheritedForActiveTheme:(NSString *)role;
 
 /* nil unregisters. Documents loaded afterwards use it. */
 + (void)registerPack:(nullable TRRolePack *)pack forTheme:(NSString *)themeName;

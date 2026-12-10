@@ -55,7 +55,10 @@ fallback); 2 a usage error or a render that crashed.
 
 **Reported, not failed:**
 - roles that fell through to the fallback pack. A partial pack is
-  allowed; this keeps it a choice, not an accident;
+  allowed; this keeps it a choice, not an accident. A role the pack
+  leaves to the fallback on purpose is declared in the pack,
+  `<inherit roles="avatar, avatar-group"/>`, and listed apart, under
+  `rolesInherited` (a name that isn't a role fails the pack's load);
 - an appearance the theme doesn't support: when every render in an
   appearance is identical to the first appearance's, the summary lists it
   under `appearancesNotSupported` and the sheet says so. It doesn't count

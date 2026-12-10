@@ -25,7 +25,7 @@ def main():
             tag = f"{name}-{appearance}-{width}"
             entry = {"view": name, "appearance": appearance, "width": int(width),
                      "exit": int(rc), "source": src, "png": f"png/{tag}.png",
-                     "errors": [], "warnings": 0, "fellThrough": [], "packs": {}}
+                     "errors": [], "warnings": 0, "fellThrough": [], "inherited": [], "packs": {}}
             jpath = os.path.join(out, "json", tag + ".json")
             try:
                 with open(jpath, encoding="utf-8") as j:
@@ -48,7 +48,11 @@ def main():
                         entry["warnings"] += 1
                 packs = doc.get("rolePacks", {})
                 entry["packs"] = packs
-                entry["fellThrough"] = sorted(r for r, p in packs.items() if p == "fallback")
+                # A role the pack leaves to the fallback on purpose (<inherit>)
+                # is a choice, not a gap (adwaita).
+                inherited = set(doc.get("rolesInherited", []))
+                entry["inherited"] = sorted(inherited)
+                entry["fellThrough"] = sorted(r for r, p in packs.items() if p == "fallback" and r not in inherited)
                 entry["activeTheme"] = doc.get("activeTheme")
                 if doc.get("packError"):
                     entry["packError"] = doc["packError"]
@@ -77,11 +81,13 @@ def main():
 
     used = sorted({r for e in runs for r in e["packs"]})
     fell = sorted({r for e in runs for r in e["fellThrough"]})
+    inherited_all = sorted({r for e in runs for r in e["inherited"]})
     summary = {
         "theme": theme,
         "runs": runs,
         "rolesUsed": used,
         "rolesFellThrough": fell,
+        "rolesInherited": inherited_all,
         "appearancesRequested": appearances,
         "appearancesNotSupported": unsupported,
         "lintErrors": sum(len(e["errors"]) for e in runs),
@@ -123,6 +129,7 @@ def main():
         rows.append(f'<section><h2>{esc(v)}</h2><div class="tiles">{"".join(tiles)}</div></section>')
 
     fell_html = ", ".join(esc(r) for r in fell) or "none"
+    inherited_html = ", ".join(esc(r) for r in summary["rolesInherited"]) or "none"
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pack check: {esc(theme)}</title>
@@ -144,7 +151,8 @@ figure.fail figcaption {{ color:var(--bad); }}
 {len(summary["failedRenders"])} crashed{(" (" + esc(", ".join(summary["failedRenders"])) + ")") if summary["failedRenders"] else ""} ·
 pack errors: {esc("; ".join(summary["packErrors"]) or "none")} ·
 appearances: {esc(", ".join(appearances))}{(" (" + esc(", ".join(unsupported)) + ": identical to " + esc(appearances[0]) + ", so not supported)") if unsupported else ""} ·
-roles that fell through to the fallback: {fell_html}</p>
+roles that fell through to the fallback: {fell_html} ·
+left to the fallback on purpose (&lt;inherit&gt;): {inherited_html}</p>
 {"".join(rows)}
 </body></html>"""
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:

@@ -421,6 +421,7 @@ int main(int argc, const char **argv)
           /* Which pack drew each role on the screen: a pack test reports
              the roles that fell through to the fallback. */
           NSMutableDictionary *rolePacks = [NSMutableDictionary dictionary];
+          NSMutableSet *rolesInherited = [NSMutableSet set];   /* on the fallback by the pack's choice */
           {
             extern NSString *TRRoleNameOfView(NSView *v);
             NSMutableArray *stack = [NSMutableArray arrayWithObject: box];
@@ -434,6 +435,7 @@ int main(int argc, const char **argv)
                     TRRolePack *rp = [TRRolePack packForRole: role];
                     rolePacks[role] = rp == nil ? @"none"
                                     : rp == [TRRolePack fallbackPack] ? @"fallback" : ([rp name] ?: @"?");
+                    if ([TRRolePack isRoleInheritedForActiveTheme: role]) [rolesInherited addObject: role];
                   }
                 [stack addObjectsFromArray: [v subviews]];
               }
@@ -446,6 +448,7 @@ int main(int argc, const char **argv)
                 @"viewport": @{@"width": @(W), @"height": @(H), @"scale": @1},
                 @"root": tree, @"lint": lint } mutableCopy];
               doc[@"rolePacks"] = rolePacks;
+              doc[@"rolesInherited"] = [[rolesInherited allObjects] sortedArrayUsingSelector: @selector(compare:)];
               doc[@"activeTheme"] = [TRRolePack activeThemeName];
               if ([TRRolePack packLoadError]) doc[@"packError"] = [TRRolePack packLoadError];
               NSData *data = [NSJSONSerialization dataWithJSONObject: doc

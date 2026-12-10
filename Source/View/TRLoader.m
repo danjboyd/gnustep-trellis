@@ -436,17 +436,31 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
 }
 
 @implementation TRFlatButtonCell
+{
+  __weak NSView *_trView;   /* the button: GNUstep's -controlView is set only by NSButtonCell's own drawing */
+}
 
 /* A press on a flat button (a nav-item's title) shows on the row that
-   tracks interaction states, if there is one. */
+   tracks interaction states, if there is one. Cocoa's tracking calls
+   -highlight:withFrame:inView:; GNUstep's NSControl only -setHighlighted:
+   (found by adwaita with real X presses). */
 - (void)highlight:(BOOL)flag withFrame:(NSRect)cellFrame inView:(NSView *)controlView
 {
+  if (controlView) _trView = controlView;
   [super highlight: flag withFrame: cellFrame inView: controlView];
   TRSetPressedFromView(controlView, flag);
 }
 
+- (void)setHighlighted:(BOOL)flag
+{
+  [super setHighlighted: flag];
+  NSView *v = _trView ?: [self controlView];
+  if (v) TRSetPressedFromView(v, flag);
+}
+
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
 {
+  if (view) _trView = view;
   /* A transparent fill draws nothing (on GNUstep, setting clearColor and
      filling erased what came next). */
 #ifdef GNUSTEP

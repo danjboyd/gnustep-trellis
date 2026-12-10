@@ -12,6 +12,17 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
+#import <objc/runtime.h>
+
+/* The row's pressed-state changes, recorded (a real press runs a tracking
+   loop: the state is on only inside it). */
+static NSMutableArray *gPressed;
+static IMP gSetState;
+static void RecordState(id self, SEL _cmd, NSString *state, BOOL on)
+{
+  if ([state isEqual: @"pressed"]) [gPressed addObject: @(on)];
+  ((void (*)(id, SEL, NSString *, BOOL))gSetState)(self, _cmd, state, on);
+}
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -116,6 +127,25 @@ int main(void)
       [row mouseExited: leave];
       Expect("hover sets a lighter layer than pressed, and leaving clears it",
              hoverState && Lum(hover) < Lum(plain) - 0.01 && Lum(hover) > Lum(pressed) + 0.02 && ![row.node hasTrellisState: @"hover"]);
+
+      /* A real press on the title: the button's own tracking loop (a
+         mouse-down with the mouse-up already queued), as a user's click
+         runs it. GNUstep's NSControl calls -setHighlighted:, not
+         -highlight:withFrame:inView: (adwaita, real X events). */
+      {
+        gPressed = [NSMutableArray array];
+        Method sm = class_getInstanceMethod([TRBoxView class], @selector(tr_setInteractionState:active:));
+        gSetState = method_setImplementation(sm, (IMP)RecordState);
+        NSPoint tp = [sent convertPoint: NSMakePoint(NSMidX([sent bounds]), NSMidY([sent bounds])) toView: nil];
+        int picks0 = owner.picks;
+        [NSApp postEvent: Mouse(NSEventTypeLeftMouseUp, w, tp) atStart: NO];
+        [sent mouseDown: Mouse(NSEventTypeLeftMouseDown, w, tp)];
+        method_setImplementation(sm, gSetState);
+        Expect("a real press on the title (its tracking loop) turns the row's pressed state on, then off",
+               [gPressed containsObject: @YES] && [[gPressed lastObject] isEqual: @NO] && ![row.node hasTrellisState: @"pressed"]);
+        if (![gPressed containsObject: @YES]) printf("     pressed changes: %s\n", [[gPressed description] UTF8String]);
+        (void)picks0;   /* a synthetic mouse-up doesn't complete GNUstep's click; real clicks are Mail's and adwaita's runs */
+      }
 
       /* The row background: the row's own press. */
       NSPoint edge = [row convertPoint: NSMakePoint(NSMaxX([row bounds]) - 4, NSMidY([row bounds])) toView: nil];

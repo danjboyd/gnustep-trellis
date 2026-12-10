@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a pack's `split-pane` kind that sets no width (only a colour) keeps the fallback's pane width and min-width, instead of starting at half the split (adwaita, fun-themes).
 - **Fixed (GNUstep):** a `<window-header>` view item (the search) could vanish from the toolbar at a 2x backing scale: its exact maximum size lost to the toolbar's rounding. Items get 2pt of slack (fun-themes, Gumdrop).
 - **Added:** the Pack Gallery in Trellis Preview: `TrellisPreview --gallery Tests/Packs/gallery/views.txt [--pack roles.trellis]` adds a Gallery menu with the standard screens (Ctrl+1…9) and a Pack menu (the theme's own, a built-in pack, or a pack file), beside the Theme, appearance and width menus, so a pack's author can hover, press, Tab through and resize each screen.
 - **Changed (lint):** `clipped-text` no longer reports an editable field's long value for its width: the field scrolls it while it's edited (fun-themes). A cut height still counts.

@@ -2308,6 +2308,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (side)
             {
               NSString *kc = TRKindCSS(@"split-pane", splitKind);
+              /* A pack's split-pane kind that only colours the pane (no
+                 width) keeps the fallback's sizing: without it the pane
+                 started at half the split, and a folding pane's threshold
+                 moved with its own size (adwaita, fun-themes). */
+              if ([kc rangeOfString: @"width"].location == NSNotFound)
+                {
+                  NSMutableArray *sizing = [NSMutableArray array];
+                  for (NSString *piece in [[[TRRolePack fallbackPack] declarationsForElement: @"split-pane" kind: splitKind] ?: @""
+                                            componentsSeparatedByString: @";"])
+                    if ([piece rangeOfString: @"width"].location != NSNotFound) [sizing addObject: piece];
+                  if ([sizing count]) [base addObject: [sizing componentsJoinedByString: @";"]];
+                }
               if ([kc length]) [base addObject: TRResolveVars(kc, doc, c)];
             }
           NSArray *matched = [doc declarationsForElement: c];

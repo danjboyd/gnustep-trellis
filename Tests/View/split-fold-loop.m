@@ -13,6 +13,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRSplitView.h"
+#import "TRRoles.h"
 #import <objc/runtime.h>
 
 static int gFail = 0;
@@ -118,6 +119,27 @@ int main(void)
       Expect("40pt wider: it unfolds", back);
       (void)sp;
       [w close];
+
+      /* A pack whose split-pane kind only sets a colour keeps the
+         fallback's width: the sidebar starts near 220, not half. */
+      {
+        NSError *pe = nil;
+        TRRolePack *cp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><kind element=\"split-pane\" name=\"sidebar\">background-color: #336699</kind></components>"
+                                                         name: @"colour pack" error: &pe];
+        [TRRolePack registerPack: cp forTheme: [TRRolePack activeThemeName]];
+        NSString *s2 = @"<column style=\"flex-grow: 1\"><split id=\"sp2\" no-outlet=\"yes\" kind=\"sidebar\" style=\"flex-grow: 1\">"
+          @"<column id=\"side2\" no-outlet=\"yes\"><label>Nav</label></column>"
+          @"<column no-outlet=\"yes\"><label>Main</label></column></split></column>";
+        TRBoxView *b2 = [TRLoader loadDocument: [TRMarkupDocument documentWithString: s2 name: @"c.trellis" error: &err]
+                                         owner: nil options: nil error: &err];
+        [b2 setFrame: NSMakeRect(0, 0, 900, 400)];
+        [b2 layoutTrellis];
+        CGFloat sw = NSWidth([[TRLoader viewWithIdentifier: @"side2" inView: b2] frame]);
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+        Expect("a pack's colour-only split-pane kind keeps the fallback's sidebar width (not half)", sw > 150 && sw < 300);
+        if (!(sw > 150 && sw < 300)) printf("     sidebar width %.0f of 900\n", sw);
+      }
     }
   printf("%s\n", gFail ? "SPLITFOLD FAIL" : "SPLITFOLD OK");
   return gFail ? 1 : 0;

@@ -1690,6 +1690,21 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
 
 - (void)mouseDown:(NSEvent *)event
 {
+#ifdef GNUSTEP
+  {
+    extern BOOL TRPressAlreadyReleased(NSEvent *down);
+    extern void TRConsumeLooseRelease(void);
+    void (^h)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+    if (TRPressAlreadyReleased(event) && (h || _tracksStates))
+      {
+        /* Its release came first (GNOME Shell's first click): a click
+           that's over. No pressed state left waiting for a mouse-up. */
+        TRConsumeLooseRelease();
+        if (h) h();
+        return;
+      }
+  }
+#endif
   if (objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil)
     {
       /* Acted on at mouse-up; pressed until then (while inside). */

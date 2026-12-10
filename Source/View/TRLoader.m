@@ -477,9 +477,50 @@ static NSTimeInterval gTRAppActivatedAt;
 - (void)becameActive:(NSNotification *)n { gTRAppActivatedAt = [NSDate timeIntervalSinceReferenceDate]; }
 @end
 
+/* A release that came before its press. Under GNOME Shell (mutter's
+   click-to-focus grab replaying the press), the first click after a
+   window maps arrives as mouse-up then mouse-down, with one timestamp
+   (cardtable's event log): a control then tracked a press whose release
+   had gone, and sat pressed until the next click. Every left mouse-up and
+   mouse-down going through -[NSApplication sendEvent:] is noted; a press
+   right after an unmatched release at the same time and place is a click
+   that already ended. */
+static struct { BOOL pending; NSTimeInterval ts; NSPoint loc; NSInteger win; } gTRLooseUp;
+static IMP gTRAppSendEvent;
+static void TRAppSendEvent(id self, SEL _cmd, NSEvent *e)
+{
+  NSEventType t = [e type];
+  if (t == NSEventTypeLeftMouseUp)
+    {
+      gTRLooseUp.pending = YES;
+      gTRLooseUp.ts = [e timestamp];
+      gTRLooseUp.loc = [e locationInWindow];
+      gTRLooseUp.win = [e windowNumber];
+    }
+  ((void (*)(id, SEL, NSEvent *))gTRAppSendEvent)(self, _cmd, e);
+  if (t == NSEventTypeLeftMouseDown) gTRLooseUp.pending = NO;   /* handled: the next press starts clean */
+}
+
+BOOL TRPressAlreadyReleased(NSEvent *down)
+{
+  if (!gTRLooseUp.pending || down == nil || [down type] != NSEventTypeLeftMouseDown) return NO;
+  NSPoint p = [down locationInWindow];
+  return [down windowNumber] == gTRLooseUp.win && fabs([down timestamp] - gTRLooseUp.ts) < 0.05
+         && fabs(p.x - gTRLooseUp.loc.x) < 4 && fabs(p.y - gTRLooseUp.loc.y) < 4;
+}
+
+void TRConsumeLooseRelease(void) { gTRLooseUp.pending = NO; }
+
 static void TRButtonMouseDown(id self, SEL _cmd, NSEvent *event)
 {
   if ([NSDate timeIntervalSinceReferenceDate] - gTRAppActivatedAt < 0.3) return;   /* the activating click */
+  if (TRPressAlreadyReleased(event))
+    {
+      /* Its release came first: the click is over. Click it now. */
+      TRConsumeLooseRelease();
+      if ([(NSControl *)self isEnabled]) [(NSButton *)self performClick: self];
+      return;
+    }
   IMP up = class_getMethodImplementation([NSControl class], _cmd);
   ((void (*)(id, SEL, NSEvent *))up)(self, _cmd, event);
 }
@@ -493,6 +534,8 @@ BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] -
   if (m && gTRButtonFirstMouse == NULL) gTRButtonFirstMouse = method_setImplementation(m, (IMP)TRButtonAcceptsFirstMouse);
   /* NSButton inherits -mouseDown: from NSControl: give it its own. */
   class_addMethod([NSButton class], @selector(mouseDown:), (IMP)TRButtonMouseDown, "v@:@");
+  Method se = class_getInstanceMethod([NSApplication class], @selector(sendEvent:));
+  if (se && gTRAppSendEvent == NULL) gTRAppSendEvent = method_setImplementation(se, (IMP)TRAppSendEvent);
   static TRActivationWatcher *watcher;
   watcher = [TRActivationWatcher new];
   [[NSNotificationCenter defaultCenter] addObserver: watcher selector: @selector(becameActive:)

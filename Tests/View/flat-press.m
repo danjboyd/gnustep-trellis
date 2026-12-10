@@ -54,6 +54,12 @@ static void Measure(TRBoxView *root, NSView *v, CGFloat *darkest, CGFloat *mean)
   *mean = n ? sum / n : 1;
 }
 
+@interface KeyWindow : NSWindow
+@end
+@implementation KeyWindow
+- (BOOL)canBecomeKeyWindow { return YES; }
+@end
+
 @interface Prober : NSObject
 @end
 @implementation Prober
@@ -114,6 +120,47 @@ int main(void)
         [b mouseDown: down];   /* no mouse-up queued: it would wait forever if it tracked */
         Expect("a press as the app becomes active (window already key) is ignored, not tracked",
                owner.opens == before && ![[b cell] isHighlighted]);
+      }
+      /* The first click after a window maps under GNOME Shell: mouse-up
+         then mouse-down, one timestamp (cardtable's event log). Through
+         NSApp, in a key window: the button clicks once, at once (nothing
+         else is queued: tracking would wait for ever). */
+      {
+        Owner *o2 = [Owner new];
+        TRBoxView *r2 = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+          @"<row style=\"flex-grow: 1; padding: 20px\"><button id=\"b2\" no-outlet=\"yes\" bordered=\"no\" action=\"open:\">Open</button>"
+          @"<box id=\"rowbox\" no-outlet=\"yes\" style=\"width: 60px; height: 30px; background-color: #eeeeee\"/></row>"
+          name: @"k.trellis" error: &err] owner: o2 options: nil error: &err];
+        KeyWindow *kw = [[KeyWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 80) styleMask: NSWindowStyleMaskBorderless
+                                                        backing: NSBackingStoreBuffered defer: NO];
+        [kw setReleasedWhenClosed: NO];
+        [kw setContentView: r2];
+        [r2 setFrame: NSMakeRect(0, 0, 300, 80)];
+        [r2 layoutTrellis];
+        [kw makeKeyAndOrderFront: nil];
+        /* Past the activating-click window of making it key. */
+        [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.4]];
+        NSView *b2 = [TRLoader viewWithIdentifier: @"b2" inView: r2];
+        NSPoint p2 = [b2 convertPoint: NSMakePoint(NSMidX([b2 bounds]), NSMidY([b2 bounds])) toView: nil];
+        NSEvent *(^ev)(NSEventType, NSPoint) = ^NSEvent *(NSEventType t, NSPoint pt) {
+          return [NSEvent mouseEventWithType: t location: pt modifierFlags: 0 timestamp: 21754.707
+                                windowNumber: [kw windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+        };
+        [NSApp sendEvent: ev(NSEventTypeLeftMouseUp, p2)];
+        [NSApp sendEvent: ev(NSEventTypeLeftMouseDown, p2)];
+        Expect("a release that came before its press (GNOME Shell's first click): the button clicks once, at once",
+               o2.opens == 1 && ![[(NSButton *)b2 cell] isHighlighted]);
+        /* A clickable row: its handler runs, no pressed state waits. */
+        TRBoxView *rb = (TRBoxView *)[TRLoader viewWithIdentifier: @"rowbox" inView: r2];
+        __block int rowClicks = 0;
+        [rb tr_setClickTarget: nil handler: ^{ rowClicks++; }];
+        [rb tr_setTracksInteractionStates: YES];
+        NSPoint p3 = [rb convertPoint: NSMakePoint(30, 15) toView: nil];
+        [NSApp sendEvent: ev(NSEventTypeLeftMouseUp, p3)];
+        [NSApp sendEvent: ev(NSEventTypeLeftMouseDown, p3)];
+        Expect("...and so does a clickable row, with no pressed state left waiting",
+               rowClicks == 1 && ![rb.node hasTrellisState: @"pressed"]);
+        [kw close];
       }
       Expect("on GNUstep a button doesn't take the activating click (as on Cocoa)", ![b acceptsFirstMouse: nil]);
       NSPanel *p = [[NSPanel alloc] initWithContentRect: NSMakeRect(0, 0, 100, 40) styleMask: NSWindowStyleMaskBorderless

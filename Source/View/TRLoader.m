@@ -475,6 +475,27 @@ static BOOL TRButtonAcceptsFirstMouse(id self, SEL _cmd, NSEvent *event)
 @implementation TRFlatButtonCell
 {
   __weak NSView *_trView;   /* the button: GNUstep's -controlView is set only by NSButtonCell's own drawing */
+  BOOL _trPressing;         /* inside a real press (tracking, or -performClick:) */
+}
+
+/* The press shows only while a press runs. Under GNOME Shell the click
+   that activates the window left the cell highlighted with no tracking
+   (cardtable): the layer, and a row's pressed state, stayed on. */
+- (BOOL)trackMouse:(NSEvent *)event inRect:(NSRect)frame ofView:(NSView *)view untilMouseUp:(BOOL)untilUp
+{
+  _trPressing = YES;
+  if ([self isHighlighted]) { TRSetPressedFromView(view, YES); [view setNeedsDisplay: YES]; }
+  BOOL r = [super trackMouse: event inRect: frame ofView: view untilMouseUp: untilUp];
+  _trPressing = NO;
+  [view setNeedsDisplay: YES];
+  return r;
+}
+
+- (void)performClickWithFrame:(NSRect)frame inView:(NSView *)view
+{
+  _trPressing = YES;
+  [super performClickWithFrame: frame inView: view];
+  _trPressing = NO;
 }
 
 /* A press on a flat button (a nav-item's title) shows on the row that
@@ -485,14 +506,14 @@ static BOOL TRButtonAcceptsFirstMouse(id self, SEL _cmd, NSEvent *event)
 {
   if (controlView) _trView = controlView;
   [super highlight: flag withFrame: cellFrame inView: controlView];
-  TRSetPressedFromView(controlView, flag);
+  if (!flag || _trPressing) TRSetPressedFromView(controlView, flag);
 }
 
 - (void)setHighlighted:(BOOL)flag
 {
   [super setHighlighted: flag];
   NSView *v = _trView ?: [self controlView];
-  if (v) TRSetPressedFromView(v, flag);
+  if (v && (!flag || _trPressing)) TRSetPressedFromView(v, flag);
 }
 
 /* No highlight of the cell's own: a flat button's highlight drew its
@@ -519,7 +540,7 @@ static BOOL TRPressShownAbove(NSView *v)
   [self tr_drawWithFrame: frame inView: view];
   /* Pressed, with no fill of its own to darken: the pressed layer. */
   BOOL hasFill = _fillColor != nil;
-  if ([self isHighlighted] && !hasFill && !TRPressShownAbove(view))
+  if ([self isHighlighted] && _trPressing && !hasFill && !TRPressShownAbove(view))
     {
       NSString *css = [TRMarkupDocument builtinCustomProperties][@"--tr-pressed-fill"] ?: @"-tr-pressed-fill";
       NSColor *c = TRColorFromCSS(css);
@@ -543,7 +564,7 @@ static BOOL TRPressShownAbove(NSView *v)
 #endif
     {
       NSColor *c = _fillColor;
-      if ([self isHighlighted]) c = [c blendedColorWithFraction: 0.2 ofColor: [NSColor blackColor]] ?: c;
+      if ([self isHighlighted] && _trPressing) c = [c blendedColorWithFraction: 0.2 ofColor: [NSColor blackColor]] ?: c;
       if (![self isEnabled]) c = [c colorWithAlphaComponent: [c alphaComponent] * 0.5];
       /* CSS clamps a radius to half the shorter side. */
       CGFloat r = MIN(_cornerRadius, MIN(NSWidth(frame), NSHeight(frame)) / 2);

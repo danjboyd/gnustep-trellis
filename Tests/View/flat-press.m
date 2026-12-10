@@ -19,10 +19,15 @@ static void Expect(const char *what, BOOL ok)
 }
 
 @interface Owner : NSObject
+@property (nonatomic) int opens;
 @end
 @implementation Owner
-- (void)open:(id)sender {}
+- (void)open:(id)sender { self.opens++; }
 @end
+
+static TRBoxView *gRoot;
+static NSView *gButton;
+static CGFloat gDark = 1, gMean = 1;
 
 /* Darkest and mean brightness over the button's frame. */
 static void Measure(TRBoxView *root, NSView *v, CGFloat *darkest, CGFloat *mean)
@@ -49,16 +54,23 @@ static void Measure(TRBoxView *root, NSView *v, CGFloat *darkest, CGFloat *mean)
   *mean = n ? sum / n : 1;
 }
 
+@interface Prober : NSObject
+@end
+@implementation Prober
+- (void)probe:(NSTimer *)t { Measure(gRoot, gButton, &gDark, &gMean); }
+@end
+
 int main(void)
 {
   @autoreleasepool
     {
       [NSApplication sharedApplication];
       NSError *err = nil;
+      Owner *owner = [Owner new];
       TRBoxView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
         @"<row style=\"flex-grow: 1; background-color: #ffffff; padding: 20px\">"
         @"<button id=\"b\" no-outlet=\"yes\" bordered=\"no\" action=\"open:\" style=\"color: #000000\">Hearing data pipeline</button></row>"
-        name: @"f.trellis" error: &err] owner: [Owner new] options: nil error: &err];
+        name: @"f.trellis" error: &err] owner: owner options: nil error: &err];
       if (root == nil) { printf("     load: %s\n", [[err localizedDescription] UTF8String]); return 1; }
       NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 80) styleMask: NSWindowStyleMaskBorderless
                                                   backing: NSBackingStoreBuffered defer: NO];
@@ -68,12 +80,24 @@ int main(void)
       [root layoutTrellis];
       [w orderFront: nil];
       NSButton *b = (NSButton *)[TRLoader viewWithIdentifier: @"b" inView: root];
-      CGFloat dark0, mean0, dark1, mean1;
+      CGFloat dark0, mean0, dark1, mean1, dark2, mean2;
       Measure(root, b, &dark0, &mean0);
+      /* A highlight with no press behind it (the activating click under
+         GNOME Shell left one): no layer. */
       [[b cell] setHighlighted: YES];
       [b setNeedsDisplay: YES];
-      Measure(root, b, &dark1, &mean1);
+      Measure(root, b, &dark2, &mean2);
       [[b cell] setHighlighted: NO];
+      Expect("a highlight with no press behind it draws no pressed layer", fabs(mean2 - mean0) < 0.01);
+      /* A real press: -performClick: highlights for a moment; measured
+         from a timer inside it. */
+      gRoot = root;
+      gButton = b;
+      NSTimer *t = [NSTimer timerWithTimeInterval: 0.04 target: [Prober new] selector: @selector(probe:) userInfo: nil repeats: NO];
+      [[NSRunLoop currentRunLoop] addTimer: t forMode: NSDefaultRunLoopMode];
+      [b performClick: nil];
+      dark1 = gDark; mean1 = gMean;
+      Expect("...and the click sends the action", owner.opens == 1);
       Expect("pressed, a flat button's title stays drawn (dark text)", dark0 < 0.35 && dark1 < 0.35);
       Expect("...and a pressed layer darkens it", mean1 < mean0 - 0.03);
       printf("     darkest %.2f -> %.2f, mean %.2f -> %.2f\n", dark0, dark1, mean0, mean1);

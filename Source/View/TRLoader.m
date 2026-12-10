@@ -1135,12 +1135,15 @@ static void TRCheckMainThreadEntry(const char *what)
 }
 /* Off only in the test that compares compiled and parsed copies. */
 BOOL gTRCompileTemplateStyles = YES;
-static NSMapTable *gTRCompiledStyles;   /* TRMarkupElement (weak) -> TRCompiledStyle */
+/* The element's compiled style hangs on the element (an associated
+   object), so it goes with it. It was a global weak-key map table, whose
+   values GNUstep can keep after the key dies, holding on to substrings
+   of each component's expanded markup (fun-themes' allocation trace). */
+static char kTRCompiledStyleKey;
 
 static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument *doc)
 {
-  if (gTRCompiledStyles == nil) gTRCompiledStyles = [NSMapTable weakToStrongObjectsMapTable];
-  TRCompiledStyle *cs = [gTRCompiledStyles objectForKey: e];
+  TRCompiledStyle *cs = objc_getAssociatedObject(e, &kTRCompiledStyleKey);
   if (cs != nil) return cs;
   NSMutableArray *base = [NSMutableArray array], *cond = [NSMutableArray array];
   for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
@@ -1151,7 +1154,7 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
   cs = [TRCompiledStyle new];
   cs->style = st;
   cs->conditionals = cond;
-  [gTRCompiledStyles setObject: cs forKey: e];
+  objc_setAssociatedObject(e, &kTRCompiledStyleKey, cs, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   return cs;
 }
 

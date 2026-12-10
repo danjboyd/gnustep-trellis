@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Faster:** a screen built from a role pack loads about 3x faster. A large component stylesheet (a pack's, ~12 KB) is parsed once and its rules shared, not parsed again for every component instance, and a component's template is expanded a run of text at a time instead of a character at a time (fun-themes' allocation trace).
+- **Changed:** an element's compiled style is kept on the element, not in a global weak-key table, so it goes with its document.
 - **Fixed:** Trellis's deadline timers (a burst's deferred layout, the wheel-gesture pause, layout animations) share one NSTimer per set of run-loop modes instead of one per box. Each box that ever had a burst left its own timer in NSModalPanelRunLoopMode and NSEventTrackingRunLoopMode, which GNUstep only clears when those modes run: Mail reached 5,000 after 45 minutes (found by mail-client).
 - **Fixed:** `-layoutTrellis` (and `-layoutTrellisIfNeeded`) on a document's root lays out the `<scroll>` contents inside it that have a change waiting, as 0.11 did. Since 0.12 the frame pass skipped the unchanged subtree holding the scroll, so a `display: none` set inside a scroll waited for the content box's own layout on a later run-loop turn (AIManager's ask view).
 - **Fixed (GNUstep):** a `<scroll>` or `<page>` with `setAutohidesScrollers: YES` no longer switches on gnustep-gui's own autohiding. Trellis already shows and hides the scroller itself. In gnustep-gui 0.32 the kit's version could recurse until the stack overflowed when the content sat right at the fit line (AIManager's ask view). `-autohidesScrollers` still reads back what was set.

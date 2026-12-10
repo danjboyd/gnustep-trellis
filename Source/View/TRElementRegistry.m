@@ -301,27 +301,39 @@ static NSString *TRPropText(id v)
   TRComponentDefinition *d = _components[name];
   if (d == nil) return nil;
   NSString *t = d->template;
-  NSMutableString *out = [NSMutableString stringWithCapacity: [t length] + 64];
-  NSUInteger i = 0, n = [t length];
+  NSMutableString *out = [NSMutableString stringWithCapacity: [t length] + [d->styles length] + 64];
+  NSUInteger i = 0, n = [t length], run = 0;   /* run: start of literal text not yet copied */
+  /* Literal text is copied a run at a time (it was a character at a time,
+     a string per character: most of a pack load's allocations). */
+#define TR_FLUSH(upto) do { if ((upto) > run) [out appendString: [t substringWithRange: NSMakeRange(run, (upto) - run)]]; } while (0)
   while (i < n)
     {
       unichar ch = [t characterAtIndex: i];
-      if (ch == '{' && i + 1 < n && [t characterAtIndex: i + 1] == '{') { [out appendString: @"{"]; i += 2; continue; }
-      if (ch == '}' && i + 1 < n && [t characterAtIndex: i + 1] == '}') { [out appendString: @"}"]; i += 2; continue; }
+      if ((ch == '{' || ch == '}') && i + 1 < n && [t characterAtIndex: i + 1] == ch)
+        {
+          TR_FLUSH(i);
+          [out appendString: ch == '{' ? @"{" : @"}"];
+          i += 2;
+          run = i;
+          continue;
+        }
       if (ch == '{')
         {
           NSRange close = [t rangeOfString: @"}" options: 0 range: NSMakeRange(i + 1, n - i - 1)];
           if (close.location != NSNotFound)
             {
+              TR_FLUSH(i);
               NSString *key = [t substringWithRange: NSMakeRange(i + 1, close.location - i - 1)];
               [out appendString: TREscapeXML(TRPropText(props[key]), YES)];
               i = NSMaxRange(close);
+              run = i;
               continue;
             }
         }
-      [out appendFormat: @"%C", ch];
       i++;
     }
+  TR_FLUSH(n);
+#undef TR_FLUSH
   [out appendString: @"\n"];
   [out appendString: d->styles];
   return out;

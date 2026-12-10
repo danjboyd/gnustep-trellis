@@ -103,7 +103,8 @@ sheets to each pack change.
 TrellisPreview --gallery Tests/Packs/gallery/views.txt --pack path/roles.trellis
 ```
 
-Trellis Preview with a Gallery menu (each standard screen, Ctrl+1 to 9)
+Trellis Preview with a Gallery menu (each standard screen, Command+1 to 9:
+Alt by default on GNUstep, or wherever your Command modifier is mapped)
 and a Pack menu (the theme's own pack, a built-in pack such as NeXT, or a
 pack file), beside its Theme, Light/Dark and Width menus and the live
 reload of the pack file. It shows what the contact sheet can't: hover,

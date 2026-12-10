@@ -40,6 +40,7 @@
 #import "TRLint.h"
 #import "TRAppKitCompat.h"
 #import "TRRoles.h"
+#import "TRInspect.h"
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
 #else
@@ -224,7 +225,7 @@ static NSView *TPViewAtPath(NSView *root, NSString *path)
 - (void)setInitialAppearance:(NSString *)a { _appearance = [a copy]; }
 
 /* --gallery FILE (the pack gallery's views.txt): the Pack Gallery. A
-   Gallery menu lists its screens (Ctrl+1…9); choosing one opens it at its
+   Gallery menu lists its screens (Command+1…9: Alt by default on GNUstep); choosing one opens it at its
    height and first width, so a theme's author can hover, press, Tab and
    resize each standard screen under the Theme, Pack and appearance menus. */
 - (void)setGallery:(NSString *)manifest
@@ -250,6 +251,20 @@ static NSView *TPViewAtPath(NSView *root, NSString *path)
     }
   _galleryViews = views;
   if (_path == nil && [views count]) _path = views[0][1];
+}
+
+/* The size the gallery's first screen opens at, as choosing it from the
+   Gallery menu would: its first width, its height up to 1000. */
+- (NSSize)galleryInitialSize
+{
+  if ([_galleryViews count] == 0) return NSZeroSize;
+  NSArray *v = _galleryViews[0];
+  return NSMakeSize([[v[3] firstObject] doubleValue], MIN([v[2] doubleValue], 1000));
+}
+
+- (void)setInitialSize:(NSSize)size
+{
+  _initialSize = size;
 }
 
 - (void)setPackPath:(NSString *)path
@@ -539,108 +554,14 @@ static NSDate *TPModDate(NSString *path)
   [_overlay setNeedsDisplay: YES];
 }
 
-/* Controls a pointer or finger acts on (for the touch-target lint). */
-static BOOL TRIsInteractive(NSView *v)
-{
-  if ([v isHidden]) return NO;
-  if ([v isKindOfClass: [NSTextField class]]) return [(NSTextField *)v isEditable];
-  if ([v isKindOfClass: [NSButton class]] || [v isKindOfClass: [NSSlider class]]
-      || [v isKindOfClass: [NSStepper class]] || [v isKindOfClass: [NSSegmentedControl class]]
-      || [v isKindOfClass: [NSColorWell class]])
-    return [(NSControl *)v isEnabled];
-  return NO;
-}
-
-static NSDictionary *TPDump(NSView *v, TRNode *node)
-{
-  NSMutableDictionary *d = [NSMutableDictionary dictionary];
-  NSRect f = [v frame];
-  d[@"class"] = NSStringFromClass([v class]);
-  if (TRIsInteractive(v)) d[@"interactive"] = @YES;
-  if ([[v identifier] length]) d[@"id"] = [v identifier];
-  d[@"x"] = @(f.origin.x); d[@"y"] = @(f.origin.y);
-  d[@"width"] = @(f.size.width); d[@"height"] = @(f.size.height);
-  /* Hidden by the view, or by its node (hidden, display: none) even when
-     it hasn't been laid out yet, as inside a parked split pane. */
-  if ([v isHidden] || node.hidden || node.style.display == TRDisplayNone) d[@"hidden"] = @YES;
-  /* A measured leaf's first baseline, as in trellis-render's dump. */
-  if (node.baselineBlock != nil)
-    d[@"baseline"] = @(node.baselineBlock(TRSizeMake(f.size.width, f.size.height)));
-  /* What the engine's measure block returns with no constraint (max-content):
-     a control that sizes itself (-trellisSizeForWidth:) can differ from its
-     cell's intrinsic size. check-reference.py replays it. */
-  if (node.measureBlock != nil)
-    {
-      TRSize ms = node.measureBlock(TRSizeMake(TRUndefined, TRUndefined),
-                                    TRMeasureModeUndefined, TRMeasureModeUndefined);
-      if (!isnan(ms.width) && !isnan(ms.height))
-        d[@"measured"] = @{@"width": @(ceil(ms.width)), @"height": @(ceil(ms.height))};
-    }
-  if (node)
-    {
-      /* Layout style and matched container conditions, as in
-         trellis-render's dump, so a Preview export replays the same. */
-      NSString *decl = [node.style cssText];
-      if ([decl length]) d[@"style"] = decl;
-      if (node.style.position == TRPositionAbsolute) d[@"position"] = @"absolute";
-      TROverflow ov = node.style.overflow;
-      if (ov != TROverflowVisible)
-        d[@"overflow"] = ov == TROverflowHidden ? @"hidden" : (ov == TROverflowScroll ? @"scroll" : @"auto");
-      NSArray *m = node.matchedConditions;
-      if ([m count]) d[@"container"] = @{@"matched": m};
-    }
-  if ([v isKindOfClass: [NSControl class]] && [(NSControl *)v cell])
-    {
-      NSCell *cell = [(NSControl *)v cell];
-      NSSize ic = TRCellSize(cell);
-      d[@"intrinsic"] = @{@"width": @(ceil(ic.width)), @"height": @(ceil(ic.height))};
-      if ([cell type] == NSTextCellType && ![v isKindOfClass: [NSButton class]]
-          && ![v isKindOfClass: [NSPopUpButton class]] && [[cell stringValue] length])
-        {
-          NSSize need;
-          TRViewIsClipped(v, &need);
-          d[@"text"] = [cell stringValue];
-          d[@"needed"] = @{@"width": @(ceil(need.width)), @"height": @(ceil(need.height))};
-        }
-    }
-  NSMutableArray *kids = [NSMutableArray array];
-  if ([v isKindOfClass: [TRScrollBox class]])
-    {
-      TRBoxView *cb = [(TRScrollBox *)v contentBox];
-      d[@"overflow"] = @"scroll";
-      [kids addObject: TPDump(cb, cb.node)];
-    }
-  else if ([v isKindOfClass: [TRSplitView class]])
-    for (NSView *pv in [(TRSplitView *)v panes])
-      {
-        NSMutableDictionary *k = [TPDump(pv, [pv isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)pv).node : nil) mutableCopy];
-        /* A hidden pane (hidden, or display: none) is out of the split. */
-        if ([(TRSplitView *)v isPaneHidden: pv]) k[@"hidden"] = @YES;
-        [kids addObject: k];
-      }
-  else if ([v isKindOfClass: [TRVirtualBox class]])
-    {
-      TRVirtualBox *vb = (TRVirtualBox *)v;
-      CGFloat top = [[vb contentView] bounds].origin.y;
-      d[@"overflow"] = @"scroll";
-      for (NSView *iv in [vb visibleItemViews])
-        {
-          NSMutableDictionary *k = [TPDump(iv, [iv isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)iv).node : nil) mutableCopy];
-          k[@"y"] = @([iv frame].origin.y - top);
-          [kids addObject: k];
-        }
-    }
-  else if ([v isKindOfClass: [TRBoxView class]])
-    for (TRNode *c in [(TRBoxView *)v node].children)
-      if (c.context) [kids addObject: TPDump(c.context, c)];
-  if ([kids count]) d[@"children"] = kids;
-  return d;
-}
+/* The frame tree is TRFrameTreeForView (TRInspect.h), as trellis-render dumps
+   it: the same role context (an avatar group's stacking is allowed), the
+   same ellipsis and icon-only marks, so the same screen lints the same. */
 
 - (NSArray *)lintScreen
 {
   NSSize s = [_content bounds].size;
-  return TRLintFrameTree(TPDump(_screen, _screen.node), s.width, s.height);
+  return TRLintFrameTree(TRFrameTreeForView(_screen), s.width, s.height);
 }
 
 - (void)windowDidResize:(NSNotification *)n
@@ -810,7 +731,7 @@ static NSString *TPThemeName(void)
   if (_screen == nil) return nil;
   [self relayoutAndLint];
   NSSize s = [_content bounds].size;
-  NSMutableDictionary *tree = [TPDump(_screen, _screen.node) mutableCopy];
+  NSMutableDictionary *tree = [TRFrameTreeForView(_screen) mutableCopy];
 #ifdef GNUSTEP
   NSColor *wb = [[NSColor windowBackgroundColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
 #else
@@ -888,6 +809,7 @@ int main(int argc, const char **argv)
       NSArray<NSString *> *args = TRArguments(argc, argv);
       NSString *path = nil, *snapshot = nil;
       NSSize size = NSMakeSize(640, 480);
+      BOOL sizeGiven = NO;
       BOOL inspector = NO, focusOrder = NO;
       NSString *exportJSON = nil, *appearance = nil, *resize = nil, *gallery = nil, *packPath = nil;
       NSInteger watch = 0;
@@ -897,8 +819,8 @@ int main(int argc, const char **argv)
           NSString *a = args[i];
           NSString *next = i + 1 < argc ? args[i + 1] : nil;
           if ([a isEqualToString: @"--snapshot"] && next) { snapshot = next; i++; }
-          else if ([a isEqualToString: @"--width"] && next) { size.width = [next doubleValue]; i++; }
-          else if ([a isEqualToString: @"--height"] && next) { size.height = [next doubleValue]; i++; }
+          else if ([a isEqualToString: @"--width"] && next) { size.width = [next doubleValue]; sizeGiven = YES; i++; }
+          else if ([a isEqualToString: @"--height"] && next) { size.height = [next doubleValue]; sizeGiven = YES; i++; }
           else if ([a isEqualToString: @"--inspector"]) inspector = YES;
           else if ([a isEqualToString: @"--focus-order"]) focusOrder = YES;
           else if ([a isEqualToString: @"--export-json"] && next) { exportJSON = next; i++; }
@@ -919,7 +841,13 @@ int main(int argc, const char **argv)
       if (appearance) TPSetSchemeDefault(appearance);   /* before the theme loads */
       [NSApplication sharedApplication];
       TPController *c = [[TPController alloc] initWithPath: path snapshot: snapshot size: size inspector: inspector];
-      if (gallery) [c setGallery: gallery];
+      if (gallery)
+        {
+          [c setGallery: gallery];
+          /* Without --width/--height, the first screen opens at its own size. */
+          NSSize gs = [c galleryInitialSize];
+          if (!sizeGiven && gs.width > 0 && gs.height > 0) [c setInitialSize: gs];
+        }
       if (packPath) [c setPackPath: packPath];
       [c setExportJSON: exportJSON];
       [c setShowsFocusOrder: focusOrder];

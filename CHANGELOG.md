@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (Trellis Preview):** its lint uses the same frame tree as `trellis-render` (TRFrameTreeForView), so an avatar group's stacking, a list row's "…" and an icon-only button lint the same in both; the Pack Gallery opens its first screen at that screen's size from views.txt (unless `--width`/`--height` are given), not 640×480; the Gallery menu's shortcuts are Command+1…9 (Alt by default on GNUstep). Found by fun-themes.
 - **Fixed:** telemetry no longer messages a scroll view freed between a scroll and the next run-loop pass (a closed window, rebuilt rows): the pending scroll views are held until then, and one no longer in a window reports nothing. Mail crashed there in a stress test (found and fixed by mail-client).
 - **Faster:** a screen built from a role pack loads about 3x faster. A large component stylesheet (a pack's, ~12 KB) is parsed once and its rules shared, not parsed again for every component instance, and a component's template is expanded a run of text at a time instead of a character at a time (fun-themes' allocation trace).
 - **Changed:** an element's compiled style is kept on the element, not in a global weak-key table, so it goes with its document.

@@ -72,6 +72,11 @@ from somewhere other than `--appearance` (Adwaita: a GSettings keyfile
 with `GSETTINGS_BACKEND=keyfile` and a private `XDG_CONFIG_HOME`, for the
 colour scheme, accent, high contrast and text scale).
 
+**macOS:** `scripts/pack-check.sh --theme Cocoa --appearances "light dark"`
+renders with AppKit in the logged-in session: no Xvfb and no private
+GNUstep home (there is nothing of GNUstep's to isolate), and the
+appearance goes to `trellis-render --appearance`.
+
 **Windows (MSYS2):** the runner is bash and runs in the hosted job's
 `msys2` shell. `run-headless.sh` needs `TRELLIS_TEST_USER` set to the
 user running it. Older gnustep-base takes the home folder from

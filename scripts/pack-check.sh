@@ -22,6 +22,9 @@
 # (and $PACK_CHECK_OUT): a theme sets its own settings there (Adwaita: a
 # GSettings keyfile for color-scheme and accent; see docs/pack-testing.md).
 # Without it, the appearance goes to trellis-render --appearance.
+#
+# macOS: scripts/pack-check.sh --theme Cocoa renders in the logged-in
+# session with AppKit (no Xvfb, no GNUstep home; --theme-bundle is unused).
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
@@ -60,6 +63,18 @@ fi
 export TRELLIS_GNUSTEP_HOME="$home" PACK_CHECK_OUT="$out"
 export LD_LIBRARY_PATH="$build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
+# macOS: AppKit draws in the logged-in session, with no Xvfb and no
+# GNUstep home to isolate; the appearance comes from --appearance, and
+# the "theme" is Cocoa (Aqua). Elsewhere, run-headless.sh isolates.
+cocoa=no
+if [ "$(uname -s)" = Darwin ]; then
+  cocoa=yes
+  export DYLD_LIBRARY_PATH="$build${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+fi
+render() {
+  if [ $cocoa = yes ]; then "$@"; else "$HERE/run-headless.sh" "$@"; fi
+}
+
 status=0
 runs="$out/runs.tsv"; : > "$runs"
 while read -r name file height vwidths; do
@@ -70,12 +85,12 @@ while read -r name file height vwidths; do
       tag="$name-$a-$w"
       args=("$build/trellis-render" "$ROOT/$file" --width "$w" --height "$height"
             --png "$out/png/$tag.png" --json "$out/json/$tag.json" --lint)
-      [ "$theme" = "GNUstep" ] || args+=(--theme "$theme")
+      [ "$theme" = "GNUstep" ] || [ $cocoa = yes ] || args+=(--theme "$theme")
       [ -z "$pack" ] || args+=(--pack "$pack")
       if [ -n "$hook" ]; then
-        ( . "$hook" "$a"; "$HERE/run-headless.sh" "${args[@]}" ) > "$out/log/$tag.log" 2>&1
+        ( . "$hook" "$a"; render "${args[@]}" ) > "$out/log/$tag.log" 2>&1
       else
-        "$HERE/run-headless.sh" "${args[@]}" --appearance "$a" > "$out/log/$tag.log" 2>&1
+        render "${args[@]}" --appearance "$a" > "$out/log/$tag.log" 2>&1
       fi
       rc=$?
       printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$a" "$w" "$rc" "$file" >> "$runs"

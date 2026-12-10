@@ -38,6 +38,24 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
 
   NSDictionary *needed = n[@"needed"];
   NSDictionary *intrinsic = n[@"intrinsic"];
+  /* Text squeezed into a column a few characters wide wraps down the page
+     (winuitheme's banner: a long action button kept its width and the
+     message took one or two characters a line). From the one-line width
+     (intrinsic) and the width it got: fewer than 4 characters a line. */
+  if (needed && n[@"text"] && intrinsic && ![n[@"ellipsizes"] boolValue] && ![n[@"editable"] boolValue])
+    {
+      NSString *text = n[@"text"];
+      double iw = [intrinsic[@"width"] doubleValue];
+      NSUInteger len = [text length];
+      if (len >= 8 && iw > 0 && w > 0 && w < iw)
+        {
+          double perLine = len * w / iw;
+          if (perLine < 4)
+            TRAdd(out, @"narrow-text", @"warning", n, path,
+                  [NSString stringWithFormat: @"%@: its text wraps about %.0f characters a line in a %g-wide column "
+                            @"(a sibling takes the room): give it a min-width, or let the row wrap", name, MAX(1, floor(perLine)), w]);
+        }
+    }
   if (needed && n[@"text"])
     {
       double nw = [needed[@"width"] doubleValue], nh = [needed[@"height"] doubleValue];

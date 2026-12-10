@@ -176,6 +176,7 @@ typedef NS_ENUM(NSInteger, TRPseudoKind) {
   NSString *declarations;
   NSString *condition;  /* @container condition, or nil */
   NSUInteger specificity, order, line;
+  NSUInteger pos;       /* its selector's offset in the source */
   BOOL structural;      /* a compound has a structural pseudo-class */
 }
 @end
@@ -976,7 +977,55 @@ static TRCompound *TRParseCompound(NSString *tok, NSUInteger *a, NSUInteger *b, 
   return out;
 }
 
+/* A large stylesheet parsed once, its rules shared: every component
+   instance's document carries its library's whole <style> (a role pack's
+   is ~12 KB), and parsing it again for each instance was most of a pack
+   screen's load time (fun-themes' allocation trace). Rules are read-only
+   once made; each document gets its own copies with its own order and
+   line numbers. */
+static NSCache *gTRParsedCSS;
+
 - (BOOL)parseCSS:(NSString *)css offset:(NSUInteger)offset condition:(NSString *)cond
+{
+  if (cond != nil || [css length] < 2048) return [self tr_parseCSS: css offset: offset condition: cond];
+  NSArray<TRRule *> *shared;
+  @synchronized ([TRMarkupDocument class])
+    {
+      if (gTRParsedCSS == nil) { gTRParsedCSS = [NSCache new]; [gTRParsedCSS setCountLimit: 64]; }
+      shared = [gTRParsedCSS objectForKey: css];
+    }
+  if (shared == nil)
+    {
+      NSUInteger before = [_rules count];
+      if (![self tr_parseCSS: css offset: offset condition: nil]) return NO;
+      NSMutableArray *protos = [NSMutableArray array];
+      for (NSUInteger k = before; k < [_rules count]; k++)
+        {
+          TRRule *r = _rules[k], *p = [TRRule new];
+          p->compounds = r->compounds; p->declarations = r->declarations; p->condition = r->condition;
+          p->specificity = r->specificity; p->structural = r->structural;
+          p->pos = r->pos - offset;   /* relative to the stylesheet */
+          [protos addObject: p];
+        }
+      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: protos forKey: [css copy]]; }
+      return YES;
+    }
+  for (TRRule *p in shared)
+    {
+      TRRule *r = [TRRule new];
+      r->compounds = p->compounds; r->declarations = p->declarations; r->condition = p->condition;
+      r->specificity = p->specificity; r->structural = p->structural;
+      r->order = [_rules count];
+      r->pos = offset + p->pos;
+      NSUInteger l, cc;
+      [self lineCol: r->pos line: &l col: &cc];
+      r->line = l;
+      [_rules addObject: r];
+    }
+  return YES;
+}
+
+- (BOOL)tr_parseCSS:(NSString *)css offset:(NSUInteger)offset condition:(NSString *)cond
 {
   NSUInteger i = 0, n = [css length];
   while (i < n)
@@ -1016,7 +1065,7 @@ static TRCompound *TRParseCompound(NSString *tok, NSUInteger *a, NSUInteger *b, 
           /* An optional container name before the condition is ignored. */
           NSRange paren = [c rangeOfString: @"("];
           if (paren.location != NSNotFound && paren.location > 0) c = [c substringFromIndex: paren.location];
-          if (![self parseCSS: body offset: bodyOffset condition: c]) return NO;
+          if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
         }
       else if ([prelude hasPrefix: @"@"])
         return [self failAt: offset + i message: @"unsupported at-rule %@", prelude];
@@ -1051,6 +1100,7 @@ static TRCompound *TRParseCompound(NSString *tok, NSUInteger *a, NSUInteger *b, 
               r->condition = cond;
               r->specificity = spec;
               r->order = [_rules count];
+              r->pos = offset + i;
               NSUInteger l, cc;
               [self lineCol: offset + i line: &l col: &cc];
               r->line = l;

@@ -6,7 +6,7 @@ sidebar-list-detail Tests/Packs/gallery/sidebar-list-detail.trellis 720    480 9
 form-dialog         Tests/Packs/gallery/form-dialog.trellis         900    480 900
 form-real           Tests/Markup/good/app-starter-form.trellis      1100   480 900
 chat                Tests/Packs/gallery/chat.trellis                800    480 900
-dashboard           Tests/Packs/gallery/dashboard.trellis           1000   480 900 1280
+dashboard           Tests/Packs/gallery/dashboard.trellis           1200   480 900 1280
 states              Tests/Packs/gallery/states.trellis              1150   480 900
 dense-list          Tests/Packs/gallery/dense-list.trellis          640    480 900
 stress              Tests/Packs/gallery/stress.trellis              1100   480 900

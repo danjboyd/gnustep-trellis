@@ -75,7 +75,8 @@ the user's settings. trellis-render refuses to run without it.
   wrapping label), `field`, `button`, `checkbox`, `radio`, `popup` (with
   `<item>` children or `items="A, B"`), `image`, `slider`, `progress`,
   `separator`, `spacer`, `segmented` (since 0.5), `split` (resizable
-  panes, since 0.5), `virtual`, `switch` (on/off, `state="yes"`, since 0.13;
+  panes, since 0.5), `virtual`, `canvas` (children placed by hand at
+  `left`/`top` under a pan/zoom camera, since 0.14), `switch` (on/off, `state="yes"`, since 0.13;
   in a `switch-row` for a setting),
   and `view type="MyNSViewSubclass"` (since 0.13.1, `keep="yes"` with an `id=` keeps the live instance across `replaceBox`: a running terminal, a video).
 - **Text:** put a label's or button's text in its content:

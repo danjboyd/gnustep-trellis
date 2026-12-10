@@ -354,7 +354,7 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
   /* Roles (0.13) are boxes their pack builds. */
-  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template", @"popover", @"tokens", nil]
+  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"template", @"popover", @"tokens", nil]
                    setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])
     {
@@ -419,7 +419,7 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
       /* box-shadow is drawn for boxes (and roles, which are boxes), not
          for controls and labels. */
       static NSSet *boxes;
-      if (boxes == nil) boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", nil]
+      if (boxes == nil) boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", nil]
                                   setByAddingObjectsFromSet: TRRoleElementNames()];
       for (NSString *k in [[TRAllDecls(doc, e) allKeys] sortedArrayUsingSelector: @selector(compare:)])
         if ([unsupported containsObject: k] || ([k isEqualToString: @"box-shadow"] && ![boxes containsObject: e.name])
@@ -452,7 +452,7 @@ static void TRLintElements(TRMarkupDocument *doc, NSString *path)
       return;
     }
   NSSet *known = [NSSet setWithObjects:
-    @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"template",
+    @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"tokens", @"switch", @"fold-button",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];

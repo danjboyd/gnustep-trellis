@@ -8,6 +8,7 @@
 #include "TRTrace.h"
 #import "TRSplitView.h"
 #import "TRVirtualBox.h"
+#import "TRCanvasView.h"
 #import "TRViewMeasure.h"
 #import "TRAppKitCompat.h"
 #import "TRBinding.h"
@@ -2240,6 +2241,52 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       v = vb;
     }
+  else if ([n isEqualToString: @"canvas"])
+    {
+      /* <canvas> (TRCanvasView.h): its children are placed by hand. */
+      TRCanvasView *cv = [[TRCanvasView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+      for (NSString *k in @[ @"min-zoom", @"max-zoom" ])
+        if (a[k])
+          {
+            double z = [a[k] doubleValue];
+            if (!(z > 0))
+              {
+                if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas %@=\"%@\">: a scale above 0 (1 is actual size)", k, a[k]);
+                return nil;
+              }
+            if ([k isEqualToString: @"min-zoom"]) cv.minZoom = z; else cv.maxZoom = z;
+          }
+      NSString *snap = a[@"camera-snapshot"];
+      if (snap && ![snap isEqualToString: @"moving"] && ![snap isEqualToString: @"never"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas camera-snapshot=\"%@\">: use moving or never", snap);
+          return nil;
+        }
+      cv.snapshotsWhileMoving = [snap isEqualToString: @"moving"];
+      NSUInteger anon = 0;
+      for (TRMarkupElement *c in e.children)
+        {
+          NSView *child = [self viewForElement: c document: doc owner: owner error: error];
+          if (child == nil) return nil;
+          if (![child isKindOfClass: [TRBoxView class]])
+            {
+              if (error) *error = TRLoadError(doc, c, @"<canvas> children are <row>, <column>, <box> or registered elements, not <%@>", c.name);
+              return nil;
+            }
+          if (![self applyStylesOf: c toView: child inBox: nil document: doc error: error]) return nil;
+          TRStyle *st = ((TRBoxView *)child).style;
+          TRValue l = [st insetForEdge: TREdgeLeft], t = [st insetForEdge: TREdgeTop];
+          NSPoint at = NSMakePoint(l.unit == TRUnitPoint ? l.value : 0, t.unit == TRUnitPoint ? t.value : 0);
+          NSString *key = c.attributes[@"data-key"] ?: c.attributes[@"id"] ?: [NSString stringWithFormat: @"tr-canvas-%lu", (unsigned long)anon++];
+          if ([cv childViewForKey: key])
+            {
+              if (error) *error = TRLoadError(doc, c, @"<canvas>: two children with the key \"%@\" (data-key, else id)", key);
+              return nil;
+            }
+          [cv addChildView: child forKey: key position: at];
+        }
+      v = cv;
+    }
   else if ([n isEqualToString: @"split"])
     {
       /* kind="bottom-panel" (since 0.13.1) stacks: the panel is the last
@@ -2843,6 +2890,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   if (!container && !component && !isRole && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"] && ![n isEqualToString: @"view-switcher"]
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]
+      && ![n isEqualToString: @"canvas"]
       && ![v isKindOfClass: [TRRichLabel class]] && [e.children count]
       && !(registeredElement && [e.children count] == 1 && [[e.children[0] name] isEqualToString: @"fallback"]))
     {
@@ -2940,7 +2988,31 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     if ([attr hasPrefix: @"data-"] && [attr length] > 5)
       [v tr_setDataValue: a[attr] forName: [attr substringFromIndex: 5]];
   /* zoom-action= pan-action= gesture-axis= (TRGesture.h). */
-  if (a[@"zoom-action"] || a[@"pan-action"] || a[@"gesture-axis"])
+  if ([v isKindOfClass: [TRCanvasView class]] && (a[@"zoom-action"] || a[@"pan-action"]))
+    {
+      TRCanvasView *cv = (TRCanvasView *)v;
+      for (NSString *k in @[@"zoom-action", @"pan-action"])
+        {
+          NSString *ga = a[k];
+          if (ga == nil) continue;
+          if (!TRActionAllowed(ga))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@' is not allowed here (allowed: %@)",
+                                                    k, ga, TRAllowedActionList());
+              return nil;
+            }
+          SEL gsel = NSSelectorFromString(ga);
+          if (owner != nil && ![owner respondsToSelector: gsel])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@': %@ does not implement -%@",
+                                                    k, ga, NSStringFromClass([owner class]), ga);
+              return nil;
+            }
+          if ([k isEqualToString: @"zoom-action"]) cv.zoomAction = gsel; else cv.panAction = gsel;
+        }
+      cv.target = owner;
+    }
+  else if (a[@"zoom-action"] || a[@"pan-action"] || a[@"gesture-axis"])
     {
       if (![v isKindOfClass: [TRBoxView class]]
           || !([n isEqualToString: @"row"] || [n isEqualToString: @"column"] || [n isEqualToString: @"box"]))

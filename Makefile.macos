@@ -11,7 +11,7 @@ B       := build
 
 ENGINE_SRC := Source/Engine/TRStyle.m Source/Engine/TRNode.m Source/Engine/TRLayout.m Source/Engine/TRContainerQuery.m Source/Engine/TRLint.m Source/Engine/TRMarkup.m Source/Engine/TRGrid.m Source/Engine/TRVirtualLayout.m Source/Engine/TRTrace.m Source/Engine/TRElementSchema.m
 
-VIEW_SRC   := Source/View/TRBoxView.m Source/View/TRViewMeasure.m Source/View/TRLoader.m Source/View/TRVirtualBox.m Source/View/TRSplitView.m Source/View/TRInspect.m Source/View/TRElementRegistry.m Source/View/TRBinding.m Source/View/TRTelemetry.m Source/View/TRIcon.m Source/View/TRTextArea.m Source/View/TRPopover.m Source/View/TRTokenField.m Source/View/TRRoles.m Source/View/TRBuiltinPacks.m Source/View/TRWindowHeader.m Source/View/TRToast.m Source/View/TRDialog.m Source/View/TRSwitch.m Source/View/TRWrapButton.m Source/View/TRToggleButton.m
+VIEW_SRC   := Source/View/TRBoxView.m Source/View/TRViewMeasure.m Source/View/TRLoader.m Source/View/TRVirtualBox.m Source/View/TRCanvasView.m Source/View/TRSplitView.m Source/View/TRInspect.m Source/View/TRElementRegistry.m Source/View/TRBinding.m Source/View/TRTelemetry.m Source/View/TRIcon.m Source/View/TRTextArea.m Source/View/TRPopover.m Source/View/TRTokenField.m Source/View/TRRoles.m Source/View/TRBuiltinPacks.m Source/View/TRWindowHeader.m Source/View/TRToast.m Source/View/TRDialog.m Source/View/TRSwitch.m Source/View/TRWrapButton.m Source/View/TRToggleButton.m
 
 all: $(B)/libTrellisEngine.dylib $(B)/trellis-case
 

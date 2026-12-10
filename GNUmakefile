@@ -49,6 +49,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRViewMeasure.m \
 	Source/View/TRLoader.m \
 	Source/View/TRVirtualBox.m \
+	Source/View/TRCanvasView.m \
 	Source/View/TRSplitView.m \
 	Source/View/TRInspect.m \
 	Source/View/TRElementRegistry.m \
@@ -68,7 +69,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRToggleButton.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRSwitch.h TRWrapButton.h TRGesture.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRSwitch.h TRWrapButton.h TRGesture.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -286,6 +287,8 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tokens.m -o obj/gui-tests/tokens $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/outlets.m -o obj/gui-tests/outlets $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/roles.m -o obj/gui-tests/roles $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas.m -o obj/gui-tests/canvas $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-bench.m -o obj/gui-tests/canvas-bench $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header.m -o obj/gui-tests/header $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast.m -o obj/gui-tests/toast $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog.m -o obj/gui-tests/dialog $(GUI_TEST_LIBS)
@@ -413,6 +416,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/roles > obj/gui-tests/roles.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/roles.log; then echo "ROLES FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/roles.log | grep -E "^FAIL|ROLES"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/canvas > obj/gui-tests/canvas.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/canvas.log; then echo "CANVAS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/canvas.log | grep -E "^FAIL|CANVAS"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/header > obj/gui-tests/header.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/header.log; then echo "HEADER FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header.log | grep -E "^FAIL|HEADER"; \

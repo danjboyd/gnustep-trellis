@@ -42,6 +42,15 @@ where an entry `{"_repeat": n, "items": [...]}` is a run, `"_template"`
 picks the template, and `{i}`, `{n}` and `{n:W}` number the items;
 `"scroll-to": index` scrolls there. Ids repeat freely across templates.
 
+Since 0.14, `<canvas>` (a `TRCanvasView`) places its children by hand in
+a world the user pans and zooms. Each child (a `<row>`, `<column>`, `<box>`
+or registered element) sits at its `left` and `top`, at its `width` and
+`height` (else what its content needs), keyed by `data-key` (else `id`).
+Attributes: `min-zoom`, `max-zoom`, `zoom-action`, `pan-action` (sent to the
+owner with the canvas as the sender) and `camera-snapshot="moving"`. The
+camera is a view transform: panning, zooming and moving one child lay
+nothing out.
+
 Since 0.5, `<segmented>` (a `TRSegmentedControl`): `<item>` children
 (`selected="yes"`) or `items`, `selected` (a title), `tracking` (`one`,
 `any`, `momentary`), and `action`.
@@ -123,6 +132,13 @@ warning; the 0.12 names are `-setCSSValue:forProperty:error:`, `cssText`,
 of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
 `-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
 Every public header is annotated for nullability.
+
+## Since 0.14 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `TRCanvasView`: `camera`, `-setCamera:animated:`, `minZoom`, `maxZoom`, `visibleWorldRect`, `-panBy:`, `-zoomBy:aboutPoint:`, `-zoomToFitKey:`, `-zoomToFitKey:animated:`, `-zoomToFitAllAnimated:`, `-worldPointForCanvasPoint:`, `-canvasPointForWorldPoint:`, `-addChildView:forKey:position:`, `-removeChildForKey:`, `-childViewForKey:`, `childKeys`, `-positionForKey:`, `-setPosition:forKey:`, `-setPosition:forKey:animated:`, `-invalidateSizeForKey:`, `-frameForKey:`, `target`, `zoomAction`, `panAction`, `snapshotsWhileMoving`, `worldView`; `TRCanvasCamera`, `TRMakeCanvasCamera()` | TRCanvasView.h | `<canvas>`: children at app-given world positions under a pan/zoom camera (Card Table). |
+| `+[TRRolePack builtinPackNameForTheme:]` | TRRoles.h | The built-in pack a theme uses without asking: "macOS" for "Aqua". |
 
 ## Since 0.13 (draft)
 

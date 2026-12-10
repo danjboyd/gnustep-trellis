@@ -14,6 +14,7 @@
 #import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRCanvasView.h"
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSDisplayServer.h>
 #include <X11/Xlib.h>
@@ -245,6 +246,45 @@ int main(int argc, char **argv)
       Split("snap-low", N);
       Report("snap-low", tq, sc, N);
       Report("empty", te, sc, N);
+      /* The real <canvas> (TRCanvasView), the same 300 cards as markup
+         children, the same pinch: what Card Table gets, zoomed text fix
+         included. */
+      {
+        NSMutableString *cs = [NSMutableString stringWithString:
+          @"<column style=\"flex-grow: 1\"><canvas id=\"cv\" no-outlet=\"yes\" style=\"flex-grow: 1; background-color: -tr-window-background\">"];
+        for (int i = 0; i < cards; i++)
+          [cs appendFormat:
+            @"<column data-key=\"c%d\" no-outlet=\"yes\" style=\"left: %.0fpx; top: %.0fpx; width: %.0fpx; height: %.0fpx; "
+            @"background-color: Canvas; border: 1px solid -tr-separator; border-radius: 8px\">"
+            @"<box style=\"height: 6px; background-color: AccentColor\"/>"
+            @"<column style=\"padding: 8px; gap: 4px; flex-grow: 1\"><label style=\"font-weight: bold\">Card %d title</label>"
+            @"<label wraps=\"yes\" style=\"color: GrayText\">A summary of what this card is about, two lines or so.</label></column>"
+            @"<row style=\"padding: 6px 8px; gap: 6px; border-top: 1px solid -tr-separator\"><label>3 tasks</label><box style=\"flex-grow: 1\"/><label>Wed</label></row>"
+            @"</column>", i, gap + (i % cols) * (cw + gap), gap + (i / cols) * (ch + gap), cw, ch, i];
+        [cs appendString: @"</canvas></column>"];
+        NSError *ce = nil;
+        double c0 = Now();
+        TRBoxView *croot = [TRLoader loadDocument: [TRMarkupDocument documentWithString: cs name: @"cv.trellis" error: &ce] owner: nil options: nil error: &ce];
+        [cam setHidden: YES];
+        [snap removeFromSuperview];
+        [croot setFrame: vr];
+        [canvas addSubview: croot];
+        [croot layoutTrellis];
+        double tcLoad = Now() - c0;
+        TRCanvasView *tc = (TRCanvasView *)[TRLoader viewWithIdentifier: @"cv" inView: croot];
+        double tcv[N];
+        int before = gLayouts;
+        for (int i = 0; i < N; i++)
+          {
+            double a = Now();
+            tc.camera = TRMakeCanvasCamera(W / 2 - vr.size.width / 2 / sc[i], H / 2 - vr.size.height / 2 / sc[i], sc[i]);
+            Frame(canvas, w);
+            tcv[i] = Now() - a;
+          }
+        Split("canvas", N);
+        printf("     <canvas> load + first layout: %.0f ms; its pinch laid out %d boxes\n", tcLoad * 1000, gLayouts - before);
+        Report("canvas", tcv, sc, N);
+      }
       printf("     card layout passes during the pinch: %d\n", pinchLayouts);
       printf("%s\n", pinchLayouts == 0 ? "CANVASBENCH OK" : "CANVASBENCH FAIL");
       [w close];

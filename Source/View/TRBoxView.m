@@ -1134,6 +1134,11 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
      the node exists. */
   __unsafe_unretained NSView *_view;
   BOOL _cellBased;     /* an NSControl without -trellisSizeForWidth: */
+  /* The node style the view's text styling (font, colour) reflects. A
+     container query (or @zoom) can swap the node's style between layout
+     passes; the measure then pushes the new one first, so a font change
+     is measured in the same layout, not the next (cardtable). */
+  TRStyle *_textStyle;
 @private
   BOOL _valid, _wraps;
   id _value;
@@ -1211,6 +1216,9 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
   return TRSizeMake(ceil(sz.width), ceil(sz.height));
 }
 @end
+
+/* A style was pushed to a leaf's text: its measure cache knows. */
+static void TRNoteTextStyle(TRBoxView *box, NSView *view, TRStyle *st);
 
 /* What a leaf's measured size depends on, read without allocating. It
    replaces TRContentSignature() in the per-pass check, which built a
@@ -2164,8 +2172,15 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
       cache->_cellBased = ![view respondsToSelector: @selector(trellisSizeForWidth:)]
                           && [view isKindOfClass: [NSControl class]];
       [_textCaches setObject: cache forKey: view];
+      __unsafe_unretained TRNode *un = n;   /* the node owns this block */
       n.measureBlock = ^TRSize(TRSize avail, TRMeasureMode wm, TRMeasureMode hm) {
         NSView *v = cache->_view;
+        TRStyle *st = un.style;
+        if (cache->_textStyle != nil && st != cache->_textStyle)
+          {
+            TRApplyTextStyle(v, st.otherDeclarations);
+            cache->_textStyle = st;
+          }
         NSCell *cell = cache->_cellBased ? [(NSControl *)v cell] : nil;
         if (cell == nil) return TRMeasureView(v, avail, wm, hm);
         return [cache sizeOfCell: cell available: avail widthMode: wm];
@@ -2222,6 +2237,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
   NSString *before = [self layoutPending] ? nil : TRLayoutText(n.style);
   BOOL ok = TRNodeApplyDeclarations(n, declarations, error);
   TRApplyTextStyle(view, n.style.otherDeclarations);
+  TRNoteTextStyle(self, view, n.style);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
   if (before == nil || n->_conditions != nil || ![TRLayoutText(n.style) isEqualToString: before])
     {
@@ -2234,12 +2250,19 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
 /* A subview's whole style from an already parsed one (TRLoader's compiled
    template styles): what -setStyleDeclarations:forSubview: does, without
    parsing. The node keeps a copy. */
+static void TRNoteTextStyle(TRBoxView *box, NSView *view, TRStyle *st)
+{
+  TRTextMeasureCache *tc = [box->_textCaches objectForKey: view];
+  if (tc) tc->_textStyle = st;
+}
+
 - (void)trellisSetParsedStyle:(TRStyle *)style forSubview:(NSView *)view
 {
   TRNode *n = [self nodeForSubview: view];
   if (n == nil) return;
   n.style = style;
   TRApplyTextStyle(view, n.style.otherDeclarations);
+  TRNoteTextStyle(self, view, n.style);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
   [_signatures removeObjectForKey: view];
   [self scheduleLayout];
@@ -2918,7 +2941,9 @@ static NSUInteger gTRAppliedStamp = 0;
       TRStyle *st = c.style;
       if ([_appliedStyles objectForKey: v] != st)
         {
-          TRApplyTextStyle(v, st.otherDeclarations);
+          TRTextMeasureCache *tc = [_textCaches objectForKey: v];
+          if (tc == nil || tc->_textStyle != st) TRApplyTextStyle(v, st.otherDeclarations);   /* the measure may have */
+          if (tc) tc->_textStyle = st;
           [_appliedStyles setObject: st forKey: v];
           if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v trellisStyleDidChange];
         }

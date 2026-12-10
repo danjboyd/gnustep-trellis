@@ -127,6 +127,41 @@ int main(void)
       Expect("a child added while zoomed out applies its @zoom rule at once",
              Hidden([TRLoader viewWithIdentifier: @"ls" inView: late]));
 
+      /* A font-size in an @zoom rule is measured in the same layout: a
+         wrapping title that fits one line at 13px takes two at 14px
+         (cardtable: the second line was clipped until the next layout). */
+      {
+        NSString *fs = @"<column style=\"flex-grow: 1\"><canvas id=\"fz\" no-outlet=\"yes\" style=\"flex-grow: 1\">"
+          @"<column data-key=\"c\" no-outlet=\"yes\" style=\"left: 0px; top: 0px; width: 196px\">"
+          @"<row no-outlet=\"yes\" style=\"padding: 8px 10px; gap: 10px; align-items: flex-start\">"
+          @"<label id=\"tt\" no-outlet=\"yes\" class=\"tt\" wraps=\"yes\" style=\"flex: 1; min-width: 0; font-weight: bold\">Database schema</label>"
+          @"<label no-outlet=\"yes\" style=\"flex: none; font-size: 11px\">Done</label></row></column>"
+          @"</canvas></column><style> .tt { font-size: 13px } @zoom (max-scale: 0.69) { .tt { font-size: 14px } } </style>";
+        TRBoxView *fr = [TRLoader loadDocument: [TRMarkupDocument documentWithString: fs name: @"fz.trellis" error: &err]
+                                         owner: nil options: nil error: &err];
+        NSWindow *fw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 300) styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [fw setReleasedWhenClosed: NO];
+        [fw setContentView: fr];
+        [fr setFrame: NSMakeRect(0, 0, 400, 300)];
+        [fr layoutTrellis];
+        TRCanvasView *fc = (TRCanvasView *)[TRLoader viewWithIdentifier: @"fz" inView: fr];
+        NSTextField *tt = (NSTextField *)[TRLoader viewWithIdentifier: @"tt" inView: fr];
+        CGFloat one = NSHeight([tt frame]);
+        CGFloat need13 = [[tt cell] cellSize].width;
+        fc.camera = TRMakeCanvasCamera(0, 0, 0.6);
+        CGFloat two = NSHeight([tt frame]);
+        CGFloat need14 = [[tt cell] cellSize].width;
+        fc.camera = TRMakeCanvasCamera(0, 0, 1);
+        CGFloat back = NSHeight([tt frame]);
+        BOOL setupOK = need13 <= NSWidth([tt frame]) && need14 > NSWidth([tt frame]);
+        Expect("a font-size in @zoom is measured in the same layout (one line at 13px, two at 14px, one again)",
+               setupOK && two > one * 1.6 && fabs(back - one) < 0.5);
+        if (!(setupOK && two > one * 1.6 && fabs(back - one) < 0.5))
+          printf("     heights %.0f, %.0f, %.0f; widths 13px %.0f, 14px %.0f, label %.0f\n", one, two, back, need13, need14, NSWidth([tt frame]));
+        [fw close];
+      }
+
       /* Errors. */
       NSError *e1 = nil;
       TRMarkupDocument *bad = [TRMarkupDocument documentWithString: @"<column/><style> @zoom (max-width: 3px) { .a { color: red } } </style>"

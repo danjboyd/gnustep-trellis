@@ -106,10 +106,14 @@ int main(void)
              Lum(pressed) < Lum(plain) - 0.05 && fabs(Lum(after) - Lum(plain)) < 0.01 && ![row.node hasTrellisState: @"pressed"]);
       printf("     row luminance: %.3f plain, %.3f pressed, %.3f after\n", Lum(plain), Lum(pressed), Lum(after));
 
-      [row mouseEntered: nil];
+      NSEvent *enter = [NSEvent enterExitEventWithType: NSEventTypeMouseEntered location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                                          windowNumber: [w windowNumber] context: nil eventNumber: 0 trackingNumber: 0 userData: NULL];
+      NSEvent *leave = [NSEvent enterExitEventWithType: NSEventTypeMouseExited location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                                          windowNumber: [w windowNumber] context: nil eventNumber: 0 trackingNumber: 0 userData: NULL];
+      [row mouseEntered: enter];
       NSColor *hover = RowColour(root, row);
       BOOL hoverState = [row.node hasTrellisState: @"hover"];
-      [row mouseExited: nil];
+      [row mouseExited: leave];
       Expect("hover sets a lighter layer than pressed, and leaving clears it",
              hoverState && Lum(hover) < Lum(plain) - 0.01 && Lum(hover) > Lum(pressed) + 0.02 && ![row.node hasTrellisState: @"hover"]);
 

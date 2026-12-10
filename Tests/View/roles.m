@@ -198,6 +198,38 @@ int main(void)
         Expect("group: entry-row fields line up (shared label column)", fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1 && x1 > 20);
         if (!(fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1)) printf("     x: %.0f %.0f %.0f\n", x1, x2, x3);
         Expect("entry-row: a textarea draws as a field", [(TRTextArea *)Find(g, @"f2") drawsFieldBezel]);
+        {
+          /* A pack's min-width on the label sets the column (fun-themes:
+             Gumdrop's 100pt), when it's wider than the widest label. */
+          NSError *pe = nil;
+          TRRolePack *lp = [TRRolePack packWithComponentsString:
+            @"<components roles-version=\"1\"><style>.lp-label { min-width: 160px; }</style>"
+            @"<component name=\"entry-row\"><prop name=\"label\" type=\"string\" default=\"\"/>"
+            @"<row class=\"lp-row\"><label id=\"tr-entry-row-label\" class=\"lp-label\">{label}</label>"
+            @"<column style=\"flex-grow: 1\"><slot/></column></row></component></components>"
+                                                           name: @"label pack" error: &pe];
+          if (lp == nil) printf("     label pack: %s\n", [[pe localizedDescription] UTF8String]);
+          TRBoxView *g2 = Load(@"<column><group heading=\"About\">"
+                               @"<entry-row label=\"Name\"><field id=\"p1\" no-outlet=\"yes\"/></entry-row>"
+                               @"<entry-row label=\"Who\"><field id=\"p2\" no-outlet=\"yes\"/></entry-row>"
+                               @"</group></column>", nil, &err);
+          [g2 setFrame: NSMakeRect(0, 0, 500, 300)];
+          [g2 layoutTrellis];
+          CGFloat plain = [Find(g2, @"p1") convertRect: [Find(g2, @"p1") bounds] toView: g2].origin.x;
+          [TRRolePack registerPack: lp forTheme: [TRRolePack activeThemeName]];
+          TRBoxView *g3 = Load(@"<column><group heading=\"About\">"
+                               @"<entry-row label=\"Name\"><field id=\"p1\" no-outlet=\"yes\"/></entry-row>"
+                               @"<entry-row label=\"Who\"><field id=\"p2\" no-outlet=\"yes\"/></entry-row>"
+                               @"</group></column>", nil, &err);
+          [g3 setFrame: NSMakeRect(0, 0, 500, 300)];
+          [g3 layoutTrellis];
+          CGFloat packed = [Find(g3, @"p1") convertRect: [Find(g3, @"p1") bounds] toView: g3].origin.x;
+          CGFloat packed2 = [Find(g3, @"p2") convertRect: [Find(g3, @"p2") bounds] toView: g3].origin.x;
+          [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+          Expect("group: a pack's min-width on the entry-row label sets the shared column",
+                 packed >= plain + 60 && fabs(packed - packed2) < 1);
+          if (!(packed >= plain + 60)) printf("     field x: plain %.0f, with the pack %.0f\n", plain, packed);
+        }
         /* layout="inline" is a prop (packs select on it); a stacked title
            (a pack's label above its field) stays out of the shared column. */
         TRRolePack *sp = [TRRolePack packWithComponentsString:

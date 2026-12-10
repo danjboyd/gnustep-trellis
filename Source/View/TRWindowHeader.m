@@ -281,8 +281,10 @@ static NSButton *TRHeaderItemButton(NSView *v)
 }
 
 /* A native item's button isn't in the window's view tree, so its key
-   equivalent comes through the header (which is). */
-- (BOOL)performKeyEquivalent:(NSEvent *)event
+   equivalent comes through the document's root box (TRBoxView
+   -performKeyEquivalent:): this header view is hidden, and AppKit offers
+   hidden views none. */
+- (BOOL)tr_performNativeKeyEquivalent:(NSEvent *)event
 {
   NSUInteger mask = NSEventModifierFlagShift | NSEventModifierFlagControl
                   | NSEventModifierFlagOption | NSEventModifierFlagCommand;
@@ -298,7 +300,7 @@ static NSButton *TRHeaderItemButton(NSView *v)
           return YES;
         }
     }
-  return [super performKeyEquivalent: event];
+  return NO;
 }
 
 - (BOOL)tr_hasNativeItems { return [_relays count] > 0; }

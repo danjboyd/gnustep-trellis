@@ -52,6 +52,9 @@ NS_ASSUME_NONNULL_BEGIN
 /* slot "end": placed at the order's "end" (the trailing group), whatever
    its kind. */
 - (void)addItem:(NSView *)item kind:(NSString *)kind slot:(nullable NSString *)slot;
+/* Presses the native toolbar item (header-items="native") whose button
+   has this key equivalent; the document's root box asks. */
+- (BOOL)tr_performNativeKeyEquivalent:(NSEvent *)event;
 @end
 
 NS_ASSUME_NONNULL_END

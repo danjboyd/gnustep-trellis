@@ -353,7 +353,7 @@ int main(void)
         Expect("native: the search stays a view, its caption empty (no duplicate text)",
                search != nil && [search view] != nil && [[search label] length] == 0
                && [[search paletteLabel] isEqualToString: @"Search messages"]);
-        Expect("native: the search's view is in the header's window", [[search view] window] == nw);
+        Expect("native: the search view belongs to the window toolbar", InToolbar([search view], nw));
         int before = no.composed;
         if (compose) [NSApp sendAction: [compose action] to: [compose target] from: compose];
         Expect("native: a click presses the button (its action runs once)", no.composed == before + 1);
@@ -373,20 +373,52 @@ int main(void)
                                      characters: [cb keyEquivalent] charactersIgnoringModifiers: [cb keyEquivalent]
                                       isARepeat: NO keyCode: 0];
         BOOL handled = [[nw contentView] performKeyEquivalent: ke];
-#ifdef GNUSTEP
-        /* The header view is hidden; AppKit may not offer a hidden view key
-           equivalents (trellis-conformance to confirm on macOS). */
-        Expect("native: the button's key equivalent still presses it, through the header",
+        /* The header view is hidden, and AppKit offers hidden views no key
+           equivalents (trellis-conformance): the root box routes them. */
+        Expect("native: the button's key equivalent still presses it, through the document's root",
                [[cb keyEquivalent] length] && handled && no.composed == before + 2);
-#else
-        (void)handled;
-#endif
         (void)nh;
         [nw close];
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         Expect("without the pack: back to view items", [[TRRolePack headerItemsForActiveTheme] isEqualToString: @"view"]);
         Expect("header-items= takes only view or native", [TRRolePack packWithComponentsString:
           @"<components roles-version=\"1\" header-items=\"big\"></components>" name: @"bad" error: NULL] == nil);
+      }
+
+      /* The window's default button cell (fun-themes: Gumdrop pulses it):
+         a root's Return button, unless the app set its own; cleared when
+         hidden or when the root leaves; the app's own is never replaced. */
+      {
+        NSString *dsrc = @"<column><field id=\"df\" no-outlet=\"yes\"/>"
+          @"<form-actions><button id=\"cancelB\" no-outlet=\"yes\" action=\"find:\">Cancel</button>"
+          @"<button id=\"saveB\" no-outlet=\"yes\" kind=\"primary\" action=\"compose:\">Save Changes</button></form-actions></column>";
+        TRBoxView *db = [TRLoader loadDocument: [TRMarkupDocument documentWithString: dsrc name: @"d.trellis" error: NULL]
+                                         owner: [Owner new] options: nil error: &err];
+        NSButton *save = (NSButton *)[TRLoader viewWithIdentifier: @"saveB" inView: db];
+        NSWindow *dw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 400, 200)
+                                                   styleMask: NSWindowStyleMaskTitled backing: NSBackingStoreBuffered defer: NO];
+        [dw setReleasedWhenClosed: NO];
+        [dw setContentView: db];
+        [db layoutTrellis];
+        Turn();
+        Expect("the primary (Return) button is the window's default button cell", [dw defaultButtonCell] == [save cell]);
+        [(TRBoxView *)[save superview] setHidden: YES forSubview: save];
+        [db layoutTrellis];
+        Turn();
+        Expect("hidden: it's no longer the default cell", [dw defaultButtonCell] != [save cell]);
+        [(TRBoxView *)[save superview] setHidden: NO forSubview: save];
+        [db layoutTrellis];
+        Turn();
+        Expect("shown again: the default cell again", [dw defaultButtonCell] == [save cell]);
+        [dw setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
+        Expect("the root leaves the window: the default cell is cleared", [dw defaultButtonCell] == nil);
+        NSButtonCell *mine = [[NSButtonCell alloc] initTextCell: @"Mine"];
+        [dw setDefaultButtonCell: mine];
+        [dw setContentView: db];
+        [db layoutTrellis];
+        Turn();
+        Expect("an app's own default cell is kept", [dw defaultButtonCell] == mine);
+        [dw close];
       }
 
       /* Errors. */

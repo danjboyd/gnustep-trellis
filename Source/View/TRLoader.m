@@ -1507,8 +1507,23 @@ static void TRAlignEntryRowLabels(NSView *group)
     }
   labels = side;
   if ([labels count] < 2) return;
+  /* The column starts at the pack's own min-width on the label (a fixed
+     label column, as Gumdrop's 100pt), read once before Trellis sets it. */
+  static char kTRPackLabelMin;
   for (NSView *l in labels)
-    if ([l isKindOfClass: [NSControl class]]) w = MAX(w, ceil([[(NSControl *)l cell] cellSize].width));
+    {
+      NSView *sup = [l superview];
+      TRNode *node = [sup isKindOfClass: [TRBoxView class]] ? [(TRBoxView *)sup nodeForSubview: l] : nil;
+      NSNumber *packMin = objc_getAssociatedObject(l, &kTRPackLabelMin);
+      if (packMin == nil && node != nil)
+        {
+          TRValue mv = node.style.minWidth;
+          packMin = @(mv.unit == TRUnitPoint ? mv.value : 0);
+          objc_setAssociatedObject(l, &kTRPackLabelMin, packMin, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+      w = MAX(w, [packMin doubleValue]);
+      if ([l isKindOfClass: [NSControl class]]) w = MAX(w, ceil([[(NSControl *)l cell] cellSize].width));
+    }
   if (w <= 0) return;
   for (NSView *l in labels)
     {
@@ -2501,7 +2516,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       if ([n isEqualToString: @"checkbox"]) [b setButtonType: NSButtonTypeSwitch];
       else if ([n isEqualToString: @"radio"]) [b setButtonType: NSButtonTypeRadio];
-      else if (!flat) [b setBezelStyle: NSBezelStyleRounded];
+      else if (!flat)
+        {
+          /* -tr-bezel: square in a pack's button kind ("default" for a button
+             without kind=): a square bevel (NeXT), not the rounded push. */
+          NSString *bz = [n isEqualToString: @"button"] ? TRKindDirective(@"button", a[@"kind"] ?: @"default", @"bezel") : nil;
+#ifdef GNUSTEP
+          [b setBezelStyle: [bz isEqualToString: @"square"] ? NSRegularSquareBezelStyle : NSBezelStyleRounded];
+#else
+          [b setBezelStyle: [bz isEqualToString: @"square"] ? NSBezelStyleSmallSquare : NSBezelStyleRounded];
+#endif
+        }
       if (flat) [b setBordered: NO];
       [b setTitle: a[@"title"] ?: text ?: @""];
       if ([a[@"icon"] length])

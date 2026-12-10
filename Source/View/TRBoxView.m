@@ -8,6 +8,7 @@
 */
 
 #import "TRBoxView.h"
+#import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
 #include "TRTrace.h"
@@ -1416,6 +1417,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
      changed) and by a pass that shows or hides a view; a pass caused
      only by a new frame (live resize) leaves it alone. */
   BOOL _keyLoopDirty;
+  __weak NSCell *_defaultCell;   /* the window's default button cell this root set (a Return button) */
   TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
   BOOL _tearingDown;
   TRLayoutTrigger *_trigger;
@@ -2534,6 +2536,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       gTRKeyLoopInLayout++;
       [self recalculateTrellisKeyViewLoop];
       gTRKeyLoopInLayout--;
+      [self tr_syncDefaultButton];   /* a Return button shown, hidden or swapped */
     }
   /* GNUstep moves focus itself when a view holding it is hidden (to the
      next valid key view); AppKit leaves it on the hidden view. */
@@ -2660,6 +2663,82 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
       return;
     }
   for (NSView *sub in [v subviews]) TRCollectKeyViews(sub, out);
+}
+
+/* The window's default button (its cell pulses under Aqua-like themes,
+   and Return presses it): a root box's visible, enabled button whose key
+   equivalent is Return (a primary, default="yes"). Set only when the
+   window has none, so an app's own default cell stays; cleared when it's
+   ours and the button goes, or the root leaves the window. */
+static NSButton *TRFindReturnButton(NSView *v)
+{
+  for (NSView *s in [v subviews])
+    {
+      if ([s isHidden]) continue;
+      if ([s isKindOfClass: [NSButton class]])
+        {
+          NSButton *b = (NSButton *)s;
+          if ([[b keyEquivalent] isEqualToString: @"\r"] && [b isEnabled]) return b;
+          continue;
+        }
+      NSButton *b = TRFindReturnButton(s);
+      if (b) return b;
+    }
+  return nil;
+}
+
+- (void)tr_syncDefaultButton
+{
+  NSWindow *w = [self window];
+  if (w == nil || [self superview] == nil || [[self superview] isKindOfClass: [TRBoxView class]]) return;
+  NSButtonCell *current = [w defaultButtonCell];
+  BOOL ours = current != nil && current == (id)_defaultCell;
+  if (current != nil && !ours) return;   /* the app's own */
+  NSButton *b = TRFindReturnButton(self);
+  NSButtonCell *want = [b cell];
+  if (want == current) return;
+  [w setDefaultButtonCell: want];
+  _defaultCell = want;
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)newWindow
+{
+  NSWindow *old = [self window];
+  if (old != nil && old != newWindow && _defaultCell != nil && [old defaultButtonCell] == (id)_defaultCell)
+    [old setDefaultButtonCell: nil];
+  if (old != newWindow) _defaultCell = nil;
+  [super viewWillMoveToWindow: newWindow];
+}
+
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  if ([self window] != nil) [self tr_syncDefaultButton];
+}
+
+/* Native header items' key equivalents (header-items="native"): their
+   buttons live in no view tree, and the header view is hidden, so the root
+   box offers the key to its headers before its subviews. */
+static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
+{
+  if (depth > 6) return;
+  for (NSView *s in [v subviews])
+    {
+      if ([s isKindOfClass: [TRWindowHeader class]]) [out addObject: s];
+      else if ([s isKindOfClass: [TRBoxView class]]) TRCollectHeaders(s, out, depth + 1);
+    }
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+  if ([self superview] == nil || ![[self superview] isKindOfClass: [TRBoxView class]])
+    {
+      NSMutableArray *headers = [NSMutableArray array];
+      TRCollectHeaders(self, headers, 0);
+      for (TRWindowHeader *h in headers)
+        if ([h tr_performNativeKeyEquivalent: event]) return YES;
+    }
+  return [super performKeyEquivalent: event];
 }
 
 - (void)recalculateTrellisKeyViewLoop

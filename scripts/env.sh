@@ -23,7 +23,20 @@ if [ -n "${TRELLIS_TOOLCHAIN:-}" ]; then
   _trellis_tc=$TRELLIS_TOOLCHAIN
   export PATH="$_trellis_tc/bin:$PATH" LD_LIBRARY_PATH="$_trellis_tc/lib:${LD_LIBRARY_PATH:-}"
   export CPATH="$_trellis_tc/include" LIBRARY_PATH="$_trellis_tc/lib"
+  # A shell set up for another GNUstep (the system's /usr/GNUstep: its
+  # GNUSTEP_MAKEFILES, a stale GNUSTEP_CONFIG_FILE) made GNUstep.sh keep
+  # those paths, and apps ran on the system gnustep-gui/back instead of the
+  # toolchain's (cardtable: NSTimers in common modes never fired). Clear
+  # them first; GNUSTEP_HOME is the caller's.
+  for _trellis_v in $(env | sed -n 's/^\(GNUSTEP_[A-Z_]*\)=.*/\1/p'); do
+    [ "$_trellis_v" = GNUSTEP_HOME ] || unset "$_trellis_v"
+  done
+  unset _trellis_v
   set +u; . "$_trellis_tc/GNUstep/System/Library/Makefiles/GNUstep.sh"
+  case "${GNUSTEP_MAKEFILES:-}" in
+    "$_trellis_tc"/*) ;;
+    *) echo "env.sh: warning: GNUSTEP_MAKEFILES is ${GNUSTEP_MAKEFILES:-unset}, not under $_trellis_tc" >&2;;
+  esac
 fi
 unset _trellis_tc
 # GUI runs (tests, trellis-render) must never touch the real ~/GNUstep defaults:

@@ -87,6 +87,9 @@ render() {
 status=0
 runs="$out/runs.tsv"; : > "$runs"
 while read -r name file height vwidths; do
+  # A Windows checkout (autocrlf) ends each line with \r; the last field
+  # keeps it (bash doesn't trim \r as whitespace).
+  name=${name%$'\r'} file=${file%$'\r'} height=${height%$'\r'} vwidths=${vwidths%$'\r'}
   case "$name" in ''|'#'*) continue;; esac
   if [ -n "$views" ] && ! [[ " $views " == *" $name "* ]]; then continue; fi
   for a in $appearances; do

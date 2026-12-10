@@ -464,6 +464,14 @@ static TRRolePack *TRUserBuiltinPack(NSString *themeName)
       [fallback setDeclarations: @"border: none; background-color: transparent; "
                                  @"font-size: var(--tr-title-font-size); font-weight: bold"
                      forElement: @"field" kind: @"title"];
+      /* Hover and pressed (0.14): a state layer over the row, so a selected
+         row keeps its colour (libadwaita: 7% and 16% of the text colour).
+         An action list-row and a nav-item take them. */
+      for (NSString *role in @[ @"nav-item", @"list-row" ])
+        {
+          [fallback setDeclarations: @"-tr-tint: var(--tr-hover-fill)" forElement: role kind: @"hover"];
+          [fallback setDeclarations: @"-tr-tint: var(--tr-pressed-fill)" forElement: role kind: @"pressed"];
+        }
       /* Navigation first, the search in the middle, what the window is
          for at the end. */
       fallback.toastPlacement = @"bottom";
@@ -580,8 +588,11 @@ NSString *TRKindCSS(NSString *element, NSString *kind)
 {
   NSMutableArray *css = [NSMutableArray array];
   for (NSString *piece in TRSplitDeclarations(TRActiveKindDeclarations(element, kind)))
-    if (![[piece stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] hasPrefix: @"-tr-"])
-      [css addObject: piece];
+    {
+      NSString *t = [piece stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+      /* -tr-* are directives for the loader, except -tr-tint, a paint property. */
+      if (![t hasPrefix: @"-tr-"] || [t hasPrefix: @"-tr-tint"]) [css addObject: piece];
+    }
   return [css count] ? [css componentsJoinedByString: @";"] : nil;
 }
 

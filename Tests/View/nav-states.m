@@ -1,0 +1,154 @@
+/* Hover and pressed looks for nav-item rows (headless; Mail's held-down
+   look, Dan's chat #9527): packs style them with "hover" and "pressed"
+   kinds (a -tr-tint state layer by default), Trellis sets the states.
+   - a nav-item row tracks them; pressing its title (the flat button's
+     highlight) or the row background sets "pressed", releasing clears it;
+   - mouseEntered/Exited set and clear "hover";
+   - the default layer darkens the row, and a selected row's colour shows
+     through it;
+   - a pack's own pressed kind is used.
+   Prints NAVSTATES OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRRoles.h"
+
+static int gFail = 0;
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+@interface Owner : NSObject
+@property (nonatomic) int picks;
+@end
+@implementation Owner
+- (void)pick:(id)sender { self.picks++; }
+@end
+
+static NSButton *TitleButton(NSView *v, NSString *title)
+{
+  for (NSView *s in [v subviews])
+    {
+      if ([s isKindOfClass: [NSButton class]] && [[(NSButton *)s title] isEqual: title]) return (NSButton *)s;
+      NSButton *b = TitleButton(s, title);
+      if (b) return b;
+    }
+  return nil;
+}
+
+static TRBoxView *RowOf(NSView *v)
+{
+  for (NSView *a = v; a; a = [a superview])
+    if ([a isKindOfClass: [TRBoxView class]] && [(TRBoxView *)a tr_tracksInteractionStates]) return (TRBoxView *)a;
+  return nil;
+}
+
+/* The row's colour at a point near its trailing edge (past the title). */
+static NSColor *RowColour(TRBoxView *root, TRBoxView *row)
+{
+  [root layoutTrellis];
+  [root display];
+  NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
+  [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+  NSRect r = [root convertRect: [row bounds] fromView: row];
+  CGFloat k = [rep pixelsWide] / NSWidth([root bounds]);
+  NSInteger x = (NSInteger)((NSMaxX(r) - 6) * k);
+  NSInteger y = (NSInteger)(NSMidY(r) * k);
+  if (![root isFlipped]) y = [rep pixelsHigh] - 1 - y;
+  return [[rep colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+}
+
+static CGFloat Lum(NSColor *c) { return 0.3 * [c redComponent] + 0.59 * [c greenComponent] + 0.11 * [c blueComponent]; }
+
+static NSEvent *Mouse(NSEventType t, NSWindow *w, NSPoint p)
+{
+  return [NSEvent mouseEventWithType: t location: p modifierFlags: 0 timestamp: 0 windowNumber: [w windowNumber]
+                             context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+}
+
+int main(void)
+{
+  @autoreleasepool
+    {
+      [NSApplication sharedApplication];
+      NSString *src =
+        @"<column style=\"flex-grow: 1; background-color: #ffffff\"><nav-sidebar>"
+        @"<nav-item title=\"Inbox\" action=\"pick:\" selected=\"yes\"/>"
+        @"<nav-item title=\"Sent\" action=\"pick:\"/>"
+        @"</nav-sidebar></column>";
+      Owner *owner = [Owner new];
+      NSError *err = nil;
+      TRBoxView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString: src name: @"nav.trellis" error: &err]
+                                         owner: owner options: nil error: &err];
+      if (root == nil) { printf("     load: %s\n", [[err localizedDescription] UTF8String]); return 1; }
+      NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 240, 200) styleMask: NSWindowStyleMaskBorderless
+                                                  backing: NSBackingStoreBuffered defer: NO];
+      [w setReleasedWhenClosed: NO];
+      [w setContentView: root];
+      [root setFrame: NSMakeRect(0, 0, 240, 200)];
+      [root layoutTrellis];
+      [w orderFront: nil];
+      NSButton *sent = TitleButton(root, @"Sent"), *inbox = TitleButton(root, @"Inbox");
+      TRBoxView *row = RowOf(sent), *selRow = RowOf(inbox);
+      Expect("a nav-item row tracks hover and pressed", row != nil && selRow != nil && row != selRow);
+
+      NSColor *plain = RowColour(root, row);
+      [[sent cell] highlight: YES withFrame: [sent bounds] inView: sent];
+      BOOL pressedState = [row.node hasTrellisState: @"pressed"];
+      NSColor *pressed = RowColour(root, row);
+      [[sent cell] highlight: NO withFrame: [sent bounds] inView: sent];
+      NSColor *after = RowColour(root, row);
+      Expect("pressing the title sets the row's pressed state", pressedState);
+      Expect("...which darkens the row (the default state layer), and releasing clears it",
+             Lum(pressed) < Lum(plain) - 0.05 && fabs(Lum(after) - Lum(plain)) < 0.01 && ![row.node hasTrellisState: @"pressed"]);
+      printf("     row luminance: %.3f plain, %.3f pressed, %.3f after\n", Lum(plain), Lum(pressed), Lum(after));
+
+      [row mouseEntered: nil];
+      NSColor *hover = RowColour(root, row);
+      BOOL hoverState = [row.node hasTrellisState: @"hover"];
+      [row mouseExited: nil];
+      Expect("hover sets a lighter layer than pressed, and leaving clears it",
+             hoverState && Lum(hover) < Lum(plain) - 0.01 && Lum(hover) > Lum(pressed) + 0.02 && ![row.node hasTrellisState: @"hover"]);
+
+      /* The row background: the row's own press. */
+      NSPoint edge = [row convertPoint: NSMakePoint(NSMaxX([row bounds]) - 4, NSMidY([row bounds])) toView: nil];
+      int before = owner.picks;
+      [row mouseDown: Mouse(NSEventTypeLeftMouseDown, w, edge)];
+      BOOL downPressed = [row.node hasTrellisState: @"pressed"];
+      [row mouseUp: Mouse(NSEventTypeLeftMouseUp, w, edge)];
+      Expect("a press on the row background shows too, and the click picks the place",
+             downPressed && ![row.node hasTrellisState: @"pressed"] && owner.picks == before + 1);
+
+      /* The selected row keeps its colour under the layer. */
+      NSColor *selPlain = RowColour(root, selRow);
+      [[inbox cell] highlight: YES withFrame: [inbox bounds] inView: inbox];
+      NSColor *selPressed = RowColour(root, selRow);
+      [[inbox cell] highlight: NO withFrame: [inbox bounds] inView: inbox];
+      Expect("a selected row pressed keeps its selection colour showing through (not the plain pressed colour)",
+             fabs(Lum(selPressed) - Lum(pressed)) > 0.02 && Lum(selPressed) < Lum(selPlain));
+
+      /* A pack's own kind. */
+      NSError *pe = nil;
+      TRRolePack *pk = [TRRolePack packWithComponentsString:
+        @"<components roles-version=\"1\"><kind element=\"nav-item\" name=\"pressed\">-tr-tint: #ff0000</kind></components>"
+                                                       name: @"red press" error: &pe];
+      [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
+      TRBoxView *r2 = [TRLoader loadDocument: [TRMarkupDocument documentWithString: src name: @"nav2.trellis" error: &err]
+                                       owner: owner options: nil error: &err];
+      [w setContentView: r2];
+      [r2 setFrame: NSMakeRect(0, 0, 240, 200)];
+      [r2 layoutTrellis];
+      NSButton *s2 = TitleButton(r2, @"Sent");
+      [[s2 cell] highlight: YES withFrame: [s2 bounds] inView: s2];
+      NSColor *red = RowColour(r2, RowOf(s2));
+      [[s2 cell] highlight: NO withFrame: [s2 bounds] inView: s2];
+      [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      Expect("a pack's own pressed kind is used (a red layer)", [red redComponent] > 0.8 && [red greenComponent] < 0.3);
+      [w close];
+    }
+  printf("%s\n", gFail ? "NAVSTATES FAIL" : "NAVSTATES OK");
+  return gFail ? 1 : 0;
+}

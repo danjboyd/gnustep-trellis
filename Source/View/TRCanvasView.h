@@ -208,6 +208,21 @@ typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
 @property (nonatomic, nullable) SEL zoomAction;
 @property (nonatomic, nullable) SEL panAction;
 
+/* Zoom-level styles: @zoom (max-scale: 0.4) { ... } and
+   @zoom (min-scale: 1.6) { ... } apply inside the canvas's children while
+   the camera's scale is within them (paint and display changes: a child
+   lays itself out again at a crossing, never the canvas). Children
+   re-evaluate only when the scale crosses a threshold.
+   zoom-threshold-action= is sent to the target (the canvas as sender)
+   once per threshold crossed, with crossedThreshold set; the thresholds
+   are the children's @zoom values plus zoom-thresholds="0.4, 1.6". */
+@property (nonatomic, nullable) SEL zoomThresholdAction;
+@property (nonatomic, copy) NSArray<NSNumber *> *extraZoomThresholds;
+@property (nonatomic, readonly) NSArray<NSNumber *> *zoomThresholds;   /* ascending */
+@property (nonatomic, readonly) CGFloat crossedThreshold;
+/* YES when the last crossing went down through it (zooming out). */
+@property (nonatomic, readonly) BOOL crossedZoomingOut;
+
 /* camera-snapshot="moving": while a pinch or pan runs, draw a picture of
    the canvas taken when it started, scaled, and the real views again
    when it ends. For slow machines with many children; off by default. */

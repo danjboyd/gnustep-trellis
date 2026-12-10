@@ -122,6 +122,14 @@ typedef TRFloat (^TRBaselineBlock)(TRSize size);
    dirty; the condition applies at the next layout. */
 - (void)setTrellisState:(NSString *)state active:(BOOL)active;
 - (BOOL)hasTrellisState:(NSString *)state;
+/* Zoom (since 0.14): "(min-scale: 1.6)" and "(max-scale: 0.4)"
+   conditions (CSS @zoom rules) match against the trellisZoom of the
+   tree's root (a <canvas> sets it on each child; 1 elsewhere). Setting a
+   different value marks the root dirty if any node in the tree has a
+   zoom condition. */
+@property (nonatomic) CGFloat trellisZoom;
+/* The scales the tree's zoom conditions switch at (NSNumbers). */
+- (NSSet<NSNumber *> *)zoomThresholds;
 /* The conditions that matched in the last layout. */
 @property (nonatomic, readonly) NSArray<NSString *> *matchedConditions;
 

@@ -2292,6 +2292,24 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       cv.backgroundDragSelects = [bd isEqualToString: @"select"];
       if ([owner conformsToProtocol: @protocol(TRCanvasDelegate)]) cv.delegate = owner;
+      if (a[@"zoom-thresholds"])
+        {
+          NSMutableArray *ts = [NSMutableArray array];
+          for (NSString *w in [a[@"zoom-thresholds"] componentsSeparatedByString: @","])
+            {
+              NSString *t = [w stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+              if ([t length] == 0) continue;
+              NSScanner *sc = [NSScanner scannerWithString: t];
+              double d;
+              if (![sc scanDouble: &d] || ![sc isAtEnd] || !(d > 0))
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas zoom-thresholds=\"%@\">: scales above 0, comma-separated (\"0.4, 1.6\")", a[@"zoom-thresholds"]);
+                  return nil;
+                }
+              [ts addObject: @(d)];
+            }
+          cv.extraZoomThresholds = ts;
+        }
       /* Its own background-color (it isn't a box, so nothing else paints it). */
       {
         NSString *bg = nil;
@@ -3106,10 +3124,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     if ([attr hasPrefix: @"data-"] && [attr length] > 5)
       [v tr_setDataValue: a[attr] forName: [attr substringFromIndex: 5]];
   /* zoom-action= pan-action= gesture-axis= (TRGesture.h). */
-  if ([v isKindOfClass: [TRCanvasView class]] && (a[@"zoom-action"] || a[@"pan-action"]))
+  if ([v isKindOfClass: [TRCanvasView class]] && (a[@"zoom-action"] || a[@"pan-action"] || a[@"zoom-threshold-action"]))
     {
       TRCanvasView *cv = (TRCanvasView *)v;
-      for (NSString *k in @[@"zoom-action", @"pan-action"])
+      for (NSString *k in @[@"zoom-action", @"pan-action", @"zoom-threshold-action"])
         {
           NSString *ga = a[k];
           if (ga == nil) continue;
@@ -3126,7 +3144,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                                                     k, ga, NSStringFromClass([owner class]), ga);
               return nil;
             }
-          if ([k isEqualToString: @"zoom-action"]) cv.zoomAction = gsel; else cv.panAction = gsel;
+          if ([k isEqualToString: @"zoom-action"]) cv.zoomAction = gsel;
+          else if ([k isEqualToString: @"pan-action"]) cv.panAction = gsel;
+          else cv.zoomThresholdAction = gsel;
         }
       cv.target = owner;
     }

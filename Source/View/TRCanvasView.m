@@ -339,7 +339,9 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   NSArray<NSView *> *_stackBeforeDrag;
   NSMutableDictionary<NSString *, TRCanvasAnchorSpec *> *_anchors;   /* overlay key -> where */
   NSMutableDictionary<NSString *, NSNumber *> *_z;
-  TRCanvasPins *_pins;   /* the world's subviews, back to front, before the dragged ones came up */
+  TRCanvasPins *_pins;
+  NSArray<NSNumber *> *_thresholds;   /* cached; nil: work it out */
+  CGFloat _thresholdScale;            /* the scale the children last saw */   /* the world's subviews, back to front, before the dragged ones came up */
   TRCanvasLayer *_under, *_over;
   TRCanvasSnapshot *_snapshot;
   NSTimer *_restTimer;
@@ -350,6 +352,7 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   if ((self = [super initWithFrame: frame]) != nil)
     {
       _camera = TRMakeCanvasCamera(0, 0, 1);
+      _thresholdScale = 1;
       _minZoom = 0.1;
       _maxZoom = 4;
       _children = [NSMutableDictionary dictionary];
@@ -421,6 +424,7 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   [_over setFrame: b];
   [_pins setFrame: b];
   [self placeOverlaysAnchoredTo: nil screenOnly: YES];
+  [self checkZoomThresholds];
   [_over setNeedsDisplay: YES];
   if (_snapGrid > 0 && _drag) [_under setNeedsDisplay: YES];
   if (_snapshot)
@@ -640,10 +644,71 @@ static NSSize TRCanvasChildSize(NSView *v)
   _children[key] = view;
   [_order addObject: key];
   [_keyOfView setObject: key forKey: view];
-  if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view layoutTrellis];
+  if ([view isKindOfClass: [TRBoxView class]])
+    {
+      ((TRBoxView *)view).node.trellisZoom = _thresholdScale;
+      [(TRBoxView *)view layoutTrellis];
+    }
+  _thresholds = nil;
   [self applyZOrder];
   [self placeOverlaysAnchoredTo: key screenOnly: NO];
   [_world setNeedsDisplay: YES];
+}
+
+/* ---- Zoom thresholds ---- */
+
+- (NSArray<NSNumber *> *)zoomThresholds
+{
+  if (_thresholds == nil)
+    {
+      NSMutableSet *t = [NSMutableSet setWithArray: _extraZoomThresholds ?: @[]];
+      for (NSView *v in [_children objectEnumerator])
+        if ([v isKindOfClass: [TRBoxView class]]) [t unionSet: [((TRBoxView *)v).node zoomThresholds]];
+      _thresholds = [[t allObjects] sortedArrayUsingSelector: @selector(compare:)];
+    }
+  return _thresholds;
+}
+
+- (void)setExtraZoomThresholds:(NSArray<NSNumber *> *)t
+{
+  _extraZoomThresholds = [t copy];
+  _thresholds = nil;
+}
+
+/* The children see the new scale only when it crosses a threshold: then
+   those with @zoom rules lay themselves out, and the action goes once per
+   threshold crossed. */
+- (void)checkZoomThresholds
+{
+  CGFloat old = _thresholdScale, now = _camera.scale;
+  if (fabs(old - now) < 0.000001) return;
+  NSMutableArray *crossed = [NSMutableArray array];
+  for (NSNumber *n in [self zoomThresholds])
+    {
+      CGFloat t = [n doubleValue];
+      if ((old <= t) != (now <= t) || (old >= t) != (now >= t)) [crossed addObject: n];
+    }
+  if ([crossed count] == 0) return;
+  _thresholdScale = now;
+  for (NSView *v in [_children objectEnumerator])
+    {
+      if (![v isKindOfClass: [TRBoxView class]]) continue;
+      TRBoxView *b = (TRBoxView *)v;
+      b.node.trellisZoom = now;
+      if ([[b.node zoomThresholds] count]) [b layoutTrellis];
+    }
+  [_world setNeedsDisplay: YES];
+  _crossedZoomingOut = now < old;
+  if (_zoomThresholdAction && _target)
+    {
+      /* In the direction of travel. */
+      NSArray *order = _crossedZoomingOut ? [[crossed reverseObjectEnumerator] allObjects] : crossed;
+      for (NSNumber *n in order)
+        {
+          _crossedThreshold = [n doubleValue];
+          [NSApp sendAction: _zoomThresholdAction to: _target from: self];
+        }
+    }
 }
 
 /* ---- Overlays and z-index ---- */
@@ -769,6 +834,7 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
   [_children removeObjectForKey: key];
   [_order removeObject: key];
   [_keyOfView removeObjectForKey: v];
+  _thresholds = nil;
   [_anchors removeObjectForKey: key];
   [_z removeObjectForKey: key];
   [self placeOverlaysAnchoredTo: key screenOnly: NO];   /* its overlays hide */

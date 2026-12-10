@@ -1071,6 +1071,17 @@ static NSCache *gTRParsedCSS;
           if (paren.location != NSNotFound && paren.location > 0) c = [c substringFromIndex: paren.location];
           if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
         }
+      else if ([prelude hasPrefix: @"@zoom"])
+        {
+          /* @zoom (max-scale: 0.4) { ... } (0.14): the scale of the
+             <canvas> the element is in. */
+          if (cond != nil) return [self failAt: offset + i message: @"@zoom inside @container is not supported"];
+          NSString *c = [[prelude substringFromIndex: 5]
+            stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if ([c rangeOfString: @"scale"].location == NSNotFound)
+            return [self failAt: offset + i message: @"@zoom takes (min-scale: N) or (max-scale: N), not %@", c];
+          if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
+        }
       else if ([prelude hasPrefix: @"@"])
         return [self failAt: offset + i message: @"unsupported at-rule %@", prelude];
       else

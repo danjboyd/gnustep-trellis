@@ -66,6 +66,7 @@ typedef struct {
   NSMutableArray *_conditions;    /* TRCondition objects, in order */
   uint64_t _matchedMask;
   NSMutableSet *_states;          /* "(-tr-state: X)" conditions match these */
+  TRFloat _zoom;                  /* as a root: the scale "(min-scale:)" conditions see (0 = 1) */
 }
 @end
 

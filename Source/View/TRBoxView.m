@@ -9,6 +9,7 @@
 
 #import "TRBoxView.h"
 #import "TRPopover.h"
+#import "TRTransition.h"
 #import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
@@ -1478,7 +1479,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
    veil over the box in the colour behind it, at 1 - opacity. On a plain
    background (a ghost card on a canvas) it reads as the box at that
    opacity; Cocoa uses alphaValue. Not a layout node, takes no clicks. */
-@interface TRBoxVeil : NSView
+@interface TRBoxVeil : NSView <TRUnmanagedSubview>
 @property (nonatomic, copy) NSColor *colour;
 @property (nonatomic) CGFloat radius;
 @end
@@ -2342,7 +2343,7 @@ static NSColor *TRColourBehind(NSView *v)
 - (void)didAddSubview:(NSView *)view
 {
   [super didAddSubview: view];
-  if ([view isKindOfClass: [TRBoxVeil class]]) return;   /* not laid out */
+  if ([view conformsToProtocol: @protocol(TRUnmanagedSubview)]) return;   /* a veil, a transition's overlay: not laid out */
   if ([self nodeForSubview: view] == nil)
     [self attachSubview: view declarations: _pendingDeclarations];
 }

@@ -23,6 +23,8 @@
 # GSettings keyfile for color-scheme and accent; see docs/pack-testing.md).
 # Without it, the appearance goes to trellis-render --appearance.
 #
+# PACK_CHECK_TIMEOUT=60 stops any one render after 60 seconds.
+#
 # macOS: scripts/pack-check.sh --theme Cocoa renders in the logged-in
 # session with AppKit (no Xvfb, no GNUstep home; --theme-bundle is unused).
 set -uo pipefail
@@ -71,8 +73,15 @@ if [ "$(uname -s)" = Darwin ]; then
   cocoa=yes
   export DYLD_LIBRARY_PATH="$build${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 fi
+# PACK_CHECK_TIMEOUT=SECONDS: stop a render that runs longer (exit 142,
+# counted as a crash). perl's alarm, since macOS has no timeout(1).
 render() {
-  if [ $cocoa = yes ]; then "$@"; else "$HERE/run-headless.sh" "$@"; fi
+  if [ $cocoa != yes ]; then set -- "$HERE/run-headless.sh" "$@"; fi
+  if [ -n "${PACK_CHECK_TIMEOUT:-}" ]; then
+    perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$PACK_CHECK_TIMEOUT" "$@"
+  else
+    "$@"
+  fi
 }
 
 status=0

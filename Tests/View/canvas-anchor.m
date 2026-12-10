@@ -154,6 +154,27 @@ int main(void)
       Drag(pinAt, NSMakePoint(pinAt.x + 80, pinAt.y + 80), 0);
       Expect("dragging a pin doesn't move it", Near(Centre(@"pin").x, pinBefore.x) && Near(Centre(@"pin").y, pinBefore.y));
 
+      /* During a drag, a card's overlays come to the front with it: those
+         with z < 0 stay just under it, the rest over it. */
+      NSView *peek = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 160, 20)];
+      [gCanvas addOverlayView: peek forKey: @"peek" anchorKey: @"c17" at: TRCanvasAnchorTop offset: NSMakePoint(0, -6) scalesWithCanvas: YES];
+      [gCanvas setZIndex: -1 forKey: @"peek"];
+      gCanvas.selectedKeys = @[];
+      NSRect cf = [gCanvas frameForKey: @"c17"];
+      NSPoint grab = [gCanvas canvasPointForWorldPoint: NSMakePoint(NSMidX(cf), NSMidY(cf))];
+      [gCanvas mouseDown: Mouse(NSEventTypeLeftMouseDown, grab, 0)];
+      [gCanvas mouseDragged: Mouse(NSEventTypeLeftMouseDragged, NSMakePoint(grab.x + 20, grab.y), 0)];
+      [gCanvas mouseDragged: Mouse(NSEventTypeLeftMouseDragged, NSMakePoint(grab.x + 40, grab.y), 0)];
+      NSArray *mid = [gCanvas.worldView subviews];
+      NSUInteger iCard = [mid indexOfObjectIdenticalTo: [gCanvas childViewForKey: @"c17"]];
+      NSUInteger iTok = [mid indexOfObjectIdenticalTo: [gCanvas childViewForKey: @"tok"]];
+      NSUInteger iPeek = [mid indexOfObjectIdenticalTo: peek];
+      NSUInteger iC2 = [mid indexOfObjectIdenticalTo: [gCanvas childViewForKey: @"c2"]];
+      Expect("mid-drag, the dragged card's token stays over it", iTok == [mid count] - 1 && iCard == iTok - 1);
+      Expect("...and its z -1 overlay stays just under it, above the other cards", iPeek == iCard - 1 && iPeek > iC2);
+      [gCanvas mouseUp: Mouse(NSEventTypeLeftMouseUp, NSMakePoint(grab.x + 40, grab.y), 0)];
+      [gCanvas removeChildForKey: @"peek"];
+
       /* z-index. */
       NSArray *stack = [gCanvas.worldView subviews];
       NSView *g = [gCanvas childViewForKey: @"group"];

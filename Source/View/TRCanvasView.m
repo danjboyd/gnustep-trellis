@@ -787,6 +787,20 @@ static NSPoint TRCanvasAnchorPoint(NSRect f, TRCanvasAnchor at)
 
 - (NSInteger)zIndexForKey:(NSString *)key { return [_z[key] integerValue]; }
 
+/* By z-index, keeping the order of equal ones (an insertion sort: these
+   are a card's few overlays). */
+- (void)sortKeysByZ:(NSMutableArray<NSString *> *)keys
+{
+  for (NSUInteger i = 1; i < [keys count]; i++)
+    {
+      NSString *k = keys[i];
+      NSInteger z = [_z[k] integerValue];
+      NSUInteger j = i;
+      while (j > 0 && [_z[keys[j - 1]] integerValue] > z) { keys[j] = keys[j - 1]; j--; }
+      keys[j] = k;
+    }
+}
+
 - (void)setZIndex:(NSInteger)z forKey:(NSString *)key
 {
   _z[key] = @(z);
@@ -1307,7 +1321,24 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
             [[self window] makeFirstResponder: self];
             /* The dragged children come to the front while they move. */
             _stackBeforeDrag = [[_world subviews] copy];
-            for (NSString *k in keys) [_world addSubview: _children[k] positioned: NSWindowAbove relativeTo: nil];
+            /* Each brings its world overlays (pins, tokens, a stack's peek
+               strips) with it: those under it (z < 0) stay under it, the
+               rest stay over it, each in z order (cardtable's fix). */
+            for (NSString *k in keys)
+              {
+                NSMutableArray<NSString *> *under = [NSMutableArray array], *over = [NSMutableArray array];
+                for (NSString *ok in _order)
+                  {
+                    TRCanvasAnchorSpec *a = _anchors[ok];
+                    if (a == nil || !a.scales || ![a.anchorKey isEqualToString: k]) continue;
+                    [([_z[ok] integerValue] < 0 ? under : over) addObject: ok];
+                  }
+                [self sortKeysByZ: under];
+                [self sortKeysByZ: over];
+                for (NSString *ok in under) [_world addSubview: _children[ok] positioned: NSWindowAbove relativeTo: nil];
+                [_world addSubview: _children[k] positioned: NSWindowAbove relativeTo: nil];
+                for (NSString *ok in over) [_world addSubview: _children[ok] positioned: NSWindowAbove relativeTo: nil];
+              }
           }
         _drag.phase = TRCanvasDragPhaseChanged;
         [self proposeDelta: NSMakePoint((p.x - _pressPoint.x) / _camera.scale, (p.y - _pressPoint.y) / _camera.scale)

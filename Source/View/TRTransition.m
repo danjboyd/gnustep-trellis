@@ -41,13 +41,22 @@ static NSHashTable *gRunning;   /* windows with a transition */
    window's flushing off, so the screen never sees it. */
 static NSBitmapImageRep *TRPicture(NSView *v)
 {
-  NSWindow *w = [v window];
   BOOL wasHidden = [v isHidden];
-  if (wasHidden) { [w disableFlushWindow]; [v setHidden: NO]; }
+#ifdef GNUSTEP
+  /* GNUstep reads the picture back from the window: draw it there with
+     flushing off. Cocoa draws the view straight into the bitmap, and the
+     window isn't redrawn before the run loop turns. */
+  NSWindow *w = [v window];
+  if (wasHidden) [w disableFlushWindow];
+#endif
+  if (wasHidden) [v setHidden: NO];
   [v displayIfNeeded];
   NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect: [v bounds]];
   if (rep) [v cacheDisplayInRect: [v bounds] toBitmapImageRep: rep];
-  if (wasHidden) { [v setHidden: YES]; [w enableFlushWindow]; }
+  if (wasHidden) [v setHidden: YES];
+#ifdef GNUSTEP
+  if (wasHidden) [w enableFlushWindow];
+#endif
   return rep;
 }
 

@@ -36,7 +36,7 @@ order is a proposal; Dan sets the priorities.
 
 | Id (order) | Gap | Today | Approach | Cost |
 |-------|-----|-------|----------|------|
-| G1 | `opacity` | accepted, ignored | `alphaValue` on the view (layer-backed on Cocoa); paint-only, no layout (already in the paint-only list) | small |
+| G1 | `opacity` | done for boxes in 0.14 (Cocoa: alphaValue; GNUstep: a veil in the colour behind, exact on a plain background); was: accepted, ignored | `alphaValue` on the view (layer-backed on Cocoa); paint-only, no layout (already in the paint-only list) | small |
 | G2 | `font-family`, `font-style` | done in 0.13 for labels and controls (`font-family`: a comma list, a font name then a family, `monospace`/`system-ui`/`sans-serif` mapped) | NSFontManager lookup with the generic families mapped (`system-ui`, `monospace`, `serif`); part of the text-measure key | small–medium |
 | G3 | `letter-spacing` | **done on draft/responsiveness-c** (R2 matches: 8 px wider, browser 7.92); was: lint unknown property | NSKernAttributeName in the label's attributed string; part of the text-measure key | small |
 | G4 | Button `background` and `border-radius` | **done on draft/responsiveness-c** (R5 matches on Linux: 27 px tall, padding + one line; 24 px wider than its text); was: lint warning, a bordered push button 37 px tall that ignored both | extend TRFlatButtonCell, which already draws its own title; let the flat button's height follow its padding and line box | medium |

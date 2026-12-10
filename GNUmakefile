@@ -294,6 +294,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-virtual.m -o obj/gui-tests/canvas-virtual $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/nav-states.m -o obj/gui-tests/nav-states $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-overlay.m -o obj/gui-tests/split-overlay $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/paint-effects.m -o obj/gui-tests/paint-effects $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-bench.m -o obj/gui-tests/canvas-bench $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header.m -o obj/gui-tests/header $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast.m -o obj/gui-tests/toast $(GUI_TEST_LIBS)
@@ -443,6 +444,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/split-overlay > obj/gui-tests/split-overlay.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/split-overlay.log; then echo "SPLITOVERLAY FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/split-overlay.log | grep -E "^FAIL|SPLITOVERLAY"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/paint-effects > obj/gui-tests/paint-effects.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/paint-effects.log; then echo "PAINTEFFECTS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/paint-effects.log | grep -E "^FAIL|PAINTEFFECTS"; \
 	  LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render bash Tests/View/render-tiles.sh || status=1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/header > obj/gui-tests/header.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/header.log; then echo "HEADER FAIL: message sent to a freed object"; status=1; fi; \

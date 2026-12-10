@@ -1473,6 +1473,27 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   return ok;
 }
 
+/* opacity on a box under GNUstep, which ignores a view's alphaValue: a
+   veil over the box in the colour behind it, at 1 - opacity. On a plain
+   background (a ghost card on a canvas) it reads as the box at that
+   opacity; Cocoa uses alphaValue. Not a layout node, takes no clicks. */
+@interface TRBoxVeil : NSView
+@property (nonatomic, copy) NSColor *colour;
+@property (nonatomic) CGFloat radius;
+@end
+@implementation TRBoxVeil
+- (NSView *)hitTest:(NSPoint)p { return nil; }
+- (BOOL)isOpaque { return NO; }
+- (void)drawRect:(NSRect)r
+{
+  if (_colour == nil) return;
+  [_colour set];
+  NSRect b = [self bounds];
+  [(_radius > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: _radius yRadius: _radius]
+               : [NSBezierPath bezierPathWithRect: b]) fill];
+}
+@end
+
 @implementation TRBoxView
 {
   TRNode *_node;
@@ -1528,6 +1549,8 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSTrackingRectTag _hoverTag;
   NSRect _hoverWindowRect;
   id _hoverArea;                   /* Cocoa: an NSTrackingArea */
+  TRRearmTimer *_pulseTimer;       /* -tr-pulse: redraws while it runs */
+  TRBoxVeil *_veil;                /* GNUstep: opacity on the box */
   NSPoint _wheelLocation;
   BOOL _dragDown, _dragPanning;
   NSPoint _dragStart, _dragLast;
@@ -2115,9 +2138,62 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
 }
 
 /* The box's own style changed: what it paints, and maybe its opacity. */
+/* The colour a box is drawn over: the nearest opaque background behind
+   it (a box's, a canvas's), else the window's. */
+static NSColor *TRColourBehind(NSView *v)
+{
+  for (NSView *a = [v superview]; a != nil; a = [a superview])
+    {
+      if ([a isKindOfClass: [TRBoxView class]])
+        {
+          NSDictionary *d = ((TRBoxView *)a).node.style.otherDeclarations;
+          NSString *bg = d[@"background-color"] ?: d[@"background"];
+          NSColor *c = bg ? TRColorFromCSS(bg) : nil;
+          if (c && [c alphaComponent] >= 0.99) return c;
+        }
+      else if ([a respondsToSelector: @selector(backgroundColor)] && ![a isKindOfClass: [NSControl class]])
+        {
+          NSColor *c = [(id)a backgroundColor];
+          if ([c isKindOfClass: [NSColor class]] && [c alphaComponent] >= 0.99) return c;
+        }
+    }
+  return [[v window] backgroundColor] ?: [NSColor windowBackgroundColor];
+}
+
+/* opacity on the box itself (since 0.14). */
+- (void)tr_applyBoxOpacity
+{
+  NSString *op = _node.style.otherDeclarations[@"opacity"];
+  CGFloat o = op ? MAX(0, MIN(1, [op doubleValue])) : 1;
+#ifdef GNUSTEP
+  TRBoxVeil *veil = _veil;
+  if (o >= 0.999)
+    {
+      if (veil) { [veil removeFromSuperview]; _veil = nil; }
+      return;
+    }
+  if (veil == nil)
+    {
+      veil = _veil = [[TRBoxVeil alloc] initWithFrame: [self bounds]];
+      [self addSubview: veil positioned: NSWindowAbove relativeTo: nil];
+    }
+  else if ([[self subviews] lastObject] != veil)
+    [self addSubview: veil positioned: NSWindowAbove relativeTo: nil];   /* stays on top */
+  [veil setFrame: [self bounds]];
+  NSColor *behind = [TRColourBehind(self) colorUsingColorSpaceName: NSCalibratedRGBColorSpace] ?: [NSColor whiteColor];
+  veil.colour = [NSColor colorWithCalibratedRed: [behind redComponent] green: [behind greenComponent]
+                                           blue: [behind blueComponent] alpha: 1 - o];
+  veil.radius = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth([self bounds]), NSHeight([self bounds])) / 2);
+  [veil setNeedsDisplay: YES];
+#else
+  if (fabs([self alphaValue] - o) > 0.001) [self setAlphaValue: o];
+#endif
+}
+
 - (void)trellisStyleDidChange
 {
   _opaqueKnown = NO;
+  [self tr_applyBoxOpacity];
   /* A box not in a window yet (a tree being built or loaded) is drawn in
      full when it joins one: -addSubview: marks the added view, and a
      window's content is drawn whole. Marking it now only costs a walk
@@ -2209,6 +2285,7 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
 - (void)didAddSubview:(NSView *)view
 {
   [super didAddSubview: view];
+  if ([view isKindOfClass: [TRBoxVeil class]]) return;   /* not laid out */
   if ([self nodeForSubview: view] == nil)
     [self attachSubview: view declarations: _pendingDeclarations];
 }
@@ -3279,6 +3356,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 {
   NSRect old = [self frame];
   [super setFrameSize: size];
+  if (_veil) [_veil setFrame: [self bounds]];
   if (_inSetFrame) return;   /* -setFrame: finishes the job, once */
   if (!NSEqualSizes(old.size, size))
     {
@@ -3630,7 +3708,9 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
   if (_node.style.display == TRDisplayContents) return;   /* no box to draw */
   TR_TRACE_BEGIN("Draw", trace);
   [self drawBoxInRect: dirty];
+  [self tr_drawHatch];
   [self tr_drawTint];
+  [self tr_drawPulse];
 #ifdef GNUSTEP
   if (_tracksStates) [self tr_updateHoverTracking];   /* moved since? (cheap when not) */
 #endif
@@ -3655,6 +3735,101 @@ static NSColor *TRPaintColor(NSString *css)
     cache[css] = c;
   return c;
 }
+
+/* -tr-hatch: <colour> [spacing] [width] (since 0.14): diagonal stripes
+   over the background, under the children, inside the corners ("On
+   hold" in Card Table). Spacing 8px and width 2px by default. */
+- (void)tr_drawHatch
+{
+  NSString *v = _node.style.otherDeclarations[@"-tr-hatch"];
+  if (v == nil) return;
+  NSMutableArray *words = [NSMutableArray array];
+  for (NSString *w in [v componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]) if ([w length]) [words addObject: w];
+  if ([words count] == 0) return;
+  /* The colour may have spaces (rgba(...)): lengths are the trailing px words. */
+  CGFloat spacing = 8, width = 2;
+  NSMutableArray *lens = [NSMutableArray array];
+  while ([words count] > 1 && [[words lastObject] hasSuffix: @"px"]) { [lens insertObject: [words lastObject] atIndex: 0]; [words removeLastObject]; }
+  if ([lens count] >= 1) spacing = MAX(2, [lens[0] doubleValue]);
+  if ([lens count] >= 2) width = MAX(0.5, [lens[1] doubleValue]);
+  NSColor *c = TRPaintColor([words componentsJoinedByString: @" "]);
+  if (c == nil) return;
+  NSRect b = [self bounds];
+  CGFloat r = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
+  [NSGraphicsContext saveGraphicsState];
+  [(r > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r] : [NSBezierPath bezierPathWithRect: b]) addClip];
+  NSBezierPath *stripes = [NSBezierPath bezierPath];
+  [stripes setLineWidth: width];
+  /* Lines at 45 degrees, rising to the right on screen whichever way the view flips. */
+  CGFloat h = NSHeight(b);
+  for (CGFloat x = NSMinX(b) - h; x < NSMaxX(b) + h; x += spacing)
+    {
+      [stripes moveToPoint: NSMakePoint(x, [self isFlipped] ? NSMaxY(b) : NSMinY(b))];
+      [stripes lineToPoint: NSMakePoint(x + h, [self isFlipped] ? NSMinY(b) : NSMaxY(b))];
+    }
+  [c set];
+  [stripes stroke];
+  [NSGraphicsContext restoreGraphicsState];
+}
+
+/* -tr-pulse: <duration> [colour] (since 0.14): a looping, paint-only
+   pulse: a layer over the box (white by default) that brightens and
+   fades once per duration (a needs-you pin). Nothing under reduced
+   motion; it runs on the shared deadline clock at 30 frames a second. */
+static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
+{
+  if (v == nil) return NO;
+  NSString *t = [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+  NSRange sp = [t rangeOfString: @" "];
+  NSString *dur = sp.location == NSNotFound ? t : [t substringToIndex: sp.location];
+  NSString *col = sp.location == NSNotFound ? nil : [[t substringFromIndex: sp.location + 1] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+  double d = [dur doubleValue];
+  if ([dur hasSuffix: @"ms"]) d /= 1000;
+  if (!(d > 0.05)) return NO;
+  if (period) *period = d;
+  if (colour) *colour = col ? TRPaintColor(col) : [NSColor whiteColor];
+  return YES;
+}
+
+- (void)tr_drawPulse
+{
+  NSTimeInterval period;
+  NSColor *c = nil;
+  BOOL on = TRPulseSpec(_node.style.otherDeclarations[@"-tr-pulse"], &period, &c) && [self window] != nil
+            && ![[self class] reducesMotion];
+  if (!on)
+    {
+      if (_pulseTimer) { [_pulseTimer stop]; _pulseTimer = nil; }
+      return;
+    }
+  if (_pulseTimer == nil)
+    {
+      _pulseTimer = TRRearmTimerMake(self, @selector(tr_pulseTick:), @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode ]);
+      [_pulseTimer repeatEvery: 1.0 / 30];
+    }
+  double phase = fmod([NSDate timeIntervalSinceReferenceDate], period) / period;
+  CGFloat a = 0.45 * (0.5 - 0.5 * cos(2 * M_PI * phase));
+  if (c == nil || a < 0.01) return;
+  NSRect b = [self bounds];
+  CGFloat r = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
+  [[c colorWithAlphaComponent: [c alphaComponent] * a] set];
+  [(r > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r] : [NSBezierPath bezierPathWithRect: b]) fill];
+}
+
+- (void)tr_pulseTick:(TRRearmTimer *)t
+{
+  if ([self window] == nil || _node.style.otherDeclarations[@"-tr-pulse"] == nil || [[self class] reducesMotion])
+    {
+      [_pulseTimer stop];
+      _pulseTimer = nil;
+      [self setNeedsDisplay: YES];
+      return;
+    }
+  [self setNeedsDisplay: YES];
+}
+
+/* Whether a pulse is running (for tests). */
+- (BOOL)tr_isPulsing { return _pulseTimer != nil && [_pulseTimer armed]; }
 
 /* -tr-tint (since 0.14): a colour laid over the box's background, under
    its children, following its corners: a hover or pressed state layer

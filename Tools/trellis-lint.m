@@ -425,7 +425,6 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
       BOOL canvasChild = e.parent != nil && [e.parent.name isEqualToString: @"canvas"];
       for (NSString *k in [[TRAllDecls(doc, e) allKeys] sortedArrayUsingSelector: @selector(compare:)])
         if ([unsupported containsObject: k] || ([k isEqualToString: @"box-shadow"] && ![boxes containsObject: e.name])
-            || ([k isEqualToString: @"opacity"] && [boxes containsObject: e.name])
             || ([k isEqualToString: @"z-index"] && !canvasChild))
           [found addObject: k];
       if ([found count] == 0) continue;

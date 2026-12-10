@@ -389,13 +389,46 @@ static NSString *const kTRBuiltinPack_NeXT =
   @"</component>\n"
   @"</components>\n";
 
+static NSString *const kTRBuiltinPack_macOS =
+  @"<components roles-version=\"1\" header-items=\"native\" dialog-order=\"destructive, flat, close, secondary, undo, primary\">\n"
+  @"<!-- macOS: Trellis roles as AppKit draws them, after Apple's Human\n"
+  @"     Interface Guidelines. Picked automatically on Cocoa (theme \"Aqua\");\n"
+  @"     the user default TrellisRolePack=none turns it off. Design notes and\n"
+  @"     the open list: docs/pack-macos.md.\n"
+  @"\n"
+  @"     Step 1 (this file): AppKit draws the buttons, so a primary is the\n"
+  @"     window's default button in the user's accent colour and Return\n"
+  @"     presses it; dialog buttons in Apple's order (a destructive\n"
+  @"     alternative far left, Cancel next to the default, the default far\n"
+  @"     right); header items as native toolbar items. Colours are the\n"
+  @"     fallback's, which are AppKit's dynamic system colours on Cocoa, so\n"
+  @"     Light, Dark and the accent setting follow the system.\n"
+  @"\n"
+  @"     The component roles are left to the fallback on purpose until the\n"
+  @"     macOS gallery renders have been reviewed against the HIG. -->\n"
+  @"<inherit roles=\"window-header, nav-sidebar, nav-item, row-list, list-row, group, entry-row, tag, badge,\n"
+  @"                view-switcher, view-item, banner, toast, empty-state, card, dialog, kbd, switch-row, page,\n"
+  @"                form-actions, person, avatar, avatar-group, disclosure\"/>\n"
+  @"<theme-tokens>\n"
+  @"  --tr-radius-s: 4px; --tr-radius: 6px; --tr-radius-l: 10px;\n"
+  @"  --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 20px;\n"
+  @"</theme-tokens>\n"
+  @"<!-- An empty kind: AppKit's own push button, not a painted box. -->\n"
+  @"<kind element=\"button\" name=\"default\"></kind>\n"
+  @"<kind element=\"button\" name=\"secondary\"></kind>\n"
+  @"<kind element=\"button\" name=\"primary\"></kind>\n"
+  @"<kind element=\"button\" name=\"destructive\"></kind>\n"
+  @"<kind element=\"button\" name=\"undo\"></kind>\n"
+  @"</components>\n";
+
 NSArray<NSString *> *TRBuiltinPackNames(void)
 {
-  return @[ @"NeXT" ];
+  return @[ @"NeXT", @"macOS" ];
 }
 
 NSString *TRBuiltinPackSource(NSString *name)
 {
   if ([name isEqualToString: @"NeXT"]) return kTRBuiltinPack_NeXT;
+  if ([name isEqualToString: @"macOS"]) return kTRBuiltinPack_macOS;
   return nil;
 }

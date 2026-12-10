@@ -167,6 +167,11 @@ TR_MAIN_THREAD
    to its name, which applies while the plain GNUstep theme is active. */
 + (NSArray<NSString *> *)builtinPackNames;
 + (nullable TRRolePack *)builtinPackNamed:(NSString *)name;
+/* The built-in pack a theme uses without asking (since 0.14): "macOS"
+   for "Aqua" (Cocoa). It comes after an app's registered pack and the
+   theme bundle's, before the fallback. nil for other themes, and when
+   the TrellisRolePack default is "none". */
++ (nullable NSString *)builtinPackNameForTheme:(NSString *)themeName;
 /* Why the active theme's Resources/Trellis/roles.trellis didn't load (nil
    when it loaded or there is none). Roles then come from the fallback, so
    a test of a pack should fail on this: trellis-render exits 3. */

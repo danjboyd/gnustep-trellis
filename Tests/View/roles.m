@@ -557,6 +557,43 @@ int main(void)
             Expect("TrellisRolePack=NeXT: used for the plain GNUstep theme, not for another theme", inPlain && !inOther);
             Expect("...and only while the default is set", ![[TRRolePack packsForTheme: @"GNUstep"] containsObject: nx]);
           }
+          /* The macOS pack: built in, used for "Aqua" (Cocoa) without
+             asking, before the fallback; TrellisRolePack=none turns it
+             off. AppKit draws its buttons (empty kinds), and every role
+             it leaves to the fallback is declared as left on purpose. */
+          {
+            TRRolePack *mac = [TRRolePack builtinPackNamed: @"macOS"];
+            Expect("the macOS pack is built in and loads", mac != nil && [[TRRolePack builtinPackNames] containsObject: @"macOS"]);
+            Expect("Aqua's own built-in pack is macOS; other themes have none",
+                   [[TRRolePack builtinPackNameForTheme: @"Aqua"] isEqual: @"macOS"]
+                   && [TRRolePack builtinPackNameForTheme: @"GNUstep"] == nil
+                   && [TRRolePack builtinPackNameForTheme: @"Adwaita"] == nil);
+            NSArray *aqua = [TRRolePack packsForTheme: @"Aqua"];
+            Expect("packsForTheme Aqua: the macOS pack, then the fallback",
+                   [aqua containsObject: mac] && [aqua lastObject] == [TRRolePack fallbackPack]
+                   && [aqua indexOfObject: mac] + 1 == [aqua count] - 1);
+            Expect("...and not for the plain GNUstep theme", ![[TRRolePack packsForTheme: @"GNUstep"] containsObject: mac]);
+            Expect("the macOS pack leaves buttons to AppKit (an empty primary kind)",
+                   [[mac declarationsForElement: @"button" kind: @"primary"] isEqual: @""]
+                   && [[mac declarationsForElement: @"button" kind: @"destructive"] isEqual: @""]);
+            Expect("the macOS pack puts the default button last and a destructive one first",
+                   [[mac.dialogOrder lastObject] isEqual: @"primary"] && [[mac.dialogOrder firstObject] isEqual: @"destructive"]);
+            NSMutableSet *unplanned = [[[TRRolePack fallbackPack] roleNames] mutableCopy];
+            [unplanned minusSet: [mac roleNames] ?: [NSSet set]];
+            [unplanned minusSet: [mac inheritedRoles] ?: [NSSet set]];
+            Expect("every role the macOS pack doesn't draw is left to the fallback on purpose", [unplanned count] == 0);
+            if ([unplanned count]) printf("     macOS neither draws nor inherits: %s\n", [[[unplanned allObjects] componentsJoinedByString: @", "] UTF8String]);
+            NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+            NSMutableDictionary *vol = [[ud volatileDomainForName: NSArgumentDomain] mutableCopy] ?: [NSMutableDictionary dictionary];
+            NSDictionary *saved = [vol copy];
+            vol[@"TrellisRolePack"] = @"none";
+            [ud removeVolatileDomainForName: NSArgumentDomain];
+            [ud setVolatileDomain: vol forName: NSArgumentDomain];
+            BOOL off = ![[TRRolePack packsForTheme: @"Aqua"] containsObject: mac];
+            [ud removeVolatileDomainForName: NSArgumentDomain];
+            [ud setVolatileDomain: saved forName: NSArgumentDomain];
+            Expect("TrellisRolePack=none: Aqua gets the fallback alone", off);
+          }
           /* A released role's view identifiers are freed (libs-gui's NSView
              never releases one: Trellis gives each view a string of its own
              and its box clears them, or every role instance kept its whole

@@ -247,7 +247,7 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
     NSMutableArray *out = [NSMutableArray array];
     for (NSString *w in [v componentsSeparatedByString: @","])
       {
-        NSString *t = [w stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+        NSString *t = [w stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if ([t length]) [out addObject: t];
       }
     return out;
@@ -400,6 +400,15 @@ static TRRolePack *TRUserBuiltinPack(NSString *themeName)
   return [name length] ? [TRRolePack builtinPackNamed: name] : nil;
 }
 
+/* A theme's own built-in pack, used without asking: macOS on Cocoa
+   ("Aqua"). TrellisRolePack=none turns it off (the fallback alone). */
++ (NSString *)builtinPackNameForTheme:(NSString *)themeName
+{
+  if ([[[NSUserDefaults standardUserDefaults] stringForKey: @"TrellisRolePack"] isEqualToString: @"none"]) return nil;
+  if ([themeName isEqualToString: @"Aqua"]) return @"macOS";
+  return nil;
+}
+
 + (TRRolePack *)fallbackPack
 {
   static TRRolePack *fallback;
@@ -503,7 +512,8 @@ static TRRolePack *TRUserBuiltinPack(NSString *themeName)
   if (p) [out addObject: p];
   p = [self themeBundlePackForTheme: themeName];
   if (p) [out addObject: p];
-  /* Built-in packs per theme come with later steps; the fallback serves. */
+  p = [self builtinPackNamed: [self builtinPackNameForTheme: themeName]];
+  if (p && ![out containsObject: p]) [out addObject: p];
   [out addObject: [self fallbackPack]];
   for (TRRolePack *q in out)
     if (q != [self fallbackPack] && q.rolesVersion != TRRolesVersion)

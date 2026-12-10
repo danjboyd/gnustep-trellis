@@ -184,6 +184,25 @@ int main(void)
       Expect("setZIndex:forKey: reorders", [[gCanvas.worldView subviews] lastObject] == g && [gCanvas zIndexForKey: @"group"] == 5);
       [gCanvas setZIndex: -1 forKey: @"group"];
 
+      /* A child that ignores the mouse: a scrim over everything. */
+      NSView *scrim = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 4000, 4000)];
+      [gCanvas addChildView: scrim forKey: @"scrim" position: NSMakePoint(-2000, -2000)];
+      [gCanvas setZIndex: 50 forKey: @"scrim"];
+      NSRect c17f = [gCanvas frameForKey: @"c17"];
+      NSPoint onCard = [gCanvas canvasPointForWorldPoint: NSMakePoint(NSMidX(c17f), NSMidY(c17f))];
+      Expect("a scrim on top is what a press finds", [[gCanvas keyAtCanvasPoint: onCard] isEqualToString: @"scrim"]);
+      [gCanvas setIgnoresMouse: YES forKey: @"scrim"];
+      Expect("setIgnoresMouse: the press finds the card under it",
+             [gCanvas ignoresMouseForKey: @"scrim"] && [[gCanvas keyAtCanvasPoint: onCard] isEqualToString: @"c17"]);
+      gCanvas.camera = TRMakeCanvasCamera(0, 0, 1);
+      NSPoint empty = NSMakePoint(NSMaxX([gCanvas bounds]) - 5, NSMaxY([gCanvas bounds]) - 5);
+      Expect("...and on empty table, nothing", [gCanvas keyAtCanvasPoint: empty] == nil);
+      Drag(empty, NSMakePoint(empty.x - 30, empty.y - 20), 0);
+      Expect("a drag that starts on the scrim pans the table", fabs(gCanvas.camera.offset.x - 30) < 0.5 && fabs(gCanvas.camera.offset.y - 20) < 0.5);
+      gCanvas.camera = TRMakeCanvasCamera(0, 0, 1);
+      [gCanvas removeChildForKey: @"scrim"];
+      Expect("removing it forgets the flag", ![gCanvas ignoresMouseForKey: @"scrim"]);
+
       /* The anchor goes. */
       [gCanvas removeChildForKey: @"c17"];
       Expect("removing the anchor hides its overlays", [[gCanvas childViewForKey: @"pin"] isHidden] && [[gCanvas childViewForKey: @"tok"] isHidden]);

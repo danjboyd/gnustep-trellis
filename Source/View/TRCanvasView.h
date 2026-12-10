@@ -194,6 +194,11 @@ typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
    their screen size, which are always above). Default 0, and 1 for an
    overlay; equal ones stay in the order they were added. */
 - (void)setZIndex:(NSInteger)z forKey:(NSString *)key;
+/* A child that ignores the mouse: presses, clicks and drags go to what is
+   under it, or to the background (a scrim behind a few raised children);
+   a marquee and drops pass it by too. */
+- (void)setIgnoresMouse:(BOOL)ignores forKey:(NSString *)key;
+- (BOOL)ignoresMouseForKey:(NSString *)key;
 - (NSInteger)zIndexForKey:(NSString *)key;
 
 /* The topmost child at a point in the canvas's coordinates (nil: the

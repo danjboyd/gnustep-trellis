@@ -353,6 +353,7 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   NSArray<NSView *> *_stackBeforeDrag;
   NSMutableDictionary<NSString *, TRCanvasAnchorSpec *> *_anchors;   /* overlay key -> where */
   NSMutableDictionary<NSString *, NSNumber *> *_z;
+  NSMutableSet<NSString *> *_mouseIgnored;
   TRCanvasPins *_pins;
   NSArray<NSNumber *> *_thresholds;   /* cached; nil: work it out */
   /* Virtual items. */
@@ -395,6 +396,7 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
       [self addSubview: _world];
       _anchors = [NSMutableDictionary dictionary];
       _z = [NSMutableDictionary dictionary];
+      _mouseIgnored = [NSMutableSet set];
       _pins = [[TRCanvasPins alloc] initWithFrame: [self bounds]];
       [self addSubview: _pins];
       _over = [[TRCanvasLayer alloc] initWithFrame: [self bounds]];
@@ -1006,6 +1008,14 @@ static NSPoint TRCanvasAnchorPoint(NSRect f, TRCanvasAnchor at)
     }
 }
 
+- (void)setIgnoresMouse:(BOOL)ignores forKey:(NSString *)key
+{
+  if (key == nil) return;
+  if (ignores) [_mouseIgnored addObject: key]; else [_mouseIgnored removeObject: key];
+}
+
+- (BOOL)ignoresMouseForKey:(NSString *)key { return key && [_mouseIgnored containsObject: key]; }
+
 - (void)setZIndex:(NSInteger)z forKey:(NSString *)key
 {
   _z[key] = @(z);
@@ -1056,6 +1066,7 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
   _thresholds = nil;
   [_anchors removeObjectForKey: key];
   [_z removeObjectForKey: key];
+  [_mouseIgnored removeObject: key];
   [self placeOverlaysAnchoredTo: key screenOnly: NO];   /* its overlays hide */
   if ([_selected containsObject: key] && !(_realizing && _vIndex[key]))
     {
@@ -1133,14 +1144,14 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
       {
         if ([v isHidden] || !NSPointInRect(p, [v frame])) continue;
         NSString *k = [_keyOfView objectForKey: v];
-        if (k && ![skip containsObject: k]) return k;
+        if (k && ![skip containsObject: k] && ![_mouseIgnored containsObject: k]) return k;
       }
   NSPoint w = [self worldPointForCanvasPoint: p];
   for (NSView *v in [[_world subviews] reverseObjectEnumerator])
     {
       if ([v isHidden] || !NSPointInRect(w, [v frame])) continue;
       NSString *k = [_keyOfView objectForKey: v];
-      if (k == nil || [skip containsObject: k] || (!overlays && _anchors[k])) continue;
+      if (k == nil || [skip containsObject: k] || [_mouseIgnored containsObject: k] || (!overlays && _anchors[k])) continue;
       return k;
     }
   return nil;
@@ -1503,7 +1514,8 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
         _marquee = NSMakeRect(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y));
         NSMutableArray *sel = [_marqueeBase mutableCopy];
         for (NSString *k in _order)
-          if (!_anchors[k] && ![_children[k] isHidden] && NSIntersectsRect([_children[k] frame], _marquee) && ![sel containsObject: k])
+          if (!_anchors[k] && ![_mouseIgnored containsObject: k] && ![_children[k] isHidden]
+              && NSIntersectsRect([_children[k] frame], _marquee) && ![sel containsObject: k])
             [sel addObject: k];
         for (NSUInteger vi = 0; vi < [_vKeys count]; vi++)
           if (NSIntersectsRect([_vFrames[vi] rectValue], _marquee) && ![sel containsObject: _vKeys[vi]])

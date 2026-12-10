@@ -39,6 +39,7 @@
 #import "TRViewMeasure.h"
 #import "TRLint.h"
 #import "TRAppKitCompat.h"
+#import "TRRoles.h"
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
 #else
@@ -198,6 +199,9 @@ static NSView *TPViewAtPath(NSView *root, NSString *path)
   NSString *_exportJSON;   /* headless: write the frames JSON here */
   BOOL _loadFailed;        /* the spec (or its sample) didn't load */
   NSUInteger _reloads;     /* reload: calls, the first load included */
+  NSString *_gallery;      /* --gallery views.txt: the Pack Gallery's screens */
+  NSArray<NSArray *> *_galleryViews;   /* (name, path, height, widths) */
+  NSString *_packPath;     /* --pack FILE, or Pack > Load Pack File… */
 }
 @end
 
@@ -218,6 +222,77 @@ static NSView *TPViewAtPath(NSView *root, NSString *path)
   if (_inspector || _focusOrder) [_content addSubview: _overlay];
 }
 - (void)setInitialAppearance:(NSString *)a { _appearance = [a copy]; }
+
+/* --gallery FILE (the pack gallery's views.txt): the Pack Gallery. A
+   Gallery menu lists its screens (Ctrl+1…9); choosing one opens it at its
+   height and first width, so a theme's author can hover, press, Tab and
+   resize each standard screen under the Theme, Pack and appearance menus. */
+- (void)setGallery:(NSString *)manifest
+{
+  _gallery = [manifest copy];
+  NSString *text = [NSString stringWithContentsOfFile: manifest encoding: NSUTF8StringEncoding error: NULL];
+  /* views.txt (Tests/Packs/gallery/) names files from the repository root. */
+  NSString *abs = [manifest isAbsolutePath] ? manifest
+                : [[[NSFileManager defaultManager] currentDirectoryPath] stringByAppendingPathComponent: manifest];
+  NSString *root = [[[[abs stringByDeletingLastPathComponent] stringByDeletingLastPathComponent]
+                      stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
+  NSMutableArray *views = [NSMutableArray array];
+  for (NSString *line in [text componentsSeparatedByString: @"\n"])
+    {
+      NSString *t = [line stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+      if ([t length] == 0 || [t hasPrefix: @"#"]) continue;
+      NSMutableArray *f = [NSMutableArray array];
+      for (NSString *w in [t componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]])
+        if ([w length]) [f addObject: w];
+      if ([f count] < 3) continue;
+      NSArray *widths = [f count] > 3 ? [f subarrayWithRange: NSMakeRange(3, [f count] - 3)] : @[ @"900" ];
+      [views addObject: @[ f[0], [root stringByAppendingPathComponent: f[1]], f[2], widths ]];
+    }
+  _galleryViews = views;
+  if (_path == nil && [views count]) _path = views[0][1];
+}
+
+- (void)setPackPath:(NSString *)path
+{
+  _packPath = [path copy];
+  if (_packPath == nil) return;
+  NSError *err = nil;
+  TRRolePack *p = [TRRolePack packWithComponentsFile: _packPath error: &err];
+  if (p == nil) { [self showError: [NSString stringWithFormat: @"The pack didn't load: %@", [err localizedDescription]]]; return; }
+  [TRRolePack registerPack: p forTheme: [TRRolePack activeThemeName]];
+}
+
+- (void)openGalleryView:(id)sender
+{
+  NSArray *v = [sender representedObject];
+  _path = v[1];
+  NSSize s = NSMakeSize([[v[3] firstObject] doubleValue], MIN([v[2] doubleValue], 1000));
+  [self resizeContentTo: s];
+  [self reload: nil];
+}
+
+/* Pack > None / a built-in pack / Load Pack File…: registered for the
+   active theme, as an app would, then the screen reloads. */
+- (void)choosePack:(id)sender
+{
+  NSString *name = [sender representedObject];
+  _packPath = nil;
+  [TRRolePack registerPack: [name length] ? [TRRolePack builtinPackNamed: name] : nil
+                  forTheme: [TRRolePack activeThemeName]];
+  [self reload: nil];
+}
+
+- (void)loadPackFile:(id)sender
+{
+  (void)sender;
+  NSOpenPanel *p = [NSOpenPanel openPanel];
+#ifdef GNUSTEP
+  [p setAllowedFileTypes: @[ @"trellis" ]];   /* deprecated on macOS: any file there */
+#endif
+  if ([p runModal] != NSModalResponseOK) return;
+  [self setPackPath: [[[p URLs] firstObject] path]];
+  [self reload: nil];
+}
 
 - (instancetype)initWithPath:(NSString *)path snapshot:(NSString *)snapshot size:(NSSize)size inspector:(BOOL)insp
 {
@@ -267,6 +342,26 @@ static NSDate *TPModDate(NSString *path)
   [[view addItemWithTitle: @"Dark Appearance" action: @selector(chooseAppearance:) keyEquivalent: @"d"]
     setRepresentedObject: @"dark"];
   [[main addItemWithTitle: @"View" action: NULL keyEquivalent: @""] setSubmenu: view];
+
+  if ([_galleryViews count])
+    {
+      NSMenu *gal = [[NSMenu alloc] initWithTitle: @"Gallery"];
+      NSUInteger i = 0;
+      for (NSArray *v in _galleryViews)
+        {
+          i++;
+          NSString *key = i <= 9 ? [NSString stringWithFormat: @"%lu", (unsigned long)i] : @"";
+          NSMenuItem *it = (NSMenuItem *)[gal addItemWithTitle: v[0] action: @selector(openGalleryView:) keyEquivalent: key];
+          [it setRepresentedObject: v];
+        }
+      [[main addItemWithTitle: @"Gallery" action: NULL keyEquivalent: @""] setSubmenu: gal];
+    }
+  NSMenu *packs = [[NSMenu alloc] initWithTitle: @"Pack"];
+  [[packs addItemWithTitle: @"Theme's own" action: @selector(choosePack:) keyEquivalent: @""] setRepresentedObject: @""];
+  for (NSString *n in [TRRolePack builtinPackNames])
+    [[packs addItemWithTitle: n action: @selector(choosePack:) keyEquivalent: @""] setRepresentedObject: n];
+  [packs addItemWithTitle: @"Load Pack File…" action: @selector(loadPackFile:) keyEquivalent: @""];
+  [[main addItemWithTitle: @"Pack" action: NULL keyEquivalent: @""] setSubmenu: packs];
 
   NSMenu *theme = [[NSMenu alloc] initWithTitle: @"Theme"];
 #ifdef GNUSTEP
@@ -651,6 +746,8 @@ static void TPSetSchemeDefault(NSString *appearance)
                                @"--height", [NSString stringWithFormat: @"%.0f", s.height]]];
   if (_inspector) [args addObject: @"--inspector"];
   if (_focusOrder) [args addObject: @"--focus-order"];
+  if (_gallery) [args addObjectsFromArray: @[@"--gallery", _gallery]];
+  if (_packPath) [args addObjectsFromArray: @[@"--pack", _packPath]];
   NSString *theme = [[GSTheme theme] name];
   if ([theme length]) [args addObjectsFromArray: @[@"-GSTheme", theme]];
   NSTask *t = [NSTask new];
@@ -792,7 +889,7 @@ int main(int argc, const char **argv)
       NSString *path = nil, *snapshot = nil;
       NSSize size = NSMakeSize(640, 480);
       BOOL inspector = NO, focusOrder = NO;
-      NSString *exportJSON = nil, *appearance = nil, *resize = nil;
+      NSString *exportJSON = nil, *appearance = nil, *resize = nil, *gallery = nil, *packPath = nil;
       NSInteger watch = 0;
       double watchTimeout = 30;
       for (int i = 1; i < argc; i++)
@@ -806,6 +903,8 @@ int main(int argc, const char **argv)
           else if ([a isEqualToString: @"--focus-order"]) focusOrder = YES;
           else if ([a isEqualToString: @"--export-json"] && next) { exportJSON = next; i++; }
           else if ([a isEqualToString: @"--appearance"] && next) { appearance = next; i++; }
+          else if ([a isEqualToString: @"--gallery"] && next) { gallery = [next stringByStandardizingPath]; i++; }
+          else if ([a isEqualToString: @"--pack"] && next) { packPath = [next stringByStandardizingPath]; i++; }
           else if ([a isEqualToString: @"--resize"] && next) { resize = next; i++; }
           else if ([a isEqualToString: @"--watch"] && next) { watch = [next integerValue]; i++; }
           else if ([a isEqualToString: @"--watch-timeout"] && next) { watchTimeout = [next doubleValue]; i++; }
@@ -820,6 +919,8 @@ int main(int argc, const char **argv)
       if (appearance) TPSetSchemeDefault(appearance);   /* before the theme loads */
       [NSApplication sharedApplication];
       TPController *c = [[TPController alloc] initWithPath: path snapshot: snapshot size: size inspector: inspector];
+      if (gallery) [c setGallery: gallery];
+      if (packPath) [c setPackPath: packPath];
       [c setExportJSON: exportJSON];
       [c setShowsFocusOrder: focusOrder];
       if (appearance) [c setInitialAppearance: appearance];
@@ -832,7 +933,7 @@ int main(int argc, const char **argv)
              though the snapshot (of the error message) is still written. */
           if ([c loadFailed])
             {
-              fprintf(stderr, "TrellisPreview: %s did not load\n", [path ?: @"(no file)" UTF8String]);
+              fprintf(stderr, "TrellisPreview: %s did not load\n", [path ?: gallery ?: @"(no file)" UTF8String]);
               return 1;
             }
           for (NSString *wh in resize ? [resize componentsSeparatedByString: @","] : @[])

@@ -97,10 +97,24 @@ NeXTSTEP User Interface Guidelines) and writes down what they found:
 Keep the last approved contact sheet, and attach the before and after
 sheets to each pack change.
 
+## The Pack Gallery app
+
+```sh
+TrellisPreview --gallery Tests/Packs/gallery/views.txt --pack path/roles.trellis
+```
+
+Trellis Preview with a Gallery menu (each standard screen, Ctrl+1 to 9)
+and a Pack menu (the theme's own pack, a built-in pack such as NeXT, or a
+pack file), beside its Theme, Light/Dark and Width menus and the live
+reload of the pack file. It shows what the contact sheet can't: hover,
+pressed and keyboard focus, Tab order (View > Focus Order), and folding
+as you drag the window narrower.
+
 ## Not covered yet
 
-- **Forced states:** hover, pressed and keyboard focus need the
-  interactive Pack Gallery app (planned), or a render flag.
+- **Forced states in the contact sheet:** hover, pressed and keyboard
+  focus show only in the Pack Gallery app; a render flag would put them
+  on the sheet.
 - **Native window parts:** `trellis-render` captures the content view,
   not the toolbar or title bar a header is placed into.
 - **Scale and accent:** HiDPI (GSScaleFactor 2, Windows 125% and 150%),

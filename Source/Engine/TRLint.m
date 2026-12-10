@@ -41,8 +41,10 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
   if (needed && n[@"text"])
     {
       double nw = [needed[@"width"] doubleValue], nh = [needed[@"height"] doubleValue];
-      /* Meant to end in "…" (ellipsizes): only a cut height counts. */
-      if ([n[@"ellipsizes"] boolValue]) nw = 0;
+      /* Meant to end in "…" (ellipsizes): only a cut height counts. An
+         editable field scrolls its text sideways while it's edited, so a
+         long value is fine there too: only its height counts (fun-themes). */
+      if ([n[@"ellipsizes"] boolValue] || [n[@"editable"] boolValue]) nw = 0;
       if (nw > w + kTol || nh > h + kTol)
         TRAdd(out, @"clipped-text", @"error", n, path,
               [NSString stringWithFormat: @"%@: text needs %gx%g, has %gx%g",

@@ -145,6 +145,22 @@ int main(void)
              && [first.message isEqualToString: msg]
              && [first.dictionaryRepresentation isEqualToDictionary: f[0]]);
     }
+  /* clipped-text: a static label's cut value is an error; an editable
+     field scrolls its value while edited, so only its height counts. */
+  {
+    NSDictionary *(^Field)(BOOL) = ^NSDictionary *(BOOL editable) {
+      return @{@"class": @"NSTextField", @"x": @0, @"y": @0, @"width": @148, @"height": @22,
+               @"text": @"Alexandria Morgan-Parker", @"editable": @(editable),
+               @"needed": @{@"width": @203, @"height": @22}};
+    };
+    NSUInteger staticCut = 0, editCut = 0;
+    for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 340, 100, @[Field(NO)], nil), 340, 100))
+      if ([f[@"rule"] isEqualToString: @"clipped-text"]) staticCut++;
+    for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 340, 100, @[Field(YES)], nil), 340, 100))
+      if ([f[@"rule"] isEqualToString: @"clipped-text"]) editCut++;
+    Expect("clipped-text: a static label's cut text is reported", staticCut == 1);
+    Expect("clipped-text: an editable field's long value isn't (it scrolls while edited)", editCut == 0);
+  }
   printf(gFail ? "LINTTARGETS FAIL\n" : "LINTTARGETS OK\n");
   return gFail ? 1 : 0;
 }

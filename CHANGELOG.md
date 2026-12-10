@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added:** the Pack Gallery in Trellis Preview: `TrellisPreview --gallery Tests/Packs/gallery/views.txt [--pack roles.trellis]` adds a Gallery menu with the standard screens (Ctrl+1…9) and a Pack menu (the theme's own, a built-in pack, or a pack file), beside the Theme, appearance and width menus, so a pack's author can hover, press, Tab through and resize each screen.
+- **Changed (lint):** `clipped-text` no longer reports an editable field's long value for its width: the field scrolls it while it's edited (fun-themes). A cut height still counts.
 - **Added:** the NeXT pack, built into Trellis: NeXTSTEP 3.3's greys, bevels, square corners and Helvetica for every role, under the plain GNUstep theme. Opt-in: the `TrellisRolePack` default set to `NeXT`, or `+[TRRolePack builtinPackNamed:]` registered by an app. See docs/pack-next.md.
 - **Added:** `--tr-font-family` in a pack's theme tokens: the face for every control without a font-family of its own.
 - **Changed:** `trellis-render` parses the file again once the theme is up, so the active packs' tokens and kinds apply as they do in an app.

@@ -354,13 +354,16 @@ static NSButton *TRHeaderItemButton(NSView *v)
     [it setLabel: label ?: @""];
   [it setView: v];
 #ifdef GNUSTEP
-  /* Its natural size, with 2pt of slack in the maximum: at a 2x backing
-     scale the toolbar's rounding found an exact max too small and dropped
-     the item (fun-themes, Gumdrop's search at 800pt). The slack is too
-     small to stretch a field visibly. */
+  /* Its natural size, with one device pixel of width slack in the
+     maximum: at a 2x user scale GNUstep's toolbar rounded a fixed-width
+     item out of its clip after laying out the flexible spaces (fun-themes'
+     patch, checked at 1, 1.25, 1.5 and 2x, regular and compact). */
   NSSize fs = [v frame].size;
+  NSSize maximum = fs;
+  CGFloat scale = MAX((CGFloat)1, [(_installed ?: [self window]) userSpaceScaleFactor]);
+  maximum.width += 1.0 / scale;
   [it setMinSize: fs];
-  [it setMaxSize: NSMakeSize(ceil(fs.width) + 2, ceil(fs.height))];
+  [it setMaxSize: maximum];
   /* libs-gui keeps it (its toolbar ignores it); a theme drawing the bar
      can overflow by it, as Cocoa does: the search first, the primary last. */
   if ([it respondsToSelector: @selector(setVisibilityPriority:)])

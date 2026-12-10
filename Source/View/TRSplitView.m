@@ -290,7 +290,19 @@ static CGFloat TRPaneWant(TRSplitPane *p)
 - (void)setHidden:(BOOL)hidden forPane:(NSView *)pane
 {
   TRSplitPane *p = [self infoForPane: pane];
-  if (p == nil || p->userHidden == hidden) return;
+  if (p == nil) return;
+  if (_unhidingShowsFoldedPane && p->folded)
+    {
+      /* collapsed="overlay": a folded pane opens over the content. */
+      if (!hidden)
+        {
+          if (p->userHidden) { p->userHidden = NO; [self save]; }
+          if (![self isFoldedPaneShown]) [self showFoldedPane];
+          return;
+        }
+      if ([self isFoldedPaneShown] && [self foldedPane] == pane) [self hideFoldedPane];
+    }
+  if (p->userHidden == hidden) return;
   p->userHidden = hidden;
   BOOL eff = p->userHidden || p->styleHidden;
   if (eff != p->hidden)

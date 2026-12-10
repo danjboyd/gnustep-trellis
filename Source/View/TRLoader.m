@@ -2503,12 +2503,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       TRSplitView *sv = [[TRSplitView alloc] initWithDirection: [dir isEqualToString: @"column"]
                                                                 ? TRSplitDirectionColumn : TRSplitDirectionRow];
+      sv.unhidingShowsFoldedPane = [a[@"collapsed"] isEqualToString: @"overlay"];
       /* kind="sidebar|inspector" (roles): the side pane (first or last)
          gets the theme's look; collapse-below= hides it when narrow. */
       NSString *splitKind = a[@"kind"];
       if (splitKind && ![TRSplitKinds() containsObject: splitKind])
         {
           if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split kind=\"%@\">: use sidebar, inspector or bottom-panel", splitKind);
+          return nil;
+        }
+      if (a[@"collapsed"] && ![a[@"collapsed"] isEqualToString: @"overlay"] && ![a[@"collapsed"] isEqualToString: @"hide"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split collapsed=\"%@\">: use overlay or hide", a[@"collapsed"]);
           return nil;
         }
       if (a[@"collapse-below"] && !splitKind)

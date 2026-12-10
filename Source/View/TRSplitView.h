@@ -84,6 +84,12 @@ TR_EXTERN NSString *const TRSplitViewFoldDidChangeNotification;
 /* YES when the folded pane is the last (an inspector, not a sidebar). */
 - (BOOL)foldedPaneIsAtEnd;
 - (BOOL)tr_isRightToLeft;
+/* collapsed="overlay" (since 0.14): -setHidden:NO on a pane folded away by
+   collapse-below shows it over the content (-showFoldedPane) instead of
+   doing nothing until there's room, so the content's frame doesn't change
+   (a canvas's camera doesn't jump); -setHidden:YES puts it back. With
+   room, the pane docks as before. Default NO ("hide"). */
+@property (nonatomic) BOOL unhidingShowsFoldedPane;
 - (BOOL)isPaneHidden:(NSView *)pane;
 
 /* Sizing along the split's direction. NAN (initial) or 0/CGFLOAT_MAX

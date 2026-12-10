@@ -102,6 +102,19 @@ int main(void)
       Expect("...and a pressed layer darkens it", mean1 < mean0 - 0.03);
       printf("     darkest %.2f -> %.2f, mean %.2f -> %.2f\n", dark0, dark1, mean0, mean1);
 #ifdef GNUSTEP
+      /* The window already key, the app becoming active with the click
+         (GNOME Shell): the press is ignored, not tracked (a release
+         handled during the activation left the button stuck pressed). */
+      {
+        int before = owner.opens;
+        NSPoint bp = [b convertPoint: NSMakePoint(NSMidX([b bounds]), NSMidY([b bounds])) toView: nil];
+        [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
+        NSEvent *down = [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: bp modifierFlags: 0 timestamp: 0
+                                       windowNumber: [w windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+        [b mouseDown: down];   /* no mouse-up queued: it would wait forever if it tracked */
+        Expect("a press as the app becomes active (window already key) is ignored, not tracked",
+               owner.opens == before && ![[b cell] isHighlighted]);
+      }
       Expect("on GNUstep a button doesn't take the activating click (as on Cocoa)", ![b acceptsFirstMouse: nil]);
       NSPanel *p = [[NSPanel alloc] initWithContentRect: NSMakeRect(0, 0, 100, 40) styleMask: NSWindowStyleMaskBorderless
                                                 backing: NSBackingStoreBuffered defer: NO];

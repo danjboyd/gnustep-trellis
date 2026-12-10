@@ -463,11 +463,40 @@ static BOOL TRButtonAcceptsFirstMouse(id self, SEL _cmd, NSEvent *event)
   return NO;
 }
 
+/* The same click when the window was already key but the app wasn't
+   active (GNOME Shell focuses the window on the click, then sends it):
+   NSWindow activates the app inside the mouse-down, the release is
+   handled there, and the button's tracking loop waited for it (stuck
+   pressed until the next click; cardtable). A press that arrives as the
+   app becomes active is the activating click: ignored. */
+static NSTimeInterval gTRAppActivatedAt;
+
+@interface TRActivationWatcher : NSObject
+@end
+@implementation TRActivationWatcher
+- (void)becameActive:(NSNotification *)n { gTRAppActivatedAt = [NSDate timeIntervalSinceReferenceDate]; }
+@end
+
+static void TRButtonMouseDown(id self, SEL _cmd, NSEvent *event)
+{
+  if ([NSDate timeIntervalSinceReferenceDate] - gTRAppActivatedAt < 0.3) return;   /* the activating click */
+  IMP up = class_getMethodImplementation([NSControl class], _cmd);
+  ((void (*)(id, SEL, NSEvent *))up)(self, _cmd, event);
+}
+
+BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] - gTRAppActivatedAt < 0.3; }
+
 @implementation NSButton (TRFirstMouse)
 + (void)load
 {
   Method m = class_getInstanceMethod([NSButton class], @selector(acceptsFirstMouse:));
   if (m && gTRButtonFirstMouse == NULL) gTRButtonFirstMouse = method_setImplementation(m, (IMP)TRButtonAcceptsFirstMouse);
+  /* NSButton inherits -mouseDown: from NSControl: give it its own. */
+  class_addMethod([NSButton class], @selector(mouseDown:), (IMP)TRButtonMouseDown, "v@:@");
+  static TRActivationWatcher *watcher;
+  watcher = [TRActivationWatcher new];
+  [[NSNotificationCenter defaultCenter] addObserver: watcher selector: @selector(becameActive:)
+                                               name: NSApplicationDidBecomeActiveNotification object: nil];
 }
 @end
 #endif

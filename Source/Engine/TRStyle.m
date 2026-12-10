@@ -1247,6 +1247,9 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
                                          [p substringFromIndex: 7]]];
       if ([p hasSuffix: @"-style"] && [p hasPrefix: @"border-"]) v = [v lowercaseString];
       if ([p hasPrefix: @"border-"] && [p hasSuffix: @"-radius"]) v = TRPaintLengthToken(v);
+      /* font-size is read with -doubleValue too: calc(var(--tr-font-size) * 0.82)
+         becomes px here (a pack scaling its small size with the body; adwaita). */
+      if ([p isEqualToString: @"font-size"]) v = TRPaintLengthToken(v);
       _other[p] = v;
       return YES;
     }

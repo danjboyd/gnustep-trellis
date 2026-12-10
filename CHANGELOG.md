@@ -3,6 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.13.3 (unreleased candidate)
+
+- **Fixed:** a `<split>` with a `collapse-below="auto"` pane could overflow the stack and crash at some window widths under a theme with other metrics (Adwaita, Gumdrop). The pane flipped between shown and hidden on every pass, and rebuilding the key-view loop inside a layout ran the next layout at once. Now a layout scheduled then waits for the run loop, and a folded pane unfolds only once the split is 16pt wider than where it folded (found by adwaita and fun-themes with the pack gallery).
+- **Fixed (GNUstep):** loading a screen with roles leaked about 12 KiB per role instance whose template has an `id` (tag, card, kbd, avatar…): libs-gui's `-[NSView dealloc]` never releases a view's identifier, and Trellis set identifiers from substrings of the expanded source, so each one kept the whole source alive. Identifiers are now strings of their own, and a box clears its views' identifiers as it goes (found from fun-themes' allocation trace).
+
 ## 0.13.2 (2026-12-09)
 
 - **Fixed:** `-layoutTrellis` (and `-layoutTrellisIfNeeded`) on a document's root lays out the `<scroll>` contents inside it that have a change waiting, as 0.11 did. Since 0.12 the frame pass skipped the unchanged subtree holding the scroll, so a `display: none` set inside a scroll waited for the content box's own layout on a later run-loop turn (AIManager's ask view).

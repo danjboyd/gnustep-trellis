@@ -762,6 +762,9 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 
 /* An ARC weak reference. GNUstep's weak NSHashTable can hand back an
    object that is being deallocated; an ARC __weak load returns nil. */
+/* Nonzero while a layout rebuilds the key-view loop (main thread only). */
+static NSUInteger gTRKeyLoopInLayout;
+
 @interface TRWeakView : NSObject
 {
 @public
@@ -1903,6 +1906,15 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
   /* Nodes can outlive the box (a caller may hold _node): their measure
      blocks must not reach the views. */
   for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;
+#ifdef GNUSTEP
+  /* libs-gui's -[NSView dealloc] doesn't release the identifier: let it go
+     here, for this box and the controls it holds (a box under it does its
+     own). A control an app still holds loses its identifier, which only
+     the loader's lookups use. */
+  for (NSView *s in [self subviews])
+    if (![s isKindOfClass: [TRBoxView class]]) [s setIdentifier: nil];
+  [self setIdentifier: nil];
+#endif
 }
 
 - (BOOL)isFlipped
@@ -2524,7 +2536,13 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   if (_keyLoopDirty)
     {
       _keyLoopDirty = NO;
+      /* From inside a layout: a layout this one scheduled (a split pane
+         that came or went) waits for the run loop, instead of running here
+         and, if it schedules another, recursing until the stack overflows
+         (adwaita and fun-themes, the pack gallery's sidebar-list-detail). */
+      gTRKeyLoopInLayout++;
       [self recalculateTrellisKeyViewLoop];
+      gTRKeyLoopInLayout--;
     }
   /* GNUstep moves focus itself when a view holding it is hidden (to the
      next valid key view); AppKit leaves it on the hidden view. */
@@ -2655,7 +2673,7 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
 
 - (void)recalculateTrellisKeyViewLoop
 {
-  [self layoutTrellisIfNeeded];
+  if (gTRKeyLoopInLayout == 0) [self layoutTrellisIfNeeded];
   if (!_managesKeyViewLoop) return;
   /* Only the outermost Trellis box (scrolled content joins its loop): a
      box inside another one, such as scrolled content laid out on its own,

@@ -1,0 +1,124 @@
+/* A split whose pane comes or goes on every pass must not recurse
+   (headless). The pack gallery's sidebar-list-detail overflowed the
+   stack under Adwaita and Gumdrop: TRSplitView -applySizes scheduled a
+   layout each pass (a collapse-below="auto" pane flipping), and the
+   key-view loop rebuild inside -layoutRootBody ran it at once, again and
+   again. Now:
+   - a layout scheduled while the key-view loop is rebuilt waits for the
+     run loop (no recursion, whatever the split does);
+   - a folded pane unfolds only with some room to spare, so it can't flip
+     at one width.
+   Prints SPLITFOLD OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRSplitView.h"
+#import <objc/runtime.h>
+
+static int gFail = 0;
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+/* -syncStyleHidden that always reports a pane coming or going. */
+static IMP gSync;
+static BOOL gFlip;
+static int gSyncCalls;
+static BOOL FlippingSync(id self, SEL _cmd)
+{
+  BOOL r = ((BOOL (*)(id, SEL))gSync)(self, _cmd);
+  gSyncCalls++;
+  return gFlip ? YES : r;
+}
+
+/* How deep -layoutTrellis nests. */
+static IMP gLayout;
+static int gDepth, gMaxDepth;
+static void CountingLayout(id self, SEL _cmd)
+{
+  gDepth++;
+  if (gDepth > gMaxDepth) gMaxDepth = gDepth;
+  if (gDepth < 200) ((void (*)(id, SEL))gLayout)(self, _cmd);
+  gDepth--;
+}
+
+static void Turn(double s)
+{
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: s];
+  while ([until timeIntervalSinceNow] > 0)
+    [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: until];
+}
+
+int main(void)
+{
+  @autoreleasepool
+    {
+      [NSApplication sharedApplication];
+      Method m = class_getInstanceMethod([TRSplitView class], @selector(syncStyleHidden));
+      gSync = method_setImplementation(m, (IMP)FlippingSync);
+      Method lm = class_getInstanceMethod([TRBoxView class], @selector(layoutTrellis));
+      gLayout = method_setImplementation(lm, (IMP)CountingLayout);
+
+      NSString *src =
+        @"<column style=\"flex-grow: 1\">"
+        @"<split id=\"sp\" no-outlet=\"yes\" kind=\"sidebar\" collapse-below=\"auto\" style=\"flex-grow: 1\">"
+        @"<column id=\"side\" no-outlet=\"yes\" style=\"width: 200px\"><button title=\"One\" action=\"noop:\"/></column>"
+        @"<column id=\"main\" no-outlet=\"yes\"><field id=\"f\" no-outlet=\"yes\" placeholder=\"Main\"/></column>"
+        @"</split></column>";
+      NSError *err = nil;
+      TRBoxView *box = [TRLoader loadDocument: [TRMarkupDocument documentWithString: src name: @"s.trellis" error: &err]
+                                        owner: nil options: nil error: &err];
+      if (box == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+      NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 800, 400)
+                                                styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                                  backing: NSBackingStoreBuffered defer: NO];
+      [w setReleasedWhenClosed: NO];
+      [w setContentView: box];
+      [box layoutTrellis];
+      Turn(0.05);
+
+      /* Every pass "a pane came or went": layouts follow one another on
+         the run loop, never inside each other. */
+      gFlip = YES;
+      gMaxDepth = 0;
+      gSyncCalls = 0;
+      [box setFrame: NSMakeRect(0, 0, 780, 400)];
+      [box layoutTrellis];
+      Turn(0.2);
+      gFlip = NO;
+      Turn(0.05);
+      Expect("a split that reports a pane coming or going on every pass doesn't nest layouts (no recursion)",
+             gMaxDepth < 8);
+      Expect("...and its passes did run", gSyncCalls > 0);
+      printf("     max -layoutTrellis depth %d, %d split passes\n", gMaxDepth, gSyncCalls);
+
+      /* Hysteresis: find the width the sidebar folds at, then a little
+         wider stays folded and comfortably wider unfolds. */
+      method_setImplementation(m, gSync);
+      TRSplitView *sp = (TRSplitView *)[TRLoader viewWithIdentifier: @"sp" inView: box];
+      NSView *side = [TRLoader viewWithIdentifier: @"side" inView: box];
+      CGFloat foldAt = 0;
+      for (CGFloat W = 800; W >= 300; W -= 4)
+        {
+          [w setContentSize: NSMakeSize(W, 400)];
+          [box layoutTrellis];
+          if ([side isHiddenOrHasHiddenAncestor] || [side superview] == nil) { foldAt = W; break; }
+        }
+      Expect("the sidebar folds when the window gets narrow", foldAt > 0);
+      [w setContentSize: NSMakeSize(foldAt + 8, 400)];
+      [box layoutTrellis];
+      BOOL stillFolded = [side isHiddenOrHasHiddenAncestor] || [side superview] == nil;
+      [w setContentSize: NSMakeSize(foldAt + 40, 400)];
+      [box layoutTrellis];
+      BOOL back = !([side isHiddenOrHasHiddenAncestor] || [side superview] == nil);
+      Expect("folded, 8pt wider than where it folded: still folded (no flip at one width)", stillFolded);
+      Expect("40pt wider: it unfolds", back);
+      (void)sp;
+      [w close];
+    }
+  printf("%s\n", gFail ? "SPLITFOLD FAIL" : "SPLITFOLD OK");
+  return gFail ? 1 : 0;
+}

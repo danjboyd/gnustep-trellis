@@ -198,6 +198,10 @@ TR_MAIN_THREAD
 - (void)tr_setTracksInteractionStates:(BOOL)on;
 - (BOOL)tr_tracksInteractionStates;
 - (void)tr_setInteractionState:(NSString *)state active:(BOOL)on;
+/* hover-popover="id" (since 0.14): that <popover> opens, anchored to the
+   box, after half a second of hover, and closes when the pointer leaves. */
+- (void)tr_setHoverPopoverIdentifier:(nullable NSString *)ident;
+- (nullable NSString *)tr_hoverPopoverIdentifier;
 /* The first view in the loop (for -[NSWindow setInitialFirstResponder:]). */
 @property (nonatomic, readonly, nullable) NSView *firstKeyView;
 @end

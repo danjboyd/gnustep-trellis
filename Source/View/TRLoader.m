@@ -417,6 +417,16 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 /* ------------------------------------------------------------------ */
 
 void TRSetPressedFromView(NSView *v, BOOL pressed);   /* TRBoxView.m */
+
+/* A :hover / :active rule (a "(-tr-state: hover|pressed)" condition) on a
+   box: the box tracks the pointer to set it. */
+static void TRTrackStatesForCondition(NSView *v, NSString *condition)
+{
+  if (![v isKindOfClass: [TRBoxView class]] || condition == nil) return;
+  if ([condition rangeOfString: @"-tr-state: hover"].location != NSNotFound
+      || [condition rangeOfString: @"-tr-state: pressed"].location != NSNotFound)
+    [(TRBoxView *)v tr_setTracksInteractionStates: YES];
+}
 static NSString *TRResolveVars(NSString *s, TRMarkupDocument *doc, TRMarkupElement *e);
 
 /* A pack's hover and pressed kinds for a role root ("nav-item hover"):
@@ -2691,9 +2701,15 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     v = TRMakeLabel(a[@"text"] ?: text, YES);
   else if ([n isEqualToString: @"popover"])
     {
-      if ([a[@"anchor"] length] == 0)
+      /* A popover opened by hover-popover= is anchored to whichever box
+         is hovered, so it needs no anchor of its own. */
+      BOOL hoverTarget = NO;
+      if ([a[@"anchor"] length] == 0 && a[@"id"])
+        for (TRMarkupElement *x in [doc allElements])
+          if ([x.attributes[@"hover-popover"] isEqualToString: a[@"id"]]) { hoverTarget = YES; break; }
+      if ([a[@"anchor"] length] == 0 && !hoverTarget)
         {
-          if (error) *error = TRLoadError(doc, e, @"<popover> needs anchor=\"id\" (the element it hangs from)");
+          if (error) *error = TRLoadError(doc, e, @"<popover> needs anchor=\"id\" (the element it hangs from), or an element's hover-popover= naming it");
           return nil;
         }
       TRPopover *pop = [[TRPopover alloc] initWithFrame: NSZeroRect];
@@ -3234,6 +3250,16 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   for (NSString *attr in e.attributeOrder)
     if ([attr hasPrefix: @"data-"] && [attr length] > 5)
       [v tr_setDataValue: a[attr] forName: [attr substringFromIndex: 5]];
+  /* hover-popover= (0.14): a box opens that <popover> on hover. */
+  if (a[@"hover-popover"])
+    {
+      if (![v isKindOfClass: [TRBoxView class]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"hover-popover= is for <row>, <column>, <box> and roles, not <%@>", n);
+          return nil;
+        }
+      [(TRBoxView *)v tr_setHoverPopoverIdentifier: a[@"hover-popover"]];
+    }
   /* zoom-action= pan-action= gesture-axis= (TRGesture.h). */
   if ([v isKindOfClass: [TRCanvasView class]] && (a[@"zoom-action"] || a[@"pan-action"] || a[@"zoom-threshold-action"]))
     {
@@ -3399,6 +3425,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             {
               if (box == nil) [(TRBoxView *)v addConditionalStyle: m.declarations when: m.condition];
               else [box addConditionalStyle: m.declarations when: m.condition forSubview: v];
+              TRTrackStatesForCondition(v, m.condition);
             }
         }
       @catch (NSException *ex)
@@ -3450,6 +3477,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (m.condition == nil) continue;
           if (box == nil) [(TRBoxView *)v addConditionalStyle: m.declarations when: m.condition];
           else [box addConditionalStyle: m.declarations when: m.condition forSubview: v];
+          TRTrackStatesForCondition(v, m.condition);
         }
     }
   @catch (NSException *ex)

@@ -44,7 +44,7 @@ order is a proposal; Dan sets the priorities.
 | G6 | Structural pseudo-classes (`:first-child`, `:first-of-type` …) | **done on draft/responsiveness-c** (R4 loads and matches on Linux: the first tier at y 8, the second 16 px below); resolved at load, `template-structural` lint for `<virtual>` rows; was: lint error | resolve at load, see §4 | medium |
 | G7 | `text-overflow: ellipsis` | accepted, ignored | NSLineBreakByTruncatingTail when `white-space: nowrap` | small |
 | G8 | `box-shadow` | accepted, ignored | a layer shadow on Cocoa; drawn by hand on GNUstep (no layers) | medium; looks different on each platform |
-| G9 | State pseudo-classes (`:hover`, `:focus`, `:disabled`) | lint error | conditional styles, see §4 | large |
+| G9 | State pseudo-classes (`:hover`, `:focus`, `:disabled`) | `:hover` and `:active` at the end of a selector since 0.14 (a box tracks the pointer); `:focus`, `:disabled` still a lint error; was: lint error | conditional styles, see §4 | large |
 | — | `visibility`, `z-index`, `cursor` | accepted, ignored | `visibility: hidden` maps to hidden-but-laid-out; `z-index` to the order of subviews; `cursor` to cursor rects | small each, rarely needed |
 
 Rule for every new property: it goes into the text-measure key when it

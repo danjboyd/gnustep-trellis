@@ -8,6 +8,7 @@
 */
 
 #import "TRBoxView.h"
+#import "TRPopover.h"
 #import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
@@ -1551,6 +1552,9 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   id _hoverArea;                   /* Cocoa: an NSTrackingArea */
   TRRearmTimer *_pulseTimer;       /* -tr-pulse: redraws while it runs */
   TRBoxVeil *_veil;                /* GNUstep: opacity on the box */
+  NSString *_hoverPopover;         /* hover-popover=: the <popover>'s id */
+  TRRearmTimer *_hoverPopoverTimer;
+  __weak TRPopover *_openedPopover;
   NSPoint _wheelLocation;
   BOOL _dragDown, _dragPanning;
   NSPoint _dragStart, _dragLast;
@@ -1701,6 +1705,13 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
       _dragVelocity = 0;
       return;
     }
+  if (_tracksStates)
+    {
+      /* :active on a plain box: pressed until the mouse goes up. */
+      _pressedInside = YES;
+      [self tr_setInteractionState: @"pressed" active: YES];
+      return;
+    }
   [super mouseDown: event];
 }
 
@@ -1747,6 +1758,12 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
       return;
     }
   void (^h)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+  if (h == nil && _pressedInside)
+    {
+      _pressedInside = NO;
+      [self tr_setInteractionState: @"pressed" active: NO];
+      return;
+    }
   if (h == nil) { [super mouseUp: event]; return; }
   _pressedInside = NO;
   [self tr_setInteractionState: @"pressed" active: NO];
@@ -1771,6 +1788,46 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
   [_node setTrellisState: state active: on];
   [self setNeedsTrellisLayout];
   [self setNeedsDisplay: YES];
+  if (_hoverPopover && [state isEqualToString: @"hover"])
+    {
+      if (on)
+        {
+          if (_hoverPopoverTimer == nil)
+            _hoverPopoverTimer = TRRearmTimerMake(self, @selector(tr_hoverPopoverTimer:), @[ NSDefaultRunLoopMode ]);
+          [_hoverPopoverTimer fireAfter: 0.5];
+        }
+      else
+        {
+          [_hoverPopoverTimer stop];
+          TRPopover *p = _openedPopover;
+          if ([p isShown]) [p close];
+          _openedPopover = nil;
+        }
+    }
+}
+
+/* hover-popover="id" (since 0.14): the <popover> with that id opens,
+   anchored to the box, after half a second of hover, and closes when
+   the pointer leaves (an agent token's queue, a timeline tick's event). */
+- (void)tr_setHoverPopoverIdentifier:(NSString *)ident
+{
+  _hoverPopover = [ident copy];
+  if (ident) [self tr_setTracksInteractionStates: YES];
+}
+
+- (NSString *)tr_hoverPopoverIdentifier { return _hoverPopover; }
+
+- (void)tr_hoverPopoverTimer:(TRRearmTimer *)t
+{
+  if (![_node hasTrellisState: @"hover"] || _hoverPopover == nil) return;
+  NSView *top = [[self window] contentView];
+  if (top == nil) { top = self; while ([top superview]) top = [top superview]; }
+  NSView *found = [TRLoader viewWithIdentifier: _hoverPopover inView: top];
+  if (![found isKindOfClass: [TRPopover class]]) return;
+  TRPopover *p = (TRPopover *)found;
+  p.anchorView = self;
+  [p show];
+  _openedPopover = p;
 }
 
 #ifdef GNUSTEP

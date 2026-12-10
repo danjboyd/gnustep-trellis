@@ -1098,23 +1098,38 @@ static NSCache *gTRParsedCSS;
               [plain addObject: pair];
           if ([TRStyle styleWithDeclarations: TRJoinDeclarations(plain) error: &err] == nil)
             return [self failAt: bodyOffset message: @"in rule '%@': %@", prelude, [err localizedDescription]];
-          for (NSString *selText in [prelude componentsSeparatedByString: @","])
+          for (NSString *selTextIn in [prelude componentsSeparatedByString: @","])
             {
               NSUInteger spec = 0;
               BOOL structural = NO;
+              /* :hover / :active on the selector's last compound (0.14): a
+                 "(-tr-state: hover|pressed)" condition on the element, which
+                 the view layer sets from the pointer (a box tracks it). */
+              NSString *selText = [selTextIn stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+              NSString *ruleCond = cond;
+              for (NSArray *ps in @[ @[ @":hover", @"hover" ], @[ @":active", @"pressed" ] ])
+                if ([selText hasSuffix: ps[0]])
+                  {
+                    selText = [selText substringToIndex: [selText length] - [ps[0] length]];
+                    NSString *st = [NSString stringWithFormat: @"(-tr-state: %@)", ps[1]];
+                    ruleCond = ruleCond ? [NSString stringWithFormat: @"%@ and %@", ruleCond, st] : st;
+                    break;
+                  }
+              if ([selText length] == 0 || [selText hasSuffix: @" "] || [selText hasSuffix: @">"]) selText = [selText stringByAppendingString: @"*"];
               NSArray *compounds = [self parseSelector: selText at: offset + i specificity: &spec
                                             structural: &structural];
+              if (ruleCond != cond) spec += 100;   /* :hover / :active count as a class */
               if (compounds == nil)
                 return [self failAt: offset + i message: @"unsupported selector '%@' (type, .class, #id, descendant, '>', "
                                      @"and the structural pseudo-classes :first-child, :last-child, :only-child, "
                                      @":nth-child(), :nth-last-child(), :first-of-type, :last-of-type, :only-of-type, "
-                                     @":nth-of-type(), :nth-last-of-type() and :not() only)",
+                                     @":nth-of-type(), :nth-last-of-type(), :not(), and :hover / :active at the end only)",
                                      [selText stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
               TRRule *r = [TRRule new];
               r->structural = structural;
               r->compounds = compounds;
               r->declarations = decls;
-              r->condition = cond;
+              r->condition = ruleCond;
               r->specificity = spec;
               r->order = [_rules count];
               r->pos = offset + i;

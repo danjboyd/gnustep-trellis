@@ -5,7 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
-- **Fixed (GNUstep):** loading a screen with roles leaked about 12 KiB per role instance whose template has an `id` (tag, card, kbd, avatar…): libs-gui's `-[NSView dealloc]` never releases a view's identifier, and Trellis set identifiers from substrings of the expanded source, so each one kept the whole source alive. Identifiers are now strings of their own, and a box clears its views' identifiers as it goes. A pack screen loaded 400 times now stays flat (it grew by ~170 MB). Found from fun-themes' allocation trace; in 0.13.0 to 0.13.2.
+- **Fixed:** telemetry no longer messages a scroll view freed between a scroll and the next run-loop pass (a closed window, rebuilt rows): the pending scroll views are held until then, and one no longer in a window reports nothing. Mail crashed there in a stress test (found and fixed by mail-client).
 - **Faster:** a screen built from a role pack loads about 3x faster. A large component stylesheet (a pack's, ~12 KB) is parsed once and its rules shared, not parsed again for every component instance, and a component's template is expanded a run of text at a time instead of a character at a time (fun-themes' allocation trace).
 - **Changed:** an element's compiled style is kept on the element, not in a global weak-key table, so it goes with its document.
 - **Fixed:** a pack's `split-pane` kind that sets no width (only a colour) keeps the fallback's pane width and min-width, instead of starting at half the split (adwaita, fun-themes).
@@ -20,13 +20,17 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** `-tr-bezel: square` in a pack's button kind (`default` for a button without `kind=`): a square bevel button instead of the rounded push button (the NeXT pack).
 - **Fixed:** a group's shared entry-row label column starts at the pack's own `min-width` on the label, instead of resetting it to the widest label (fun-themes, Gumdrop).
 - **Fixed:** a native header item's key equivalent (`header-items="native"`) works on macOS too: the document's root box offers it, since AppKit gives a hidden view no key equivalents (trellis-conformance).
-- **Fixed:** a `<split>` with a `collapse-below="auto"` pane could overflow the stack and crash at some window widths under a theme with other metrics (Adwaita, Gumdrop; the pack gallery's sidebar-list-detail, in 0.13.0 to 0.13.2). The pane flipped between shown and hidden on every pass, and rebuilding the key-view loop inside a layout ran the next layout at once. Now a layout scheduled then waits for the run loop, and a folded pane unfolds only once the split is 16pt wider than where it folded.
 - **Added:** `<components header-items="native">` in a role pack: a `<window-header>` button with `icon=` becomes a native toolbar item, its icon (24pt, or `--tr-header-icon-size`) above its title as the toolbar's own caption, instead of the styled button as the item's view. GNUstep's toolbar drops custom views taller than 32pt, so an icon-above-label button vanished from the bar (fun-themes, Gumdrop). A click, the overflow menu and the button's key equivalent all press the button, so its action, `confirm=` and enabled state still apply. The default, `view`, is unchanged.
 - **Added:** the pack gallery (`Tests/Packs/gallery/`, ten standard role-only screens) and `scripts/pack-check.sh`, which renders them under a theme in each appearance and width, fails on lint errors and pack load errors, and writes a contact sheet. See docs/pack-testing.md.
 - **Added:** `trellis-render --json` lists which pack drew each role (`rolePacks`), the active theme name and any `packError`.
 - **Changed (fallback pack):** a `<split kind="sidebar">` pane starts at 220px and an inspector at 300px (an app's own width still wins), instead of half the window; a banner's buttons wrap to their own line when the text would get narrower than 160px; a list row's title, like its subtitle and meta, is meant to end in "…", so the lint doesn't call it clipped.
 - **Fixed:** a role pack can define `--tr-*` tokens of its own in `<theme-tokens>` and use them in its components; they were out of scope while the pack was checked, so the pack failed to load (fun-themes, Gumdrop).
 - **Added:** `+[TRRolePack packLoadError]`: why the active theme's pack didn't load. `trellis-render` exits 3 when it's set, so a test of a pack can't pass on the fallback.
+
+## 0.13.3 (2026-12-09)
+
+- **Fixed:** a `<split>` with a `collapse-below="auto"` pane could overflow the stack and crash at some window widths under a theme with other metrics (Adwaita, Gumdrop). The pane flipped between shown and hidden on every pass, and rebuilding the key-view loop inside a layout ran the next layout at once. Now a layout scheduled then waits for the run loop, and a folded pane unfolds only once the split is 16pt wider than where it folded (found by adwaita and fun-themes with the pack gallery).
+- **Fixed (GNUstep):** loading a screen with roles leaked about 12 KiB per role instance whose template has an `id` (tag, card, kbd, avatar…): libs-gui's `-[NSView dealloc]` never releases a view's identifier, and Trellis set identifiers from substrings of the expanded source, so each one kept the whole source alive. Identifiers are now strings of their own, and a box clears its views' identifiers as it goes (found from fun-themes' allocation trace).
 
 ## 0.13.2 (2026-12-09)
 

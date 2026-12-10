@@ -57,8 +57,10 @@ fallback); 2 a usage error or a render that crashed.
 - roles that fell through to the fallback pack. A partial pack is
   allowed; this keeps it a choice, not an accident. A role the pack
   leaves to the fallback on purpose is declared in the pack,
-  `<inherit roles="avatar, avatar-group"/>`, and listed apart, under
-  `rolesInherited` (a name that isn't a role fails the pack's load);
+  `<components inherit-roles="avatar, avatar-group">` (or an
+  `<inherit roles="..."/>` element, which Trellis 0.13.x rejects, so a
+  pack for several versions uses the attribute), and listed apart,
+  under `rolesInherited` (a name that isn't a role fails the load);
 - an appearance the theme doesn't support: when every render in an
   appearance is identical to the first appearance's, the summary lists it
   under `appearancesNotSupported` and the sheet says so. It doesn't count

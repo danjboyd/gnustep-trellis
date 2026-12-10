@@ -1923,6 +1923,10 @@ int main(void)
                [TRRolePack isRoleInheritedForActiveTheme: @"avatar"] && ![TRRolePack isRoleInheritedForActiveTheme: @"tag"]
                && ![TRRolePack isRoleInheritedForActiveTheme: @"card"]);
         [TRRolePack registerPack: nil forTheme: theme];
+        TRRolePack *ap = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\" inherit-roles=\"person, avatar\"/>" name: @"attr pack" error: &ie];
+        Expect("...also as inherit-roles= on <components> (an attribute 0.13.x ignores)",
+               [ap.inheritedRoles isEqual: [NSSet setWithObjects: @"person", @"avatar", nil]]);
         NSError *be = nil;
         TRRolePack *bp = [TRRolePack packWithComponentsString:
           @"<components roles-version=\"1\"><inherit roles=\"avatar, avtar\"/></components>" name: @"typo pack" error: &be];

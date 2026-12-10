@@ -144,10 +144,12 @@ TR_MAIN_THREAD
 - (void)setValue:(nullable NSString *)value forThemeToken:(NSString *)token;
 + (NSDictionary<NSString *, NSString *> *)themeTokensForActiveTheme;
 
-/* <inherit roles="avatar, avatar-group"/> (after 0.13.3): roles the pack
+/* inherit-roles="avatar, avatar-group" on <components>, or
+   <inherit roles="avatar, avatar-group"/> (after 0.13.3): roles the pack
    leaves to the next pack in the lookup (usually the fallback) on
    purpose, so a pack test reports them as a choice, not a gap. Unknown
-   role names fail the pack's load. */
+   role names fail the pack's load. Trellis 0.13.x ignores the attribute
+   but rejects the element, so a pack for both uses the attribute. */
 @property (nonatomic, readonly, copy) NSSet<NSString *> *inheritedRoles;
 /* YES when the first of the active theme's packs to say anything about
    the role leaves it on purpose (an earlier pack that has it wins). */

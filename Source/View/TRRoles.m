@@ -272,17 +272,23 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
   if (ra[@"form-actions-order"]) p.formActionsOrder = list(ra[@"form-actions-order"]);
   /* <inherit roles="avatar, avatar-group"/> (or role=): left to the next
      pack on purpose. */
+  /* Also inherit-roles= on <components>: an attribute Trellis 0.13.x
+     ignores, so a pack that names them still loads there (adwaita). */
   NSMutableSet *inherited = [NSMutableSet set];
+  NSMutableArray *sources = [NSMutableArray array];
+  if (ra[@"inherit-roles"]) [sources addObject: @[ ra[@"inherit-roles"], @(doc.root.line) ]];
   for (TRMarkupElement *c in doc.root.children)
     if ([c.name isEqualToString: @"inherit"])
-      for (NSString *r in list([NSString stringWithFormat: @"%@,%@", c.attributes[@"roles"] ?: @"", c.attributes[@"role"] ?: @""]))
+      [sources addObject: @[ [NSString stringWithFormat: @"%@,%@", c.attributes[@"roles"] ?: @"", c.attributes[@"role"] ?: @""], @(c.line) ]];
+  for (NSArray *src in sources)
+      for (NSString *r in list(src[0]))
         {
           if (![TRRoleElementNames() containsObject: r])
             {
               if (error)
                 *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
-                  NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu: <inherit> names \"%@\": not a role (roles: %@)",
-                                               name, (unsigned long)c.line, r,
+                  NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu: inherited role \"%@\": not a role (roles: %@)",
+                                               name, (unsigned long)[src[1] unsignedLongValue], r,
                                                [[[TRRoleElementNames() allObjects] sortedArrayUsingSelector: @selector(compare:)]
                                                  componentsJoinedByString: @", "]]}];
               return nil;

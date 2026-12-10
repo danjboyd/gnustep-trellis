@@ -2263,6 +2263,34 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       cv.snapshotsWhileMoving = [snap isEqualToString: @"moving"];
+      /* Its own background-color (it isn't a box, so nothing else paints it). */
+      {
+        NSString *bg = nil;
+        for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+          {
+            if (m.condition != nil) continue;
+            for (NSString *decl in [m.declarations componentsSeparatedByString: @";"])
+              {
+                NSRange colon = [decl rangeOfString: @":"];
+                if (colon.location == NSNotFound) continue;
+                NSString *k = [[decl substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                if ([k isEqualToString: @"background-color"] || [k isEqualToString: @"background"])
+                  bg = [[decl substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+              }
+          }
+        /* var(--x): the token's value where the canvas is. */
+        NSDictionary *vars = [doc customPropertiesForElement: e];
+        for (int depth = 0; depth < 4 && [bg hasPrefix: @"var("] && [bg hasSuffix: @")"]; depth++)
+          {
+            NSString *inner = [bg substringWithRange: NSMakeRange(4, [bg length] - 5)];
+            NSRange comma = [inner rangeOfString: @","];
+            NSString *name = [(comma.location == NSNotFound ? inner : [inner substringToIndex: comma.location])
+                               stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+            bg = vars[name] ?: (comma.location == NSNotFound ? nil
+                                : [[inner substringFromIndex: NSMaxRange(comma)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]);
+          }
+        if (bg) cv.backgroundColor = TRColorFromCSS(bg);
+      }
       NSUInteger anon = 0;
       for (TRMarkupElement *c in e.children)
         {

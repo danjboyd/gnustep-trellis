@@ -100,6 +100,20 @@ static const NSTimeInterval kTRCanvasGlide = 0.25;
 
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+- (BOOL)isOpaque { return _backgroundColor != nil && [_backgroundColor alphaComponent] >= 1; }
+
+- (void)setBackgroundColor:(NSColor *)c
+{
+  _backgroundColor = [c copy];
+  [self setNeedsDisplay: YES];
+}
+
+- (void)drawRect:(NSRect)r
+{
+  if (_backgroundColor == nil) return;
+  [_backgroundColor set];
+  NSRectFillUsingOperation(r, TRCanvasSourceOver);
+}
 - (NSView *)worldView { return _world; }
 
 /* ---- Camera ---- */
@@ -123,6 +137,15 @@ static const NSTimeInterval kTRCanvasGlide = 0.25;
       _snapshot.now = _camera;
       [_snapshot setNeedsDisplay: YES];
     }
+}
+
+/* GNUstep's -setFrame: doesn't go through -setFrameSize: (found by
+   cardtable: the world kept its 100x100 init size). */
+- (void)setFrame:(NSRect)frame
+{
+  [super setFrame: frame];
+  if (_snapshot) [_snapshot setFrame: [self bounds]];
+  [self applyCamera];
 }
 
 - (void)setFrameSize:(NSSize)size

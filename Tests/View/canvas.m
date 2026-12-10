@@ -16,6 +16,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRCanvasView.h"
+#import "TRInspect.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -197,6 +198,41 @@ int main(void)
              Near(fm.origin.x, -300) && Near(fm.origin.y, -40) && fm.size.width > 40 && fm.size.height > 16);
       [cv removeChildForKey: @"app-1"];
       Expect("...and removed by key", [cv childViewForKey: @"app-1"] == nil && [mine superview] == nil);
+
+      /* Pixels: a child far from the canvas's init size is drawn (GNUstep's
+         -setFrame: skips -setFrameSize:; found by cardtable), and the
+         canvas paints its background-color. */
+      {
+        NSString *ps = @"<column style=\"flex-grow: 1\"><canvas id=\"pc\" no-outlet=\"yes\" style=\"flex-grow: 1; background-color: #00ff00\">"
+          @"<column data-key=\"far\" no-outlet=\"yes\" style=\"left: 400px; top: 300px; width: 120px; height: 90px; background-color: #e01b24\"/>"
+          @"</canvas></column>";
+        TRBoxView *pr = [TRLoader loadDocument: [TRMarkupDocument documentWithString: ps name: @"px.trellis" error: &err]
+                                         owner: nil options: nil error: &err];
+        NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 900, 680) styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [pw setReleasedWhenClosed: NO];
+        [pw setContentView: pr];
+        [pr setFrame: NSMakeRect(0, 0, 900, 680)];
+        [pr layoutTrellis];
+        [pw orderFront: nil];
+        [pr display];
+        TRCanvasView *pc = (TRCanvasView *)[TRLoader viewWithIdentifier: @"pc" inView: pr];
+        NSBitmapImageRep *rep = [pc bitmapImageRepForCachingDisplayInRect: [pc bounds]];
+        [pc cacheDisplayInRect: [pc bounds] toBitmapImageRep: rep];
+        CGFloat sx = [rep pixelsWide] / NSWidth([pc bounds]);
+        NSColor *mid = [[rep colorAtX: (NSInteger)(460 * sx) y: (NSInteger)(345 * sx)] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        NSColor *bgc = [[rep colorAtX: (NSInteger)(50 * sx) y: (NSInteger)(50 * sx)] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        Expect("a child at 400,300 in a 900x680 canvas is drawn (its colour at its centre)",
+               [mid redComponent] > 0.8 && [mid greenComponent] < 0.3);
+        Expect("<canvas background-color> is painted", [bgc greenComponent] > 0.9 && [bgc redComponent] < 0.1);
+        NSDictionary *tree = TRFrameTreeForView(pr);
+        NSDictionary *cn = [tree[@"children"] firstObject];
+        NSDictionary *kid = [cn[@"children"] firstObject];
+        Expect("the frame tree lists a canvas's children with key and world position",
+               [cn[@"canvas"][@"count"] intValue] == 1 && [kid[@"key"] isEqual: @"far"]
+               && [kid[@"world"][@"x"] doubleValue] == 400 && [kid[@"width"] doubleValue] == 120);
+        [pw close];
+      }
 
       /* Errors. */
       NSError *e1 = LoadError(@"<column><canvas min-zoom=\"0\"/></column>");

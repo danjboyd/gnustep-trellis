@@ -98,6 +98,9 @@ static inline TRCanvasCamera TRMakeCanvasCamera(CGFloat x, CGFloat y, CGFloat sc
    when it ends. For slow machines with many children; off by default. */
 @property (nonatomic) BOOL snapshotsWhileMoving;
 
+/* Painted under the children (background-color on <canvas>); nil: none. */
+@property (nonatomic, copy, nullable) NSColor *backgroundColor;
+
 /* The view the children are in (world coordinates, flipped). */
 @property (nonatomic, readonly) NSView *worldView;
 

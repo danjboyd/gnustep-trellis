@@ -826,21 +826,25 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 - (void)timerFired:(id)timer { (void)timer; [self fire]; }
 @end
 
-/* One NSTimer, added to its run-loop modes once and moved with
-   -setFireDate: after that. A timer made per use and added to several
-   modes stays in each mode's list after it fires until that mode next
-   runs; GNUstep's NSModalPanelRunLoopMode and NSEventTrackingRunLoopMode
-   rarely run, so a burst of deferred layouts (or wheel notches, or
-   animations) left thousands there ("there are 1000 timers scheduled in
-   mode ...", seen in Mail), each one walked by the next menu or panel. */
+/* Deadlines on a few shared NSTimers. Each set of run-loop modes has one
+   repeating NSTimer, added to those modes once and moved with
+   -setFireDate: to the earliest armed deadline; a TRRearmTimer is a
+   deadline on it. A timer made per use and added to several modes stays
+   in each mode's list after it fires (or is invalidated) until that mode
+   next runs; GNUstep's NSModalPanelRunLoopMode and
+   NSEventTrackingRunLoopMode rarely run, so a burst of deferred layouts
+   left thousands there ("there are 1000 timers scheduled in mode ...",
+   seen in Mail), and so did one long-lived timer per box that ever had a
+   burst: up to 5,000 after 45 minutes (mail-client). Now there is one per
+   mode set, whatever the number of boxes. */
 @interface TRRearmTimer : NSObject
 {
 @public
-  NSTimer *_timer;
   __weak id _target;
   SEL _action;
   NSArray *_modes;
   NSTimeInterval _repeat;   /* > 0: fire every _repeat seconds until -stop */
+  NSTimeInterval _due;      /* reference-date seconds, while armed */
   BOOL _armed;
 }
 - (void)fireAfter:(NSTimeInterval)delay;
@@ -848,6 +852,62 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 - (void)stop;
 - (BOOL)armed;
 - (void)invalidate;
+@end
+
+/* One shared NSTimer and the deadlines on it, per mode set. */
+@interface TRDeadlineClock : NSObject
+{
+@public
+  NSTimer *_timer;
+  NSHashTable *_armed;   /* weak TRRearmTimers */
+}
+@end
+
+static NSMutableDictionary<NSString *, TRDeadlineClock *> *gTRClocks;
+
+@implementation TRDeadlineClock
++ (TRDeadlineClock *)clockForModes:(NSArray *)modes
+{
+  NSString *key = [modes componentsJoinedByString: @"|"];
+  if (gTRClocks == nil) gTRClocks = [NSMutableDictionary dictionary];
+  TRDeadlineClock *c = gTRClocks[key];
+  if (c == nil)
+    {
+      c = [TRDeadlineClock new];
+      c->_armed = [NSHashTable weakObjectsHashTable];
+      c->_timer = [[NSTimer alloc] initWithFireDate: [NSDate distantFuture] interval: 1e6 target: c
+                                           selector: @selector(tick:) userInfo: nil repeats: YES];
+      for (NSString *m in modes) [[NSRunLoop currentRunLoop] addTimer: c->_timer forMode: m];
+      gTRClocks[key] = c;
+    }
+  return c;
+}
+- (void)rearm
+{
+  NSTimeInterval next = DBL_MAX;
+  for (TRRearmTimer *t in _armed) if (t->_armed && t->_due < next) next = t->_due;
+  [_timer setFireDate: next == DBL_MAX ? [NSDate distantFuture] : [NSDate dateWithTimeIntervalSinceReferenceDate: next]];
+}
+- (void)tick:(NSTimer *)timer
+{
+  (void)timer;
+  NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+  NSMutableArray *due = [NSMutableArray array];
+  for (TRRearmTimer *t in [_armed allObjects])
+    if (t->_armed && t->_due <= now + 0.0005) [due addObject: t];
+  for (TRRearmTimer *t in due)
+    {
+      if (t->_repeat > 0) t->_due = now + t->_repeat;
+      else { t->_armed = NO; [_armed removeObject: t]; }
+    }
+  [self rearm];
+  for (TRRearmTimer *t in due)
+    {
+      id target = t->_target;
+      if (target == nil) { [t invalidate]; continue; }
+      ((void (*)(id, SEL, id))objc_msgSend)(target, t->_action, t);
+    }
+}
 @end
 
 @implementation TRRearmTimer
@@ -861,18 +921,11 @@ static TRRearmTimer *TRRearmTimerMake(id target, SEL action, NSArray *modes)
 }
 - (void)fireAfter:(NSTimeInterval)delay
 {
-  NSDate *when = [NSDate dateWithTimeIntervalSinceNow: MAX(0, delay)];
-  if (_timer == nil)
-    {
-      /* Repeating, so the run loop keeps it after it fires; -tick: moves
-         it to the next fire date, or far off when nothing is due. */
-      _timer = [[NSTimer alloc] initWithFireDate: when interval: 1e6 target: self
-                                        selector: @selector(tick:) userInfo: nil repeats: YES];
-      for (NSString *m in _modes) [[NSRunLoop currentRunLoop] addTimer: _timer forMode: m];
-    }
-  else
-    [_timer setFireDate: when];
+  _due = [NSDate timeIntervalSinceReferenceDate] + MAX(0, delay);
   _armed = YES;
+  TRDeadlineClock *c = [TRDeadlineClock clockForModes: _modes];
+  [c->_armed addObject: self];
+  [c rearm];
 }
 - (void)repeatEvery:(NSTimeInterval)interval
 {
@@ -881,28 +934,23 @@ static TRRearmTimer *TRRearmTimerMake(id target, SEL action, NSArray *modes)
 }
 - (void)stop
 {
+  if (!_armed && _repeat == 0) return;
   _armed = NO;
   _repeat = 0;
-  [_timer setFireDate: [NSDate distantFuture]];
+  TRDeadlineClock *c = gTRClocks[[_modes componentsJoinedByString: @"|"]];
+  if (c) { [c->_armed removeObject: self]; [c rearm]; }
 }
 - (BOOL)armed { return _armed; }
-- (void)invalidate
+- (void)invalidate { [self stop]; }
+- (void)dealloc
 {
-  _armed = NO;
-  [_timer invalidate];
-  _timer = nil;
-}
-- (void)tick:(NSTimer *)timer
-{
-  (void)timer;
-  id target = _target;
-  if (target == nil) { [self invalidate]; return; }
-  if (!_armed) { [_timer setFireDate: [NSDate distantFuture]]; return; }
-  if (_repeat > 0) [_timer setFireDate: [NSDate dateWithTimeIntervalSinceNow: _repeat]];
-  else { _armed = NO; [_timer setFireDate: [NSDate distantFuture]]; }
-  ((void (*)(id, SEL, id))objc_msgSend)(target, _action, self);
+  /* Weakly held by its clock: nothing to take off a run loop. */
 }
 @end
+
+/* How many NSTimers Trellis keeps on the run loop for deadlines (one per
+   mode set in use): for tests. */
+NSUInteger TRDeadlineTimerCount(void) { return [gTRClocks count]; }
 
 /* A scheduled layout runs as a run-loop performer in the modes a window
    displays in (GNUstep's autodisplay uses these three), so it isn't held

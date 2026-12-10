@@ -217,7 +217,7 @@ static void TRUsage(void)
   fprintf(stderr,
     "usage: trellis-render (Screen.trellis [--sample S.json] | --screen NAME)\n"
     "                      [--width W | --widths W1,W2,...] [--height H]\n"
-    "                      [--png out.png] [--json out.json] [--outlines] [--lint] [--theme NAME]\n"
+    "                      [--png out.png] [--json out.json] [--outlines] [--lint] [--theme NAME] [--pack roles.trellis]\n"
     "                      [--appearance light|dark] [-DefaultsKey value ...]\n"
     "screens: %s\n", [[TRSampleScreenNames() componentsJoinedByString: @", "] UTF8String]);
   exit(2);
@@ -232,7 +232,7 @@ int main(int argc, const char **argv)
       NSMutableArray *widths = [NSMutableArray array];
       double height = NAN;
       BOOL outlines = NO, printLint = NO;
-      NSString *theme = nil, *appearance = nil;
+      NSString *theme = nil, *appearance = nil, *packPath = nil;
       for (int i = 1; i < argc; i++)
         {
           NSString *a = args[i];
@@ -253,6 +253,7 @@ int main(int argc, const char **argv)
           else if ([a isEqualToString: @"--theme"] && next) { theme = next; i++; }
           else if ([a isEqualToString: @"--sample"] && next) { samplePath = next; i++; }
           else if ([a isEqualToString: @"--appearance"] && next) { appearance = next; i++; }
+          else if ([a isEqualToString: @"--pack"] && next) { packPath = next; i++; }
           /* -Key value: an NSUserDefaults argument (GNUstep already put it
              in the argument domain), e.g. -GnomeThemeColorScheme force-dark. */
           else if ([a hasPrefix: @"-"] && ![a hasPrefix: @"--"] && next) i++;
@@ -309,6 +310,26 @@ int main(int argc, const char **argv)
 #ifdef GNUSTEP
       [NSApplication sharedApplication];
 #endif
+      /* --pack FILE: a role pack registered for the active theme, as an app
+         would, so a pack can be tried without installing a theme. The file
+         is parsed again after it, so its tokens are in scope. */
+      if (packPath)
+        {
+          NSError *err = nil;
+          TRRolePack *pk = [TRRolePack packWithComponentsFile: packPath error: &err];
+          if (pk == nil)
+            {
+              fprintf(stderr, "trellis-render: the role pack %s doesn't load: %s\n", [packPath UTF8String],
+                      [[err localizedDescription] UTF8String]);
+              return 3;
+            }
+          [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
+          if (file)
+            {
+              doc = [TRMarkupDocument documentWithContentsOfFile: file error: &err];
+              if (doc == nil) TRDie(1, @"%@", [err localizedDescription]);
+            }
+        }
       /* On macOS no NSApplication or window is created: the view tree draws
          straight into a bitmap (cacheDisplayInRect:), so rendering never
          needs a WindowServer/Aqua session and is safe over ssh. */

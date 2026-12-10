@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a `<split>` with a `collapse-below="auto"` pane could overflow the stack and crash at some window widths under a theme with other metrics (Adwaita, Gumdrop; the pack gallery's sidebar-list-detail, in 0.13.0 to 0.13.2). The pane flipped between shown and hidden on every pass, and rebuilding the key-view loop inside a layout ran the next layout at once. Now a layout scheduled then waits for the run loop, and a folded pane unfolds only once the split is 16pt wider than where it folded.
 - **Added:** `<components header-items="native">` in a role pack: a `<window-header>` button with `icon=` becomes a native toolbar item, its icon (24pt, or `--tr-header-icon-size`) above its title as the toolbar's own caption, instead of the styled button as the item's view. GNUstep's toolbar drops custom views taller than 32pt, so an icon-above-label button vanished from the bar (fun-themes, Gumdrop). A click, the overflow menu and the button's key equivalent all press the button, so its action, `confirm=` and enabled state still apply. The default, `view`, is unchanged.
 - **Added:** the pack gallery (`Tests/Packs/gallery/`, ten standard role-only screens) and `scripts/pack-check.sh`, which renders them under a theme in each appearance and width, fails on lint errors and pack load errors, and writes a contact sheet. See docs/pack-testing.md.
 - **Added:** `trellis-render --json` lists which pack drew each role (`rolePacks`), the active theme name and any `packError`.

@@ -261,6 +261,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/api-compat.m -o obj/gui-tests/api-compat $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/apply-skip.m -o obj/gui-tests/apply-skip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-root-layout.m -o obj/gui-tests/scroll-root-layout $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-fold-loop.m -o obj/gui-tests/split-fold-loop $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/schedule.m -o obj/gui-tests/schedule $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/resize-fresh.m -o obj/gui-tests/resize-fresh $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/template-compile.m -o obj/gui-tests/template-compile $(GUI_TEST_LIBS)
@@ -343,6 +344,8 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-root-layout > obj/gui-tests/scrollroot.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/scrollroot.log; then echo "SCROLLROOT FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scrollroot.log | grep -E "^FAIL|SCROLLROOT"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-fold-loop > obj/gui-tests/splitfold.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/splitfold.log | grep -E "^FAIL|SPLITFOLD"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/schedule > obj/gui-tests/schedule.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/schedule.log; then echo "SCHEDULE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/schedule.log | grep -E "^FAIL|SCHEDULE"; \

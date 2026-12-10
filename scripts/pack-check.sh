@@ -2,6 +2,7 @@
 # pack-check: render the pack gallery under a theme and gate on the result.
 #
 #   scripts/pack-check.sh --theme Adwaita [--theme-bundle path/Adwaita.theme]
+#       [--pack path/roles.trellis]   (registered for the theme, as an app would)
 #       [--appearances "light dark"] [--widths "480 900"] [--views "chat stress"]
 #       [--env-hook path/hook.sh] [--trellis BUILD_DIR] [--out DIR]
 #
@@ -25,11 +26,12 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 
-theme="" bundle="" appearances="light dark" widths="" views="" hook="" build="$ROOT/obj" out=""
+theme="" bundle="" pack="" appearances="light dark" widths="" views="" hook="" build="$ROOT/obj" out=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --theme) theme=$2; shift 2;;
     --theme-bundle) bundle=$2; shift 2;;
+    --pack) pack=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift 2;;
     --appearances) appearances=$2; shift 2;;
     --widths) widths=$2; shift 2;;
     --views) views=$2; shift 2;;
@@ -69,6 +71,7 @@ while read -r name file height vwidths; do
       args=("$build/trellis-render" "$ROOT/$file" --width "$w" --height "$height"
             --png "$out/png/$tag.png" --json "$out/json/$tag.json" --lint)
       [ "$theme" = "GNUstep" ] || args+=(--theme "$theme")
+      [ -z "$pack" ] || args+=(--pack "$pack")
       if [ -n "$hook" ]; then
         ( . "$hook" "$a"; "$HERE/run-headless.sh" "${args[@]}" ) > "$out/log/$tag.log" 2>&1
       else

@@ -291,6 +291,20 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
 - (NSView *)hitTest:(NSPoint)p { NSView *h = [super hitTest: p]; return h == self ? nil : h; }
 @end
 
+/* A template for virtual items: a <template> element or a factory, and
+   its pool of views to reuse. */
+@interface TRCanvasTemplate : NSObject
+{
+@public
+  TRMarkupElement *element;
+  TRMarkupDocument *document;
+  NSView *(^factory)(void);
+  NSMutableArray<NSView *> *pool;
+}
+@end
+@implementation TRCanvasTemplate
+@end
+
 @interface TRCanvasAnchorSpec : NSObject
 @property (nonatomic, copy) NSString *anchorKey;
 @property (nonatomic) TRCanvasAnchor at;
@@ -341,6 +355,15 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   NSMutableDictionary<NSString *, NSNumber *> *_z;
   TRCanvasPins *_pins;
   NSArray<NSNumber *> *_thresholds;   /* cached; nil: work it out */
+  /* Virtual items. */
+  NSArray<NSString *> *_vKeys;
+  NSMutableArray<NSValue *> *_vFrames;
+  NSArray<NSNumber *> *_vSource;   /* each entry's index in the data source */
+  NSDictionary<NSString *, NSNumber *> *_vIndex;
+  NSMutableDictionary<NSString *, TRCanvasTemplate *> *_templates;
+  NSMapTable<NSView *, NSString *> *_viewTemplate;
+  NSMutableSet<NSString *> *_realized;
+  BOOL _realizing;
   CGFloat _thresholdScale;            /* the scale the children last saw */   /* the world's subviews, back to front, before the dragged ones came up */
   TRCanvasLayer *_under, *_over;
   TRCanvasSnapshot *_snapshot;
@@ -353,6 +376,10 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
     {
       _camera = TRMakeCanvasCamera(0, 0, 1);
       _thresholdScale = 1;
+      _overscan = 200;
+      _templates = [NSMutableDictionary dictionary];
+      _viewTemplate = [NSMapTable weakToStrongObjectsMapTable];
+      _realized = [NSMutableSet set];
       _minZoom = 0.1;
       _maxZoom = 4;
       _children = [NSMutableDictionary dictionary];
@@ -424,6 +451,7 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   [_over setFrame: b];
   [_pins setFrame: b];
   [self placeOverlaysAnchoredTo: nil screenOnly: YES];
+  if (_dataSource) [self updateRealization];
   [self checkZoomThresholds];
   [_over setNeedsDisplay: YES];
   if (_snapGrid > 0 && _drag) [_under setNeedsDisplay: YES];
@@ -524,9 +552,9 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
 
 - (BOOL)zoomToFitKey:(NSString *)key animated:(BOOL)animated
 {
-  NSView *v = _children[key];
-  if (v == nil) return NO;
-  [self glideCameraTo: [self cameraFittingRect: [v frame] margin: 24] animated: animated];
+  NSRect f = [self frameForKey: key];
+  if (_children[key] == nil && _vIndex[key] == nil) return NO;
+  [self glideCameraTo: [self cameraFittingRect: f margin: 24] animated: animated];
   return YES;
 }
 
@@ -534,6 +562,7 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
 {
   NSRect all = NSZeroRect;
   for (NSView *v in [_children objectEnumerator]) all = NSIsEmptyRect(all) ? [v frame] : NSUnionRect(all, [v frame]);
+  for (NSValue *fv in _vFrames) all = NSIsEmptyRect(all) ? [fv rectValue] : NSUnionRect(all, [fv rectValue]);
   if (NSIsEmptyRect(all)) return;
   [self glideCameraTo: [self cameraFittingRect: all margin: 24] animated: animated];
 }
@@ -652,6 +681,182 @@ static NSSize TRCanvasChildSize(NSView *v)
   _thresholds = nil;
   [self applyZOrder];
   [self placeOverlaysAnchoredTo: key screenOnly: NO];
+  [_world setNeedsDisplay: YES];
+}
+
+/* ---- Virtual items ---- */
+
+- (void)setDataSource:(id<TRCanvasDataSource>)ds
+{
+  _dataSource = ds;
+  [self reloadData];
+}
+
+- (void)registerTemplateElement:(TRMarkupElement *)element ofDocument:(TRMarkupDocument *)document
+{
+  NSString *name = element.attributes[@"id"];
+  if (name == nil) return;
+  TRCanvasTemplate *t = [TRCanvasTemplate new];
+  t->element = element;
+  t->document = document;
+  t->pool = [NSMutableArray array];
+  _templates[name] = t;
+  if (_defaultTemplate == nil) _defaultTemplate = [name copy];
+}
+
+- (void)registerViewFactory:(NSView *(^)(void))factory forTemplate:(NSString *)name
+{
+  if (factory == nil || name == nil) return;
+  TRCanvasTemplate *t = [TRCanvasTemplate new];
+  t->factory = [factory copy];
+  t->pool = [NSMutableArray array];
+  _templates[name] = t;
+  if (_defaultTemplate == nil) _defaultTemplate = [name copy];
+}
+
+- (NSInteger)virtualItemCount { return (NSInteger)[_vKeys count]; }
+- (NSArray<NSString *> *)realizedKeys { return [[_realized allObjects] sortedArrayUsingSelector: @selector(compare:)]; }
+- (NSUInteger)pooledViewCount
+{
+  NSUInteger n = 0;
+  for (TRCanvasTemplate *t in [_templates objectEnumerator]) n += [t->pool count];
+  return n;
+}
+
+- (NSString *)templateForIndex:(NSInteger)i
+{
+  NSString *name = nil;
+  if ([_dataSource respondsToSelector: @selector(canvas:templateForItemAtIndex:)])
+    name = [_dataSource canvas: self templateForItemAtIndex: i];
+  if (name == nil || _templates[name] == nil) name = _defaultTemplate;
+  if (_templates[name] == nil && [_templates count] == 1) name = [[_templates allKeys] firstObject];
+  return name;
+}
+
+- (NSView *)dequeueViewForTemplate:(NSString *)name
+{
+  TRCanvasTemplate *t = _templates[name];
+  if (t == nil) return nil;
+  if ([t->pool count])
+    {
+      NSView *v = [t->pool lastObject];
+      [t->pool removeLastObject];
+      return v;
+    }
+  NSView *v = nil;
+  if (t->factory) v = t->factory();
+  else if (t->element)
+    {
+      NSError *err = nil;
+      v = [TRLoader instantiateTemplateElement: t->element ofDocument: t->document error: &err];
+      if (v == nil) NSLog(@"TRCanvasView: template '%@': %@", name, [err localizedDescription]);
+    }
+  if (v == nil) return nil;
+  if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v setManagesKeyViewLoop: NO];
+  [_viewTemplate setObject: name forKey: v];
+  return v;
+}
+
+- (void)realizeIndex:(NSInteger)i
+{
+  NSString *key = _vKeys[i];
+  NSInteger si = [_vSource[i] integerValue];
+  NSView *v = [self dequeueViewForTemplate: [self templateForIndex: si]];
+  if (v == nil) return;
+  NSRect f = [_vFrames[i] rectValue];
+  [_dataSource canvas: self configureView: v forItemAtIndex: si];
+  [v setFrame: f];
+  [_world addSubview: v];
+  _children[key] = v;
+  [_order addObject: key];
+  [_keyOfView setObject: key forKey: v];
+  [_realized addObject: key];
+  if ([v isKindOfClass: [TRBoxView class]])
+    {
+      ((TRBoxView *)v).node.trellisZoom = _thresholdScale;
+      [(TRBoxView *)v layoutTrellis];
+    }
+}
+
+- (void)unrealizeKey:(NSString *)key
+{
+  NSView *v = _children[key];
+  _realizing = YES;
+  [self removeChildForKey: key];
+  _realizing = NO;
+  [_realized removeObject: key];
+  NSString *name = v ? [_viewTemplate objectForKey: v] : nil;
+  TRCanvasTemplate *t = name ? _templates[name] : nil;
+  if (t && [t->pool count] < 64) [t->pool addObject: v];
+}
+
+/* Views for the items that meet the visible world rect plus overscan;
+   the rest go back to their pools. A dragged item keeps its view. */
+- (void)updateRealization
+{
+  if (_dataSource == nil || [_vKeys count] == 0) return;
+  CGFloat pad = _overscan / _camera.scale;
+  NSRect want = NSInsetRect([self visibleWorldRect], -pad, -pad);
+  NSMutableSet *keep = [NSMutableSet set];
+  NSMutableArray *add = [NSMutableArray array];
+  for (NSUInteger i = 0; i < [_vKeys count]; i++)
+    if (NSIntersectsRect([_vFrames[i] rectValue], want))
+      {
+        [keep addObject: _vKeys[i]];
+        if (![_realized containsObject: _vKeys[i]]) [add addObject: @(i)];
+      }
+  for (NSString *k in [_realized allObjects])
+    if (![keep containsObject: k] && ![_drag.keys containsObject: k]) [self unrealizeKey: k];
+  BOOL added = [add count] > 0;
+  for (NSNumber *n in add) [self realizeIndex: [n integerValue]];
+  if (added)
+    {
+      _thresholds = nil;
+      [self applyZOrder];
+      for (NSNumber *n in add) [self placeOverlaysAnchoredTo: _vKeys[[n integerValue]] screenOnly: NO];
+      [_world setNeedsDisplay: YES];
+      [_over setNeedsDisplay: YES];
+    }
+}
+
+- (void)reloadData
+{
+  NSInteger n = _dataSource ? [_dataSource numberOfItemsInCanvas: self] : 0;
+  NSMutableArray *keys = [NSMutableArray array];
+  NSMutableArray *frames = [NSMutableArray array];
+  NSMutableDictionary *index = [NSMutableDictionary dictionary];
+  NSMutableArray *source = [NSMutableArray array];
+  for (NSInteger i = 0; i < n; i++)
+    {
+      NSString *k = [_dataSource canvas: self keyForItemAtIndex: i];
+      if (k == nil || index[k] || (_children[k] && ![_realized containsObject: k])) continue;   /* a repeat, or a markup child's key */
+      index[k] = @([keys count]);
+      [keys addObject: k];
+      [frames addObject: [NSValue valueWithRect: [_dataSource canvas: self frameForItemAtIndex: i]]];
+      [source addObject: @(i)];
+    }
+  _vSource = source;
+  _vKeys = keys;
+  _vFrames = frames;
+  _vIndex = index;
+  for (NSString *k in [_realized allObjects])
+    if (index[k] == nil) [self unrealizeKey: k];
+  [self reloadItemsForKeys: [_realized allObjects]];
+  [self updateRealization];
+}
+
+- (void)reloadItemsForKeys:(NSArray<NSString *> *)keys
+{
+  for (NSString *k in keys)
+    {
+      NSNumber *i = _vIndex[k];
+      NSView *v = _children[k];
+      if (i == nil || v == nil || ![_realized containsObject: k]) continue;
+      [_dataSource canvas: self configureView: v forItemAtIndex: [_vSource[[i integerValue]] integerValue]];
+      if (_glides[k] == nil && !(_drag && [_drag.keys containsObject: k])) [v setFrame: [_vFrames[[i integerValue]] rectValue]];
+      if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v layoutTrellis];
+      [self placeOverlaysAnchoredTo: k screenOnly: NO];
+    }
   [_world setNeedsDisplay: YES];
 }
 
@@ -852,7 +1057,7 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
   [_anchors removeObjectForKey: key];
   [_z removeObjectForKey: key];
   [self placeOverlaysAnchoredTo: key screenOnly: NO];   /* its overlays hide */
-  if ([_selected containsObject: key])
+  if ([_selected containsObject: key] && !(_realizing && _vIndex[key]))
     {
       NSMutableArray *sel = [_selected mutableCopy];
       [sel removeObject: key];
@@ -867,9 +1072,15 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
 - (NSPoint)positionForKey:(NSString *)key
 {
   NSArray *g = _glides[key];
-  return g ? [g[1] pointValue] : [_children[key] frame].origin;
+  return g ? [g[1] pointValue] : [self frameForKey: key].origin;
 }
-- (NSRect)frameForKey:(NSString *)key { NSView *v = _children[key]; return v ? [v frame] : NSZeroRect; }
+- (NSRect)frameForKey:(NSString *)key
+{
+  NSView *v = _children[key];
+  if (v) return [v frame];
+  NSNumber *i = _vIndex[key];
+  return i ? [_vFrames[[i integerValue]] rectValue] : NSZeroRect;
+}
 
 - (void)setPosition:(NSPoint)position forKey:(NSString *)key
 {
@@ -968,7 +1179,7 @@ static BOOL TRCanvasWantsPress(NSView *v)
 - (void)setSelectedKeys:(NSArray<NSString *> *)keys
 {
   NSMutableArray *sel = [NSMutableArray array];
-  for (NSString *k in keys) if (_children[k] && ![sel containsObject: k]) [sel addObject: k];
+  for (NSString *k in keys) if ((_children[k] || _vIndex[k]) && ![sel containsObject: k]) [sel addObject: k];
   _selected = [sel copy];
   [_over setNeedsDisplay: YES];
 }
@@ -1294,6 +1505,9 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
         for (NSString *k in _order)
           if (!_anchors[k] && ![_children[k] isHidden] && NSIntersectsRect([_children[k] frame], _marquee) && ![sel containsObject: k])
             [sel addObject: k];
+        for (NSUInteger vi = 0; vi < [_vKeys count]; vi++)
+          if (NSIntersectsRect([_vFrames[vi] rectValue], _marquee) && ![sel containsObject: _vKeys[vi]])
+            [sel addObject: _vKeys[vi]];
         [self changeSelection: sel];
         [_over setNeedsDisplay: YES];
         _lastDrag = p;

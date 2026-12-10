@@ -121,6 +121,26 @@ typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
 - (void)canvasSelectionDidChange:(TRCanvasView *)canvas;
 @end
 
+@class TRMarkupDocument, TRMarkupElement;
+
+/* A canvas with many children (since 0.14): the app supplies keys,
+   world frames and templates, and only the items near the view get
+   views (the visible world rect plus overscan), reused per template as
+   the camera moves. A realized item is an ordinary child: it drags,
+   selects and carries overlays like one. */
+@protocol TRCanvasDataSource <NSObject>
+- (NSInteger)numberOfItemsInCanvas:(TRCanvasView *)canvas;
+- (NSString *)canvas:(TRCanvasView *)canvas keyForItemAtIndex:(NSInteger)index;
+/* World coordinates; the size is the view's. */
+- (NSRect)canvas:(TRCanvasView *)canvas frameForItemAtIndex:(NSInteger)index;
+/* Fill a view made from the item's template. A reused view still holds
+   the last item's content: set everything the template shows. */
+- (void)canvas:(TRCanvasView *)canvas configureView:(NSView *)view forItemAtIndex:(NSInteger)index;
+@optional
+/* The template (or factory) name; default: defaultTemplate. */
+- (nullable NSString *)canvas:(TRCanvasView *)canvas templateForItemAtIndex:(NSInteger)index;
+@end
+
 @interface TRCanvasView : NSView
 
 /* Camera. Setting it clamps the scale to minZoom...maxZoom. */
@@ -207,6 +227,25 @@ typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
 @property (nonatomic, weak, nullable) id target;
 @property (nonatomic, nullable) SEL zoomAction;
 @property (nonatomic, nullable) SEL panAction;
+
+/* Virtual items (TRCanvasDataSource). Setting a data source loads it;
+   -reloadData after the items change (count, keys, frames), and
+   -reloadItemsForKeys: when only their content did. Templates come from
+   <template id="..."> children of <canvas> (the first is the default),
+   or from factories. Items with views come and go as the camera moves;
+   their keys work everywhere a key does (frameForKey:, zoomToFitKey:,
+   selectedKeys, anchor=), realized or not. */
+@property (nonatomic, weak, nullable) id<TRCanvasDataSource> dataSource;
+- (void)reloadData;
+- (void)reloadItemsForKeys:(NSArray<NSString *> *)keys;
+- (void)registerTemplateElement:(TRMarkupElement *)element ofDocument:(TRMarkupDocument *)document;
+- (void)registerViewFactory:(NSView *(^)(void))factory forTemplate:(NSString *)name;
+@property (nonatomic, copy, nullable) NSString *defaultTemplate;
+/* Beyond the visible rect, in screen points (default 200). */
+@property (nonatomic) CGFloat overscan;
+@property (nonatomic, readonly) NSArray<NSString *> *realizedKeys;
+@property (nonatomic, readonly) NSUInteger pooledViewCount;
+@property (nonatomic, readonly) NSInteger virtualItemCount;
 
 /* Zoom-level styles: @zoom (max-scale: 0.4) { ... } and
    @zoom (min-scale: 1.6) { ... } apply inside the canvas's children while

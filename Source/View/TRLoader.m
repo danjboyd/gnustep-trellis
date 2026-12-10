@@ -2292,6 +2292,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       cv.backgroundDragSelects = [bd isEqualToString: @"select"];
       if ([owner conformsToProtocol: @protocol(TRCanvasDelegate)]) cv.delegate = owner;
+      if (a[@"overscan"]) cv.overscan = [a[@"overscan"] doubleValue];
+      if (a[@"template"]) cv.defaultTemplate = a[@"template"];
       if (a[@"zoom-thresholds"])
         {
           NSMutableArray *ts = [NSMutableArray array];
@@ -2342,6 +2344,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       NSMutableArray *anchored = [NSMutableArray array];   /* @[element, anchor key] */
       for (TRMarkupElement *c in e.children)
         {
+          if ([c.name isEqualToString: @"template"])
+            {
+              /* For virtual items (TRCanvasDataSource): not drawn itself. */
+              if (c.attributes[@"id"] == nil || [c.children count] != 1)
+                {
+                  if (error) *error = TRLoadError(doc, c, @"<template> in a <canvas> needs an id and exactly one child");
+                  return nil;
+                }
+              [cv registerTemplateElement: c ofDocument: doc];
+              continue;
+            }
           NSView *child = [self viewForElement: c document: doc owner: owner error: error];
           if (child == nil) return nil;
           NSView *placed = child;
@@ -2415,8 +2428,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           NSString *z = st.otherDeclarations[@"z-index"];
           if (z && ![z isEqualToString: @"auto"]) [cv setZIndex: [z integerValue] forKey: key];
         }
+      if ([owner conformsToProtocol: @protocol(TRCanvasDataSource)]) cv.dataSource = owner;
       for (NSArray *pair in anchored)
-        if ([cv childViewForKey: pair[1]] == nil)
+        if ([cv childViewForKey: pair[1]] == nil && NSIsEmptyRect([cv frameForKey: pair[1]]))
           {
             if (error) *error = TRLoadErrorOfKind(doc, pair[0], @"prop", @"anchor=\"%@\": no child of this <canvas> has that key", pair[1]);
             return nil;

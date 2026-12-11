@@ -325,9 +325,34 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
   return TRIconVectorImage(icon, size, mirrored);
 }
 
+/* Tinted masks built (tests count them). */
+static NSUInteger gTRIconMaskBuilds;
+NSUInteger TRIconMaskBuildCount(void) { return gTRIconMaskBuilds; }
+
+/* A colour as resolved now (a system colour follows the appearance), for
+   comparing against the one a cached mask was made in. */
+static NSString *TRIconTintKey(NSColor *c)
+{
+#ifdef GNUSTEP
+  NSColor *rgb = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+  NSColor *rgb = [c colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
+  if (rgb == nil) return [c description];
+  return [NSString stringWithFormat: @"%.4f %.4f %.4f %.4f", [rgb redComponent], [rgb greenComponent],
+                   [rgb blueComponent], [rgb alphaComponent]];
+}
+
 @implementation TRIconImageView
 {
   CGFloat _drawnSize;
+  /* The symbolic image in its tint, made once: building one is a new
+     image with lockFocus, on GNUstep a new X window (mail-client: on
+     every sidebar, toolbar and row repaint). Rebuilt only when the image,
+     the colour or the size changes. */
+  NSImage *_mask, *_maskSource;
+  NSString *_maskTint;
+  NSSize _maskSize;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -386,6 +411,12 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
     {
       /* The shape in the text colour: fill, keep only where the image is. */
       NSColor *tint = _iconColor ?: [NSColor controlTextColor];
+      NSString *tintKey = TRIconTintKey(tint);
+      if (_mask != nil && _maskSource == img && NSEqualSizes(_maskSize, d) && [_maskTint isEqualToString: tintKey])
+        img = _mask;
+      else
+        {
+      gTRIconMaskBuilds++;
       NSImage *mask = [[NSImage alloc] initWithSize: d];
       [mask lockFocus];
       [tint set];
@@ -398,7 +429,12 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
              fraction: 1 respectFlipped: NO hints: nil];
 #endif
       [mask unlockFocus];
+      _maskSource = img;
+      _maskTint = tintKey;
+      _maskSize = d;
+      _mask = mask;
       img = mask;
+        }
     }
 #ifdef GNUSTEP
   [img drawInRect: r fromRect: NSZeroRect operation: NSCompositeSourceOver

@@ -129,6 +129,38 @@ int main(void)
       [solid addRepresentation: opaque];
       [solid setName: @"window-close-symbolic"];
       Expect("a theme image named window-close-symbolic is used for close", Ink(Pixels(TRIconImage(@"close", 16, NO))) > 900);
+      {
+        /* A symbolic icon's tinted mask is made once, not on every draw
+           (each one is a new X window on GNUstep; mail-client). */
+        extern NSUInteger TRIconMaskBuildCount(void);
+        TRIconImageView *iv = [[TRIconImageView alloc] initWithFrame: NSMakeRect(0, 0, 16, 16)];
+        NSUInteger n0 = TRIconMaskBuildCount();
+        iv.iconName = @"close";
+        [iv setImage: TRIconImage(@"close", 16, NO)];
+        NSWindow *iw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 64, 64) styleMask: NSWindowStyleMaskBorderless
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [iw setReleasedWhenClosed: NO];
+        [[iw contentView] addSubview: iv];
+        [iw orderFront: nil];
+        for (int i = 0; i < 5; i++) [iv display];
+        Expect("a symbolic icon shown and drawn five more times builds its tinted mask once",
+               TRIconImageIsSymbolic([iv image]) && TRIconMaskBuildCount() - n0 == 1);
+        iv.iconColor = [NSColor redColor];
+        [iv display];
+        [iv display];
+        Expect("...a new colour builds it once more", TRIconMaskBuildCount() - n0 == 2);
+        iv.iconColor = [NSColor colorWithCalibratedRed: 1 green: 0 blue: 0 alpha: 1];
+        [iv display];
+        Expect("...the same colour made anew doesn't", TRIconMaskBuildCount() - n0 == 2);
+        /* The same symbolic image drawn larger (no icon name: not redrawn for the size). */
+        NSImage *sym = [iv image];
+        iv.iconName = nil;
+        [iv setFrame: NSMakeRect(0, 0, 32, 32)];
+        [iv setImage: sym];
+        [iv display];
+        Expect("...nor does a new size skip it", TRIconMaskBuildCount() - n0 == 3);
+        [iw close];
+      }
       Expect("an icon the theme lacks falls back to the vector one",
              Diff(Pixels(TRIconImage(@"plus", 16, NO)), Pixels(TRIconVectorImage(@"plus", 16, NO))) == 0);
       NSImage *rtl = [[NSImage alloc] initWithSize: NSMakeSize(16, 16)];

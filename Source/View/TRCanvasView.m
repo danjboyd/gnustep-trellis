@@ -17,7 +17,14 @@
 
 #ifdef GNUSTEP
 #define TRCanvasSourceOver NSCompositeSourceOver
+#ifdef _WIN32
+/* kernel32, declared here rather than through <windows.h> (its BOOL
+   clashes with Objective-C's in an AppKit file). */
+__declspec(dllimport) void *__stdcall GetModuleHandleA(const char *name);
+__declspec(dllimport) void *__stdcall GetProcAddress(void *module, const char *name);
+#else
 #include <dlfcn.h>
+#endif
 #import <objc/runtime.h>
 #else
 #define TRCanvasSourceOver NSCompositingOperationSourceOver
@@ -165,9 +172,16 @@ static BOOL TRPrepareUnhintedText(void)
   Class gs = NSClassFromString(@"CairoGState");
   Method sm = gs ? class_getInstanceMethod(gs, NSSelectorFromString(@"GSShowGlyphsWithAdvances:::")) : NULL;
   if (m == NULL || iv == NULL || sm == NULL) return NO;
+#ifdef _WIN32
+  /* MSYS2's cairo (winuitheme: there's no dlfcn.h on Windows). */
+  void *h = GetModuleHandleA("libcairo-2.dll");
+  if (h == NULL) return NO;
+#define TRSYM(field, name) gTRCairo.field = (__typeof__(gTRCairo.field))GetProcAddress(h, name); if (gTRCairo.field == NULL) return NO
+#else
   void *h = dlopen("libcairo.so.2", RTLD_LAZY | RTLD_NOLOAD);
   if (h == NULL) h = RTLD_DEFAULT;
 #define TRSYM(field, name) gTRCairo.field = (__typeof__(gTRCairo.field))dlsym(h, name); if (gTRCairo.field == NULL) return NO
+#endif
   TRSYM(getFace, "cairo_scaled_font_get_font_face");
   TRSYM(getFontMatrix, "cairo_scaled_font_get_font_matrix");
   TRSYM(getCTM, "cairo_scaled_font_get_ctm");

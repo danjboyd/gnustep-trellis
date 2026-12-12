@@ -884,7 +884,12 @@ static NSUInteger gTRKeyLoopInLayout;
 {
 @public
   NSTimer *_timer;
-  NSHashTable *_armed;   /* weak TRRearmTimers */
+  /* The armed TRRearmTimers, held strongly: a weak table's enumeration
+     on GNUstep can hand back nil, or a timer being freed, for one whose
+     box went away while it was armed (cardtable: SIGSEGV in -rearm while
+     a pulsing box was rebuilt during a drag). A timer whose target has
+     gone fires once more, finds it nil, and leaves. */
+  NSMutableSet *_armed;
 }
 @end
 
@@ -899,7 +904,7 @@ static NSMutableDictionary<NSString *, TRDeadlineClock *> *gTRClocks;
   if (c == nil)
     {
       c = [TRDeadlineClock new];
-      c->_armed = [NSHashTable weakObjectsHashTable];
+      c->_armed = [NSMutableSet set];
       c->_timer = [[NSTimer alloc] initWithFireDate: [NSDate distantFuture] interval: 1e6 target: c
                                            selector: @selector(tick:) userInfo: nil repeats: YES];
       for (NSString *m in modes) [[NSRunLoop currentRunLoop] addTimer: c->_timer forMode: m];
@@ -967,15 +972,19 @@ static TRRearmTimer *TRRearmTimerMake(id target, SEL action, NSArray *modes)
 }
 - (BOOL)armed { return _armed; }
 - (void)invalidate { [self stop]; }
-- (void)dealloc
-{
-  /* Weakly held by its clock: nothing to take off a run loop. */
-}
 @end
 
 /* How many NSTimers Trellis keeps on the run loop for deadlines (one per
    mode set in use): for tests. */
 NSUInteger TRDeadlineTimerCount(void) { return [gTRClocks count]; }
+
+/* How many deadlines are armed on all the clocks: for tests. */
+NSUInteger TRArmedDeadlineCount(void)
+{
+  NSUInteger n = 0;
+  for (TRDeadlineClock *c in [gTRClocks allValues]) n += [c->_armed count];
+  return n;
+}
 
 /* A scheduled layout runs as a run-loop performer in the modes a window
    displays in (GNUstep's autodisplay uses these three), so it isn't held

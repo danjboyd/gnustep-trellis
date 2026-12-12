@@ -14,6 +14,7 @@
 #import <objc/runtime.h>
 
 extern NSUInteger TRDeadlineTimerCount(void);   /* TRBoxView.m */
+extern NSUInteger TRArmedDeadlineCount(void);
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -156,6 +157,34 @@ int main(void)
       Expect("...and no more timers were added to the rarely-run modes (one shared timer per mode set)",
              [gAdded countForObject: NSModalPanelRunLoopMode] <= 1 && [gAdded countForObject: NSEventTrackingRunLoopMode] <= 1
              && TRDeadlineTimerCount() <= 3);
+      /* Boxes freed while their deadlines are armed (cardtable: a crash
+         in the clock when a box went away mid-pulse during a drag). The
+         clock outlives them, each deadline fires into nothing once and
+         leaves, and the clock keeps working. */
+      NSUInteger armedBefore = TRArmedDeadlineCount();
+      for (int i = 0; i < 40; i++)
+        @autoreleasepool
+          {
+            TRBoxView *row = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+                                @"<row no-outlet=\"yes\" style=\"padding: 4px\"><label no-outlet=\"yes\" id=\"x\">Row</label></row>"
+                                name: @"f.trellis" error: &err] owner: owner error: &err];
+            [win setContentView: row];
+            [row layoutTrellis];
+            NSView *x = [TRLoader viewWithIdentifier: @"x" inView: row];
+            [row setStyleDeclarations: @"width: 41px" forSubview: x];   /* a deferred layout, armed */
+            [win setContentView: root];                                /* the row goes, still armed */
+          }
+      RunFor(0.1);
+      Expect("40 boxes freed with a deadline armed: no crash, and every deadline has left the clock",
+             TRArmedDeadlineCount() <= armedBefore);
+      if (a)
+        {
+          NSView *lx = a;
+          [root layoutTrellis];
+          [strip setStyleDeclarations: @"width: 29px" forSubview: lx];
+          RunFor(0.05);
+          Expect("...and the clock still runs a deadline after", fabs(NSWidth([lx frame]) - 29) < 0.5);
+        }
       [win close];
     }
   printf("%s\n", gFail ? "RUNLOOP-TIMERS FAIL" : "RUNLOOP-TIMERS OK");

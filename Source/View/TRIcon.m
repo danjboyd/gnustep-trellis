@@ -327,6 +327,19 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
 
 /* Tinted masks built (tests count them). */
 static NSUInteger gTRIconMaskBuilds;
+
+/* Masks shared between views: every row's icon view of one icon draws the
+   same tinted shape. TRIconImage() makes a new NSImage per call, sharing
+   the theme image's representations, so the key is the first
+   representation (held by the entry, so its address can't be reused while
+   cached), the tint as resolved, and the drawn size. */
+static NSCache *gTRIconMasks;
+static NSString *TRIconMaskKey(NSImage *img, NSString *tintKey, NSSize d)
+{
+  NSImageRep *rep = [[img representations] firstObject];
+  if (rep == nil) return nil;
+  return [NSString stringWithFormat: @"%p|%@|%.1fx%.1f", (void *)rep, tintKey, d.width, d.height];
+}
 NSUInteger TRIconMaskBuildCount(void) { return gTRIconMaskBuilds; }
 
 /* A colour as resolved now (a system colour follows the appearance), for
@@ -412,8 +425,18 @@ static NSString *TRIconTintKey(NSColor *c)
       /* The shape in the text colour: fill, keep only where the image is. */
       NSColor *tint = _iconColor ?: [NSColor controlTextColor];
       NSString *tintKey = TRIconTintKey(tint);
+      NSString *sharedKey = TRIconMaskKey(img, tintKey, d);
+      NSArray *shared = sharedKey ? [gTRIconMasks objectForKey: sharedKey] : nil;   /* @[rep, mask] */
       if (_mask != nil && _maskSource == img && NSEqualSizes(_maskSize, d) && [_maskTint isEqualToString: tintKey])
         img = _mask;
+      else if (shared != nil && shared[0] == [[img representations] firstObject])
+        {
+          _maskSource = img;
+          _maskTint = tintKey;
+          _maskSize = d;
+          _mask = shared[1];
+          img = _mask;
+        }
       else
         {
       gTRIconMaskBuilds++;
@@ -433,6 +456,11 @@ static NSString *TRIconTintKey(NSColor *c)
       _maskTint = tintKey;
       _maskSize = d;
       _mask = mask;
+      if (sharedKey)
+        {
+          if (gTRIconMasks == nil) { gTRIconMasks = [NSCache new]; [gTRIconMasks setCountLimit: 256]; }
+          [gTRIconMasks setObject: @[ [[img representations] firstObject], mask ] forKey: sharedKey];
+        }
       img = mask;
         }
     }

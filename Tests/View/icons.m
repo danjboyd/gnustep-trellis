@@ -159,6 +159,26 @@ int main(void)
         [iv setImage: sym];
         [iv display];
         Expect("...nor does a new size skip it", TRIconMaskBuildCount() - n0 == 3);
+        /* Rows: a second view of the same icon, tint and size shares the
+           first's mask (each TRIconImage() is a new image over the
+           theme's representations). */
+        {
+          TRIconImageView *r1 = [[TRIconImageView alloc] initWithFrame: NSMakeRect(40, 0, 16, 16)];
+          TRIconImageView *r2 = [[TRIconImageView alloc] initWithFrame: NSMakeRect(40, 20, 16, 16)];
+          r1.iconName = @"close";
+          r2.iconName = @"close";
+          [r1 setImage: TRIconImage(@"close", 16, NO)];
+          [r2 setImage: TRIconImage(@"close", 16, NO)];
+          r1.iconColor = [NSColor blueColor];
+          r2.iconColor = [NSColor blueColor];
+          [[iw contentView] addSubview: r1];
+          [[iw contentView] addSubview: r2];
+          NSUInteger before = TRIconMaskBuildCount();
+          [r1 display];
+          [r2 display];
+          Expect("two rows' views of one icon, tint and size build one mask between them",
+                 [r1 image] != [r2 image] && TRIconMaskBuildCount() - before == 1);
+        }
         [iw close];
       }
       Expect("an icon the theme lacks falls back to the vector one",

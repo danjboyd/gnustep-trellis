@@ -107,12 +107,12 @@ int main(void)
       Expect("a nav-item row tracks hover and pressed", row != nil && selRow != nil && row != selRow);
 
       NSColor *plain = RowColour(root, row);
-      [[sent cell] highlight: YES withFrame: [sent bounds] inView: sent];
+      [RowOf(sent) tr_setInteractionState: @"pressed" active: YES];
       BOOL pressedState = [row.node hasTrellisState: @"pressed"];
       NSColor *pressed = RowColour(root, row);
-      [[sent cell] highlight: NO withFrame: [sent bounds] inView: sent];
+      [RowOf(sent) tr_setInteractionState: @"pressed" active: NO];
       NSColor *after = RowColour(root, row);
-      Expect("pressing the title sets the row's pressed state", pressedState);
+      Expect("the row's pressed state is set (the real press on the title is checked below)", pressedState);
       Expect("...which darkens the row (the default state layer), and releasing clears it",
              Lum(pressed) < Lum(plain) - 0.05 && fabs(Lum(after) - Lum(plain)) < 0.01 && ![row.node hasTrellisState: @"pressed"]);
       printf("     row luminance: %.3f plain, %.3f pressed, %.3f after\n", Lum(plain), Lum(pressed), Lum(after));
@@ -158,9 +158,9 @@ int main(void)
 
       /* The selected row keeps its colour under the layer. */
       NSColor *selPlain = RowColour(root, selRow);
-      [[inbox cell] highlight: YES withFrame: [inbox bounds] inView: inbox];
+      [RowOf(inbox) tr_setInteractionState: @"pressed" active: YES];
       NSColor *selPressed = RowColour(root, selRow);
-      [[inbox cell] highlight: NO withFrame: [inbox bounds] inView: inbox];
+      [RowOf(inbox) tr_setInteractionState: @"pressed" active: NO];
       Expect("a selected row pressed keeps its selection colour showing through (not the plain pressed colour)",
              fabs(Lum(selPressed) - Lum(pressed)) > 0.02 && Lum(selPressed) < Lum(selPlain));
 
@@ -176,9 +176,9 @@ int main(void)
       [r2 setFrame: NSMakeRect(0, 0, 240, 200)];
       [r2 layoutTrellis];
       NSButton *s2 = TitleButton(r2, @"Sent");
-      [[s2 cell] highlight: YES withFrame: [s2 bounds] inView: s2];
+      [RowOf(s2) tr_setInteractionState: @"pressed" active: YES];
       NSColor *red = RowColour(r2, RowOf(s2));
-      [[s2 cell] highlight: NO withFrame: [s2 bounds] inView: s2];
+      [RowOf(s2) tr_setInteractionState: @"pressed" active: NO];
       [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       Expect("a pack's own pressed kind is used (a red layer)", [red redComponent] > 0.8 && [red greenComponent] < 0.3);
       [w close];

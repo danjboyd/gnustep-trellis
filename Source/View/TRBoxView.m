@@ -8,6 +8,9 @@
 */
 
 #import "TRBoxView.h"
+#import "TRPopover.h"
+#import "TRTransition.h"
+#import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
 #include "TRTrace.h"
@@ -661,18 +664,23 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       return;
     }
   if ([view isKindOfClass: [NSTextField class]]) TRApplyFieldChrome((NSTextField *)view, decls);
-  if (![view isKindOfClass: [NSControl class]] || [decls count] == 0) return;
+  if (![view isKindOfClass: [NSControl class]]) return;
+  /* --tr-font-family (a pack's theme token, since 0.13.3): the face for
+     every control without a font-family of its own (NeXT: Helvetica). */
+  NSString *themeFamily = decls[@"font-family"] ? nil : [TRMarkupDocument builtinCustomProperties][@"--tr-font-family"];
+  if ([decls count] == 0 && themeFamily == nil) return;
   NSControl *ctl = (NSControl *)view;
   NSString *v;
   NSFont *font = [ctl font];
   if (font != nil && ((v = decls[@"font-size"]) != nil || decls[@"font-weight"] != nil
-                       || decls[@"font-style"] != nil || decls[@"font-family"] != nil))
+                       || decls[@"font-style"] != nil || decls[@"font-family"] != nil || themeFamily != nil))
     {
       CGFloat size = v ? [v doubleValue] : [font pointSize];
       NSString *w = decls[@"font-weight"], *fs = decls[@"font-style"];
-      BOOL bold = w && ([w isEqualToString: @"bold"] || [w integerValue] >= 600);
+      BOOL bold = w ? ([w isEqualToString: @"bold"] || [w integerValue] >= 600)
+                    : (([[NSFontManager sharedFontManager] traitsOfFont: font] & NSBoldFontMask) != 0);
       BOOL italic = fs && ([fs isEqualToString: @"italic"] || [fs hasPrefix: @"oblique"]);
-      NSFont *f = TRFontForFamily(decls[@"font-family"], size, bold);
+      NSFont *f = TRFontForFamily(decls[@"font-family"] ?: themeFamily, size, bold);
       if (f == nil) f = bold ? [NSFont boldSystemFontOfSize: size] : [NSFont systemFontOfSize: size];
       if (italic && f)
         {
@@ -776,6 +784,9 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 
 /* An ARC weak reference. GNUstep's weak NSHashTable can hand back an
    object that is being deallocated; an ARC __weak load returns nil. */
+/* Nonzero while a layout rebuilds the key-view loop (main thread only). */
+static NSUInteger gTRKeyLoopInLayout;
+
 @interface TRWeakView : NSObject
 {
 @public
@@ -1148,6 +1159,11 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
      the node exists. */
   __unsafe_unretained NSView *_view;
   BOOL _cellBased;     /* an NSControl without -trellisSizeForWidth: */
+  /* The node style the view's text styling (font, colour) reflects. A
+     container query (or @zoom) can swap the node's style between layout
+     passes; the measure then pushes the new one first, so a font change
+     is measured in the same layout, not the next (cardtable). */
+  TRStyle *_textStyle;
 @private
   BOOL _valid, _wraps;
   id _value;
@@ -1225,6 +1241,9 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
   return TRSizeMake(ceil(sz.width), ceil(sz.height));
 }
 @end
+
+/* A style was pushed to a leaf's text: its measure cache knows. */
+static void TRNoteTextStyle(TRBoxView *box, NSView *view, TRStyle *st);
 
 /* What a leaf's measured size depends on, read without allocating. It
    replaces TRContentSignature() in the per-pass check, which built a
@@ -1465,6 +1484,27 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   return ok;
 }
 
+/* opacity on a box under GNUstep, which ignores a view's alphaValue: a
+   veil over the box in the colour behind it, at 1 - opacity. On a plain
+   background (a ghost card on a canvas) it reads as the box at that
+   opacity; Cocoa uses alphaValue. Not a layout node, takes no clicks. */
+@interface TRBoxVeil : NSView <TRUnmanagedSubview>
+@property (nonatomic, copy) NSColor *colour;
+@property (nonatomic) CGFloat radius;
+@end
+@implementation TRBoxVeil
+- (NSView *)hitTest:(NSPoint)p { return nil; }
+- (BOOL)isOpaque { return NO; }
+- (void)drawRect:(NSRect)r
+{
+  if (_colour == nil) return;
+  [_colour set];
+  NSRect b = [self bounds];
+  [(_radius > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: _radius yRadius: _radius]
+               : [NSBezierPath bezierPathWithRect: b]) fill];
+}
+@end
+
 @implementation TRBoxView
 {
   TRNode *_node;
@@ -1484,6 +1524,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
      changed) and by a pass that shows or hides a view; a pass caused
      only by a new frame (live resize) leaves it alone. */
   BOOL _keyLoopDirty;
+  __weak NSCell *_defaultCell;   /* the window's default button cell this root set (a Return button) */
   TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
   BOOL _tearingDown;
   TRLayoutTrigger *_trigger;
@@ -1519,6 +1560,11 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSTrackingRectTag _hoverTag;
   NSRect _hoverWindowRect;
   id _hoverArea;                   /* Cocoa: an NSTrackingArea */
+  TRRearmTimer *_pulseTimer;       /* -tr-pulse: redraws while it runs */
+  TRBoxVeil *_veil;                /* GNUstep: opacity on the box */
+  NSString *_hoverPopover;         /* hover-popover=: the <popover>'s id */
+  TRRearmTimer *_hoverPopoverTimer;
+  __weak TRPopover *_openedPopover;
   NSPoint _wheelLocation;
   BOOL _dragDown, _dragPanning;
   NSPoint _dragStart, _dragLast;
@@ -1653,6 +1699,21 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
 
 - (void)mouseDown:(NSEvent *)event
 {
+#ifdef GNUSTEP
+  {
+    extern BOOL TRPressAlreadyReleased(NSEvent *down);
+    extern void TRConsumeLooseRelease(void);
+    void (^h)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+    if (TRPressAlreadyReleased(event) && (h || _tracksStates))
+      {
+        /* Its release came first (GNOME Shell's first click): a click
+           that's over. No pressed state left waiting for a mouse-up. */
+        TRConsumeLooseRelease();
+        if (h) h();
+        return;
+      }
+  }
+#endif
   if (objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil)
     {
       /* Acted on at mouse-up; pressed until then (while inside). */
@@ -1667,6 +1728,13 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
       _dragStart = _dragLast = [self convertPoint: [event locationInWindow] fromView: nil];
       _dragLastTime = [event timestamp];
       _dragVelocity = 0;
+      return;
+    }
+  if (_tracksStates)
+    {
+      /* :active on a plain box: pressed until the mouse goes up. */
+      _pressedInside = YES;
+      [self tr_setInteractionState: @"pressed" active: YES];
       return;
     }
   [super mouseDown: event];
@@ -1715,6 +1783,12 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
       return;
     }
   void (^h)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+  if (h == nil && _pressedInside)
+    {
+      _pressedInside = NO;
+      [self tr_setInteractionState: @"pressed" active: NO];
+      return;
+    }
   if (h == nil) { [super mouseUp: event]; return; }
   _pressedInside = NO;
   [self tr_setInteractionState: @"pressed" active: NO];
@@ -1739,6 +1813,46 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
   [_node setTrellisState: state active: on];
   [self setNeedsTrellisLayout];
   [self setNeedsDisplay: YES];
+  if (_hoverPopover && [state isEqualToString: @"hover"])
+    {
+      if (on)
+        {
+          if (_hoverPopoverTimer == nil)
+            _hoverPopoverTimer = TRRearmTimerMake(self, @selector(tr_hoverPopoverTimer:), @[ NSDefaultRunLoopMode ]);
+          [_hoverPopoverTimer fireAfter: 0.5];
+        }
+      else
+        {
+          [_hoverPopoverTimer stop];
+          TRPopover *p = _openedPopover;
+          if ([p isShown]) [p close];
+          _openedPopover = nil;
+        }
+    }
+}
+
+/* hover-popover="id" (since 0.14): the <popover> with that id opens,
+   anchored to the box, after half a second of hover, and closes when
+   the pointer leaves (an agent token's queue, a timeline tick's event). */
+- (void)tr_setHoverPopoverIdentifier:(NSString *)ident
+{
+  _hoverPopover = [ident copy];
+  if (ident) [self tr_setTracksInteractionStates: YES];
+}
+
+- (NSString *)tr_hoverPopoverIdentifier { return _hoverPopover; }
+
+- (void)tr_hoverPopoverTimer:(TRRearmTimer *)t
+{
+  if (![_node hasTrellisState: @"hover"] || _hoverPopover == nil) return;
+  NSView *top = [[self window] contentView];
+  if (top == nil) { top = self; while ([top superview]) top = [top superview]; }
+  NSView *found = [TRLoader viewWithIdentifier: _hoverPopover inView: top];
+  if (![found isKindOfClass: [TRPopover class]]) return;
+  TRPopover *p = (TRPopover *)found;
+  p.anchorView = self;
+  [p show];
+  _openedPopover = p;
 }
 
 #ifdef GNUSTEP
@@ -1769,11 +1883,6 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
     }
 }
 - (void)tr_clipScrolled:(NSNotification *)n { [self tr_updateHoverTracking]; }
-- (void)viewDidMoveToWindow
-{
-  [super viewDidMoveToWindow];
-  if (_tracksStates) [self tr_updateHoverTracking];
-}
 #else
 - (void)tr_updateHoverTracking
 {
@@ -2082,6 +2191,15 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
   /* Nodes can outlive the box (a caller may hold _node): their measure
      blocks must not reach the views. */
   for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;
+#ifdef GNUSTEP
+  /* libs-gui's -[NSView dealloc] doesn't release the identifier: let it go
+     here, for this box and the controls it holds (a box under it does its
+     own). A control an app still holds loses its identifier, which only
+     the loader's lookups use. */
+  for (NSView *s in [self subviews])
+    if (![s isKindOfClass: [TRBoxView class]]) [s setIdentifier: nil];
+  [self setIdentifier: nil];
+#endif
 }
 
 - (BOOL)isFlipped
@@ -2102,9 +2220,62 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
 }
 
 /* The box's own style changed: what it paints, and maybe its opacity. */
+/* The colour a box is drawn over: the nearest opaque background behind
+   it (a box's, a canvas's), else the window's. */
+static NSColor *TRColourBehind(NSView *v)
+{
+  for (NSView *a = [v superview]; a != nil; a = [a superview])
+    {
+      if ([a isKindOfClass: [TRBoxView class]])
+        {
+          NSDictionary *d = ((TRBoxView *)a).node.style.otherDeclarations;
+          NSString *bg = d[@"background-color"] ?: d[@"background"];
+          NSColor *c = bg ? TRColorFromCSS(bg) : nil;
+          if (c && [c alphaComponent] >= 0.99) return c;
+        }
+      else if ([a respondsToSelector: @selector(backgroundColor)] && ![a isKindOfClass: [NSControl class]])
+        {
+          NSColor *c = [(id)a backgroundColor];
+          if ([c isKindOfClass: [NSColor class]] && [c alphaComponent] >= 0.99) return c;
+        }
+    }
+  return [[v window] backgroundColor] ?: [NSColor windowBackgroundColor];
+}
+
+/* opacity on the box itself (since 0.14). */
+- (void)tr_applyBoxOpacity
+{
+  NSString *op = _node.style.otherDeclarations[@"opacity"];
+  CGFloat o = op ? MAX(0, MIN(1, [op doubleValue])) : 1;
+#ifdef GNUSTEP
+  TRBoxVeil *veil = _veil;
+  if (o >= 0.999)
+    {
+      if (veil) { [veil removeFromSuperview]; _veil = nil; }
+      return;
+    }
+  if (veil == nil)
+    {
+      veil = _veil = [[TRBoxVeil alloc] initWithFrame: [self bounds]];
+      [self addSubview: veil positioned: NSWindowAbove relativeTo: nil];
+    }
+  else if ([[self subviews] lastObject] != veil)
+    [self addSubview: veil positioned: NSWindowAbove relativeTo: nil];   /* stays on top */
+  [veil setFrame: [self bounds]];
+  NSColor *behind = [TRColourBehind(self) colorUsingColorSpaceName: NSCalibratedRGBColorSpace] ?: [NSColor whiteColor];
+  veil.colour = [NSColor colorWithCalibratedRed: [behind redComponent] green: [behind greenComponent]
+                                           blue: [behind blueComponent] alpha: 1 - o];
+  veil.radius = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth([self bounds]), NSHeight([self bounds])) / 2);
+  [veil setNeedsDisplay: YES];
+#else
+  if (fabs([self alphaValue] - o) > 0.001) [self setAlphaValue: o];
+#endif
+}
+
 - (void)trellisStyleDidChange
 {
   _opaqueKnown = NO;
+  [self tr_applyBoxOpacity];
   /* A box not in a window yet (a tree being built or loaded) is drawn in
      full when it joins one: -addSubview: marks the added view, and a
      window's content is drawn whole. Marking it now only costs a walk
@@ -2196,6 +2367,7 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
 - (void)didAddSubview:(NSView *)view
 {
   [super didAddSubview: view];
+  if ([view conformsToProtocol: @protocol(TRUnmanagedSubview)]) return;   /* a veil, a transition's overlay: not laid out */
   if ([self nodeForSubview: view] == nil)
     [self attachSubview: view declarations: _pendingDeclarations];
 }
@@ -2276,8 +2448,15 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
       cache->_cellBased = ![view respondsToSelector: @selector(trellisSizeForWidth:)]
                           && [view isKindOfClass: [NSControl class]];
       [_textCaches setObject: cache forKey: view];
+      __unsafe_unretained TRNode *un = n;   /* the node owns this block */
       n.measureBlock = ^TRSize(TRSize avail, TRMeasureMode wm, TRMeasureMode hm) {
         NSView *v = cache->_view;
+        TRStyle *st = un.style;
+        if (cache->_textStyle != nil && st != cache->_textStyle)
+          {
+            TRApplyTextStyle(v, st.otherDeclarations);
+            cache->_textStyle = st;
+          }
         NSCell *cell = cache->_cellBased ? [(NSControl *)v cell] : nil;
         if (cell == nil) return TRMeasureView(v, avail, wm, hm);
         return [cache sizeOfCell: cell available: avail widthMode: wm];
@@ -2293,6 +2472,9 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
     }
   if (reuse == nil) [_node addChild: n];
   if (declarations) [self setStyleDeclarations: declarations forSubview: view];
+  else if (reuse == nil && [view isKindOfClass: [NSControl class]]
+           && [TRMarkupDocument builtinCustomProperties][@"--tr-font-family"] != nil)
+    TRApplyTextStyle(view, @{});   /* the pack's --tr-font-family */
   /* A toggle's on-state style lives on its node here. */
   if ([view isKindOfClass: [TRToggleButton class]]) [(TRToggleButton *)view tr_attachedToBox: self node: n];
   [self scheduleLayout];
@@ -2331,6 +2513,7 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
   NSString *before = [self layoutPending] ? nil : TRLayoutText(n.style);
   BOOL ok = TRNodeApplyDeclarations(n, declarations, error);
   TRApplyTextStyle(view, n.style.otherDeclarations);
+  TRNoteTextStyle(self, view, n.style);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
   if (before == nil || n->_conditions != nil || ![TRLayoutText(n.style) isEqualToString: before])
     {
@@ -2343,12 +2526,19 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
 /* A subview's whole style from an already parsed one (TRLoader's compiled
    template styles): what -setStyleDeclarations:forSubview: does, without
    parsing. The node keeps a copy. */
+static void TRNoteTextStyle(TRBoxView *box, NSView *view, TRStyle *st)
+{
+  TRTextMeasureCache *tc = [box->_textCaches objectForKey: view];
+  if (tc) tc->_textStyle = st;
+}
+
 - (void)trellisSetParsedStyle:(TRStyle *)style forSubview:(NSView *)view
 {
   TRNode *n = [self nodeForSubview: view];
   if (n == nil) return;
   n.style = style;
   TRApplyTextStyle(view, n.style.otherDeclarations);
+  TRNoteTextStyle(self, view, n.style);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
   [_signatures removeObjectForKey: view];
   [self scheduleLayout];
@@ -2703,7 +2893,14 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   if (_keyLoopDirty)
     {
       _keyLoopDirty = NO;
+      /* From inside a layout: a layout this one scheduled (a split pane
+         that came or went) waits for the run loop, instead of running here
+         and, if it schedules another, recursing until the stack overflows
+         (adwaita and fun-themes, the pack gallery's sidebar-list-detail). */
+      gTRKeyLoopInLayout++;
       [self recalculateTrellisKeyViewLoop];
+      gTRKeyLoopInLayout--;
+      [self tr_syncDefaultButton];   /* a Return button shown, hidden or swapped */
     }
   /* GNUstep moves focus itself when a view holding it is hidden (to the
      next valid key view); AppKit leaves it on the hidden view. */
@@ -2832,9 +3029,95 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
   for (NSView *sub in [v subviews]) TRCollectKeyViews(sub, out);
 }
 
+/* The window's default button (its cell pulses under Aqua-like themes,
+   and Return presses it): a root box's visible, enabled button whose key
+   equivalent is Return (a primary, default="yes"). Set only when the
+   window has none, so an app's own default cell stays; cleared when it's
+   ours and the button goes, or the root leaves the window. */
+static NSButton *TRFindReturnButton(NSView *v)
+{
+  for (NSView *s in [v subviews])
+    {
+      if ([s isHidden]) continue;
+      if ([s isKindOfClass: [NSButton class]])
+        {
+          NSButton *b = (NSButton *)s;
+          if ([[b keyEquivalent] isEqualToString: @"\r"] && [b isEnabled]) return b;
+          continue;
+        }
+      NSButton *b = TRFindReturnButton(s);
+      if (b) return b;
+    }
+  return nil;
+}
+
+- (void)tr_syncDefaultButton
+{
+#ifndef GNUSTEP
+  /* AppKit makes a Return button the window's default itself, and manages
+     it as the button comes and goes (trellis-conformance). */
+  return;
+#endif
+  NSWindow *w = [self window];
+  if (w == nil || [self superview] == nil || [[self superview] isKindOfClass: [TRBoxView class]]) return;
+  NSButtonCell *current = [w defaultButtonCell];
+  BOOL ours = current != nil && current == (id)_defaultCell;
+  if (current != nil && !ours) return;   /* the app's own */
+  NSButton *b = TRFindReturnButton(self);
+  NSButtonCell *want = [b cell];
+  if (want == current) return;
+  [w setDefaultButtonCell: want];
+  _defaultCell = want;
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)newWindow
+{
+#ifdef GNUSTEP
+  NSWindow *old = [self window];
+  if (old != nil && old != newWindow && _defaultCell != nil && [old defaultButtonCell] == (id)_defaultCell)
+    [old setDefaultButtonCell: nil];
+  if (old != newWindow) _defaultCell = nil;
+#endif
+  [super viewWillMoveToWindow: newWindow];
+}
+
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  if ([self window] != nil) [self tr_syncDefaultButton];
+#ifdef GNUSTEP
+  if (_tracksStates) [self tr_updateHoverTracking];
+#endif
+}
+
+/* Native header items' key equivalents (header-items="native"): their
+   buttons live in no view tree, and the header view is hidden, so the root
+   box offers the key to its headers before its subviews. */
+static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
+{
+  if (depth > 6) return;
+  for (NSView *s in [v subviews])
+    {
+      if ([s isKindOfClass: [TRWindowHeader class]]) [out addObject: s];
+      else if ([s isKindOfClass: [TRBoxView class]]) TRCollectHeaders(s, out, depth + 1);
+    }
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+  if ([self superview] == nil || ![[self superview] isKindOfClass: [TRBoxView class]])
+    {
+      NSMutableArray *headers = [NSMutableArray array];
+      TRCollectHeaders(self, headers, 0);
+      for (TRWindowHeader *h in headers)
+        if ([h tr_performNativeKeyEquivalent: event]) return YES;
+    }
+  return [super performKeyEquivalent: event];
+}
+
 - (void)recalculateTrellisKeyViewLoop
 {
-  [self layoutTrellisIfNeeded];
+  if (gTRKeyLoopInLayout == 0) [self layoutTrellisIfNeeded];
   if (!_managesKeyViewLoop) return;
   /* Only the outermost Trellis box (scrolled content joins its loop): a
      box inside another one, such as scrolled content laid out on its own,
@@ -2937,7 +3220,9 @@ static NSUInteger gTRAppliedStamp = 0;
       TRStyle *st = c.style;
       if ([_appliedStyles objectForKey: v] != st)
         {
-          TRApplyTextStyle(v, st.otherDeclarations);
+          TRTextMeasureCache *tc = [_textCaches objectForKey: v];
+          if (tc == nil || tc->_textStyle != st) TRApplyTextStyle(v, st.otherDeclarations);   /* the measure may have */
+          if (tc) tc->_textStyle = st;
           [_appliedStyles setObject: st forKey: v];
           if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v trellisStyleDidChange];
         }
@@ -3153,6 +3438,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 {
   NSRect old = [self frame];
   [super setFrameSize: size];
+  if (_veil) [_veil setFrame: [self bounds]];
   if (_inSetFrame) return;   /* -setFrame: finishes the job, once */
   if (!NSEqualSizes(old.size, size))
     {
@@ -3504,7 +3790,9 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
   if (_node.style.display == TRDisplayContents) return;   /* no box to draw */
   TR_TRACE_BEGIN("Draw", trace);
   [self drawBoxInRect: dirty];
+  [self tr_drawHatch];
   [self tr_drawTint];
+  [self tr_drawPulse];
 #ifdef GNUSTEP
   if (_tracksStates) [self tr_updateHoverTracking];   /* moved since? (cheap when not) */
 #endif
@@ -3529,6 +3817,101 @@ static NSColor *TRPaintColor(NSString *css)
     cache[css] = c;
   return c;
 }
+
+/* -tr-hatch: <colour> [spacing] [width] (since 0.14): diagonal stripes
+   over the background, under the children, inside the corners ("On
+   hold" in Card Table). Spacing 8px and width 2px by default. */
+- (void)tr_drawHatch
+{
+  NSString *v = _node.style.otherDeclarations[@"-tr-hatch"];
+  if (v == nil) return;
+  NSMutableArray *words = [NSMutableArray array];
+  for (NSString *w in [v componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]) if ([w length]) [words addObject: w];
+  if ([words count] == 0) return;
+  /* The colour may have spaces (rgba(...)): lengths are the trailing px words. */
+  CGFloat spacing = 8, width = 2;
+  NSMutableArray *lens = [NSMutableArray array];
+  while ([words count] > 1 && [[words lastObject] hasSuffix: @"px"]) { [lens insertObject: [words lastObject] atIndex: 0]; [words removeLastObject]; }
+  if ([lens count] >= 1) spacing = MAX(2, [lens[0] doubleValue]);
+  if ([lens count] >= 2) width = MAX(0.5, [lens[1] doubleValue]);
+  NSColor *c = TRPaintColor([words componentsJoinedByString: @" "]);
+  if (c == nil) return;
+  NSRect b = [self bounds];
+  CGFloat r = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
+  [NSGraphicsContext saveGraphicsState];
+  [(r > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r] : [NSBezierPath bezierPathWithRect: b]) addClip];
+  NSBezierPath *stripes = [NSBezierPath bezierPath];
+  [stripes setLineWidth: width];
+  /* Lines at 45 degrees, rising to the right on screen whichever way the view flips. */
+  CGFloat h = NSHeight(b);
+  for (CGFloat x = NSMinX(b) - h; x < NSMaxX(b) + h; x += spacing)
+    {
+      [stripes moveToPoint: NSMakePoint(x, [self isFlipped] ? NSMaxY(b) : NSMinY(b))];
+      [stripes lineToPoint: NSMakePoint(x + h, [self isFlipped] ? NSMinY(b) : NSMaxY(b))];
+    }
+  [c set];
+  [stripes stroke];
+  [NSGraphicsContext restoreGraphicsState];
+}
+
+/* -tr-pulse: <duration> [colour] (since 0.14): a looping, paint-only
+   pulse: a layer over the box (white by default) that brightens and
+   fades once per duration (a needs-you pin). Nothing under reduced
+   motion; it runs on the shared deadline clock at 30 frames a second. */
+static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
+{
+  if (v == nil) return NO;
+  NSString *t = [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+  NSRange sp = [t rangeOfString: @" "];
+  NSString *dur = sp.location == NSNotFound ? t : [t substringToIndex: sp.location];
+  NSString *col = sp.location == NSNotFound ? nil : [[t substringFromIndex: sp.location + 1] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+  double d = [dur doubleValue];
+  if ([dur hasSuffix: @"ms"]) d /= 1000;
+  if (!(d > 0.05)) return NO;
+  if (period) *period = d;
+  if (colour) *colour = col ? TRPaintColor(col) : [NSColor whiteColor];
+  return YES;
+}
+
+- (void)tr_drawPulse
+{
+  NSTimeInterval period;
+  NSColor *c = nil;
+  BOOL on = TRPulseSpec(_node.style.otherDeclarations[@"-tr-pulse"], &period, &c) && [self window] != nil
+            && ![[self class] reducesMotion];
+  if (!on)
+    {
+      if (_pulseTimer) { [_pulseTimer stop]; _pulseTimer = nil; }
+      return;
+    }
+  if (_pulseTimer == nil)
+    {
+      _pulseTimer = TRRearmTimerMake(self, @selector(tr_pulseTick:), @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode ]);
+      [_pulseTimer repeatEvery: 1.0 / 30];
+    }
+  double phase = fmod([NSDate timeIntervalSinceReferenceDate], period) / period;
+  CGFloat a = 0.45 * (0.5 - 0.5 * cos(2 * M_PI * phase));
+  if (c == nil || a < 0.01) return;
+  NSRect b = [self bounds];
+  CGFloat r = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
+  [[c colorWithAlphaComponent: [c alphaComponent] * a] set];
+  [(r > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r] : [NSBezierPath bezierPathWithRect: b]) fill];
+}
+
+- (void)tr_pulseTick:(TRRearmTimer *)t
+{
+  if ([self window] == nil || _node.style.otherDeclarations[@"-tr-pulse"] == nil || [[self class] reducesMotion])
+    {
+      [_pulseTimer stop];
+      _pulseTimer = nil;
+      [self setNeedsDisplay: YES];
+      return;
+    }
+  [self setNeedsDisplay: YES];
+}
+
+/* Whether a pulse is running (for tests). */
+- (BOOL)tr_isPulsing { return _pulseTimer != nil && [_pulseTimer armed]; }
 
 /* -tr-tint (since 0.14): a colour laid over the box's background, under
    its children, following its corners: a hover or pressed state layer

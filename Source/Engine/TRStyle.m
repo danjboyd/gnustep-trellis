@@ -628,7 +628,7 @@ static NSSet *TRVisualProperties(void)
       @"border-bottom-style", @"border-left-style", @"box-shadow", @"visibility", @"z-index",
       @"cursor", @"content", @"container-type", @"container-name",
       @"outline", @"outline-color", @"outline-style", @"outline-width", @"outline-offset",
-      @"-tr-layout-transition", @"-tr-separators", @"-tr-tint", nil];
+      @"-tr-layout-transition", @"-tr-separators", @"-tr-tint", @"-tr-hatch", @"-tr-pulse", nil];
   });
   return set;
 }
@@ -643,7 +643,7 @@ NSSet<NSString *> *TRUnsupportedProperties(void)
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects:
       @"font", @"text-overflow",
-      @"visibility", @"z-index", @"cursor",
+      @"visibility", @"cursor",
       @"container-name", nil];
   });
   return set;
@@ -1247,6 +1247,9 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
                                          [p substringFromIndex: 7]]];
       if ([p hasSuffix: @"-style"] && [p hasPrefix: @"border-"]) v = [v lowercaseString];
       if ([p hasPrefix: @"border-"] && [p hasSuffix: @"-radius"]) v = TRPaintLengthToken(v);
+      /* font-size is read with -doubleValue too: calc(var(--tr-font-size) * 0.82)
+         becomes px here (a pack scaling its small size with the body; adwaita). */
+      if ([p isEqualToString: @"font-size"]) v = TRPaintLengthToken(v);
       _other[p] = v;
       return YES;
     }

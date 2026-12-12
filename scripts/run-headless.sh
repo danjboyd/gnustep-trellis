@@ -30,7 +30,10 @@ unset GNUSTEP_USER_ROOT GNUSTEP_USER_DEFAULTS_DIR || true
 RH_TMP="$(cd "$PRIV" && pwd -P)/tmp"
 [ ${#RH_TMP} -le 64 ] || { echo "run-headless: $RH_TMP is too long for GNUstep's sockets (64 bytes at most): use a shorter TRELLIS_GNUSTEP_HOME" >&2; exit 3; }
 [ ! -L "$RH_TMP" ] || { echo "run-headless: $RH_TMP is a symlink" >&2; exit 3; }
-mkdir -p -m 700 "$RH_TMP"
+# mkdir -m chmods what it creates, which MSYS2 refuses on Windows (the
+# first render failed there; later ones found the folder): create, then
+# tighten where the filesystem allows it.
+mkdir -p "$RH_TMP" && { chmod 700 "$RH_TMP" 2>/dev/null || true; }
 export TMPDIR="$RH_TMP"
 
 # Windows (MSYS2): no X server to keep private. The GUI tools never order a

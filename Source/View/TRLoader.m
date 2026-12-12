@@ -8,6 +8,7 @@
 #include "TRTrace.h"
 #import "TRSplitView.h"
 #import "TRVirtualBox.h"
+#import "TRCanvasView.h"
 #import "TRViewMeasure.h"
 #import "TRAppKitCompat.h"
 #import "TRBinding.h"
@@ -416,6 +417,16 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 /* ------------------------------------------------------------------ */
 
 void TRSetPressedFromView(NSView *v, BOOL pressed);   /* TRBoxView.m */
+
+/* A :hover / :active rule (a "(-tr-state: hover|pressed)" condition) on a
+   box: the box tracks the pointer to set it. */
+static void TRTrackStatesForCondition(NSView *v, NSString *condition)
+{
+  if (![v isKindOfClass: [TRBoxView class]] || condition == nil) return;
+  if ([condition rangeOfString: @"-tr-state: hover"].location != NSNotFound
+      || [condition rangeOfString: @"-tr-state: pressed"].location != NSNotFound)
+    [(TRBoxView *)v tr_setTracksInteractionStates: YES];
+}
 static NSString *TRResolveVars(NSString *s, TRMarkupDocument *doc, TRMarkupElement *e);
 
 /* A pack's hover and pressed kinds for a role root ("nav-item hover"):
@@ -434,10 +445,134 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
   if (any) [root tr_setTracksInteractionStates: YES];
 }
 
+#ifdef GNUSTEP
+/* The activating click (into a window that isn't key) doesn't press a
+   button, as on Cocoa, where buttons don't accept first mouse. GNUstep's
+   do: the press reached the button while the app activated, the release
+   was handled during the activation, and the button's tracking loop was
+   left waiting, stuck pressed, until the next click (cardtable, under
+   GNOME Shell; Dan clicking into Card Table from another app). A panel
+   that becomes key only when needed keeps click-through: its buttons get
+   no other click. */
+static IMP gTRButtonFirstMouse;
+static BOOL TRButtonAcceptsFirstMouse(id self, SEL _cmd, NSEvent *event)
+{
+  NSWindow *w = [(NSView *)self window];
+  if ([w isKindOfClass: [NSPanel class]] && [(NSPanel *)w becomesKeyOnlyIfNeeded])
+    return ((BOOL (*)(id, SEL, NSEvent *))gTRButtonFirstMouse)(self, _cmd, event);
+  return NO;
+}
+
+/* The same click when the window was already key but the app wasn't
+   active (GNOME Shell focuses the window on the click, then sends it):
+   NSWindow activates the app inside the mouse-down, the release is
+   handled there, and the button's tracking loop waited for it (stuck
+   pressed until the next click; cardtable). A press that arrives as the
+   app becomes active is the activating click: ignored. */
+static NSTimeInterval gTRAppActivatedAt;
+
+@interface TRActivationWatcher : NSObject
+@end
+@implementation TRActivationWatcher
+- (void)becameActive:(NSNotification *)n { gTRAppActivatedAt = [NSDate timeIntervalSinceReferenceDate]; }
+@end
+
+/* A release that came before its press. Under GNOME Shell (mutter's
+   click-to-focus grab replaying the press), the first click after a
+   window maps arrives as mouse-up then mouse-down, with one timestamp
+   (cardtable's event log): a control then tracked a press whose release
+   had gone, and sat pressed until the next click. Every left mouse-up and
+   mouse-down going through -[NSApplication sendEvent:] is noted; a press
+   right after an unmatched release at the same time and place is a click
+   that already ended. */
+static struct { BOOL pending; NSTimeInterval ts; NSPoint loc; NSInteger win; } gTRLooseUp;
+static IMP gTRAppSendEvent;
+static void TRAppSendEvent(id self, SEL _cmd, NSEvent *e)
+{
+  NSEventType t = [e type];
+  if (t == NSEventTypeLeftMouseUp)
+    {
+      gTRLooseUp.pending = YES;
+      gTRLooseUp.ts = [e timestamp];
+      gTRLooseUp.loc = [e locationInWindow];
+      gTRLooseUp.win = [e windowNumber];
+    }
+  ((void (*)(id, SEL, NSEvent *))gTRAppSendEvent)(self, _cmd, e);
+  if (t == NSEventTypeLeftMouseDown) gTRLooseUp.pending = NO;   /* handled: the next press starts clean */
+}
+
+BOOL TRPressAlreadyReleased(NSEvent *down)
+{
+  if (!gTRLooseUp.pending || down == nil || [down type] != NSEventTypeLeftMouseDown) return NO;
+  NSPoint p = [down locationInWindow];
+  return [down windowNumber] == gTRLooseUp.win && fabs([down timestamp] - gTRLooseUp.ts) < 0.05
+         && fabs(p.x - gTRLooseUp.loc.x) < 4 && fabs(p.y - gTRLooseUp.loc.y) < 4;
+}
+
+void TRConsumeLooseRelease(void) { gTRLooseUp.pending = NO; }
+
+static void TRButtonMouseDown(id self, SEL _cmd, NSEvent *event)
+{
+  if ([NSDate timeIntervalSinceReferenceDate] - gTRAppActivatedAt < 0.3) return;   /* the activating click */
+  if (TRPressAlreadyReleased(event))
+    {
+      /* Its release came first: the click is over. Click it now. */
+      TRConsumeLooseRelease();
+      if ([(NSControl *)self isEnabled]) [(NSButton *)self performClick: self];
+      return;
+    }
+  IMP up = class_getMethodImplementation([NSControl class], _cmd);
+  ((void (*)(id, SEL, NSEvent *))up)(self, _cmd, event);
+}
+
+BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] - gTRAppActivatedAt < 0.3; }
+
+@implementation NSButton (TRFirstMouse)
++ (void)load
+{
+  Method m = class_getInstanceMethod([NSButton class], @selector(acceptsFirstMouse:));
+  if (m && gTRButtonFirstMouse == NULL) gTRButtonFirstMouse = method_setImplementation(m, (IMP)TRButtonAcceptsFirstMouse);
+  /* NSButton inherits -mouseDown: from NSControl: give it its own. */
+  class_addMethod([NSButton class], @selector(mouseDown:), (IMP)TRButtonMouseDown, "v@:@");
+  Method se = class_getInstanceMethod([NSApplication class], @selector(sendEvent:));
+  if (se && gTRAppSendEvent == NULL) gTRAppSendEvent = method_setImplementation(se, (IMP)TRAppSendEvent);
+  static TRActivationWatcher *watcher;
+  watcher = [TRActivationWatcher new];
+  [[NSNotificationCenter defaultCenter] addObserver: watcher selector: @selector(becameActive:)
+                                               name: NSApplicationDidBecomeActiveNotification object: nil];
+}
+@end
+#endif
+
 @implementation TRFlatButtonCell
 {
   __weak NSView *_trView;   /* the button: GNUstep's -controlView is set only by NSButtonCell's own drawing */
+  BOOL _trPressing;         /* inside a real press (tracking, or -performClick:) */
 }
+
+/* The press shows only while a press runs. Under GNOME Shell the click
+   that activates the window left the cell highlighted with no tracking
+   (cardtable): the layer, and a row's pressed state, stayed on. */
+- (BOOL)trackMouse:(NSEvent *)event inRect:(NSRect)frame ofView:(NSView *)view untilMouseUp:(BOOL)untilUp
+{
+  _trPressing = YES;
+  if ([self isHighlighted]) { TRSetPressedFromView(view, YES); [view setNeedsDisplay: YES]; }
+  BOOL r = [super trackMouse: event inRect: frame ofView: view untilMouseUp: untilUp];
+  _trPressing = NO;
+  [view setNeedsDisplay: YES];
+  return r;
+}
+
+#ifdef GNUSTEP
+/* GNUstep's -performClick: goes through the cell (Cocoa has no such
+   method on NSButtonCell). */
+- (void)performClickWithFrame:(NSRect)frame inView:(NSView *)view
+{
+  _trPressing = YES;
+  [super performClickWithFrame: frame inView: view];
+  _trPressing = NO;
+}
+#endif
 
 /* A press on a flat button (a nav-item's title) shows on the row that
    tracks interaction states, if there is one. Cocoa's tracking calls
@@ -447,19 +582,55 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
 {
   if (controlView) _trView = controlView;
   [super highlight: flag withFrame: cellFrame inView: controlView];
-  TRSetPressedFromView(controlView, flag);
+  if (!flag || _trPressing) TRSetPressedFromView(controlView, flag);
 }
 
 - (void)setHighlighted:(BOOL)flag
 {
   [super setHighlighted: flag];
   NSView *v = _trView ?: [self controlView];
-  if (v) TRSetPressedFromView(v, flag);
+  if (v && (!flag || _trPressing)) TRSetPressedFromView(v, flag);
+}
+
+/* No highlight of the cell's own: a flat button's highlight drew its
+   title in the theme's selected-text colour (white) on its light fill,
+   so the label vanished while pressed (cardtable; a nav-item title had
+   the same, 0.13). The press shows as a layer instead (below). */
+- (instancetype)initTextCell:(NSString *)s
+{
+  if ((self = [super initTextCell: s]) != nil) [self setHighlightsBy: NSNoCellMask];
+  return self;
+}
+
+/* A row that tracks interaction states shows the press itself. */
+static BOOL TRPressShownAbove(NSView *v)
+{
+  for (NSView *a = [v superview]; a != nil; a = [a superview])
+    if ([a isKindOfClass: [TRBoxView class]] && [(TRBoxView *)a tr_tracksInteractionStates]) return YES;
+  return NO;
 }
 
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
 {
   if (view) _trView = view;
+  [self tr_drawWithFrame: frame inView: view];
+  /* Pressed, with no fill of its own to darken: the pressed layer. */
+  BOOL hasFill = _fillColor != nil;
+  if ([self isHighlighted] && _trPressing && !hasFill && !TRPressShownAbove(view))
+    {
+      NSString *css = [TRMarkupDocument builtinCustomProperties][@"--tr-pressed-fill"] ?: @"-tr-pressed-fill";
+      NSColor *c = TRColorFromCSS(css);
+      if (c)
+        {
+          CGFloat r = MIN(MAX(_cornerRadius, 4), MIN(NSWidth(frame), NSHeight(frame)) / 2);
+          [c set];
+          [[NSBezierPath bezierPathWithRoundedRect: frame xRadius: r yRadius: r] fill];
+        }
+    }
+}
+
+- (void)tr_drawWithFrame:(NSRect)frame inView:(NSView *)view
+{
   /* A transparent fill draws nothing (on GNUstep, setting clearColor and
      filling erased what came next). */
 #ifdef GNUSTEP
@@ -469,7 +640,7 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
 #endif
     {
       NSColor *c = _fillColor;
-      if ([self isHighlighted]) c = [c blendedColorWithFraction: 0.2 ofColor: [NSColor blackColor]] ?: c;
+      if ([self isHighlighted] && _trPressing) c = [c blendedColorWithFraction: 0.2 ofColor: [NSColor blackColor]] ?: c;
       if (![self isEnabled]) c = [c colorWithAlphaComponent: [c alphaComponent] * 0.5];
       /* CSS clamps a radius to half the shorter side. */
       CGFloat r = MIN(_cornerRadius, MIN(NSWidth(frame), NSHeight(frame)) / 2);
@@ -508,7 +679,9 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
   if (imageOnly) t = nil;
   NSSize is = [self tr_imageSize];
   if ([t length] == 0 && is.width <= 0) return;
-  BOOL dim = ![self isEnabled] || [self isHighlighted];
+  /* Dimmed when disabled; pressed, the title keeps its colour (a pressed
+     layer shows the press, -drawWithFrame:inView:). */
+  BOOL dim = ![self isEnabled];
   if ([t length] && dim)
     {
       NSMutableAttributedString *m = [t mutableCopy];
@@ -1551,8 +1724,23 @@ static void TRAlignEntryRowLabels(NSView *group)
     }
   labels = side;
   if ([labels count] < 2) return;
+  /* The column starts at the pack's own min-width on the label (a fixed
+     label column, as Gumdrop's 100pt), read once before Trellis sets it. */
+  static char kTRPackLabelMin;
   for (NSView *l in labels)
-    if ([l isKindOfClass: [NSControl class]]) w = MAX(w, ceil([[(NSControl *)l cell] cellSize].width));
+    {
+      NSView *sup = [l superview];
+      TRNode *node = [sup isKindOfClass: [TRBoxView class]] ? [(TRBoxView *)sup nodeForSubview: l] : nil;
+      NSNumber *packMin = objc_getAssociatedObject(l, &kTRPackLabelMin);
+      if (packMin == nil && node != nil)
+        {
+          TRValue mv = node.style.minWidth;
+          packMin = @(mv.unit == TRUnitPoint ? mv.value : 0);
+          objc_setAssociatedObject(l, &kTRPackLabelMin, packMin, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+      w = MAX(w, [packMin doubleValue]);
+      if ([l isKindOfClass: [NSControl class]]) w = MAX(w, ceil([[(NSControl *)l cell] cellSize].width));
+    }
   if (w <= 0) return;
   for (NSView *l in labels)
     {
@@ -2058,14 +2246,15 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       if ([n isEqualToString: @"list-row"])
         {
-          /* Its subtitle and meta end in "…" when the row is narrow, as
+          /* Its title, subtitle and meta end in "…" when the row is narrow, as
              libadwaita's rows do: meant, so the lint doesn't call it
              clipped. Found by text, so any pack's template works. */
           extern void TRMarkEllipsizes(NSView *v);
           for (NSView *t in [TRLoader tr_allViewsOfClass: [NSTextField class] in: v])
             {
               NSString *sv = [(NSTextField *)t stringValue];
-              if ([sv length] && ([sv isEqualToString: rp[@"subtitle"] ?: @""] || [sv isEqualToString: rp[@"meta"] ?: @""]))
+              if ([sv length] && ([sv isEqualToString: rp[@"title"] ?: @""] || [sv isEqualToString: rp[@"subtitle"] ?: @""]
+                                  || [sv isEqualToString: rp[@"meta"] ?: @""]))
                 TRMarkEllipsizes(t);
             }
         }
@@ -2267,6 +2456,262 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       v = vb;
     }
+  else if ([n isEqualToString: @"canvas"])
+    {
+      /* <canvas> (TRCanvasView.h): its children are placed by hand. */
+      TRCanvasView *cv = [[TRCanvasView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+      for (NSString *k in @[ @"min-zoom", @"max-zoom" ])
+        if (a[k])
+          {
+            double z = [a[k] doubleValue];
+            if (!(z > 0))
+              {
+                if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas %@=\"%@\">: a scale above 0 (1 is actual size)", k, a[k]);
+                return nil;
+              }
+            if ([k isEqualToString: @"min-zoom"]) cv.minZoom = z; else cv.maxZoom = z;
+          }
+      /* zoom="1.6": the camera's starting scale (a mockup or a render at
+         a zoom level), within min-zoom and max-zoom. */
+      if (a[@"zoom"])
+        {
+          double z = [a[@"zoom"] doubleValue];
+          if (!(z > 0))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas zoom=\"%@\">: a scale above 0 (1 is actual size)", a[@"zoom"]);
+              return nil;
+            }
+          cv.camera = TRMakeCanvasCamera(0, 0, MAX(cv.minZoom, MIN(cv.maxZoom, z)));
+        }
+      NSString *snap = a[@"camera-snapshot"];
+      if (snap && ![snap isEqualToString: @"moving"] && ![snap isEqualToString: @"never"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas camera-snapshot=\"%@\">: use moving or never", snap);
+          return nil;
+        }
+      cv.snapshotsWhileMoving = [snap isEqualToString: @"moving"];
+      if (a[@"snap-grid"])
+        {
+          double g = [a[@"snap-grid"] doubleValue];
+          if (!(g >= 0))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas snap-grid=\"%@\">: a length in world units (20px), or 0", a[@"snap-grid"]);
+              return nil;
+            }
+          cv.snapGrid = g;
+        }
+      for (NSString *k in @[ @"snap-guides" ])
+        if (a[k])
+          {
+            BOOL on = YES;
+            if (!TRFlag(a[k], k, &on))
+              {
+                if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas %@=\"%@\">: use yes or no", k, a[k]);
+                return nil;
+              }
+            cv.snapsToGuides = on;
+          }
+      NSString *bd = a[@"background-drag"];
+      if (bd && ![bd isEqualToString: @"pan"] && ![bd isEqualToString: @"select"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas background-drag=\"%@\">: use pan or select", bd);
+          return nil;
+        }
+      cv.backgroundDragSelects = [bd isEqualToString: @"select"];
+      if ([owner conformsToProtocol: @protocol(TRCanvasDelegate)]) cv.delegate = owner;
+      if (a[@"overscan"]) cv.overscan = [a[@"overscan"] doubleValue];
+      if (a[@"template"]) cv.defaultTemplate = a[@"template"];
+      if (a[@"zoom-thresholds"])
+        {
+          NSMutableArray *ts = [NSMutableArray array];
+          for (NSString *w in [a[@"zoom-thresholds"] componentsSeparatedByString: @","])
+            {
+              NSString *t = [w stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+              if ([t length] == 0) continue;
+              NSScanner *sc = [NSScanner scannerWithString: t];
+              double d;
+              if (![sc scanDouble: &d] || ![sc isAtEnd] || !(d > 0))
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas zoom-thresholds=\"%@\">: scales above 0, comma-separated (\"0.4, 1.6\")", a[@"zoom-thresholds"]);
+                  return nil;
+                }
+              [ts addObject: @(d)];
+            }
+          cv.extraZoomThresholds = ts;
+        }
+      /* Its own background-color (it isn't a box, so nothing else paints it). */
+      {
+        NSString *bg = nil;
+        for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+          {
+            if (m.condition != nil) continue;
+            for (NSString *decl in [m.declarations componentsSeparatedByString: @";"])
+              {
+                NSRange colon = [decl rangeOfString: @":"];
+                if (colon.location == NSNotFound) continue;
+                NSString *k = [[decl substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                if ([k isEqualToString: @"background-color"] || [k isEqualToString: @"background"])
+                  bg = [[decl substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+              }
+          }
+        /* var(--x): the token's value where the canvas is. */
+        NSDictionary *vars = [doc customPropertiesForElement: e];
+        for (int depth = 0; depth < 4 && [bg hasPrefix: @"var("] && [bg hasSuffix: @")"]; depth++)
+          {
+            NSString *inner = [bg substringWithRange: NSMakeRange(4, [bg length] - 5)];
+            NSRange comma = [inner rangeOfString: @","];
+            NSString *name = [(comma.location == NSNotFound ? inner : [inner substringToIndex: comma.location])
+                               stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+            bg = vars[name] ?: (comma.location == NSNotFound ? nil
+                                : [[inner substringFromIndex: NSMaxRange(comma)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]);
+          }
+        if (bg) cv.backgroundColor = TRColorFromCSS(bg);
+      }
+      NSUInteger anon = 0;
+      NSMutableArray *anchored = [NSMutableArray array];   /* @[element, anchor key] */
+      for (TRMarkupElement *c in e.children)
+        {
+          if ([c.name isEqualToString: @"connector"])
+            {
+              /* An arrow between two children (TRCanvasView.h). */
+              NSDictionary *ca = c.attributes;
+              if ([ca[@"from"] length] == 0 || [ca[@"to"] length] == 0)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<connector> needs from= and to= (the children's keys)");
+                  return nil;
+                }
+              SEL csel = NULL;
+              if (ca[@"action"])
+                {
+                  if (!TRActionAllowed(ca[@"action"]))
+                    {
+                      if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@' is not allowed here (allowed: %@)",
+                                                            ca[@"action"], TRAllowedActionList());
+                      return nil;
+                    }
+                  csel = NSSelectorFromString(ca[@"action"]);
+                  if (owner != nil && ![owner respondsToSelector: csel])
+                    {
+                      if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@': %@ does not implement -%@",
+                                                            ca[@"action"], NSStringFromClass([owner class]), ca[@"action"]);
+                      return nil;
+                    }
+                }
+              NSMutableDictionary *cd = [NSMutableDictionary dictionary];
+              for (TRMatchedDeclarations *m in [doc declarationsForElement: c])
+                {
+                  if (m.condition != nil) continue;
+                  for (NSString *decl in [m.declarations componentsSeparatedByString: @";"])
+                    {
+                      NSRange colon = [decl rangeOfString: @":"];
+                      if (colon.location == NSNotFound) continue;
+                      cd[[[decl substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]] =
+                        [[decl substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                    }
+                }
+              NSString *bstyle = cd[@"border-style"];
+              NSColor *bcol = cd[@"border-color"] ? TRColorFromCSS(cd[@"border-color"]) : (cd[@"color"] ? TRColorFromCSS(cd[@"color"]) : nil);
+              CGFloat bw = cd[@"border-width"] ? [cd[@"border-width"] doubleValue] : 1.5;
+              NSString *ckey = ca[@"data-key"] ?: ca[@"id"] ?: [NSString stringWithFormat: @"tr-connector-%@-%@", ca[@"from"], ca[@"to"]];
+              [cv addConnectorFrom: ca[@"from"] to: ca[@"to"] forKey: ckey
+                            dashed: [bstyle isEqualToString: @"dashed"] || [bstyle isEqualToString: @"dotted"]
+                            colour: bcol width: bw action: csel];
+              continue;
+            }
+          if ([c.name isEqualToString: @"template"])
+            {
+              /* For virtual items (TRCanvasDataSource): not drawn itself. */
+              if (c.attributes[@"id"] == nil || [c.children count] != 1)
+                {
+                  if (error) *error = TRLoadError(doc, c, @"<template> in a <canvas> needs an id and exactly one child");
+                  return nil;
+                }
+              [cv registerTemplateElement: c ofDocument: doc];
+              continue;
+            }
+          NSView *child = [self viewForElement: c document: doc owner: owner error: error];
+          if (child == nil) return nil;
+          NSView *placed = child;
+          TRStyle *st = nil;
+          if ([child isKindOfClass: [TRBoxView class]])
+            {
+              if (![self applyStylesOf: c toView: child inBox: nil document: doc error: error]) return nil;
+              st = ((TRBoxView *)child).style;
+            }
+          else
+            {
+              /* A label, an image, a control: in a box of its own, which
+                 sizes to it. */
+              TRBoxView *wrap = [TRBoxView boxWithStyle: @"flex-direction: column; align-items: flex-start"];
+              [wrap addSubview: child];
+              if (![self applyStylesOf: c toView: child inBox: wrap document: doc error: error]) return nil;
+              st = [wrap nodeForSubview: child].style;
+              placed = wrap;
+            }
+          TRValue l = [st insetForEdge: TREdgeLeft], t = [st insetForEdge: TREdgeTop];
+          NSPoint at = NSMakePoint(l.unit == TRUnitPoint ? l.value : 0, t.unit == TRUnitPoint ? t.value : 0);
+          NSString *key = c.attributes[@"data-key"] ?: c.attributes[@"id"] ?: [NSString stringWithFormat: @"tr-canvas-%lu", (unsigned long)anon++];
+          if ([cv childViewForKey: key])
+            {
+              if (error) *error = TRLoadError(doc, c, @"<canvas>: two children with the key \"%@\" (data-key, else id)", key);
+              return nil;
+            }
+          NSDictionary *ca = c.attributes;
+          if (ca[@"anchor"])
+            {
+              NSArray *spots = @[ @"top-left", @"top", @"top-right", @"left", @"center", @"right", @"bottom-left", @"bottom", @"bottom-right" ];
+              NSString *spot = ca[@"anchor-at"] ?: @"center";
+              NSUInteger si = [spots indexOfObject: spot];
+              if (si == NSNotFound)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"anchor-at=\"%@\": use %@", spot, [spots componentsJoinedByString: @", "]);
+                  return nil;
+                }
+              NSPoint off = NSZeroPoint;
+              if (ca[@"anchor-offset"])
+                {
+                  NSMutableArray *nums = [NSMutableArray array];
+                  for (NSString *tok in [ca[@"anchor-offset"] componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]])
+                    {
+                      if ([tok length] == 0) continue;
+                      NSString *num = [tok hasSuffix: @"px"] ? [tok substringToIndex: [tok length] - 2] : tok;
+                      NSScanner *sc = [NSScanner scannerWithString: num];
+                      double d;
+                      if (![sc scanDouble: &d] || ![sc isAtEnd] || [nums count] == 2) { nums = nil; break; }
+                      [nums addObject: @(d)];
+                    }
+                  if ([nums count] == 0)
+                    {
+                      if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"anchor-offset=\"%@\": one or two lengths (\"-6px 6px\": x then y)", ca[@"anchor-offset"]);
+                      return nil;
+                    }
+                  off = NSMakePoint([nums[0] doubleValue], [[nums lastObject] doubleValue]);
+                }
+              NSString *sc = ca[@"anchor-scale"];
+              if (sc && ![sc isEqualToString: @"none"] && ![sc isEqualToString: @"canvas"])
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"anchor-scale=\"%@\": use none (keeps its size on screen) or canvas", sc);
+                  return nil;
+                }
+              [cv addOverlayView: placed forKey: key anchorKey: ca[@"anchor"] at: (TRCanvasAnchor)si offset: off
+                scalesWithCanvas: ![sc isEqualToString: @"none"]];
+              [anchored addObject: @[ c, ca[@"anchor"] ]];
+            }
+          else
+            [cv addChildView: placed forKey: key position: at];
+          NSString *z = st.otherDeclarations[@"z-index"];
+          if (z && ![z isEqualToString: @"auto"]) [cv setZIndex: [z integerValue] forKey: key];
+        }
+      if ([owner conformsToProtocol: @protocol(TRCanvasDataSource)]) cv.dataSource = owner;
+      if (cv.target == nil && [cv.connectorKeys count]) cv.target = owner;
+      for (NSArray *pair in anchored)
+        if ([cv childViewForKey: pair[1]] == nil && NSIsEmptyRect([cv frameForKey: pair[1]]))
+          {
+            if (error) *error = TRLoadErrorOfKind(doc, pair[0], @"prop", @"anchor=\"%@\": no child of this <canvas> has that key", pair[1]);
+            return nil;
+          }
+      v = cv;
+    }
   else if ([n isEqualToString: @"split"])
     {
       /* kind="bottom-panel" (since 0.13.1) stacks: the panel is the last
@@ -2290,12 +2735,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       TRSplitView *sv = [[TRSplitView alloc] initWithDirection: [dir isEqualToString: @"column"]
                                                                 ? TRSplitDirectionColumn : TRSplitDirectionRow];
+      sv.unhidingShowsFoldedPane = [a[@"collapsed"] isEqualToString: @"overlay"];
       /* kind="sidebar|inspector" (roles): the side pane (first or last)
          gets the theme's look; collapse-below= hides it when narrow. */
       NSString *splitKind = a[@"kind"];
       if (splitKind && ![TRSplitKinds() containsObject: splitKind])
         {
           if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split kind=\"%@\">: use sidebar, inspector or bottom-panel", splitKind);
+          return nil;
+        }
+      if (a[@"collapsed"] && ![a[@"collapsed"] isEqualToString: @"overlay"] && ![a[@"collapsed"] isEqualToString: @"hide"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<split collapsed=\"%@\">: use overlay or hide", a[@"collapsed"]);
           return nil;
         }
       if (a[@"collapse-below"] && !splitKind)
@@ -2338,6 +2789,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (side)
             {
               NSString *kc = TRKindCSS(@"split-pane", splitKind);
+              /* A pack's split-pane kind that only colours the pane (no
+                 width) keeps the fallback's sizing: without it the pane
+                 started at half the split, and a folding pane's threshold
+                 moved with its own size (adwaita, fun-themes). */
+              if ([kc rangeOfString: @"width"].location == NSNotFound)
+                {
+                  NSMutableArray *sizing = [NSMutableArray array];
+                  for (NSString *piece in [[[TRRolePack fallbackPack] declarationsForElement: @"split-pane" kind: splitKind] ?: @""
+                                            componentsSeparatedByString: @";"])
+                    if ([piece rangeOfString: @"width"].location != NSNotFound) [sizing addObject: piece];
+                  if ([sizing count]) [base addObject: [sizing componentsJoinedByString: @";"]];
+                }
               if ([kc length]) [base addObject: TRResolveVars(kc, doc, c)];
             }
           NSArray *matched = [doc declarationsForElement: c];
@@ -2412,9 +2875,15 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     v = TRMakeLabel(a[@"text"] ?: text, YES);
   else if ([n isEqualToString: @"popover"])
     {
-      if ([a[@"anchor"] length] == 0)
+      /* A popover opened by hover-popover= is anchored to whichever box
+         is hovered, so it needs no anchor of its own. */
+      BOOL hoverTarget = NO;
+      if ([a[@"anchor"] length] == 0 && a[@"id"])
+        for (TRMarkupElement *x in [doc allElements])
+          if ([x.attributes[@"hover-popover"] isEqualToString: a[@"id"]]) { hoverTarget = YES; break; }
+      if ([a[@"anchor"] length] == 0 && !hoverTarget)
         {
-          if (error) *error = TRLoadError(doc, e, @"<popover> needs anchor=\"id\" (the element it hangs from)");
+          if (error) *error = TRLoadError(doc, e, @"<popover> needs anchor=\"id\" (the element it hangs from), or an element's hover-popover= naming it");
           return nil;
         }
       TRPopover *pop = [[TRPopover alloc] initWithFrame: NSZeroRect];
@@ -2497,6 +2966,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       NSTextField *f = TRYes(a[@"secure"]) ? [[NSSecureTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
                                           : [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+#ifndef GNUSTEP
+      /* kind="search" on Cocoa: AppKit's search field (rounded, the
+         magnifier, a clear button), as the HIG asks. It sends its action
+         as a text field does, on Return (and when cleared), not on every
+         keystroke. GNUstep keeps the text field: its themes draw that. */
+      if ([a[@"kind"] isEqualToString: @"search"] && !TRYes(a[@"secure"]))
+        {
+          NSSearchField *sf = [[NSSearchField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+          [[sf cell] setSendsWholeSearchString: YES];
+          f = sf;
+        }
+#endif
       [f setStringValue: a[@"value"] ?: text ?: @""];
       [[f cell] setWraps: NO];
       [[f cell] setScrollable: YES];
@@ -2546,7 +3027,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       if ([n isEqualToString: @"checkbox"]) [b setButtonType: NSButtonTypeSwitch];
       else if ([n isEqualToString: @"radio"]) [b setButtonType: NSButtonTypeRadio];
-      else if (!flat) [b setBezelStyle: NSBezelStyleRounded];
+      else if (!flat)
+        {
+          /* -tr-bezel: square in a pack's button kind ("default" for a button
+             without kind=): a square bevel (NeXT), not the rounded push. */
+          NSString *bz = [n isEqualToString: @"button"] ? TRKindDirective(@"button", a[@"kind"] ?: @"default", @"bezel") : nil;
+#ifdef GNUSTEP
+          [b setBezelStyle: [bz isEqualToString: @"square"] ? NSRegularSquareBezelStyle : NSBezelStyleRounded];
+#else
+          [b setBezelStyle: [bz isEqualToString: @"square"] ? NSBezelStyleSmallSquare : NSBezelStyleRounded];
+#endif
+        }
       if (flat) [b setBordered: NO];
       [b setTitle: a[@"title"] ?: text ?: @""];
       if ([a[@"icon"] length])
@@ -2560,6 +3051,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
              (libadwaita: 16), else the title's font size. */
           CGFloat iconSize = [[TRMarkupDocument builtinCustomProperties][@"--tr-icon-size"] doubleValue];
           NSImage *img = TRIconImage(a[@"icon"], iconSize > 0 ? iconSize : [[b font] pointSize], TRIconRightToLeft(e));
+          TRSetButtonIconName(b, a[@"icon"], TRIconRightToLeft(e));   /* a native header item redraws it bigger */
           if (img == nil) TRWarnMissingIcon(a[@"icon"]);   /* the theme lacks it: the title only */
           else
             {
@@ -2732,7 +3224,22 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   else if ([n isEqualToString: @"progress"])
     {
       NSProgressIndicator *p = [[NSProgressIndicator alloc] initWithFrame: NSMakeRect(0, 0, 100, 16)];
-      [p setIndeterminate: TRYes(a[@"indeterminate"])];
+      [p setIndeterminate: TRYes(a[@"indeterminate"]) || TRYes(a[@"spinner"])];
+      /* spinner="yes": the platform's spinning style (a loading ring);
+         always indeterminate. Square by default (32px). */
+      if (TRYes(a[@"spinner"]))
+        {
+#ifdef GNUSTEP
+          [p setStyle: NSProgressIndicatorSpinningStyle];   /* the older name: Debian's libs-gui has it too */
+#else
+          [p setStyle: NSProgressIndicatorStyleSpinning];
+#endif
+          /* A loading ring spins; a stopped spinning indicator is hidden by
+             default (GNUstep and AppKit), so it would show nothing. Under
+             reduced motion it stays still, but shown. */
+          [p setDisplayedWhenStopped: YES];
+          if (![TRBoxView reducesMotion]) [p startAnimation: nil];
+        }
       if (a[@"max"]) [p setMaxValue: [a[@"max"] doubleValue]];
       if (a[@"value"]) [p setDoubleValue: [a[@"value"] doubleValue]];
       v = p;
@@ -2847,6 +3354,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   if (!container && !component && !isRole && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"] && ![n isEqualToString: @"view-switcher"]
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]
+      && ![n isEqualToString: @"canvas"]
       && ![v isKindOfClass: [TRRichLabel class]] && [e.children count]
       && !(registeredElement && [e.children count] == 1 && [[e.children[0] name] isEqualToString: @"fallback"]))
     {
@@ -2855,7 +3363,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
 
   NSString *ident = [e identifier];
-  if (ident) [v setIdentifier: ident];
+  /* A string of its own, not a substring of the document's source: libs-gui
+     (0.32 and master) never releases a view's identifier in -dealloc, so a
+     substring kept the whole source alive, ~12 KiB a role instance per load
+     (fun-themes' trace). TRBoxView's -dealloc also clears them. */
+  if (ident) [v setIdentifier: [NSString stringWithString: ident]];
   if (a[@"tabindex"]) [v tr_setTabIndex: [a[@"tabindex"] integerValue]];
 
   /* Accessibility. label-for is resolved once the whole tree exists. */
@@ -2939,8 +3451,44 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   for (NSString *attr in e.attributeOrder)
     if ([attr hasPrefix: @"data-"] && [attr length] > 5)
       [v tr_setDataValue: a[attr] forName: [attr substringFromIndex: 5]];
+  /* hover-popover= (0.14): a box opens that <popover> on hover. */
+  if (a[@"hover-popover"])
+    {
+      if (![v isKindOfClass: [TRBoxView class]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"hover-popover= is for <row>, <column>, <box> and roles, not <%@>", n);
+          return nil;
+        }
+      [(TRBoxView *)v tr_setHoverPopoverIdentifier: a[@"hover-popover"]];
+    }
   /* zoom-action= pan-action= gesture-axis= (TRGesture.h). */
-  if (a[@"zoom-action"] || a[@"pan-action"] || a[@"gesture-axis"])
+  if ([v isKindOfClass: [TRCanvasView class]] && (a[@"zoom-action"] || a[@"pan-action"] || a[@"zoom-threshold-action"]))
+    {
+      TRCanvasView *cv = (TRCanvasView *)v;
+      for (NSString *k in @[@"zoom-action", @"pan-action", @"zoom-threshold-action"])
+        {
+          NSString *ga = a[k];
+          if (ga == nil) continue;
+          if (!TRActionAllowed(ga))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@' is not allowed here (allowed: %@)",
+                                                    k, ga, TRAllowedActionList());
+              return nil;
+            }
+          SEL gsel = NSSelectorFromString(ga);
+          if (owner != nil && ![owner respondsToSelector: gsel])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@': %@ does not implement -%@",
+                                                    k, ga, NSStringFromClass([owner class]), ga);
+              return nil;
+            }
+          if ([k isEqualToString: @"zoom-action"]) cv.zoomAction = gsel;
+          else if ([k isEqualToString: @"pan-action"]) cv.panAction = gsel;
+          else cv.zoomThresholdAction = gsel;
+        }
+      cv.target = owner;
+    }
+  else if (a[@"zoom-action"] || a[@"pan-action"] || a[@"gesture-axis"])
     {
       if (![v isKindOfClass: [TRBoxView class]]
           || !([n isEqualToString: @"row"] || [n isEqualToString: @"column"] || [n isEqualToString: @"box"]))
@@ -3078,6 +3626,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             {
               if (box == nil) [(TRBoxView *)v addConditionalStyle: m.declarations when: m.condition];
               else [box addConditionalStyle: m.declarations when: m.condition forSubview: v];
+              TRTrackStatesForCondition(v, m.condition);
             }
         }
       @catch (NSException *ex)
@@ -3129,6 +3678,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (m.condition == nil) continue;
           if (box == nil) [(TRBoxView *)v addConditionalStyle: m.declarations when: m.condition];
           else [box addConditionalStyle: m.declarations when: m.condition forSubview: v];
+          TRTrackStatesForCondition(v, m.condition);
         }
     }
   @catch (NSException *ex)
@@ -3379,7 +3929,7 @@ void TRUpdateThemeTokens(void)
                          error:(NSError **)error
 {
   TRBoxView *box = [TRBoxView boxWithStyle: @"flex-direction: column"];
-  [box setIdentifier: [e identifier] ?: @""];
+  [box setIdentifier: [e identifier] ? [NSString stringWithString: [e identifier]] : @""];
   TRMarkupElement *fb = nil;
   for (TRMarkupElement *c in e.children)
     if ([c.name isEqualToString: @"fallback"]) { fb = c; break; }

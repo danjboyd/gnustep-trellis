@@ -90,6 +90,23 @@ static NSString *ErrorText(NSString *src)
 }
 static BOOL Contains(NSString *s, NSString *p) { return s && [s rangeOfString: p].location != NSNotFound; }
 
+/* The fallback pack, whatever the theme: on Cocoa ("Aqua") the built-in
+   macOS pack is used without asking, and these checks are about the
+   fallback's roles (trellis-conformance's 31b8a30 run). Set in the
+   volatile argument domain, so no defaults file is written. nil: back to
+   what the command line said. */
+static NSDictionary *gTRArgsAtStart;
+static void PinRolePack(NSString *value)
+{
+  NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+  if (gTRArgsAtStart == nil) gTRArgsAtStart = [[ud volatileDomainForName: NSArgumentDomain] copy] ?: @{};
+  NSMutableDictionary *vol = [gTRArgsAtStart mutableCopy];
+  if (value) vol[@"TrellisRolePack"] = value;
+  [ud removeVolatileDomainForName: NSArgumentDomain];
+  [ud setVolatileDomain: vol forName: NSArgumentDomain];
+}
+
+
 /* Is v in w's toolbar? On Cocoa an item's view joins the window only while
    the window is shown and the item fits in the bar (an overflowed item's
    view has no window), so look for v in the toolbar's items instead. */
@@ -110,6 +127,7 @@ int main(void)
     {
      @try {
       [NSApplication sharedApplication];
+      PinRolePack(@"none");   /* the checks up to the macOS block are the fallback's */
       Owner *owner = [Owner new];
       NSError *err = nil;
       TRMarkupDocument *doc = [TRMarkupDocument documentWithString: Doc(@"Inbox") name: @"h.trellis" error: &err];
@@ -309,6 +327,157 @@ int main(void)
         Expect("header-button kind: the secondary with an icon goes icon-over-label, borderless",
                [find imagePosition] == NSImageAbove && ![find isBordered]);
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
+
+      /* header-items="native" (fun-themes, Gumdrop): a button with icon=
+         becomes a native toolbar item, the icon above its title as the
+         toolbar's caption; a click, the overflow menu and the key
+         equivalent press the button; the search stays a view, with no
+         caption of its own. */
+      {
+        TRRolePack *np = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\" header-items=\"native\"></components>" name: @"native pack" error: &err];
+        if (np == nil) printf("     native pack: %s\n", [[err localizedDescription] UTF8String]);
+        [TRRolePack registerPack: np forTheme: [TRRolePack activeThemeName]];
+        Expect("header-items=native reads back", [[TRRolePack headerItemsForActiveTheme] isEqualToString: @"native"]);
+        Owner *no = [Owner new];
+        NSString *src = @"<column style=\"padding: 0\">"
+          @"<window-header id=\"hdr\" no-outlet=\"yes\" title=\"Postbox\">"
+          @"<button id=\"composeButton\" kind=\"secondary\" icon=\"plus\" action=\"compose:\">New Message</button>"
+          @"<button id=\"find\" no-outlet=\"yes\" kind=\"secondary\" icon=\"back\" action=\"find:\">Reply</button>"
+          @"<field id=\"query\" kind=\"search\" placeholder=\"Search messages\"/>"
+          @"</window-header><label id=\"body\" no-outlet=\"yes\">Content</label></column>";
+        TRBoxView *nbx = [TRLoader loadDocument: [TRMarkupDocument documentWithString: src name: @"n.trellis" error: NULL]
+                                          owner: no options: nil error: &err];
+        if (nbx == nil) printf("     native doc: %s\n", [[err localizedDescription] UTF8String]);
+        NSWindow *nw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 600, 300)
+                                                   styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [nw setReleasedWhenClosed: NO];
+        [nw setContentView: nbx];
+        Turn();
+        NSToolbar *ntb = [nw toolbar];
+        NSToolbarItem *compose = nil, *search = nil;
+        for (NSToolbarItem *it in [ntb items])
+          {
+            if ([[it label] isEqualToString: @"New Message"]) compose = it;
+            if ([[it itemIdentifier] hasPrefix: @"TRHeader.search."]) search = it;
+          }
+        Expect("native: the toolbar shows icons and labels", [ntb displayMode] == NSToolbarDisplayModeIconAndLabel);
+        Expect("native: an icon button is an item with an image and its title as the label, no custom view",
+               compose != nil && [compose image] != nil && [compose view] == nil);
+        Expect("native: the item's image is the toolbar's size (24pt), not the button's",
+               compose != nil && [[compose image] size].height >= 23);
+        Expect("native: the search stays a view, its caption empty (no duplicate text)",
+               search != nil && [search view] != nil && [[search label] length] == 0
+               && [[search paletteLabel] isEqualToString: @"Search messages"]);
+        Expect("native: the search view belongs to the window toolbar", InToolbar([search view], nw));
+        int before = no.composed;
+        if (compose) [NSApp sendAction: [compose action] to: [compose target] from: compose];
+        Expect("native: a click presses the button (its action runs once)", no.composed == before + 1);
+        NSButton *cb = no.composeButton;
+        [cb setEnabled: NO];
+        BOOL valid = [[compose target] respondsToSelector: @selector(validateToolbarItem:)]
+                   && [(id)[compose target] validateToolbarItem: compose];
+        Expect("native: a disabled button disables its item (validation)", !valid);
+        [NSApp sendAction: [compose action] to: [compose target] from: compose];
+        Expect("native: ...and pressing it then does nothing", no.composed == before + 1);
+        [cb setEnabled: YES];
+        TRWindowHeader *nh = (TRWindowHeader *)[TRLoader viewWithIdentifier: @"hdr" inView: nbx];
+        [cb setKeyEquivalent: @"n"];   /* as an app sets one */
+        NSUInteger cmd = [cb keyEquivalentModifierMask];
+        NSEvent *ke = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: cmd
+                                      timestamp: 0 windowNumber: [nw windowNumber] context: nil
+                                     characters: [cb keyEquivalent] charactersIgnoringModifiers: [cb keyEquivalent]
+                                      isARepeat: NO keyCode: 0];
+        BOOL handled = [[nw contentView] performKeyEquivalent: ke];
+        /* The header view is hidden, and AppKit offers hidden views no key
+           equivalents (trellis-conformance): the root box routes them. */
+        Expect("native: the button's key equivalent still presses it, through the document's root",
+               [[cb keyEquivalent] length] && handled && no.composed == before + 2);
+        (void)nh;
+        [nw close];
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+        Expect("without the pack: back to view items", [[TRRolePack headerItemsForActiveTheme] isEqualToString: @"view"]);
+        Expect("header-items= takes only view or native", [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\" header-items=\"big\"></components>" name: @"bad" error: NULL] == nil);
+      }
+
+      /* The macOS pack (Cocoa's own): native toolbar items in the same
+         places, and an AppKit-drawn primary. */
+      {
+        [TRRolePack registerPack: [TRRolePack builtinPackNamed: @"macOS"] forTheme: [TRRolePack activeThemeName]];
+        Owner *mo = [Owner new];
+        TRBoxView *mbx = [TRLoader loadDocument: [TRMarkupDocument documentWithString: Doc(@"Inbox") name: @"m.trellis" error: NULL]
+                                          owner: mo options: nil error: &err];
+        NSWindow *mw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 600, 300)
+                                                   styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [mw setReleasedWhenClosed: NO];
+        [mw setContentView: mbx];
+        Turn();
+        NSMutableArray *morder = [NSMutableArray array];
+        for (NSToolbarItem *it in [[mw toolbar] items])
+          {
+            NSView *inner = [[[it view] subviews] firstObject];
+            if ([[it itemIdentifier] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [morder addObject: @"|"];
+            else if ([it view] == nil) [morder addObject: [NSString stringWithFormat: @"item:%@", [it label]]];
+            else [morder addObject: [inner identifier] ?: @"?"];
+          }
+        Expect("macOS pack: placed by kind, the secondary a native item (its label, no view)",
+               [morder isEqual: (@[ @"item:Find", @"|", @"query", @"|", @"composeButton" ])]);
+        if (![morder isEqual: (@[ @"item:Find", @"|", @"query", @"|", @"composeButton" ])])
+          printf("     order: %s\n", [[morder componentsJoinedByString: @" "] UTF8String]);
+        Expect("...and the primary is AppKit's button (a plain cell)",
+               [[mo.composeButton cell] isMemberOfClass: [NSButtonCell class]]);
+        [mw close];
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
+
+      /* The window's default button cell (fun-themes: Gumdrop pulses it):
+         a root's Return button, unless the app set its own; cleared when
+         hidden or when the root leaves; the app's own is never replaced. */
+      {
+        NSString *dsrc = @"<column><field id=\"df\" no-outlet=\"yes\"/>"
+          @"<form-actions><button id=\"cancelB\" no-outlet=\"yes\" action=\"find:\">Cancel</button>"
+          @"<button id=\"saveB\" no-outlet=\"yes\" kind=\"primary\" action=\"compose:\">Save Changes</button></form-actions></column>";
+        TRBoxView *db = [TRLoader loadDocument: [TRMarkupDocument documentWithString: dsrc name: @"d.trellis" error: NULL]
+                                         owner: [Owner new] options: nil error: &err];
+        NSButton *save = (NSButton *)[TRLoader viewWithIdentifier: @"saveB" inView: db];
+        NSWindow *dw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 400, 200)
+                                                   styleMask: NSWindowStyleMaskTitled backing: NSBackingStoreBuffered defer: NO];
+        [dw setReleasedWhenClosed: NO];
+        [dw setContentView: db];
+        [db layoutTrellis];
+        Turn();
+#ifdef GNUSTEP
+        Expect("the primary (Return) button is the window's default button cell", [dw defaultButtonCell] == [save cell]);
+        /* AppKit manages its default button itself; Trellis does this on
+           GNUstep only. */
+        [(TRBoxView *)[save superview] setHidden: YES forSubview: save];
+        [db layoutTrellis];
+        Turn();
+        Expect("hidden: it's no longer the default cell", [dw defaultButtonCell] != [save cell]);
+        [(TRBoxView *)[save superview] setHidden: NO forSubview: save];
+        [db layoutTrellis];
+        Turn();
+        Expect("shown again: the default cell again", [dw defaultButtonCell] == [save cell]);
+        [dw setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
+        Expect("the root leaves the window: the default cell is cleared", [dw defaultButtonCell] == nil);
+        NSButtonCell *mine = [[NSButtonCell alloc] initTextCell: @"Mine"];
+        [dw setDefaultButtonCell: mine];
+        [dw setContentView: db];
+        [db layoutTrellis];
+        Turn();
+        Expect("an app's own default cell is kept", [dw defaultButtonCell] == mine);
+#else
+        /* AppKit: a Return key equivalent is what makes the default button
+           (it draws and presses it); Trellis leaves -defaultButtonCell to
+           AppKit there (e1240045; trellis-conformance's dd4633b run). */
+        Expect("the primary (Return) button has Return as its key equivalent (AppKit's default button)",
+               [[save keyEquivalent] isEqualToString: @"\r"]);
+#endif
+        [dw close];
       }
 
       /* Errors. */

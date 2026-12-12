@@ -47,8 +47,7 @@ static NSSize TRWrappedCellSize(NSCell *cell, CGFloat cellWidth)
    slider thickness: 21pt, or 26 with tick marks. Apple's -cellSize is
    already right there.
    Along the track, Apple's -cellSize reports a huge length (40000) meaning
-   "flexible", as -intrinsicContentSize's NSViewNoIntrinsicMetric does, so
-   Trellis treats it as no intrinsic length (GNUstep reports 8). */
+   "flexible" and GNUstep reports 8: Trellis uses HTML's 129 instead. */
 NSSize TRCellSize(NSCell *cell)
 {
   NSSize s = [cell cellSize];
@@ -63,7 +62,11 @@ NSSize TRCellSize(NSCell *cell)
       NSSliderCell *sc = (NSSliderCell *)cell;
       BOOL vertical = ([sc isVertical] == 1);
       CGFloat *along = vertical ? &s.height : &s.width;
-      if (*along >= 10000) *along = 0;
+      /* Along the track: a natural length, as HTML gives a range input
+         (129px), so a slider with no room of its own to stretch into (a
+         list-row's end slot) is a usable track, not a stub (adwaita). An
+         author's width and flex still decide where they're set. */
+      *along = 129;
 #ifdef GNUSTEP
       CGFloat cross = [sc numberOfTickMarks] > 0 ? 26 : 21;
       if (vertical) s.width = MAX(s.width, cross);

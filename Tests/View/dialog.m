@@ -12,6 +12,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRDialog.h"
+#import "TRRoles.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -53,6 +54,28 @@ static NSString *ErrorText(NSString *src)
 }
 static BOOL Contains(NSString *s, NSString *p) { return s && [s rangeOfString: p].location != NSNotFound; }
 
+/* The fallback pack, whatever the theme: on Cocoa ("Aqua") the built-in
+   macOS pack is used without asking, and these checks are about the
+   fallback's roles (trellis-conformance's 31b8a30 run). Set in the
+   volatile argument domain, so no defaults file is written. nil: back to
+   what the command line said. */
+static NSDictionary *gTRArgsAtStart;
+static void PinRolePack(NSString *value)
+{
+  NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+  if (gTRArgsAtStart == nil) gTRArgsAtStart = [[ud volatileDomainForName: NSArgumentDomain] copy] ?: @{};
+  NSMutableDictionary *vol = [gTRArgsAtStart mutableCopy];
+  if (value) vol[@"TrellisRolePack"] = value;
+  [ud removeVolatileDomainForName: NSArgumentDomain];
+  [ud setVolatileDomain: vol forName: NSArgumentDomain];
+}
+
+static NSButton *Titled(NSArray *buttons, NSString *title)
+{
+  for (NSButton *b in buttons) if ([[b title] isEqualToString: title]) return b;
+  return nil;
+}
+
 /* Records the dialog notifications (selector-based: GNUstep marks the
    block form non-portable). */
 @interface NoteLog : NSObject
@@ -78,6 +101,7 @@ int main(void)
     {
      @try {
       [NSApplication sharedApplication];
+      PinRolePack(@"none");
       Owner *owner = [Owner new];
       NSError *err = nil;
       NSString *src =
@@ -180,12 +204,26 @@ int main(void)
       TRDialog *c = [TRDialog shownDialogForWindow: w];
       Expect("confirm=: a click asks first, no action yet", c != nil && c.shown && owner.deleted == 0
              && [Titles(c.buttons) isEqual: (@[ @"Cancel", @"Delete" ])]);
-      [c.buttons[0] performClick: nil];
+      [Titled(c.buttons, @"Cancel") performClick: nil];
       Expect("Cancel: still no action", owner.deleted == 0 && [TRDialog shownDialogForWindow: w] == nil);
       [del performClick: nil];
       c = [TRDialog shownDialogForWindow: w];
-      [c.buttons[1] performClick: nil];
+      [Titled(c.buttons, @"Delete") performClick: nil];
       Expect("Delete: now the action", owner.deleted == 1);
+
+      /* The macOS pack (Cocoa's own): a destructive button goes first, away
+         from the default (Apple's HIG: "Don't Save" leftmost). */
+      {
+        NSString *theme = [TRRolePack activeThemeName];
+        [TRRolePack registerPack: [TRRolePack builtinPackNamed: @"macOS"] forTheme: theme];
+        [del performClick: nil];
+        c = [TRDialog shownDialogForWindow: w];
+        Expect("macOS pack: the confirm puts Delete first, then Cancel",
+               c != nil && [Titles(c.buttons) isEqual: (@[ @"Delete", @"Cancel" ])]);
+        [Titled(c.buttons, @"Cancel") performClick: nil];
+        Expect("...and Cancel there still takes no action", owner.deleted == 1 && [TRDialog shownDialogForWindow: w] == nil);
+        [TRRolePack registerPack: nil forTheme: theme];
+      }
       [w close];
 
       Expect("two content children are an error", Contains(ErrorText(

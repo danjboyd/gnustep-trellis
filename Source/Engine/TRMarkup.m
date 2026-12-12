@@ -463,6 +463,10 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     @"--tr-warning": @"-tr-warning-background", @"--tr-warning-text": @"-tr-warning-text",
     @"--tr-highlight": @"Highlight", @"--tr-highlight-text": @"HighlightText",
     @"--tr-mark": @"Mark",
+    /* <canvas> (0.14): selection rings, a drop target, alignment guides,
+       the snap grid while dragging. */
+    @"--tr-canvas-selection": @"AccentColor", @"--tr-canvas-drop": @"AccentColor",
+    @"--tr-guide": @"#ff2d78", @"--tr-canvas-grid": @"-tr-separator",
     /* Hover and pressed state layers (0.14), for -tr-tint. */
     @"--tr-hover-fill": @"-tr-hover-fill", @"--tr-pressed-fill": @"-tr-pressed-fill",
     /* <avatar>'s 14 colours (libadwaita's count), each with its text colour. */
@@ -1069,6 +1073,17 @@ static NSCache *gTRParsedCSS;
           if (paren.location != NSNotFound && paren.location > 0) c = [c substringFromIndex: paren.location];
           if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
         }
+      else if ([prelude hasPrefix: @"@zoom"])
+        {
+          /* @zoom (max-scale: 0.4) { ... } (0.14): the scale of the
+             <canvas> the element is in. */
+          if (cond != nil) return [self failAt: offset + i message: @"@zoom inside @container is not supported"];
+          NSString *c = [[prelude substringFromIndex: 5]
+            stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if ([c rangeOfString: @"scale"].location == NSNotFound)
+            return [self failAt: offset + i message: @"@zoom takes (min-scale: N) or (max-scale: N), not %@", c];
+          if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
+        }
       else if ([prelude hasPrefix: @"@"])
         return [self failAt: offset + i message: @"unsupported at-rule %@", prelude];
       else
@@ -1083,23 +1098,38 @@ static NSCache *gTRParsedCSS;
               [plain addObject: pair];
           if ([TRStyle styleWithDeclarations: TRJoinDeclarations(plain) error: &err] == nil)
             return [self failAt: bodyOffset message: @"in rule '%@': %@", prelude, [err localizedDescription]];
-          for (NSString *selText in [prelude componentsSeparatedByString: @","])
+          for (NSString *selTextIn in [prelude componentsSeparatedByString: @","])
             {
               NSUInteger spec = 0;
               BOOL structural = NO;
+              /* :hover / :active on the selector's last compound (0.14): a
+                 "(-tr-state: hover|pressed)" condition on the element, which
+                 the view layer sets from the pointer (a box tracks it). */
+              NSString *selText = [selTextIn stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+              NSString *ruleCond = cond;
+              for (NSArray *ps in @[ @[ @":hover", @"hover" ], @[ @":active", @"pressed" ] ])
+                if ([selText hasSuffix: ps[0]])
+                  {
+                    selText = [selText substringToIndex: [selText length] - [ps[0] length]];
+                    NSString *st = [NSString stringWithFormat: @"(-tr-state: %@)", ps[1]];
+                    ruleCond = ruleCond ? [NSString stringWithFormat: @"%@ and %@", ruleCond, st] : st;
+                    break;
+                  }
+              if ([selText length] == 0 || [selText hasSuffix: @" "] || [selText hasSuffix: @">"]) selText = [selText stringByAppendingString: @"*"];
               NSArray *compounds = [self parseSelector: selText at: offset + i specificity: &spec
                                             structural: &structural];
+              if (ruleCond != cond) spec += 100;   /* :hover / :active count as a class */
               if (compounds == nil)
                 return [self failAt: offset + i message: @"unsupported selector '%@' (type, .class, #id, descendant, '>', "
                                      @"and the structural pseudo-classes :first-child, :last-child, :only-child, "
                                      @":nth-child(), :nth-last-child(), :first-of-type, :last-of-type, :only-of-type, "
-                                     @":nth-of-type(), :nth-last-of-type() and :not() only)",
+                                     @":nth-of-type(), :nth-last-of-type(), :not(), and :hover / :active at the end only)",
                                      [selText stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
               TRRule *r = [TRRule new];
               r->structural = structural;
               r->compounds = compounds;
               r->declarations = decls;
-              r->condition = cond;
+              r->condition = ruleCond;
               r->specificity = spec;
               r->order = [_rules count];
               r->pos = offset + i;
@@ -1127,6 +1157,7 @@ static NSString *TRElementDefaults(NSString *name)
       @"separator": @"align-self: stretch; flex: none; min-height: 1px; min-width: 1px",
       @"scroll": @"flex: 1; min-height: 0; min-width: 0",
       @"virtual": @"flex: 1; min-height: 0; min-width: 0",
+      @"canvas": @"flex: 1; min-height: 0; min-width: 0",
       @"split": @"flex: 1; min-height: 0; min-width: 0; align-self: stretch",
       @"progress": @"min-height: 16px; min-width: 60px",
       @"image": @"min-width: 16px; min-height: 16px",
@@ -1196,6 +1227,10 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
 {
   NSMutableArray *out = [NSMutableArray array];
   NSString *def = TRElementDefaults(e->_name);
+  /* <progress spinner="yes">: a square loading ring (AppKit's spinning
+     style; WinUITheme's ProgressRing), not a 60px bar. */
+  if ([e->_name isEqualToString: @"progress"] && [[e->_attributes[@"spinner"] lowercaseString] isEqualToString: @"yes"])
+    def = @"width: 32px; height: 32px; min-width: 16px; min-height: 16px";
   if (def)
     {
       TRMatchedDeclarations *m = [TRMatchedDeclarations new];
@@ -1203,6 +1238,10 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
       [out addObject: m];
     }
   NSString *kind = e->_attributes[@"kind"];
+  /* A <view-switcher> has no kinds of its own: its pack's "default" kind
+     places it (the macOS pack centres it at its own width, as AppKit
+     sizes a segmented control). */
+  if (kind == nil && [e->_name isEqualToString: @"view-switcher"]) kind = @"default";
   if (kind != nil && gTRKindProvider != nil)
     {
       NSString *kd = gTRKindProvider(e->_name, kind);

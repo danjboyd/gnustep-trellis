@@ -1,0 +1,41 @@
+<!-- Pack gallery: a preferences page. Groups with descriptions, switch,
+     entry and choice rows, help lines, a destructive action. Made-up data. -->
+<column class="settings" no-outlet="yes">
+  <window-header title="Settings" subtitle="Example app"/>
+  <page>
+    <group heading="Appearance" description="How the app looks on this computer.">
+      <list-row title="Style" subtitle="Follow the system, or choose">
+        <popup slot="end" items="System, Light, Dark"/>
+      </list-row>
+      <list-row title="Density"><segmented slot="end" a11y-label="Density" selected="Comfortable"><item>Comfortable</item><item>Compact</item></segmented></list-row>
+      <switch-row title="Animations" subtitle="Slide panels in and out"><switch state="yes"/></switch-row>
+      <list-row title="Text size"><slider slot="end" min="9" max="24" value="13" a11y-label="Text size"/></list-row>
+    </group>
+    <group heading="Account" description="Your name and email are shown to the people you write to.">
+      <entry-row label="Name" help="As it appears on messages"><field placeholder="Jordan Lee"/></entry-row>
+      <entry-row label="Email" help="We'll send a link to confirm a change"><field placeholder="jordan@example.com"/></entry-row>
+      <entry-row label="Signature" count="0 / 200"><textarea rows="3" placeholder="Best, Jordan"/></entry-row>
+    </group>
+    <group heading="Notifications">
+      <switch-row title="Desktop notifications"><switch state="yes"/></switch-row>
+      <switch-row title="Sounds" subtitle="A chime when something needs you"><switch/></switch-row>
+      <list-row title="Quiet hours" subtitle="No notifications from 22:00 to 07:00" action="noop:"/>
+    </group>
+    <group heading="Updates">
+      <list-row title="Check automatically"><checkbox slot="end" state="on" a11y-label="Check automatically"/></list-row>
+      <list-row title="Channel">
+        <row slot="end" class="radios"><radio state="on" action="noop:">Stable</radio><radio action="noop:">Beta</radio></row>
+      </list-row>
+    </group>
+    <group heading="Danger zone" description="This can't be undone.">
+      <list-row title="Delete all local data" subtitle="Messages stay on the server">
+        <button slot="end" kind="destructive" confirm="Delete all local data?" action="noop:">Delete…</button>
+      </list-row>
+    </group>
+    <group description="Changes are saved as you make them."/>
+  </page>
+</column>
+<style>
+  .settings { gap: var(--tr-space-l); }
+  .radios { gap: var(--tr-space-m); }
+</style>

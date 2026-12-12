@@ -47,6 +47,7 @@ NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
   NSString *_toastPlacement;
   NSArray *_dialogOrder;
   NSMutableDictionary<NSString *, NSString *> *_tokens;
+  NSSet<NSString *> *_inherited;
 }
 
 - (NSDictionary *)themeTokens { return [_tokens copy] ?: @{}; }
@@ -106,6 +107,13 @@ NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
 - (NSString *)toastPlacement { return _toastPlacement; }
 - (void)setToastPlacement:(NSString *)p { _toastPlacement = [p copy]; }
 
++ (NSString *)headerItemsForActiveTheme
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    if (p.headerItems) return p.headerItems;
+  return @"view";
+}
+
 + (NSString *)toastPlacementForActiveTheme
 {
   for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
@@ -126,8 +134,43 @@ NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
 static NSMutableDictionary<NSString *, TRRolePack *> *gTRRegisteredPacks;
 static NSMutableDictionary *gTRThemeBundlePacks;   /* theme name -> pack or NSNull */
 static NSMutableSet *gTRVersionWarned;
+static NSString *gTRPackLoadError;   /* the last theme pack that failed to load */
+
++ (NSString *)packLoadError { return gTRPackLoadError; }
+
+/* The --tr-* values a pack's <theme-tokens> set, read straight from the
+   source so they're in scope while its components are checked (a pack
+   may define tokens of its own, such as --tr-gumdrop-info). */
+static NSDictionary *TRPackTokensInSource(NSString *source)
+{
+  NSMutableDictionary *t = [NSMutableDictionary dictionary];
+  NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:
+    @"<theme-tokens\\b[^>]*>(.*?)</theme-tokens\\s*>" options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
+  for (NSTextCheckingResult *m in [re matchesInString: source options: 0 range: NSMakeRange(0, [source length])])
+    for (NSString *piece in [[source substringWithRange: [m rangeAtIndex: 1]] componentsSeparatedByString: @";"])
+      {
+        NSRange colon = [piece rangeOfString: @":"];
+        if (colon.location == NSNotFound) continue;
+        NSString *k = [[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *v = [[piece substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if ([k hasPrefix: @"--tr-"] && [v length]) t[k] = v;
+      }
+  return t;
+}
 
 + (instancetype)packWithComponentsString:(NSString *)source name:(NSString *)name error:(NSError **)error
+{
+  NSDictionary *own = TRPackTokensInSource(source);
+  if ([own count] == 0) return [self tr_packWithComponentsString: source name: name error: error];
+  NSDictionary *saved = [TRMarkupDocument builtinCustomProperties];
+  NSMutableDictionary *scope = [saved mutableCopy] ?: [NSMutableDictionary dictionary];
+  [scope addEntriesFromDictionary: own];
+  [TRMarkupDocument setBuiltinCustomProperties: scope];
+  @try { return [self tr_packWithComponentsString: source name: name error: error]; }
+  @finally { [TRMarkupDocument setBuiltinCustomProperties: saved]; }
+}
+
++ (instancetype)tr_packWithComponentsString:(NSString *)source name:(NSString *)name error:(NSError **)error
 {
   NSError *err = nil;
   TRMarkupDocument *doc = [TRMarkupDocument documentWithString: source name: name error: &err];
@@ -182,7 +225,7 @@ static NSMutableSet *gTRVersionWarned;
   /* <kind> elements are the pack's, not components: out before the
      library is registered. */
   NSRegularExpression *kindRE = [NSRegularExpression regularExpressionWithPattern:
-    @"<(kind|theme-tokens)\\b[^>]*?(/>|>.*?</(kind|theme-tokens)\\s*>)" options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
+    @"<(kind|theme-tokens|inherit)\\b[^>]*?(/>|>.*?</(kind|theme-tokens|inherit)\\s*>)" options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
   NSString *library = [kindRE stringByReplacingMatchesInString: source options: 0
                                                          range: NSMakeRange(0, [source length]) withTemplate: @""];
   TRElementRegistry *reg = [TRElementRegistry new];
@@ -204,7 +247,7 @@ static NSMutableSet *gTRVersionWarned;
     NSMutableArray *out = [NSMutableArray array];
     for (NSString *w in [v componentsSeparatedByString: @","])
       {
-        NSString *t = [w stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+        NSString *t = [w stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if ([t length]) [out addObject: t];
       }
     return out;
@@ -212,9 +255,49 @@ static NSMutableSet *gTRVersionWarned;
   if (ra[@"header-order"]) p.headerOrder = list(ra[@"header-order"]);
   if (ra[@"dialog-order"]) p.dialogOrder = list(ra[@"dialog-order"]);
   if (ra[@"toast-placement"]) p.toastPlacement = ra[@"toast-placement"];
+  if (ra[@"header-items"])
+    {
+      if (![@[ @"view", @"native" ] containsObject: ra[@"header-items"]])
+        {
+          if (error)
+            *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
+              NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@: <components header-items=\"%@\">: use view or native",
+                                           name, ra[@"header-items"]]}];
+          return nil;
+        }
+      p.headerItems = ra[@"header-items"];
+    }
   if (ra[@"form-actions-placement"]) p.formActionsPlacement = ra[@"form-actions-placement"];
   if (ra[@"entry-row-meta"]) p.entryRowMeta = ra[@"entry-row-meta"];
   if (ra[@"form-actions-order"]) p.formActionsOrder = list(ra[@"form-actions-order"]);
+  /* <inherit roles="avatar, avatar-group"/> (or role=): left to the next
+     pack on purpose. */
+  /* Also inherit-roles= on <components>: an attribute Trellis 0.13.x
+     ignores, so a pack that names them still loads there (adwaita). */
+  NSMutableSet *inherited = [NSMutableSet set];
+  NSMutableArray *sources = [NSMutableArray array];
+  if (ra[@"inherit-roles"]) [sources addObject: @[ ra[@"inherit-roles"], @(doc.root.line) ]];
+  for (TRMarkupElement *c in doc.root.children)
+    if ([c.name isEqualToString: @"inherit"])
+      [sources addObject: @[ [NSString stringWithFormat: @"%@,%@", c.attributes[@"roles"] ?: @"", c.attributes[@"role"] ?: @""], @(c.line) ]];
+  for (NSArray *src in sources)
+      for (NSString *r in list(src[0]))
+        {
+          if (![TRRoleElementNames() containsObject: r])
+            {
+              if (error)
+                *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
+                  NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu: inherited role \"%@\": not a role (roles: %@)",
+                                               name, (unsigned long)[src[1] unsignedLongValue], r,
+                                               [[[TRRoleElementNames() allObjects] sortedArrayUsingSelector: @selector(compare:)]
+                                                 componentsJoinedByString: @", "]]}];
+              return nil;
+            }
+          if ([p.roleNames containsObject: r])
+            NSLog(@"Trellis: role pack %@: <inherit> names %@, which the pack also defines (its own template wins)", name, r);
+          [inherited addObject: r];
+        }
+  p->_inherited = [inherited copy];
   /* <theme-tokens>--tr-radius: 4px; --tr-space-m: 8px</theme-tokens>: the
      --tr-* values while this pack's theme is active. */
   for (TRMarkupElement *c in doc.root.children)
@@ -248,6 +331,17 @@ static NSMutableSet *gTRVersionWarned;
 - (NSInteger)rolesVersion { return _version; }
 - (TRElementRegistry *)registry { return _registry; }
 - (NSSet *)roleNames { return _registry.componentNames; }
+- (NSSet *)inheritedRoles { return _inherited ?: [NSSet set]; }
+
++ (BOOL)isRoleInheritedForActiveTheme:(NSString *)role
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    {
+      if ([p.roleNames containsObject: role]) return NO;
+      if ([p.inheritedRoles containsObject: role]) return YES;
+    }
+  return NO;
+}
 
 - (void)setDeclarations:(NSString *)declarations forElement:(NSString *)element kind:(NSString *)kind
 {
@@ -277,6 +371,44 @@ static NSMutableSet *gTRVersionWarned;
 #endif
 }
 
+extern NSArray<NSString *> *TRBuiltinPackNames(void);   /* TRBuiltinPacks.m */
+extern NSString *TRBuiltinPackSource(NSString *name);
+
++ (NSArray<NSString *> *)builtinPackNames { return TRBuiltinPackNames(); }
+
++ (TRRolePack *)builtinPackNamed:(NSString *)name
+{
+  static NSMutableDictionary *loaded;
+  if (name == nil) return nil;
+  if (loaded == nil) loaded = [NSMutableDictionary dictionary];
+  id cached = loaded[name];
+  if (cached) return cached == [NSNull null] ? nil : cached;
+  NSString *src = TRBuiltinPackSource(name);
+  NSError *err = nil;
+  TRRolePack *p = src ? [self packWithComponentsString: src name: [NSString stringWithFormat: @"Trellis %@ pack", name] error: &err] : nil;
+  if (src && p == nil) NSLog(@"Trellis: the built-in %@ pack doesn't load: %@", name, [err localizedDescription]);
+  loaded[name] = p ?: (id)[NSNull null];
+  return p;
+}
+
+/* The TrellisRolePack default: a built-in pack the user picked for the
+   plain GNUstep theme. */
+static TRRolePack *TRUserBuiltinPack(NSString *themeName)
+{
+  if (![themeName isEqualToString: @"GNUstep"]) return nil;
+  NSString *name = [[NSUserDefaults standardUserDefaults] stringForKey: @"TrellisRolePack"];
+  return [name length] ? [TRRolePack builtinPackNamed: name] : nil;
+}
+
+/* A theme's own built-in pack, used without asking: macOS on Cocoa
+   ("Aqua"). TrellisRolePack=none turns it off (the fallback alone). */
++ (NSString *)builtinPackNameForTheme:(NSString *)themeName
+{
+  if ([[[NSUserDefaults standardUserDefaults] stringForKey: @"TrellisRolePack"] isEqualToString: @"none"]) return nil;
+  if ([themeName isEqualToString: @"Aqua"]) return @"macOS";
+  return nil;
+}
+
 + (TRRolePack *)fallbackPack
 {
   static TRRolePack *fallback;
@@ -295,9 +427,14 @@ static NSMutableSet *gTRVersionWarned;
                                  @"padding: var(--tr-space-xs) var(--tr-space-m)"
                      forElement: @"button" kind: @"destructive"];
       [fallback setDeclarations: @"width: 220px" forElement: @"field" kind: @"search"];
-      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-right: 1px solid var(--tr-border)"
+      /* A side pane starts at a sidebar's width, not half the window (the
+         pack gallery's sidebar-list-detail at 900). The app's own width
+         on the pane wins; a drag wins over both. */
+      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-right: 1px solid var(--tr-border); "
+                                 @"width: 220px; min-width: 160px"
                      forElement: @"split-pane" kind: @"sidebar"];
-      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-left: 1px solid var(--tr-border)"
+      [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-left: 1px solid var(--tr-border); "
+                                 @"width: 300px; min-width: 220px"
                      forElement: @"split-pane" kind: @"inspector"];
       [fallback setDeclarations: @"background-color: var(--tr-sidebar); border-top: 1px solid var(--tr-border)"
                      forElement: @"split-pane" kind: @"bottom-panel"];
@@ -360,7 +497,11 @@ static NSMutableSet *gTRVersionWarned;
     {
       NSError *err = nil;
       p = [self packWithComponentsFile: path error: &err];
-      if (p == nil) NSLog(@"Trellis: the %@ theme's role pack doesn't load: %@", themeName, [err localizedDescription]);
+      if (p == nil)
+        {
+          gTRPackLoadError = [NSString stringWithFormat: @"the %@ theme's role pack doesn't load: %@", themeName, [err localizedDescription]];
+          NSLog(@"Trellis: %@", gTRPackLoadError);
+        }
     }
   gTRThemeBundlePacks[themeName] = p ?: (id)[NSNull null];
   return p;
@@ -375,9 +516,12 @@ static NSMutableSet *gTRVersionWarned;
   NSMutableArray *out = [NSMutableArray array];
   TRRolePack *p = gTRRegisteredPacks[themeName];
   if (p) [out addObject: p];
+  p = TRUserBuiltinPack(themeName);
+  if (p) [out addObject: p];
   p = [self themeBundlePackForTheme: themeName];
   if (p) [out addObject: p];
-  /* Built-in packs per theme come with later steps; the fallback serves. */
+  p = [self builtinPackNamed: [self builtinPackNameForTheme: themeName]];
+  if (p && ![out containsObject: p]) [out addObject: p];
   [out addObject: [self fallbackPack]];
   for (TRRolePack *q in out)
     if (q != [self fallbackPack] && q.rolesVersion != TRRolesVersion)

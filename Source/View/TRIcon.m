@@ -325,9 +325,47 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
   return TRIconVectorImage(icon, size, mirrored);
 }
 
+/* Tinted masks built (tests count them). */
+static NSUInteger gTRIconMaskBuilds;
+
+/* Masks shared between views: every row's icon view of one icon draws the
+   same tinted shape. TRIconImage() makes a new NSImage per call, sharing
+   the theme image's representations, so the key is the first
+   representation (held by the entry, so its address can't be reused while
+   cached), the tint as resolved, and the drawn size. */
+static NSCache *gTRIconMasks;
+static NSString *TRIconMaskKey(NSImage *img, NSString *tintKey, NSSize d)
+{
+  NSImageRep *rep = [[img representations] firstObject];
+  if (rep == nil) return nil;
+  return [NSString stringWithFormat: @"%p|%@|%.1fx%.1f", (void *)rep, tintKey, d.width, d.height];
+}
+NSUInteger TRIconMaskBuildCount(void) { return gTRIconMaskBuilds; }
+
+/* A colour as resolved now (a system colour follows the appearance), for
+   comparing against the one a cached mask was made in. */
+static NSString *TRIconTintKey(NSColor *c)
+{
+#ifdef GNUSTEP
+  NSColor *rgb = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+  NSColor *rgb = [c colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
+  if (rgb == nil) return [c description];
+  return [NSString stringWithFormat: @"%.4f %.4f %.4f %.4f", [rgb redComponent], [rgb greenComponent],
+                   [rgb blueComponent], [rgb alphaComponent]];
+}
+
 @implementation TRIconImageView
 {
   CGFloat _drawnSize;
+  /* The symbolic image in its tint, made once: building one is a new
+     image with lockFocus, on GNUstep a new X window (mail-client: on
+     every sidebar, toolbar and row repaint). Rebuilt only when the image,
+     the colour or the size changes. */
+  NSImage *_mask, *_maskSource;
+  NSString *_maskTint;
+  NSSize _maskSize;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -386,6 +424,22 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
     {
       /* The shape in the text colour: fill, keep only where the image is. */
       NSColor *tint = _iconColor ?: [NSColor controlTextColor];
+      NSString *tintKey = TRIconTintKey(tint);
+      NSString *sharedKey = TRIconMaskKey(img, tintKey, d);
+      NSArray *shared = sharedKey ? [gTRIconMasks objectForKey: sharedKey] : nil;   /* @[rep, mask] */
+      if (_mask != nil && _maskSource == img && NSEqualSizes(_maskSize, d) && [_maskTint isEqualToString: tintKey])
+        img = _mask;
+      else if (shared != nil && shared[0] == [[img representations] firstObject])
+        {
+          _maskSource = img;
+          _maskTint = tintKey;
+          _maskSize = d;
+          _mask = shared[1];
+          img = _mask;
+        }
+      else
+        {
+      gTRIconMaskBuilds++;
       NSImage *mask = [[NSImage alloc] initWithSize: d];
       [mask lockFocus];
       [tint set];
@@ -398,7 +452,17 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
              fraction: 1 respectFlipped: NO hints: nil];
 #endif
       [mask unlockFocus];
+      _maskSource = img;
+      _maskTint = tintKey;
+      _maskSize = d;
+      _mask = mask;
+      if (sharedKey)
+        {
+          if (gTRIconMasks == nil) { gTRIconMasks = [NSCache new]; [gTRIconMasks setCountLimit: 256]; }
+          [gTRIconMasks setObject: @[ [[img representations] firstObject], mask ] forKey: sharedKey];
+        }
       img = mask;
+        }
     }
 #ifdef GNUSTEP
   [img drawInRect: r fromRect: NSZeroRect operation: NSCompositeSourceOver
@@ -409,3 +473,18 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
 #endif
 }
 @end
+
+static char kTRButtonIconKey;
+void TRSetButtonIconName(NSButton *button, NSString *icon, BOOL mirrored)
+{
+  if (button == nil) return;
+  objc_setAssociatedObject(button, &kTRButtonIconKey, [icon length] ? @[ icon, @(mirrored) ] : nil,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+NSString *TRButtonIconName(NSButton *button, BOOL *mirrored)
+{
+  NSArray *v = button ? objc_getAssociatedObject(button, &kTRButtonIconKey) : nil;
+  if (mirrored) *mirrored = [v count] == 2 && [v[1] boolValue];
+  return [v count] ? v[0] : nil;
+}

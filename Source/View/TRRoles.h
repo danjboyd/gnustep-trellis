@@ -16,6 +16,7 @@
        <style> ... </style>
        <kind element="button" name="primary">background-color: var(--tr-accent); ...</kind>
        <theme-tokens>--tr-radius: 4px; --tr-radius-l: 8px</theme-tokens>
+       <inherit roles="avatar, avatar-group"/>
        <component name="tag"> ... </component>
      </components>
 
@@ -125,6 +126,16 @@ TR_MAIN_THREAD
    a page's footer puts it last). Absent: the dialog order. */
 @property (nonatomic, copy, nullable) NSArray<NSString *> *formActionsOrder;
 + (NSArray<NSString *> *)formActionsOrderForActiveTheme;
+/* header-items="view|native" on <components> (after 0.13.2): how a
+   <window-header>'s buttons go into the toolbar. view (the default): the
+   styled button itself is the item's view. native: a button with icon= is
+   a native toolbar item, its icon above its title as the toolbar's own
+   caption (Aqua, NeXT); GNUstep's toolbar drops custom views taller than
+   32pt, so a big icon-and-label button can't be a view there. A click,
+   the overflow menu and the key equivalent all press the button, so its
+   action, confirm= and enabled state still apply. */
+@property (nonatomic, copy, nullable) NSString *headerItems;
++ (NSString *)headerItemsForActiveTheme;
 
 /* Token values while this pack's theme is active (--tr-radius,
    --tr-space-m, ...; the file form is <theme-tokens>). Packs earlier in
@@ -133,12 +144,38 @@ TR_MAIN_THREAD
 - (void)setValue:(nullable NSString *)value forThemeToken:(NSString *)token;
 + (NSDictionary<NSString *, NSString *> *)themeTokensForActiveTheme;
 
+/* inherit-roles="avatar, avatar-group" on <components>, or
+   <inherit roles="avatar, avatar-group"/> (after 0.13.3): roles the pack
+   leaves to the next pack in the lookup (usually the fallback) on
+   purpose, so a pack test reports them as a choice, not a gap. Unknown
+   role names fail the pack's load. Trellis 0.13.x ignores the attribute
+   but rejects the element, so a pack for both uses the attribute. */
+@property (nonatomic, readonly, copy) NSSet<NSString *> *inheritedRoles;
+/* YES when the first of the active theme's packs to say anything about
+   the role leaves it on purpose (an earlier pack that has it wins). */
++ (BOOL)isRoleInheritedForActiveTheme:(NSString *)role;
+
 /* nil unregisters. Documents loaded afterwards use it. */
 + (void)registerPack:(nullable TRRolePack *)pack forTheme:(NSString *)themeName;
 /* [[GSTheme theme] name] on GNUstep ("GNUstep" when it has none); "Aqua"
    on macOS. */
 + (NSString *)activeThemeName;
 + (TRRolePack *)fallbackPack;
+/* Packs compiled into Trellis (since 0.13.3): "NeXT" (NeXTSTEP 3.3 for
+   the plain GNUstep theme). Opt-in: an app registers one
+   (+registerPack:forTheme:), or the user sets the TrellisRolePack default
+   to its name, which applies while the plain GNUstep theme is active. */
++ (NSArray<NSString *> *)builtinPackNames;
++ (nullable TRRolePack *)builtinPackNamed:(NSString *)name;
+/* The built-in pack a theme uses without asking (since 0.14): "macOS"
+   for "Aqua" (Cocoa). It comes after an app's registered pack and the
+   theme bundle's, before the fallback. nil for other themes, and when
+   the TrellisRolePack default is "none". */
++ (nullable NSString *)builtinPackNameForTheme:(NSString *)themeName;
+/* Why the active theme's Resources/Trellis/roles.trellis didn't load (nil
+   when it loaded or there is none). Roles then come from the fallback, so
+   a test of a pack should fail on this: trellis-render exits 3. */
++ (nullable NSString *)packLoadError;
 /* The lookup order above, for a theme (registered, theme bundle,
    built in, fallback; the ones that exist). */
 + (NSArray<TRRolePack *> *)packsForTheme:(NSString *)themeName;

@@ -1,0 +1,48 @@
+<!-- Pack gallery: a long, dense, selectable list in a scroll that
+     overflows its box (the scroller shows), with a header and search. -->
+<column class="dense" no-outlet="yes">
+  <window-header title="Inbox" subtitle="1,204 messages">
+    <field kind="search" placeholder="Search mail"/>
+    <button icon="plus" a11y-label="New message" action="noop:"/>
+  </window-header>
+  <row class="filters">
+    <button kind="pill" checked="yes" action="noop:">All</button>
+    <button kind="pill" action="noop:">Unread</button>
+    <button kind="pill" action="noop:">Flagged</button>
+    <spacer/><label kind="dim">Sorted by date</label>
+  </row>
+  <scroll class="box">
+    <row-list heading="This week" count="24">
+      <list-row title="Quarterly plan" subtitle="Jordan Lee" meta="Mon" unread="yes" action="noop:"></list-row>
+      <list-row title="Build is green again" subtitle="Sam Rivera" meta="Mon" action="noop:"></list-row>
+      <list-row title="Welcome aboard" subtitle="Hana Abe" meta="Mon" selected="yes" action="noop:"></list-row>
+      <list-row title="Re: offsite dates" subtitle="Ola Berg" meta="Mon" action="noop:"><tag slot="end" kind="accent">Reply</tag></list-row>
+      <list-row title="Lunch on Thursday?" subtitle="Ravi Nair" meta="Tue" action="noop:"><badge slot="end" count="2"/></list-row>
+      <list-row title="Server maintenance tonight" subtitle="Mia Chen" meta="Tue" unread="yes" action="noop:"></list-row>
+      <list-row title="Invoice 1042" subtitle="Tomás Ortiz" meta="Tue" action="noop:"></list-row>
+      <list-row title="Draft for review" subtitle="Ada Okafor" meta="Tue" action="noop:"></list-row>
+      <list-row title="Quarterly plan" subtitle="Jordan Lee" meta="Wed" action="noop:"></list-row>
+      <list-row title="Build is green again" subtitle="Sam Rivera" meta="Wed" action="noop:"></list-row>
+      <list-row title="Welcome aboard" subtitle="Hana Abe" meta="Wed" unread="yes" action="noop:"><badge slot="end" count="2"/></list-row>
+      <list-row title="Re: offsite dates" subtitle="Ola Berg" meta="Wed" action="noop:"></list-row>
+      <list-row title="Lunch on Thursday?" subtitle="Ravi Nair" meta="Thu" action="noop:"></list-row>
+      <list-row title="Server maintenance tonight" subtitle="Mia Chen" meta="Thu" action="noop:"></list-row>
+      <list-row title="Invoice 1042" subtitle="Tomás Ortiz" meta="Thu" action="noop:"></list-row>
+      <list-row title="Draft for review" subtitle="Ada Okafor" meta="Thu" unread="yes" action="noop:"></list-row>
+      <list-row title="Quarterly plan" subtitle="Jordan Lee" meta="Fri" action="noop:"><badge slot="end" count="2"/></list-row>
+      <list-row title="Build is green again" subtitle="Sam Rivera" meta="Fri" action="noop:"><tag slot="end" kind="accent">Reply</tag></list-row>
+      <list-row title="Welcome aboard" subtitle="Hana Abe" meta="Fri" action="noop:"></list-row>
+      <list-row title="Re: offsite dates" subtitle="Ola Berg" meta="Fri" action="noop:"></list-row>
+      <list-row title="Lunch on Thursday?" subtitle="Ravi Nair" meta="Sat" unread="yes" action="noop:"></list-row>
+      <list-row title="Server maintenance tonight" subtitle="Mia Chen" meta="Sat" action="noop:"></list-row>
+      <list-row title="Invoice 1042" subtitle="Tomás Ortiz" meta="Sat" action="noop:"><badge slot="end" count="2"/></list-row>
+      <list-row title="Draft for review" subtitle="Ada Okafor" meta="Sat" action="noop:"></list-row>
+    </row-list>
+  </scroll>
+</column>
+<style>
+  .dense { flex-grow: 1; }
+  .filters { gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); align-items: center; }
+  .box { flex-grow: 1; }
+  .box row-list { margin: var(--tr-space-m); }
+</style>

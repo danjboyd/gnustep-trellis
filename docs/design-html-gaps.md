@@ -36,7 +36,7 @@ order is a proposal; Dan sets the priorities.
 
 | Id (order) | Gap | Today | Approach | Cost |
 |-------|-----|-------|----------|------|
-| G1 | `opacity` | accepted, ignored | `alphaValue` on the view (layer-backed on Cocoa); paint-only, no layout (already in the paint-only list) | small |
+| G1 | `opacity` | done for boxes in 0.14 (Cocoa: alphaValue; GNUstep: a veil in the colour behind, exact on a plain background); was: accepted, ignored | `alphaValue` on the view (layer-backed on Cocoa); paint-only, no layout (already in the paint-only list) | small |
 | G2 | `font-family`, `font-style` | done in 0.13 for labels and controls (`font-family`: a comma list, a font name then a family, `monospace`/`system-ui`/`sans-serif` mapped) | NSFontManager lookup with the generic families mapped (`system-ui`, `monospace`, `serif`); part of the text-measure key | small–medium |
 | G3 | `letter-spacing` | **done on draft/responsiveness-c** (R2 matches: 8 px wider, browser 7.92); was: lint unknown property | NSKernAttributeName in the label's attributed string; part of the text-measure key | small |
 | G4 | Button `background` and `border-radius` | **done on draft/responsiveness-c** (R5 matches on Linux: 27 px tall, padding + one line; 24 px wider than its text); was: lint warning, a bordered push button 37 px tall that ignored both | extend TRFlatButtonCell, which already draws its own title; let the flat button's height follow its padding and line box | medium |
@@ -44,7 +44,7 @@ order is a proposal; Dan sets the priorities.
 | G6 | Structural pseudo-classes (`:first-child`, `:first-of-type` …) | **done on draft/responsiveness-c** (R4 loads and matches on Linux: the first tier at y 8, the second 16 px below); resolved at load, `template-structural` lint for `<virtual>` rows; was: lint error | resolve at load, see §4 | medium |
 | G7 | `text-overflow: ellipsis` | accepted, ignored | NSLineBreakByTruncatingTail when `white-space: nowrap` | small |
 | G8 | `box-shadow` | accepted, ignored | a layer shadow on Cocoa; drawn by hand on GNUstep (no layers) | medium; looks different on each platform |
-| G9 | State pseudo-classes (`:hover`, `:focus`, `:disabled`) | lint error | conditional styles, see §4 | large |
+| G9 | State pseudo-classes (`:hover`, `:focus`, `:disabled`) | `:hover` and `:active` at the end of a selector since 0.14 (a box tracks the pointer); `:focus`, `:disabled` still a lint error; was: lint error | conditional styles, see §4 | large |
 | — | `visibility`, `z-index`, `cursor` | accepted, ignored | `visibility: hidden` maps to hidden-but-laid-out; `z-index` to the order of subviews; `cursor` to cursor rects | small each, rarely needed |
 
 Rule for every new property: it goes into the text-measure key when it

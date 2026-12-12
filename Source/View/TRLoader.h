@@ -94,7 +94,8 @@ TR_MAIN_THREAD
      popup                NSPopUpButton (<item>Title</item> children or items="A,B")
      image                NSImageView (src= file relative to the .trellis file, or name=)
      slider               NSSlider (min=, max=, value=)
-     progress             NSProgressIndicator (value=, max=, indeterminate="yes")
+     progress             NSProgressIndicator (value=, max=, indeterminate="yes";
+                          spinner="yes": the spinning style, square, 32px by default)
      separator            a 1px NSBox line
      spacer               an empty view with flex: 1
      view type="Class"    an instance of a custom NSView subclass; if the

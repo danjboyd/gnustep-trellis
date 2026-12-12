@@ -14,6 +14,7 @@
   TRFloat min, max;          /* NAN = unbounded */
   BOOL minStrict, maxStrict;
   NSString *state;           /* "(-tr-state: focus-within)": a state, not a width */
+  TRFloat zoomMin, zoomMax;  /* "(min-scale: 1.6)", "(max-scale: 0.4)": NAN = unbounded */
 }
 @end
 @implementation TRCondition
@@ -41,6 +42,7 @@ static TRCondition *TRParseCondition(NSString *cond, NSError **error)
   TRCondition *c = [TRCondition new];
   c->text = [cond copy];
   c->min = c->max = TRUndefined;
+  c->zoomMin = c->zoomMax = TRUndefined;
   NSString *s = [[cond lowercaseString] stringByReplacingOccurrencesOfString: @"(" withString: @" "];
   s = [s stringByReplacingOccurrencesOfString: @")" withString: @" "];
   for (NSString *raw in [s componentsSeparatedByString: @" and "])
@@ -62,6 +64,12 @@ static TRCondition *TRParseCondition(NSString *cond, NSError **error)
               continue;
             }
           if (!TRParsePx([part substringFromIndex: NSMaxRange(colon)], &v)) goto bad;
+          if ([k isEqualToString: @"min-scale"] || [k isEqualToString: @"max-scale"])
+            {
+              if (!(v > 0)) goto bad;
+              if ([k isEqualToString: @"min-scale"]) c->zoomMin = v; else c->zoomMax = v;
+              continue;
+            }
           if ([k isEqualToString: @"min-width"]) c->min = v;
           else if ([k isEqualToString: @"max-width"]) c->max = v;
           else goto bad;
@@ -76,11 +84,19 @@ static TRCondition *TRParseCondition(NSString *cond, NSError **error)
       else if ([rest hasPrefix: @"<"]) { if (!TRParsePx([rest substringFromIndex: 1], &v)) goto bad; c->max = v; c->maxStrict = YES; }
       else goto bad;
     }
-  if (isnan(c->min) && isnan(c->max) && c->state == nil) goto bad;
+  if (isnan(c->min) && isnan(c->max) && c->state == nil && isnan(c->zoomMin) && isnan(c->zoomMax)) goto bad;
   return c;
 bad:
   if (error) *error = TRCQError([NSString stringWithFormat: @"cannot parse container condition \"%@\"", cond]);
   return nil;
+}
+
+/* Zoom bounds: min-scale inclusive, max-scale inclusive. */
+static BOOL TRZoomMatches(TRCondition *c, TRFloat z)
+{
+  if (!isnan(c->zoomMin) && !(z >= c->zoomMin - 0.000001)) return NO;
+  if (!isnan(c->zoomMax) && !(z <= c->zoomMax + 0.000001)) return NO;
+  return YES;
 }
 
 static BOOL TRConditionMatches(TRCondition *c, TRFloat w)
@@ -133,6 +149,35 @@ static BOOL TRConditionMatches(TRCondition *c, TRFloat w)
 
 - (BOOL)hasTrellisState:(NSString *)state { return [_states containsObject: state]; }
 
+- (CGFloat)trellisZoom { return _zoom > 0 ? _zoom : 1; }
+
+static void TRCollectZoom(TRNode *n, NSMutableSet *out)
+{
+  for (TRCondition *c in n->_conditions)
+    {
+      if (!isnan(c->zoomMin)) [out addObject: @(c->zoomMin)];
+      if (!isnan(c->zoomMax)) [out addObject: @(c->zoomMax)];
+    }
+  for (TRNode *child in n->_children) TRCollectZoom(child, out);
+}
+
+- (NSSet<NSNumber *> *)zoomThresholds
+{
+  NSMutableSet *out = [NSMutableSet set];
+  TRCollectZoom(self, out);
+  return out;
+}
+
+- (void)setTrellisZoom:(CGFloat)z
+{
+  if (!(z > 0)) z = 1;
+  if (fabs(z - [self trellisZoom]) < 0.000001) return;
+  _zoom = z;
+  NSMutableSet *t = [NSMutableSet set];
+  TRCollectZoom(self, t);
+  if ([t count]) [self markDirty];
+}
+
 - (NSArray<NSString *> *)matchedConditions
 {
   NSMutableArray *out = [NSMutableArray array];
@@ -164,6 +209,20 @@ static TRNode *TRFindContainer(TRNode *n, TRNode *root)
   return root;
 }
 
+/* The zoom a node's zoom conditions see: its tree root's (through a
+   scroller's content tree to the tree around it). */
+static TRFloat TRZoomOf(TRNode *n)
+{
+  TRNode *r = n;
+  for (int guard = 0; guard < 1000; guard++)
+    {
+      TRNode *up = r->_parent ? r->_parent : r.containerQueryParent;
+      if (up == nil) break;
+      r = up;
+    }
+  return r->_zoom > 0 ? r->_zoom : 1;
+}
+
 static BOOL TRApply(TRNode *n, TRNode *root)
 {
   BOOL changed = NO;
@@ -179,6 +238,7 @@ static BOOL TRApply(TRNode *n, TRNode *root)
           BOOL m = cd->state ? [n->_states containsObject: cd->state]
                                && ((isnan(cd->min) && isnan(cd->max)) || TRConditionMatches(cd, w))
                              : TRConditionMatches(cd, w);
+          if (m && (!isnan(cd->zoomMin) || !isnan(cd->zoomMax))) m = TRZoomMatches(cd, TRZoomOf(n));
           if (m) mask |= (1ULL << i);
         }
       if (mask != n->_matchedMask)

@@ -10,6 +10,7 @@
 #import "TRViewMeasure.h"
 #import "TRLoader.h"
 #import "TRVirtualBox.h"
+#import "TRCanvasView.h"
 #import "TRSplitView.h"
 #import "TRAppKitCompat.h"
 #import <objc/runtime.h>
@@ -207,6 +208,29 @@ static NSDictionary *TRDumpView(NSView *v, TRNode *node)
       d[@"overflow"] = @"scroll";
       d[@"virtual"] = @{@"count": @(vb.virtualLayout.itemCount), @"columns": @(vb.virtualLayout.columnCount),
                         @"contentHeight": @(vb.virtualLayout.contentHeight)};
+      if ([kids count]) d[@"children"] = kids;
+    }
+  if ([v isKindOfClass: [TRCanvasView class]])
+    {
+      /* A canvas's children (back to front), each at its world position
+         less the camera's offset (unscaled: frames are layout sizes),
+         with its key; the canvas clips them like a scroll view. */
+      TRCanvasView *cv = (TRCanvasView *)v;
+      TRCanvasCamera cam = cv.camera;
+      NSMutableArray *kids = [NSMutableArray array];
+      for (NSString *key in cv.childKeys)
+        {
+          NSView *iv = [cv childViewForKey: key];
+          NSMutableDictionary *k = [TRDumpView(iv, [iv isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)iv).node : nil) mutableCopy];
+          NSRect wf = [iv frame];
+          k[@"x"] = @(wf.origin.x - cam.offset.x);
+          k[@"y"] = @(wf.origin.y - cam.offset.y);
+          k[@"key"] = key;
+          k[@"world"] = @{@"x": @(wf.origin.x), @"y": @(wf.origin.y)};
+          [kids addObject: k];
+        }
+      d[@"overflow"] = @"scroll";
+      d[@"canvas"] = @{@"x": @(cam.offset.x), @"y": @(cam.offset.y), @"scale": @(cam.scale), @"count": @([kids count])};
       if ([kids count]) d[@"children"] = kids;
     }
   if ([v isKindOfClass: [TRBoxView class]])

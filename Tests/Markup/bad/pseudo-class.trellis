@@ -1,5 +1,6 @@
-<!-- expect: unsupported selector '.a:hover' -->
+<!-- expect: unsupported selector '.a:focus' -->
+<!-- :hover and :active at the end of a selector are accepted since 0.14 (state conditions); :focus isn't. -->
 <column/>
 <style>
- .a:hover { color: red }
+ .a:focus { color: red }
 </style>

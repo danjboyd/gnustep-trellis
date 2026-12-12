@@ -237,6 +237,8 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
    when it has none: about a narrow phone's width, as libadwaita's
    breakpoints assume. */
 static const CGFloat TRSplitMainFloor = 360;
+/* How much wider than its threshold a split must be to unfold a pane. */
+static const CGFloat TRSplitUnfoldSlack = 16;
 
 /* What a folding pane would take: its initial size, else its min, else
    its current size. */
@@ -288,7 +290,19 @@ static CGFloat TRPaneWant(TRSplitPane *p)
 - (void)setHidden:(BOOL)hidden forPane:(NSView *)pane
 {
   TRSplitPane *p = [self infoForPane: pane];
-  if (p == nil || p->userHidden == hidden) return;
+  if (p == nil) return;
+  if (_unhidingShowsFoldedPane && p->folded)
+    {
+      /* collapsed="overlay": a folded pane opens over the content. */
+      if (!hidden)
+        {
+          if (p->userHidden) { p->userHidden = NO; [self save]; }
+          if (![self isFoldedPaneShown]) [self showFoldedPane];
+          return;
+        }
+      if ([self isFoldedPaneShown] && [self foldedPane] == pane) [self hideFoldedPane];
+    }
+  if (p->userHidden == hidden) return;
   p->userHidden = hidden;
   BOOL eff = p->userHidden || p->styleHidden;
   if (eff != p->hidden)
@@ -411,7 +425,10 @@ static CGFloat TRPaneWant(TRSplitPane *p)
             }
           below += [self dividerThickness] * others;
         }
-      BOOL foldedNow = below > 0 && len > 0 && len < below;
+      /* Folded, it comes back only with some room to spare: the split's
+         own remeasure after a fold (a nested split's need, a theme's
+         metrics) can't flip it back and forth at one width. */
+      BOOL foldedNow = below > 0 && len > 0 && len < below + (p->folded ? TRSplitUnfoldSlack : 0);
       p->styleHidden = (b.node.style.display == TRDisplayNone) || foldedNow;
       if (foldedNow != p->folded) { p->folded = foldedNow; foldChanged = YES; }
       BOOL eff = p->userHidden || p->styleHidden;

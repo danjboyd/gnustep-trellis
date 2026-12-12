@@ -46,6 +46,10 @@ NSImage * _Nullable TRIconImage(NSString *icon, CGFloat size, BOOL mirrored);
    label, else the control text colour (since 0.13). */
 @property (nonatomic, strong, nullable) NSColor *iconColor;
 @end
+/* The icon= a button was made with, and whether it was mirrored (for a
+   native header item, which draws it at the toolbar's size). */
+void TRSetButtonIconName(NSButton *button, NSString * _Nullable icon, BOOL mirrored);
+NSString * _Nullable TRButtonIconName(NSButton *button, BOOL * _Nullable mirrored);
 /* Whether TRIconImage gave a symbolic image (to be tinted, not drawn as is). */
 BOOL TRIconImageIsSymbolic(NSImage *image);
 /* Trellis's own vector icon, never the theme's (for tests and previews). */

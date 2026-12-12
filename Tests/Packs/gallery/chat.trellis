@@ -1,0 +1,50 @@
+<!-- Pack gallery: a chat. Avatars and an avatar-group, short and long
+     messages, a folded tool call (disclosure), a composer. Made-up data. -->
+<column class="chat" no-outlet="yes">
+  <window-header title="Project Atlas" subtitle="3 members">
+    <button icon="more" a11y-label="More" action="noop:"/>
+  </window-header>
+  <row class="members"><avatar-group max="3"><avatar name="Jordan Lee"/><avatar name="Sam Rivera"/><avatar name="Build Agent"/></avatar-group><label kind="dim">Jordan, Sam and the Build agent</label></row>
+  <scroll class="transcript">
+    <column class="msgs">
+      <label kind="caption" class="day">Today</label>
+      <row class="msg"><avatar name="Jordan Lee" size="32"/>
+        <column class="body"><row class="meta"><label kind="body-strong">Jordan Lee</label><label kind="dim">9:02</label></row>
+          <label wraps="yes">Can we have the import done by Friday?</label></column></row>
+      <row class="msg"><avatar name="Build Agent" size="32"/>
+        <column class="body"><row class="meta"><label kind="body-strong">Build agent</label><label kind="dim">9:04</label><tag kind="accent">Agent</tag></row>
+          <disclosure title="Asked the Data agent · 4 min"><label wraps="yes">"How many rows are left?" — "About 8,000. At the current rate that's a day."</label></disclosure>
+          <label wraps="yes">Yes, about a day. The import is a third done: 4,000 of 12,000 rows. The slow part is checking each address against the county records, which takes about two seconds a row, so I've split it across four workers and it should finish Thursday evening.</label>
+          <card kind="info"><label wraps="yes">I'll post here when it's done, and again if anything stops it.</label></card></column></row>
+      <row class="msg"><avatar name="Sam Rivera" size="32"/>
+        <column class="body"><row class="meta"><label kind="body-strong">Sam Rivera</label><label kind="dim">9:10</label></row>
+          <label wraps="yes">👍</label></column></row>
+      <row class="msg"><avatar name="Jordan Lee" size="32"/>
+        <column class="body"><row class="meta"><label kind="body-strong">Jordan Lee</label><label kind="dim">9:12</label></row>
+          <label wraps="yes">Great. Ping me if the county site goes down again.</label></column></row>
+    </column>
+  </scroll>
+  <column class="composer">
+    <textarea kind="document" rows="3" placeholder="Message Project Atlas"/>
+    <row class="tools">
+      <button kind="flat" icon="attach" a11y-label="Attach" action="noop:"/>
+      <button kind="flat" icon="bold" a11y-label="Bold" action="noop:"/>
+      <button kind="flat" icon="link" a11y-label="Link" action="noop:"/>
+      <spacer/>
+      <kbd>Ctrl</kbd><kbd>Return</kbd>
+      <button kind="primary" action="noop:">Send</button>
+    </row>
+  </column>
+</column>
+<style>
+  .chat { flex-grow: 1; }
+  .members { gap: var(--tr-space-s); align-items: center; padding: var(--tr-space-s) var(--tr-space-l); border-bottom: 1px solid var(--tr-border); }
+  .transcript { flex-grow: 1; }
+  .msgs { gap: var(--tr-space-l); padding: var(--tr-space-l); }
+  .day { align-self: center; }
+  .msg { gap: var(--tr-space-m); align-items: flex-start; }
+  .body { gap: var(--tr-space-xs); flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  .meta { gap: var(--tr-space-s); align-items: center; }
+  .composer { border-top: 1px solid var(--tr-border); }
+  .tools { gap: var(--tr-space-xs); align-items: center; padding: var(--tr-space-s) var(--tr-space-m); }
+</style>

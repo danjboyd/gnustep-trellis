@@ -120,7 +120,9 @@ int main(void)
       Expect("solo: an only child (and its parent's first and last label)",
              Rules(d, @"solo"), @"order: 25 | order: 26 | order: 30");
 
-      NSArray *refused = @[ @".b:hover { order: 1; }", @".b:nth-child(2x) { order: 1; }",
+      /* :hover / :active at the end are accepted since 0.14 (a state
+         condition); in the middle of a selector they're still refused. */
+      NSArray *refused = @[ @".b:hover .c { order: 1; }", @".b:focus { order: 1; }", @".b:nth-child(2x) { order: 1; }",
                             @".b:not(.a .c) { order: 1; }", @".b:first-child( { order: 1; }" ];
       for (NSString *rule in refused)
         {

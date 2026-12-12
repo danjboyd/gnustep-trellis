@@ -145,6 +145,38 @@ int main(void)
              && [first.message isEqualToString: msg]
              && [first.dictionaryRepresentation isEqualToDictionary: f[0]]);
     }
+  /* clipped-text: a static label's cut value is an error; an editable
+     field scrolls its value while edited, so only its height counts. */
+  {
+    NSDictionary *(^Field)(BOOL) = ^NSDictionary *(BOOL editable) {
+      return @{@"class": @"NSTextField", @"x": @0, @"y": @0, @"width": @148, @"height": @22,
+               @"text": @"Alexandria Morgan-Parker", @"editable": @(editable),
+               @"needed": @{@"width": @203, @"height": @22}};
+    };
+    NSUInteger staticCut = 0, editCut = 0;
+    for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 340, 100, @[Field(NO)], nil), 340, 100))
+      if ([f[@"rule"] isEqualToString: @"clipped-text"]) staticCut++;
+    for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 340, 100, @[Field(YES)], nil), 340, 100))
+      if ([f[@"rule"] isEqualToString: @"clipped-text"]) editCut++;
+    Expect("clipped-text: a static label's cut text is reported", staticCut == 1);
+    Expect("clipped-text: an editable field's long value isn't (it scrolls while edited)", editCut == 0);
+  }
+  /* narrow-text: a wrapping label squeezed to a few characters a line
+     (winuitheme's stress banner); a label at a sane width isn't. */
+  {
+    NSDictionary *(^Label)(double) = ^NSDictionary *(double w) {
+      return @{@"class": @"NSTextField", @"x": @0, @"y": @0, @"width": @(w), @"height": @200,
+               @"text": @"The connection to the server was lost",
+               @"intrinsic": @{@"width": @240, @"height": @17}, @"needed": @{@"width": @(w), @"height": @200}};
+    };
+    NSUInteger squeezed = 0, fine = 0;
+    for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 340, 300, @[Label(20)], nil), 340, 300))
+      if ([f[@"rule"] isEqualToString: @"narrow-text"]) squeezed++;
+    for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 340, 300, @[Label(120)], nil), 340, 300))
+      if ([f[@"rule"] isEqualToString: @"narrow-text"]) fine++;
+    Expect("narrow-text: a label wrapping ~3 characters a line in a 20-wide column is reported", squeezed == 1);
+    Expect("narrow-text: the same label at 120 wide (~18 a line) isn't", fine == 0);
+  }
   printf(gFail ? "LINTTARGETS FAIL\n" : "LINTTARGETS OK\n");
   return gFail ? 1 : 0;
 }

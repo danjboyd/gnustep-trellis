@@ -72,6 +72,10 @@ int main(void)
       Expect("border-radius with calc()/max(): worked out to px (TL/BR 5, TR 3, BL longhand 8)",
              [rc[@"border-top-left-radius"] doubleValue] == 5 && [rc[@"border-bottom-right-radius"] doubleValue] == 5
              && [rc[@"border-top-right-radius"] doubleValue] == 3 && [rc[@"border-bottom-left-radius"] doubleValue] == 8);
+      /* font-size is read with -doubleValue too: a pack scales its small
+         size with the body (adwaita: calc(var(--tr-font-size) * 0.82)). */
+      NSDictionary *fc = [TRStyle styleWithDeclarations: @"font-size: calc(12px * 0.82)" error: NULL].otherDeclarations;
+      Expect("font-size: calc(12px * 0.82) is worked out to px (9.84)", fabs([fc[@"font-size"] doubleValue] - 9.84) < 0.001);
       NSDictionary *r1c = [TRStyle styleWithDeclarations: @"border-radius: calc(10px + 2px)" error: NULL].otherDeclarations;
       Expect("...and a one-value calc() shorthand", [r1c[@"border-radius"] doubleValue] == 12);
       NSDictionary *rdiv = [TRStyle styleWithDeclarations: @"border-radius: calc(12px / 2)" error: NULL].otherDeclarations;

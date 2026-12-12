@@ -123,6 +123,23 @@ static NSString *ErrorText(NSString *src)
 
 static BOOL Contains(NSString *s, NSString *part) { return s != nil && [s rangeOfString: part].location != NSNotFound; }
 
+/* The fallback pack, whatever the theme: on Cocoa ("Aqua") the built-in
+   macOS pack is used without asking, and these checks are about the
+   fallback's roles (trellis-conformance's 31b8a30 run). Set in the
+   volatile argument domain, so no defaults file is written. nil: back to
+   what the command line said. */
+static NSDictionary *gTRArgsAtStart;
+static void PinRolePack(NSString *value)
+{
+  NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+  if (gTRArgsAtStart == nil) gTRArgsAtStart = [[ud volatileDomainForName: NSArgumentDomain] copy] ?: @{};
+  NSMutableDictionary *vol = [gTRArgsAtStart mutableCopy];
+  if (value) vol[@"TrellisRolePack"] = value;
+  [ud removeVolatileDomainForName: NSArgumentDomain];
+  [ud setVolatileDomain: vol forName: NSArgumentDomain];
+}
+
+
 int main(void)
 {
   @autoreleasepool
@@ -198,6 +215,38 @@ int main(void)
         Expect("group: entry-row fields line up (shared label column)", fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1 && x1 > 20);
         if (!(fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1)) printf("     x: %.0f %.0f %.0f\n", x1, x2, x3);
         Expect("entry-row: a textarea draws as a field", [(TRTextArea *)Find(g, @"f2") drawsFieldBezel]);
+        {
+          /* A pack's min-width on the label sets the column (fun-themes:
+             Gumdrop's 100pt), when it's wider than the widest label. */
+          NSError *pe = nil;
+          TRRolePack *lp = [TRRolePack packWithComponentsString:
+            @"<components roles-version=\"1\"><style>.lp-label { min-width: 160px; }</style>"
+            @"<component name=\"entry-row\"><prop name=\"label\" type=\"string\" default=\"\"/>"
+            @"<row class=\"lp-row\"><label id=\"tr-entry-row-label\" class=\"lp-label\">{label}</label>"
+            @"<column style=\"flex-grow: 1\"><slot/></column></row></component></components>"
+                                                           name: @"label pack" error: &pe];
+          if (lp == nil) printf("     label pack: %s\n", [[pe localizedDescription] UTF8String]);
+          TRBoxView *g2 = Load(@"<column><group heading=\"About\">"
+                               @"<entry-row label=\"Name\"><field id=\"p1\" no-outlet=\"yes\"/></entry-row>"
+                               @"<entry-row label=\"Who\"><field id=\"p2\" no-outlet=\"yes\"/></entry-row>"
+                               @"</group></column>", nil, &err);
+          [g2 setFrame: NSMakeRect(0, 0, 500, 300)];
+          [g2 layoutTrellis];
+          CGFloat plain = [Find(g2, @"p1") convertRect: [Find(g2, @"p1") bounds] toView: g2].origin.x;
+          [TRRolePack registerPack: lp forTheme: [TRRolePack activeThemeName]];
+          TRBoxView *g3 = Load(@"<column><group heading=\"About\">"
+                               @"<entry-row label=\"Name\"><field id=\"p1\" no-outlet=\"yes\"/></entry-row>"
+                               @"<entry-row label=\"Who\"><field id=\"p2\" no-outlet=\"yes\"/></entry-row>"
+                               @"</group></column>", nil, &err);
+          [g3 setFrame: NSMakeRect(0, 0, 500, 300)];
+          [g3 layoutTrellis];
+          CGFloat packed = [Find(g3, @"p1") convertRect: [Find(g3, @"p1") bounds] toView: g3].origin.x;
+          CGFloat packed2 = [Find(g3, @"p2") convertRect: [Find(g3, @"p2") bounds] toView: g3].origin.x;
+          [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+          Expect("group: a pack's min-width on the entry-row label sets the shared column",
+                 packed >= plain + 60 && fabs(packed - packed2) < 1);
+          if (!(packed >= plain + 60)) printf("     field x: plain %.0f, with the pack %.0f\n", plain, packed);
+        }
         /* layout="inline" is a prop (packs select on it); a stacked title
            (a pack's label above its field) stays out of the shared column. */
         TRRolePack *sp = [TRRolePack packWithComponentsString:
@@ -484,6 +533,143 @@ int main(void)
             Expect("<text> takes the label kinds (caption: smaller than body)",
                    [[(NSTextField *)Find(txb, @"tc") font] pointSize] < [[(NSTextField *)Find(txb, @"tb") font] pointSize]);
             Expect("...and refuses an unknown one", Contains(ErrorText(@"<column><text kind=\"body\">Hi</text></column>"), @"<text kind"));
+          }
+          /* A pack's own --tr-* token is in scope while its components
+             are checked (fun-themes' Gumdrop pack: --tr-gumdrop-info). */
+          {
+            NSError *te = nil;
+            TRRolePack *tp = [TRRolePack packWithComponentsString:
+              @"<components roles-version=\"1\"><theme-tokens>--tr-gumdrop-info: #e9f2ff</theme-tokens>"
+              @"<style>.sample { background-color: var(--tr-gumdrop-info); }</style>"
+              @"<component name=\"card\"><column class=\"sample\"><slot/></column></component></components>"
+                                                             name: @"own-token pack" error: &te];
+            if (tp == nil) printf("     own-token pack: %s\n", [[te localizedDescription] UTF8String]);
+            Expect("a pack's own --tr-* token resolves inside its components", tp != nil);
+            Expect("...and stays out of scope for other documents",
+                   [TRMarkupDocument builtinCustomProperties][@"--tr-gumdrop-info"] == nil);
+            Expect("no theme pack failed to load here", [TRRolePack packLoadError] == nil);
+          }
+          /* Built-in packs: NeXT loads, implements every role the fallback
+             does (nothing falls through), and the TrellisRolePack default
+             turns it on for the plain GNUstep theme only. */
+          {
+            Expect("the built-in packs include NeXT", [[TRRolePack builtinPackNames] containsObject: @"NeXT"]);
+            TRRolePack *nx = [TRRolePack builtinPackNamed: @"NeXT"];
+            Expect("the NeXT pack loads", nx != nil);
+            NSMutableSet *missing = [[[TRRolePack fallbackPack] roleNames] mutableCopy];
+            [missing minusSet: [nx roleNames] ?: [NSSet set]];
+            Expect("the NeXT pack implements every role the fallback does", nx != nil && [missing count] == 0);
+            if ([missing count]) printf("     NeXT lacks: %s\n", [[[missing allObjects] componentsJoinedByString: @", "] UTF8String]);
+            Expect("an unknown built-in pack is nil", [TRRolePack builtinPackNamed: @"Nope"] == nil);
+            NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+            NSMutableDictionary *vol = [[ud volatileDomainForName: NSArgumentDomain] mutableCopy] ?: [NSMutableDictionary dictionary];
+            NSDictionary *saved = [vol copy];
+            vol[@"TrellisRolePack"] = @"NeXT";
+            [ud removeVolatileDomainForName: NSArgumentDomain];
+            [ud setVolatileDomain: vol forName: NSArgumentDomain];
+            BOOL inPlain = [[TRRolePack packsForTheme: @"GNUstep"] containsObject: nx];
+            BOOL inOther = [[TRRolePack packsForTheme: @"Adwaita"] containsObject: nx];
+            [ud removeVolatileDomainForName: NSArgumentDomain];
+            [ud setVolatileDomain: saved forName: NSArgumentDomain];
+            Expect("TrellisRolePack=NeXT: used for the plain GNUstep theme, not for another theme", inPlain && !inOther);
+            Expect("...and only while the default is set", ![[TRRolePack packsForTheme: @"GNUstep"] containsObject: nx]);
+          }
+          /* The macOS pack: built in, used for "Aqua" (Cocoa) without
+             asking, before the fallback; TrellisRolePack=none turns it
+             off. AppKit draws its buttons (empty kinds), and every role
+             it leaves to the fallback is declared as left on purpose. */
+          {
+            TRRolePack *mac = [TRRolePack builtinPackNamed: @"macOS"];
+            Expect("the macOS pack is built in and loads", mac != nil && [[TRRolePack builtinPackNames] containsObject: @"macOS"]);
+            Expect("Aqua's own built-in pack is macOS; other themes have none",
+                   [[TRRolePack builtinPackNameForTheme: @"Aqua"] isEqual: @"macOS"]
+                   && [TRRolePack builtinPackNameForTheme: @"GNUstep"] == nil
+                   && [TRRolePack builtinPackNameForTheme: @"Adwaita"] == nil);
+            NSArray *aqua = [TRRolePack packsForTheme: @"Aqua"];
+            Expect("packsForTheme Aqua: the macOS pack, then the fallback",
+                   [aqua containsObject: mac] && [aqua lastObject] == [TRRolePack fallbackPack]
+                   && [aqua indexOfObject: mac] + 1 == [aqua count] - 1);
+            Expect("...and not for the plain GNUstep theme", ![[TRRolePack packsForTheme: @"GNUstep"] containsObject: mac]);
+            {
+              /* ...so a primary under it is AppKit's own button. */
+              NSString *at = [TRRolePack activeThemeName];
+              [TRRolePack registerPack: mac forTheme: at];
+              NSError *me = nil;
+              TRBoxView *mb = Load(@"<column><button id=\"p\" no-outlet=\"yes\" kind=\"primary\">Send</button></column>", nil, &me);
+              NSButton *mpb = (NSButton *)Find(mb, @"p");
+              {
+                /* A view switcher: its own width, centred (not stretched). */
+                NSError *ve = nil;
+                TRBoxView *vb = Load(@"<column style=\"width: 600px\"><view-switcher id=\"vs\" no-outlet=\"yes\">"
+                                     @"<view-item title=\"List\" selected=\"yes\"/><view-item title=\"Files\"/></view-switcher></column>", nil, &ve);
+                [vb setFrame: NSMakeRect(0, 0, 600, 100)];
+                [vb layoutTrellis];
+                NSView *vs = Find(vb, @"vs");
+                Expect("under the macOS pack a view switcher keeps its own width, centred",
+                       vs != nil && NSWidth([vs frame]) < 300 && fabs(NSMidX([vs frame]) - 300) < 2);
+                if (vs) printf("     switcher %s\n", [NSStringFromRect([vs frame]) UTF8String]);
+              }
+              {
+                NSError *fe = nil;
+                TRBoxView *fb = Load(@"<column><field id=\"q\" no-outlet=\"yes\" kind=\"search\" placeholder=\"Search\"/></column>", nil, &fe);
+                NSView *q = Find(fb, @"q");
+#ifdef GNUSTEP
+                Expect("a search field stays a text field on GNUstep (its themes draw it)",
+                       [q isMemberOfClass: [NSTextField class]]);
+#else
+                Expect("a search field is AppKit's NSSearchField on Cocoa, sending on Return",
+                       [q isKindOfClass: [NSSearchField class]] && [[(NSSearchField *)q cell] sendsWholeSearchString]
+                       && [[[(NSSearchField *)q cell] placeholderString] isEqualToString: @"Search"]);
+#endif
+              }
+              Expect("under the macOS pack a primary is AppKit's button (a plain cell)",
+                     [[mpb cell] isMemberOfClass: [NSButtonCell class]]);
+              if (![[mpb cell] isMemberOfClass: [NSButtonCell class]]) printf("     cell: %s\n", [NSStringFromClass([[mpb cell] class]) UTF8String]);
+              [TRRolePack registerPack: nil forTheme: at];
+            }
+            Expect("the macOS pack leaves buttons to AppKit (an empty primary kind)",
+                   [[mac declarationsForElement: @"button" kind: @"primary"] isEqual: @""]
+                   && [[mac declarationsForElement: @"button" kind: @"destructive"] isEqual: @""]);
+            Expect("the macOS pack puts the default button last and a destructive one first",
+                   [[mac.dialogOrder lastObject] isEqual: @"primary"] && [[mac.dialogOrder firstObject] isEqual: @"destructive"]);
+            NSMutableSet *unplanned = [[[TRRolePack fallbackPack] roleNames] mutableCopy];
+            [unplanned minusSet: [mac roleNames] ?: [NSSet set]];
+            [unplanned minusSet: [mac inheritedRoles] ?: [NSSet set]];
+            Expect("every role the macOS pack doesn't draw is left to the fallback on purpose", [unplanned count] == 0);
+            if ([unplanned count]) printf("     macOS neither draws nor inherits: %s\n", [[[unplanned allObjects] componentsJoinedByString: @", "] UTF8String]);
+            NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+            NSMutableDictionary *vol = [[ud volatileDomainForName: NSArgumentDomain] mutableCopy] ?: [NSMutableDictionary dictionary];
+            NSDictionary *saved = [vol copy];
+            vol[@"TrellisRolePack"] = @"none";
+            [ud removeVolatileDomainForName: NSArgumentDomain];
+            [ud setVolatileDomain: vol forName: NSArgumentDomain];
+            BOOL off = ![[TRRolePack packsForTheme: @"Aqua"] containsObject: mac];
+            [ud removeVolatileDomainForName: NSArgumentDomain];
+            [ud setVolatileDomain: saved forName: NSArgumentDomain];
+            Expect("TrellisRolePack=none: Aqua gets the fallback alone", off);
+          }
+          /* A released role's view identifiers are freed (libs-gui's NSView
+             never releases one: Trellis gives each view a string of its own
+             and its box clears them, or every role instance kept its whole
+             expanded source, ~12 KiB a load). */
+          {
+            __weak NSString *weakIdent = nil;
+            __weak NSView *weakLabel = nil;
+            @autoreleasepool {
+              TRBoxView *tb = Load(@"<column><tag kind=\"accent\">Leak check</tag></column>", nil, &err);
+              NSView *lab = Find(tb, @"tr-tag-text");
+              weakLabel = lab;
+              weakIdent = [lab identifier];
+              Expect("a tag's label carries its template id", [weakIdent isEqualToString: @"tr-tag-text"]);
+              tb = nil; lab = nil;
+            }
+            Expect("a released role's label is freed", weakLabel == nil);
+#ifdef GNUSTEP
+            /* Under NSZombieEnabled (make check-gui) freed strings stay as
+               zombies, so the weak reference isn't cleared: run it plain. */
+            if (getenv("NSZombieEnabled") == NULL)
+              Expect("...and so is its identifier (it would pin the expanded source)", weakIdent == nil);
+#endif
           }
           /* A pack's --tr-mark colours marks. */
           {
@@ -1218,7 +1404,41 @@ int main(void)
           @"<components><kind name=\"primary\">color: red</kind></components>" name: @"bad" error: NULL] == nil);
       }
 
-      /* Kinds. */
+      /* A slider in a list-row's end slot is a usable track, not a stub
+         (adwaita): its natural length is HTML's 129. */
+      {
+        NSError *se = nil;
+        TRBoxView *sb = Load(@"<column style=\"width: 600px\"><group><list-row title=\"Text size\">"
+                             @"<slider id=\"sz\" no-outlet=\"yes\" slot=\"end\" min=\"9\" max=\"24\" value=\"13\" a11y-label=\"Text size\"/>"
+                             @"</list-row></group></column>", nil, &se);
+        if (sb == nil) printf("     slider row: %s\n", [[se localizedDescription] UTF8String]);
+        [sb setFrame: NSMakeRect(0, 0, 600, 200)];
+        [sb layoutTrellis];
+        NSView *sz = Find(sb, @"sz");
+        Expect("a slider in a list-row's end slot is a usable track (about 129 pt), not a stub",
+               sz != nil && NSWidth([sz frame]) >= 120);
+        if (sz) printf("     end-slot slider %s\n", [NSStringFromRect([sz frame]) UTF8String]);
+      }
+
+      /* <progress spinner="yes">: a square loading ring, shown even while
+         stopped (winuitheme draws its ProgressRing for a square one). */
+      {
+        NSError *pe = nil;
+        TRBoxView *pb = Load(@"<column style=\"width: 300px; align-items: center\"><progress id=\"sp\" no-outlet=\"yes\" spinner=\"yes\"/>"
+                             @"<progress id=\"bar\" no-outlet=\"yes\" indeterminate=\"yes\"/></column>", nil, &pe);
+        [pb setFrame: NSMakeRect(0, 0, 300, 100)];
+        [pb layoutTrellis];
+        NSProgressIndicator *sp = (NSProgressIndicator *)Find(pb, @"sp"), *bar = (NSProgressIndicator *)Find(pb, @"bar");
+        Expect("progress spinner=yes: the spinning style, indeterminate, shown when stopped, 32 pt square",
+               (NSInteger)[sp style] == 1 && [sp isIndeterminate] && [sp isDisplayedWhenStopped]
+               && fabs(NSWidth([sp frame]) - 32) < 0.5 && fabs(NSHeight([sp frame]) - 32) < 0.5);
+        Expect("...and a plain indeterminate progress is still a bar", (NSInteger)[bar style] == 0 && NSWidth([bar frame]) >= 60);
+        [sp stopAnimation: nil];
+      }
+
+      /* Kinds (the fallback's: the macOS pack leaves buttons to AppKit,
+         checked with that pack below). */
+      PinRolePack(@"none");
       TRBoxView *kb = Load(@"<column><button id=\"p\" no-outlet=\"yes\" kind=\"primary\">Send</button>"
                            @"<button id=\"s\" no-outlet=\"yes\" kind=\"secondary\">Later</button>"
                            @"<field id=\"q\" no-outlet=\"yes\" kind=\"search\"/></column>", nil, &err);
@@ -1226,6 +1446,7 @@ int main(void)
       Expect("a primary button paints (the pack's declarations: a styled cell)",
              ![[(NSButton *)Find(kb, @"p") cell] isMemberOfClass: [NSButtonCell class]]);
       Expect("a secondary button stays a native button", [[(NSButton *)Find(kb, @"s") cell] isMemberOfClass: [NSButtonCell class]]);
+      PinRolePack(nil);
       Expect("an unknown button kind is an error", Contains(ErrorText(@"<column><button kind=\"loud\">x</button></column>"), @"use primary"));
       Expect("kind= on a checkbox is an error", Contains(ErrorText(@"<column><checkbox kind=\"primary\"/></column>"), @"kind="));
       Expect("an unknown field kind is an error", Contains(ErrorText(@"<column><field kind=\"phone\"/></column>"), @"search"));
@@ -1812,6 +2033,33 @@ int main(void)
           }
         Expect("TRInspectOptions.roles: role findings, and a warning for a registry element shadowing a role",
                roleErr == 1 && shadow == 1);
+      }
+      /* <inherit>: roles a pack leaves to the fallback on purpose. */
+      {
+        NSError *ie = nil;
+        TRRolePack *ip = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><inherit roles=\"avatar, avatar-group\"/><inherit role=\"disclosure\"/>"
+          @"<component name=\"tag\"><prop name=\"text\" type=\"string\" default=\"\"/><row><label>{text}</label></row></component></components>" name: @"inherit pack" error: &ie];
+        if (ip == nil) printf("     inherit pack: %s\n", [[ie localizedDescription] UTF8String]);
+        Expect("<inherit roles=/role=>: the pack loads and lists avatar, avatar-group and disclosure",
+               ip != nil && [ip.inheritedRoles isEqual: [NSSet setWithObjects: @"avatar", @"avatar-group", @"disclosure", nil]]);
+        NSString *theme = [TRRolePack activeThemeName];
+        PinRolePack(@"none");   /* over the fallback alone: the macOS pack inherits card itself */
+        [TRRolePack registerPack: ip forTheme: theme];
+        Expect("...an inherited role reports as a choice for the active theme; one the pack defines (tag) or just lacks (card) doesn't",
+               [TRRolePack isRoleInheritedForActiveTheme: @"avatar"] && ![TRRolePack isRoleInheritedForActiveTheme: @"tag"]
+               && ![TRRolePack isRoleInheritedForActiveTheme: @"card"]);
+        [TRRolePack registerPack: nil forTheme: theme];
+        PinRolePack(nil);
+        TRRolePack *ap = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\" inherit-roles=\"person, avatar\"/>" name: @"attr pack" error: &ie];
+        Expect("...also as inherit-roles= on <components> (an attribute 0.13.x ignores)",
+               [ap.inheritedRoles isEqual: [NSSet setWithObjects: @"person", @"avatar", nil]]);
+        NSError *be = nil;
+        TRRolePack *bp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><inherit roles=\"avatar, avtar\"/></components>" name: @"typo pack" error: &be];
+        Expect("...and a name that isn't a role fails the load, naming it",
+               bp == nil && [[be localizedDescription] rangeOfString: @"avtar"].location != NSNotFound);
       }
      } @catch (NSException *x) {
       printf("FAIL exception: %s: %s\n", [[x name] UTF8String], [[x reason] UTF8String]);

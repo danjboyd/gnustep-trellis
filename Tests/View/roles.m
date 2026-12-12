@@ -1404,6 +1404,22 @@ int main(void)
           @"<components><kind name=\"primary\">color: red</kind></components>" name: @"bad" error: NULL] == nil);
       }
 
+      /* A slider in a list-row's end slot is a usable track, not a stub
+         (adwaita): its natural length is HTML's 129. */
+      {
+        NSError *se = nil;
+        TRBoxView *sb = Load(@"<column style=\"width: 600px\"><group><list-row title=\"Text size\">"
+                             @"<slider id=\"sz\" no-outlet=\"yes\" slot=\"end\" min=\"9\" max=\"24\" value=\"13\" a11y-label=\"Text size\"/>"
+                             @"</list-row></group></column>", nil, &se);
+        if (sb == nil) printf("     slider row: %s\n", [[se localizedDescription] UTF8String]);
+        [sb setFrame: NSMakeRect(0, 0, 600, 200)];
+        [sb layoutTrellis];
+        NSView *sz = Find(sb, @"sz");
+        Expect("a slider in a list-row's end slot is a usable track (about 129 pt), not a stub",
+               sz != nil && NSWidth([sz frame]) >= 120);
+        if (sz) printf("     end-slot slider %s\n", [NSStringFromRect([sz frame]) UTF8String]);
+      }
+
       /* Kinds (the fallback's: the macOS pack leaves buttons to AppKit,
          checked with that pack below). */
       PinRolePack(@"none");

@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed:** a slider has a natural length of 129 pt (HTML's range input), so one in a list-row's end slot is a usable track instead of a 4 pt stub (adwaita). An author's width and flex still decide.
+- **Scripts:** `TRELLIS_TOOLCHAIN=` (set but empty) means this shell's own GNUstep, even when `~/opt/trellis-toolchain` exists.
+- **Docs:** known issue: colour emoji draw as "?" on the X11 backend.
 - **macOS pack:** a search field (`field kind="search"`) is AppKit's `NSSearchField` on Cocoa, sending its action on Return as before; a `<view-switcher>` keeps its own width, centred (a pack's `default` kind for `view-switcher`, which the engine now applies to a switcher without `kind=`).
 - **Performance:** a symbolic icon's tinted mask is built once per image, colour and size, not on every draw, and shared between views of the same icon, tint and size (a list's rows build one). On GNUstep each one was a new image with -lockFocus, so a new X window and the theme's property reads, on every sidebar, toolbar and row repaint (mail-client's count on Mail).
 - **Fixed (GNUstep):** a click whose release arrives before its press no longer leaves a button (or a clickable row) pressed until the next click. Under GNOME Shell the first click after a window maps comes as mouse-up then mouse-down with one timestamp (cardtable's event log, mutter's click-to-focus replay); Trellis notes releases going through `-[NSApplication sendEvent:]`, and a press right after an unmatched release at the same time and place is clicked at once instead of tracked.

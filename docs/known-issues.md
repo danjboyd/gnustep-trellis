@@ -34,6 +34,11 @@
   when it finds one (DejaVu Sans covers these), but on a machine whose
   fonts it doesn't pick, the glyph is lost. Install a font with the
   symbols (DejaVu Sans), or use characters the UI font has.
+- **Colour emoji draw as "?" on the X11 backend.** libs-back's cairo
+  backend doesn't draw colour bitmap fonts (Noto Color Emoji), even when
+  fontconfig finds one, so an emoji (the gallery chat's 👍) shows as "?".
+  Not a missing font, and nothing Trellis can fix; use a monochrome symbol
+  where it matters. (Arabic also draws unjoined: libs-gui does no shaping.)
 - `_NET_WORKAREA` warnings on stderr under bare Xvfb (no window manager)
   are harmless.
 

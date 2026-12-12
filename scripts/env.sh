@@ -5,8 +5,13 @@
 # GUI tools with a private HOME (skills/trellis-mockup), and render.sh
 # sources this again under it. It is exported, so a nested source finds it.
 # Without TRELLIS_TOOLCHAIN and without that folder, a GNUstep already set
-# up in the shell (gnustep-config on PATH) is used unchanged.
-if [ -z "${TRELLIS_TOOLCHAIN:-}" ]; then
+# up in the shell (gnustep-config on PATH) is used unchanged. Set but empty
+# (TRELLIS_TOOLCHAIN= scripts/pack-check.sh ...): always the shell's own
+# GNUstep, even when that folder exists (adwaita runs the system one).
+if [ -n "${TRELLIS_TOOLCHAIN+set}" ] && [ -z "$TRELLIS_TOOLCHAIN" ]; then
+  command -v gnustep-config >/dev/null 2>&1 \
+    || echo "env.sh: warning: TRELLIS_TOOLCHAIN is empty (use this shell's GNUstep), but no gnustep-config is on PATH" >&2
+elif [ -z "${TRELLIS_TOOLCHAIN:-}" ]; then
   _trellis_tc="$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6)"
   _trellis_tc="${_trellis_tc:-$HOME}/opt/trellis-toolchain"
   # No Trellis toolchain there, but a GNUstep already set up in this shell

@@ -132,7 +132,7 @@ int main(void)
          (cardtable: the second line was clipped until the next layout). */
       {
         NSString *fs = @"<column style=\"flex-grow: 1\"><canvas id=\"fz\" no-outlet=\"yes\" style=\"flex-grow: 1\">"
-          @"<column data-key=\"c\" no-outlet=\"yes\" style=\"left: 0px; top: 0px; width: 196px\">"
+          @"<column id=\"fzc\" data-key=\"c\" no-outlet=\"yes\" style=\"left: 0px; top: 0px; width: 196px\">"
           @"<row no-outlet=\"yes\" style=\"padding: 8px 10px; gap: 10px; align-items: flex-start\">"
           @"<label id=\"tt\" no-outlet=\"yes\" class=\"tt\" wraps=\"yes\" style=\"flex: 1; min-width: 0; font-weight: bold\">Database schema</label>"
           @"<label no-outlet=\"yes\" style=\"flex: none; font-size: 11px\">Done</label></row></column>"
@@ -147,6 +147,18 @@ int main(void)
         [fr layoutTrellis];
         TRCanvasView *fc = (TRCanvasView *)[TRLoader viewWithIdentifier: @"fz" inView: fr];
         NSTextField *tt = (NSTextField *)[TRLoader viewWithIdentifier: @"tt" inView: fr];
+        /* Size the card for this platform's fonts: the title's own width
+           between its 13px and 14px needs (Linux and macOS differ). */
+        {
+          CGFloat n13 = [[tt cell] cellSize].width;
+          fc.camera = TRMakeCanvasCamera(0, 0, 0.6);
+          CGFloat n14 = [[tt cell] cellSize].width;
+          fc.camera = TRMakeCanvasCamera(0, 0, 1);
+          TRBoxView *card = (TRBoxView *)[TRLoader viewWithIdentifier: @"fzc" inView: fr];
+          CGFloat cw = NSWidth([card frame]) + floor((n13 + n14) / 2) - NSWidth([tt frame]);
+          [card setStyleDeclarations: [NSString stringWithFormat: @"width: %.0fpx", cw]];
+          [fr layoutTrellis];
+        }
         CGFloat one = NSHeight([tt frame]);
         CGFloat need13 = [[tt cell] cellSize].width;
         fc.camera = TRMakeCanvasCamera(0, 0, 0.6);

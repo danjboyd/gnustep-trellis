@@ -104,9 +104,18 @@ int main(void)
       [b performClick: nil];
       dark1 = gDark; mean1 = gMean;
       Expect("...and the click sends the action", owner.opens == 1);
+#ifdef GNUSTEP
+      /* GNUstep's -performClick: turns the run loop while the button is
+         highlighted (the probe runs then) and the pressed layer is its
+         flat cell's; Cocoa's sends the action without a turn and AppKit
+         draws its own press. */
       Expect("pressed, a flat button's title stays drawn (dark text)", dark0 < 0.35 && dark1 < 0.35);
       Expect("...and a pressed layer darkens it", mean1 < mean0 - 0.03);
       printf("     darkest %.2f -> %.2f, mean %.2f -> %.2f\n", dark0, dark1, mean0, mean1);
+#else
+      Expect("the title is drawn (dark text)", dark0 < 0.35);
+      (void)dark1; (void)mean1;
+#endif
 #ifdef GNUSTEP
       /* The window already key, the app becoming active with the click
          (GNOME Shell): the press is ignored, not tracked (a release

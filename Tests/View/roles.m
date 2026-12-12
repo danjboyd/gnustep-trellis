@@ -1814,8 +1814,11 @@ int main(void)
                                                      backing: NSBackingStoreBuffered defer: NO];
         [kw setReleasedWhenClosed: NO];
         [kw setContentView: kb];
-        [kb layoutTrellis];
         [kw orderFront: nil];
+        /* The root's own width, not the window's: macOS fits a titled
+           window to the screen, which may be narrower than 1200. */
+        [kb setFrame: NSMakeRect(0, 0, 1200, 500)];
+        [kb layoutTrellis];
         TRSplitView *outer = (TRSplitView *)Find(kb, @"outer2"), *inner = (TRSplitView *)Find(kb, @"inner2");
         TRFoldButton *fbs = (TRFoldButton *)Find(kb, @"fbs"), *fbi = (TRFoldButton *)Find(kb, @"fbi");
         TRBoxView *hdr = (TRBoxView *)Find(kb, @"hdr");
@@ -1828,6 +1831,11 @@ int main(void)
                           && [[fbs tr_accessibilityLabel] isEqualToString: @"Show sidebar"];
         Expect("fold-button: hidden while nothing is folded; at 800 the sidebar's button shows, the inspector's doesn't",
                wideHidden && sideButton);
+        if (!(wideHidden && sideButton))
+          printf("     wide (window %.0f): buttons hidden %d %d, folded %s; at 800: %d %d, folded %s, label %s\n",
+                 NSWidth([[kw contentView] frame]), wideHidden, [hdr isSubviewHidden: fbi],
+                 [[outer foldedPane] description].UTF8String ?: "nil", ![hdr isSubviewHidden: fbs], [hdr isSubviewHidden: fbi],
+                 [outer foldedPane] == side ? "side" : "other", [[fbs tr_accessibilityLabel] UTF8String] ?: "nil");
         [fbs performClick: nil];
         BOOL dimmed = NO;
         for (NSView *x in [[outer superview] subviews])

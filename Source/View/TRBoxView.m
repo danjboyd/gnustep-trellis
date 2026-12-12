@@ -3470,6 +3470,9 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   BOOL outer = !_inSetFrame;
   _inSetFrame = YES;
   [super setFrame: frame];
+  /* GNUstep's -setFrame: doesn't go through -setFrameSize: (a canvas
+     child's opacity veil kept the size it had when styled). */
+  if (_veil) [_veil setFrame: [self bounds]];
   if (outer) _inSetFrame = NO;
   if (!outer) return;
   if (!NSEqualRects(old, [self frame])) TRInvalidateFrameChange(self, old);

@@ -225,6 +225,40 @@ static const NSTimeInterval kTRCanvasGlide = 0.25;
 @interface TRCanvasView (TRConnectorDrawing)
 - (void)drawConnectorsInWorldRect:(NSRect)r;
 @end
+#ifdef GNUSTEP
+/* Under the scaled world view a drawn rect converted level by level can
+   miss a child's invalid rect by a rounding error; NSView then leaves the
+   child marked and later draws it alone, without what's behind it (text
+   drawn twice, bold and smeared; a child behind another drawn in front:
+   Card Table at 0.84, 0.76, 0.71). After a draw into the window, a view
+   whose invalid rect the drawn rect covers to within 0.01 unit (the misses are around 1e-13;
+   older libs-gui has no slack at all, newer 1e-9 of the magnitude), and
+   none of whose subviews is still marked, is unmarked. Returns whether v
+   stays marked. */
+static Ivar gTRInvalidRectIvar;
+static BOOL TRUnmarkDrawn(NSView *v, NSRect r)
+{
+  BOOL childMarked = NO;
+  for (NSView *sub in [v subviews])
+    {
+      if (![sub needsDisplay]) continue;
+      NSRect isect = NSIntersectionRect(r, [sub frame]);
+      if (NSIsEmptyRect(isect)) { childMarked = YES; continue; }
+      if (TRUnmarkDrawn(sub, [sub convertRect: isect fromView: v])) childMarked = YES;
+    }
+  if (![v needsDisplay]) return NO;
+  if (childMarked || gTRInvalidRectIvar == NULL || [v isHiddenOrHasHiddenAncestor]) return YES;
+  NSRect invalid = *(NSRect *)((char *)(__bridge void *)v + ivar_getOffset(gTRInvalidRectIvar));
+  NSRect needed = NSIntersectionRect(invalid, [v visibleRect]);
+  if (NSIsEmptyRect(needed) || NSContainsRect(NSInsetRect(r, -0.01, -0.01), needed))
+    {
+      [v setNeedsDisplay: NO];
+      return NO;
+    }
+  return YES;
+}
+#endif
+
 @implementation TRCanvasWorld
 - (BOOL)isFlipped { return YES; }
 - (void)drawRect:(NSRect)r { [_canvas drawConnectorsInWorldRect: r]; }
@@ -238,6 +272,13 @@ static const NSTimeInterval kTRCanvasGlide = 0.25;
   if (on) gTRUnhintedText++;
   [super displayRectIgnoringOpacity: r inContext: ctx];
   if (on) gTRUnhintedText--;
+  /* Only a draw into the window clears marks (as NSView's own). */
+  NSWindow *w = [self window];
+  if ([self tr_scaled] && w != nil && (ctx == nil || ctx == [w graphicsContext]))
+    {
+      if (gTRInvalidRectIvar == NULL) gTRInvalidRectIvar = class_getInstanceVariable([NSView class], "_invalidRect");
+      TRUnmarkDrawn(self, NSIntersectionRect(r, [self visibleRect]));
+    }
 }
 - (void)displayIfNeededInRectIgnoringOpacity:(NSRect)r
 {

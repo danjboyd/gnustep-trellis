@@ -148,6 +148,7 @@ LINT = LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/trellis-lint
 
 check:: all
 	@python3 -I scripts/embed-packs.py --check
+	@! grep -rn 'forMode: *NSRunLoopCommonModes' Source Tools || { echo "NSRunLoopCommonModes: the distributions' gnustep-base never fires those timers; add the timer per mode"; exit 1; }
 	@echo "== engine cases"
 	@$(CASE_RUNNER) Tests/Engine/cases
 	@echo "== virtual layout"

@@ -17,14 +17,9 @@
 
 #ifdef GNUSTEP
 #define TRCanvasSourceOver NSCompositeSourceOver
-#ifdef _WIN32
-/* kernel32, declared here rather than through <windows.h> (its BOOL
-   clashes with Objective-C's in an AppKit file). */
-__declspec(dllimport) void *__stdcall GetModuleHandleA(const char *name);
-__declspec(dllimport) void *__stdcall GetProcAddress(void *module, const char *name);
-#else
+#ifndef _WIN32
 #include <dlfcn.h>
-#endif
+#endif   /* on Windows, GNUstep's headers bring in <windows.h> (GetProcAddress) */
 #import <objc/runtime.h>
 #else
 #define TRCanvasSourceOver NSCompositingOperationSourceOver
@@ -174,7 +169,7 @@ static BOOL TRPrepareUnhintedText(void)
   if (m == NULL || iv == NULL || sm == NULL) return NO;
 #ifdef _WIN32
   /* MSYS2's cairo (winuitheme: there's no dlfcn.h on Windows). */
-  void *h = GetModuleHandleA("libcairo-2.dll");
+  HMODULE h = GetModuleHandleA("libcairo-2.dll");
   if (h == NULL) return NO;
 #define TRSYM(field, name) gTRCairo.field = (__typeof__(gTRCairo.field))GetProcAddress(h, name); if (gTRCairo.field == NULL) return NO
 #else
@@ -631,7 +626,11 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   _start = [NSDate timeIntervalSinceReferenceDate];
   if (_timer) return;
   _timer = [NSTimer timerWithTimeInterval: 1.0 / 60 target: self selector: @selector(tick:) userInfo: nil repeats: YES];
-  [[NSRunLoop currentRunLoop] addTimer: _timer forMode: NSRunLoopCommonModes];
+  /* Each mode by name, not NSRunLoopCommonModes: the distributions'
+     gnustep-base (0.32) never fires a timer added for the common modes,
+     so Card Table's Fit button glided nowhere (cardtable). */
+  for (NSString *m in @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode ])
+    [[NSRunLoop currentRunLoop] addTimer: _timer forMode: m];
 }
 
 - (void)stopCameraGlide

@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (GNUstep):** `<canvas>` camera glides (`setCamera:animated: YES`, `zoomToFitAllAnimated:`) ran nowhere on the distributions' gnustep-base, which never fires a timer added for `NSRunLoopCommonModes`: the glide timer is now added per mode (cardtable: Card Table's Fit button). `make check` refuses `NSRunLoopCommonModes` timers in Source and Tools.
+- **Fixed:** the shared deadline clock's crash (6f73714) was a weak table handing back a freed timer's address, not only nil (cardtable's second core): a nil check alone doesn't cover it; holding armed timers strongly does.
 - **Fixed:** a slider has a natural length of 129 pt (HTML's range input), so one in a list-row's end slot is a usable track instead of a 4 pt stub (adwaita). An author's width and flex still decide.
 - **Scripts:** `TRELLIS_TOOLCHAIN=` (set but empty) means this shell's own GNUstep, even when `~/opt/trellis-toolchain` exists.
 - **Docs:** known issue: colour emoji draw as "?" on the X11 backend.

@@ -315,6 +315,19 @@ NSColor *TRColorFromCSS(NSString *css)
       return TRSRGB(0x8A/255.0, 0x3B/255.0, 0x06/255.0, 1);
     /* Success as text: a green that reads on a light surface (5:1 on
        white); GNUstep's greenColor is #00ff00. */
+    /* Tints for a callout's fill (0.14, macOS pack): the system orange or
+       red, faint, so text in the text colour reads on it in either
+       appearance (a fixed cream fill turned Dark's buttons unreadable). */
+    if ([c isEqualToString: @"-tr-warning-tint"] || [c isEqualToString: @"-tr-error-tint"])
+      {
+        BOOL warn = [c isEqualToString: @"-tr-warning-tint"];
+#ifdef GNUSTEP
+        NSColor *t = [(warn ? [NSColor orangeColor] : [NSColor redColor]) colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        return [NSColor colorWithCalibratedRed: [t redComponent] green: [t greenComponent] blue: [t blueComponent] alpha: warn ? 0.18 : 0.14];
+#else
+        return [(warn ? [NSColor systemOrangeColor] : [NSColor systemRedColor]) colorWithAlphaComponent: warn ? 0.18 : 0.14];
+#endif
+      }
     if ([c isEqualToString: @"-tr-success-text"])
       {
 #ifdef GNUSTEP

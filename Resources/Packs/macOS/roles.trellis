@@ -24,9 +24,16 @@
        hairlines, the control at the trailing edge.
      - row-list, list-row: an inset list. Rows rounded inside the box, no
        hairlines; the selection in the accent with white text.
+     - banner: an info bar across the content (Mail's, Safari's): a faint
+       fill and a hairline under it; warning and error tint it with the
+       system orange or red, the text staying in the text colour, so it
+       reads (and AppKit's buttons on it draw) in Light and Dark.
+     - card, tag, badge: quiet. A card is a filled rounded box with no
+       outline (warning and error tinted, info and success outlined in
+       their colour); a tag a faint capsule; a badge a grey capsule.
      The other component roles are still the fallback's until reviewed
      (docs/pack-macos.md). -->
-<inherit roles="window-header, tag, badge, view-switcher, view-item, banner, toast, empty-state, card, dialog,
+<inherit roles="window-header, view-switcher, view-item, toast, empty-state, dialog,
                 kbd, page, form-actions, person, avatar, avatar-group, disclosure"/>
 <theme-tokens>
   --tr-radius-s: 4px; --tr-radius: 6px; --tr-radius-l: 10px;
@@ -94,6 +101,31 @@
   .tr-list-row-selected-yes { background-color: var(--tr-accent); }
   .tr-list-row-selected-yes .tr-list-row-title, .tr-list-row-selected-yes .tr-list-row-subtitle,
   .tr-list-row-selected-yes .tr-list-row-meta { color: var(--tr-accent-text); }
+
+  /* Banners: an info bar. */
+  .tr-banner { align-items: center; gap: var(--tr-space-s) 10px; padding: 7px 12px; flex-wrap: wrap;
+               background-color: var(--tr-subtle-fill); border-bottom: 1px solid var(--tr-border); }
+  .tr-banner-text { flex-grow: 1; flex-shrink: 1; flex-basis: 200px; min-width: 160px; }
+  .tr-banner-title { font-weight: bold; flex-shrink: 0; }
+  .tr-banner-actions { margin-left: auto; gap: var(--tr-space-s); }
+  .tr-banner-warning { background-color: -tr-warning-tint; }
+  .tr-banner-error { background-color: -tr-error-tint; }
+
+  /* Cards, tags, badges: quiet fills, no heavy outlines. */
+  .tr-card { gap: var(--tr-space-s); padding: 10px 12px; border-radius: var(--tr-radius-l); background-color: var(--tr-subtle-fill); }
+  .tr-card-info { border: 1px solid var(--tr-accent); }
+  .tr-card-success { border: 1px solid var(--tr-success); }
+  .tr-card-warning { background-color: -tr-warning-tint; }
+  .tr-card-error { background-color: -tr-error-tint; }
+  .tr-tag { align-self: flex-start; align-items: center; padding: 1px 7px; border-radius: 999px; background-color: var(--tr-pressed-fill); }
+  .tr-tag-label { font-size: var(--tr-small-font-size); }
+  .tr-tag-accent { background-color: var(--tr-accent); }
+  .tr-tag-accent .tr-tag-label { color: var(--tr-accent-text); }
+  .tr-tag-warning { background-color: -tr-warning-tint; }
+  .tr-tag-success { border: 1px solid var(--tr-success); }
+  .tr-tag-error { background-color: -tr-error-tint; }
+  .tr-badge { align-self: center; align-items: center; padding: 0 6px; border-radius: 999px; background-color: var(--tr-pressed-fill); }
+  .tr-badge-label { color: var(--tr-muted); font-size: var(--tr-small-font-size); font-weight: bold; }
 </style>
 <!-- An empty kind: AppKit's own push button, not a painted box. -->
 <kind element="button" name="default"></kind>
@@ -192,6 +224,29 @@
       <label class="tr-switch-row-subtitle" wraps="yes">{subtitle}</label>
     </column>
     <row class="tr-switch-row-end"><label id="tr-switch-row-state" class="tr-switch-row-state"></label><slot/></row>
+  </row>
+</component>
+<component name="tag" description="A short status label on a row">
+  <prop name="kind" type="enum" values="neutral, accent, warning, success, error" default="neutral"/>
+  <prop name="text" type="string" default=""/>
+  <row class="tr-tag tr-tag-{kind}"><label id="tr-tag-text" class="tr-tag-label">{text}</label></row>
+</component>
+<component name="badge" description="A count">
+  <prop name="count" type="string" default=""/>
+  <row class="tr-badge"><label class="tr-badge-label">{count}</label></row>
+</component>
+<component name="card" description="A grouped block of content; kind tints it as a callout">
+  <prop name="kind" type="enum" values="neutral, info, success, warning, error" default="neutral"/>
+  <column class="tr-card tr-card-{kind}"><slot/></column>
+</component>
+<component name="banner" description="A lasting message across the window">
+  <prop name="kind" type="enum" values="info, warning, error, success" default="info"/>
+  <prop name="text" type="string" default=""/>
+  <prop name="title" type="string" default=""/>
+  <row class="tr-banner tr-banner-{kind}">
+    <label id="tr-banner-title" class="tr-banner-title">{title}</label>
+    <label id="tr-banner-text" class="tr-banner-text" wraps="yes">{text}</label>
+    <row class="tr-banner-actions"><slot/></row>
   </row>
 </component>
 </components>

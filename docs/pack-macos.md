@@ -54,9 +54,22 @@ mostly hands roles back to the native toolkit, rather than painting them.
     outline, rows split by hairlines, the control at the trailing edge.
   - `row-list`, `list-row`: an inset list. Rows rounded inside the box
     (5 pt in), no hairlines; the selection in the accent, its text white.
-- **The other component roles** (cards, tags, badges, banners, toasts,
-  dialogs, empty states) are left to the fallback on purpose
-  (`<inherit>`) until they've been reviewed.
+  - `banner`: an info bar across the content (as in Mail and Safari):
+    a faint fill and a hairline under it. Warning and error tint it with
+    the system orange or red (`-tr-warning-tint`, `-tr-error-tint`), the
+    text staying in the text colour, so it reads, and AppKit's buttons on
+    it draw, in Light and Dark. (The fallback's fixed cream warning fill
+    left Dark's white-titled buttons unreadable.)
+  - `card`, `tag`, `badge`: quiet. A card is a rounded fill with no
+    outline (warning and error tinted, info and success outlined in their
+    colour); a tag a faint capsule (success outlined in green); a badge a
+    grey capsule with secondary text.
+- **The other component roles** (toasts, dialogs, empty states, pill
+  buttons) are left to the fallback on purpose (`<inherit>`) until
+  they've been reviewed. Dialogs (an alert's icon-left layout) and pill
+  buttons (a recessed or capsule bezel) need template or AppKit changes.
+- **To check on the Mac:** an invalid `entry-row`'s red label on a
+  group's fill (systemRed on the window colour is already about 3:1).
 
 ## The next Mac slot (checklist)
 
@@ -105,9 +118,9 @@ AppKit apps (Finder, Mail, System Settings) do:
 | `group`, `entry-row`, `switch-row` | System Settings: a rounded inset box (about 10pt corners) on a slightly darker window, rows split by inset separators, the control at the trailing edge | Done (step 2): grouped box, trailing control. Still open: separators inset from the leading edge (`-tr-separators` has no inset) |
 | `row-list`, `list-row` | Inset rows, rounded selection in the accent (unemphasized grey when the list isn't key) | Done (step 2): rounded inset selection in the accent, no hairlines. Still open: grey when the list isn't key |
 | `dialog` | A sheet: the icon on the left (alerts), bold message, small informative text, buttons at the bottom right | Alert layout per the HIG |
-| `banner`, `toast` | No toasts on macOS; an inline banner in the content, or a notification | Banner at the top of the content; toast placement reviewed |
+| `banner`, `toast` | No toasts on macOS; an inline banner in the content, or a notification | Banner done (step 2): an info bar, tinted for warning and error. Still open: toast placement |
 | `button kind="pill"` | A capsule or recessed button | Recessed or capsule bezel |
-| `card`, `empty-state`, `tag`, `badge` | Quiet fills, secondary text, no heavy borders | Lighter borders, quaternary fills |
+| `card`, `empty-state`, `tag`, `badge` | Quiet fills, secondary text, no heavy borders | Done for card, tag, badge (step 2). Still open: empty-state |
 
 Changes that need AppKit code (a sidebar material view, a recessed or
 capsule bezel) go on the agent branch, and reach integration only after

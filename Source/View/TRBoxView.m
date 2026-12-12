@@ -296,9 +296,11 @@ NSColor *TRColorFromCSS(NSString *css)
     /* Hover and pressed state layers (0.14): the text colour, faint, so
        they read in both appearances and over any fill (libadwaita: 7%
        and 16%). */
-    if ([c isEqualToString: @"-tr-hover-fill"] || [c isEqualToString: @"-tr-pressed-fill"])
+    /* -tr-subtle-fill (0.14): the faintest of the three, a grouped box
+       on the window (System Settings' inset groups, macOS pack). */
+    if ([c isEqualToString: @"-tr-hover-fill"] || [c isEqualToString: @"-tr-pressed-fill"] || [c isEqualToString: @"-tr-subtle-fill"])
       {
-        CGFloat alpha = [c isEqualToString: @"-tr-hover-fill"] ? 0.07 : 0.16;
+        CGFloat alpha = [c isEqualToString: @"-tr-hover-fill"] ? 0.07 : [c isEqualToString: @"-tr-subtle-fill"] ? 0.04 : 0.16;
 #ifdef GNUSTEP
         /* A named system colour keeps its own alpha: go through RGB. */
         NSColor *t = [[NSColor controlTextColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace] ?: [NSColor blackColor];

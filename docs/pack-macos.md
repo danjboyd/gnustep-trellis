@@ -23,8 +23,16 @@ mostly hands roles back to the native toolkit, rather than painting them.
 
 - **AppKit draws the push buttons.** The default, secondary, primary,
   destructive and undo kinds are empty, so no box is painted over the
-  bezel. A primary has Return as its key equivalent, so AppKit makes it
-  the window's default button, in the user's accent colour.
+  bezel. The primary in a dialog or `<form-actions>` has Return as its
+  key equivalent, so AppKit makes it the window's default button, in the
+  user's accent colour. A window has one default button: a primary
+  elsewhere is a plain push button.
+- **A search field is AppKit's `NSSearchField`** (`field kind="search"`
+  on Cocoa): rounded, the magnifier, a clear button. It sends its action
+  on Return, as a text field does.
+- **A view switcher** keeps its own width and is centred
+  (`<kind element="view-switcher" name="default">`), as AppKit sizes a
+  segmented control.
 - **Dialog buttons in Apple's order:** a destructive alternative (Don't
   Save) far left, then the others, Cancel next to the default, the
   default far right (`dialog-order`).
@@ -64,9 +72,9 @@ fallback):
 
 | Seen | Against the HIG | Next |
 |---|---|---|
-| `field kind="search"` is a plain text field | A search field is `NSSearchField`: rounded, a magnifier, a clear button | Build an `NSSearchField` for the search kind on Cocoa (AppKit code: agent branch, then a Mac run) |
-| The view switcher stretches across the window | A segmented control fits its segments and is centred (or sits in the toolbar) | Size to content and centre under the macOS pack |
-| A primary outside a dialog or form actions draws as a plain button ("Nudge", "Relaunch", "Retry") | One default button per window; other actions plain | Matches the HIG. Step 1 above says every primary gets Return: only one in `form-actions` or a dialog does. Correct this doc, not the code |
+| `field kind="search"` is a plain text field | A search field is `NSSearchField`: rounded, a magnifier, a clear button | Done: an `NSSearchField` on Cocoa. Check its look in the next gallery |
+| The view switcher stretches across the window | A segmented control fits its segments and is centred (or sits in the toolbar) | Done: its own width, centred. Check in the next gallery |
+| A primary outside a dialog or form actions draws as a plain button ("Nudge", "Relaunch", "Retry") | One default button per window; other actions plain | Matches the HIG; step 1 above now says so |
 | "Delete" (destructive) is a plain button | No red push buttons; destructive alternatives sit far left in alerts | Leave plain; the dialog order covers it |
 | Cards, tags, badges, banners, lists: pixel-equal to the fallback | See the table below | The component-role review below |
 

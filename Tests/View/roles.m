@@ -597,6 +597,31 @@ int main(void)
               NSError *me = nil;
               TRBoxView *mb = Load(@"<column><button id=\"p\" no-outlet=\"yes\" kind=\"primary\">Send</button></column>", nil, &me);
               NSButton *mpb = (NSButton *)Find(mb, @"p");
+              {
+                /* A view switcher: its own width, centred (not stretched). */
+                NSError *ve = nil;
+                TRBoxView *vb = Load(@"<column style=\"width: 600px\"><view-switcher id=\"vs\" no-outlet=\"yes\">"
+                                     @"<view-item title=\"List\" selected=\"yes\"/><view-item title=\"Files\"/></view-switcher></column>", nil, &ve);
+                [vb setFrame: NSMakeRect(0, 0, 600, 100)];
+                [vb layoutTrellis];
+                NSView *vs = Find(vb, @"vs");
+                Expect("under the macOS pack a view switcher keeps its own width, centred",
+                       vs != nil && NSWidth([vs frame]) < 300 && fabs(NSMidX([vs frame]) - 300) < 2);
+                if (vs) printf("     switcher %s\n", [NSStringFromRect([vs frame]) UTF8String]);
+              }
+              {
+                NSError *fe = nil;
+                TRBoxView *fb = Load(@"<column><field id=\"q\" no-outlet=\"yes\" kind=\"search\" placeholder=\"Search\"/></column>", nil, &fe);
+                NSView *q = Find(fb, @"q");
+#ifdef GNUSTEP
+                Expect("a search field stays a text field on GNUstep (its themes draw it)",
+                       [q isMemberOfClass: [NSTextField class]]);
+#else
+                Expect("a search field is AppKit's NSSearchField on Cocoa, sending on Return",
+                       [q isKindOfClass: [NSSearchField class]] && [[(NSSearchField *)q cell] sendsWholeSearchString]
+                       && [[[(NSSearchField *)q cell] placeholderString] isEqualToString: @"Search"]);
+#endif
+              }
               Expect("under the macOS pack a primary is AppKit's button (a plain cell)",
                      [[mpb cell] isMemberOfClass: [NSButtonCell class]]);
               if (![[mpb cell] isMemberOfClass: [NSButtonCell class]]) printf("     cell: %s\n", [NSStringFromClass([[mpb cell] class]) UTF8String]);

@@ -2950,6 +2950,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       NSTextField *f = TRYes(a[@"secure"]) ? [[NSSecureTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
                                           : [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+#ifndef GNUSTEP
+      /* kind="search" on Cocoa: AppKit's search field (rounded, the
+         magnifier, a clear button), as the HIG asks. It sends its action
+         as a text field does, on Return (and when cleared), not on every
+         keystroke. GNUstep keeps the text field: its themes draw that. */
+      if ([a[@"kind"] isEqualToString: @"search"] && !TRYes(a[@"secure"]))
+        {
+          NSSearchField *sf = [[NSSearchField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+          [[sf cell] setSendsWholeSearchString: YES];
+          f = sf;
+        }
+#endif
       [f setStringValue: a[@"value"] ?: text ?: @""];
       [[f cell] setWraps: NO];
       [[f cell] setScrollable: YES];

@@ -396,9 +396,10 @@ static NSString *const kTRBuiltinPack_macOS =
   @"     the user default TrellisRolePack=none turns it off. Design notes and\n"
   @"     the open list: docs/pack-macos.md.\n"
   @"\n"
-  @"     Step 1 (this file): AppKit draws the buttons, so a primary is the\n"
-  @"     window's default button in the user's accent colour and Return\n"
-  @"     presses it; dialog buttons in Apple's order (a destructive\n"
+  @"     Step 1 (this file): AppKit draws the buttons; the primary in a\n"
+  @"     dialog or form actions is the window's default button, in the\n"
+  @"     user's accent colour, and Return presses it (one per window: a\n"
+  @"     primary elsewhere is a plain push button); dialog buttons in Apple's order (a destructive\n"
   @"     alternative far left, Cancel next to the default, the default far\n"
   @"     right); header items as native toolbar items. Colours are the\n"
   @"     fallback's, which are AppKit's dynamic system colours on Cocoa, so\n"
@@ -419,6 +420,9 @@ static NSString *const kTRBuiltinPack_macOS =
   @"<kind element=\"button\" name=\"primary\"></kind>\n"
   @"<kind element=\"button\" name=\"destructive\"></kind>\n"
   @"<kind element=\"button\" name=\"undo\"></kind>\n"
+  @"<!-- A view switcher is a segmented control at its own width, centred\n"
+  @"     (AppKit sizes segments to their titles), not stretched across. -->\n"
+  @"<kind element=\"view-switcher\" name=\"default\">align-self: center</kind>\n"
   @"</components>\n";
 
 NSArray<NSString *> *TRBuiltinPackNames(void)

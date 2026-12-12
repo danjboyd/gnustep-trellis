@@ -1234,6 +1234,10 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
       [out addObject: m];
     }
   NSString *kind = e->_attributes[@"kind"];
+  /* A <view-switcher> has no kinds of its own: its pack's "default" kind
+     places it (the macOS pack centres it at its own width, as AppKit
+     sizes a segmented control). */
+  if (kind == nil && [e->_name isEqualToString: @"view-switcher"]) kind = @"default";
   if (kind != nil && gTRKindProvider != nil)
     {
       NSString *kd = gTRKindProvider(e->_name, kind);

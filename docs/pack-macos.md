@@ -36,6 +36,40 @@ mostly hands roles back to the native toolkit, rather than painting them.
 - **The component roles** are left to the fallback on purpose
   (`<inherit>`), until the macOS gallery renders have been reviewed.
 
+## The next Mac slot (checklist)
+
+Pinned to the agent branch at the commit that carries this list (the
+view-test fixes for the 31b8a30 run). Headless steps run before the
+slot; only the runs need the screen.
+
+1. **Before the slot (headless, -j2, own checkout):** check out the pinned
+   commit; `make -f Makefile.macos -j2 gui`; compile every view test
+   without running it (the `check-view` compile loop).
+2. **Block A, view tests (about 1 minute):** every test passes. The three
+   that failed at 31b8a30 now check the fallback with
+   `TrellisRolePack=none` (volatile, no defaults file) and the macOS pack
+   explicitly:
+   - header: the secondary is a native item (`item:Find`) between the
+     same flexible spaces; the primary is AppKit's button (plain cell);
+   - roles: a primary under the macOS pack is a plain cell;
+   - dialog: the confirm puts Delete before Cancel; Cancel takes no
+     action.
+3. **Block B, pack gallery (light and dark, 44 renders):** every case
+   exits 0; compare against trellis-conformance's dd4633b baseline (the
+   fallback on Cocoa) as below.
+
+What the 31b8a30 gallery showed against dd4633b (the macOS pack's step 1
+changes only buttons; every component role still comes from the
+fallback):
+
+| Seen | Against the HIG | Next |
+|---|---|---|
+| `field kind="search"` is a plain text field | A search field is `NSSearchField`: rounded, a magnifier, a clear button | Build an `NSSearchField` for the search kind on Cocoa (AppKit code: agent branch, then a Mac run) |
+| The view switcher stretches across the window | A segmented control fits its segments and is centred (or sits in the toolbar) | Size to content and centre under the macOS pack |
+| A primary outside a dialog or form actions draws as a plain button ("Nudge", "Relaunch", "Retry") | One default button per window; other actions plain | Matches the HIG. Step 1 above says every primary gets Return: only one in `form-actions` or a dialog does. Correct this doc, not the code |
+| "Delete" (destructive) is a plain button | No red push buttons; destructive alternatives sit far left in alerts | Leave plain; the dialog order covers it |
+| Cards, tags, badges, banners, lists: pixel-equal to the fallback | See the table below | The component-role review below |
+
 ## Next: the review against the HIG
 
 The acceptance fixture is the shared pack gallery

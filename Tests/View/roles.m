@@ -123,6 +123,23 @@ static NSString *ErrorText(NSString *src)
 
 static BOOL Contains(NSString *s, NSString *part) { return s != nil && [s rangeOfString: part].location != NSNotFound; }
 
+/* The fallback pack, whatever the theme: on Cocoa ("Aqua") the built-in
+   macOS pack is used without asking, and these checks are about the
+   fallback's roles (trellis-conformance's 31b8a30 run). Set in the
+   volatile argument domain, so no defaults file is written. nil: back to
+   what the command line said. */
+static NSDictionary *gTRArgsAtStart;
+static void PinRolePack(NSString *value)
+{
+  NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+  if (gTRArgsAtStart == nil) gTRArgsAtStart = [[ud volatileDomainForName: NSArgumentDomain] copy] ?: @{};
+  NSMutableDictionary *vol = [gTRArgsAtStart mutableCopy];
+  if (value) vol[@"TrellisRolePack"] = value;
+  [ud removeVolatileDomainForName: NSArgumentDomain];
+  [ud setVolatileDomain: vol forName: NSArgumentDomain];
+}
+
+
 int main(void)
 {
   @autoreleasepool
@@ -573,6 +590,18 @@ int main(void)
                    [aqua containsObject: mac] && [aqua lastObject] == [TRRolePack fallbackPack]
                    && [aqua indexOfObject: mac] + 1 == [aqua count] - 1);
             Expect("...and not for the plain GNUstep theme", ![[TRRolePack packsForTheme: @"GNUstep"] containsObject: mac]);
+            {
+              /* ...so a primary under it is AppKit's own button. */
+              NSString *at = [TRRolePack activeThemeName];
+              [TRRolePack registerPack: mac forTheme: at];
+              NSError *me = nil;
+              TRBoxView *mb = Load(@"<column><button id=\"p\" no-outlet=\"yes\" kind=\"primary\">Send</button></column>", nil, &me);
+              NSButton *mpb = (NSButton *)Find(mb, @"p");
+              Expect("under the macOS pack a primary is AppKit's button (a plain cell)",
+                     [[mpb cell] isMemberOfClass: [NSButtonCell class]]);
+              if (![[mpb cell] isMemberOfClass: [NSButtonCell class]]) printf("     cell: %s\n", [NSStringFromClass([[mpb cell] class]) UTF8String]);
+              [TRRolePack registerPack: nil forTheme: at];
+            }
             Expect("the macOS pack leaves buttons to AppKit (an empty primary kind)",
                    [[mac declarationsForElement: @"button" kind: @"primary"] isEqual: @""]
                    && [[mac declarationsForElement: @"button" kind: @"destructive"] isEqual: @""]);
@@ -1350,7 +1379,9 @@ int main(void)
           @"<components><kind name=\"primary\">color: red</kind></components>" name: @"bad" error: NULL] == nil);
       }
 
-      /* Kinds. */
+      /* Kinds (the fallback's: the macOS pack leaves buttons to AppKit,
+         checked with that pack below). */
+      PinRolePack(@"none");
       TRBoxView *kb = Load(@"<column><button id=\"p\" no-outlet=\"yes\" kind=\"primary\">Send</button>"
                            @"<button id=\"s\" no-outlet=\"yes\" kind=\"secondary\">Later</button>"
                            @"<field id=\"q\" no-outlet=\"yes\" kind=\"search\"/></column>", nil, &err);
@@ -1358,6 +1389,7 @@ int main(void)
       Expect("a primary button paints (the pack's declarations: a styled cell)",
              ![[(NSButton *)Find(kb, @"p") cell] isMemberOfClass: [NSButtonCell class]]);
       Expect("a secondary button stays a native button", [[(NSButton *)Find(kb, @"s") cell] isMemberOfClass: [NSButtonCell class]]);
+      PinRolePack(nil);
       Expect("an unknown button kind is an error", Contains(ErrorText(@"<column><button kind=\"loud\">x</button></column>"), @"use primary"));
       Expect("kind= on a checkbox is an error", Contains(ErrorText(@"<column><checkbox kind=\"primary\"/></column>"), @"kind="));
       Expect("an unknown field kind is an error", Contains(ErrorText(@"<column><field kind=\"phone\"/></column>"), @"search"));
@@ -1955,11 +1987,13 @@ int main(void)
         Expect("<inherit roles=/role=>: the pack loads and lists avatar, avatar-group and disclosure",
                ip != nil && [ip.inheritedRoles isEqual: [NSSet setWithObjects: @"avatar", @"avatar-group", @"disclosure", nil]]);
         NSString *theme = [TRRolePack activeThemeName];
+        PinRolePack(@"none");   /* over the fallback alone: the macOS pack inherits card itself */
         [TRRolePack registerPack: ip forTheme: theme];
         Expect("...an inherited role reports as a choice for the active theme; one the pack defines (tag) or just lacks (card) doesn't",
                [TRRolePack isRoleInheritedForActiveTheme: @"avatar"] && ![TRRolePack isRoleInheritedForActiveTheme: @"tag"]
                && ![TRRolePack isRoleInheritedForActiveTheme: @"card"]);
         [TRRolePack registerPack: nil forTheme: theme];
+        PinRolePack(nil);
         TRRolePack *ap = [TRRolePack packWithComponentsString:
           @"<components roles-version=\"1\" inherit-roles=\"person, avatar\"/>" name: @"attr pack" error: &ie];
         Expect("...also as inherit-roles= on <components> (an attribute 0.13.x ignores)",

@@ -90,6 +90,23 @@ static NSString *ErrorText(NSString *src)
 }
 static BOOL Contains(NSString *s, NSString *p) { return s && [s rangeOfString: p].location != NSNotFound; }
 
+/* The fallback pack, whatever the theme: on Cocoa ("Aqua") the built-in
+   macOS pack is used without asking, and these checks are about the
+   fallback's roles (trellis-conformance's 31b8a30 run). Set in the
+   volatile argument domain, so no defaults file is written. nil: back to
+   what the command line said. */
+static NSDictionary *gTRArgsAtStart;
+static void PinRolePack(NSString *value)
+{
+  NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+  if (gTRArgsAtStart == nil) gTRArgsAtStart = [[ud volatileDomainForName: NSArgumentDomain] copy] ?: @{};
+  NSMutableDictionary *vol = [gTRArgsAtStart mutableCopy];
+  if (value) vol[@"TrellisRolePack"] = value;
+  [ud removeVolatileDomainForName: NSArgumentDomain];
+  [ud setVolatileDomain: vol forName: NSArgumentDomain];
+}
+
+
 /* Is v in w's toolbar? On Cocoa an item's view joins the window only while
    the window is shown and the item fits in the bar (an overflowed item's
    view has no window), so look for v in the toolbar's items instead. */
@@ -110,6 +127,7 @@ int main(void)
     {
      @try {
       [NSApplication sharedApplication];
+      PinRolePack(@"none");   /* the checks up to the macOS block are the fallback's */
       Owner *owner = [Owner new];
       NSError *err = nil;
       TRMarkupDocument *doc = [TRMarkupDocument documentWithString: Doc(@"Inbox") name: @"h.trellis" error: &err];
@@ -383,6 +401,37 @@ int main(void)
         Expect("without the pack: back to view items", [[TRRolePack headerItemsForActiveTheme] isEqualToString: @"view"]);
         Expect("header-items= takes only view or native", [TRRolePack packWithComponentsString:
           @"<components roles-version=\"1\" header-items=\"big\"></components>" name: @"bad" error: NULL] == nil);
+      }
+
+      /* The macOS pack (Cocoa's own): native toolbar items in the same
+         places, and an AppKit-drawn primary. */
+      {
+        [TRRolePack registerPack: [TRRolePack builtinPackNamed: @"macOS"] forTheme: [TRRolePack activeThemeName]];
+        Owner *mo = [Owner new];
+        TRBoxView *mbx = [TRLoader loadDocument: [TRMarkupDocument documentWithString: Doc(@"Inbox") name: @"m.trellis" error: NULL]
+                                          owner: mo options: nil error: &err];
+        NSWindow *mw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 600, 300)
+                                                   styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [mw setReleasedWhenClosed: NO];
+        [mw setContentView: mbx];
+        Turn();
+        NSMutableArray *morder = [NSMutableArray array];
+        for (NSToolbarItem *it in [[mw toolbar] items])
+          {
+            NSView *inner = [[[it view] subviews] firstObject];
+            if ([[it itemIdentifier] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [morder addObject: @"|"];
+            else if ([it view] == nil) [morder addObject: [NSString stringWithFormat: @"item:%@", [it label]]];
+            else [morder addObject: [inner identifier] ?: @"?"];
+          }
+        Expect("macOS pack: placed by kind, the secondary a native item (its label, no view)",
+               [morder isEqual: (@[ @"item:Find", @"|", @"query", @"|", @"composeButton" ])]);
+        if (![morder isEqual: (@[ @"item:Find", @"|", @"query", @"|", @"composeButton" ])])
+          printf("     order: %s\n", [[morder componentsJoinedByString: @" "] UTF8String]);
+        Expect("...and the primary is AppKit's button (a plain cell)",
+               [[mo.composeButton cell] isMemberOfClass: [NSButtonCell class]]);
+        [mw close];
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
 
       /* The window's default button cell (fun-themes: Gumdrop pulses it):

@@ -1,0 +1,28 @@
+<!-- A <canvas> at 1.6x, for the platforms' text at a zoom: on GNUstep the
+     zoomed text is laid out unhinted, at the layout's advances, through
+     cairo (TRCanvasView.m, looked up at run time: dlsym, or GetProcAddress
+     on Windows). Not in views.txt (the gallery's 44 renders stay as they
+     are): render it on its own,
+       trellis-render Tests/Packs/gallery/canvas-zoomed.trellis --width 900 --png out.png
+     Fake data only. -->
+<column style="flex-grow: 1">
+  <canvas id="table" no-outlet="yes" zoom="1.6" style="flex-grow: 1; background-color: -tr-window-background">
+    <column data-key="c1" class="card" style="left: 20px; top: 20px; width: 220px">
+      <label kind="subtitle">Quarterly plan</label>
+      <label wraps="yes">Draft the budget and the hiring plan for next quarter.</label>
+      <label kind="dim">Due Friday · 3 comments</label>
+    </column>
+    <column data-key="c2" class="card" style="left: 270px; top: 20px; width: 220px">
+      <label kind="subtitle">Team offsite</label>
+      <label wraps="yes">Book the venue; ask everyone for dates.</label>
+      <label kind="dim">Waiting on two replies</label>
+    </column>
+    <column data-key="c3" class="card" style="left: 20px; top: 170px; width: 470px">
+      <label kind="subtitle">Kerning check: AVATAR WAVE Typography fi fl ffi</label>
+      <label wraps="yes">The quick brown fox jumps over the lazy dog. 0123456789 — “quotes”, (brackets) and a long word: internationalisation.</label>
+    </column>
+  </canvas>
+</column>
+<style>
+  .card { background-color: Canvas; border: 1px solid -tr-separator; border-radius: 8px; padding: 10px; gap: 4px; }
+</style>

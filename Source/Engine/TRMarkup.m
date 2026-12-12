@@ -1227,6 +1227,10 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
 {
   NSMutableArray *out = [NSMutableArray array];
   NSString *def = TRElementDefaults(e->_name);
+  /* <progress spinner="yes">: a square loading ring (AppKit's spinning
+     style; WinUITheme's ProgressRing), not a 60px bar. */
+  if ([e->_name isEqualToString: @"progress"] && [[e->_attributes[@"spinner"] lowercaseString] isEqualToString: @"yes"])
+    def = @"width: 32px; height: 32px; min-width: 16px; min-height: 16px";
   if (def)
     {
       TRMatchedDeclarations *m = [TRMatchedDeclarations new];

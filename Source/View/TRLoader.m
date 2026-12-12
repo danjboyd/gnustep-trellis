@@ -2471,6 +2471,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               }
             if ([k isEqualToString: @"min-zoom"]) cv.minZoom = z; else cv.maxZoom = z;
           }
+      /* zoom="1.6": the camera's starting scale (a mockup or a render at
+         a zoom level), within min-zoom and max-zoom. */
+      if (a[@"zoom"])
+        {
+          double z = [a[@"zoom"] doubleValue];
+          if (!(z > 0))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<canvas zoom=\"%@\">: a scale above 0 (1 is actual size)", a[@"zoom"]);
+              return nil;
+            }
+          cv.camera = TRMakeCanvasCamera(0, 0, MAX(cv.minZoom, MIN(cv.maxZoom, z)));
+        }
       NSString *snap = a[@"camera-snapshot"];
       if (snap && ![snap isEqualToString: @"moving"] && ![snap isEqualToString: @"never"])
         {
@@ -3212,7 +3224,22 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   else if ([n isEqualToString: @"progress"])
     {
       NSProgressIndicator *p = [[NSProgressIndicator alloc] initWithFrame: NSMakeRect(0, 0, 100, 16)];
-      [p setIndeterminate: TRYes(a[@"indeterminate"])];
+      [p setIndeterminate: TRYes(a[@"indeterminate"]) || TRYes(a[@"spinner"])];
+      /* spinner="yes": the platform's spinning style (a loading ring);
+         always indeterminate. Square by default (32px). */
+      if (TRYes(a[@"spinner"]))
+        {
+#ifdef GNUSTEP
+          [p setStyle: NSProgressIndicatorSpinningStyle];   /* the older name: Debian's libs-gui has it too */
+#else
+          [p setStyle: NSProgressIndicatorStyleSpinning];
+#endif
+          /* A loading ring spins; a stopped spinning indicator is hidden by
+             default (GNUstep and AppKit), so it would show nothing. Under
+             reduced motion it stays still, but shown. */
+          [p setDisplayedWhenStopped: YES];
+          if (![TRBoxView reducesMotion]) [p startAnimation: nil];
+        }
       if (a[@"max"]) [p setMaxValue: [a[@"max"] doubleValue]];
       if (a[@"value"]) [p setDoubleValue: [a[@"value"] doubleValue]];
       v = p;

@@ -1420,6 +1420,22 @@ int main(void)
         if (sz) printf("     end-slot slider %s\n", [NSStringFromRect([sz frame]) UTF8String]);
       }
 
+      /* <progress spinner="yes">: a square loading ring, shown even while
+         stopped (winuitheme draws its ProgressRing for a square one). */
+      {
+        NSError *pe = nil;
+        TRBoxView *pb = Load(@"<column style=\"width: 300px; align-items: center\"><progress id=\"sp\" no-outlet=\"yes\" spinner=\"yes\"/>"
+                             @"<progress id=\"bar\" no-outlet=\"yes\" indeterminate=\"yes\"/></column>", nil, &pe);
+        [pb setFrame: NSMakeRect(0, 0, 300, 100)];
+        [pb layoutTrellis];
+        NSProgressIndicator *sp = (NSProgressIndicator *)Find(pb, @"sp"), *bar = (NSProgressIndicator *)Find(pb, @"bar");
+        Expect("progress spinner=yes: the spinning style, indeterminate, shown when stopped, 32 pt square",
+               (NSInteger)[sp style] == 1 && [sp isIndeterminate] && [sp isDisplayedWhenStopped]
+               && fabs(NSWidth([sp frame]) - 32) < 0.5 && fabs(NSHeight([sp frame]) - 32) < 0.5);
+        Expect("...and a plain indeterminate progress is still a bar", (NSInteger)[bar style] == 0 && NSWidth([bar frame]) >= 60);
+        [sp stopAnimation: nil];
+      }
+
       /* Kinds (the fallback's: the macOS pack leaves buttons to AppKit,
          checked with that pack below). */
       PinRolePack(@"none");

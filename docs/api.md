@@ -46,7 +46,7 @@ Since 0.14, `<canvas>` (a `TRCanvasView`) places its children by hand in
 a world the user pans and zooms. Each child (a `<row>`, `<column>`, `<box>`
 or registered element) sits at its `left` and `top`, at its `width` and
 `height` (else what its content needs), keyed by `data-key` (else `id`).
-Attributes: `min-zoom`, `max-zoom`, `zoom-action`, `pan-action` (sent to the
+Attributes: `min-zoom`, `max-zoom`, `zoom` (the starting scale), `zoom-action`, `pan-action` (sent to the
 owner with the canvas as the sender), `camera-snapshot="moving"`,
 `snap-grid`, `snap-guides` and `background-drag` (`pan` or `select`); on a
 child, `anchor`, `anchor-at`, `anchor-offset` and `anchor-scale="none"` make an

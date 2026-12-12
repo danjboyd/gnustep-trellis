@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **New:** `<progress spinner="yes">`, a loading ring: the platform's spinning style, 32 pt square by default, spinning (still under reduced motion) and shown while stopped. The gallery's loading state uses it (WinUITheme draws a ProgressRing for it).
+- **New:** `<canvas zoom="1.6">`, the camera's starting scale (within min-zoom and max-zoom), and `Tests/Packs/gallery/canvas-zoomed.trellis` to render zoomed canvas text on each platform (not in views.txt: the gallery's 44 renders are unchanged).
 - **Fixed (GNUstep):** `<canvas>` camera glides (`setCamera:animated: YES`, `zoomToFitAllAnimated:`) ran nowhere on the distributions' gnustep-base, which never fires a timer added for `NSRunLoopCommonModes`: the glide timer is now added per mode (cardtable: Card Table's Fit button). `make check` refuses `NSRunLoopCommonModes` timers in Source and Tools.
 - **Fixed:** the shared deadline clock's crash (6f73714) was a weak table handing back a freed timer's address, not only nil (cardtable's second core): a nil check alone doesn't cover it; holding armed timers strongly does.
 - **Fixed:** a slider has a natural length of 129 pt (HTML's range input), so one in a list-row's end slot is a usable track instead of a 4 pt stub (adwaita). An author's width and flex still decide.

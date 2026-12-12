@@ -3,7 +3,7 @@
 <column class="states" no-outlet="yes">
   <row class="three">
     <card class="pane"><empty-state icon="search" title="No results" text="Try a shorter search, or check the spelling."><button action="noop:">Clear search</button></empty-state></card>
-    <card class="pane"><column class="loading"><progress indeterminate="yes" a11y-label="Loading"/><label kind="subtitle">Loading messages…</label><label kind="dim">This takes a few seconds the first time.</label></column></card>
+    <card class="pane"><column class="loading"><progress spinner="yes" a11y-label="Loading"/><label kind="subtitle">Loading messages…</label><label kind="dim">This takes a few seconds the first time.</label></column></card>
     <card class="pane"><empty-state icon="close" title="Can't reach the server" text="Check your connection. We'll keep trying."><button kind="primary" action="noop:">Try again</button></empty-state></card>
   </row>
   <row-list heading="Drafts" count="0">

@@ -563,12 +563,16 @@ BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] -
   return r;
 }
 
+#ifdef GNUSTEP
+/* GNUstep's -performClick: goes through the cell (Cocoa has no such
+   method on NSButtonCell). */
 - (void)performClickWithFrame:(NSRect)frame inView:(NSView *)view
 {
   _trPressing = YES;
   [super performClickWithFrame: frame inView: view];
   _trPressing = NO;
 }
+#endif
 
 /* A press on a flat button (a nav-item's title) shows on the row that
    tracks interaction states, if there is one. Cocoa's tracking calls

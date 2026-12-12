@@ -4,6 +4,7 @@
      on Windows). Not in views.txt (the gallery's 44 renders stay as they
      are): render it on its own,
        trellis-render Tests/Packs/gallery/canvas-zoomed.trellis --width 900 --png out.png
+     and add --GNU-Debug=TRCanvas to log whether the text drew unhinted.
      Fake data only. -->
 <column style="flex-grow: 1">
   <canvas id="table" no-outlet="yes" zoom="1.6" style="flex-grow: 1; background-color: -tr-window-background">
@@ -18,7 +19,7 @@
       <label kind="dim">Waiting on two replies</label>
     </column>
     <column data-key="c3" class="card" style="left: 20px; top: 170px; width: 470px">
-      <label kind="subtitle">Kerning check: AVATAR WAVE Typography fi fl ffi</label>
+      <label kind="subtitle" wraps="yes">Kerning check: AVATAR WAVE Typography fi fl ffi</label>
       <label wraps="yes">The quick brown fox jumps over the lazy dog. 0123456789 — “quotes”, (brackets) and a long word: internationalisation.</label>
     </column>
   </canvas>

@@ -153,7 +153,21 @@ static void TRShowGlyphsWithAdvances(id self, SEL _cmd, const NSGlyph *glyphs, c
   gTRAdvanceCount = savedN;
 }
 
+static BOOL TRSetUpUnhintedText(void);
+
+/* Whether the scaled world's text is drawn unhinted, worked out once.
+   --GNU-Debug=TRCanvas logs the outcome (winuitheme: a render alone
+   can't show whether the cairo lookup worked or the hinted text stayed). */
 static BOOL TRPrepareUnhintedText(void)
+{
+  if (gTRCairo.tried) return gTRCairo.ready;
+  BOOL on = TRSetUpUnhintedText();
+  NSDebugLLog(@"TRCanvas", @"<canvas>: zoomed text %@", on ? @"unhinted (cairo found)"
+              : @"hinted (TrellisCanvasHintedText set, or cairo or the back end's methods not found)");
+  return on;
+}
+
+static BOOL TRSetUpUnhintedText(void)
 {
   if (gTRCairo.tried) return gTRCairo.ready;
   gTRCairo.tried = YES;

@@ -229,7 +229,7 @@ static void TRUsage(void)
     "usage: trellis-render (Screen.trellis [--sample S.json] | --screen NAME)\n"
     "                      [--width W | --widths W1,W2,...] [--height H]\n"
     "                      [--png out.png] [--json out.json] [--outlines] [--lint] [--theme NAME] [--pack roles.trellis]\n"
-    "                      [--appearance light|dark] [-DefaultsKey value ...]\n"
+    "                      [--appearance light|dark] [-DefaultsKey value ...] [--GNU-Debug=NAME]\n"
     "screens: %s\n", [[TRSampleScreenNames() componentsJoinedByString: @", "] UTF8String]);
   exit(2);
 }
@@ -268,6 +268,10 @@ int main(int argc, const char **argv)
           /* -Key value: an NSUserDefaults argument (GNUstep already put it
              in the argument domain), e.g. -GnomeThemeColorScheme force-dark. */
           else if ([a hasPrefix: @"-"] && ![a hasPrefix: @"--"] && next) i++;
+          /* --GNU-Debug=NAME: GNUstep's debug logging, read by NSProcessInfo
+             itself (--GNU-Debug=TRCanvas: whether zoomed canvas text drew
+             unhinted). */
+          else if ([a hasPrefix: @"--GNU-Debug="]) continue;
           else if ([[a pathExtension] caseInsensitiveCompare: @"trellis"] == NSOrderedSame && file == nil) file = a;
           else TRUsage();
         }

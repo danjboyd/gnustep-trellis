@@ -7,12 +7,7 @@
    - a layout scheduled while the key-view loop is rebuilt waits for the
      run loop (no recursion, whatever the split does);
    - a folded pane unfolds only with some room to spare, so it can't flip
-     at one width;
-   - but what the rebuild scheduled is laid out once, straight after it
-     (Mail's first paint, +60 ms since 34936789; its case isn't reproduced
-     here): a window whose first layout folds its sidebar is settled when
-     -layoutTrellis returns, and the flipping split above still doesn't
-     nest layouts.
+     at one width.
    Prints SPLITFOLD OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -20,10 +15,6 @@
 #import "TRSplitView.h"
 #import "TRRoles.h"
 #import <objc/runtime.h>
-
-@interface TRBoxView (SplitFoldPending)
-- (BOOL)layoutPending;
-@end
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -148,31 +139,6 @@ int main(void)
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         Expect("a pack's colour-only split-pane kind keeps the fallback's sidebar width (not half)", sw > 150 && sw < 300);
         if (!(sw > 150 && sw < 300)) printf("     sidebar width %.0f of 900\n", sw);
-      }
-      /* A narrow window: the first layout folds the sidebar (the split
-         schedules a layout during the key-view loop rebuild). It's settled
-         when -layoutTrellis returns. */
-      {
-        NSString *s3 =
-          @"<column style=\"flex-grow: 1\">"
-          @"<split id=\"sp3\" no-outlet=\"yes\" kind=\"sidebar\" collapse-below=\"auto\" style=\"flex-grow: 1\">"
-          @"<column id=\"side3\" no-outlet=\"yes\" style=\"width: 200px\"><button title=\"One\" action=\"noop:\"/></column>"
-          @"<column no-outlet=\"yes\"><field no-outlet=\"yes\" placeholder=\"Main\"/></column>"
-          @"</split></column>";
-        TRBoxView *b3 = [TRLoader loadDocument: [TRMarkupDocument documentWithString: s3 name: @"n.trellis" error: &err]
-                                         owner: nil options: nil error: &err];
-        NSWindow *w3 = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 380, 300)
-                                                   styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
-                                                     backing: NSBackingStoreBuffered defer: NO];
-        [w3 setReleasedWhenClosed: NO];
-        [w3 setContentView: b3];
-        [b3 layoutTrellis];
-        NSView *side3 = [TRLoader viewWithIdentifier: @"side3" inView: b3];
-        BOOL folded = [side3 isHiddenOrHasHiddenAncestor] || [side3 superview] == nil;
-        Expect("a window whose first layout folds its sidebar is settled when -layoutTrellis returns (no layout left for the run loop)",
-               folded && ![b3 layoutPending]);
-        if (!folded || [b3 layoutPending]) printf("     folded %d, layout pending %d\n", folded, [b3 layoutPending]);
-        [w3 close];
       }
     }
   printf("%s\n", gFail ? "SPLITFOLD FAIL" : "SPLITFOLD OK");

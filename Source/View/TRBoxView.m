@@ -340,6 +340,16 @@ NSColor *TRColorFromCSS(NSString *css)
               NSColor *t = [system colorWithKey: k];
               if (t != nil) return t;
             }
+#else
+        /* Per appearance: the fixed dark green was too dim on Dark's
+           grouped fill (mac-02, form-dialog "Name available"). Light keeps
+           it; Dark takes a bright green (systemGreen's dark value). */
+        if (@available(macOS 10.15, *))
+          return [NSColor colorWithName: @"TRSuccessText" dynamicProvider: ^NSColor *(NSAppearance *ap) {
+            BOOL dark = [[ap bestMatchFromAppearancesWithNames: @[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]]
+                          isEqualToString: NSAppearanceNameDarkAqua];
+            return dark ? TRSRGB(0x32/255.0, 0xD7/255.0, 0x4B/255.0, 1) : TRSRGB(0x1A/255.0, 0x7F/255.0, 0x37/255.0, 1);
+          }];
 #endif
         return TRSRGB(0x1A/255.0, 0x7F/255.0, 0x37/255.0, 1);
       }

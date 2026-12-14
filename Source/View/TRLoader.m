@@ -548,7 +548,62 @@ BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] -
 {
   __weak NSView *_trView;   /* the button: GNUstep's -controlView is set only by NSButtonCell's own drawing */
   BOOL _trPressing;         /* inside a real press (tracking, or -performClick:) */
+#ifdef GNUSTEP
+  /* Hover (libadwaita buttons lighten under the pointer): a tracking rect
+     put back when the button's place in the window moves, checked at
+     each draw (as TRBoxView's); the pointer's place decides. */
+  NSTrackingRectTag _trHoverTag;
+  NSRect _trHoverWindowRect;
+  __weak NSView *_trHoverView;
+  BOOL _trHoverInside;
+#endif
 }
+
+#ifdef GNUSTEP
+- (void)dealloc
+{
+  NSView *v = _trHoverView;
+  if (v && _trHoverTag) [v removeTrackingRect: _trHoverTag];
+}
+
+- (void)mouseEntered:(NSEvent *)event
+{
+  _trHoverInside = YES;
+  [_trHoverView setNeedsDisplay: YES];
+}
+
+- (void)mouseExited:(NSEvent *)event
+{
+  _trHoverInside = NO;
+  [_trHoverView setNeedsDisplay: YES];
+}
+
+/* The tracking rect where the button is now; whether the pointer is on it. */
+- (BOOL)tr_updateHoverInView:(NSView *)view
+{
+  NSWindow *w = [view window];
+  NSRect vis = [view visibleRect];
+  NSRect r = w ? [view convertRect: vis toView: nil] : NSZeroRect;
+  if (view != _trHoverView || !NSEqualRects(r, _trHoverWindowRect))
+    {
+      NSView *old = _trHoverView;
+      if (old && _trHoverTag) [old removeTrackingRect: _trHoverTag];
+      _trHoverTag = 0;
+      _trHoverView = view;
+      _trHoverWindowRect = r;
+      if (!NSIsEmptyRect(r))
+        {
+          NSPoint m = [view convertPoint: [w mouseLocationOutsideOfEventStream] fromView: nil];
+          _trHoverInside = NSPointInRect(m, vis);
+          _trHoverTag = [view addTrackingRect: vis owner: self userData: NULL assumeInside: _trHoverInside];
+        }
+      else _trHoverInside = NO;
+    }
+  if (!_trHoverInside || w == nil) return NO;
+  NSPoint m = [view convertPoint: [w mouseLocationOutsideOfEventStream] fromView: nil];
+  return NSPointInRect(m, vis);
+}
+#endif
 
 /* The press shows only while a press runs. Under GNOME Shell the click
    that activates the window left the cell highlighted with no tracking
@@ -672,6 +727,23 @@ static BOOL TRPressShownAbove(NSView *v)
           [path setWindingRule: NSEvenOddWindingRule];
           [ring set];
           [path fill];
+        }
+    }
+#endif
+#ifdef GNUSTEP
+  /* Under the pointer, not pressed: libadwaita's hover layer (a row that
+     tracks states shows its own). Cocoa buttons don't hover. */
+  if (view != nil && !TRPressShownAbove(view) && [self tr_updateHoverInView: view]
+      && [self isEnabled] && !([self isHighlighted] && _trPressing))
+    {
+      NSString *hcss = [TRMarkupDocument builtinCustomProperties][@"--tr-hover-fill"] ?: @"-tr-hover-fill";
+      NSColor *hc = TRColorFromCSS(hcss);
+      if (hc)
+        {
+          CGFloat r = [self tr_ringRadiusForFrame: frame];
+          [hc set];
+          [(r > 0 ? [NSBezierPath bezierPathWithRoundedRect: frame xRadius: r yRadius: r]
+                  : [NSBezierPath bezierPathWithRect: frame]) fill];
         }
     }
 #endif
@@ -832,6 +904,13 @@ static BOOL TRPressShownAbove(NSView *v)
   c->_cornerRadius = _cornerRadius;
   c->_sizesToTitle = _sizesToTitle;
   c->_hidesFocusRing = _hidesFocusRing;
+#ifdef GNUSTEP
+  /* The tracking rect is this cell's, not the copy's. */
+  c->_trHoverTag = 0;
+  c->_trHoverView = nil;
+  c->_trHoverWindowRect = NSZeroRect;
+  c->_trHoverInside = NO;
+#endif
   return c;
 }
 

@@ -645,18 +645,33 @@ static BOOL TRPressShownAbove(NSView *v)
       && view != nil && [[view window] firstResponder] == view)
     {
       NSColor *accent = TRColorFromCSS(@"AccentColor") ?: [NSColor keyboardFocusIndicatorColor];
+      NSColor *ring = [accent colorWithAlphaComponent: 0.5];
+      /* On a fill close to the accent (a suggested action: Accept, Send)
+         the accent ring vanishes, blue on blue (cardtable): the title's
+         colour instead, as the ring is drawn inside the edge. */
+      NSColor *fill = [_fillColor colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      NSColor *acc = [accent colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      if (fill && acc && [fill alphaComponent] > 0.5
+          && fabs([fill redComponent] - [acc redComponent]) + fabs([fill greenComponent] - [acc greenComponent])
+             + fabs([fill blueComponent] - [acc blueComponent]) < 0.6)
+        {
+          NSColor *text = _titleColor;
+          if (text == nil && [[self attributedTitle] length])
+            text = [[self attributedTitle] attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL];
+          ring = [text ?: [NSColor whiteColor] colorWithAlphaComponent: 0.75];
+        }
       CGFloat r = [self tr_ringRadiusForFrame: frame];
       CGFloat ri = MAX(0, r - 2);
       NSRect inner = NSInsetRect(frame, 2, 2);
       if (NSWidth(inner) > 0 && NSHeight(inner) > 0)
         {
-          NSBezierPath *ring = r > 0 ? [NSBezierPath bezierPathWithRoundedRect: frame xRadius: r yRadius: r]
+          NSBezierPath *path = r > 0 ? [NSBezierPath bezierPathWithRoundedRect: frame xRadius: r yRadius: r]
                                      : [NSBezierPath bezierPathWithRect: frame];
-          [ring appendBezierPath: ri > 0 ? [NSBezierPath bezierPathWithRoundedRect: inner xRadius: ri yRadius: ri]
+          [path appendBezierPath: ri > 0 ? [NSBezierPath bezierPathWithRoundedRect: inner xRadius: ri yRadius: ri]
                                             : [NSBezierPath bezierPathWithRect: inner]];
-          [ring setWindingRule: NSEvenOddWindingRule];
-          [[accent colorWithAlphaComponent: 0.5] set];
-          [ring fill];
+          [path setWindingRule: NSEvenOddWindingRule];
+          [ring set];
+          [path fill];
         }
     }
 #endif

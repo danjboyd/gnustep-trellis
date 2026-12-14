@@ -3,6 +3,8 @@
    Adwaita, the theme's ring being drawn by the -drawWithFrame: the flat
    cell replaces):
    - focused, a styled button and a flat one draw a ring at their edge;
+   - on an accent-coloured button the ring is in its text colour (an
+     accent ring was blue on blue: cardtable, a real GNOME session);
    - outline: none turns it off;
    - focus moved away, the ring goes.
    GNUstep only (Cocoa draws its own ring, from the cell's mask, with
@@ -71,14 +73,15 @@ int main(void)
         @"<button id=\"styled\" no-outlet=\"yes\" style=\"background-color: #e8e8e8; border-radius: 8px; padding: 6px 16px; color: #000000\">Shuffle the deck</button>"
         @"<button id=\"flat\" no-outlet=\"yes\" bordered=\"no\" style=\"color: #000000\">Deal another hand</button>"
         @"<button id=\"quiet\" no-outlet=\"yes\" style=\"background-color: #e8e8e8; border-radius: 8px; padding: 6px 16px; color: #000000; outline: none\">No ring here</button>"
+        @"<button id=\"accent\" no-outlet=\"yes\" style=\"background-color: AccentColor; border-radius: 6px; padding: 6px 16px; color: #ffffff\">Accept</button>"
         @"<field id=\"elsewhere\" no-outlet=\"yes\"/>"
         @"</column>" name: @"focus.trellis" error: &err] owner: nil options: nil error: &err];
       if (root == nil) { printf("     load: %s\n", [[err localizedDescription] UTF8String]); return 1; }
-      KeyWindow *w = [[KeyWindow alloc] initWithContentRect: NSMakeRect(0, 0, 360, 260) styleMask: NSWindowStyleMaskBorderless
+      KeyWindow *w = [[KeyWindow alloc] initWithContentRect: NSMakeRect(0, 0, 360, 300) styleMask: NSWindowStyleMaskBorderless
                                                     backing: NSBackingStoreBuffered defer: NO];
       [w setReleasedWhenClosed: NO];
       [w setContentView: root];
-      [root setFrame: NSMakeRect(0, 0, 360, 260)];
+      [root setFrame: NSMakeRect(0, 0, 360, 300)];
       [root layoutTrellis];
       [w makeKeyAndOrderFront: nil];
       [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.2]];
@@ -87,7 +90,7 @@ int main(void)
       [w makeFirstResponder: elsewhere];
       NSBitmapImageRep *base = Snap(root);
       NSMutableString *seen = [NSMutableString string];
-      for (NSString *ident in @[ @"styled", @"flat", @"quiet" ])
+      for (NSString *ident in @[ @"styled", @"flat", @"quiet", @"accent" ])
         {
           NSView *b = [TRLoader viewWithIdentifier: ident inView: root];
           BOOL took = [w makeFirstResponder: b];
@@ -97,7 +100,7 @@ int main(void)
           if ([ident isEqual: @"quiet"])
             Expect("outline: none: focused, no ring", took && d < 0.02);
           else
-            Expect([[NSString stringWithFormat: @"focused, a %@ button draws a ring at its edge", ident] UTF8String], took && d > 0.15);
+            Expect([[NSString stringWithFormat: @"focused, %@ %@ button draws a ring at its edge", [ident hasPrefix: @"a"] ? @"an" : @"a", ident] UTF8String], took && d > 0.15);
         }
       [w makeFirstResponder: elsewhere];
       NSView *styled = [TRLoader viewWithIdentifier: @"styled" inView: root];

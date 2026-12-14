@@ -21,6 +21,7 @@
 const NSInteger TRRolesVersion = 1;
 
 void TRUpdateThemeTokens(void);   /* TRLoader.m */
+void TRForgetThemeTokens(void);   /* TRLoader.m */
 
 NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo", @"flat", @"pill" ]; }
 NSArray *TRFieldKinds(void) { return @[ @"search", @"title" ]; }
@@ -358,6 +359,7 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
 {
   if (gTRRegisteredPacks == nil) gTRRegisteredPacks = [NSMutableDictionary dictionary];
   if (pack) gTRRegisteredPacks[themeName] = pack; else [gTRRegisteredPacks removeObjectForKey: themeName];
+  TRForgetThemeTokens();
   TRUpdateThemeTokens();   /* documents parsed from now on see its tokens */
 }
 

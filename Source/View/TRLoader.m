@@ -4000,8 +4000,31 @@ static NSString *TRPxString(CGFloat v)
   return [NSString stringWithFormat: @"%gpx", round(v * 2) / 2];
 }
 
+/* Measured once per theme, not per load (cardtable: 4.5% of opening 300
+   cards measured a theme button each time): redone when what they depend
+   on changes, or when a pack is registered (TRForgetThemeTokens). */
+static NSString *gTRThemeTokensKey;
+void TRForgetThemeTokens(void) { gTRThemeTokensKey = nil; }
+
+static NSString *TRThemeTokensKey(void)
+{
+  NSString *pack = [[NSUserDefaults standardUserDefaults] stringForKey: @"TrellisRolePack"] ?: @"";
+#ifdef GNUSTEP
+  return [NSString stringWithFormat: @"%@|%@|%g|%g|%g", [TRRolePack activeThemeName], pack,
+                   [NSFont systemFontSize], [NSFont smallSystemFontSize], [NSFont labelFontSize]];
+#else
+  NSAppearance *ap = [NSApp effectiveAppearance] ?: [NSAppearance currentAppearance];
+  return [NSString stringWithFormat: @"%@|%@|%g|%g|%g|%@|%ld", [TRRolePack activeThemeName], pack,
+                   [NSFont systemFontSize], [NSFont smallSystemFontSize], [NSFont labelFontSize],
+                   [ap name] ?: @"", (long)[NSScroller preferredScrollerStyle]];
+#endif
+}
+
 void TRUpdateThemeTokens(void)
 {
+  NSString *key = TRThemeTokensKey();
+  if (gTRThemeTokensKey != nil && [key isEqualToString: gTRThemeTokensKey]) return;
+  gTRThemeTokensKey = key;
   NSMutableDictionary *t = [[TRMarkupDocument defaultBuiltinCustomProperties] mutableCopy];
   t[@"--tr-font-size"] = TRPxString([NSFont systemFontSize]);
   t[@"--tr-small-font-size"] = TRPxString([NSFont smallSystemFontSize]);

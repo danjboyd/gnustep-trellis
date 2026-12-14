@@ -61,6 +61,24 @@ int main(void)
       [cv applyZOrder];
       Expect("the stack is what a full sort gives", [[layer subviews] isEqualToArray: subs]);
       Expect("600 adds take well under a second", took < 0.5);
+      {
+        /* A z-index set per card (cardtable's opening): only that view moves. */
+        NSDate *z0 = [NSDate date];
+        for (int i = 0; i < 600; i++) [cv setZIndex: (i % 3) forKey: [NSString stringWithFormat: @"c%d", i]];
+        NSTimeInterval zt = -[z0 timeIntervalSinceNow];
+        NSArray *after = [layer subviews];
+        [cv applyZOrder];
+        printf("     600 z-indexes set: %.0f ms\n", zt * 1000);
+        Expect("z-indexes set one by one leave the stack a full sort gives", [[layer subviews] isEqualToArray: after]);
+        Expect("...and take well under a second (333 ms before: every view re-added)", zt < 0.15);
+        NSView *c7 = [cv childViewForKey: @"c7"];
+        [cv setZIndex: 9 forKey: @"c7"];
+        Expect("...a raised one goes to the top", [[layer subviews] lastObject] == c7);
+        [cv setZIndex: -5 forKey: @"c7"];
+        Expect("...a lowered one to the bottom", [[layer subviews] firstObject] == c7);
+        for (int i = 0; i < 600; i++) [cv setZIndex: 0 forKey: [NSString stringWithFormat: @"c%d", i]];
+        [cv setZIndex: 0 forKey: @"c7"];
+      }
       [cv removeChildForKey: @"mid"];
       NSView *again = Card();
       [cv addChildView: again forKey: @"mid" position: NSMakePoint(6, 6)];

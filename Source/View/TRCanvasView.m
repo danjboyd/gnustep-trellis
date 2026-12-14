@@ -1232,8 +1232,15 @@ static NSPoint TRCanvasAnchorPoint(NSRect f, TRCanvasAnchor at)
 
 - (void)setZIndex:(NSInteger)z forKey:(NSString *)key
 {
+  if (key == nil) return;
+  NSNumber *old = _z[key];
   _z[key] = @(z);
-  [self applyZOrder];
+  if (old != nil && [old integerValue] == z) return;
+  /* Only this view moves (cardtable: a z-index set per card re-sorted
+     and re-added every child, 13% of opening 300 cards). */
+  NSView *v = _children[key];
+  if (v != nil && [v superview] != nil) [self placeViewInStack: v];
+  else [self applyZOrder];
 }
 
 static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
@@ -1259,11 +1266,18 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
     {
       NSArray *sorted = [[layer subviews] sortedArrayUsingFunction: TRCanvasZCompare context: (__bridge void *)self];
       if ([sorted isEqualToArray: [layer subviews]]) continue;
+      /* Only views out of place move: re-adding one removes it from the
+         window and back (GNUstep: -_viewDidMoveToWindow down its tree). */
+      /* Placed in sorted order, the first k sit at 0..k-1. */
       NSView *below = nil;
+      NSUInteger k = 0;
       for (NSView *v in sorted)
         {
-          [layer addSubview: v positioned: NSWindowAbove relativeTo: below];
+          NSArray *now = [layer subviews];
+          if (k >= [now count] || now[k] != v)
+            [layer addSubview: v positioned: below ? NSWindowAbove : NSWindowBelow relativeTo: below];
           below = v;
+          k++;
         }
     }
 }
@@ -1272,6 +1286,13 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
    or lower) put straight into its place in its layer's stack, which is
    kept sorted: no sort per add. */
 - (void)placeNewViewInStack:(NSView *)v
+{
+  [self placeViewInStack: v];
+}
+
+/* Any one view put into its place among the others (which are in order):
+   above the topmost that stacks below it. */
+- (void)placeViewInStack:(NSView *)v
 {
   NSView *layer = [v superview];
   if (layer == nil) return;

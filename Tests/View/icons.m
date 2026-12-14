@@ -157,7 +157,9 @@ int main(void)
         if (!(TRIconImageIsSymbolic([iv image]) && TRIconMaskBuildCount() - n0 == 1))
           printf("     symbolic %d, masks built %lu, in a window %d, window visible %d\n", TRIconImageIsSymbolic([iv image]),
                  (unsigned long)(TRIconMaskBuildCount() - n0), [iv window] != nil, [[iv window] isVisible]);
-        iv.iconColor = [NSColor redColor];
+        /* The same constructor both times: Cocoa's redColor is sRGB and
+           a calibrated red generic RGB, two colours (mac-02). */
+        iv.iconColor = [NSColor colorWithCalibratedRed: 1 green: 0 blue: 0 alpha: 1];
         draw(iv);
         draw(iv);
         Expect("...a new colour builds it once more", TRIconMaskBuildCount() - n0 == 2);

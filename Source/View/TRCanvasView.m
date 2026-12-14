@@ -242,6 +242,11 @@ static BOOL TRUnmarkDrawn(NSView *v, NSRect r)
   for (NSView *sub in [v subviews])
     {
       if (![sub needsDisplay]) continue;
+      /* Nothing of it to draw (an empty or hidden label beside a card's
+         text): its mark doesn't hold its parent's (cardtable: the card
+         was drawn again alone). Shown or grown later, it marks itself,
+         and marking walks up through every ancestor. */
+      if ([sub isHidden] || NSIsEmptyRect([sub visibleRect])) continue;
       NSRect isect = NSIntersectionRect(r, [sub frame]);
       if (NSIsEmptyRect(isect)) { childMarked = YES; continue; }
       if (TRUnmarkDrawn(sub, [sub convertRect: isect fromView: v])) childMarked = YES;
@@ -274,7 +279,9 @@ static BOOL TRUnmarkDrawn(NSView *v, NSRect r)
   if (on) gTRUnhintedText--;
   /* Only a draw into the window clears marks (as NSView's own). */
   NSWindow *w = [self window];
-  if ([self tr_scaled] && w != nil && (ctx == nil || ctx == [w graphicsContext]))
+  /* At any scale: unscaled, a child with nothing to draw still kept its
+     card marked (no second draw then, but a pass over it each time). */
+  if (w != nil && (ctx == nil || ctx == [w graphicsContext]))
     {
       if (gTRInvalidRectIvar == NULL) gTRInvalidRectIvar = class_getInstanceVariable([NSView class], "_invalidRect");
       TRUnmarkDrawn(self, NSIntersectionRect(r, [self visibleRect]));

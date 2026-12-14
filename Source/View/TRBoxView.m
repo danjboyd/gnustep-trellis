@@ -821,6 +821,8 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
    object that is being deallocated; an ARC __weak load returns nil. */
 /* Nonzero while a layout rebuilds the key-view loop (main thread only). */
 static NSUInteger gTRKeyLoopInLayout;
+/* A layout scheduled during that rebuild is being run straight after it. */
+static BOOL gTRLayoutCatchUp;
 
 @interface TRWeakView : NSObject
 {
@@ -2935,6 +2937,17 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       gTRKeyLoopInLayout++;
       [self recalculateTrellisKeyViewLoop];
       gTRKeyLoopInLayout--;
+      /* What that rebuild scheduled (Mail's window: a split pane folding,
+         an @container rule) is laid out now, once, rather than on the next
+         run-loop turn after a display of the stale frame (+60 ms on Mail's
+         first paint). One catch-up only: what it schedules in turn waits
+         for the run loop, so a pane flipping on every pass can't recurse. */
+      if (gTRKeyLoopInLayout == 0 && !gTRLayoutCatchUp)
+        {
+          gTRLayoutCatchUp = YES;
+          [self layoutTrellisIfNeeded];
+          gTRLayoutCatchUp = NO;
+        }
       [self tr_syncDefaultButton];   /* a Return button shown, hidden or swapped */
     }
   /* GNUstep moves focus itself when a view holding it is hidden (to the

@@ -45,6 +45,10 @@ $(B)/logical-style: Tests/Engine/logical-style.m $(B)/libTrellisEngine.dylib
 	$(CC) $(CFLAGS) -ISource/Engine -framework Foundation -L$(B) -lTrellisEngine \
 	  -Wl,-rpath,@executable_path Tests/Engine/logical-style.m -o $@
 
+$(B)/style-cache: Tests/Engine/style-cache.m $(B)/libTrellisEngine.dylib
+	$(CC) $(CFLAGS) -ISource/Engine -framework Foundation -L$(B) -lTrellisEngine \
+	  -Wl,-rpath,@executable_path Tests/Engine/style-cache.m -o $@
+
 $(B)/calc-locale: Tests/Engine/calc-locale.m $(B)/libTrellisEngine.dylib
 	$(CC) $(CFLAGS) -ISource/Engine -framework Foundation -L$(B) -lTrellisEngine \
 	  -Wl,-rpath,@executable_path Tests/Engine/calc-locale.m -o $@
@@ -107,7 +111,7 @@ $(B)/TrellisPreview.app: Tools/TrellisPreview/TPController.m $(B)/libTrellis.dyl
 # rates and skip reasons.
 CONF_SUMMARY = sed -n -e 's/^FAIL \([^ :]*\).*/  fail: \1/p' -e '/^PASS /,$$p'
 
-check: all $(B)/virtual-layout $(B)/custom-properties $(B)/lint-targets $(B)/markup-scale $(B)/selector-match $(B)/logical-style $(B)/calc-locale $(B)/math-functions
+check: all $(B)/virtual-layout $(B)/custom-properties $(B)/lint-targets $(B)/markup-scale $(B)/selector-match $(B)/logical-style $(B)/style-cache $(B)/calc-locale $(B)/math-functions
 	$(B)/trellis-case Tests/Engine/cases
 	$(B)/virtual-layout
 	$(B)/custom-properties
@@ -115,6 +119,7 @@ check: all $(B)/virtual-layout $(B)/custom-properties $(B)/lint-targets $(B)/mar
 	$(B)/markup-scale
 	$(B)/selector-match
 	$(B)/logical-style
+	$(B)/style-cache
 	$(B)/calc-locale
 	$(B)/math-functions
 	python3 -I Tests/Scripts/dead-properties.py

@@ -295,6 +295,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-zoom.m -o obj/gui-tests/canvas-zoom $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-virtual.m -o obj/gui-tests/canvas-virtual $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-redraw.m -o obj/gui-tests/canvas-redraw $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring.m -o obj/gui-tests/focus-ring $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/nav-states.m -o obj/gui-tests/nav-states $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-overlay.m -o obj/gui-tests/split-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/paint-effects.m -o obj/gui-tests/paint-effects $(GUI_TEST_LIBS)
@@ -448,6 +449,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-redraw > obj/gui-tests/canvas-redraw.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/canvas-redraw.log; then echo "CANVASREDRAW FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/canvas-redraw.log | grep -E "^FAIL|CANVASREDRAW"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring > obj/gui-tests/focus-ring.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/focus-ring.log; then echo "FOCUSRING FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring.log | grep -E "^FAIL|FOCUSRING"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/nav-states > obj/gui-tests/nav-states.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/nav-states.log; then echo "NAVSTATES FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/nav-states.log | grep -E "^FAIL|NAVSTATES"; \

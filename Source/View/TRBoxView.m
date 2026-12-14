@@ -735,6 +735,16 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
     }
   /* A styled button's fill and corners (TRFlatButtonCell). */
   TRFlatButtonCell *cell = (TRFlatButtonCell *)[ctl cell];
+  if ([cell isKindOfClass: [TRFlatButtonCell class]])
+    {
+      /* outline: none turns the focus ring off, as on the web. */
+      NSString *os = [decls[@"outline-style"] lowercaseString];
+      NSArray *ow = [[[decls[@"outline"] lowercaseString] ?: @"" stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]
+                      componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+      BOOL none = [os isEqualToString: @"none"] || [os isEqualToString: @"hidden"]
+                  || (os == nil && ([ow containsObject: @"none"] || [ow containsObject: @"hidden"] || [ow containsObject: @"0"]));
+      if (decls[@"outline"] != nil || os != nil) cell.hidesFocusRing = none;
+    }
   if ([cell isKindOfClass: [TRFlatButtonCell class]] && cell.sizesToTitle)
     {
       NSString *bg = decls[@"background-color"] ?: decls[@"background"];

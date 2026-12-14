@@ -610,10 +610,56 @@ static BOOL TRPressShownAbove(NSView *v)
   return NO;
 }
 
+/* The focus ring's corner radius: the button's own, or a flat button's
+   4pt (as its pressed layer). */
+- (CGFloat)tr_ringRadiusForFrame:(NSRect)frame
+{
+  return MIN(_fillColor || _borderColor ? _cornerRadius : MAX(_cornerRadius, 4), MIN(NSWidth(frame), NSHeight(frame)) / 2);
+}
+
+#ifndef GNUSTEP
+/* Cocoa draws the ring itself, around this shape. */
+- (void)drawFocusRingMaskWithFrame:(NSRect)frame inView:(NSView *)view
+{
+  if (_hidesFocusRing) return;
+  CGFloat r = [self tr_ringRadiusForFrame: frame];
+  [[NSBezierPath bezierPathWithRoundedRect: frame xRadius: r yRadius: r] fill];
+}
+
+- (NSRect)focusRingMaskBoundsForFrame:(NSRect)frame inView:(NSView *)view
+{
+  return _hidesFocusRing ? NSZeroRect : frame;
+}
+#endif
+
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
 {
   if (view) _trView = view;
   [self tr_drawWithFrame: frame inView: view];
+#ifdef GNUSTEP
+  /* Focused from the keyboard: libadwaita's ring (outline: 2px solid
+     alpha(accent, 0.5); outline-offset: -2px). NSButton keeps
+     showsFirstResponder for the first responder of the key window;
+     the theme's ring is drawn by the -drawWithFrame: this replaces. */
+  if (!_hidesFocusRing && [self showsFirstResponder] && [self isEnabled]
+      && view != nil && [[view window] firstResponder] == view)
+    {
+      NSColor *accent = TRColorFromCSS(@"AccentColor") ?: [NSColor keyboardFocusIndicatorColor];
+      CGFloat r = [self tr_ringRadiusForFrame: frame];
+      CGFloat ri = MAX(0, r - 2);
+      NSRect inner = NSInsetRect(frame, 2, 2);
+      if (NSWidth(inner) > 0 && NSHeight(inner) > 0)
+        {
+          NSBezierPath *ring = r > 0 ? [NSBezierPath bezierPathWithRoundedRect: frame xRadius: r yRadius: r]
+                                     : [NSBezierPath bezierPathWithRect: frame];
+          [ring appendBezierPath: ri > 0 ? [NSBezierPath bezierPathWithRoundedRect: inner xRadius: ri yRadius: ri]
+                                            : [NSBezierPath bezierPathWithRect: inner]];
+          [ring setWindingRule: NSEvenOddWindingRule];
+          [[accent colorWithAlphaComponent: 0.5] set];
+          [ring fill];
+        }
+    }
+#endif
   /* Pressed, with no fill of its own to darken: the pressed layer. */
   BOOL hasFill = _fillColor != nil;
   if ([self isHighlighted] && _trPressing && !hasFill && !TRPressShownAbove(view))
@@ -770,6 +816,7 @@ static BOOL TRPressShownAbove(NSView *v)
   c->_borderColor = _borderColor;
   c->_cornerRadius = _cornerRadius;
   c->_sizesToTitle = _sizesToTitle;
+  c->_hidesFocusRing = _hidesFocusRing;
   return c;
 }
 

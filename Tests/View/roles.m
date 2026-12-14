@@ -1467,6 +1467,21 @@ int main(void)
       /* Kinds (the fallback's: the macOS pack leaves buttons to AppKit,
          checked with that pack below). */
       PinRolePack(@"none");
+      {
+        /* A theme with no role pack (Gumdrop; this headless theme) draws
+           primary and destructive itself (Dan, Mail under Gumdrop). */
+        TRBoxView *tb = Load(@"<column><button id=\"p\" no-outlet=\"yes\" kind=\"primary\">Send</button>"
+                             @"<button id=\"d\" no-outlet=\"yes\" kind=\"destructive\">Discard</button>"
+                             @"<button id=\"f\" no-outlet=\"yes\" kind=\"flat\">Cc</button></column>", nil, &err);
+        Expect("a theme with no role pack draws primary and destructive buttons itself",
+               [[(NSButton *)Find(tb, @"p") cell] isMemberOfClass: [NSButtonCell class]]
+               && [[(NSButton *)Find(tb, @"d") cell] isMemberOfClass: [NSButtonCell class]]);
+        Expect("...while a flat one stays chromeless (Trellis's flat cell)",
+               ![[(NSButton *)Find(tb, @"f") cell] isMemberOfClass: [NSButtonCell class]]);
+      }
+      /* A theme pack that leaves button kinds out: the fallback's. */
+      TRRolePack *bare = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"></components>" name: @"bare" error: NULL];
+      [TRRolePack registerPack: bare forTheme: [TRRolePack activeThemeName]];
       TRBoxView *kb = Load(@"<column><button id=\"p\" no-outlet=\"yes\" kind=\"primary\">Send</button>"
                            @"<button id=\"s\" no-outlet=\"yes\" kind=\"secondary\">Later</button>"
                            @"<field id=\"q\" no-outlet=\"yes\" kind=\"search\"/></column>", nil, &err);
@@ -1474,6 +1489,7 @@ int main(void)
       Expect("a primary button paints (the pack's declarations: a styled cell)",
              ![[(NSButton *)Find(kb, @"p") cell] isMemberOfClass: [NSButtonCell class]]);
       Expect("a secondary button stays a native button", [[(NSButton *)Find(kb, @"s") cell] isMemberOfClass: [NSButtonCell class]]);
+      [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       PinRolePack(nil);
       Expect("an unknown button kind is an error", Contains(ErrorText(@"<column><button kind=\"loud\">x</button></column>"), @"use primary"));
       Expect("kind= on a checkbox is an error", Contains(ErrorText(@"<column><checkbox kind=\"primary\"/></column>"), @"kind="));

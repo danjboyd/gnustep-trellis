@@ -99,7 +99,7 @@ fallback):
 
 | Seen | Against the HIG | Next |
 |---|---|---|
-| `field kind="search"` is a plain text field | A search field is `NSSearchField`: rounded, a magnifier, a clear button | Done: an `NSSearchField` on Cocoa. Check its look in the next gallery |
+| `field kind="search"` is a plain text field | A search field is `NSSearchField`: rounded, a magnifier, a clear button | Done: an `NSSearchField` on Cocoa (and on GNUstep since 0.13.4, drawn by its theme). Check its look in the next gallery |
 | The view switcher stretches across the window | A segmented control fits its segments and is centred (or sits in the toolbar) | Done: its own width, centred. Check in the next gallery |
 | A primary outside a dialog or form actions draws as a plain button ("Nudge", "Relaunch", "Retry") | One default button per window; other actions plain | Matches the HIG; step 1 above now says so |
 | "Delete" (destructive) is a plain button | No red push buttons; destructive alternatives sit far left in alerts | Leave plain; the dialog order covers it |

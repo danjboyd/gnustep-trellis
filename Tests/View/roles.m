@@ -616,14 +616,11 @@ int main(void)
                 NSError *fe = nil;
                 TRBoxView *fb = Load(@"<column><field id=\"q\" no-outlet=\"yes\" kind=\"search\" placeholder=\"Search\"/></column>", nil, &fe);
                 NSView *q = Find(fb, @"q");
-#ifdef GNUSTEP
-                Expect("a search field stays a text field on GNUstep (its themes draw it)",
-                       [q isMemberOfClass: [NSTextField class]]);
-#else
-                Expect("a search field is AppKit's NSSearchField on Cocoa, sending on Return",
+                /* On GNUstep too: its themes draw the search field (Gumdrop
+                   rounds it, with the magnifier). */
+                Expect("a search field is the toolkit's NSSearchField, sending on Return",
                        [q isKindOfClass: [NSSearchField class]] && [[(NSSearchField *)q cell] sendsWholeSearchString]
                        && [[[(NSSearchField *)q cell] placeholderString] isEqualToString: @"Search"]);
-#endif
               }
               {
                 /* Step 2: a source-list sidebar (28pt rows) and an inset

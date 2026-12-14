@@ -7,7 +7,10 @@
    drawn in its strip (it used to draw a track line over the content's
    right edge); when the content overflows, the scroller is shown. Both
    keep the full width for the content.
-   Legacy: unchanged, the scroller keeps its column and stays shown.
+   Legacy: unchanged, the scroller keeps its column and stays shown;
+   with scrollbar="auto" (Mail's sidebar and list) it, and its track, show
+   only while the content overflows, the content taking the full width
+   when it fits.
    Prints SCROLLOVERLAY OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -21,9 +24,10 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
-static NSString *Spec(int rows)
+static NSString *Spec(int rows, BOOL autoBar)
 {
-  NSMutableString *s = [NSMutableString stringWithString: @"<column>\n  <scroll id=\"list\"><column>\n"];
+  NSMutableString *s = [NSMutableString stringWithFormat: @"<column>\n  <scroll id=\"list\"%@><column>\n",
+                                                       autoBar ? @" scrollbar=\"auto\"" : @""];
   for (int i = 0; i < rows; i++)
     [s appendFormat: @"    <label>Sample item %d</label>\n", i + 1];
   [s appendString: @"  </column></scroll>\n</column>\n<style> #list { height: 160px; } </style>\n"];
@@ -61,10 +65,10 @@ static BOOL StripIsBlank(TRBoxView *root, NSScrollView *s)
   return YES;
 }
 
-static void RunCase(const char *name, int rows, BOOL overlay)
+static void RunCase(const char *name, int rows, BOOL overlay, BOOL autoBar)
 {
   NSError *err = nil;
-  TRMarkupDocument *d = [TRMarkupDocument documentWithString: Spec(rows) name: @"overlay.trellis" error: &err];
+  TRMarkupDocument *d = [TRMarkupDocument documentWithString: Spec(rows, autoBar) name: @"overlay.trellis" error: &err];
   TRBoxView *root = d ? [TRLoader loadDocument: d owner: nil error: &err] : nil;
   if (root == nil) { Expect("spec loads", NO); return; }
   NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 320, 200)
@@ -107,6 +111,13 @@ static void RunCase(const char *name, int rows, BOOL overlay)
         }
 #endif
     }
+  else if (autoBar && fits)
+    {
+      snprintf(msg, sizeof msg, "%s: scrollbar=auto, content fits: no scroller, no track", name);
+      Expect(msg, !ScrollerShown(s) && StripIsBlank(root, s));
+      snprintf(msg, sizeof msg, "%s: ...and the content takes the full width (%g of %g)", name, doc, sw);
+      Expect(msg, fabs(doc - sw) < 0.5);
+    }
   else
     {
       snprintf(msg, sizeof msg, "%s: legacy scroller keeps its column (%g of %g)", name, doc, sw);
@@ -126,16 +137,20 @@ int main(int argc, char **argv)
       NSString *theme = [[NSUserDefaults standardUserDefaults] stringForKey: @"GSTheme"];
       BOOL overlay = [theme isEqualToString: @"Adwaita"];
       printf("theme %s (%s scrollers expected)\n", theme ? [theme UTF8String] : "default", overlay ? "overlay" : "legacy");
-      RunCase("fits", 2, overlay);
-      RunCase("overflows", 30, overlay);
+      RunCase("fits", 2, overlay, NO);
+      RunCase("overflows", 30, overlay, NO);
+      RunCase("auto fits", 2, overlay, YES);
+      RunCase("auto overflows", 30, overlay, YES);
 #else
       /* Both styles, set on the scroll view, whatever the system prefers. */
       printf("AppKit (system prefers %s scrollers; both tested)\n",
              [NSScroller preferredScrollerStyle] == NSScrollerStyleOverlay ? "overlay" : "legacy");
-      RunCase("legacy fits", 2, NO);
-      RunCase("legacy overflows", 30, NO);
-      RunCase("overlay fits", 2, YES);
-      RunCase("overlay overflows", 30, YES);
+      RunCase("legacy fits", 2, NO, NO);
+      RunCase("legacy overflows", 30, NO, NO);
+      RunCase("legacy auto fits", 2, NO, YES);
+      RunCase("legacy auto overflows", 30, NO, YES);
+      RunCase("overlay fits", 2, YES, NO);
+      RunCase("overlay overflows", 30, YES, NO);
 #endif
       printf("%s\n", gFail ? "SCROLLOVERLAY FAIL" : "SCROLLOVERLAY OK");
     }

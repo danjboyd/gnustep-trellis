@@ -2560,8 +2560,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (error) *error = TRLoadError(doc, e, @"<scroll horizontal=\"%@\">: use auto or no", hz);
           return nil;
         }
+      NSString *bar = a[@"scrollbar"];
+      if (bar && ![bar isEqualToString: @"auto"] && ![bar isEqualToString: @"always"])
+        {
+          if (error) *error = TRLoadError(doc, e, @"<scroll scrollbar=\"%@\">: use auto or always", bar);
+          return nil;
+        }
       v = [[TRScrollBox alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
       if ([hz isEqualToString: @"auto"]) [(TRScrollBox *)v setScrollsHorizontally: YES];
+      /* scrollbar="auto": a legacy (always-shown) scroller, and its track,
+         only while the content doesn't fit, as a <page> has. Overlay
+         scrollers come and go anyway. */
+      if ([bar isEqualToString: @"auto"]) [(TRScrollBox *)v setAutohidesScrollers: YES];
     }
   else if ([n isEqualToString: @"virtual"])
     {
@@ -3107,18 +3117,16 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       NSTextField *f = TRYes(a[@"secure"]) ? [[NSSecureTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
                                           : [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
-#ifndef GNUSTEP
-      /* kind="search" on Cocoa: AppKit's search field (rounded, the
-         magnifier, a clear button), as the HIG asks. It sends its action
-         as a text field does, on Return (and when cleared), not on every
-         keystroke. GNUstep keeps the text field: its themes draw that. */
+      /* kind="search": the toolkit's search field (the magnifier, a clear
+         button; rounded on Cocoa, as the HIG asks, and as a GNUstep theme
+         draws it: Gumdrop does). It sends its action as a text field
+         does, on Return (and when cleared), not on every keystroke. */
       if ([a[@"kind"] isEqualToString: @"search"] && !TRYes(a[@"secure"]))
         {
           NSSearchField *sf = [[NSSearchField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
           [[sf cell] setSendsWholeSearchString: YES];
           f = sf;
         }
-#endif
       [f setStringValue: a[@"value"] ?: text ?: @""];
       [[f cell] setWraps: NO];
       [[f cell] setScrollable: YES];

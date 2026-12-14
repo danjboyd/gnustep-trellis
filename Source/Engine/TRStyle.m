@@ -695,6 +695,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
      for rtl, kept in step with every later declaration, so declaration
      order decides between a logical and a physical side as in CSS. */
   BOOL _hasLogical, _mapRTL, _rtlValid;
+  BOOL _touched;                /* anything set since -init (see -applyDeclarations:) */
   TRValue _rtlEdges[4][4];      /* margin, padding, border, inset */
   TRStyleStorage _rtlS;         /* _s with _rtlEdges; built on demand */
 }
@@ -751,6 +752,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   c->_gridColumnEnd = _gridColumnEnd;
   c->_hasLogical = _hasLogical;
   memcpy(c->_rtlEdges, _rtlEdges, sizeof _rtlEdges);
+  c->_touched = _touched;   /* a copy of a set style isn't fresh */
   return c;
 }
 
@@ -764,6 +766,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
 
 - (void)changed
 {
+  _touched = YES;
   _rtlValid = NO;
   [_owner markDirty];
 }
@@ -804,7 +807,51 @@ const TRStyleStorage *TRStyleStorageForDirection(TRStyle *st, TRDirection dir)
   return &st->_rtlS;
 }
 
+/* Declarations applied to a fresh style, parsed once per text: the same
+   component made 300 times (cardtable's cards) parsed its declarations
+   300 times. Only a style nothing has been set on can take a cached
+   result, which is then exactly what parsing would have made. */
+static NSCache *gTRFreshStyles;
+
+- (void)tr_adoptStateOf:(TRStyle *)o
+{
+  _s = o->_s;
+  _other = [o->_other mutableCopy];
+  _otherSnapshot = nil;
+  _gridTemplateColumns = o->_gridTemplateColumns;
+  _gridTemplateRows = o->_gridTemplateRows;
+  _gridAutoColumns = o->_gridAutoColumns;
+  _gridAutoRows = o->_gridAutoRows;
+  _gridTemplateAreas = o->_gridTemplateAreas;
+  _gridRowStart = o->_gridRowStart;
+  _gridRowEnd = o->_gridRowEnd;
+  _gridColumnStart = o->_gridColumnStart;
+  _gridColumnEnd = o->_gridColumnEnd;
+  _hasLogical = o->_hasLogical;
+  memcpy(_rtlEdges, o->_rtlEdges, sizeof _rtlEdges);
+}
+
 - (BOOL)applyDeclarations:(NSString *)declarations error:(NSError **)error
+{
+  BOOL fresh = !_touched && [declarations length] > 0;
+  if (fresh)
+    {
+      static dispatch_once_t once;
+      dispatch_once(&once, ^{ gTRFreshStyles = [NSCache new]; [gTRFreshStyles setCountLimit: 512]; });
+      TRStyle *parsed = [gTRFreshStyles objectForKey: declarations];
+      if (parsed != nil)
+        {
+          [self tr_adoptStateOf: parsed];
+          [self changed];
+          return YES;
+        }
+    }
+  if (![self tr_parseDeclarations: declarations error: error]) return NO;
+  if (fresh) [gTRFreshStyles setObject: [self copy] forKey: [declarations copy]];
+  return YES;
+}
+
+- (BOOL)tr_parseDeclarations:(NSString *)declarations error:(NSError **)error
 {
   for (NSString *decl in [declarations componentsSeparatedByString: @";"])
     {
@@ -843,6 +890,7 @@ const TRStyleStorage *TRStyleStorageForDirection(TRStyle *st, TRDirection dir)
 
 - (BOOL)setCSSValue:(id)value forProperty:(NSString *)property error:(NSError **)error
 {
+  _touched = YES;
   /* Custom properties (--name) are resolved by the markup layer; a style
      set from code accepts and ignores them. */
   if ([property hasPrefix: @"--"]) return YES;

@@ -511,6 +511,27 @@ static TRRolePack *TRUserBuiltinPack(NSString *themeName)
 #endif
 }
 
+/* A theme with no role pack of its own (Gumdrop, GNUstep's default)
+   draws its own buttons: the fallback's CSS-filled primary and
+   destructive (flat accent and outlined red, as libadwaita) looked
+   foreign among its bezels (Dan, Mail under Gumdrop). Its NSButton
+   draws them, and Return still makes a primary the window's default
+   button, which such themes draw as theirs. Flat and pill stay
+   chromeless. */
++ (TRRolePack *)themeControlsPack
+{
+  static TRRolePack *pack;
+  if (pack == nil)
+    {
+      NSError *err = nil;
+      pack = [self packWithComponentsString: @"<components roles-version=\"1\"></components>"
+                                       name: @"Trellis theme controls" error: &err];
+      [pack setDeclarations: @"" forElement: @"button" kind: @"primary"];
+      [pack setDeclarations: @"" forElement: @"button" kind: @"destructive"];
+    }
+  return pack;
+}
+
 + (NSArray *)packsForTheme:(NSString *)themeName
 {
   NSMutableArray *out = [NSMutableArray array];
@@ -522,6 +543,7 @@ static TRRolePack *TRUserBuiltinPack(NSString *themeName)
   if (p) [out addObject: p];
   p = [self builtinPackNamed: [self builtinPackNameForTheme: themeName]];
   if (p && ![out containsObject: p]) [out addObject: p];
+  if ([out count] == 0 && [self themeControlsPack]) [out addObject: [self themeControlsPack]];
   [out addObject: [self fallbackPack]];
   for (TRRolePack *q in out)
     if (q != [self fallbackPack] && q.rolesVersion != TRRolesVersion)

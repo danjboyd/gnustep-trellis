@@ -242,6 +242,11 @@ static BOOL TRUnmarkDrawn(NSView *v, NSRect r)
   for (NSView *sub in [v subviews])
     {
       if (![sub needsDisplay]) continue;
+      /* Nothing of it to draw (an empty or hidden label beside a card's
+         text): its mark doesn't hold its parent's (cardtable: the card
+         was drawn again alone). Shown or grown later, it marks itself,
+         and marking walks up through every ancestor. */
+      if ([sub isHidden] || NSIsEmptyRect([sub visibleRect])) continue;
       NSRect isect = NSIntersectionRect(r, [sub frame]);
       if (NSIsEmptyRect(isect)) { childMarked = YES; continue; }
       if (TRUnmarkDrawn(sub, [sub convertRect: isect fromView: v])) childMarked = YES;
@@ -274,7 +279,9 @@ static BOOL TRUnmarkDrawn(NSView *v, NSRect r)
   if (on) gTRUnhintedText--;
   /* Only a draw into the window clears marks (as NSView's own). */
   NSWindow *w = [self window];
-  if ([self tr_scaled] && w != nil && (ctx == nil || ctx == [w graphicsContext]))
+  /* At any scale: unscaled, a child with nothing to draw still kept its
+     card marked (no second draw then, but a pass over it each time). */
+  if (w != nil && (ctx == nil || ctx == [w graphicsContext]))
     {
       if (gTRInvalidRectIvar == NULL) gTRInvalidRectIvar = class_getInstanceVariable([NSView class], "_invalidRect");
       TRUnmarkDrawn(self, NSIntersectionRect(r, [self visibleRect]));
@@ -412,6 +419,11 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
   TRCanvasCamera _camera;
   NSMutableDictionary<NSString *, NSView *> *_children;
   NSMutableArray<NSString *> *_order;
+  /* Each key's place in _order as a number that only grows, for the
+     stacking comparison (indexOfObject: made one add n squared:
+     cardtable, 300 cards). */
+  NSMutableDictionary<NSString *, NSNumber *> *_seq;
+  NSUInteger _nextSeq;
   NSMapTable<NSView *, NSString *> *_keyOfView;
   /* A glide of the camera or of children. */
   NSTimer *_timer;
@@ -470,6 +482,7 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
       _maxZoom = 4;
       _children = [NSMutableDictionary dictionary];
       _order = [NSMutableArray array];
+      _seq = [NSMutableDictionary dictionary];
       _keyOfView = [NSMapTable weakToStrongObjectsMapTable];
       _glides = [NSMutableDictionary dictionary];
       _selected = @[];
@@ -766,6 +779,7 @@ static NSSize TRCanvasChildSize(NSView *v)
   [_world addSubview: view];
   _children[key] = view;
   [_order addObject: key];
+  _seq[key] = @(++_nextSeq);
   [_keyOfView setObject: key forKey: view];
   if ([view isKindOfClass: [TRBoxView class]])
     {
@@ -773,7 +787,7 @@ static NSSize TRCanvasChildSize(NSView *v)
       [(TRBoxView *)view layoutTrellis];
     }
   _thresholds = nil;
-  [self applyZOrder];
+  [self placeNewViewInStack: view];
   [self placeOverlaysAnchoredTo: key screenOnly: NO];
   [_world setNeedsDisplay: YES];
 }
@@ -969,6 +983,7 @@ static NSPoint TRRectExit(NSRect r, NSPoint p)
   [_world addSubview: v];
   _children[key] = v;
   [_order addObject: key];
+  _seq[key] = @(++_nextSeq);
   [_keyOfView setObject: key forKey: v];
   [_realized addObject: key];
   if ([v isKindOfClass: [TRBoxView class]])
@@ -1135,9 +1150,10 @@ static NSPoint TRRectExit(NSRect r, NSPoint p)
   [(scales ? (NSView *)_world : (NSView *)_pins) addSubview: view];
   _children[key] = view;
   [_order addObject: key];
+  _seq[key] = @(++_nextSeq);
   [_keyOfView setObject: key forKey: view];
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view layoutTrellis];
-  [self applyZOrder];
+  [self placeNewViewInStack: view];
   [self placeOverlay: key];
 }
 
@@ -1231,7 +1247,7 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
   NSString *ka = [_keyOfView objectForKey: a], *kb = [_keyOfView objectForKey: b];
   NSInteger za = [_z[ka] integerValue], zb = [_z[kb] integerValue];
   if (za != zb) return za < zb ? NSOrderedAscending : NSOrderedDescending;
-  NSUInteger ia = ka ? [_order indexOfObject: ka] : 0, ib = kb ? [_order indexOfObject: kb] : 0;
+  NSUInteger ia = ka ? [_seq[ka] unsignedIntegerValue] : 0, ib = kb ? [_seq[kb] unsignedIntegerValue] : 0;
   return ia < ib ? NSOrderedAscending : (ia > ib ? NSOrderedDescending : NSOrderedSame);
 }
 
@@ -1252,6 +1268,26 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
     }
 }
 
+/* A view just added (the newest key, so above everything of its z-index
+   or lower) put straight into its place in its layer's stack, which is
+   kept sorted: no sort per add. */
+- (void)placeNewViewInStack:(NSView *)v
+{
+  NSView *layer = [v superview];
+  if (layer == nil) return;
+  NSArray *subs = [layer subviews];
+  NSView *below = nil;
+  for (NSInteger i = (NSInteger)[subs count] - 1; i >= 0; i--)
+    {
+      NSView *u = subs[i];
+      if (u == v) continue;
+      if ([self compareStackingOf: u with: v] != NSOrderedDescending) { below = u; break; }
+    }
+  if (below == nil && [subs firstObject] == v) return;
+  if (below != nil && [subs indexOfObjectIdenticalTo: below] + 1 == [subs indexOfObjectIdenticalTo: v]) return;
+  [layer addSubview: v positioned: below ? NSWindowAbove : NSWindowBelow relativeTo: below];
+}
+
 - (void)removeChildForKey:(NSString *)key
 {
   NSView *v = _children[key];
@@ -1260,6 +1296,7 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
   [v removeFromSuperview];
   [_children removeObjectForKey: key];
   [_order removeObject: key];
+  [_seq removeObjectForKey: key];
   [_keyOfView removeObjectForKey: v];
   _thresholds = nil;
   [_anchors removeObjectForKey: key];

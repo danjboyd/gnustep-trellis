@@ -1,6 +1,7 @@
 /* <canvas> drawing (headless, Card Table's two drawing bugs):
    - at a fractional zoom one draw of the world leaves no visible child
-     marked (a child left marked is later drawn alone, without what's
+     marked, even with an empty or hidden label beside its text (one
+     still marked with nothing visible kept its card marked: cardtable) (a child left marked is later drawn alone, without what's
      behind it: text twice, bold and smeared; GNUstep only);
    - a box with opacity added with -addChildView:forKey:position: is
      faded over all of it (the veil followed -setFrameSize: only).
@@ -45,7 +46,8 @@ int main(void)
       NSMutableString *src = [NSMutableString stringWithString: @"<column style=\"flex-grow: 1\"><canvas id=\"t\" no-outlet=\"yes\" style=\"flex-grow: 1\">"];
       for (int i = 0; i < 150; i++)
         [src appendFormat: @"<column data-key=\"c%d\" no-outlet=\"yes\" style=\"left: %dpx; top: %dpx; width: 97px; height: 61px; background-color: #f4f4f4; padding: 5px\">"
-                           @"<label>Card %d</label></column>", i, 13 + (i % 15) * 103, 7 + (i / 15) * 67, i];
+                           @"<label>Card %d</label><label style=\"height: 0px\"></label><label style=\"display: none\">Hidden</label></column>",
+                           i, 13 + (i % 15) * 103, 7 + (i / 15) * 67, i];
       [src appendString: @"</canvas></column>"];
       NSError *err = nil;
       TRBoxView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString: src name: @"redraw.trellis" error: &err]
@@ -78,6 +80,22 @@ int main(void)
           [left appendFormat: @" %.2f:%lu", scales[k], (unsigned long)n];
         }
       Expect("one draw of the world leaves no visible child marked, at any zoom", total == 0);
+      {
+        /* A label hidden at the draw, shown after it: it marks itself and
+           every ancestor, so it is drawn (cardtable's question). */
+        NSView *card = nil, *hid = nil;
+        for (NSView *c in [world subviews])
+          {
+            for (NSView *l in [c subviews]) if ([l isHidden]) { hid = l; break; }
+            if (hid) { card = c; break; }
+          }
+        Expect("(a card has a hidden label)", hid != nil && ![card needsDisplay] && ![world needsDisplay]);
+        [hid setHidden: NO];
+        [hid setNeedsDisplay: YES];
+        Expect("...shown after the draw, it marks its card and the world again", [card needsDisplay] && [world needsDisplay]);
+        [hid setHidden: YES];
+        [root display];
+      }
       printf("     still marked after the draw, by zoom:%s\n", [left UTF8String]);
       /* A miss bigger than libs-gui master's own slack (1e-9 of the
          magnitude) but well inside Trellis's 0.01: this toolchain's NSView

@@ -189,6 +189,10 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/logical-style.m \
 	  -o obj/logical-style -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/logical-style
+	@echo "== declarations parsed once per text"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/style-cache.m \
+	  -o obj/style-cache -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/style-cache
 	@echo "== trellis-render isolation rule (synthetic stand-in tree)"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ITools Tests/View/isolation-verdict.m \
 	  -o obj/isolation-verdict $(shell gnustep-config --base-libs)
@@ -296,6 +300,8 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-virtual.m -o obj/gui-tests/canvas-virtual $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-redraw.m -o obj/gui-tests/canvas-redraw $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring.m -o obj/gui-tests/focus-ring $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-fill.m -o obj/gui-tests/canvas-fill $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/button-hover.m -o obj/gui-tests/button-hover $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/nav-states.m -o obj/gui-tests/nav-states $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-overlay.m -o obj/gui-tests/split-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/paint-effects.m -o obj/gui-tests/paint-effects $(GUI_TEST_LIBS)
@@ -452,6 +458,12 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring > obj/gui-tests/focus-ring.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/focus-ring.log; then echo "FOCUSRING FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring.log | grep -E "^FAIL|FOCUSRING"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-fill > obj/gui-tests/canvas-fill.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/canvas-fill.log; then echo "CANVASFILL FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/canvas-fill.log | grep -E "^FAIL|CANVASFILL"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/button-hover > obj/gui-tests/button-hover.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/button-hover.log; then echo "BUTTONHOVER FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/button-hover.log | grep -E "^FAIL|BUTTONHOVER"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/nav-states > obj/gui-tests/nav-states.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/nav-states.log; then echo "NAVSTATES FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/nav-states.log | grep -E "^FAIL|NAVSTATES"; \

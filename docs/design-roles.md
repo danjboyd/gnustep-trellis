@@ -217,6 +217,13 @@ portable.
 3. Trellis's built-in pack for T (Aqua);
 4. the fallback.
 
+When none of 1–3 exists (a theme with no pack, such as Gumdrop or
+GNUstep's default), `button kind="primary"` and `kind="destructive"` are
+left to the theme's own NSButton (since 0.14) instead of the fallback's
+CSS fills, which look foreign among a classic theme's bezels. Return
+still makes a primary the window's default button, which such a theme
+draws as its own. `flat` and `pill` stay chromeless.
+
 A role missing from one pack falls through to the next. A theme can
 ship a partial pack, and every role always renders.
 

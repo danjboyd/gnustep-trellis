@@ -128,6 +128,10 @@ int main(void)
      @try {
       [NSApplication sharedApplication];
       PinRolePack(@"none");   /* the checks up to the macOS block are the fallback's */
+      /* ...under a theme pack that leaves button kinds out (a theme with no
+         pack at all draws primary itself: roles.m). */
+      [TRRolePack registerPack: [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"></components>" name: @"bare" error: NULL]
+                      forTheme: [TRRolePack activeThemeName]];
       Owner *owner = [Owner new];
       NSError *err = nil;
       TRMarkupDocument *doc = [TRMarkupDocument documentWithString: Doc(@"Inbox") name: @"h.trellis" error: &err];

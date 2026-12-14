@@ -2664,7 +2664,7 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
 
 - (void)recalculateTrellisKeyViewLoop
 {
-  if (gTRKeyLoopInLayout == 0) [self layoutTrellisIfNeeded];
+  [self layoutTrellisIfNeeded];   /* bisect: deferral off */
   if (!_managesKeyViewLoop) return;
   /* Only the outermost Trellis box (scrolled content joins its loop): a
      box inside another one, such as scrolled content laid out on its own,

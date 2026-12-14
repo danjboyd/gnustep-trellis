@@ -145,6 +145,9 @@ int main(void)
         for (int i = 0; i < 5; i++) [iv display];
         Expect("a symbolic icon shown and drawn five more times builds its tinted mask once",
                TRIconImageIsSymbolic([iv image]) && TRIconMaskBuildCount() - n0 == 1);
+        if (!(TRIconImageIsSymbolic([iv image]) && TRIconMaskBuildCount() - n0 == 1))
+          printf("     symbolic %d, masks built %lu, in a window %d, window visible %d\n", TRIconImageIsSymbolic([iv image]),
+                 (unsigned long)(TRIconMaskBuildCount() - n0), [iv window] != nil, [[iv window] isVisible]);
         iv.iconColor = [NSColor redColor];
         [iv display];
         [iv display];

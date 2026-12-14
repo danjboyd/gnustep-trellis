@@ -221,6 +221,12 @@ TR_EXTERN void TRUpdateThemeTokens(void);
    0.12; before, a new title came back in the default colour).
    -setAttributedTitle: is left as given. */
 @property (nonatomic, copy, nullable) NSColor *titleColor;
+/* Focused from the keyboard, a flat or styled button draws a focus ring
+   (since 0.14): on GNUstep libadwaita's, 2pt of the accent at half
+   strength inside its edge, following its corners; on Cocoa AppKit's,
+   from the button's shape (with Full Keyboard Access on). YES when the
+   style says `outline: none` (or outline-style none). */
+@property (nonatomic) BOOL hidesFocusRing;
 @end
 
 /* A <label> or <text> with inline markup: <b>/<strong>, <i>/<em>,

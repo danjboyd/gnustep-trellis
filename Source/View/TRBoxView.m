@@ -296,9 +296,11 @@ NSColor *TRColorFromCSS(NSString *css)
     /* Hover and pressed state layers (0.14): the text colour, faint, so
        they read in both appearances and over any fill (libadwaita: 7%
        and 16%). */
-    if ([c isEqualToString: @"-tr-hover-fill"] || [c isEqualToString: @"-tr-pressed-fill"])
+    /* -tr-subtle-fill (0.14): the faintest of the three, a grouped box
+       on the window (System Settings' inset groups, macOS pack). */
+    if ([c isEqualToString: @"-tr-hover-fill"] || [c isEqualToString: @"-tr-pressed-fill"] || [c isEqualToString: @"-tr-subtle-fill"])
       {
-        CGFloat alpha = [c isEqualToString: @"-tr-hover-fill"] ? 0.07 : 0.16;
+        CGFloat alpha = [c isEqualToString: @"-tr-hover-fill"] ? 0.07 : [c isEqualToString: @"-tr-subtle-fill"] ? 0.04 : 0.16;
 #ifdef GNUSTEP
         /* A named system colour keeps its own alpha: go through RGB. */
         NSColor *t = [[NSColor controlTextColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace] ?: [NSColor blackColor];
@@ -313,6 +315,19 @@ NSColor *TRColorFromCSS(NSString *css)
       return TRSRGB(0x8A/255.0, 0x3B/255.0, 0x06/255.0, 1);
     /* Success as text: a green that reads on a light surface (5:1 on
        white); GNUstep's greenColor is #00ff00. */
+    /* Tints for a callout's fill (0.14, macOS pack): the system orange or
+       red, faint, so text in the text colour reads on it in either
+       appearance (a fixed cream fill turned Dark's buttons unreadable). */
+    if ([c isEqualToString: @"-tr-warning-tint"] || [c isEqualToString: @"-tr-error-tint"])
+      {
+        BOOL warn = [c isEqualToString: @"-tr-warning-tint"];
+#ifdef GNUSTEP
+        NSColor *t = [(warn ? [NSColor orangeColor] : [NSColor redColor]) colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        return [NSColor colorWithCalibratedRed: [t redComponent] green: [t greenComponent] blue: [t blueComponent] alpha: warn ? 0.18 : 0.14];
+#else
+        return [(warn ? [NSColor systemOrangeColor] : [NSColor systemRedColor]) colorWithAlphaComponent: warn ? 0.18 : 0.14];
+#endif
+      }
     if ([c isEqualToString: @"-tr-success-text"])
       {
 #ifdef GNUSTEP
@@ -720,6 +735,16 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
     }
   /* A styled button's fill and corners (TRFlatButtonCell). */
   TRFlatButtonCell *cell = (TRFlatButtonCell *)[ctl cell];
+  if ([cell isKindOfClass: [TRFlatButtonCell class]])
+    {
+      /* outline: none turns the focus ring off, as on the web. */
+      NSString *os = [decls[@"outline-style"] lowercaseString];
+      NSArray *ow = [[[decls[@"outline"] lowercaseString] ?: @"" stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]
+                      componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+      BOOL none = [os isEqualToString: @"none"] || [os isEqualToString: @"hidden"]
+                  || (os == nil && ([ow containsObject: @"none"] || [ow containsObject: @"hidden"] || [ow containsObject: @"0"]));
+      if (decls[@"outline"] != nil || os != nil) cell.hidesFocusRing = none;
+    }
   if ([cell isKindOfClass: [TRFlatButtonCell class]] && cell.sizesToTitle)
     {
       NSString *bg = decls[@"background-color"] ?: decls[@"background"];
@@ -3455,6 +3480,9 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   BOOL outer = !_inSetFrame;
   _inSetFrame = YES;
   [super setFrame: frame];
+  /* GNUstep's -setFrame: doesn't go through -setFrameSize: (a canvas
+     child's opacity veil kept the size it had when styled). */
+  if (_veil) [_veil setFrame: [self bounds]];
   if (outer) _inSetFrame = NO;
   if (!outer) return;
   if (!NSEqualRects(old, [self frame])) TRInvalidateFrameChange(self, old);

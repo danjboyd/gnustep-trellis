@@ -13,15 +13,120 @@
      fallback's, which are AppKit's dynamic system colours on Cocoa, so
      Light, Dark and the accent setting follow the system.
 
-     The component roles are left to the fallback on purpose until the
-     macOS gallery renders have been reviewed against the HIG. -->
-<inherit roles="window-header, nav-sidebar, nav-item, row-list, list-row, group, entry-row, tag, badge,
-                view-switcher, view-item, banner, toast, empty-state, card, dialog, kbd, switch-row, page,
-                form-actions, person, avatar, avatar-group, disclosure"/>
+     Step 2: the sidebar, grouped rows and lists as AppKit apps draw them
+     (the templates are the fallback's; only their look is the pack's):
+     - nav-sidebar: a source list. Rows 28pt, inset 10pt from the edges,
+       rounded; the selection a neutral fill (the unemphasized source-list
+       selection), the title keeping the text colour; icons in the accent.
+       No hover highlight (AppKit sidebars have none).
+     - group, entry-row, switch-row: System Settings' inset groups. A
+       rounded box (10pt) a shade off the window, no outline, rows split by
+       hairlines, the control at the trailing edge.
+     - row-list, list-row: an inset list. Rows rounded inside the box, no
+       hairlines; the selection in the accent with white text.
+     - banner: an info bar across the content (Mail's, Safari's): a faint
+       fill and a hairline under it; warning and error tint it with the
+       system orange or red, the text staying in the text colour, so it
+       reads (and AppKit's buttons on it draw) in Light and Dark.
+     - card, tag, badge: quiet. A card is a filled rounded box with no
+       outline (warning and error tinted, info and success outlined in
+       their colour); a tag a faint capsule; a badge a grey capsule.
+     The other component roles are still the fallback's until reviewed
+     (docs/pack-macos.md). -->
+<inherit roles="window-header, view-switcher, view-item, toast, empty-state, dialog,
+                kbd, page, form-actions, person, avatar, avatar-group, disclosure"/>
 <theme-tokens>
   --tr-radius-s: 4px; --tr-radius: 6px; --tr-radius-l: 10px;
   --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 20px;
+  --tr-mac-group-fill: -tr-subtle-fill;
 </theme-tokens>
+<style>
+  /* Sidebar (a source list). */
+  .tr-nav-sidebar { gap: 1px; padding: 8px 10px; }
+  .tr-nav-item { align-items: center; gap: 6px; padding: 0 8px; min-height: 28px; border-radius: 6px; }
+  .tr-nav-item-selected-yes { background-color: var(--tr-pressed-fill); }
+  .tr-nav-item-icon { width: 16px; height: 16px; color: var(--tr-accent); }
+  .tr-nav-item-icon- { display: none; }
+  .tr-nav-item-space { flex-grow: 1; }
+  .tr-nav-item-badge { color: var(--tr-muted); }
+  .tr-nav-item-badge- { display: none; }
+  .tr-nav-item-badge-kind-accent { color: var(--tr-accent); font-weight: bold; }
+  .tr-nav-item-badge-kind-warning { color: var(--tr-warning-text); font-weight: bold; }
+  .tr-nav-item-badge-kind-error { color: var(--tr-danger); font-weight: bold; }
+  .tr-nav-item-key { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+
+  /* Grouped rows (System Settings). */
+  .tr-group { gap: 6px; }
+  .tr-group-heading { font-weight: bold; margin: 0 2px; }
+  .tr-group-description { color: var(--tr-muted); font-size: var(--tr-small-font-size); margin: 0 2px; }
+  .tr-group-body { border-radius: var(--tr-radius-l); background-color: var(--tr-mac-group-fill);
+                   -tr-separators: 1px solid var(--tr-border); }
+  .tr-entry-row { align-items: center; gap: var(--tr-space-m); padding: 7px 12px; min-height: 22px; }
+  .tr-entry-row-label { flex-shrink: 0; }
+  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  .tr-entry-row-end { align-items: center; gap: var(--tr-space-xs); }
+  .tr-entry-row-meta { gap: var(--tr-space-s); margin: 0 12px 6px 12px; }
+  .tr-entry-row-help { color: var(--tr-muted); font-size: 11px; flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  .tr-entry-row-status { font-size: 11px; flex-shrink: 0; }
+  .tr-entry-row-status-success { color: var(--tr-success-text); }
+  .tr-entry-row-status-error { color: var(--tr-error); }
+  .tr-entry-row-count { color: var(--tr-muted); font-size: 11px; flex-shrink: 0; }
+  .tr-switch-row { align-items: center; gap: var(--tr-space-m); padding: 8px 12px; min-height: 22px; }
+  .tr-switch-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 1px; }
+  .tr-switch-row-subtitle { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+  .tr-switch-row-end { align-items: center; flex-shrink: 0; gap: var(--tr-space-s); }
+  .tr-switch-row-start { align-items: center; flex-shrink: 0; }
+  .tr-switch-row-state { color: var(--tr-muted); }
+
+  /* Lists (an inset table). */
+  .tr-row-list { gap: 6px; }
+  .tr-row-list-head { align-items: baseline; gap: var(--tr-space-s); padding: 0 2px; }
+  .tr-row-list-heading { font-weight: bold; }
+  .tr-row-list-head-space { flex-grow: 1; }
+  .tr-row-list-head-end { align-items: center; gap: var(--tr-space-s); }
+  .tr-row-list-count { color: var(--tr-muted); }
+  .tr-row-list-toggle { align-self: center; width: 24px; height: 24px; margin-inline-start: -4px; }
+  .tr-row-list-foldable-no { display: none; }
+  .tr-row-list-rows { gap: 1px; padding: 5px; border-radius: var(--tr-radius-l); background-color: var(--tr-surface);
+                      border: 1px solid var(--tr-border); }
+  .tr-list-row { align-items: center; gap: var(--tr-space-s); padding: 5px 8px; border-radius: 6px; }
+  .tr-group-body > .tr-list-row { padding: 7px 12px; border-radius: 0; }
+  .tr-list-row-start { align-items: center; gap: var(--tr-space-xs); }
+  .tr-list-row-end { align-items: center; gap: var(--tr-space-xs); }
+  .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  .tr-list-row-subtitle { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+  .tr-list-row-meta { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+  .tr-list-row-detail { gap: var(--tr-space-xs); flex-wrap: wrap; padding-top: var(--tr-space-xs); }
+  .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }
+  .tr-list-row-selected-yes { background-color: var(--tr-accent); }
+  .tr-list-row-selected-yes .tr-list-row-title, .tr-list-row-selected-yes .tr-list-row-subtitle,
+  .tr-list-row-selected-yes .tr-list-row-meta { color: var(--tr-accent-text); }
+
+  /* Banners: an info bar. */
+  .tr-banner { align-items: center; gap: var(--tr-space-s) 10px; padding: 7px 12px; flex-wrap: wrap;
+               background-color: var(--tr-subtle-fill); border-bottom: 1px solid var(--tr-border); }
+  .tr-banner-text { flex-grow: 1; flex-shrink: 1; flex-basis: 200px; min-width: 160px; }
+  .tr-banner-title { font-weight: bold; flex-shrink: 0; }
+  .tr-banner-actions { margin-left: auto; gap: var(--tr-space-s); }
+  .tr-banner-warning { background-color: -tr-warning-tint; }
+  .tr-banner-error { background-color: -tr-error-tint; }
+
+  /* Cards, tags, badges: quiet fills, no heavy outlines. */
+  .tr-card { gap: var(--tr-space-s); padding: 10px 12px; border-radius: var(--tr-radius-l); background-color: var(--tr-subtle-fill); }
+  .tr-card-info { border: 1px solid var(--tr-accent); }
+  .tr-card-success { border: 1px solid var(--tr-success); }
+  .tr-card-warning { background-color: -tr-warning-tint; }
+  .tr-card-error { background-color: -tr-error-tint; }
+  .tr-tag { align-self: flex-start; align-items: center; padding: 1px 7px; border-radius: 999px; background-color: var(--tr-pressed-fill); }
+  .tr-tag-label { font-size: var(--tr-small-font-size); }
+  .tr-tag-accent { background-color: var(--tr-accent); }
+  .tr-tag-accent .tr-tag-label { color: var(--tr-accent-text); }
+  .tr-tag-warning { background-color: -tr-warning-tint; }
+  .tr-tag-success { border: 1px solid var(--tr-success); }
+  .tr-tag-error { background-color: -tr-error-tint; }
+  .tr-badge { align-self: center; align-items: center; padding: 0 6px; border-radius: 999px; background-color: var(--tr-pressed-fill); }
+  .tr-badge-label { color: var(--tr-muted); font-size: var(--tr-small-font-size); font-weight: bold; }
+</style>
 <!-- An empty kind: AppKit's own push button, not a painted box. -->
 <kind element="button" name="default"></kind>
 <kind element="button" name="secondary"></kind>
@@ -31,4 +136,117 @@
 <!-- A view switcher is a segmented control at its own width, centred
      (AppKit sizes segments to their titles), not stretched across. -->
 <kind element="view-switcher" name="default">align-self: center</kind>
+<!-- No hover highlight in a sidebar or a list (AppKit has none); the
+     press keeps the fallback's state layer. -->
+<kind element="nav-item" name="hover"></kind>
+<kind element="list-row" name="hover"></kind>
+<component name="nav-sidebar" description="The window's top-level places">
+  <column class="tr-nav-sidebar"><slot/></column>
+</component>
+<component name="nav-item" description="One place in a nav-sidebar">
+  <prop name="title" type="string" required="yes"/>
+  <prop name="action" type="string" required="yes"/>
+  <prop name="badge" type="string" default=""/>
+  <prop name="key" type="string" default=""/>
+  <prop name="selected" type="boolean" default="no"/>
+  <prop name="badge-kind" type="enum" values="neutral, accent, warning, error" default="neutral"/>
+  <row class="tr-nav-item tr-nav-item-selected-{selected}">
+    <label class="tr-nav-item-icon tr-nav-item-icon-{icon}" icon="{icon}"/>
+    <button class="tr-nav-item-title" bordered="no" action="{action}" arg="{arg}">{title}</button>
+    <box class="tr-nav-item-space"/>
+    <label class="tr-nav-item-badge tr-nav-item-badge-kind-{badge-kind} tr-nav-item-badge-{badge}">{badge}</label>
+    <label class="tr-nav-item-key">{key}</label>
+  </row>
+</component>
+<component name="group" description="A titled set of rows">
+  <prop name="heading" type="string" default=""/>
+  <prop name="description" type="string" default=""/>
+  <column class="tr-group">
+    <label class="tr-group-heading">{heading}</label>
+    <label class="tr-group-description" wraps="yes">{description}</label>
+    <column class="tr-group-body"><slot/></column>
+  </column>
+</component>
+<component name="row-list" description="A list of things to act on">
+  <prop name="heading" type="string" default=""/>
+  <prop name="count" type="string" default=""/>
+  <prop name="foldable" type="boolean" default="no"/>
+  <prop name="folded" type="boolean" default="no"/>
+  <prop name="action" type="string" default=""/>
+  <prop name="autosave" type="string" default=""/>
+  <column class="tr-row-list">
+    <row class="tr-row-list-head"><label class="tr-row-list-heading">{heading}</label><label class="tr-row-list-count">{count}</label><button id="tr-fold-toggle" class="tr-row-list-toggle tr-row-list-foldable-{foldable}" bordered="no" icon="chevron-down"/><box class="tr-row-list-head-space"/><row class="tr-row-list-head-end"><slot name="heading-end"/></row></row>
+    <column class="tr-row-list-rows"><slot/></column>
+  </column>
+</component>
+<component name="list-row" description="One row of a row-list">
+  <prop name="title" type="string" default=""/>
+  <prop name="subtitle" type="string" default=""/>
+  <prop name="meta" type="string" default=""/>
+  <prop name="unread" type="boolean" default="no"/>
+  <prop name="selected" type="boolean" default="no"/>
+  <prop name="action" type="string" default=""/>
+  <row class="tr-list-row tr-list-row-unread-{unread} tr-list-row-selected-{selected}">
+    <row class="tr-list-row-start"><label class="tr-list-row-icon tr-list-row-icon-{icon}" icon="{icon}"/><slot name="start"/></row>
+    <column class="tr-list-row-text"><label class="tr-list-row-title">{title}</label><label class="tr-list-row-subtitle">{subtitle}</label><row class="tr-list-row-detail"><slot name="detail"/></row></column>
+    <label class="tr-list-row-meta">{meta}</label>
+    <row class="tr-list-row-end"><slot name="end"/></row>
+  </row>
+</component>
+<component name="entry-row" description="A labelled field (a field, tokens or textarea child)">
+  <prop name="label" type="string" default=""/>
+  <prop name="help" type="string" default=""/>
+  <prop name="invalid" type="string" default=""/>
+  <prop name="status" type="string" default=""/>
+  <prop name="status-kind" type="enum" values="none, success, error" default="none"/>
+  <prop name="count" type="string" default=""/>
+  <prop name="layout" type="enum" values="stacked, inline" default="stacked"/>
+  <column class="tr-entry-row-wrap tr-entry-row-layout-{layout}">
+    <row class="tr-entry-row">
+      <label id="tr-entry-row-label" class="tr-entry-row-label">{label}</label>
+      <column class="tr-entry-row-field"><slot/></column>
+      <row class="tr-entry-row-end"><slot name="end"/></row>
+    </row>
+    <row id="tr-entry-row-meta" class="tr-entry-row-meta">
+      <label id="tr-entry-row-help" class="tr-entry-row-help" wraps="yes">{help}</label>
+      <label id="tr-entry-row-status" class="tr-entry-row-status tr-entry-row-status-{status-kind}">{status}</label>
+      <label id="tr-entry-row-count" class="tr-entry-row-count">{count}</label>
+    </row>
+  </column>
+</component>
+<component name="switch-row" description="An on/off setting: a title (and subtitle) with a switch at the end">
+  <prop name="title" type="string" default=""/>
+  <prop name="subtitle" type="string" default=""/>
+  <row class="tr-switch-row">
+    <row class="tr-switch-row-start"><slot name="start"/></row>
+    <column class="tr-switch-row-text">
+      <label class="tr-switch-row-title" wraps="yes">{title}</label>
+      <label class="tr-switch-row-subtitle" wraps="yes">{subtitle}</label>
+    </column>
+    <row class="tr-switch-row-end"><label id="tr-switch-row-state" class="tr-switch-row-state"></label><slot/></row>
+  </row>
+</component>
+<component name="tag" description="A short status label on a row">
+  <prop name="kind" type="enum" values="neutral, accent, warning, success, error" default="neutral"/>
+  <prop name="text" type="string" default=""/>
+  <row class="tr-tag tr-tag-{kind}"><label id="tr-tag-text" class="tr-tag-label">{text}</label></row>
+</component>
+<component name="badge" description="A count">
+  <prop name="count" type="string" default=""/>
+  <row class="tr-badge"><label class="tr-badge-label">{count}</label></row>
+</component>
+<component name="card" description="A grouped block of content; kind tints it as a callout">
+  <prop name="kind" type="enum" values="neutral, info, success, warning, error" default="neutral"/>
+  <column class="tr-card tr-card-{kind}"><slot/></column>
+</component>
+<component name="banner" description="A lasting message across the window">
+  <prop name="kind" type="enum" values="info, warning, error, success" default="info"/>
+  <prop name="text" type="string" default=""/>
+  <prop name="title" type="string" default=""/>
+  <row class="tr-banner tr-banner-{kind}">
+    <label id="tr-banner-title" class="tr-banner-title">{title}</label>
+    <label id="tr-banner-text" class="tr-banner-text" wraps="yes">{text}</label>
+    <row class="tr-banner-actions"><slot/></row>
+  </row>
+</component>
 </components>

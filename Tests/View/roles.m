@@ -622,6 +622,24 @@ int main(void)
                        && [[[(NSSearchField *)q cell] placeholderString] isEqualToString: @"Search"]);
 #endif
               }
+              {
+                /* Step 2: a source-list sidebar (28pt rows) and an inset
+                   list (rows inside the box's 1px border and 5px padding). */
+                NSError *le = nil;
+                TRBoxView *lb = Load(@"<row style=\"width: 600px\"><nav-sidebar style=\"width: 200px\">"
+                                     @"<nav-item id=\"ni\" no-outlet=\"yes\" title=\"Inbox\" action=\"go:\" selected=\"yes\"/></nav-sidebar>"
+                                     @"<row-list style=\"flex-grow: 1\"><list-row id=\"lr\" no-outlet=\"yes\" title=\"One\" selected=\"yes\"/></row-list></row>", nil, &le);
+                [lb setFrame: NSMakeRect(0, 0, 600, 200)];
+                [lb layoutTrellis];
+                NSView *ni = Find(lb, @"ni"), *lr = Find(lb, @"lr");
+                Expect("the macOS pack draws the sidebar, groups and lists itself",
+                       [[NSSet setWithArray: @[ @"nav-sidebar", @"nav-item", @"group", @"entry-row", @"switch-row", @"row-list", @"list-row" ]]
+                         isSubsetOfSet: [mac roleNames]]);
+                Expect("...a sidebar row is 28pt, a list row inset in its box",
+                       ni && fabs(NSHeight([ni frame]) - 28) < 0.5 && lr && fabs(NSMinX([lr frame]) - 6) < 0.5);
+                if (ni && lr) printf("     nav-item %s, list-row %s\n", [NSStringFromRect([ni frame]) UTF8String],
+                                     [NSStringFromRect([lr frame]) UTF8String]);
+              }
               Expect("under the macOS pack a primary is AppKit's button (a plain cell)",
                      [[mpb cell] isMemberOfClass: [NSButtonCell class]]);
               if (![[mpb cell] isMemberOfClass: [NSButtonCell class]]) printf("     cell: %s\n", [NSStringFromClass([[mpb cell] class]) UTF8String]);
@@ -1814,8 +1832,11 @@ int main(void)
                                                      backing: NSBackingStoreBuffered defer: NO];
         [kw setReleasedWhenClosed: NO];
         [kw setContentView: kb];
-        [kb layoutTrellis];
         [kw orderFront: nil];
+        /* The root's own width, not the window's: macOS fits a titled
+           window to the screen, which may be narrower than 1200. */
+        [kb setFrame: NSMakeRect(0, 0, 1200, 500)];
+        [kb layoutTrellis];
         TRSplitView *outer = (TRSplitView *)Find(kb, @"outer2"), *inner = (TRSplitView *)Find(kb, @"inner2");
         TRFoldButton *fbs = (TRFoldButton *)Find(kb, @"fbs"), *fbi = (TRFoldButton *)Find(kb, @"fbi");
         TRBoxView *hdr = (TRBoxView *)Find(kb, @"hdr");
@@ -1828,6 +1849,11 @@ int main(void)
                           && [[fbs tr_accessibilityLabel] isEqualToString: @"Show sidebar"];
         Expect("fold-button: hidden while nothing is folded; at 800 the sidebar's button shows, the inspector's doesn't",
                wideHidden && sideButton);
+        if (!(wideHidden && sideButton))
+          printf("     wide (window %.0f): buttons hidden %d %d, folded %s; at 800: %d %d, folded %s, label %s\n",
+                 NSWidth([[kw contentView] frame]), wideHidden, [hdr isSubviewHidden: fbi],
+                 [[outer foldedPane] description].UTF8String ?: "nil", ![hdr isSubviewHidden: fbs], [hdr isSubviewHidden: fbi],
+                 [outer foldedPane] == side ? "side" : "other", [[fbs tr_accessibilityLabel] UTF8String] ?: "nil");
         [fbs performClick: nil];
         BOOL dimmed = NO;
         for (NSView *x in [[outer superview] subviews])

@@ -80,11 +80,25 @@ static NSEvent *Mouse(NSEventType t, NSWindow *w, NSPoint p)
                              context: nil eventNumber: 0 clickCount: 1 pressure: 1];
 }
 
+/* The fallback pack's layers are checked (the macOS pack draws no hover:
+   AppKit sidebars have none; checked at the end). */
+static NSDictionary *gArgsAtStart;
+static void PinRolePack(NSString *value)
+{
+  NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+  if (gArgsAtStart == nil) gArgsAtStart = [[ud volatileDomainForName: NSArgumentDomain] copy] ?: @{};
+  NSMutableDictionary *vol = [gArgsAtStart mutableCopy];
+  if (value) vol[@"TrellisRolePack"] = value;
+  [ud removeVolatileDomainForName: NSArgumentDomain];
+  [ud setVolatileDomain: vol forName: NSArgumentDomain];
+}
+
 int main(void)
 {
   @autoreleasepool
     {
       [NSApplication sharedApplication];
+      PinRolePack(@"none");
       NSString *src =
         @"<column style=\"flex-grow: 1; background-color: #ffffff\"><nav-sidebar>"
         @"<nav-item title=\"Inbox\" action=\"pick:\" selected=\"yes\"/>"
@@ -181,6 +195,25 @@ int main(void)
       [RowOf(s2) tr_setInteractionState: @"pressed" active: NO];
       [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       Expect("a pack's own pressed kind is used (a red layer)", [red redComponent] > 0.8 && [red greenComponent] < 0.3);
+      {
+        /* The macOS pack: hover is tracked, and draws nothing. */
+        [TRRolePack registerPack: [TRRolePack builtinPackNamed: @"macOS"] forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *r3 = [TRLoader loadDocument: [TRMarkupDocument documentWithString: src name: @"nav3.trellis" error: &err]
+                                         owner: owner options: nil error: &err];
+        [w setContentView: r3];
+        [r3 setFrame: NSMakeRect(0, 0, 240, 200)];
+        [r3 layoutTrellis];
+        TRBoxView *mr = RowOf(TitleButton(r3, @"Sent"));
+        NSColor *mPlain = RowColour(r3, mr);
+        [mr mouseEntered: enter];
+        BOOL mHover = [mr.node hasTrellisState: @"hover"];
+        NSColor *mOver = RowColour(r3, mr);
+        [mr mouseExited: leave];
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+        Expect("the macOS pack tracks hover on a sidebar row and draws no layer (AppKit has none)",
+               mHover && fabs(Lum(mOver) - Lum(mPlain)) < 0.01);
+      }
+      PinRolePack(nil);
       [w close];
     }
   printf("%s\n", gFail ? "NAVSTATES FAIL" : "NAVSTATES OK");

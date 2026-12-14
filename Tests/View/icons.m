@@ -142,25 +142,34 @@ int main(void)
         [iw setReleasedWhenClosed: NO];
         [[iw contentView] addSubview: iv];
         [iw orderFront: nil];
-        for (int i = 0; i < 5; i++) [iv display];
+        /* -drawRect: itself, into an image: the same on both kits
+           (Cocoa's -display of a layer-backed image view may draw at the
+           next commit; GNUstep's -cacheDisplayInRect: reads the window). */
+        void (^draw)(NSView *) = ^(NSView *v) {
+          NSImage *im = [[NSImage alloc] initWithSize: [v bounds].size];
+          [im lockFocus];
+          [v drawRect: [v bounds]];
+          [im unlockFocus];
+        };
+        for (int i = 0; i < 5; i++) draw(iv);
         Expect("a symbolic icon shown and drawn five more times builds its tinted mask once",
                TRIconImageIsSymbolic([iv image]) && TRIconMaskBuildCount() - n0 == 1);
         if (!(TRIconImageIsSymbolic([iv image]) && TRIconMaskBuildCount() - n0 == 1))
           printf("     symbolic %d, masks built %lu, in a window %d, window visible %d\n", TRIconImageIsSymbolic([iv image]),
                  (unsigned long)(TRIconMaskBuildCount() - n0), [iv window] != nil, [[iv window] isVisible]);
         iv.iconColor = [NSColor redColor];
-        [iv display];
-        [iv display];
+        draw(iv);
+        draw(iv);
         Expect("...a new colour builds it once more", TRIconMaskBuildCount() - n0 == 2);
         iv.iconColor = [NSColor colorWithCalibratedRed: 1 green: 0 blue: 0 alpha: 1];
-        [iv display];
+        draw(iv);
         Expect("...the same colour made anew doesn't", TRIconMaskBuildCount() - n0 == 2);
         /* The same symbolic image drawn larger (no icon name: not redrawn for the size). */
         NSImage *sym = [iv image];
         iv.iconName = nil;
         [iv setFrame: NSMakeRect(0, 0, 32, 32)];
         [iv setImage: sym];
-        [iv display];
+        draw(iv);
         Expect("...nor does a new size skip it", TRIconMaskBuildCount() - n0 == 3);
         /* Rows: a second view of the same icon, tint and size shares the
            first's mask (each TRIconImage() is a new image over the
@@ -177,10 +186,21 @@ int main(void)
           [[iw contentView] addSubview: r1];
           [[iw contentView] addSubview: r2];
           NSUInteger before = TRIconMaskBuildCount();
-          [r1 display];
-          [r2 display];
+          draw(r1);
+          draw(r2);
           Expect("two rows' views of one icon, tint and size build one mask between them",
                  [r1 image] != [r2 image] && TRIconMaskBuildCount() - before == 1);
+        }
+        {
+          /* Not asserted: whether an on-screen -display reached -drawRect:
+             (a new tint would build a mask). */
+          NSUInteger before = TRIconMaskBuildCount();
+          iv.iconColor = [NSColor greenColor];
+          [iv display];
+          NSUInteger now = TRIconMaskBuildCount() - before;
+          [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.1]];
+          printf("     on-screen -display drew at once: %s; after a run-loop turn: %s\n", now ? "yes" : "no",
+                 TRIconMaskBuildCount() - before ? "yes" : "no");
         }
         [iw close];
       }

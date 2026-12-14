@@ -491,12 +491,15 @@ int main(void)
               /* The only row is first and last: the ring follows the boxed
                  list's corners (adwaita's note; its pack does the same). */
               NSDictionary *rd = ringRoot.node.style.otherDeclarations;
-              printf("     row corners: %s %s %s %s\n", [[rd[@"border-top-left-radius"] description] UTF8String],
+              printf("     row corners: %s %s %s %s (all: %s)\n", [[rd[@"border-top-left-radius"] description] UTF8String],
                      [[rd[@"border-top-right-radius"] description] UTF8String], [[rd[@"border-bottom-right-radius"] description] UTF8String],
-                     [[rd[@"border-bottom-left-radius"] description] UTF8String]);
-              Expect("...and the fallback pack rounds a boxed list's end rows, so the ring follows its corners",
-                     [rd[@"border-top-left-radius"] doubleValue] > 0 && [rd[@"border-top-right-radius"] doubleValue] > 0
-                     && [rd[@"border-bottom-left-radius"] doubleValue] > 0 && [rd[@"border-bottom-right-radius"] doubleValue] > 0);
+                     [[rd[@"border-bottom-left-radius"] description] UTF8String], [[rd[@"border-radius"] description] UTF8String]);
+              /* Per corner (the fallback pack's end rows) or all four (the
+                 macOS pack rounds every row of its inset list). */
+              CGFloat (^corner)(NSString *) = ^CGFloat (NSString *k) { return [(rd[k] ?: rd[@"border-radius"]) doubleValue]; };
+              Expect("...and the pack rounds a boxed list's end rows, so the ring follows its corners",
+                     corner(@"border-top-left-radius") > 0 && corner(@"border-top-right-radius") > 0
+                     && corner(@"border-bottom-left-radius") > 0 && corner(@"border-bottom-right-radius") > 0);
             }
             NSError *le = nil;
             Expect("list-row action= naming a missing method is a load error",
@@ -912,7 +915,8 @@ int main(void)
             for (NSView *x = create; x; x = [x superview]) if (x == band) break;
             NSRect far = [fa convertRect: [fa bounds] toView: pb];
             NSView *grp = FindText(pb, @"Setup");
-            for (NSView *x = grp; x && x != pb; x = [x superview])
+            /* From the heading's box up (a pack may inset the heading label itself: the macOS pack's 2px margin). */
+            for (NSView *x = [grp superview]; x && x != pb; x = [x superview])
               if ([[x superview] isKindOfClass: [TRBoxView class]] && NSWidth([x frame]) <= 641 && NSWidth([x frame]) >= 600) { pbody = x; break; }
             NSRect bodyR = pbody ? [pbody convertRect: [pbody bounds] toView: pb] : NSZeroRect;
             printf("     page at 900: actions %s, body %s, scroller %d\n", [NSStringFromRect(far) UTF8String], [NSStringFromRect(bodyR) UTF8String], [ps hasVerticalScroller]);
@@ -923,6 +927,9 @@ int main(void)
             BOOL noVisibleScroller = hadVerticalScroller && [ps hasVerticalScroller]
               && [ps autohidesScrollers] && [[ps verticalScroller] isHidden];
 #endif
+            if (!(noVisibleScroller && fabs(NSWidth([[ps documentView] frame]) - NSWidth([ps frame])) < 0.5))
+              printf("     scroller: visible-free %d, document %.1f wide in %.1f\n", noVisibleScroller,
+                     NSWidth([[ps documentView] frame]), NSWidth([ps frame]));
             Expect("...fitting, no scroller (nor its column); the pinned actions line up with the page's body",
                    noVisibleScroller && fabs(NSWidth([[ps documentView] frame]) - NSWidth([ps frame])) < 0.5
                    && pbody != nil && fabs(NSMinX(far) - NSMinX(bodyR)) < 1 && fabs(NSMaxX(far) - NSMaxX(bodyR)) < 1);
@@ -1322,10 +1329,13 @@ int main(void)
           NSView *v = Find(kb, i);
           if (![v isKindOfClass: [TRBoxView class]]) return nil;
           NSDictionary *od = [[(TRBoxView *)v node].style otherDeclarations];
-          return od[@"border-color"] ?: od[@"border"];
+          /* The fallback pack tints the outline; the macOS pack the fill. */
+          NSString *b = od[@"border-color"] ?: od[@"border"], *f = od[@"background-color"] ?: od[@"background"];
+          if (b == nil && f == nil) return (NSString *)nil;
+          return [NSString stringWithFormat: @"%@ / %@", b ?: @"-", f ?: @"-"];
         };
         NSString *b0 = borderOf(@"k0"), *b1 = borderOf(@"k1"), *b2 = borderOf(@"k2");
-        Expect("card kind=error and warning tint the outline; a plain card keeps its own",
+        Expect("card kind=error and warning tint the outline (or the fill); a plain card keeps its own",
                kb != nil && Contains(b1, @"error") && Contains(b2, @"warning") && b0 != nil && ![b0 isEqual: b1]
                && [TextsIn(Find(kb, @"k1")) containsObject: @"No progress for 3 hours."]);
         if (!(Contains(b1, @"error") && Contains(b2, @"warning")))
@@ -1626,10 +1636,11 @@ int main(void)
         [tb setFrame: NSMakeRect(0, 0, 300, 200)];
         [tb layoutTrellis];
         NSDictionary *od = [[(TRBoxView *)card node].style otherDeclarations];
-        Expect("a <card> from a <template> keeps the pack's card style (outline, background)",
-               [card isKindOfClass: [TRBoxView class]] && (od[@"border-color"] != nil || od[@"border"] != nil)
-               && (od[@"background-color"] != nil || od[@"background"] != nil));
-        if (!(od[@"border-color"] || od[@"border"])) printf("     card style: %s\n", [[od description] UTF8String]);
+        BOOL edge = od[@"border-color"] != nil || od[@"border"] != nil || [od[@"border-radius"] doubleValue] > 0;
+        BOOL fill = od[@"background-color"] != nil || od[@"background"] != nil;
+        Expect("a <card> from a <template> keeps the pack's card style (background, and an outline or corners)",
+               [card isKindOfClass: [TRBoxView class]] && edge && fill);
+        if (!(edge && fill)) printf("     card style: %s\n", [[od description] UTF8String]);
       }
 
       /* <split kind=> and <popover kind="suggestions">. */

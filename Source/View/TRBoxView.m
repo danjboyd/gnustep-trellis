@@ -819,7 +819,7 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 
 /* An ARC weak reference. GNUstep's weak NSHashTable can hand back an
    object that is being deallocated; an ARC __weak load returns nil. */
-/* Nonzero while a layout rebuilds the key-view loop (main thread only). */
+/* How many layouts are rebuilding the key-view loop, nested (main thread only). */
 static NSUInteger gTRKeyLoopInLayout;
 
 @interface TRWeakView : NSObject
@@ -2929,9 +2929,10 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
     {
       _keyLoopDirty = NO;
       /* From inside a layout: a layout this one scheduled (a split pane
-         that came or went) waits for the run loop, instead of running here
-         and, if it schedules another, recursing until the stack overflows
-         (adwaita and fun-themes, the pack gallery's sidebar-list-detail). */
+         that came or went) runs here once, but one scheduled during that
+         nested layout waits for the run loop, instead of recursing until
+         the stack overflows (adwaita and fun-themes, the pack gallery's
+         sidebar-list-detail). */
       gTRKeyLoopInLayout++;
       [self recalculateTrellisKeyViewLoop];
       gTRKeyLoopInLayout--;
@@ -3152,7 +3153,13 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
 
 - (void)recalculateTrellisKeyViewLoop
 {
-  if (gTRKeyLoopInLayout == 0) [self layoutTrellisIfNeeded];
+  /* A layout pending here (one its own pass, or a nested root's, left:
+     a dock restyling itself as it was resized) runs now, before the window
+     shows, as it did before 34936789; one level deep only: from inside
+     that nested layout's rebuild it waits for the run loop, so a pane that
+     flips on every pass can't recurse. Deferring all of them cost Mail
+     60-220 ms of extra passes after showWindow (mail-client's bisect). */
+  if (gTRKeyLoopInLayout <= 1) [self layoutTrellisIfNeeded];
   if (!_managesKeyViewLoop) return;
   /* Only the outermost Trellis box (scrolled content joins its loop): a
      box inside another one, such as scrolled content laid out on its own,

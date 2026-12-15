@@ -4038,6 +4038,17 @@ static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
    component's slots), in this box's coordinates. */
 static void TRCollectLaidOutChildren(TRBoxView *box, NSView *origin, NSMutableArray *out)
 {
+  /* Each subview's node from one pass over the children: -nodeForSubview:
+     searches them, so per subview it was quadratic in a long list's rows
+     (mail-client: the first paint of a filled list). */
+  NSMapTable *nodes = nil;
+  if (box.node != nil)
+    {
+      nodes = [NSMapTable mapTableWithKeyOptions: NSPointerFunctionsObjectPointerPersonality | NSPointerFunctionsOpaqueMemory
+                                    valueOptions: NSPointerFunctionsObjectPointerPersonality | NSPointerFunctionsOpaqueMemory];
+      for (TRNode *c in box.node.children)
+        if (c.context != nil) [nodes setObject: c forKey: c.context];
+    }
   for (NSView *s in [box subviews])
     {
       if ([s isHidden]) continue;
@@ -4046,8 +4057,11 @@ static void TRCollectLaidOutChildren(TRBoxView *box, NSView *origin, NSMutableAr
           TRCollectLaidOutChildren((TRBoxView *)s, origin, out);
           continue;
         }
-      if (((TRBoxView *)box).node != nil && [box nodeForSubview: s].style.display == TRDisplayNone) continue;
-      NSRect f = [origin convertRect: [s bounds] fromView: s];
+      if (nodes != nil && ((TRNode *)[nodes objectForKey: s]).style.display == TRDisplayNone) continue;
+      /* A direct child's frame is already in the box's coordinates (Trellis
+         doesn't rotate or scale bounds); converting walks the view tree. */
+      NSRect f = (box == origin && NSEqualSizes([s bounds].size, [s frame].size)) ? [s frame]
+               : [origin convertRect: [s bounds] fromView: s];
       if (NSWidth(f) <= 0 || NSHeight(f) <= 0) continue;
       [out addObject: [NSValue valueWithRect: f]];
     }

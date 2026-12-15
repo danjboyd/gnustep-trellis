@@ -417,6 +417,39 @@ int main(void)
         if ([pc redComponent] > 0.9 && [pc greenComponent] > 0.2 && [pc greenComponent] < 0.7 && [pc alphaComponent] > 0.99) tinted++;
       }
     Expect("-tr-separators with a translucent colour blends over the background (pink, opaque pixels)", tinted >= 2);
+    /* Rows found through a display: contents wrapper count; a display:
+       none row doesn't (it lays out empty, and its node says none). */
+    {
+      TRBoxView *outer3 = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; padding: 0"];
+      TRBoxView *list3 = [[TRBoxView alloc] initWithStyle: @"flex-direction: column; -tr-separators: 2px solid #ff0000"];
+      [list3 addSubview: [[TRBoxView alloc] initWithFrame: NSZeroRect] style: @"height: 20px"];
+      [list3 addSubview: [[TRBoxView alloc] initWithFrame: NSZeroRect] style: @"height: 20px; display: none"];
+      TRBoxView *wrap = [[TRBoxView alloc] initWithFrame: NSZeroRect];
+      [list3 addSubview: wrap style: @"display: contents"];
+      [wrap addSubview: [[TRBoxView alloc] initWithFrame: NSZeroRect] style: @"height: 20px"];
+      [wrap addSubview: [[TRBoxView alloc] initWithFrame: NSZeroRect] style: @"height: 20px"];
+      [outer3 addSubview: list3 style: @"width: 120px; height: 60px"];
+      NSWindow *w3 = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 120, 60) styleMask: NSWindowStyleMaskBorderless
+                                                    backing: NSBackingStoreBuffered defer: NO];
+      [w3 setReleasedWhenClosed: NO];
+      [w3 setContentView: outer3];
+      [outer3 setFrame: NSMakeRect(0, 0, 120, 60)];
+      [outer3 layoutTrellis];
+      [outer3 display];
+      NSBitmapImageRep *rep3 = [outer3 bitmapImageRepForCachingDisplayInRect: [outer3 bounds]];
+      [outer3 cacheDisplayInRect: [outer3 bounds] toBitmapImageRep: rep3];
+      NSInteger reds3 = 0;
+      BOOL prev3 = NO;
+      for (NSInteger y = 0; y < [rep3 pixelsHigh]; y++)
+        {
+          BOOL r = IsRed(rep3, x, y);
+          if (r && !prev3) reds3++;
+          prev3 = r;
+        }
+      if (reds3 != 2) printf("     separator runs (contents, none): %ld\n", (long)reds3);
+      Expect("-tr-separators: rows inside a display: contents wrapper count, a display: none row doesn't", reds3 == 2);
+      [w3 close];
+    }
 
     {
       /* border-radius: 999px is a pill (radius = half the height), not an

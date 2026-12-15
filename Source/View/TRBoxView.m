@@ -84,6 +84,7 @@ static BOOL TRIsScrollContentBox(TRBoxView *b)
 @end
 
 static void TRSetTabIndexImpl(NSView *, NSInteger);
+BOOL TRTransitionHoldsHidden(NSView *v);   /* TRTransition.m: a view a running transition hides */
 static NSInteger TRTabIndexImpl(NSView *);
 static void TRApplyLeafStyleImpl(NSView *, NSString *);
 static void TRSetEnabledImpl(NSView *, BOOL);
@@ -3272,7 +3273,7 @@ static NSUInteger gTRAppliedStamp = 0;
           [_appliedStyles setObject: st forKey: v];
           if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v trellisStyleDidChange];
         }
-      BOOL hidden = (st.display == TRDisplayNone) || c.hidden;
+      BOOL hidden = (st.display == TRDisplayNone) || c.hidden || TRTransitionHoldsHidden(v);
       BOOL wasHidden = [v isHidden];
       BOOL wasShown = !wasHidden && [_placed containsObject: v];
       if (hidden != wasHidden) [self rootBox]->_keyLoopDirty = YES;

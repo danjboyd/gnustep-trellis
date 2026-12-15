@@ -85,12 +85,29 @@ int main(void)
       Expect("mid-way: an overlay draws between the card's rect and the full view's",
              started && o != nil && NSWidth(fr) > 125 && NSWidth(fr) < 595 && [TRViewTransition isRunningInWindow: w]);
       Expect("...and both real views are hidden while it runs", [card isHidden] && [full isHidden] && done == 0);
+      /* A layout mid-animation (the card's style changes, so its frame is
+         set again) doesn't show the card under the overlay (cardtable). */
+      [table setStyleDeclarations: @"width: 120px; height: 91px; background-color: #3366cc" forSubview: card error: NULL];
+      [table layoutTrellis];
+      Expect("...and stay hidden through a layout mid-animation", [card isHidden] && [full isHidden]);
       Turn(0.4);
       Expect("at the end: the full view shows, the card is back, the overlay is gone, the completion ran",
              ![full isHidden] && ![card isHidden] && Overlay(content) == nil && done == 1 && ![TRViewTransition isRunningInWindow: w]);
 
       /* Back. */
       [TRViewTransition morphKey: @"c17" fromView: full toView: table duration: 0.3 completion: ^{ done++; [full setHidden: YES]; }];
+      {
+        /* The full view lies over the card: the card's picture is the card,
+           not the full view's pixels over it (GNUstep reads pictures back
+           from the window; cardtable). */
+        NSView *ov = Overlay(content);
+        NSBitmapImageRep *second = ov ? [ov valueForKey: @"second"] : nil;
+        NSColor *mid = nil;
+        if (second)
+          mid = [[second colorAtX: [second pixelsWide] / 2 y: [second pixelsHigh] / 2] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        Expect("...a view under the other one is pictured as itself (the card, blue), not the view over it",
+               mid != nil && [mid blueComponent] > 0.6 && [mid redComponent] < 0.4);
+      }
       Turn(0.5);
       Expect("shrinking back runs too (the completion hides the full view)", done == 2 && [full isHidden] && ![card isHidden]);
 

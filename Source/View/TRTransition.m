@@ -37,25 +37,50 @@
 
 static NSHashTable *gRunning;   /* windows with a transition */
 
-/* A view's picture, even while hidden: shown for the capture with the
-   window's flushing off, so the screen never sees it. */
-static NSBitmapImageRep *TRPicture(NSView *v)
+/* Views a running transition holds hidden: the frame pass (TRBoxView)
+   doesn't show them again when a layout runs mid-animation. Their nodes
+   keep their places, so the layout around them doesn't move. */
+static NSHashTable *gTRHeldHidden;
+BOOL TRTransitionHoldsHidden(NSView *v) { return v != nil && [gTRHeldHidden containsObject: v]; }
+static void TRHoldHidden(NSView *v, BOOL hold)
+{
+  if (v == nil) return;
+  if (gTRHeldHidden == nil) gTRHeldHidden = [NSHashTable weakObjectsHashTable];
+  if (hold) { [gTRHeldHidden addObject: v]; [v setHidden: YES]; }
+  else [gTRHeldHidden removeObject: v];
+}
+
+/* A view's picture, even while hidden, and without `other` (the
+   transition's other view) in it. GNUstep reads the picture back from the
+   window: with the window's flushing off, the view is shown, `other`
+   hidden, and the window redrawn there before the read, then put back,
+   so the screen never sees any of it (a shown destination flashed, and a
+   source over it came out in its picture; cardtable). Cocoa draws the view
+   straight into the bitmap: other views aren't in it. */
+static NSBitmapImageRep *TRPicture(NSView *v, NSView *other)
 {
   BOOL wasHidden = [v isHidden];
 #ifdef GNUSTEP
-  /* GNUstep reads the picture back from the window: draw it there with
-     flushing off. Cocoa draws the view straight into the bitmap, and the
-     window isn't redrawn before the run loop turns. */
   NSWindow *w = [v window];
-  if (wasHidden) [w disableFlushWindow];
-#endif
+  NSView *content = [w contentView];
+  BOOL hideOther = other != nil && ![other isHidden] && [other window] == w;
+  [w disableFlushWindow];
+  if (wasHidden) [v setHidden: NO];
+  if (hideOther) [other setHidden: YES];
+  NSRect r = content ? [content convertRect: [v bounds] fromView: v] : NSZeroRect;
+  if (content) [content displayRect: r]; else [v display];
+#else
+  (void)other;
   if (wasHidden) [v setHidden: NO];
   [v displayIfNeeded];
+#endif
   NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect: [v bounds]];
   if (rep) [v cacheDisplayInRect: [v bounds] toBitmapImageRep: rep];
   if (wasHidden) [v setHidden: YES];
 #ifdef GNUSTEP
-  if (wasHidden) [w enableFlushWindow];
+  if (hideOther) [other setHidden: NO];
+  if (content) [content displayRect: r];
+  [w enableFlushWindow];
 #endif
   return rep;
 }
@@ -149,13 +174,12 @@ static NSRect TRLerpRect(NSRect a, NSRect b, CGFloat t)
       if (completion) completion();
       return;
     }
-  NSBitmapImageRep *a = TRPicture(from), *b = TRPicture(to);
+  NSBitmapImageRep *a = TRPicture(from, to), *b = TRPicture(to, from);
   TRTransitionRun *run = [self runInWindow: w duration: duration];
   TRTransitionOverlay *o = run.overlay;
   NSRect ra = TRRectIn(o, from), rb = TRRectIn(o, to);
-  BOOL toWasHidden = [to isHidden];
-  [from setHidden: YES];
-  [to setHidden: YES];
+  TRHoldHidden(from, YES);
+  TRHoldHidden(to, YES);
   o.first = a;
   o.second = b;
   run.step = ^(CGFloat t) {
@@ -167,9 +191,10 @@ static NSRect TRLerpRect(NSRect a, NSRect b, CGFloat t)
   };
   __weak NSView *weakFrom = from, *weakTo = to;
   run.done = ^{
+    TRHoldHidden(weakFrom, NO);
+    TRHoldHidden(weakTo, NO);
     [weakFrom setHidden: NO];
     [weakTo setHidden: NO];
-    (void)toWasHidden;
     if (completion) completion();
   };
   [run go];
@@ -195,7 +220,7 @@ static NSRect TRLerpRect(NSRect a, NSRect b, CGFloat t)
       if (completion) completion();
       return;
     }
-  NSBitmapImageRep *a = TRPicture(from), *b = TRPicture(to);
+  NSBitmapImageRep *a = TRPicture(from, to), *b = TRPicture(to, from);
   TRTransitionRun *run = [self runInWindow: w duration: duration];
   TRTransitionOverlay *o = run.overlay;
   NSRect ra = TRRectIn(o, from);
@@ -205,8 +230,8 @@ static NSRect TRLerpRect(NSRect a, NSRect b, CGFloat t)
   CGFloat dir = (forward ? -1 : 1) * (rtl ? -1 : 1);
   CGFloat W = NSWidth(ra);
   o.clip = ra;
-  [from setHidden: YES];
-  [to setHidden: YES];
+  TRHoldHidden(from, YES);
+  TRHoldHidden(to, YES);
   o.first = a;
   o.second = b;
   o.firstAlpha = 1;
@@ -217,6 +242,8 @@ static NSRect TRLerpRect(NSRect a, NSRect b, CGFloat t)
   };
   __weak NSView *weakFrom = from, *weakTo = to;
   run.done = ^{
+    TRHoldHidden(weakFrom, NO);
+    TRHoldHidden(weakTo, NO);
     [weakFrom setHidden: YES];
     [weakTo setHidden: NO];
     if (completion) completion();

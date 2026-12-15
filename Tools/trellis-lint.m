@@ -458,6 +458,7 @@ static void TRLintElements(TRMarkupDocument *doc, NSString *path)
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
+    @"table", @"table-column",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   known = [known setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])

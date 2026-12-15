@@ -398,6 +398,33 @@ it a row. Lint reports this as `stretched`.
   the children for the new range and lay out, with
   `-tr-layout-transition` on the row, and a child keeping its `data-key`
   glides from where it was. `gesture-axis="vertical"` for a column.
+- **Tables (columns, sorting, a selected row): `<table>`.** One row per
+  item of `items=`, only the visible rows built (it's a `<virtual>`
+  inside). Don't build a table from a `<virtual>` and your own header row.
+
+  ```xml
+  <table id="projects" items="projects" key="id" sort="name"
+         action="openProject:" selection-action="picked:">
+    <table-column id="name" title="Project" width="flex" sort-key="name">
+      <template><row><label bind="name"/></row></template>
+    </table-column>
+    <table-column id="kind" title="Kind" width="110" sort-key="kind" bind="kind"/>
+    <table-column id="needs" title="Needs you" width="90" align="end" sort-key="needsCount" bind="needsCount"/>
+  </table>
+  ```
+
+  - A column's cell is its `<template>` (`bind=` inside reads the row's
+    item), or `bind=` alone for a label. `width=` is points or `flex`
+    (sharing the rest; `min-width=` a floor); `align=` start, center, end.
+  - A click on a column with `sort-key=` sorts by it, again reverses;
+    `sort-action=` tells the app. `sorts="app"`: the app orders `items=`
+    (a paged list); the header still shows the sort.
+  - `key=` names an item: the selection, focus and scroll stay with it
+    through a sort or a refresh. A click selects; Up/Down/Home/End move;
+    Escape clears; a double click or Return sends `action=` with the
+    row's key as `[sender tr_actionArgument]`. `selection="none"` for a
+    read-only table (multiple selection comes later).
+
 - **Long lists and walls (hundreds of items or more): `<virtual>`.** Only
   the items on screen get views, so 10,000 rows cost what 30 do. Each
   item is a copy of a `<template>`; the owner's code (or a sample file)

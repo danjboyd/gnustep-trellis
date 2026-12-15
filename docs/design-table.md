@@ -1,8 +1,13 @@
 # Design: `<table>`, a sortable, multi-select table
 
-Status: proposal (2026-12-15), for the new AIManager app's list view of
-projects (deployment's projects-table mockup; Dan #10389, #12283). Parked
-behind the daily build; this is the plan to review before any code.
+Status (2026-12-15): phases 1 (TRVirtualBox item keys) and 2 (`<table>`:
+columns, widths, sorting, single selection, the keyboard) are built;
+`Tests/View/virtual-keys.m`, `Tests/View/table.m`. For the new AIManager
+app's list view of projects (deployment's projects-table mockup; Dan
+#10389, #12283). Differences from the proposal below: columns are
+`<table-column>` (a `<column>` is a box), cells bind with `bind=` as
+`<virtual>` templates do (not `{name}`), and a selected row is the
+accent fill with its text colour until phase 4's pack kinds.
 
 ## Why
 

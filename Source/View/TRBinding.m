@@ -4,6 +4,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRTableView.h"
 #import "TRBinding.h"
 #import "TRSwitch.h"
 #import "TRBoxView.h"
@@ -322,6 +323,22 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
           TRObserve(v, context, path, ^(NSView *view) {
             id nv = TRCurrentValue(weakContext, path);
             [(TRPopover *)view trellisSetItems: [nv isKindOfClass: [NSArray class]] ? nv : @[]];
+          });
+        }
+      return;
+    }
+  if (spec[@"items"] && [v isKindOfClass: [TRTableView class]])
+    {
+      TRTableView *tv = (TRTableView *)v;
+      id iv = TRCurrentValue(context, spec[@"items"]);
+      tv.items = [iv isKindOfClass: [NSArray class]] ? iv : @[];
+      if (observe)
+        {
+          __weak id weakContext = context;
+          NSString *path = spec[@"items"];
+          TRObserve(v, context, path, ^(NSView *view) {
+            id nv = TRCurrentValue(weakContext, path);
+            ((TRTableView *)view).items = [nv isKindOfClass: [NSArray class]] ? nv : @[];
           });
         }
       return;

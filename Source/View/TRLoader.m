@@ -27,6 +27,7 @@
 #import "TRPreview.h"
 #import "TREditableLabel.h"
 #import "TRSlider.h"
+#import "TRTableView.h"
 #import <objc/runtime.h>
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
@@ -1635,6 +1636,11 @@ static __weak TRMarkupElement *gTRPendingHostUse;   /* a <form-actions> box: its
 static char kTRActionArgumentKey;
 static char kTRErrorBoundaryKey;
 
+void TRSetActionArgument(NSView *view, NSString *argument)
+{
+  objc_setAssociatedObject(view, &kTRActionArgumentKey, argument, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+
 @implementation NSView (TRActionArgument)
 - (NSString *)tr_actionArgument { return objc_getAssociatedObject(self, &kTRActionArgumentKey); }
 @end
@@ -2939,6 +2945,125 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       v = vb;
     }
+  else if ([n isEqualToString: @"table"])
+    {
+      /* <table> (TRTableView.h): <table-column>s, one row per item. */
+      NSMutableArray *cols = [NSMutableArray array];
+      NSMutableSet *ids = [NSMutableSet set];
+      for (TRMarkupElement *c in e.children)
+        {
+          if (![c.name isEqualToString: @"table-column"])
+            {
+              if (error) *error = TRLoadError(doc, c, @"<table> holds <table-column>s, not <%@>", c.name);
+              return nil;
+            }
+          NSDictionary *ca = c.attributes;
+          TRTableColumn *col = [TRTableColumn new];
+          col.identifier = ca[@"id"] ?: ca[@"sort-key"] ?: ca[@"bind"] ?: [NSString stringWithFormat: @"column%lu", (unsigned long)[cols count]];
+          if ([ids containsObject: col.identifier])
+            {
+              if (error) *error = TRLoadError(doc, c, @"<table-column id=\"%@\">: two columns with one id", col.identifier);
+              return nil;
+            }
+          [ids addObject: col.identifier];
+          col.title = ca[@"title"] ?: @"";
+          col.sortKey = ca[@"sort-key"];
+          col.bindKey = ca[@"bind"];
+          NSString *w = ca[@"width"];
+          if (w && ![w isEqualToString: @"flex"])
+            {
+              if (!([w doubleValue] > 0))
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column width=\"%@\">: points (110) or flex", w);
+                  return nil;
+                }
+              col.width = [w doubleValue];
+            }
+          if (ca[@"min-width"]) col.minWidth = [ca[@"min-width"] doubleValue];
+          if (ca[@"align"])
+            {
+              if (![@[ @"start", @"center", @"end" ] containsObject: ca[@"align"]])
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column align=\"%@\">: start, center or end", ca[@"align"]);
+                  return nil;
+                }
+              col.align = ca[@"align"];
+            }
+          for (TRMarkupElement *t in c.children)
+            {
+              if (![t.name isEqualToString: @"template"] || [t.children count] != 1 || col.templateElement)
+                {
+                  if (error) *error = TRLoadError(doc, t, @"<table-column> may hold one <template> with one child (the cell)");
+                  return nil;
+                }
+              col.templateElement = t;
+              col.document = doc;
+            }
+          if (col.templateElement == nil && col.bindKey == nil && col.sortKey == nil)
+            {
+              if (error) *error = TRLoadError(doc, c, @"<table-column id=\"%@\">: give it a <template> cell, or bind= (a label showing that property)", col.identifier);
+              return nil;
+            }
+          [cols addObject: col];
+        }
+      if ([cols count] == 0)
+        {
+          if (error) *error = TRLoadError(doc, e, @"<table> has no <table-column>s");
+          return nil;
+        }
+      TRTableView *tv = [TRTableView tableWithColumns: cols];
+      tv.registry = gTRLoadOptions.registry;
+      tv.keyPath = a[@"key"];
+      NSString *sel = a[@"selection"] ?: @"single";
+      if (![@[ @"none", @"single" ] containsObject: sel])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table selection=\"%@\">: none or single (multiple comes later)", sel);
+          return nil;
+        }
+      tv.allowsSelection = ![sel isEqualToString: @"none"];
+      if (a[@"sorts"] && ![@[ @"trellis", @"app" ] containsObject: a[@"sorts"]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sorts=\"%@\">: trellis (the default) or app", a[@"sorts"]);
+          return nil;
+        }
+      tv.sortsInApp = [a[@"sorts"] isEqualToString: @"app"];
+      if (a[@"sort-direction"] && ![@[ @"ascending", @"descending" ] containsObject: a[@"sort-direction"]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sort-direction=\"%@\">: ascending or descending", a[@"sort-direction"]);
+          return nil;
+        }
+      tv.sortAscending = ![a[@"sort-direction"] isEqualToString: @"descending"];
+      if (a[@"sort"])
+        {
+          if (![ids containsObject: a[@"sort"]])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sort=\"%@\">: not one of its columns' ids", a[@"sort"]);
+              return nil;
+            }
+          tv.sortColumn = a[@"sort"];
+        }
+      for (NSString *k in @[ @"action", @"selection-action", @"sort-action" ])
+        {
+          NSString *act = a[k];
+          if (act == nil) continue;
+          if (!TRActionAllowed(act))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@' is not allowed here (allowed: %@)", act, TRAllowedActionList());
+              return nil;
+            }
+          SEL s2 = NSSelectorFromString(act);
+          if (owner != nil && ![owner respondsToSelector: s2])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@': %@ does not implement -%@", k, act, NSStringFromClass([owner class]), act);
+              return nil;
+            }
+          if ([k isEqualToString: @"action"]) tv.action = s2;
+          else if ([k isEqualToString: @"selection-action"]) tv.selectionAction = s2;
+          else tv.sortAction = s2;
+        }
+      tv.target = owner;
+      v = tv;
+    }
   else if ([n isEqualToString: @"canvas"])
     {
       /* <canvas> (TRCanvasView.h): its children are placed by hand. */
@@ -4005,7 +4130,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       && !([n isEqualToString: @"button"] && [a[@"kind"] isEqualToString: @"menu"])
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]
-      && ![n isEqualToString: @"canvas"]
+      && ![n isEqualToString: @"canvas"] && ![n isEqualToString: @"table"]
       && ![v isKindOfClass: [TRRichLabel class]] && [e.children count]
       && !(registeredElement && [e.children count] == 1 && [[e.children[0] name] isEqualToString: @"fallback"]))
     {
@@ -4042,7 +4167,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   objc_setAssociatedObject(v, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
   /* Action. */
-  NSString *action = roleActionAsProp ? nil : a[@"action"];
+  NSString *action = (roleActionAsProp || [v isKindOfClass: [TRTableView class]]) ? nil : a[@"action"];   /* a table took its own */
   if (action && ([v isKindOfClass: [TRPopover class]] || [v isKindOfClass: [TRTokenField class]]))
     {
       if (!TRActionAllowed(action))
@@ -4179,7 +4304,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Bindings: recorded now, bound to the data context once loaded. */
   if (a[@"bind"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
-      || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"]) && a[@"items"]))
+      || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"]) && a[@"items"]))
     {
       if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
         {

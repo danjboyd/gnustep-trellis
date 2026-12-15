@@ -249,7 +249,7 @@ static NSString *TROrList(NSArray *values)
     set = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"virtual", @"label", @"text",
                                  @"field", @"button", @"checkbox", @"radio", @"popup", @"image", @"slider",
                                  @"progress", @"separator", @"spacer", @"view", @"split", @"segmented",
-                                 @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button", @"canvas", nil];
+                                 @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button", @"canvas", @"table", nil];
   });
   return set;
 }
@@ -494,7 +494,19 @@ static void TRCollectFindings(TRElementSchema *s, TRMarkupElement *e, TRMarkupDo
     }
   NSUInteger i = 0;
   for (TRMarkupElement *c in e.children)
-    TRCollectFindings(s, c, doc, [path stringByAppendingFormat: @"/%lu", (unsigned long)i++], inlineNames, out);
+    {
+      /* A <table>'s columns are the table's own (TRTableView): only their
+         cell templates are documents. */
+      if ([n isEqualToString: @"table"] && [c.name isEqualToString: @"table-column"])
+        {
+          NSUInteger j = 0;
+          NSString *cp = [path stringByAppendingFormat: @"/%lu", (unsigned long)i++];
+          for (TRMarkupElement *t in c.children)
+            TRCollectFindings(s, t, doc, [cp stringByAppendingFormat: @"/%lu", (unsigned long)j++], inlineNames, out);
+          continue;
+        }
+      TRCollectFindings(s, c, doc, [path stringByAppendingFormat: @"/%lu", (unsigned long)i++], inlineNames, out);
+    }
 }
 
 - (NSArray *)findingsForDocument:(TRMarkupDocument *)doc

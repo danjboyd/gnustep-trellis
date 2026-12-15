@@ -150,6 +150,9 @@ static NSTextField *TRPreviewLabel(NSString *s)
                                                backing: NSBackingStoreBuffered defer: NO];
   _panel->preview = self;
   [_panel setReleasedWhenClosed: NO];
+  /* The theme may draw it as its own (rounded, a shadow, a material). */
+  if ([_panel respondsToSelector: @selector(setGSThemeStyle:)])
+    [(id)_panel performSelector: @selector(setGSThemeStyle:) withObject: @"preview"];
   _root = [TRBoxView boxWithStyle: @"flex-direction: column; background-color: Canvas; border: 1px solid -tr-separator"];
   _scroll = [[NSScrollView alloc] initWithFrame: NSMakeRect(0, 0, _preferredWidth, 300)];
   [_scroll setHasVerticalScroller: YES];

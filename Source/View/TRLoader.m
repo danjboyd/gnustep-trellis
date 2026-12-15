@@ -3561,7 +3561,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"segmented"] || [n isEqualToString: @"view-switcher"])
     {
-      NSMutableArray *titles = [NSMutableArray array];
+      NSMutableArray *titles = [NSMutableArray array], *icons = [NSMutableArray array];
       NSMutableIndexSet *chosen = [NSMutableIndexSet indexSet];
       NSString *itemName = [n isEqualToString: @"view-switcher"] ? @"view-item" : @"item";
       for (TRMarkupElement *c in e.children)
@@ -3573,6 +3573,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             }
           if (TRYes(c.attributes[@"selected"])) [chosen addIndex: [titles count]];
           [titles addObject: c.attributes[@"title"] ?: [c text] ?: @""];
+          [icons addObject: c.attributes[@"icon"] ?: @""];
         }
       if (a[@"items"])
         for (NSString *t in [a[@"items"] componentsSeparatedByString: @","])
@@ -3625,6 +3626,23 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         [sc setSelected: YES forSegment: i];
       if ([n isEqualToString: @"view-switcher"])
         {
+          /* A pack's -tr-item-display: icon shows items that have an icon=
+             as the icon alone, the title as its tooltip (libadwaita's
+             linked image buttons; adwaita). */
+          NSString *vk0 = a[@"kind"] ?: @"view";
+          NSString *disp = TRKindDirective(@"view-switcher", [vk0 isEqualToString: @"view"] ? @"default" : vk0, @"item-display");
+          if (disp == nil && ![vk0 isEqualToString: @"view"]) disp = TRKindDirective(@"view-switcher", @"default", @"item-display");
+          if ([disp isEqualToString: @"icon"])
+            for (NSUInteger i = 0; i < [icons count] && i < [titles count]; i++)
+              {
+                if ([icons[i] length] == 0) continue;
+                NSImage *img = TRIconImage(icons[i], 16, NO);
+                if (img == nil) continue;
+                [sc setImage: img forSegment: i];
+                [sc setLabel: @"" forSegment: i];
+                if ([[sc cell] respondsToSelector: @selector(setToolTip:forSegment:)])
+                  [(id)[sc cell] setToolTip: titles[i] forSegment: i];
+              }
           /* kind: what it switches, view (the default) or scope (which
              items: Mine | Everyone). A pack's kind may hand the look to
              the theme (WinUI: a SelectorBar for scope). */

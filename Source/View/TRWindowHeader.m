@@ -221,6 +221,9 @@ static NSButton *TRHeaderItemButton(NSView *v)
                                                                   backing: NSBackingStoreBuffered defer: NO];
           [_searchPanel setReleasedWhenClosed: NO];
           [_searchPanel setHidesOnDeactivate: YES];
+          /* The theme may draw it as its popover (Adwaita: rounded, a shadow). */
+          if ([_searchPanel respondsToSelector: @selector(setGSThemeStyle:)])
+            [(id)_searchPanel performSelector: @selector(setGSThemeStyle:) withObject: @"popover"];
           TRBoxView *pad = [TRBoxView boxWithStyle: @"padding: 8px; background-color: Canvas; border: 1px solid -tr-separator"];
           [_searchPanel setContentView: pad];
         }

@@ -451,6 +451,25 @@ int main(void)
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
 
+      /* -tr-item-display: icon (adwaita): view-items with an icon show it
+         alone, the title kept for the tooltip; without the pack, titles. */
+      {
+        NSString *src = @"<column><view-switcher id=\"look2\" no-outlet=\"yes\">"
+                        @"<view-item title=\"Table\" icon=\"grid\"/><view-item title=\"List\" icon=\"list\"/><view-item title=\"Plain\"/></view-switcher></column>";
+        TRBoxView *plainB = [TRLoader loadDocument: [TRMarkupDocument documentWithString: src name: @"i.trellis" error: NULL] owner: nil options: nil error: &err];
+        NSSegmentedControl *ps = (NSSegmentedControl *)[TRLoader viewWithIdentifier: @"look2" inView: plainB];
+        TRRolePack *ip = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><kind element=\"view-switcher\" name=\"default\">-tr-item-display: icon</kind></components>"
+                                                          name: @"icon pack" error: &err];
+        [TRRolePack registerPack: ip forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *iconB = [TRLoader loadDocument: [TRMarkupDocument documentWithString: src name: @"i.trellis" error: NULL] owner: nil options: nil error: &err];
+        NSSegmentedControl *is = (NSSegmentedControl *)[TRLoader viewWithIdentifier: @"look2" inView: iconB];
+        Expect("-tr-item-display: icon shows an item's icon alone; an item without one keeps its title; without the pack, titles",
+               [[ps labelForSegment: 0] isEqualToString: @"Table"] && [is imageForSegment: 0] != nil
+               && [[is labelForSegment: 0] length] == 0 && [[is labelForSegment: 2] isEqualToString: @"Plain"]);
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
+
       /* The pack's header-button kind: icon over label, borderless. */
       {
         TRRolePack *hp = [TRRolePack packWithComponentsString:

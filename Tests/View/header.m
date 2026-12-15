@@ -14,6 +14,7 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRViewMeasure.h"
 #import "TRWindowHeader.h"
 #import "TRRoles.h"
 #import <objc/runtime.h>
@@ -471,6 +472,13 @@ int main(void)
         Expect("-tr-item-display: icon shows an item's icon alone; an item without one keeps its title; without the pack, titles",
                [[ps labelForSegment: 0] isEqualToString: @"Table"] && [is imageForSegment: 0] != nil
                && [[is labelForSegment: 0] length] == 0 && [[is labelForSegment: 2] isEqualToString: @"Plain"]);
+        TRBoxView *onlyB = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+          @"<column><view-switcher id=\"look3\" no-outlet=\"yes\"><view-item title=\"Table\" icon=\"grid\"/>"
+          @"<view-item title=\"List\" icon=\"list\"/></view-switcher></column>" name: @"o.trellis" error: NULL] owner: nil options: nil error: &err];
+        id os = [TRLoader viewWithIdentifier: @"look3" inView: onlyB];
+        NSSize osz = [(id<TRSizeForWidth>)os trellisSizeForWidth: 1000];
+        Expect("...and an icon-only switcher measures its 34pt segments (Table | List, not clipped in the header)",
+               osz.width >= 2 * 34 && [(NSSegmentedControl *)os widthForSegment: 0] == 34);
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
 

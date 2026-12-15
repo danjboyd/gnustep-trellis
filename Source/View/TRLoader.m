@@ -1351,7 +1351,19 @@ static NSString *const TRRunAttributeName = @"TRRunIndex";
     }
   NSSize cell = TRCellSize([self cell]);
   CGFloat h = MAX(cell.height, ceil([f ascender] - [f descender]) + 8);
-  CGFloat w = n * (ceil(widest) + 24) + 2;
+  /* Labelled segments share the widest label's width; a segment with a
+     width set (an icon-only one: 34pt) keeps it, and an image counts
+     where there's no label (adwaita: an icon switcher was clipped). */
+  CGFloat w = 2;
+  for (NSInteger i = 0; i < n; i++)
+    {
+      CGFloat fixed = [self widthForSegment: i];
+      if (fixed > 0) { w += fixed; continue; }
+      CGFloat content = ceil(widest);
+      NSImage *img = [self imageForSegment: i];
+      if (img && [[self labelForSegment: i] length] == 0) content = MAX(content, ceil([img size].width));
+      w += content + 24;
+    }
   return NSMakeSize(MAX(w, cell.width), MAX(h, 24));
 }
 

@@ -623,6 +623,23 @@ int main(void)
                        && [[[(NSSearchField *)q cell] placeholderString] isEqualToString: @"Search"]);
               }
               {
+                /* Empty states and toasts: the pack's own (a 40pt icon, the
+                   description kept to 360pt; a HUD at the bottom). */
+                NSError *ee = nil;
+                TRBoxView *eb = Load(@"<column style=\"width: 900px; height: 400px\"><empty-state id=\"es\" no-outlet=\"yes\" icon=\"search\" title=\"Nothing waiting\" "
+                                     @"text=\"Mail you're asked about shows up here, as soon as anyone sends some, and stays until you answer it or file it away.\"/></column>", nil, &ee);
+                [eb setFrame: NSMakeRect(0, 0, 900, 400)];
+                [eb layoutTrellis];
+                NSView *es = Find(eb, @"es"), *et = es ? Find(es, @"tr-empty-state-text") : nil;
+                Expect("the macOS pack draws empty states and toasts itself, toasts at the bottom",
+                       [[mac roleNames] containsObject: @"empty-state"] && [[mac roleNames] containsObject: @"toast"]
+                       && ![mac.inheritedRoles containsObject: @"toast"] && [mac.toastPlacement isEqual: @"bottom"]);
+                Expect("...an empty state's description wraps at 360pt, centred",
+                       et && NSWidth([et frame]) <= 360.5 && NSWidth([et frame]) > 200
+                       && fabs(NSMidX([es convertRect: [et bounds] fromView: et]) - NSMidX([es bounds])) < 1);
+                if (et) printf("     empty-state text %s\n", [NSStringFromRect([et frame]) UTF8String]);
+              }
+              {
                 /* Step 2: a source-list sidebar (28pt rows) and an inset
                    list (rows inside the box's 1px border and 5px padding). */
                 NSError *le = nil;

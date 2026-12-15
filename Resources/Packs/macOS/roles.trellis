@@ -1,4 +1,4 @@
-<components roles-version="1" header-items="native" dialog-order="destructive, flat, close, secondary, undo, primary">
+<components roles-version="1" header-items="native" toast-placement="bottom" dialog-order="destructive, flat, close, secondary, undo, primary">
 <!-- macOS: Trellis roles as AppKit draws them, after Apple's Human
      Interface Guidelines. Picked automatically on Cocoa (theme "Aqua");
      the user default TrellisRolePack=none turns it off. Design notes and
@@ -31,9 +31,17 @@
      - card, tag, badge: quiet. A card is a filled rounded box with no
        outline (warning and error tinted, info and success outlined in
        their colour); a tag a faint capsule; a badge a grey capsule.
+     - empty-state: as SwiftUI's ContentUnavailableView and Mail's "No
+       Message Selected": a large icon in secondary text, a bold title,
+       the description in secondary text, centred, its lines kept short.
+     - toast: macOS has no toasts; the nearest is a transient HUD. A
+       rounded panel in the content colour with a hairline and AppKit's
+       window shadow, centred at the bottom of the window, the text in
+       the text colour (not the fallback's inverted fill, which reads as
+       GNOME's).
      The other component roles are still the fallback's until reviewed
      (docs/pack-macos.md). -->
-<inherit roles="window-header, view-switcher, view-item, toast, empty-state, dialog,
+<inherit roles="window-header, view-switcher, view-item, dialog,
                 kbd, page, form-actions, person, avatar, avatar-group, disclosure"/>
 <theme-tokens>
   --tr-radius-s: 4px; --tr-radius: 6px; --tr-radius-l: 10px;
@@ -126,6 +134,22 @@
   .tr-tag-error { background-color: -tr-error-tint; }
   .tr-badge { align-self: center; align-items: center; padding: 0 6px; border-radius: 999px; background-color: var(--tr-pressed-fill); }
   .tr-badge-label { color: var(--tr-muted); font-size: var(--tr-small-font-size); font-weight: bold; }
+
+  /* Empty states (ContentUnavailableView). */
+  .tr-empty-state { flex-grow: 1; align-items: center; justify-content: center; gap: 6px; padding: var(--tr-space-xl); }
+  .tr-empty-state-icon { width: 40px; height: 40px; margin-bottom: 4px; color: var(--tr-muted); }
+  .tr-empty-state-icon- { display: none; }
+  .tr-empty-state-title { font-size: var(--tr-title-font-size); font-weight: bold; text-align: center; }
+  .tr-empty-state-text { max-width: 360px; color: var(--tr-muted); text-align: center; }
+  .tr-empty-state-actions { margin-top: 6px; gap: var(--tr-space-m); }
+  .tr-empty-state-compact-yes { flex-grow: 0; gap: 2px; padding: var(--tr-space-m) 0; }
+  .tr-empty-state-compact-yes .tr-empty-state-icon { width: 24px; height: 24px; margin-bottom: 2px; }
+  .tr-empty-state-compact-yes .tr-empty-state-title { font-size: var(--tr-font-size); }
+
+  /* Toasts: a transient HUD at the bottom of the window. */
+  .tr-toast { align-items: center; gap: var(--tr-space-l); padding: 8px 10px 8px 14px; border-radius: var(--tr-radius-l);
+              background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-toast-actions { gap: var(--tr-space-s); }
 </style>
 <!-- An empty kind: AppKit's own push button, not a painted box. -->
 <kind element="button" name="default"></kind>
@@ -247,6 +271,25 @@
     <label id="tr-banner-title" class="tr-banner-title">{title}</label>
     <label id="tr-banner-text" class="tr-banner-text" wraps="yes">{text}</label>
     <row class="tr-banner-actions"><slot/></row>
+  </row>
+</component>
+<component name="empty-state" description="Nothing to show yet">
+  <prop name="title" type="string" default=""/>
+  <prop name="text" type="string" default=""/>
+  <prop name="compact" type="enum" values="no, yes" default="no"/>
+  <column class="tr-empty-state tr-empty-state-compact-{compact}">
+    <label class="tr-empty-state-icon tr-empty-state-icon-{icon}" icon="{icon}"/>
+    <label class="tr-empty-state-title">{title}</label>
+    <label id="tr-empty-state-text" class="tr-empty-state-text" wraps="yes">{text}</label>
+    <row class="tr-empty-state-actions"><slot/></row>
+  </column>
+</component>
+<component name="toast" description="A passing message with an undo">
+  <prop name="text" type="string" default=""/>
+  <prop name="timeout" type="number" min="0" default="5"/>
+  <row class="tr-toast">
+    <label id="tr-toast-text" class="tr-toast-text">{text}</label>
+    <row class="tr-toast-actions"><slot/></row>
   </row>
 </component>
 </components>

@@ -211,6 +211,51 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 - (BOOL)tr_handleGestureScroll:(NSEvent *)event;
 @end
 
+/* A styled <scroll>'s background and border, drawn by a view under its
+   clip view: AppKit doesn't ask an NSScrollView subclass to draw itself
+   (layer-backed on macOS), and the clip view covers the inside anyway. */
+@interface TRScrollChrome : NSView
+{
+@public
+  __weak TRScrollBox *scroll;
+}
+@end
+
+@interface TRScrollBox (TRChrome)
+- (TRNode *)tr_styleNode;
+@end
+
+@implementation TRScrollChrome
+- (NSView *)hitTest:(NSPoint)p { return nil; }
+- (void)drawRect:(NSRect)dirty
+{
+  TRNode *n = [scroll tr_styleNode];
+  if (n == nil) return;
+  NSDictionary *d = n.style.otherDeclarations;
+  CGFloat bw = [n layoutBorderForEdge: TREdgeTop];
+  NSString *radius = d[@"border-radius"], *bg = d[@"background-color"] ?: d[@"background"];
+  NSString *bc = d[@"border-color"] ?: d[@"border-top-color"];
+  NSRect r = [self bounds];
+  CGFloat rad = MIN(MAX(0, [radius doubleValue]), MIN(NSWidth(r), NSHeight(r)) / 2);
+  NSColor *fill = bg ? TRColorFromCSS(bg) : nil;
+  if (fill)
+    {
+      [fill set];
+      [[NSBezierPath bezierPathWithRoundedRect: r xRadius: rad yRadius: rad] fill];
+    }
+  NSColor *stroke = bc ? TRColorFromCSS(bc) : nil;
+  if (bw > 0 && stroke)
+    {
+      NSRect in = NSInsetRect(r, bw / 2, bw / 2);
+      CGFloat ir = MAX(0, rad - bw / 2);
+      NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect: in xRadius: ir yRadius: ir];
+      [p setLineWidth: bw];
+      [stroke set];
+      [p stroke];
+    }
+}
+@end
+
 @implementation TRScrollBox
 {
   TRBoxView *_box;
@@ -220,6 +265,7 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   BOOL _horizontal;        /* scrollsHorizontally */
   BOOL _boxAsked;          /* -layoutContent called for the content box's own layout */
   BOOL _autohide;          /* GNUstep: -autohidesScrollers, which Trellis does itself */
+  TRScrollChrome *_chrome; /* its border and background, when styled */
 }
 
 /* border and border-radius on a <scroll> (aimanager-next's note boxes):
@@ -257,6 +303,24 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
 - (void)tile
 {
   [super tile];
+  /* The chrome under everything, over the whole view, when the style
+     has a border or a radius to draw. */
+  TRNode *sn = [self tr_styleNode];
+  BOOL styled = sn != nil && ([sn layoutBorderForEdge: TREdgeTop] > 0 || sn.style.otherDeclarations[@"border-radius"] != nil);
+  if (styled && _chrome == nil)
+    {
+      _chrome = [[TRScrollChrome alloc] initWithFrame: [self bounds]];
+      _chrome->scroll = self;
+    }
+  if (_chrome != nil)
+    {
+      if (styled && [[self subviews] firstObject] != _chrome)
+        [self addSubview: _chrome positioned: NSWindowBelow relativeTo: nil];
+      else if (!styled && [_chrome superview] != nil)
+        [_chrome removeFromSuperview];
+      [_chrome setFrame: [self bounds]];
+      [_chrome setNeedsDisplay: YES];
+    }
   CGFloat l, r, lo, hi;
   [self tr_insetsLeft: &l right: &r low: &lo high: &hi];
   if (l <= 0 && r <= 0 && lo <= 0 && hi <= 0) return;
@@ -278,37 +342,6 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
     }
 }
 
-- (void)drawRect:(NSRect)dirty
-{
-  TRNode *n = [self tr_styleNode];
-  NSDictionary *d = n.style.otherDeclarations;
-  CGFloat bw = n ? [n layoutBorderForEdge: TREdgeTop] : 0;
-  NSString *radius = d[@"border-radius"], *bg = d[@"background-color"] ?: d[@"background"];
-  NSString *bc = d[@"border-color"] ?: d[@"border-top-color"];
-  if (n == nil || (bw <= 0 && radius == nil))
-    {
-      [super drawRect: dirty];
-      return;
-    }
-  NSRect r = [self bounds];
-  CGFloat rad = MIN(MAX(0, [radius doubleValue]), MIN(NSWidth(r), NSHeight(r)) / 2);
-  NSColor *fill = bg ? TRColorFromCSS(bg) : nil;
-  if (fill)
-    {
-      [fill set];
-      [[NSBezierPath bezierPathWithRoundedRect: r xRadius: rad yRadius: rad] fill];
-    }
-  NSColor *stroke = bc ? TRColorFromCSS(bc) : nil;
-  if (bw > 0 && stroke)
-    {
-      NSRect in = NSInsetRect(r, bw / 2, bw / 2);
-      CGFloat ir = MAX(0, rad - bw / 2);
-      NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect: in xRadius: ir yRadius: ir];
-      [p setLineWidth: bw];
-      [stroke set];
-      [p stroke];
-    }
-}
 
 /* Also while a subclass's -layoutContent runs after [super layoutContent]
    (Workforce resizes its content box there): that resize asks for a

@@ -216,6 +216,53 @@ static NSColor *TRSRGB(CGFloat r, CGFloat g, CGFloat b, CGFloat a)
 #endif
 }
 
+/* A theme colour by its key in the System list, or nil (asked only when
+   the list has it: libs-gui logs every miss). */
+static NSColor *TRThemeListColor(NSArray<NSString *> *names)
+{
+#ifdef GNUSTEP
+  NSColorList *system = [NSColorList colorListNamed: @"System"];
+  NSArray *keys = [system allKeys];
+  for (NSString *k in names)
+    if ([keys containsObject: k])
+      {
+        NSColor *t = [system colorWithKey: k];
+        if (t != nil) return t;
+      }
+#endif
+  (void)names;
+  return nil;
+}
+
+static CGFloat TRLuminance(NSColor *c)
+{
+  NSColor *rgb = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+  if (rgb == nil) return 1;
+  CGFloat v[3] = { [rgb redComponent], [rgb greenComponent], [rgb blueComponent] };
+  for (int i = 0; i < 3; i++) v[i] = v[i] <= 0.03928 ? v[i] / 12.92 : pow((v[i] + 0.055) / 1.055, 2.4);
+  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+}
+
+/* A colour for each appearance. On Cocoa a dynamic colour (it follows
+   the view's appearance when drawn); on GNUstep, which has no appearance
+   API, picked now by the theme's text background (a dark Canvas is the
+   dark appearance; a theme change redraws and asks again). */
+static NSColor *TRPerAppearance(NSString *name, NSColor *light, NSColor *dark)
+{
+#ifdef GNUSTEP
+  (void)name;
+  return TRLuminance([NSColor textBackgroundColor]) < 0.2 ? dark : light;
+#else
+  if (@available(macOS 10.15, *))
+    return [NSColor colorWithName: name dynamicProvider: ^NSColor *(NSAppearance *ap) {
+      BOOL d = [[ap bestMatchFromAppearancesWithNames: @[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]]
+                 isEqualToString: NSAppearanceNameDarkAqua];
+      return d ? dark : light;
+    }];
+  return light;
+#endif
+}
+
 NSColor *TRColorFromCSS(NSString *css)
 {
   /* -tr-system(key[, fallback]): a colour from the System colour list by
@@ -329,6 +376,33 @@ NSColor *TRColorFromCSS(NSString *css)
         return [(warn ? [NSColor systemOrangeColor] : [NSColor systemRedColor]) colorWithAlphaComponent: warn ? 0.18 : 0.14];
 #endif
       }
+    /* Errors as text (Card Table: "Stop this work…"): the theme's own red
+       (Adwaita sets systemRedColor per appearance), else libadwaita's
+       error colours, which read on a light and a dark surface. On Cocoa,
+       systemRedColor (dynamic). */
+#ifdef GNUSTEP
+    if ([c isEqualToString: @"-tr-error"])
+      return TRThemeListColor(@[ @"errorTextColor", @"systemRedColor" ])
+        ?: TRPerAppearance(@"TRError", TRSRGB(0xC0/255.0, 0x1C/255.0, 0x28/255.0, 1), TRSRGB(0xFF/255.0, 0x7B/255.0, 0x63/255.0, 1));
+#endif
+    /* A warning as text straight on a surface (-tr-warning-text needs its
+       own light background): libadwaita's warning colours; on Cocoa the
+       system orange, darkened in light so it reads on white. */
+    if ([c isEqualToString: @"-tr-warning-foreground"])
+      return TRThemeListColor(@[ @"warningTextColor", @"warningColor" ])
+        ?: TRPerAppearance(@"TRWarningForeground", TRSRGB(0x9C/255.0, 0x6E/255.0, 0x03/255.0, 1),
+                           TRSRGB(0xF8/255.0, 0xE4/255.0, 0x5C/255.0, 1));
+    /* "Added" beside -tr-error-tint's "removed" (a text comparison). */
+    if ([c isEqualToString: @"-tr-success-tint"])
+      {
+#ifdef GNUSTEP
+        NSColor *g = [TRThemeListColor(@[ @"successColor", @"systemGreenColor" ]) ?: TRSRGB(0x2E/255.0, 0xC2/255.0, 0x7E/255.0, 1)
+                       colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        return [NSColor colorWithCalibratedRed: [g redComponent] green: [g greenComponent] blue: [g blueComponent] alpha: 0.16];
+#else
+        return [[NSColor systemGreenColor] colorWithAlphaComponent: 0.16];
+#endif
+      }
     if ([c isEqualToString: @"-tr-success-text"])
       {
 #ifdef GNUSTEP
@@ -341,6 +415,10 @@ NSColor *TRColorFromCSS(NSString *css)
               NSColor *t = [system colorWithKey: k];
               if (t != nil) return t;
             }
+        /* Per appearance: dark green on light, libadwaita's bright green
+           on dark (the fixed one was dim there; Card Table). */
+        return TRPerAppearance(@"TRSuccessText", TRSRGB(0x1A/255.0, 0x7F/255.0, 0x37/255.0, 1),
+                               TRSRGB(0x8F/255.0, 0xF0/255.0, 0xA4/255.0, 1));
 #else
         /* Per appearance: the fixed dark green was too dim on Dark's
            grouped fill (mac-02, form-dialog "Name available"). Light keeps
@@ -369,6 +447,16 @@ NSColor *TRColorFromCSS(NSString *css)
           {
             NSColor *t = [system colorWithKey: @"accentTextColor"];
             if (t != nil) return t;
+          }
+        /* No pair from the theme: white or near-black, whichever reads
+           better on the accent (Adwaita's blue took a dark navy selection
+           text; its own primary button is white). */
+        NSColor *accent = TRColorFromCSS(@"AccentColor");
+        if (accent != nil)
+          {
+            CGFloat L = TRLuminance(accent);
+            CGFloat onWhite = 1.05 / (L + 0.05), onBlack = (L + 0.05) / 0.05;
+            return onWhite >= 3 || onWhite >= onBlack ? TRSRGB(1, 1, 1, 1) : TRSRGB(0.1, 0.1, 0.1, 1);
           }
       }
 #endif

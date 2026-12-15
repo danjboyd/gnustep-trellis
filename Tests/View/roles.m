@@ -1245,6 +1245,37 @@ int main(void)
         Expect("banner title=: shown before the text; no title: hidden",
                [[(NSTextField *)t1 stringValue] isEqualToString: @"Heads up"] && ![(TRBoxView *)[t1 superview] isSubviewHidden: t1]
                && [(TRBoxView *)[t2 superview] isSubviewHidden: t2]);
+        {
+          /* Card Table's four (dark mode): theme-following colours. */
+          NSColor *(^rgb)(NSString *) = ^NSColor *(NSString *css) {
+            return [TRColorFromCSS(css) colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          };
+          CGFloat (^lum)(NSColor *) = ^CGFloat (NSColor *c) {
+            CGFloat v[3] = { [c redComponent], [c greenComponent], [c blueComponent] };
+            for (int i = 0; i < 3; i++) v[i] = v[i] <= 0.03928 ? v[i] / 12.92 : pow((v[i] + 0.055) / 1.055, 2.4);
+            return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+          };
+          CGFloat (^contrast)(NSColor *, NSColor *) = ^CGFloat (NSColor *a, NSColor *b) {
+            CGFloat la = lum(a), lb = lum(b);
+            return (MAX(la, lb) + 0.05) / (MIN(la, lb) + 0.05);
+          };
+          NSColor *err = rgb(@"-tr-error"), *canvas = rgb(@"Canvas");
+          Expect("-tr-error isn't pure #ff0000, and reads on Canvas (4.5:1)",
+                 err && !([err redComponent] > 0.98 && [err greenComponent] < 0.02 && [err blueComponent] < 0.02)
+                 && contrast(err, canvas) >= 4.5);
+          NSColor *acc = rgb(@"AccentColor"), *accText = rgb(@"AccentColorText");
+          printf("     AccentColorText on AccentColor: %.2f:1\n", contrast(acc, accText));
+          Expect("AccentColorText reads on AccentColor (3:1, a filled button's text)", acc && accText && contrast(acc, accText) >= 3);
+          NSColor *tint = TRColorFromCSS(@"-tr-success-tint");
+          NSColor *tintRGB = [tint colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          Expect("-tr-success-tint: a faint green (beside -tr-error-tint)",
+                 tintRGB && [tintRGB alphaComponent] > 0.05 && [tintRGB alphaComponent] < 0.3
+                 && [tintRGB greenComponent] > [tintRGB redComponent] && [tintRGB greenComponent] > [tintRGB blueComponent]);
+          NSColor *warn = rgb(@"-tr-warning-foreground");
+          Expect("-tr-warning-foreground: warning text straight on Canvas (4.5:1)", warn && contrast(warn, canvas) >= 4.5);
+          Expect("...and as --tr- tokens", [[TRMarkupDocument defaultBuiltinCustomProperties][@"--tr-success-tint"] isEqual: @"-tr-success-tint"]
+                 && [[TRMarkupDocument defaultBuiltinCustomProperties][@"--tr-warning-foreground"] isEqual: @"-tr-warning-foreground"]);
+        }
 #ifdef GNUSTEP
         {
           /* A theme's System-list value for a system colour wins (Adwaita's error red). */

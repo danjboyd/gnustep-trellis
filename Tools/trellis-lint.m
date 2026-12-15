@@ -120,7 +120,8 @@ static BOOL TRIsFixedColour(NSString *v)
       @"graytext", @"highlight", @"highlighttext", @"selecteditem", @"selecteditemtext",
       @"accentcolor", @"accentcolortext", @"linktext", @"mark", @"marktext",
       @"-tr-window-background", @"-tr-separator", @"-tr-secondary-text", @"-tr-error", @"-tr-success",
-      @"-tr-warning-background", @"-tr-warning-text", @"-tr-success-text", nil];
+      @"-tr-warning-background", @"-tr-warning-text", @"-tr-success-text",
+      @"-tr-warning-foreground", @"-tr-success-tint", @"-tr-error-tint", @"-tr-warning-tint", nil];
   if ([v hasPrefix: @"-tr-system("]) return NO;   /* the theme's colour list: follows the appearance */
   return ![dynamic containsObject: v];
 }

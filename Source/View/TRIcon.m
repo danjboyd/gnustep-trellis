@@ -21,6 +21,7 @@ typedef NS_ENUM(int, TRIconKind) {
   TRIconSearch, TRIconMore, TRIconCheck, TRIconPlus, TRIconMinus, TRIconAttach,
   TRIconSidebarShow,
   TRIconBold, TRIconItalic, TRIconUnderline, TRIconListBullet, TRIconListNumbered, TRIconLink, TRIconQuote,
+  TRIconGrid, TRIconList, TRIconFilter, TRIconPicture, TRIconOpenMenu,
   TRIconCount
 };
 
@@ -28,7 +29,8 @@ static NSString *const kTRIconNames[TRIconCount] = {
   @"close", @"pop-out", @"back", @"forward",
   @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
   @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show",
-  @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote"
+  @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote",
+  @"grid", @"list", @"filter", @"image", @"open-menu"
 };
 
 static NSString *const kTRIconSymbolic[TRIconCount] = {
@@ -37,7 +39,9 @@ static NSString *const kTRIconSymbolic[TRIconCount] = {
   @"edit-find-symbolic", @"view-more-symbolic", @"object-select-symbolic", @"list-add-symbolic",
   @"list-remove-symbolic", @"mail-attachment-symbolic", @"sidebar-show-symbolic",
   @"format-text-bold-symbolic", @"format-text-italic-symbolic", @"format-text-underline-symbolic",
-  @"view-list-bullet-symbolic", @"view-list-ordered-symbolic", @"insert-link-symbolic", @"format-indent-more-symbolic"
+  @"view-list-bullet-symbolic", @"view-list-ordered-symbolic", @"insert-link-symbolic", @"format-indent-more-symbolic",
+  /* GNOME's icon theme has no funnel: a theme that ships one names it so. */
+  @"view-grid-symbolic", @"view-list-symbolic", @"funnel-symbolic", @"image-x-generic-symbolic", @"open-menu-symbolic"
 };
 
 static int TRIconKindForName(NSString *name)
@@ -168,6 +172,40 @@ static void TRPolyline(NSBezierPath *p, int n, const CGFloat *xy)
         [p appendBezierPathWithArcWithCenter: NSMakePoint(7.5, 4.5) radius: 1.5 startAngle: 180 endAngle: 360];
         [p lineToPoint: NSMakePoint(9, 10.5)];
         break;
+      case TRIconGrid:
+        /* Four tiles: a grid view. */
+        [p appendBezierPathWithRoundedRect: NSMakeRect(2.75, 2.75, 4.25, 4.25) xRadius: 1 yRadius: 1];
+        [p appendBezierPathWithRoundedRect: NSMakeRect(9, 2.75, 4.25, 4.25) xRadius: 1 yRadius: 1];
+        [p appendBezierPathWithRoundedRect: NSMakeRect(2.75, 9, 4.25, 4.25) xRadius: 1 yRadius: 1];
+        [p appendBezierPathWithRoundedRect: NSMakeRect(9, 9, 4.25, 4.25) xRadius: 1 yRadius: 1];
+        break;
+      case TRIconList:
+        /* Rows: a list view. */
+        for (int i = 0; i < 3; i++)
+          {
+            CGFloat y = 4 + 4 * i;
+            TRLine(p, 3, y, 3.6, y);
+            TRLine(p, 6, y, 13, y);
+          }
+        break;
+      case TRIconFilter:
+        {
+          /* A funnel. */
+          const CGFloat f[] = { 2.5, 12.5, 13.5, 12.5, 9.25, 7.5, 9.25, 3, 6.75, 4.25, 6.75, 7.5, 2.5, 12.5 };
+          TRPolyline(p, 7, f);
+          break;
+        }
+      case TRIconPicture:
+        {
+          /* A framed picture: a sun and hills. */
+          [p appendBezierPathWithRoundedRect: NSMakeRect(2.5, 3, 11, 10) xRadius: 1.5 yRadius: 1.5];
+          const CGFloat hills[] = { 2.5, 5, 6, 8.5, 8.5, 6.5, 10.5, 8, 13.5, 5 };
+          TRPolyline(p, 5, hills);
+          [p appendBezierPathWithOvalInRect: NSMakeRect(9, 9, 2, 2)];
+          break;
+        }
+      case TRIconOpenMenu:
+        TRLine(p, 3, 4, 13, 4); TRLine(p, 3, 8, 13, 8); TRLine(p, 3, 12, 13, 12); break;
       case TRIconSidebarShow:
         /* A window with a pane at the start. */
         [p appendBezierPathWithRoundedRect: NSMakeRect(2.75, 3.25, 10.5, 9.5) xRadius: 1.5 yRadius: 1.5];

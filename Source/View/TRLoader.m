@@ -2048,6 +2048,54 @@ static void TRAlignEntryRowLabels(NSView *group)
 }
 
 
+/* The menu button itself: libs-gui's pull-down keyboard (Space opens,
+   arrows move, Return chooses, Escape closes) starts Down at the hidden
+   title slot (index 0), so Down then Return chose nothing; and it lands
+   on separators and disabled items. Here the arrows move over choosable
+   items only, Home and End go to the ends, and choosing closes it. */
+@interface TRMenuButton : NSPopUpButton
+@end
+@implementation TRMenuButton
+- (BOOL)tr_choosable:(NSInteger)i
+{
+  if (i < 0 || i >= [self numberOfItems]) return NO;
+  if ([self pullsDown] && i == 0) return NO;
+  NSMenuItem *mi = [self itemAtIndex: i];
+  return ![mi isSeparatorItem] && [mi isEnabled];
+}
+- (void)keyDown:(NSEvent *)ev
+{
+  NSString *cs = [ev charactersIgnoringModifiers];
+  unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
+  NSMenuView *mv = (NSMenuView *)[[self menu] menuRepresentation];
+  BOOL open = [[mv window] isVisible];
+  if (open && (c == NSUpArrowFunctionKey || c == NSDownArrowFunctionKey || c == NSHomeFunctionKey || c == NSEndFunctionKey))
+    {
+      NSInteger n = [self numberOfItems], i = [mv highlightedItemIndex];
+      if (c == NSHomeFunctionKey) { i = -1; c = NSDownArrowFunctionKey; }
+      else if (c == NSEndFunctionKey) { i = n; c = NSUpArrowFunctionKey; }
+      NSInteger step = c == NSDownArrowFunctionKey ? 1 : -1;
+      if (i < 0 && step < 0) i = n;
+      for (NSInteger j = i + step; j >= 0 && j < n; j += step)
+        if ([self tr_choosable: j]) { [mv setHighlightedItemIndex: j]; break; }
+      return;
+    }
+  if (open && (c == NSCarriageReturnCharacter || c == NSEnterCharacter || c == NSNewlineCharacter || c == ' '))
+    {
+      NSInteger i = [mv highlightedItemIndex];
+      [[self cell] dismissPopUp];
+      if ([self tr_choosable: i]) [[self menu] performActionForItemAtIndex: i];
+      return;
+    }
+  [super keyDown: ev];
+  /* Opened from the keyboard: the first item is highlighted, as GTK and
+     WinUI do (libs-gui keeps the last chosen one). */
+  if (!open && [[mv window] isVisible])
+    for (NSInteger j = 0; j < [self numberOfItems]; j++)
+      if ([self tr_choosable: j]) { [mv setHighlightedItemIndex: j]; break; }
+}
+@end
+
 /* A menu button's cell (<button kind="menu">): sized by its own title and
    icon, not its widest item (a pull-down's default), since the menu that
    drops down is as wide as it needs regardless (aimanager-next: an ask's
@@ -3443,7 +3491,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<button kind=\"menu\">: put action= on its <item>s");
           return nil;
         }
-      NSPopUpButton *mb = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10) pullsDown: YES];
+      NSPopUpButton *mb = [[TRMenuButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10) pullsDown: YES];
       {
         TRMenuButtonCell *mc = [[TRMenuButtonCell alloc] initTextCell: @"" pullsDown: YES];
         [mb setCell: mc];

@@ -75,6 +75,37 @@ int main(void)
       Expect("...flat, with no title and no arrow, as an icon button",
              [[(NSPopUpButton *)am cell] arrowPosition] == NSPopUpNoArrow && [[(NSPopUpButton *)am cell] imagePosition] == NSImageOnly
              && ![(NSPopUpButton *)am isBordered] && NSWidth(amr) >= 16);
+      /* The keyboard: Space opens; Down skips the hidden title slot and the
+         separator; disabled items aren't reached; Return chooses and closes. */
+      NSWindow *kw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 60) styleMask: NSWindowStyleMaskBorderless
+                                                   backing: NSBackingStoreBuffered defer: NO];
+      [kw setReleasedWhenClosed: NO];
+      [kw setContentView: b];
+      [b setFrame: NSMakeRect(0, 0, 300, 60)];
+      [b layoutTrellis];
+      [kw orderFront: nil];
+      NSEvent *(^key)(unichar) = ^NSEvent *(unichar k) {
+        NSString *ch = [NSString stringWithCharacters: &k length: 1];
+        return [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                            windowNumber: [kw windowNumber] context: nil characters: ch
+             charactersIgnoringModifiers: ch isARepeat: NO keyCode: 0];
+      };
+      o.notWorth = 0; o.snoozed = 0;
+      [mb keyDown: key(' ')];
+      NSMenuView *mv = (NSMenuView *)[[mb menu] menuRepresentation];
+      BOOL opened = [[mv window] isVisible];
+      NSInteger first = [mv highlightedItemIndex];
+      [mb keyDown: key(NSDownArrowFunctionKey)];
+      NSInteger second = [mv highlightedItemIndex];
+      [mb keyDown: key(NSDownArrowFunctionKey)];
+      NSInteger third = [mv highlightedItemIndex];
+      [mb keyDown: key(NSUpArrowFunctionKey)];
+      [mb keyDown: key(NSUpArrowFunctionKey)];
+      [mb keyDown: key(NSCarriageReturnCharacter)];
+      printf("     keyboard: opened %d on %ld, Down -> %ld, %ld\n", opened, (long)first, (long)second, (long)third);
+      Expect("keyboard: Space opens on the first item (not the title slot); Down skips the separator, stops before a disabled one; Up, Return chooses and closes",
+             opened && first == 1 && second == 3 && third == 3 && o.notWorth == 1 && ![[mv window] isVisible]);
+      [kw close];
       Expect("action= on the menu button itself is an error",
              [LoadError(@"<row><button kind=\"menu\" action=\"x:\"><item>A</item></button></row>") rangeOfString: @"put action= on its <item>s"].location != NSNotFound);
       Expect("...as is another child",

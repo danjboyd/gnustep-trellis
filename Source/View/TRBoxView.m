@@ -1575,6 +1575,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSMutableArray *_keyLoopViews;  /* TRWeakView: the views linked last time */
 #ifdef GNUSTEP
   TRKeyLoopSentinel *_keyLoopSentinel;
+  __weak NSView *_launchFocus;   /* the text view this box made the window's initial first responder */
 #endif
   /* Layout transitions (on the root). */
   BOOL _animateNextLayout;
@@ -3225,6 +3226,26 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
       _keyLoopSentinel->last = _lastKeyView;
       /* The raw link too, so GNUstep's back-pointer bookkeeping matches. */
       [_keyLoopSentinel setNextKeyView: _firstKeyView];
+    }
+  /* What has focus when the window first becomes key. With no initial
+     first responder, GNUstep focuses the first key view, whatever it is:
+     a flat sidebar button came up focused, with its ring, at launch
+     (aimanager-next). GNOME and macOS focus a text field, not a button.
+     So the window starts at the first editable text, or at the sentinel,
+     which takes no focus (Tab from there goes to the first key view,
+     Shift-Tab to the last). Only when the app set none, or this box did. */
+  NSWindow *w = [self window];
+  NSView *init = [w initialFirstResponder];
+  if (w != nil && (init == nil || init == _keyLoopSentinel || (_launchFocus != nil && init == _launchFocus)))
+    {
+      NSView *text = nil;
+      for (NSView *v in ordered)
+        if (([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable] && [(NSTextField *)v isEnabled])
+            || ([v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isEditable]))
+          { text = v; break; }
+      NSView *want = text ?: (NSView *)_keyLoopSentinel;
+      _launchFocus = text;
+      if (want != nil && want != init) [w setInitialFirstResponder: want];
     }
 #endif
 }

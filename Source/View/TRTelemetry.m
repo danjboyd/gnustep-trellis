@@ -109,7 +109,10 @@ static NSString *TRIdOf(NSView *v)
   if (r == nil || [n object] != [r window]) return;
   id fr = [[r window] firstResponder];
   if ([fr isKindOfClass: [NSText class]] && [(NSText *)fr isFieldEditor]) fr = [(NSText *)fr delegate];
-  if (![fr isKindOfClass: [NSView class]] || fr == lastFocus) return;
+  /* Focus on nothing (the window): forgotten, so coming back to the same
+     field is reported again. */
+  if (![fr isKindOfClass: [NSView class]]) { lastFocus = nil; return; }
+  if (fr == lastFocus) return;
   lastFocus = fr;
   /* The element with an id the focus is in (itself, or its nearest ancestor below the root). */
   for (NSView *p = fr; p != nil && p != [r superview]; p = [p superview])

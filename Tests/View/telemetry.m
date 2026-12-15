@@ -113,7 +113,10 @@ int main(void)
       Expect("dictionaryRepresentation is JSON-ready",
              [NSJSONSerialization isValidJSONObject: d] && [d[@"kind"] isEqual: @"action"]);
 
-      /* Focus. */
+      /* Focus. The window starts with the field focused (its first
+         editable text): move focus off it first, then back. */
+      [w makeFirstResponder: nil];
+      [w update];
       [w makeFirstResponder: Find(box, @"search")];
       [w update];
       TRInteraction *f = [[owner kind: TRInteractionFocus] lastObject];

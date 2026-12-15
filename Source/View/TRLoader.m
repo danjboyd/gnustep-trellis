@@ -25,6 +25,7 @@
 #import "TRToast.h"
 #import "TRDialog.h"
 #import "TRPreview.h"
+#import "TREditableLabel.h"
 #import <objc/runtime.h>
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
@@ -3233,7 +3234,27 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       BOOL keep = a[@"text"] == nil && ([ws isEqualToString: @"pre"] || [ws isEqualToString: @"pre-wrap"]
                                         || [ws isEqualToString: @"pre-line"]);
       NSString *body = a[@"text"] ?: (keep ? TRPreformattedText(e, [ws isEqualToString: @"pre-line"]) : text);
-      v = TRMakeLabel(body, keep || [n isEqualToString: @"text"] || TRYes(a[@"wraps"]));
+      BOOL wrapsL = keep || [n isEqualToString: @"text"] || TRYes(a[@"wraps"]);
+      NSString *ed = a[@"editable"];
+      if (ed && ![ed isEqualToString: @"in-place"] && ![ed isEqualToString: @"no"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ editable=\"%@\">: use in-place (a heading that edits where it is), or a <field>", n, ed);
+          return nil;
+        }
+      if ([ed isEqualToString: @"in-place"])
+        {
+          /* Edits where it is (cardtable: a card's title). */
+          TREditableLabel *el = [[TREditableLabel alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+          [el setStringValue: body ?: @""];
+          el.multiLine = wrapsL;
+          if (a[@"max-length"]) el.maxLength = (NSUInteger)MAX(0, [a[@"max-length"] integerValue]);
+          [[el cell] setWraps: wrapsL];
+          [[el cell] setLineBreakMode: wrapsL ? NSLineBreakByWordWrapping : NSLineBreakByTruncatingTail];
+          [[el cell] setScrollable: !wrapsL];
+          v = el;
+        }
+      else
+        v = TRMakeLabel(body, wrapsL);
     }
   else if ([n isEqualToString: @"popover"])
     {

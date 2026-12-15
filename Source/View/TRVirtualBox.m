@@ -95,6 +95,13 @@
   NSRange _visible, _loopVisible;
   __weak NSView *_lastFocused;
   NSInteger _focusIndex;   /* the item that last held focus, or NSNotFound */
+  /* Item keys (the data source's -virtualBox:keyForItemAtIndex:): index of
+     each key as of the last reload, and measured heights by key at
+     _keyedWidth. */
+  NSMutableDictionary *_indexByKey;
+  NSMutableDictionary *_heightByKey;
+  CGFloat _keyedWidth;
+  NSMapTable *_keyOfView;   /* view -> its item's key when last configured */
 }
 
 - (instancetype)initWithMode:(TRVirtualMode)mode
@@ -294,8 +301,118 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   else [_viewKinds removeObjectForKey: v];
 }
 
+- (void)tr_configure:(NSView *)v atIndex:(NSInteger)i
+{
+  [_dataSource virtualBox: self configureView: v atIndex: i];
+  if ([self hasKeys])
+    {
+      if (_keyOfView == nil) _keyOfView = [NSMapTable weakToStrongObjectsMapTable];
+      id k = [self keyAt: i];
+      if (k != nil) [_keyOfView setObject: k forKey: v]; else [_keyOfView removeObjectForKey: v];
+    }
+}
+
+- (BOOL)hasKeys
+{
+  return [_dataSource respondsToSelector: @selector(virtualBox:keyForItemAtIndex:)];
+}
+
+- (id)keyAt:(NSInteger)i
+{
+  return [_dataSource virtualBox: self keyForItemAtIndex: i];
+}
+
+- (NSInteger)indexOfItemWithKey:(id)key
+{
+  if (key == nil || ![self hasKeys]) return NSNotFound;
+  if (_indexByKey == nil) [self rebuildKeyIndex];
+  NSNumber *n = _indexByKey[key];
+  NSInteger i = n ? [n integerValue] : NSNotFound;
+  /* Inserts and removes since the reload shift indexes: check it. */
+  if (i != NSNotFound && (i >= _layout.itemCount || ![[self keyAt: i] isEqual: key]))
+    {
+      [self rebuildKeyIndex];
+      n = _indexByKey[key];
+      i = n ? [n integerValue] : NSNotFound;
+    }
+  return i;
+}
+
+- (void)rebuildKeyIndex
+{
+  _indexByKey = [NSMutableDictionary dictionaryWithCapacity: (NSUInteger)_layout.itemCount];
+  for (NSInteger i = 0; i < _layout.itemCount; i++)
+    {
+      id k = [self keyAt: i];
+      if (k != nil && _indexByKey[k] == nil) _indexByKey[k] = @(i);
+    }
+}
+
+/* -reloadData with keys: views, focus, the scroll anchor and measured
+   heights follow their item to its new index. */
+- (void)reloadKeyed
+{
+  if (_needsReload) [self syncCount];
+  CGFloat offset = [[self contentView] bounds].origin.y;
+  BOOL atTop = offset <= 0.5;
+  TRVirtualAnchor a = atTop ? (TRVirtualAnchor){ NSNotFound, 0 } : [_layout anchorForOffset: offset];
+  /* The data has already changed: an item's old key is the one its view
+     was configured with, not what the data source says now. */
+  NSView *anchorView = a.item != NSNotFound ? _realized[@(a.item)] : nil;
+  id anchorKey = anchorView ? [_keyOfView objectForKey: anchorView] : nil;
+  NSView *focused = [self focusedItemView];
+  NSMutableDictionary *viewByKey = [NSMutableDictionary dictionary];
+  for (NSNumber *i in [_realized allKeys])
+    {
+      id k = [_keyOfView objectForKey: _realized[i]];
+      if (k != nil && viewByKey[k] == nil) viewByKey[k] = _realized[i];
+      else [self recycleView: _realized[i]];
+    }
+  [_realized removeAllObjects];
+  [_layout forgetMeasuredHeights];
+  [self syncCount];
+  [self rebuildKeyIndex];
+  _focusIndex = NSNotFound;
+  BOOL sameWidth = fabs(_keyedWidth - [self contentSize].width) < 0.5;
+  NSMutableArray *kept = [NSMutableArray array];
+  for (id k in viewByKey)
+    {
+      NSNumber *n = _indexByKey[k];
+      NSView *v = viewByKey[k];
+      if (n == nil) { if (v == focused) [[self window] makeFirstResponder: self]; [self recycleView: v]; continue; }
+      NSInteger i = [n integerValue];
+      _realized[n] = v;
+      [kept addObject: n];
+      if (v == focused) _focusIndex = i;
+    }
+  if (sameWidth)
+    for (id k in _heightByKey)
+      {
+        NSNumber *n = _indexByKey[k];
+        if (n != nil) [_layout setMeasuredHeight: [_heightByKey[k] doubleValue] forItem: [n integerValue]];
+      }
+  /* Kept views show their item's current content: configure and measure. */
+  for (NSNumber *n in kept)
+    {
+      NSView *v = _realized[n];
+      [self tr_configure: v atIndex: [n integerValue]];
+      [self measureView: v atIndex: [n integerValue]];
+    }
+  _keyLoopDirty = YES;
+  NSNumber *an = anchorKey ? _indexByKey[anchorKey] : nil;
+  if (an != nil) a.item = [an integerValue];
+  [self updateWithAnchor: a use: an != nil];
+}
+
 - (void)reloadData
 {
+  if ([self hasKeys] && _batchDepth == 0 && !_updating)
+    {
+      [self reloadKeyed];
+      [self updateAccessibility];
+      return;
+    }
+  _indexByKey = nil;
   [self withAnchor: ^{
     for (NSNumber *i in [_realized allKeys]) [self recycleView: _realized[i]];
     [_realized removeAllObjects];
@@ -437,7 +554,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
           [_realized removeObjectForKey: @(i)];
           continue;
         }
-      [_dataSource virtualBox: self configureView: v atIndex: (NSInteger)i];
+      [self tr_configure: v atIndex: (NSInteger)i];
       [self measureView: v atIndex: (NSInteger)i];
     }
   } keep: YES];
@@ -457,6 +574,20 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
     h = TRMeasureView(v, TRSizeMake(w, NAN), TRMeasureModeExactly, TRMeasureModeUndefined).height;
   h = ceil(h);
   [_layout setMeasuredHeight: h forItem: i];
+  if ([self hasKeys])
+    {
+      if (fabs(_keyedWidth - [self contentSize].width) >= 0.5)
+        {
+          _keyedWidth = [self contentSize].width;
+          [_heightByKey removeAllObjects];
+        }
+      id k = [self keyAt: i];
+      if (k != nil)
+        {
+          if (_heightByKey == nil) _heightByKey = [NSMutableDictionary dictionary];
+          _heightByKey[k] = @(h);
+        }
+    }
   [_measuredSincePlace addIndex: (NSUInteger)i];
   return h;
 }
@@ -511,7 +642,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
               if (v == nil) continue;
               _realized[@(i)] = v;
               _keyLoopDirty = YES;
-              [_dataSource virtualBox: self configureView: v atIndex: (NSInteger)i];
+              [self tr_configure: v atIndex: (NSInteger)i];
               [_doc addSubview: v];
               /* Container queries in an item test the box's containers. */
               if ([v isKindOfClass: [TRBoxView class]])

@@ -29,6 +29,13 @@ TR_ASSUME_NONNULL_BEGIN
 - (nullable NSString *)virtualBox:(TRVirtualBox *)box templateForItemAtIndex:(NSInteger)index;
 /* A better estimate than estimatedSize for an item never measured. */
 - (CGFloat)virtualBox:(TRVirtualBox *)box estimatedSizeAtIndex:(NSInteger)index;
+/* The item's identity (since 0.13.4), e.g. its id: with keys, -reloadData
+   keeps what belongs to an item with the item, wherever it moved (a
+   sort, a refresh from the hub): its view, the keyboard focus in it, the
+   scroll position anchored to it, and its measured height. Asked for every
+   index on a reload, so keep it cheap. Keys are compared with -isEqual:.
+   (Inside -performBatchUpdates:, -reloadData is still by index.) */
+- (nullable id)virtualBox:(TRVirtualBox *)box keyForItemAtIndex:(NSInteger)index;
 @end
 
 typedef NS_ENUM(NSInteger, TRVirtualScrollPosition) {
@@ -87,8 +94,11 @@ TR_MAIN_THREAD
 - (void)registerTemplateElement:(TRMarkupElement *)element ofDocument:(TRMarkupDocument *)document;
 - (void)registerViewFactory:(NSView *(^)(void))factory forKind:(NSString *)kind;
 
-/* Changes are reported, never diffed. */
+/* Changes are reported, never diffed. With item keys (above),
+   -reloadData follows each item by its key. */
 - (void)reloadData;
+/* With item keys: the index of the item with this key, or NSNotFound. */
+- (NSInteger)indexOfItemWithKey:(id)key;
 - (void)insertItemsAtIndexes:(NSIndexSet *)indexes;
 - (void)removeItemsAtIndexes:(NSIndexSet *)indexes;
 - (void)moveItemAtIndex:(NSInteger)from toIndex:(NSInteger)to;

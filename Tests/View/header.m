@@ -447,6 +447,10 @@ int main(void)
                sh.searchShown && [so.query window] != nil && [so.query window] != sw && [[so.query window] isVisible]);
         [[so.query window] cancelOperation: nil];
         Expect("...and Escape closes it", !sh.searchShown);
+        Protocol *pp = NSProtocolFromString(@"GSThemePopoverPanel");
+        Expect("...its panel (and <preview>'s) adopt GSThemePopoverPanel, found by name as the theme looks it up",
+               pp != nil && class_conformsToProtocol(NSClassFromString(@"TRHeaderSearchPanel"), pp)
+               && class_conformsToProtocol(NSClassFromString(@"TRPreviewPanel"), pp));
         [sw close];
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }

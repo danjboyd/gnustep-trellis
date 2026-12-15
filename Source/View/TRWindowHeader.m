@@ -68,7 +68,28 @@ static NSButton *TRHeaderItemButton(NSView *v)
 /* The panel the search field opens in (header-search="button"): it can
    become key (the field is typed in), Escape or another window taking the
    keyboard closes it. */
-@interface TRHeaderSearchPanel : NSPanel
+/* The theme's popover panels (Adwaita #74): a panel whose class adopts
+   GSThemePopoverPanel, borderless and not opaque, gets the theme's popover
+   body (fill, rounded corners, border; libs-back's shadow) when the theme
+   says so in its Info (GSThemeDrawsPopoverPanels); the content then
+   draws no fill or border of its own. Named, not linked: the theme looks
+   the protocol up by name. */
+@protocol GSThemePopoverPanel
+@end
+static BOOL TRThemeDrawsPopoverPanels(void)
+{
+#ifdef GNUSTEP
+  Class themeClass = NSClassFromString(@"GSTheme");
+  id theme = [themeClass respondsToSelector: @selector(theme)] ? [themeClass performSelector: @selector(theme)] : nil;
+  NSDictionary *info = [theme respondsToSelector: @selector(infoDictionary)] ? [theme performSelector: @selector(infoDictionary)] : nil;
+  id flag = info[@"GSThemeDrawsPopoverPanels"];
+  return [flag respondsToSelector: @selector(boolValue)] && [flag boolValue];
+#else
+  return NO;
+#endif
+}
+
+@interface TRHeaderSearchPanel : NSPanel <GSThemePopoverPanel>
 @end
 @implementation TRHeaderSearchPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
@@ -221,10 +242,14 @@ static NSButton *TRHeaderItemButton(NSView *v)
                                                                   backing: NSBackingStoreBuffered defer: NO];
           [_searchPanel setReleasedWhenClosed: NO];
           [_searchPanel setHidesOnDeactivate: YES];
-          /* The theme may draw it as its popover (Adwaita: rounded, a shadow). */
-          if ([_searchPanel respondsToSelector: @selector(setGSThemeStyle:)])
-            [(id)_searchPanel performSelector: @selector(setGSThemeStyle:) withObject: @"popover"];
-          TRBoxView *pad = [TRBoxView boxWithStyle: @"padding: 8px; background-color: Canvas; border: 1px solid -tr-separator"];
+          BOOL themed = TRThemeDrawsPopoverPanels();
+          if (themed)
+            {
+              [_searchPanel setOpaque: NO];
+              [_searchPanel setBackgroundColor: [NSColor clearColor]];
+            }
+          TRBoxView *pad = [TRBoxView boxWithStyle: themed ? @"padding: 8px"
+                                                         : @"padding: 8px; background-color: Canvas; border: 1px solid -tr-separator"];
           [_searchPanel setContentView: pad];
         }
       TRBoxView *pad = (TRBoxView *)[_searchPanel contentView];

@@ -3640,6 +3640,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                 if (img == nil) continue;
                 [sc setImage: img forSegment: i];
                 [sc setLabel: @"" forSegment: i];
+                [sc setWidth: 34 forSegment: i];   /* libadwaita's linked image buttons: 34pt at least */
                 if ([[sc cell] respondsToSelector: @selector(setToolTip:forSegment:)])
                   [(id)[sc cell] setToolTip: titles[i] forSegment: i];
               }

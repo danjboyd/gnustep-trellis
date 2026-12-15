@@ -44,7 +44,28 @@
 - (NSView *)nextKeyView { return root.firstKeyView; }
 @end
 
-@interface TRPreviewPanel : NSPanel
+/* The theme's popover panels (Adwaita #74): a panel whose class adopts
+   GSThemePopoverPanel, borderless and not opaque, gets the theme's popover
+   body (fill, rounded corners, border; libs-back's shadow) when the theme
+   says so in its Info (GSThemeDrawsPopoverPanels); the content then
+   draws no fill or border of its own. Named, not linked: the theme looks
+   the protocol up by name. */
+@protocol GSThemePopoverPanel
+@end
+static BOOL TRThemeDrawsPopoverPanels(void)
+{
+#ifdef GNUSTEP
+  Class themeClass = NSClassFromString(@"GSTheme");
+  id theme = [themeClass respondsToSelector: @selector(theme)] ? [themeClass performSelector: @selector(theme)] : nil;
+  NSDictionary *info = [theme respondsToSelector: @selector(infoDictionary)] ? [theme performSelector: @selector(infoDictionary)] : nil;
+  id flag = info[@"GSThemeDrawsPopoverPanels"];
+  return [flag respondsToSelector: @selector(boolValue)] && [flag boolValue];
+#else
+  return NO;
+#endif
+}
+
+@interface TRPreviewPanel : NSPanel <GSThemePopoverPanel>
 {
 @public
   __weak TRPreview *preview;
@@ -150,10 +171,14 @@ static NSTextField *TRPreviewLabel(NSString *s)
                                                backing: NSBackingStoreBuffered defer: NO];
   _panel->preview = self;
   [_panel setReleasedWhenClosed: NO];
-  /* The theme may draw it as its own (rounded, a shadow, a material). */
-  if ([_panel respondsToSelector: @selector(setGSThemeStyle:)])
-    [(id)_panel performSelector: @selector(setGSThemeStyle:) withObject: @"preview"];
-  _root = [TRBoxView boxWithStyle: @"flex-direction: column; background-color: Canvas; border: 1px solid -tr-separator"];
+  BOOL themed = TRThemeDrawsPopoverPanels();
+  if (themed)
+    {
+      [_panel setOpaque: NO];
+      [_panel setBackgroundColor: [NSColor clearColor]];
+    }
+  _root = [TRBoxView boxWithStyle: themed ? @"flex-direction: column"
+                                          : @"flex-direction: column; background-color: Canvas; border: 1px solid -tr-separator"];
   _scroll = [[NSScrollView alloc] initWithFrame: NSMakeRect(0, 0, _preferredWidth, 300)];
   [_scroll setHasVerticalScroller: YES];
   [_scroll setBorderType: NSNoBorder];

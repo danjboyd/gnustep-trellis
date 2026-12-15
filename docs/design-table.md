@@ -135,11 +135,14 @@ keys' cell mode only if a later version adds it; not in the first.
 Phases 2 and 3 are what the All projects list view needs; 4 makes it
 look native in each theme.
 
-## Open questions
+## Decided (deployment, 2026-12-15)
 
-- **Sorting on the hub or in Trellis by default?** 53 projects sort
-  instantly in Trellis; Hub 2 might sort server-side for large lists.
-  Proposed: Trellis by default, `sorts="app"` to opt out.
-- **Grouping** (projects by area, as on the table of projects): left
-  out of the first version; `<virtual>`'s group templates could carry it
-  later as section rows.
+- **Trellis sorts by default;** `sorts="app"` for paged lists the hub
+  orders (History, Activity). In both modes the header shows the sort the
+  user picked (the arrow on that column, its direction), so they look the
+  same.
+- **No grouping in v1.** The approved list view (#12283) is flat (sorted
+  by ⚑ then name, with an Area column); grouping is a later phase, with
+  room left for `<virtual>`'s group templates as section rows.
+- **Phases 1–3** are the list view; phase 4 (the native look per theme)
+  follows when adwaita and winuitheme have time.

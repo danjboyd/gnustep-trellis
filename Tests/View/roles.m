@@ -623,6 +623,23 @@ int main(void)
                        && [[[(NSSearchField *)q cell] placeholderString] isEqualToString: @"Search"]);
               }
               {
+                /* A pill: a scope-bar button (recessed), AppKit's toggle,
+                   no flat painted cell over it on or off. */
+                NSError *pe = nil;
+                TRBoxView *pb = Load(@"<row><button id=\"pon\" no-outlet=\"yes\" kind=\"pill\" checked=\"yes\" action=\"noop:\">Waiting</button>"
+                                     @"<button id=\"poff\" no-outlet=\"yes\" kind=\"pill\" checked=\"no\" action=\"noop:\">Blocked</button></row>", nil, &pe);
+                NSButton *pon = (NSButton *)Find(pb, @"pon"), *poff = (NSButton *)Find(pb, @"poff");
+#ifdef GNUSTEP
+                NSBezelStyle recessed = NSRecessedBezelStyle;
+#else
+                NSBezelStyle recessed = NSBezelStyleRecessed;
+#endif
+                Expect("under the macOS pack a pill is a recessed (scope-bar) toggle, AppKit's cell",
+                       pon && poff && [pon bezelStyle] == recessed && [poff bezelStyle] == recessed
+                       && [pon isBordered] && ![[pon cell] isKindOfClass: NSClassFromString(@"TRFlatButtonCell")]
+                       && [pon state] == NSControlStateValueOn && [poff state] == NSControlStateValueOff);
+              }
+              {
                 /* Empty states and toasts: the pack's own (a 40pt icon, the
                    description kept to 360pt; a HUD at the bottom). */
                 NSError *ee = nil;

@@ -39,6 +39,7 @@
        window shadow, centred at the bottom of the window, the text in
        the text colour (not the fallback's inverted fill, which reads as
        GNOME's).
+     - button kind="pill": a scope-bar button (AppKit's recessed bezel).
      The other component roles are still the fallback's until reviewed
      (docs/pack-macos.md). -->
 <inherit roles="window-header, view-switcher, view-item, dialog,
@@ -157,6 +158,11 @@
 <kind element="button" name="primary"></kind>
 <kind element="button" name="destructive"></kind>
 <kind element="button" name="undo"></kind>
+<!-- A pill (a filter chip) is a scope-bar button, as in Finder's search
+     bar: AppKit's recessed bezel, a toggle whose on state AppKit draws.
+     Its -checked kind is empty, so no painted fill goes over it. -->
+<kind element="button" name="pill">-tr-bezel: recessed</kind>
+<kind element="button" name="pill-checked"></kind>
 <!-- A view switcher is a segmented control at its own width, centred
      (AppKit sizes segments to their titles), not stretched across. -->
 <kind element="view-switcher" name="default">align-self: center</kind>

@@ -71,9 +71,13 @@ mostly hands roles back to the native toolkit, rather than painting them.
     panel in the content colour with a hairline and the window shadow,
     centred at the bottom (`toast-placement="bottom"`), its text in the
     text colour (the fallback's inverted fill reads as GNOME's).
-- **The other component roles** (dialogs, pill buttons) are left to the
-  fallback on purpose (`<inherit>`) until they've been reviewed. Dialogs (an alert's icon-left layout) and pill
-  buttons (a recessed or capsule bezel) need template or AppKit changes.
+  - `button kind="pill"`: a scope-bar button (Finder's search bar):
+    AppKit's recessed bezel (`-tr-bezel: recessed`), a toggle whose on
+    state AppKit draws; `pill-checked` is empty, so nothing is painted
+    over it.
+- **Dialogs** are left to the fallback on purpose (`<inherit>`) until
+  the alert layout (the icon on the left) is done; it needs template
+  changes.
 - **To check on the Mac:** an invalid `entry-row`'s red label on a
   group's fill (systemRed on the window colour is already about 3:1).
 
@@ -125,7 +129,7 @@ AppKit apps (Finder, Mail, System Settings) do:
 | `row-list`, `list-row` | Inset rows, rounded selection in the accent (unemphasized grey when the list isn't key) | Done (step 2): rounded inset selection in the accent, no hairlines. Still open: grey when the list isn't key |
 | `dialog` | A sheet: the icon on the left (alerts), bold message, small informative text, buttons at the bottom right | Alert layout per the HIG |
 | `banner`, `toast` | No toasts on macOS; an inline banner in the content, or a notification | Done: banner (an info bar, tinted for warning and error); toast as a HUD at the bottom |
-| `button kind="pill"` | A capsule or recessed button | Recessed or capsule bezel |
+| `button kind="pill"` | A capsule or recessed button | Done: recessed (a scope-bar button). Check its look on the Mac |
 | `card`, `empty-state`, `tag`, `badge` | Quiet fills, secondary text, no heavy borders | Done: card, tag, badge (step 2); empty-state as ContentUnavailableView |
 
 Changes that need AppKit code (a sidebar material view, a recessed or

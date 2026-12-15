@@ -3178,13 +3178,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       else if ([n isEqualToString: @"radio"]) [b setButtonType: NSButtonTypeRadio];
       else if (!flat)
         {
-          /* -tr-bezel: square in a pack's button kind ("default" for a button
-             without kind=): a square bevel (NeXT), not the rounded push. */
+          /* -tr-bezel in a pack's button kind ("default" for a button
+             without kind=): square, a square bevel (NeXT); recessed, a
+             scope-bar button (the macOS pack's pill: AppKit draws its on
+             state as a dark recessed fill); else the rounded push. */
           NSString *bz = [n isEqualToString: @"button"] ? TRKindDirective(@"button", a[@"kind"] ?: @"default", @"bezel") : nil;
 #ifdef GNUSTEP
-          [b setBezelStyle: [bz isEqualToString: @"square"] ? NSRegularSquareBezelStyle : NSBezelStyleRounded];
+          [b setBezelStyle: [bz isEqualToString: @"square"] ? NSRegularSquareBezelStyle
+                          : [bz isEqualToString: @"recessed"] ? NSRecessedBezelStyle : NSBezelStyleRounded];
 #else
-          [b setBezelStyle: [bz isEqualToString: @"square"] ? NSBezelStyleSmallSquare : NSBezelStyleRounded];
+          [b setBezelStyle: [bz isEqualToString: @"square"] ? NSBezelStyleSmallSquare
+                          : [bz isEqualToString: @"recessed"] ? NSBezelStyleRecessed : NSBezelStyleRounded];
 #endif
         }
       if (flat) [b setBordered: NO];

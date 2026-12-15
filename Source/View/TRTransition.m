@@ -114,7 +114,11 @@ static NSRect TRLerpRect(NSRect a, NSRect b, CGFloat t)
 {
   _start = [NSDate timeIntervalSinceReferenceDate];
   _timer = [NSTimer timerWithTimeInterval: 1.0 / 60 target: self selector: @selector(tick:) userInfo: nil repeats: YES];
-  [[NSRunLoop currentRunLoop] addTimer: _timer forMode: NSDefaultRunLoopMode];
+  /* Each mode by name: an animation keeps going while a control tracks
+     the mouse or a panel is modal. NSRunLoopCommonModes alone never fired
+     on GNUstep (cardtable). */
+  for (NSString *mode in @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode ])
+    [[NSRunLoop currentRunLoop] addTimer: _timer forMode: mode];
   [self tick: nil];
 }
 - (void)tick:(NSTimer *)t

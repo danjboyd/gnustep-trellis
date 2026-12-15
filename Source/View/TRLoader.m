@@ -4295,10 +4295,13 @@ void TRUpdateThemeTokens(void)
   for (TRMarkupElement *c in e.children)
     {
       BOOL isSearch = [c.name isEqualToString: @"field"] && [c.attributes[@"kind"] isEqualToString: @"search"];
-      if (!([c.name isEqualToString: @"button"] || isSearch))
+      /* View switchers (any number: Mine/Everyone and Table/List,
+         aimanager-next) sit in the header bar, by the search. */
+      BOOL isSwitcher = [c.name isEqualToString: @"view-switcher"];
+      if (!([c.name isEqualToString: @"button"] || isSearch || isSwitcher))
         {
           if (error) *error = TRLoadErrorOfKind(doc, c, @"element",
-                                                @"<window-header> holds <button>s and one <field kind=\"search\">, not <%@>", c.name);
+                                                @"<window-header> holds <button>s, <view-switcher>s and one <field kind=\"search\">, not <%@>", c.name);
           return nil;
         }
       if (isSearch && search)
@@ -4342,7 +4345,7 @@ void TRUpdateThemeTokens(void)
           if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"slot=\"%@\" in <window-header>: use end", slot);
           return nil;
         }
-      [h addItem: wrap kind: isSearch ? @"search" : (c.attributes[@"kind"] ?: @"secondary") slot: slot];
+      [h addItem: wrap kind: isSearch ? @"search" : isSwitcher ? @"view-switcher" : (c.attributes[@"kind"] ?: @"secondary") slot: slot];
     }
   return h;
 }

@@ -150,6 +150,17 @@ static NSButton *TRHeaderItemButton(NSView *v)
 - (NSArray *)tr_placedIdentifiers
 {
   NSArray *order = [TRRolePack headerOrderForActiveTheme];
+  /* A pack whose order predates view switchers: they go just before the
+     search, else before the trailing group, not after the primary. */
+  if (![order containsObject: @"view-switcher"])
+    {
+      NSMutableArray *o = [order mutableCopy] ?: [NSMutableArray array];
+      NSUInteger at = [o indexOfObject: @"search"];
+      if (at == NSNotFound) at = [o indexOfObject: @"end"];
+      if (at == NSNotFound) at = [o count];
+      [o insertObject: @"view-switcher" atIndex: at];
+      order = o;
+    }
   NSMutableArray *ids = [NSMutableArray array];
   NSMutableIndexSet *placed = [NSMutableIndexSet indexSet];
   for (NSString *slot in order)

@@ -478,7 +478,7 @@ static TRRolePack *TRUserBuiltinPack(NSString *themeName)
          for at the end. */
       fallback.toastPlacement = @"bottom";
       fallback.dialogOrder = @[ @"close", @"secondary", @"flat", @"undo", @"destructive", @"primary" ];
-      fallback.headerOrder = @[ @"close", @"secondary", @"flat", @"flexible-space", @"search", @"flexible-space",
+      fallback.headerOrder = @[ @"close", @"secondary", @"flat", @"flexible-space", @"view-switcher", @"search", @"flexible-space",
                                 @"end", @"undo", @"destructive", @"primary" ];
     }
   return fallback;

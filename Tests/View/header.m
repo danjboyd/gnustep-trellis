@@ -238,6 +238,34 @@ int main(void)
         [pw close];
       }
 
+      /* Two view switchers (aimanager-next's All projects bar): taken, in
+         markup order, by the search. */
+      {
+        TRMarkupDocument *vd = [TRMarkupDocument documentWithString:
+          @"<column><window-header title=\"All projects\" subtitle=\"47 projects\">"
+          @"<view-switcher id=\"scopeV\" no-outlet=\"yes\"><view-item title=\"Mine\" selected=\"yes\"/><view-item title=\"Everyone\"/></view-switcher>"
+          @"<view-switcher id=\"lookV\" no-outlet=\"yes\"><view-item title=\"Table\" selected=\"yes\"/><view-item title=\"List\"/></view-switcher>"
+          @"<field kind=\"search\" id=\"findV\" no-outlet=\"yes\" placeholder=\"Search projects\"/>"
+          @"<button id=\"filtersV\" no-outlet=\"yes\">Filters</button>"
+          @"<button id=\"newV\" no-outlet=\"yes\" kind=\"primary\" slot=\"end\">New project</button></window-header></column>"
+          name: @"v.trellis" error: NULL];
+        NSError *verr = nil;
+        TRBoxView *vb = [TRLoader loadDocument: vd owner: nil options: nil error: &verr];
+        if (vb == nil) printf("     load: %s\n", [[verr localizedDescription] UTF8String]);
+        Expect("a window-header takes view switchers, more than one", vb != nil);
+        NSWindow *vw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 900, 200) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [vw setReleasedWhenClosed: NO];
+        [vw setContentView: vb];
+        NSMutableArray *vo = [NSMutableArray array];
+        for (NSToolbarItem *it in [[vw toolbar] items])
+          [vo addObject: [[it itemIdentifier] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier] ? @"|"
+                         : ([[[[it view] subviews] firstObject] identifier] ?: @"?")];
+        NSArray *want = @[ @"filtersV", @"|", @"scopeV", @"lookV", @"findV", @"|", @"newV" ];
+        Expect("...placed by kind: the switchers in markup order just before the search", [vo isEqual: want]);
+        if (![vo isEqual: want]) printf("     order: %s\n", [[vo componentsJoinedByString: @" "] UTF8String]);
+        [vw close];
+      }
       /* slot="end": a secondary or toggle at the trailing group. */
       {
         TRMarkupDocument *ed = [TRMarkupDocument documentWithString:

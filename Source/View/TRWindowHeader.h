@@ -52,6 +52,10 @@ NS_ASSUME_NONNULL_BEGIN
 /* slot "end": placed at the order's "end" (the trailing group), whatever
    its kind. */
 - (void)addItem:(NSView *)item kind:(NSString *)kind slot:(nullable NSString *)slot;
+/* header-title-placement="header": the item showing the title and
+   subtitle (#tr-header-title, #tr-header-subtitle); the window's title is
+   then the app's. -setTitle: and -setSubtitle: update its labels. */
+@property (nonatomic, strong, nullable) NSView *titleItem;
 /* Presses the native toolbar item (header-items="native") whose button
    has this key equivalent; the document's root box asks. */
 - (BOOL)tr_performNativeKeyEquivalent:(NSEvent *)event;

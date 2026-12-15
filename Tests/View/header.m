@@ -384,6 +384,36 @@ int main(void)
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
 
+      /* header-title-placement="header" (winuitheme): the title and
+         subtitle as the header's first item, the window's title the app's. */
+      {
+        TRRolePack *tp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\" header-title-placement=\"header\"></components>" name: @"title pack" error: &err];
+        [TRRolePack registerPack: tp forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *thb = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+          @"<column><window-header id=\"th\" no-outlet=\"yes\" title=\"All projects\" subtitle=\"47 projects\">"
+          @"<button id=\"thNew\" no-outlet=\"yes\" kind=\"primary\">New project</button></window-header></column>"
+          name: @"t.trellis" error: NULL] owner: nil options: nil error: &err];
+        NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 700, 200) styleMask: NSWindowStyleMaskTitled
+                                                      backing: NSBackingStoreBuffered defer: NO];
+        [tw setReleasedWhenClosed: NO];
+        [tw setTitle: @"Example App"];
+        [tw setContentView: thb];
+        TRWindowHeader *th = (TRWindowHeader *)[TRLoader viewWithIdentifier: @"th" inView: thb];
+        NSToolbarItem *firstItem = [[[tw toolbar] items] firstObject];
+        NSTextField *tt = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-header-title" inView: [firstItem view]];
+        NSTextField *ts = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-header-subtitle" inView: [firstItem view]];
+        Expect("header-title-placement=header: the title and subtitle are the header's first item; the window keeps its title",
+               [[tw title] isEqualToString: @"Example App"] && [[tt stringValue] isEqualToString: @"All projects"]
+               && [[ts stringValue] isEqualToString: @"47 projects"]);
+        th.title = @"Mine";
+        th.subtitle = @"";
+        Expect("...setting the header's title updates its label, not the window's; an empty subtitle hides",
+               [[tt stringValue] isEqualToString: @"Mine"] && [[tw title] isEqualToString: @"Example App"] && [ts isHidden]);
+        [tw close];
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
+
       /* The pack's header-button kind: icon over label, borderless. */
       {
         TRRolePack *hp = [TRRolePack packWithComponentsString:

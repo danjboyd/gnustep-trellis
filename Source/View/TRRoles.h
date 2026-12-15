@@ -136,6 +136,15 @@ TR_MAIN_THREAD
    action, confirm= and enabled state still apply. */
 @property (nonatomic, copy, nullable) NSString *headerItems;
 + (NSString *)headerItemsForActiveTheme;
+/* header-title-placement="window|header" on <components> (since 0.13.4):
+   where a <window-header>'s title and subtitle go. window (the default):
+   the window's title (and -setSubtitle:). header: a leading item in the
+   header's own row, a box (kind header-title) holding #tr-header-title and
+   #tr-header-subtitle (kinds header-title-label, header-subtitle-label),
+   the window's title left to the app (WinUI: the app name in the title
+   bar, the page title in the command bar). */
+@property (nonatomic, copy, nullable) NSString *headerTitlePlacement;
++ (NSString *)headerTitlePlacementForActiveTheme;
 
 /* Token values while this pack's theme is active (--tr-radius,
    --tr-space-m, ...; the file form is <theme-tokens>). Packs earlier in

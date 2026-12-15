@@ -110,9 +110,35 @@ static NSButton *TRHeaderItemButton(NSView *v)
 }
 
 - (NSString *)title { return _title; }
+/* The title item's labels follow the title and subtitle; an empty
+   subtitle hides its label. */
+- (void)tr_updateTitleItem
+{
+  NSView *t = [TRLoader viewWithIdentifier: @"tr-header-title" inView: _titleItem];
+  NSView *st = [TRLoader viewWithIdentifier: @"tr-header-subtitle" inView: _titleItem];
+  if ([t isKindOfClass: [NSTextField class]]) [(NSTextField *)t setStringValue: _title ?: @""];
+  if ([st isKindOfClass: [NSTextField class]])
+    {
+      [(NSTextField *)st setStringValue: _subtitle ?: @""];
+      if ([[st superview] isKindOfClass: [TRBoxView class]])
+        [(TRBoxView *)[st superview] setHidden: [_subtitle length] == 0 forSubview: st];
+    }
+  if ([_titleItem isKindOfClass: [TRBoxView class]])
+    {
+      TRBoxView *b = (TRBoxView *)_titleItem;
+      [b invalidateSubview: t];
+      [b invalidateSubview: st];
+      [b.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+      TRRect f = b.node.layoutFrame;
+      [b setFrameSize: NSMakeSize(ceil(f.width), ceil(f.height))];
+      [b layoutTrellis];
+    }
+}
+
 - (void)setTitle:(NSString *)title
 {
   _title = [title copy];
+  if (_titleItem) { [self tr_updateTitleItem]; return; }
   if (_installed && _title) [_installed setTitle: _title];
 }
 
@@ -120,6 +146,7 @@ static NSButton *TRHeaderItemButton(NSView *v)
 - (void)setSubtitle:(NSString *)subtitle
 {
   _subtitle = [subtitle copy];
+  if (_titleItem) { [self tr_updateTitleItem]; return; }
   if (_installed) TRSetWindowSubtitle(_installed, _subtitle);
 }
 
@@ -150,6 +177,8 @@ static NSButton *TRHeaderItemButton(NSView *v)
 - (NSArray *)tr_placedIdentifiers
 {
   NSArray *order = [TRRolePack headerOrderForActiveTheme];
+  /* The title item (header-title-placement="header") leads. */
+  if (![order containsObject: @"title"]) order = [@[ @"title" ] arrayByAddingObjectsFromArray: order];
   /* A pack whose order predates view switchers: they go just before the
      search, else before the trailing group, not after the primary. */
   if (![order containsObject: @"view-switcher"])
@@ -248,8 +277,8 @@ static NSButton *TRHeaderItemButton(NSView *v)
      that has none): the title and subtitle only, no empty command bar. */
   if ([_order count] == 0)
     {
-      if (_title) [w setTitle: _title];
-      if (_subtitle) TRSetWindowSubtitle(w, _subtitle);
+      if (_title && !_titleItem) [w setTitle: _title];
+      if (_subtitle && !_titleItem) TRSetWindowSubtitle(w, _subtitle);
       _installed = w;
       return;
     }
@@ -269,8 +298,8 @@ static NSButton *TRHeaderItemButton(NSView *v)
   /* Native items show the toolbar's own caption under the icon. */
   [_toolbar setDisplayMode: anyNative ? NSToolbarDisplayModeIconAndLabel : NSToolbarDisplayModeIconOnly];
   [w setToolbar: _toolbar];
-  if (_title) [w setTitle: _title];
-  if (_subtitle) TRSetWindowSubtitle(w, _subtitle);
+  if (_title && !_titleItem) [w setTitle: _title];
+  if (_subtitle && !_titleItem) TRSetWindowSubtitle(w, _subtitle);
   _installed = w;
 }
 

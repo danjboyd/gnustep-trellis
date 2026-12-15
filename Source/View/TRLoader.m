@@ -4363,6 +4363,23 @@ void TRUpdateThemeTokens(void)
       return nil;
     }
   TRWindowHeader *h = [[TRWindowHeader alloc] initWithFrame: NSZeroRect];
+  if ([[TRRolePack headerTitlePlacementForActiveTheme] isEqualToString: @"header"])
+    {
+      /* The title and subtitle in the header's own row (WinUI: the page
+         title at the start of the command bar), styled by the pack. */
+      NSString *boxCSS = TRKindCSS(@"header-title", @"default") ?: @"flex-direction: row; align-items: baseline; gap: var(--tr-space-m)";
+      NSString *titleCSS = TRKindCSS(@"header-title-label", @"default") ?: @"font-size: var(--tr-title-font-size); font-weight: bold";
+      NSString *subCSS = TRKindCSS(@"header-subtitle-label", @"default") ?: @"font-size: var(--tr-small-font-size); color: var(--tr-muted)";
+      TRBoxView *tb = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 100, 30)];
+      [tb setStyleDeclarations: TRResolveVars(boxCSS, doc, e)];
+      NSTextField *tl = TRMakeLabel(@"", NO), *sl = TRMakeLabel(@"", NO);
+      [tl setIdentifier: @"tr-header-title"];
+      [sl setIdentifier: @"tr-header-subtitle"];
+      [tb addSubview: tl style: TRResolveVars(titleCSS, doc, e)];
+      [tb addSubview: sl style: TRResolveVars(subCSS, doc, e)];
+      h.titleItem = tb;
+      [h addItem: tb kind: @"title" slot: nil];
+    }
   h.title = a[@"title"];
   h.subtitle = a[@"subtitle"];
   BOOL search = NO;

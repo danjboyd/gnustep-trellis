@@ -195,9 +195,15 @@ plain GNUstep theme and for any theme without a pack of its own.
 ### Packs
 
 In a theme bundle all of it is markup: `<components roles-version="1"
-header-order= dialog-order= toast-placement= header-items=>` holding `<kind element=
+header-order= dialog-order= toast-placement= header-items=
+header-title-placement=>` holding `<kind element=
 name=>declarations</kind>`, `<theme-tokens>--tr-*: values</theme-tokens>`
 (the token values while that theme is active) and the components.
+`header-title-placement="header"` (since 0.13.4) puts a `<window-header>`'s
+title and subtitle in a leading item of the header's own row (kinds
+`header-title`, `header-title-label`, `header-subtitle-label`; ids
+`#tr-header-title`, `#tr-header-subtitle`) and leaves the window's title to
+the app; the default, `window`, titles the window.
 
 A pack is three things, keyed by theme name:
 

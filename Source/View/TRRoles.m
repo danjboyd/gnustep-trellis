@@ -115,6 +115,13 @@ NSArray *TRPopoverKinds(void) { return @[ @"suggestions" ]; }
   return @"view";
 }
 
++ (NSString *)headerTitlePlacementForActiveTheme
+{
+  for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
+    if (p.headerTitlePlacement) return p.headerTitlePlacement;
+  return @"window";
+}
+
 + (NSString *)toastPlacementForActiveTheme
 {
   for (TRRolePack *p in [self packsForTheme: [self activeThemeName]])
@@ -267,6 +274,18 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
           return nil;
         }
       p.headerItems = ra[@"header-items"];
+    }
+  if (ra[@"header-title-placement"])
+    {
+      if (![@[ @"window", @"header" ] containsObject: ra[@"header-title-placement"]])
+        {
+          if (error)
+            *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
+              NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@: <components header-title-placement=\"%@\">: use window or header",
+                                           name, ra[@"header-title-placement"]]}];
+          return nil;
+        }
+      p.headerTitlePlacement = ra[@"header-title-placement"];
     }
   if (ra[@"form-actions-placement"]) p.formActionsPlacement = ra[@"form-actions-placement"];
   if (ra[@"entry-row-meta"]) p.entryRowMeta = ra[@"entry-row-meta"];

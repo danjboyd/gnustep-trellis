@@ -58,6 +58,23 @@ int main(void)
       [m performActionForItemAtIndex: 3];
       Expect("choosing an item sends its action to the owner, its arg as the sender's represented object",
              o.snoozed == 1 && o.notWorth == 0 && [o.lastArg isEqualToString: @"1h"]);
+      /* aimanager-next's ask pane header at 400pt: an icon-only menu
+         button is icon-sized, not its widest item's, so Close stays in. */
+      TRMarkupDocument *h = [TRMarkupDocument documentWithString:
+        @"<column><row style=\"gap: 8px; align-items: center; padding: 8px\"><label>sample-scada</label><spacer/>"
+        @"<button id=\"askmenu\" no-outlet=\"yes\" kind=\"menu\" icon=\"more\" a11y-label=\"More\"><item action=\"notWorth:\" arg=\"7\">Not worth my attention…</item></button>"
+        @"<button id=\"close\" no-outlet=\"yes\">Close</button></row></column>" name: @"h.trellis" error: &err];
+      TRBoxView *hb = [TRLoader loadDocument: h owner: o options: nil error: &err];
+      [hb setFrame: NSMakeRect(0, 0, 400, 60)];
+      [hb layoutTrellis];
+      NSView *am = [TRLoader viewWithIdentifier: @"askmenu" inView: hb], *cl = [TRLoader viewWithIdentifier: @"close" inView: hb];
+      NSRect amr = [hb convertRect: [am bounds] fromView: am], clr = [hb convertRect: [cl bounds] fromView: cl];
+      printf("     icon menu button %.0f wide; Close ends at %.0f of 400\n", NSWidth(amr), NSMaxX(clr));
+      Expect("an icon-only menu button is icon-sized (not its widest item), and Close stays in at 400pt",
+             NSWidth(amr) <= 48 && NSMaxX(clr) <= 400 && NSMaxX(amr) <= NSMinX(clr));
+      Expect("...flat, with no title and no arrow, as an icon button",
+             [[(NSPopUpButton *)am cell] arrowPosition] == NSPopUpNoArrow && [[(NSPopUpButton *)am cell] imagePosition] == NSImageOnly
+             && ![(NSPopUpButton *)am isBordered] && NSWidth(amr) >= 16);
       Expect("action= on the menu button itself is an error",
              [LoadError(@"<row><button kind=\"menu\" action=\"x:\"><item>A</item></button></row>") rangeOfString: @"put action= on its <item>s"].location != NSNotFound);
       Expect("...as is another child",

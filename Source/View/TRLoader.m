@@ -2047,6 +2047,43 @@ static void TRAlignEntryRowLabels(NSView *group)
     }
 }
 
+
+/* A menu button's cell (<button kind="menu">): sized by its own title and
+   icon, not its widest item (a pull-down's default), since the menu that
+   drops down is as wide as it needs regardless (aimanager-next: an ask's
+   icon-only ⋯ was 220pt wide, the width of "Not worth my attention…"). */
+@interface TRMenuButtonCell : NSPopUpButtonCell
+@end
+@implementation TRMenuButtonCell
+- (NSSize)cellSize
+{
+  NSMenuItem *t = [self numberOfItems] > 0 ? [self itemAtIndex: 0] : nil;
+  if (t == nil) return [super cellSize];
+  NSImage *img = [t image];
+  /* libs-gui's pull-down cellSize ignores item images. */
+  NSPopUpButtonCell *one = [[NSPopUpButtonCell alloc] initTextCell: @"" pullsDown: YES];
+  [one addItemWithTitle: [t title] ?: @""];
+  [one setFont: [self font]];
+  [one setControlSize: [self controlSize]];
+  [one setBordered: [self isBordered]];
+  [one setArrowPosition: [self arrowPosition]];
+  NSSize s = [one cellSize];
+  if (img != nil && [self imagePosition] == NSImageOnly)
+    {
+      /* Icon only: an icon button's size in this theme. */
+      NSButtonCell *b = [[NSButtonCell alloc] initImageCell: img];
+      [b setButtonType: NSMomentaryPushInButton];
+      [b setBezelStyle: NSRoundedBezelStyle];
+      [b setBordered: YES];
+      [b setImagePosition: NSImageOnly];
+      NSSize bs = [b cellSize];
+      return NSMakeSize(MAX(bs.width, s.height), MAX(bs.height, s.height));
+    }
+  if (img != nil) s.width += [img size].width + 4;
+  return s;
+}
+@end
+
 @implementation TRLoader
 
 /* The element's white-space, as its unconditional rules and style set it
@@ -3407,12 +3444,24 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       NSPopUpButton *mb = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10) pullsDown: YES];
+      {
+        TRMenuButtonCell *mc = [[TRMenuButtonCell alloc] initTextCell: @"" pullsDown: YES];
+        [mb setCell: mc];
+      }
       [[mb menu] setAutoenablesItems: NO];
       [mb addItemWithTitle: a[@"title"] ?: text ?: @""];
       if (a[@"icon"])
         {
           NSImage *img = TRIconImage(a[@"icon"], 16, TRIconRightToLeft(e));
           if (img) [[mb itemAtIndex: 0] setImage: img];
+          /* Icon only: the icon alone, as GNOME's and WinUI's icon menu
+             buttons (no title, no arrow). */
+          if ([a[@"title"] ?: text ?: @"" length] == 0)
+            {
+              [[mb cell] setImagePosition: NSImageOnly];
+              [[mb cell] setArrowPosition: NSPopUpNoArrow];
+              [mb setBordered: NO];
+            }
         }
       for (TRMarkupElement *c in e.children)
         {

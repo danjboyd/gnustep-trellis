@@ -2029,6 +2029,57 @@ static void TRAlignEntryRowLabels(NSView *group)
 
 @implementation TRLoader
 
+/* The element's white-space, as its unconditional rules and style set it
+   (the last one wins), or nil. */
+static NSString *TRWhiteSpaceOf(TRMarkupDocument *doc, TRMarkupElement *e)
+{
+  NSString *ws = nil;
+  for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+    {
+      if (m.condition != nil || [m.declarations rangeOfString: @"white-space"].location == NSNotFound) continue;
+      for (NSString *d in [m.declarations componentsSeparatedByString: @";"])
+        {
+          NSRange c = [d rangeOfString: @":"];
+          if (c.location == NSNotFound) continue;
+          NSString *k = [[d substringToIndex: c.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if ([k isEqualToString: @"white-space"])
+            ws = [[[d substringFromIndex: NSMaxRange(c)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        }
+    }
+  return ws;
+}
+
+/* An element's text as written. pre and pre-wrap: every space and line
+   break, less a line break right after the start tag and a last line of
+   only spaces before the end tag (the markup's own indentation, as HTML's
+   <pre> drops the first). pre-line: the line breaks, spaces in each line
+   collapsed, empty lines at the ends dropped. */
+static NSString *TRPreformattedText(TRMarkupElement *e, BOOL collapseSpaces)
+{
+  NSMutableString *raw = [NSMutableString string];
+  for (id c in e.content) if ([c isKindOfClass: [NSString class]]) [raw appendString: c];
+  [raw replaceOccurrencesOfString: @"\r\n" withString: @"\n" options: 0 range: NSMakeRange(0, [raw length])];
+  NSMutableArray *lines = [[raw componentsSeparatedByString: @"\n"] mutableCopy];
+  NSCharacterSet *blank = [NSCharacterSet whitespaceCharacterSet];
+  if (collapseSpaces)
+    {
+      for (NSUInteger i = 0; i < [lines count]; i++)
+        {
+          NSMutableArray *w = [NSMutableArray array];
+          for (NSString *p in [lines[i] componentsSeparatedByCharactersInSet: blank]) if ([p length]) [w addObject: p];
+          lines[i] = [w componentsJoinedByString: @" "];
+        }
+      while ([lines count] && [lines[0] length] == 0) [lines removeObjectAtIndex: 0];
+      while ([lines count] && [[lines lastObject] length] == 0) [lines removeLastObject];
+    }
+  else
+    {
+      if ([lines count] > 1 && [lines[0] length] == 0) [lines removeObjectAtIndex: 0];
+      if ([lines count] > 1 && [[lines lastObject] stringByTrimmingCharactersInSet: blank].length == 0) [lines removeLastObject];
+    }
+  return [lines componentsJoinedByString: @"\n"];
+}
+
 static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 {
   NSTextField *f = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
@@ -3154,10 +3205,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       [iv setImageScaling: NSImageScaleProportionallyUpOrDown];
       v = iv;
     }
-  else if ([n isEqualToString: @"label"])
-    v = TRMakeLabel(a[@"text"] ?: text, TRYes(a[@"wraps"]));
-  else if ([n isEqualToString: @"text"])
-    v = TRMakeLabel(a[@"text"] ?: text, YES);
+  else if ([n isEqualToString: @"label"] || [n isEqualToString: @"text"])
+    {
+      /* white-space: pre, pre-wrap or pre-line keeps the markup's line
+         breaks (and pre and pre-wrap its spaces): a message as sent, code,
+         an indented quote (aimanager-next). The text is then laid out over
+         several lines. normal and nowrap: the words, as before. */
+      NSString *ws = TRWhiteSpaceOf(doc, e);
+      BOOL keep = a[@"text"] == nil && ([ws isEqualToString: @"pre"] || [ws isEqualToString: @"pre-wrap"]
+                                        || [ws isEqualToString: @"pre-line"]);
+      NSString *body = a[@"text"] ?: (keep ? TRPreformattedText(e, [ws isEqualToString: @"pre-line"]) : text);
+      v = TRMakeLabel(body, keep || [n isEqualToString: @"text"] || TRYes(a[@"wraps"]));
+    }
   else if ([n isEqualToString: @"popover"])
     {
       /* A popover opened by hover-popover= is anchored to whichever box

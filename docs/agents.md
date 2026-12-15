@@ -225,7 +225,12 @@ font has one (nothing otherwise); in runs it slants if there is none.
   per-side borders `border-top`/`-right`/`-bottom`/`-left: 1px solid
   -tr-separator` and their `-color`/`-style` longhands (since 0.5; sides
   that differ draw square corners); `color`, `font-size`, `font-weight` and `text-align` on text
-  controls; `white-space: nowrap`.
+  controls; `white-space: nowrap`, and on `<label>` and `<text>`
+  `white-space: pre` (spaces and line breaks as written: code, indented
+  text), `pre-wrap` (the same, and long lines wrap) and `pre-line` (line
+  breaks kept, spaces collapsed). A line break right after the start tag
+  and a last line of only spaces before the end tag are the markup's own
+  indentation and are dropped.
 - **Layout transitions (opt-in):** `-tr-layout-transition: 200ms` on a box
   (optionally `linear` or `ease-in-out`; the default is ease-out) makes its
   subviews, and nested boxes' unless they say `none`, glide to their new

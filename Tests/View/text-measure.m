@@ -9,6 +9,7 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRViewMeasure.h"
+#import "TRLoader.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -165,6 +166,32 @@ int main(int argc, char **argv)
       Expect("wrapping off then on: one line, then several",
              NSHeight([label frame]) > oneLine + 0.5);
       Sweep("wrapping back on", root, label);
+    }
+  /* white-space: pre, pre-wrap and pre-line keep the markup's line
+     breaks (aimanager-next); pre keeps leading spaces; normal joins. */
+  @autoreleasepool
+    {
+      NSError *err = nil;
+      TRMarkupDocument *d = [TRMarkupDocument documentWithString:
+        @"<column style=\"padding: 10px; gap: 8px\">\n"
+        @"  <text id=\"pre\" no-outlet=\"yes\" style=\"white-space: pre\">\n    indented line\nsecond line\n  </text>\n"
+        @"  <text id=\"wrap\" no-outlet=\"yes\" style=\"white-space: pre-wrap\">line one\nline two</text>\n"
+        @"  <text id=\"line\" no-outlet=\"yes\" class=\"pl\">\n      first    line\n      second line\n  </text>\n"
+        @"  <text id=\"normal\" no-outlet=\"yes\">collapsed\n  to one</text>\n"
+        @"</column>\n<style> .pl { white-space: pre-line; } </style>"
+        name: @"ws.trellis" error: &err];
+      TRBoxView *b = [TRLoader loadDocument: d owner: nil options: nil error: &err];
+      [b setFrame: NSMakeRect(0, 0, 400, 400)];
+      [b layoutTrellis];
+      NSTextField *(^F)(NSString *) = ^NSTextField *(NSString *i) { return (NSTextField *)[TRLoader viewWithIdentifier: i inView: b]; };
+      CGFloat one = NSHeight([F(@"normal") frame]);
+      Expect("white-space: pre keeps leading spaces and the line break, not the markup's own first and last lines",
+             [[F(@"pre") stringValue] isEqualToString: @"    indented line\nsecond line"] && NSHeight([F(@"pre") frame]) > one * 1.5);
+      Expect("white-space: pre-wrap keeps the line break", [[F(@"wrap") stringValue] isEqualToString: @"line one\nline two"]
+             && NSHeight([F(@"wrap") frame]) > one * 1.5);
+      Expect("white-space: pre-line (from a rule) keeps line breaks and collapses spaces",
+             [[F(@"line") stringValue] isEqualToString: @"first line\nsecond line"] && NSHeight([F(@"line") frame]) > one * 1.5);
+      Expect("normal (no white-space) joins the lines, as before", [[F(@"normal") stringValue] isEqualToString: @"collapsed to one"]);
     }
   printf(gFail ? "TEXTMEASURE FAIL (%d)\n" : "TEXTMEASURE OK\n", gFail);
   return gFail ? 1 : 0;

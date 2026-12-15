@@ -33,6 +33,9 @@ NSString *const TRMarkupErrorKindKey = @"kind";
   NSUInteger _line, _column;
   NSArray *_classes;            /* -classes, split once per class attribute */
   NSString *_classesSource;
+  TRMarkupElement *_source;     /* a copy's element: the parsed one it copies */
+  NSMutableDictionary *_cascades; /* a parsed element's declarations for its copies, by their style key, */
+  NSDictionary *_cascadeTokens;   /* ...under these built-in tokens */
 }
 @end
 
@@ -298,6 +301,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSString *_owner;
   NSError *_error;
   NSMapTable *_customCache;        /* element -> resolved custom properties */
+  NSString *_cascadeKey;           /* a copy: its values in the attributes styles read (nil: not shared) */
   /* Rules by their rightmost compound's id, first class or type, so an
      element is only tested against rules that can match it (Blink and
      Stylo bucket rules the same way). Rebuilt when _rules grows. */
@@ -1180,6 +1184,37 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
 
 - (NSArray<TRMatchedDeclarations *> *)declarationsForElement:(TRMarkupElement *)e
 {
+  /* Copies of a component body with the same values in the attributes
+     styles read match as one another (same tree) unless the body sits in
+     another body's slot (its root's stand-in parent reaches outside): one
+     copy's declarations serve them all, while the built-in tokens are
+     the same. Kept on the parsed element, by the copies' style key. */
+  TRMarkupElement *src = nil;
+  NSDictionary *tokens = nil;
+  if (_cascadeKey != nil && e->_source != nil)
+    {
+      TRMarkupElement *top = e;
+      while (top->_parent != nil) top = top->_parent;
+      if (top->_host == nil)
+        {
+          src = e->_source;
+          tokens = [TRMarkupDocument builtinCustomProperties];
+          if (src->_cascadeTokens != tokens) { src->_cascades = nil; src->_cascadeTokens = tokens; }
+          NSArray *hit = src->_cascades[_cascadeKey];
+          if (hit != nil) return hit;
+        }
+    }
+  NSArray *out = [self tr_resolvedDeclarationsForElement: e];
+  if (src != nil)
+    {
+      if (src->_cascades == nil) src->_cascades = [NSMutableDictionary dictionary];
+      if ([src->_cascades count] < 64) src->_cascades[_cascadeKey] = [out copy];
+    }
+  return out;
+}
+
+- (NSArray<TRMatchedDeclarations *> *)tr_resolvedDeclarationsForElement:(TRMarkupElement *)e
+{
   NSArray *raw = [self rawDeclarationsForElement: e];
   NSDictionary *vars = nil;
   NSMutableArray *out = [NSMutableArray arrayWithCapacity: [raw count]];
@@ -1324,6 +1359,7 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
 {
   TRMarkupElement *c = [TRMarkupElement new];
   c->_name = e->_name;
+  c->_source = e;
   for (NSString *a in e->_attributeOrder) c->_attributes[a] = fn(e->_attributes[a]);
   [c->_attributeOrder setArray: e->_attributeOrder];
   c->_parent = parent;
@@ -1347,9 +1383,11 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
   return c;
 }
 
-- (TRMarkupDocument *)tr_copySubstituting:(NSString *(^)(NSString *))fn validate:(BOOL)validate error:(NSError **)error
+- (TRMarkupDocument *)tr_copySubstituting:(NSString *(^)(NSString *))fn validate:(BOOL)validate
+                                 cascadeKey:(NSString *)cascadeKey error:(NSError **)error
 {
   TRMarkupDocument *d = [[TRMarkupDocument alloc] init];
+  d->_cascadeKey = [cascadeKey copy];
   d->_name = _name;
   d->_src = _src;
   d->_len = d->_pos = _len;

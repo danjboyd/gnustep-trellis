@@ -274,11 +274,13 @@ int main(void)
       if (!reg) printf("     %s\n", [[err localizedDescription] UTF8String]);
       NSArray *uses = @[
         @[@"msg", @{@"from": @"Ada", @"tone": @"plain", @"count": @3, @"flag": @YES, @"tags": @[@"a", @"b"]}],
+        @[@"msg", @{@"from": @"Cy", @"tone": @"plain", @"count": @1}],
         @[@"msg", @{@"from": @"Bo & <Cy> \"quoted\" {x} {{y}} &amp; &lt;", @"tone": @"loud", @"count": @2.5, @"flag": @NO}],
         @[@"msg", @{@"from": @"\uE000\uE001 placeholder characters", @"tone": @"loud plain"}],
         @[@"msg", @{@"tone": @"broken"}],
         @[@"msg", @{}],
         @[@"plain", @{@"t": @"Text"}],
+        @[@"plain", @{@"t": @"Another, its declarations from the first copy's"}],
       ];
       int same = 0;
       for (NSArray *u in uses)
@@ -289,7 +291,7 @@ int main(void)
                       [[[u[1] description] stringByReplacingOccurrencesOfString: @"\n" withString: @" "] UTF8String],
                       [once UTF8String], [text UTF8String]);
         }
-      Expect("a body parsed once and copied per use is the document the text path gives (6 uses, errors too)",
+      Expect("a body parsed once and copied per use is the document the text path gives (8 uses, errors too)",
              reg && same == (int)[uses count]);
       Expect("...a prop in a class that breaks a var() reports it, as parsing does",
              [DescribeUse(r, @"msg", @{@"tone": @"broken"}, YES) rangeOfString: @"var(--nope)"].location != NSNotFound);

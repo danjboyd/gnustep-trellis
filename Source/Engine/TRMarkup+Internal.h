@@ -17,9 +17,14 @@ TR_ASSUME_NONNULL_BEGIN
    if each use had been parsed. validate: check the
    copy's styles as parsing does, for when a value put in can change how
    they resolve (class, id, style, ...); a failure returns nil and the
-   error parsing would have given. */
+   error parsing would have given. cascadeKey: the values put in the
+   attributes styles read (class, id, style, ...), joined; copies with the
+   same key match the same rules, so each element's declarations are
+   worked out once for all of them (not for a body placed in another
+   body's slot). nil: worked out for this copy alone. */
 - (nullable TRMarkupDocument *)tr_copySubstituting:(NSString *(^)(NSString *text))fn
                                           validate:(BOOL)validate
+                                        cascadeKey:(nullable NSString *)cascadeKey
                                              error:(NSError **)error;
 @end
 

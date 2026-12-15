@@ -129,6 +129,7 @@ static NSString *TRPropText(id v)
   NSMutableDictionary *_factories;
   NSMutableDictionary *_components;   /* name -> TRComponentDefinition */
   NSMutableDictionary *_formatters, *_providers;
+  NSSet *_elementNames, *_componentNames;   /* asked for every element a load builds: made once, until a registration */
 }
 
 - (void)registerFormatter:(TRFormatter)f forName:(NSString *)name
@@ -166,6 +167,7 @@ static NSString *TRPropText(id v)
     }
   if (![_schema addElement: name props: props ?: @{} acceptsChildren: accepts error: error]) return NO;
   _factories[name] = [factory copy];
+  _elementNames = nil;
   return YES;
 }
 
@@ -178,10 +180,16 @@ static NSString *TRPropText(id v)
 
 - (NSSet *)elementNames
 {
-  return [[NSSet setWithArray: [_factories allKeys]] setByAddingObjectsFromArray: [_components allKeys]];
+  if (_elementNames == nil)
+    _elementNames = [[NSSet setWithArray: [_factories allKeys]] setByAddingObjectsFromArray: [_components allKeys]];
+  return _elementNames;
 }
 
-- (NSSet *)componentNames { return [NSSet setWithArray: [_components allKeys]]; }
+- (NSSet *)componentNames
+{
+  if (_componentNames == nil) _componentNames = [NSSet setWithArray: [_components allKeys]];
+  return _componentNames;
+}
 
 - (NSArray *)slotNamesForComponent:(NSString *)name
 {
@@ -302,6 +310,7 @@ static NSString *TRPropText(id v)
         }
       if ([p[2] length]) [_schema setSummary: p[2] forElement: d->name];
       _components[d->name] = d;
+      _elementNames = _componentNames = nil;
     }
   return YES;
 }
@@ -480,7 +489,7 @@ static void TRParseDefinitionOnce(TRComponentDefinition *d)
      new tokens dictionary whenever the theme or a pack changes): a set of
      values that checked clean under these tokens needs no second check
      (a list's rows mostly repeat them). */
-  if (!d->keysInStyle) return [d->parsed tr_copySubstituting: fn validate: NO error: error];
+  if (!d->keysInStyle) return [d->parsed tr_copySubstituting: fn validate: NO cascadeKey: @"" error: error];
   NSMutableString *styleKey = [NSMutableString string];
   for (NSString *v in d->styleSlots) { [styleKey appendString: fn(v)]; [styleKey appendString: @"\x1f"]; }
   NSDictionary *tokens = [TRMarkupDocument builtinCustomProperties];
@@ -490,7 +499,7 @@ static void TRParseDefinitionOnce(TRComponentDefinition *d)
       if (d->validTokens != tokens) { d->validTokens = tokens; [d->validStyles removeAllObjects]; }
       known = [d->validStyles containsObject: styleKey];
     }
-  TRMarkupDocument *copy = [d->parsed tr_copySubstituting: fn validate: !known error: error];
+  TRMarkupDocument *copy = [d->parsed tr_copySubstituting: fn validate: !known cascadeKey: styleKey error: error];
   if (copy != nil && !known)
     @synchronized (d)
       {

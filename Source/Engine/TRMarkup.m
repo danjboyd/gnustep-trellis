@@ -467,7 +467,7 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     @"--tr-sidebar": @"-tr-window-background",
     @"--tr-warning": @"-tr-warning-background", @"--tr-warning-text": @"-tr-warning-text",
     @"--tr-warning-foreground": @"-tr-warning-foreground", @"--tr-success-tint": @"-tr-success-tint",
-    @"--tr-error-tint": @"-tr-error-tint", @"--tr-warning-tint": @"-tr-warning-tint",
+    @"--tr-error-tint": @"-tr-error-tint", @"--tr-error-border": @"-tr-error-border", @"--tr-warning-tint": @"-tr-warning-tint",
     @"--tr-highlight": @"Highlight", @"--tr-highlight-text": @"HighlightText",
     @"--tr-mark": @"Mark",
     /* <canvas> (0.14): selection rings, a drop target, alignment guides,

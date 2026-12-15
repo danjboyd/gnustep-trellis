@@ -1260,15 +1260,67 @@ int main(void)
             return (MAX(la, lb) + 0.05) / (MIN(la, lb) + 0.05);
           };
           NSColor *err = rgb(@"-tr-error"), *canvas = rgb(@"Canvas");
+          /* Error text on the backgrounds its controls sit on: Canvas
+             (entry-row status, fallback tags and banners), the window
+             (a sidebar's nav badge), a grouped fill on the window (macOS
+             pack's entry rows) and the error tint on Canvas and on the
+             window (macOS pack's error banner, card and tag). */
+          NSColor *(^over)(NSColor *, NSColor *) = ^NSColor *(NSColor *top, NSColor *under) {
+            CGFloat a = [top alphaComponent];
+            return [NSColor colorWithCalibratedRed: [top redComponent] * a + [under redComponent] * (1 - a)
+                                             green: [top greenComponent] * a + [under greenComponent] * (1 - a)
+                                              blue: [top blueComponent] * a + [under blueComponent] * (1 - a) alpha: 1];
+          };
+          NSColor *win = rgb(@"-tr-window-background");
+          NSColor *tintE = [TRColorFromCSS(@"-tr-error-tint") colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          NSColor *subtle = [TRColorFromCSS(@"-tr-subtle-fill") colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          NSArray *bgs = @[ @[ @"Canvas", canvas ], @[ @"window", win ], @[ @"grouped fill", over(subtle, win) ],
+                            @[ @"error tint on Canvas", over(tintE, canvas) ], @[ @"error tint on window", over(tintE, win) ] ];
+          CGFloat worst = 99;
+          for (NSArray *b in bgs)
+            {
+              CGFloat r = contrast(err, b[1]);
+              printf("     -tr-error on %s: %.2f:1\n", [b[0] UTF8String], r);
+              worst = MIN(worst, r);
+            }
 #ifdef GNUSTEP
-          CGFloat errMin = 4.5;
-#else
-          CGFloat errMin = 3;   /* macOS's own systemRedColor (#ff3b30) is 3.6:1 on white: native, kept */
+          /* GNUstep keeps the theme's red: checked on Canvas and the tint on
+             it (the fallback pack's surfaces). The default theme's mid-grey
+             window is printed, not held to 4.5:1 (any coloured text is low
+             there; Adwaita's window is near white). */
+          worst = MIN(contrast(err, canvas), contrast(err, over(tintE, canvas)));
 #endif
-          printf("     -tr-error on Canvas: %.2f:1\n", contrast(err, canvas));
-          Expect("-tr-error isn't pure #ff0000, and reads on Canvas (4.5:1; 3:1 for macOS's own red)",
+          Expect("-tr-error isn't pure #ff0000, and reads at 4.5:1 on the backgrounds its controls use",
                  err && !([err redComponent] > 0.98 && [err greenComponent] < 0.02 && [err blueComponent] < 0.02)
-                 && contrast(err, canvas) >= errMin);
+                 && worst >= 4.5);
+#ifndef GNUSTEP
+          /* The same in Dark (the dynamic colours resolved under DarkAqua). */
+          if (@available(macOS 11.0, *))
+            {
+              __block CGFloat darkWorst = 99;
+              [[NSAppearance appearanceNamed: NSAppearanceNameDarkAqua] performAsCurrentDrawingAppearance: ^{
+                NSColor *e = rgb(@"-tr-error"), *cv = rgb(@"Canvas"), *wn = rgb(@"-tr-window-background");
+                NSColor *te = [TRColorFromCSS(@"-tr-error-tint") colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+                NSColor *sb = [TRColorFromCSS(@"-tr-subtle-fill") colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+                NSArray *dbgs = @[ @[ @"Canvas", cv ], @[ @"window", wn ], @[ @"grouped fill", over(sb, wn) ],
+                                   @[ @"error tint on Canvas", over(te, cv) ], @[ @"error tint on window", over(te, wn) ] ];
+                for (NSArray *b in dbgs)
+                  {
+                    CGFloat r = contrast(e, b[1]);
+                    printf("     dark: -tr-error on %s: %.2f:1\n", [b[0] UTF8String], r);
+                    darkWorst = MIN(darkWorst, r);
+                  }
+              }];
+              Expect("...and in Dark", darkWorst >= 4.5);
+            }
+#endif
+          NSColor *border = rgb(@"-tr-error-border");
+#ifdef GNUSTEP
+          Expect("-tr-error-border is the error colour (GNUstep)", border && contrast(border, err) < 1.01);
+#else
+          Expect("-tr-error-border keeps systemRedColor (Cocoa: only the text deepens)",
+                 border && contrast(border, [[NSColor systemRedColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace]) < 1.01);
+#endif
           NSColor *acc = rgb(@"AccentColor"), *accText = rgb(@"AccentColorText");
           printf("     AccentColorText on AccentColor: %.2f:1\n", contrast(acc, accText));
           Expect("AccentColorText reads on AccentColor (3:1, a filled button's text)", acc && accText && contrast(acc, accText) >= 3);

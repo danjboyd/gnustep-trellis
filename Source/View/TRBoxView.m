@@ -385,6 +385,33 @@ NSColor *TRColorFromCSS(NSString *css)
       return TRThemeListColor(@[ @"errorTextColor", @"systemRedColor" ])
         ?: TRPerAppearance(@"TRError", TRSRGB(0xC0/255.0, 0x1C/255.0, 0x28/255.0, 1), TRSRGB(0xFF/255.0, 0x7B/255.0, 0x63/255.0, 1));
 #endif
+    /* Cocoa: errors as text read at 4.5:1 on every background their
+       controls sit on: Canvas, the window, a grouped fill and the error
+       tint (roles.m). systemRedColor doesn't (light #ff3b30: 2.5:1 on the
+       tint over the window; dark #ff453a: 3.3:1), nor does Apple's
+       increased-contrast #d70015 on the tint (3.8:1). So: a deeper red in
+       light (#bf0010, 4.6:1 at worst) and a lighter one in dark (#ff8a80,
+       4.9:1), in every appearance including Increase Contrast (higher
+       than Apple's own there). Fills (-tr-error-tint) and borders
+       (-tr-error-border) keep systemRedColor. */
+#ifndef GNUSTEP
+    if ([c isEqualToString: @"-tr-error"])
+      {
+        if (@available(macOS 10.15, *))
+          return [NSColor colorWithName: @"TRErrorText" dynamicProvider: ^NSColor *(NSAppearance *ap) {
+            NSString *m = [ap bestMatchFromAppearancesWithNames: @[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
+                                                                    NSAppearanceNameAccessibilityHighContrastAqua,
+                                                                    NSAppearanceNameAccessibilityHighContrastDarkAqua ]];
+            BOOL dark = [m isEqualToString: NSAppearanceNameDarkAqua]
+                        || [m isEqualToString: NSAppearanceNameAccessibilityHighContrastDarkAqua];
+            return dark ? TRSRGB(0xFF/255.0, 0x8A/255.0, 0x80/255.0, 1) : TRSRGB(0xBF/255.0, 0x00, 0x10/255.0, 1);
+          }];
+        return [NSColor systemRedColor];
+      }
+    if ([c isEqualToString: @"-tr-error-border"]) return [NSColor systemRedColor];
+#else
+    if ([c isEqualToString: @"-tr-error-border"]) return TRColorFromCSS(@"-tr-error");
+#endif
     /* A warning as text straight on a surface (-tr-warning-text needs its
        own light background): libadwaita's warning colours; on Cocoa the
        system orange, darkened in light so it reads on white. */

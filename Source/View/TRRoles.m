@@ -463,7 +463,7 @@ static TRRolePack *TRUserBuiltinPack(NSString *themeName)
                                  @"border-radius: var(--tr-radius); padding: var(--tr-space-xs) var(--tr-space-m)"
                      forElement: @"button" kind: @"primary"];
       [fallback setDeclarations: @"background-color: var(--tr-surface); color: var(--tr-danger); "
-                                 @"border: 1px solid var(--tr-danger); border-radius: var(--tr-radius); "
+                                 @"border: 1px solid var(--tr-error-border); border-radius: var(--tr-radius); "
                                  @"padding: var(--tr-space-xs) var(--tr-space-m)"
                      forElement: @"button" kind: @"destructive"];
       [fallback setDeclarations: @"width: 220px" forElement: @"field" kind: @"search"];

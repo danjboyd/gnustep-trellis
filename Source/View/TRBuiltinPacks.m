@@ -17,7 +17,7 @@ static NSString *const kTRBuiltinPack_NeXT =
   @"  --tr-accent: #000000; --tr-accent-text: #ffffff;\n"
   @"  --tr-highlight: #aaaaaa; --tr-highlight-text: #000000;\n"
   @"  --tr-link: #000000; --tr-mark: #ffffff;\n"
-  @"  --tr-danger: #000000; --tr-error: #000000; --tr-success: #000000; --tr-success-text: #000000;\n"
+  @"  --tr-danger: #000000; --tr-error: #000000; --tr-error-border: #000000; --tr-success: #000000; --tr-success-text: #000000;\n"
   @"  --tr-warning: #ffffff; --tr-warning-text: #000000;\n"
   @"  --tr-radius-s: 0px; --tr-radius: 0px; --tr-radius-l: 0px;\n"
   @"  --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 20px;\n"

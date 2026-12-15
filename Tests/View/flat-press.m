@@ -2,9 +2,10 @@
    (headless; cardtable under GNOME Shell):
    - pressed, its title stays drawn (dark text, not the theme's white
      selected-text colour on a light fill) and a pressed layer darkens it;
-   - on GNUstep a button doesn't take the click that activates its
-     window (as on Cocoa), so that click can't leave it stuck pressed;
-     a panel that becomes key only when needed still lets it through.
+   - on GNUstep a button doesn't take the click that activates the app,
+     so that click can't leave it stuck pressed; a click into another of
+     the app's windows goes through (one click, not two), and a panel
+     that becomes key only when needed always lets it through.
    Prints FLATPRESS OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -171,7 +172,12 @@ int main(void)
                rowClicks == 1 && ![rb.node hasTrellisState: @"pressed"]);
         [kw close];
       }
-      Expect("on GNUstep a button doesn't take the activating click (as on Cocoa)", ![b acceptsFirstMouse: nil]);
+      /* First mouse: refused only for the click that activates the app. */
+      [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
+      Expect("on GNUstep a button doesn't take the click that activates the app", ![b acceptsFirstMouse: nil]);
+      [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.4]];
+      Expect("...but takes a click into another of the app's windows (one click, not two)", [b acceptsFirstMouse: nil]);
+      [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
       NSPanel *p = [[NSPanel alloc] initWithContentRect: NSMakeRect(0, 0, 100, 40) styleMask: NSWindowStyleMaskBorderless
                                                 backing: NSBackingStoreBuffered defer: NO];
       [p setBecomesKeyOnlyIfNeeded: YES];

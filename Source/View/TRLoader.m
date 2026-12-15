@@ -222,6 +222,94 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   BOOL _autohide;          /* GNUstep: -autohidesScrollers, which Trellis does itself */
 }
 
+/* border and border-radius on a <scroll> (aimanager-next's note boxes):
+   its style is its node's in the box around it. The scroll draws its
+   background and border itself, and the clip view and scrollers sit
+   inside the border and padding, as a box's content does. The content
+   isn't clipped to the radius: padding of a third of it keeps square
+   content inside the curve. */
+- (TRNode *)tr_styleNode
+{
+  NSView *sv = [self superview];
+  return [sv isKindOfClass: [TRBoxView class]] ? [(TRBoxView *)sv nodeForSubview: self] : nil;
+}
+
+static CGFloat TRScrollInset(TRNode *n, TREdge e)
+{
+  return n ? MAX(0, [n layoutBorderForEdge: e] + [n layoutPaddingForEdge: e]) : 0;
+}
+
+/* Inner edges in the scroll view's own coordinates. */
+- (void)tr_insetsLeft:(CGFloat *)l right:(CGFloat *)r low:(CGFloat *)lo high:(CGFloat *)hi
+{
+  TRNode *n = [self tr_styleNode];
+  *l = TRScrollInset(n, TREdgeLeft);
+  *r = TRScrollInset(n, TREdgeRight);
+  CGFloat t = TRScrollInset(n, TREdgeTop), b = TRScrollInset(n, TREdgeBottom);
+  *lo = [self isFlipped] ? t : b;
+  *hi = [self isFlipped] ? b : t;
+}
+
+/* The clip view and scrollers, tiled over the whole view, moved inside
+   the insets: an edge in the near half moves in by the near inset, one in
+   the far half by the far one (a scroller keeps its width). -contentSize
+   is the clip view's size, so the content is laid out to fit inside. */
+- (void)tile
+{
+  [super tile];
+  CGFloat l, r, lo, hi;
+  [self tr_insetsLeft: &l right: &r low: &lo high: &hi];
+  if (l <= 0 && r <= 0 && lo <= 0 && hi <= 0) return;
+  NSRect b = [self bounds];
+  CGFloat W = NSWidth(b), H = NSHeight(b);
+  NSArray *parts = @[ [self contentView] ?: [NSNull null], [self verticalScroller] ?: [NSNull null],
+                      [self horizontalScroller] ?: [NSNull null] ];
+  for (id p in parts)
+    {
+      if (p == [NSNull null] || [(NSView *)p superview] != self) continue;
+      NSRect f = [(NSView *)p frame];
+      CGFloat x0 = NSMinX(f) - NSMinX(b), x1 = NSMaxX(f) - NSMinX(b);
+      CGFloat y0 = NSMinY(f) - NSMinY(b), y1 = NSMaxY(f) - NSMinY(b);
+      x0 += x0 <= W / 2 ? l : -r;
+      x1 += x1 <= W / 2 ? l : -r;
+      y0 += y0 <= H / 2 ? lo : -hi;
+      y1 += y1 <= H / 2 ? lo : -hi;
+      [(NSView *)p setFrame: NSMakeRect(NSMinX(b) + x0, NSMinY(b) + y0, MAX(0, x1 - x0), MAX(0, y1 - y0))];
+    }
+}
+
+- (void)drawRect:(NSRect)dirty
+{
+  TRNode *n = [self tr_styleNode];
+  NSDictionary *d = n.style.otherDeclarations;
+  CGFloat bw = n ? [n layoutBorderForEdge: TREdgeTop] : 0;
+  NSString *radius = d[@"border-radius"], *bg = d[@"background-color"] ?: d[@"background"];
+  NSString *bc = d[@"border-color"] ?: d[@"border-top-color"];
+  if (n == nil || (bw <= 0 && radius == nil))
+    {
+      [super drawRect: dirty];
+      return;
+    }
+  NSRect r = [self bounds];
+  CGFloat rad = MIN(MAX(0, [radius doubleValue]), MIN(NSWidth(r), NSHeight(r)) / 2);
+  NSColor *fill = bg ? TRColorFromCSS(bg) : nil;
+  if (fill)
+    {
+      [fill set];
+      [[NSBezierPath bezierPathWithRoundedRect: r xRadius: rad yRadius: rad] fill];
+    }
+  NSColor *stroke = bc ? TRColorFromCSS(bc) : nil;
+  if (bw > 0 && stroke)
+    {
+      NSRect in = NSInsetRect(r, bw / 2, bw / 2);
+      CGFloat ir = MAX(0, rad - bw / 2);
+      NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect: in xRadius: ir yRadius: ir];
+      [p setLineWidth: bw];
+      [stroke set];
+      [p stroke];
+    }
+}
+
 /* Also while a subclass's -layoutContent runs after [super layoutContent]
    (Workforce resizes its content box there): that resize asks for a
    layout, which must lay the box out, not call the subclass again. */
@@ -330,8 +418,10 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
      the scroller is still on: a scroll view without one always has the
      full width. Legacy scrollers keep their column and stay on (turning
      them off would change the content width). */
+  CGFloat insL, insR, insLo, insHi;
+  [self tr_insetsLeft: &insL right: &insR low: &insLo high: &insHi];
   if (_overlay < 0 && [self hasVerticalScroller] && [self frame].size.width > 0)
-    _overlay = fabs(cs.width - [self frame].size.width) < 0.5 ? 1 : 0;
+    _overlay = fabs(cs.width + insL + insR - [self frame].size.width) < 0.5 ? 1 : 0;
 #endif
   /* A scroll view narrower than a legacy scroller: GNUstep's content
      size goes negative where AppKit's stops at 0 (gnustep-trellis #3). */
@@ -362,9 +452,9 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
      GNUstep's own autohide left the column taken. */
   else if (_overlay == 0 && [self autohidesScrollers])
     {
-      CGFloat full = MAX(0, NSWidth([self frame]));
+      CGFloat full = MAX(0, NSWidth([self frame]) - insL - insR);
       [_box.node layoutWithAvailableSize: TRSizeMake(full, NAN) direction: [_box inheritedLayoutDirection]];
-      BOOL needs = ceil(_box.node.layoutFrame.height) > NSHeight([self frame]) + 0.5;
+      BOOL needs = ceil(_box.node.layoutFrame.height) > NSHeight([self frame]) - insLo - insHi + 0.5;
       if (needs != [self hasVerticalScroller]) [self setHasVerticalScroller: needs];
       cs = [self contentSize];
       cs.width = MAX(0, cs.width);
@@ -452,21 +542,26 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
 }
 
 #ifdef GNUSTEP
-/* The activating click (into a window that isn't key) doesn't press a
-   button, as on Cocoa, where buttons don't accept first mouse. GNUstep's
-   do: the press reached the button while the app activated, the release
-   was handled during the activation, and the button's tracking loop was
-   left waiting, stuck pressed, until the next click (cardtable, under
-   GNOME Shell; Dan clicking into Card Table from another app). A panel
-   that becomes key only when needed keeps click-through: its buttons get
-   no other click. */
+/* The click that activates the app (into one of its windows from
+   another app) doesn't press a button: the press reached the button while
+   the app activated, the release was handled during the activation, and
+   the button's tracking loop was left waiting, stuck pressed, until the
+   next click (cardtable, under GNOME Shell; Dan clicking into Card Table
+   from another app). NSWindow activates the app inside the mouse-down,
+   before it asks -acceptsFirstMouse:, so that click is the one within
+   moments of NSApplicationDidBecomeActive. Any other click into a window
+   that isn't key goes through, as stock GNUstep's buttons take it:
+   switching between an app's own windows (a compose window's Send, a
+   title-bar close under Gumdrop) is one click, not two (Dan, Mail). A
+   panel that becomes key only when needed keeps click-through always. */
+BOOL TRAppJustActivated(void);
 static IMP gTRButtonFirstMouse;
 static BOOL TRButtonAcceptsFirstMouse(id self, SEL _cmd, NSEvent *event)
 {
   NSWindow *w = [(NSView *)self window];
-  if ([w isKindOfClass: [NSPanel class]] && [(NSPanel *)w becomesKeyOnlyIfNeeded])
-    return ((BOOL (*)(id, SEL, NSEvent *))gTRButtonFirstMouse)(self, _cmd, event);
-  return NO;
+  BOOL keyOnlyIfNeeded = [w isKindOfClass: [NSPanel class]] && [(NSPanel *)w becomesKeyOnlyIfNeeded];
+  if (!keyOnlyIfNeeded && TRAppJustActivated()) return NO;
+  return ((BOOL (*)(id, SEL, NSEvent *))gTRButtonFirstMouse)(self, _cmd, event);
 }
 
 /* The same click when the window was already key but the app wasn't

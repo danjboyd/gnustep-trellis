@@ -686,6 +686,10 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
           [(NSScrollView *)view setBackgroundColor: c];
           [(NSScrollView *)view setDrawsBackground: YES];
         }
+      /* A border or padding moves the clip view in; the scroll draws its
+         border (TRScrollBox). */
+      [(NSScrollView *)view tile];
+      [view setNeedsDisplay: YES];
       return;
     }
   if ([view isKindOfClass: [NSTextField class]]) TRApplyFieldChrome((NSTextField *)view, decls);

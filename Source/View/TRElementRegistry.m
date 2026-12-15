@@ -53,6 +53,9 @@
   TRMarkupDocument *parsed;     /* nil: this body takes the text path */
   NSArray *keys;                /* placeholder i (U+E000 + i) is {keys[i]} */
   BOOL keysInStyle;             /* a placeholder in class, id, style, ... */
+  NSArray *styleSlots;          /* those attribute values, in element order */
+  NSMutableSet *validStyles;    /* their values in copies that checked clean, */
+  NSDictionary *validTokens;    /* ...under these theme tokens */
 }
 @end
 @implementation TRComponentDefinition
@@ -425,12 +428,18 @@ static void TRParseDefinitionOnce(TRComponentDefinition *d)
   static NSArray *styleAttrs;
   if (styleAttrs == nil) styleAttrs = @[@"class", @"id", @"style", @"dir", @"kind", @"spinner"];
   NSCharacterSet *used = [NSCharacterSet characterSetWithRange: NSMakeRange(TR_PLACEHOLDER_BASE, [keys count])];
-  BOOL inStyle = NO;
+  NSMutableArray *slots = [NSMutableArray array];
   for (TRMarkupElement *e in [doc allElements])
     for (NSString *a in styleAttrs)
-      if ([e.attributes[a] rangeOfCharacterFromSet: used].location != NSNotFound) inStyle = YES;
+      {
+        /* Not there: nothing to check (a message to nil answers location 0,
+           not NSNotFound, so ask only when there's a value). */
+        NSString *v = e.attributes[a];
+        if (v != nil && [v rangeOfCharacterFromSet: used].location != NSNotFound) [slots addObject: v];
+      }
   d->keys = keys;
-  d->keysInStyle = inStyle;
+  d->keysInStyle = [slots count] > 0;
+  d->styleSlots = slots;
   d->parsed = doc;
 }
 
@@ -466,7 +475,29 @@ static void TRParseDefinitionOnce(TRComponentDefinition *d)
     if (len > run) [m appendString: [s substringFromIndex: run]];
     return m;
   };
-  return [d->parsed tr_copySubstituting: fn validate: d->keysInStyle error: error];
+  /* The style checks depend on the tree, which is fixed, the values put
+     in the attributes styles read, and the theme's tokens and kinds (a
+     new tokens dictionary whenever the theme or a pack changes): a set of
+     values that checked clean under these tokens needs no second check
+     (a list's rows mostly repeat them). */
+  if (!d->keysInStyle) return [d->parsed tr_copySubstituting: fn validate: NO error: error];
+  NSMutableString *styleKey = [NSMutableString string];
+  for (NSString *v in d->styleSlots) { [styleKey appendString: fn(v)]; [styleKey appendString: @"\x1f"]; }
+  NSDictionary *tokens = [TRMarkupDocument builtinCustomProperties];
+  BOOL known;
+  @synchronized (d)
+    {
+      if (d->validTokens != tokens) { d->validTokens = tokens; [d->validStyles removeAllObjects]; }
+      known = [d->validStyles containsObject: styleKey];
+    }
+  TRMarkupDocument *copy = [d->parsed tr_copySubstituting: fn validate: !known error: error];
+  if (copy != nil && !known)
+    @synchronized (d)
+      {
+        if (d->validStyles == nil) d->validStyles = [NSMutableSet set];
+        if (d->validTokens == tokens && [d->validStyles count] < 512) [d->validStyles addObject: styleKey];
+      }
+  return copy;
 }
 
 - (void)setSummary:(NSString *)summary forElement:(NSString *)name { [_schema setSummary: summary forElement: name]; }

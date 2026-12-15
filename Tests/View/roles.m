@@ -1536,7 +1536,9 @@ int main(void)
       Expect("lint finds no errors in a roles document", errors == 0);
 
       /* Mail's compose trial: flat and pill buttons, a title field, the
-         entry-row end slot, toggles. */
+         entry-row end slot, toggles. Over the fallback: the macOS pack
+         makes a pill AppKit's recessed button (checked further down). */
+      PinRolePack(@"none");
       {
         TRBoxView *cb = Load(@"<column>"
           @"<entry-row id=\"to\" no-outlet=\"yes\" label=\"To\"><tokens id=\"rcpt\" no-outlet=\"yes\"/>"
@@ -1625,6 +1627,7 @@ int main(void)
         Expect("a style set while a condition matched stays when it stops matching",
                Contains([n2.style cssText], @"margin-left: 3px") && Contains([n2.style cssText], @"border-radius: 999px"));
       }
+      PinRolePack(nil);
 
       /* nav-sidebar, nav-item, view-switcher. */
       {

@@ -2056,6 +2056,7 @@ static void TRAlignEntryRowLabels(NSView *group)
 @interface TRMenuButton : NSPopUpButton
 @end
 @implementation TRMenuButton
+#ifdef GNUSTEP   /* NSMenuView is GNUstep's; Cocoa's pull-down keyboard already works */
 - (BOOL)tr_choosable:(NSInteger)i
 {
   if (i < 0 || i >= [self numberOfItems]) return NO;
@@ -2094,6 +2095,7 @@ static void TRAlignEntryRowLabels(NSView *group)
     for (NSInteger j = 0; j < [self numberOfItems]; j++)
       if ([self tr_choosable: j]) { [mv setHighlightedItemIndex: j]; break; }
 }
+#endif
 @end
 
 /* A menu button's cell (<button kind="menu">): sized by its own title and

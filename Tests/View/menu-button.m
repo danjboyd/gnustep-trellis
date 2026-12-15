@@ -75,6 +75,7 @@ int main(void)
       Expect("...flat, with no title and no arrow, as an icon button",
              [[(NSPopUpButton *)am cell] arrowPosition] == NSPopUpNoArrow && [[(NSPopUpButton *)am cell] imagePosition] == NSImageOnly
              && ![(NSPopUpButton *)am isBordered] && NSWidth(amr) >= 16);
+#ifdef GNUSTEP   /* TRMenuButton's keyboard is GNUstep-only (Cocoa's works already) */
       /* The keyboard: Space opens; Down skips the hidden title slot and the
          separator; disabled items aren't reached; Return chooses and closes. */
       NSWindow *kw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 60) styleMask: NSWindowStyleMaskBorderless
@@ -106,6 +107,7 @@ int main(void)
       Expect("keyboard: Space opens on the first item (not the title slot); Down skips the separator, stops before a disabled one; Up, Return chooses and closes",
              opened && first == 1 && second == 3 && third == 3 && o.notWorth == 1 && ![[mv window] isVisible]);
       [kw close];
+#endif
       Expect("action= on the menu button itself is an error",
              [LoadError(@"<row><button kind=\"menu\" action=\"x:\"><item>A</item></button></row>") rangeOfString: @"put action= on its <item>s"].location != NSNotFound);
       Expect("...as is another child",

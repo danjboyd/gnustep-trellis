@@ -238,6 +238,43 @@ int main(void)
       }
       [w close];
 
+      /* Return in a dialog's textarea types a line break; Ctrl+Return
+         presses the primary (cardtable). */
+      {
+        Owner *to = [Owner new];
+        NSError *terr = nil;
+        TRMarkupDocument *td = [TRMarkupDocument documentWithString:
+          @"<column><label no-outlet=\"yes\">Body</label>"
+          @"<dialog id=\"sendBack\" title=\"New chat\"><textarea id=\"tarea\" no-outlet=\"yes\"/>"
+          @"<button no-outlet=\"yes\" kind=\"secondary\">Cancel</button>"
+          @"<button no-outlet=\"yes\" kind=\"primary\" action=\"doSendBack:\">Start</button></dialog></column>"
+          name: @"t.trellis" error: &terr];
+        TRBoxView *tb = [TRLoader loadDocument: td owner: to options: nil error: &terr];
+        if (tb == nil) printf("     load: %s\n", [[terr localizedDescription] UTF8String]);
+        NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 600, 400) styleMask: NSWindowStyleMaskTitled
+                                                      backing: NSBackingStoreBuffered defer: NO];
+        [tw setReleasedWhenClosed: NO];
+        [tw setContentView: tb];
+        [tb setFrame: NSMakeRect(0, 0, 600, 400)];
+        [tb layoutTrellis];
+        [tw orderFront: nil];
+        [to.sendBack beginForWindow: tw completion: nil];
+        NSView *area = [TRLoader viewWithIdentifier: @"tarea" inView: to.sendBack.contentBox];
+        NSWindow *panel = [area window];
+        [panel makeFirstResponder: area];
+        NSEvent *(^Key)(NSEventModifierFlags) = ^NSEvent *(NSEventModifierFlags m) {
+          return [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: m timestamp: 0
+                              windowNumber: [panel windowNumber] context: nil characters: @"\r"
+               charactersIgnoringModifiers: @"\r" isARepeat: NO keyCode: 36];
+        };
+        BOOL took = [panel performKeyEquivalent: Key(0)];
+        Expect("Return in a dialog's textarea isn't the primary's key equivalent (the textarea gets it)",
+               panel != nil && [panel firstResponder] == area && !took && to.sent == 0);
+        took = [panel performKeyEquivalent: Key(NSEventModifierFlagControl)];
+        Expect("...Ctrl+Return there presses the primary", took && to.sent == 1);
+        [tw close];
+      }
+
       Expect("two content children are an error", Contains(ErrorText(
         @"<column><dialog><field/><field/><button>OK</button></dialog></column>"), @"one content element"));
       Expect("confirm= off a button is an error", Contains(ErrorText(

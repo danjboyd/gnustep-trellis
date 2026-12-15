@@ -13,9 +13,44 @@
 
 @interface TRDialogPanel : NSPanel
 @end
+/* The shown, enabled button whose key equivalent is Return. */
+static NSButton *TRDefaultButtonIn(NSView *v)
+{
+  if ([v isKindOfClass: [NSButton class]] && [[(NSButton *)v keyEquivalent] isEqualToString: @"\r"]
+      && [(NSButton *)v isEnabled] && ![v isHiddenOrHasHiddenAncestor])
+    return (NSButton *)v;
+  for (NSView *s in [v subviews])
+    {
+      NSButton *b = TRDefaultButtonIn(s);
+      if (b) return b;
+    }
+  return nil;
+}
+
 @implementation TRDialogPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)canBecomeMainWindow { return NO; }
+
+/* Return in a multi-line text view (a dialog's <textarea>) types a line
+   break, not the primary's key equivalent; Ctrl or Command with Return
+   presses the primary there (cardtable). A field keeps Return. */
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+  NSResponder *fr = [self firstResponder];
+  BOOL multiLine = [fr isKindOfClass: [NSTextView class]] && ![(NSTextView *)fr isFieldEditor] && [(NSTextView *)fr isEditable];
+  NSString *chars = [event charactersIgnoringModifiers];
+  BOOL isReturn = [chars isEqualToString: @"\r"] || [chars isEqualToString: @"\n"] || [chars isEqualToString: @"\x03"];
+  if (multiLine && isReturn && [event type] == NSEventTypeKeyDown)
+    {
+      NSEventModifierFlags m = [event modifierFlags] & (NSEventModifierFlagControl | NSEventModifierFlagCommand);
+      if (m == 0) return NO;   /* the text view gets the key: a line break */
+      NSButton *b = TRDefaultButtonIn([self contentView]);
+      if (b == nil) return NO;
+      [b performClick: nil];
+      return YES;
+    }
+  return [super performKeyEquivalent: event];
+}
 @end
 
 @interface TRDialogRelay : NSObject

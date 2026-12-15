@@ -1,0 +1,11 @@
+{
+  "name": "trellis",
+  "owner": { "name": "Trellis" },
+  "plugins": [
+    {
+      "name": "trellis",
+      "source": "./claude-plugin",
+      "description": "Write, lint and render Trellis layouts for GNUstep and Cocoa apps."
+    }
+  ]
+}

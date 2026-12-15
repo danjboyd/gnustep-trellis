@@ -9,6 +9,8 @@
                                                  allow-list, as exported by
                                                  TRElementRegistry: every
                                                  element and prop error
+     trellis-lint --print-roles                  the roles and their props
+                                                 (Trellis's fallback pack)
 
    Copyright (C) 2026 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
@@ -640,6 +642,14 @@ int main(int argc, const char **argv)
             gTokensOnly = YES;
           else if ([a isEqualToString: @"--roles"])
             gRoles = YES;
+          else if ([a isEqualToString: @"--print-roles"])
+            {
+              /* The roles and their props, as Trellis defines them (the
+                 fallback pack's source): a reference for writers and
+                 agents (claude-plugin's skill ships it). */
+              printf("%s", [TRFallbackRolesSource() UTF8String]);
+              return 0;
+            }
           else if ([a isEqualToString: @"--schema"] && i + 1 < argc)
             {
               NSString *sp = args[++i];
@@ -659,7 +669,7 @@ int main(int argc, const char **argv)
         }
       if ([inputs count] == 0)
         {
-          fprintf(stderr, "usage: trellis-lint frames.json... | Screen.trellis [--owner Owner.h] [--schema Schema.json] [--tokens-only] [--roles]\n");
+          fprintf(stderr, "usage: trellis-lint frames.json... | Screen.trellis [--owner Owner.h] [--schema Schema.json] [--tokens-only] [--roles] | --print-roles\n");
           return 2;
         }
       for (NSString *path in inputs)

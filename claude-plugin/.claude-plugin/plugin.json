@@ -1,0 +1,10 @@
+{
+  "name": "trellis",
+  "version": "0.1.0",
+  "description": "Write Trellis layouts (.trellis: markup plus CSS for GNUstep and Cocoa apps) well: a writing skill with the roles and patterns, trellis-lint run after every edit, and a headless render to look at the result.",
+  "author": { "name": "Trellis" },
+  "homepage": "https://github.com/danjboyd/gnustep-trellis",
+  "repository": "https://github.com/danjboyd/gnustep-trellis",
+  "license": "LGPL-2.1-or-later",
+  "keywords": ["gnustep", "cocoa", "appkit", "layout", "css", "trellis"]
+}

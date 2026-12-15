@@ -1,0 +1,340 @@
+<components roles-version="1">
+<style>
+  .tr-tag { align-self: flex-start; align-items: center; padding: 1px var(--tr-space-s); border-radius: 999px;
+            background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-tag-label { font-size: var(--tr-small-font-size); }
+  .tr-tag-accent { background-color: var(--tr-accent); border-color: var(--tr-accent); }
+  .tr-tag-accent .tr-tag-label { color: var(--tr-accent-text); }
+  .tr-tag-warning { background-color: var(--tr-warning); border-color: var(--tr-warning); }
+  .tr-tag-warning .tr-tag-label { color: var(--tr-warning-text); }
+  .tr-tag-success { border-color: var(--tr-accent); }
+  .tr-tag-success .tr-tag-label { color: var(--tr-accent); }
+  .tr-tag-error { border-color: var(--tr-danger); }
+  .tr-tag-error .tr-tag-label { color: var(--tr-danger); }
+  .tr-badge { align-self: center; align-items: center; padding: 0 var(--tr-space-s); border-radius: 999px;
+              background-color: var(--tr-muted); }
+  .tr-badge-label { color: var(--tr-window); font-size: var(--tr-small-font-size); }
+  .tr-card { gap: var(--tr-space-s); padding: var(--tr-space-m); border-radius: var(--tr-radius-l);
+             background-color: var(--tr-surface); border: 1px solid var(--tr-muted); }
+  .tr-card-info { border-color: var(--tr-accent); }
+  .tr-card-success { border-color: var(--tr-success); }
+  .tr-card-warning { border-color: var(--tr-warning-text); }
+  .tr-card-error { border-color: var(--tr-danger); }
+  .tr-group { gap: var(--tr-space-s); }
+  .tr-group-heading { font-weight: bold; }
+  .tr-group-description { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+  .tr-group-body { border: 1px solid var(--tr-border); border-radius: var(--tr-radius); background-color: var(--tr-surface);
+                   -tr-separators: 1px solid var(--tr-border); }
+  .tr-empty-state { flex-grow: 1; align-items: center; justify-content: center; gap: var(--tr-space-m);
+                    padding: var(--tr-space-xl); }
+  .tr-empty-state-icon { width: 32px; height: 32px; }
+  .tr-empty-state-icon- { display: none; }
+  .tr-empty-state-title { font-size: var(--tr-title-font-size); font-weight: bold; }
+  .tr-empty-state-text { color: var(--tr-muted); text-align: center; }
+  .tr-empty-state-actions { gap: var(--tr-space-s); }
+  .tr-empty-state-compact-yes { flex-grow: 0; gap: var(--tr-space-s); padding: var(--tr-space-m) 0; }
+  .tr-empty-state-compact-yes .tr-empty-state-icon { width: 24px; height: 24px; }
+  .tr-form-actions { align-items: center; justify-content: flex-end; gap: var(--tr-space-m); padding: var(--tr-space-m); }
+  .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: var(--tr-space-xs); }
+  .tr-form-actions-buttons { align-items: center; gap: var(--tr-space-s); flex-shrink: 0; }
+  .tr-avatar { border-radius: 999px; align-items: center; justify-content: center; flex-shrink: 0; align-self: center; }
+  .tr-avatar-initials { font-weight: bold; }
+  .tr-avatar-group { align-items: center; align-self: flex-start; }
+  .tr-avatar-group-more { background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-avatar-group-more .tr-avatar-initials { color: var(--tr-text); }
+  .tr-avatar-color-1 { background-color: var(--tr-avatar-1); } .tr-avatar-color-1 .tr-avatar-initials { color: var(--tr-avatar-1-text); }
+  .tr-avatar-color-2 { background-color: var(--tr-avatar-2); } .tr-avatar-color-2 .tr-avatar-initials { color: var(--tr-avatar-2-text); }
+  .tr-avatar-color-3 { background-color: var(--tr-avatar-3); } .tr-avatar-color-3 .tr-avatar-initials { color: var(--tr-avatar-3-text); }
+  .tr-avatar-color-4 { background-color: var(--tr-avatar-4); } .tr-avatar-color-4 .tr-avatar-initials { color: var(--tr-avatar-4-text); }
+  .tr-avatar-color-5 { background-color: var(--tr-avatar-5); } .tr-avatar-color-5 .tr-avatar-initials { color: var(--tr-avatar-5-text); }
+  .tr-avatar-color-6 { background-color: var(--tr-avatar-6); } .tr-avatar-color-6 .tr-avatar-initials { color: var(--tr-avatar-6-text); }
+  .tr-avatar-color-7 { background-color: var(--tr-avatar-7); } .tr-avatar-color-7 .tr-avatar-initials { color: var(--tr-avatar-7-text); }
+  .tr-avatar-color-8 { background-color: var(--tr-avatar-8); } .tr-avatar-color-8 .tr-avatar-initials { color: var(--tr-avatar-8-text); }
+  .tr-avatar-color-9 { background-color: var(--tr-avatar-9); } .tr-avatar-color-9 .tr-avatar-initials { color: var(--tr-avatar-9-text); }
+  .tr-avatar-color-10 { background-color: var(--tr-avatar-10); } .tr-avatar-color-10 .tr-avatar-initials { color: var(--tr-avatar-10-text); }
+  .tr-avatar-color-11 { background-color: var(--tr-avatar-11); } .tr-avatar-color-11 .tr-avatar-initials { color: var(--tr-avatar-11-text); }
+  .tr-avatar-color-12 { background-color: var(--tr-avatar-12); } .tr-avatar-color-12 .tr-avatar-initials { color: var(--tr-avatar-12-text); }
+  .tr-avatar-color-13 { background-color: var(--tr-avatar-13); } .tr-avatar-color-13 .tr-avatar-initials { color: var(--tr-avatar-13-text); }
+  .tr-avatar-color-14 { background-color: var(--tr-avatar-14); } .tr-avatar-color-14 .tr-avatar-initials { color: var(--tr-avatar-14-text); }
+  .tr-person { align-items: center; gap: var(--tr-space-s); align-self: flex-start; }
+  .tr-person-picture { width: 28px; height: 28px; border-radius: 999px; background-color: var(--tr-accent);
+                       align-items: center; justify-content: center; flex-shrink: 0; }
+  .tr-person-initials { color: var(--tr-accent-text); font-size: var(--tr-small-font-size); font-weight: bold; }
+  .tr-person-image { width: 28px; height: 28px; }
+  .tr-person-remove-no { display: none; }
+  .tr-page { flex-grow: 1; align-items: center; padding: var(--tr-space-l) var(--tr-space-m); }
+  .tr-page-body { width: 100%; max-width: 640px; gap: var(--tr-space-l); }
+  .tr-banner { align-items: center; gap: var(--tr-space-s) var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);
+               flex-wrap: wrap; background-color: var(--tr-surface); border-bottom: 1px solid var(--tr-border); }
+  .tr-banner-text { flex-grow: 1; flex-shrink: 1; flex-basis: 200px; min-width: 160px; }
+  .tr-banner-actions { margin-left: auto; }
+  .tr-banner-title { font-weight: bold; flex-shrink: 0; }
+  .tr-banner-warning .tr-banner-title { color: var(--tr-warning-text); }
+  .tr-banner-error .tr-banner-title { color: var(--tr-danger); }
+  .tr-banner-actions { gap: var(--tr-space-s); }
+  .tr-banner-warning { background-color: var(--tr-warning); }
+  .tr-banner-warning .tr-banner-text { color: var(--tr-warning-text); }
+  .tr-banner-error .tr-banner-text { color: var(--tr-danger); }
+  .tr-row-list { gap: var(--tr-space-xs); }
+  .tr-row-list-head { align-items: baseline; gap: var(--tr-space-s); }
+  .tr-row-list-heading { font-weight: bold; }
+  .tr-row-list-head-space { flex-grow: 1; }
+  .tr-row-list-head-end { align-items: center; gap: var(--tr-space-s); }
+  .tr-list-row-detail { gap: var(--tr-space-xs); flex-wrap: wrap; padding-top: var(--tr-space-xs); }
+  .tr-row-list-count { color: var(--tr-muted); }
+  .tr-row-list-toggle { align-self: center; width: 24px; height: 24px; margin-inline-start: -4px; }
+  .tr-row-list-foldable-no { display: none; }
+  .tr-disclosure { gap: var(--tr-space-xs); }
+  .tr-disclosure-head { align-items: center; }
+  .tr-disclosure-toggle { color: var(--tr-muted); }
+  .tr-disclosure-content { gap: var(--tr-space-xs); padding-inline-start: 20px; }
+  .tr-row-list-rows { border: 1px solid var(--tr-border); border-radius: var(--tr-radius); background-color: var(--tr-surface);
+                      -tr-separators: 1px solid var(--tr-border); }
+  .tr-list-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }
+  .tr-row-list-rows > .tr-list-row:first-child, .tr-group-body > .tr-list-row:first-child {
+    border-top-left-radius: calc(var(--tr-radius) - 1px); border-top-right-radius: calc(var(--tr-radius) - 1px); }
+  .tr-row-list-rows > .tr-list-row:last-child, .tr-group-body > .tr-list-row:last-child {
+    border-bottom-left-radius: calc(var(--tr-radius) - 1px); border-bottom-right-radius: calc(var(--tr-radius) - 1px); }
+  .tr-list-row-start { align-items: center; gap: var(--tr-space-xs); }
+  .tr-list-row-end { align-items: center; gap: var(--tr-space-xs); }
+  .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  .tr-list-row-subtitle { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+  .tr-list-row-meta { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+  .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }
+  .tr-list-row-selected-yes { background-color: var(--tr-highlight); }
+  .tr-list-row-selected-yes .tr-list-row-title { color: var(--tr-highlight-text); }
+  .tr-toast { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);
+              border-radius: var(--tr-radius-l); background-color: var(--tr-text); }
+  .tr-toast-text { color: var(--tr-window); }
+  .tr-toast-actions { gap: var(--tr-space-s); }
+  .tr-dialog { width: 380px; gap: var(--tr-space-m); padding: var(--tr-space-l);
+               background-color: var(--tr-window); border: 1px solid var(--tr-border); border-radius: var(--tr-radius-l); }
+  .tr-dialog-title { font-size: var(--tr-title-font-size); font-weight: bold; }
+  .tr-dialog-actions { justify-content: flex-end; gap: var(--tr-space-s); }
+  .tr-nav-sidebar { gap: 2px; padding: var(--tr-space-s); }
+  .tr-nav-item { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-xs) var(--tr-space-s);
+                 border-radius: var(--tr-radius); }
+  .tr-nav-item-selected-yes { background-color: var(--tr-highlight); }
+  .tr-nav-item-selected-yes .tr-nav-item-title { color: var(--tr-highlight-text); }
+  .tr-nav-item-icon { width: 16px; height: 16px; }
+  .tr-nav-item-icon- { display: none; }
+  .tr-nav-item-space { flex-grow: 1; }
+  .tr-nav-item-badge { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+  .tr-nav-item-badge- { display: none; }
+  .tr-nav-item-badge-kind-accent { color: var(--tr-accent); font-weight: bold; }
+  .tr-nav-item-badge-kind-warning { color: var(--tr-warning-text); font-weight: bold; }
+  .tr-nav-item-badge-kind-error { color: var(--tr-danger); font-weight: bold; }
+  .tr-nav-item-key { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+  .tr-entry-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }
+  .tr-entry-row-label { color: var(--tr-muted); flex-shrink: 0; }
+  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  .tr-entry-row-end { align-items: center; gap: var(--tr-space-xs); }
+  .tr-switch-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }
+  .tr-switch-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  .tr-switch-row-subtitle { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+  .tr-switch-row-end { align-items: center; flex-shrink: 0; gap: var(--tr-space-s); }
+  .tr-switch-row-start { align-items: center; flex-shrink: 0; }
+  .tr-switch-row-state { color: var(--tr-muted); }
+  .tr-kbd { align-self: center; padding: 0 var(--tr-space-xs); border: 1px solid var(--tr-border);
+            border-bottom-width: 2px; border-radius: var(--tr-radius-s); background-color: var(--tr-surface); }
+  .tr-kbd-label { font-size: var(--tr-small-font-size); }
+  .tr-entry-row-meta { gap: var(--tr-space-s); margin: 0 var(--tr-space-m) var(--tr-space-s) var(--tr-space-m); }
+  .tr-entry-row-help { color: var(--tr-muted); font-size: 11px; flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  .tr-entry-row-status { font-size: 11px; flex-shrink: 0; }
+  .tr-entry-row-status-success { color: var(--tr-success-text); }
+  .tr-entry-row-status-error { color: var(--tr-error); }
+  .tr-entry-row-count { color: var(--tr-muted); font-size: 11px; flex-shrink: 0; }
+</style>
+<kind element="label" name="title">font-size: 20px; font-weight: bold</kind>
+<kind element="label" name="subtitle">font-size: var(--tr-title-font-size); font-weight: bold</kind>
+<kind element="label" name="body-strong">font-weight: bold</kind>
+<kind element="label" name="caption">font-size: var(--tr-small-font-size); color: var(--tr-muted)</kind>
+<kind element="label" name="caption-heading">font-size: var(--tr-small-font-size); font-weight: bold</kind>
+<kind element="label" name="dim">color: var(--tr-muted)</kind>
+<kind element="list-row" name="focus">outline: 2px solid var(--tr-accent); outline-offset: -2px</kind>
+<component name="tag" description="A short status label on a row">
+  <prop name="kind" type="enum" values="neutral, accent, warning, success, error" default="neutral"/>
+  <prop name="text" type="string" default=""/>
+  <row class="tr-tag tr-tag-{kind}"><label id="tr-tag-text" class="tr-tag-label">{text}</label></row>
+</component>
+<component name="badge" description="A count">
+  <prop name="count" type="string" default=""/>
+  <row class="tr-badge"><label class="tr-badge-label">{count}</label></row>
+</component>
+<component name="card" description="A grouped block of content; kind tints it as a callout">
+  <prop name="kind" type="enum" values="neutral, info, success, warning, error" default="neutral"/>
+  <column class="tr-card tr-card-{kind}"><slot/></column>
+</component>
+<component name="group" description="A titled set of rows">
+  <prop name="heading" type="string" default=""/>
+  <prop name="description" type="string" default=""/>
+  <column class="tr-group">
+    <label class="tr-group-heading">{heading}</label>
+    <label class="tr-group-description" wraps="yes">{description}</label>
+    <column class="tr-group-body"><slot/></column>
+  </column>
+</component>
+<component name="empty-state" description="Nothing to show yet">
+  <prop name="title" type="string" default=""/>
+  <prop name="text" type="string" default=""/>
+  <prop name="compact" type="enum" values="no, yes" default="no"/>
+  <column class="tr-empty-state tr-empty-state-compact-{compact}">
+    <label class="tr-empty-state-icon tr-empty-state-icon-{icon}" icon="{icon}"/>
+    <label class="tr-empty-state-title">{title}</label>
+    <label id="tr-empty-state-text" class="tr-empty-state-text" wraps="yes">{text}</label>
+    <row class="tr-empty-state-actions"><slot/></row>
+  </column>
+</component>
+<component name="banner" description="A lasting message across the window">
+  <prop name="kind" type="enum" values="info, warning, error, success" default="info"/>
+  <prop name="text" type="string" default=""/>
+  <prop name="title" type="string" default=""/>
+  <row class="tr-banner tr-banner-{kind}">
+    <label id="tr-banner-title" class="tr-banner-title">{title}</label>
+    <label id="tr-banner-text" class="tr-banner-text" wraps="yes">{text}</label>
+    <row class="tr-banner-actions"><slot/></row>
+  </row>
+</component>
+<component name="row-list" description="A list of things to act on">
+  <prop name="heading" type="string" default=""/>
+  <prop name="count" type="string" default=""/>
+  <prop name="foldable" type="boolean" default="no"/>
+  <prop name="folded" type="boolean" default="no"/>
+  <prop name="action" type="string" default=""/>
+  <prop name="autosave" type="string" default=""/>
+  <column class="tr-row-list">
+    <row class="tr-row-list-head"><label class="tr-row-list-heading">{heading}</label><label class="tr-row-list-count">{count}</label><button id="tr-fold-toggle" class="tr-row-list-toggle tr-row-list-foldable-{foldable}" bordered="no" icon="chevron-down"/><box class="tr-row-list-head-space"/><row class="tr-row-list-head-end"><slot name="heading-end"/></row></row>
+    <column class="tr-row-list-rows"><slot/></column>
+  </column>
+</component>
+<component name="list-row" description="One row of a row-list">
+  <prop name="title" type="string" default=""/>
+  <prop name="subtitle" type="string" default=""/>
+  <prop name="meta" type="string" default=""/>
+  <prop name="unread" type="boolean" default="no"/>
+  <prop name="selected" type="boolean" default="no"/>
+  <prop name="action" type="string" default=""/>
+  <row class="tr-list-row tr-list-row-unread-{unread} tr-list-row-selected-{selected}">
+    <row class="tr-list-row-start"><label class="tr-list-row-icon tr-list-row-icon-{icon}" icon="{icon}"/><slot name="start"/></row>
+    <column class="tr-list-row-text"><label class="tr-list-row-title">{title}</label><label class="tr-list-row-subtitle">{subtitle}</label><row class="tr-list-row-detail"><slot name="detail"/></row></column>
+    <label class="tr-list-row-meta">{meta}</label>
+    <row class="tr-list-row-end"><slot name="end"/></row>
+  </row>
+</component>
+<component name="toast" description="A passing message with an undo">
+  <prop name="text" type="string" default=""/>
+  <prop name="timeout" type="number" min="0" default="5"/>
+  <row class="tr-toast">
+    <label id="tr-toast-text" class="tr-toast-text">{text}</label>
+    <row class="tr-toast-actions"><slot/></row>
+  </row>
+</component>
+<component name="dialog" description="A question the window asks">
+  <prop name="title" type="string" default=""/>
+  <prop name="text" type="string" default=""/>
+  <column class="tr-dialog">
+    <label id="tr-dialog-title" class="tr-dialog-title" wraps="yes">{title}</label>
+    <label id="tr-dialog-text" class="tr-dialog-text" wraps="yes">{text}</label>
+    <column class="tr-dialog-content"><slot/></column>
+    <row id="tr-dialog-actions" class="tr-dialog-actions"/>
+  </column>
+</component>
+<component name="nav-sidebar" description="The window's top-level places">
+  <column class="tr-nav-sidebar"><slot/></column>
+</component>
+<component name="nav-item" description="One place in a nav-sidebar">
+  <prop name="title" type="string" required="yes"/>
+  <prop name="action" type="string" required="yes"/>
+  <prop name="badge" type="string" default=""/>
+  <prop name="key" type="string" default=""/>
+  <prop name="selected" type="boolean" default="no"/>
+  <prop name="badge-kind" type="enum" values="neutral, accent, warning, error" default="neutral"/>
+  <row class="tr-nav-item tr-nav-item-selected-{selected}">
+    <label class="tr-nav-item-icon tr-nav-item-icon-{icon}" icon="{icon}"/>
+    <button class="tr-nav-item-title" bordered="no" action="{action}" arg="{arg}">{title}</button>
+    <box class="tr-nav-item-space"/>
+    <label class="tr-nav-item-badge tr-nav-item-badge-kind-{badge-kind} tr-nav-item-badge-{badge}">{badge}</label>
+    <label class="tr-nav-item-key">{key}</label>
+  </row>
+</component>
+<component name="disclosure" description="A line that opens to show more (an expander)">
+  <prop name="title" type="string" required="yes"/>
+  <prop name="expanded" type="boolean" default="no"/>
+  <prop name="action" type="string" default=""/>
+  <prop name="autosave" type="string" default=""/>
+  <column class="tr-disclosure tr-disclosure-expanded-{expanded}">
+    <row class="tr-disclosure-head"><button id="tr-fold-toggle" class="tr-disclosure-toggle" bordered="no" icon="chevron-right">{title}</button></row>
+    <column class="tr-disclosure-content"><slot/></column>
+  </column>
+</component>
+<component name="form-actions" description="A form's commit buttons (and a hint), placed by the pack">
+  <row class="tr-form-actions">
+    <row class="tr-form-actions-hint"><slot name="hint"/></row>
+    <row class="tr-form-actions-buttons"><slot/></row>
+  </row>
+</component>
+<component name="avatar" description="A person's initials on a colour picked from their name (AdwAvatar)">
+  <prop name="name" type="string" required="yes"/>
+  <prop name="size" type="number" min="16" max="128" default="32"/>
+  <row class="tr-avatar tr-avatar-color-{color}"><label id="tr-avatar-initials" class="tr-avatar-initials">{initials}</label></row>
+</component>
+<component name="avatar-group" description="People's avatars stacked, each overlapping the last (a chat's members)">
+  <prop name="max" type="number" min="1" max="20" default="3"/>
+  <prop name="size" type="number" min="16" max="128" default="24"/>
+  <row class="tr-avatar-group"><slot/><row id="tr-avatar-group-more" class="tr-avatar tr-avatar-group-more"><label id="tr-avatar-group-more-text" class="tr-avatar-initials">{more}</label></row></row>
+</component>
+<component name="person" description="A person: their picture (or initials) and name, optionally removable">
+  <prop name="name" type="string" default=""/>
+  <prop name="initials" type="string" default=""/>
+  <prop name="image" type="string" default=""/>
+  <prop name="removable" type="enum" values="no, yes" default="no"/>
+  <row class="tr-person">
+    <row class="tr-person-picture">
+      <label id="tr-person-initials" class="tr-person-initials">{initials}</label>
+      <image id="tr-person-image" class="tr-person-image" name="{image}"/>
+    </row>
+    <label id="tr-person-name" class="tr-person-name">{name}</label>
+    <row class="tr-person-remove-{removable}"><slot name="remove"/></row>
+  </row>
+</component>
+<component name="page" description="A page of content, centred at a readable width (AdwClamp)">
+  <column class="tr-page"><column class="tr-page-body"><slot/></column></column>
+</component>
+<component name="switch-row" description="An on/off setting: a title (and subtitle) with a switch at the end">
+  <prop name="title" type="string" default=""/>
+  <prop name="subtitle" type="string" default=""/>
+  <row class="tr-switch-row">
+    <row class="tr-switch-row-start"><slot name="start"/></row>
+    <column class="tr-switch-row-text">
+      <label class="tr-switch-row-title" wraps="yes">{title}</label>
+      <label class="tr-switch-row-subtitle" wraps="yes">{subtitle}</label>
+    </column>
+    <row class="tr-switch-row-end"><label id="tr-switch-row-state" class="tr-switch-row-state"></label><slot/></row>
+  </row>
+</component>
+<component name="kbd" description="A key, as on the keyboard (a keycap)">
+  <prop name="text" type="string" default=""/>
+  <row class="tr-kbd"><label id="tr-kbd-text" class="tr-kbd-label">{text}</label></row>
+</component>
+<component name="entry-row" description="A labelled field (a field, tokens or textarea child)">
+  <prop name="label" type="string" default=""/>
+  <prop name="help" type="string" default=""/>
+  <prop name="invalid" type="string" default=""/>
+  <prop name="status" type="string" default=""/>
+  <prop name="status-kind" type="enum" values="none, success, error" default="none"/>
+  <prop name="count" type="string" default=""/>
+  <prop name="layout" type="enum" values="stacked, inline" default="stacked"/>
+  <column class="tr-entry-row-wrap tr-entry-row-layout-{layout}">
+    <row class="tr-entry-row">
+      <label id="tr-entry-row-label" class="tr-entry-row-label">{label}</label>
+      <column class="tr-entry-row-field"><slot/></column>
+      <row class="tr-entry-row-end"><slot name="end"/></row>
+    </row>
+    <row id="tr-entry-row-meta" class="tr-entry-row-meta">
+      <label id="tr-entry-row-help" class="tr-entry-row-help" wraps="yes">{help}</label>
+      <label id="tr-entry-row-status" class="tr-entry-row-status tr-entry-row-status-{status-kind}">{status}</label>
+      <label id="tr-entry-row-count" class="tr-entry-row-count">{count}</label>
+    </row>
+  </column>
+</component>
+</components>

@@ -28,6 +28,7 @@
 #import "TREditableLabel.h"
 #import "TRSlider.h"
 #import "TRTableView.h"
+#import "TRTransition.h"
 #import <objc/runtime.h>
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
@@ -711,6 +712,119 @@ BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] -
   watcher = [TRActivationWatcher new];
   [[NSNotificationCenter defaultCenter] addObserver: watcher selector: @selector(becameActive:)
                                                name: NSApplicationDidBecomeActiveNotification object: nil];
+}
+@end
+
+/* ---- A focus ring where the theme draws none (GNUstep) ----
+   With the keyboard on a bordered button, a segmented control, a slider,
+   a pop-up, a <table> or an action row, GNUstep themes (Adwaita among
+   them) draw nothing, so keyboard use loses its place (cardtable: Cancel
+   and the main button of every dialog, tabs, the timeline, chat rows).
+   The same ring a flat button draws (libadwaita: 2px, the accent at
+   half strength, inside the edge) on a view laid over the focused one,
+   topmost in its superview, which takes no clicks; it follows the first
+   responder of the key window. Text fields, text areas and flat buttons
+   draw their own. */
+@interface TRFocusRingView : NSView <TRUnmanagedSubview>
+{
+@public
+  __weak NSView *target;
+}
+@end
+@implementation TRFocusRingView
+- (NSView *)hitTest:(NSPoint)p { return nil; }
+- (BOOL)isOpaque { return NO; }
+- (void)drawRect:(NSRect)r
+{
+  NSRect b = [self bounds];
+  NSRect inner = NSInsetRect(b, 2, 2);
+  if (NSWidth(inner) <= 0 || NSHeight(inner) <= 0) return;
+  CGFloat rad = MIN(6, MIN(NSWidth(b), NSHeight(b)) / 2), ri = MAX(0, rad - 2);
+  NSColor *accent = TRColorFromCSS(@"AccentColor") ?: [NSColor keyboardFocusIndicatorColor];
+  NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect: b xRadius: rad yRadius: rad];
+  [path appendBezierPath: ri > 0 ? [NSBezierPath bezierPathWithRoundedRect: inner xRadius: ri yRadius: ri]
+                                 : [NSBezierPath bezierPathWithRect: inner]];
+  [path setWindingRule: NSEvenOddWindingRule];
+  [[accent colorWithAlphaComponent: 0.6] set];
+  [path fill];
+}
+@end
+
+static BOOL TRWantsFocusRing(NSView *v)
+{
+  if ([v isKindOfClass: [NSPopUpButton class]]) return YES;
+  if ([v isKindOfClass: [NSButton class]])
+    {
+      NSButtonCell *c = [(NSButton *)v cell];
+      if ([c isKindOfClass: [TRFlatButtonCell class]]) return NO;   /* draws its own */
+      return [c isBordered];                                         /* not a checkbox or radio */
+    }
+  if ([v isKindOfClass: [NSSegmentedControl class]] || [v isKindOfClass: [NSSlider class]]) return YES;
+  if ([v isKindOfClass: [TRTableView class]]) return YES;
+  if ([v isKindOfClass: [TRBoxView class]]) return [v acceptsFirstResponder];   /* an action row */
+  return NO;
+}
+
+static NSMapTable *gTRFocusRings;   /* window -> its ring */
+
+NSView *TRFocusRingTarget(NSWindow *w)
+{
+  TRFocusRingView *ring = [gTRFocusRings objectForKey: w];
+  return [ring superview] ? ring->target : nil;
+}
+
+void TRUpdateFocusRing(NSWindow *w)
+{
+  if (w == nil) return;
+  if (gTRFocusRings == nil) gTRFocusRings = [NSMapTable weakToStrongObjectsMapTable];
+  TRFocusRingView *ring = [gTRFocusRings objectForKey: w];
+  id fr = [w isKeyWindow] ? [w firstResponder] : nil;
+  NSView *v = ([fr isKindOfClass: [NSView class]] && [(NSView *)fr superview] != nil && ![(NSView *)fr isHiddenOrHasHiddenAncestor]
+               && TRWantsFocusRing(fr)) ? fr : nil;
+  if (v == nil)
+    {
+      if ([ring superview])
+        {
+          [[ring superview] setNeedsDisplayInRect: [ring frame]];
+          [ring removeFromSuperview];
+        }
+      if (ring) ring->target = nil;
+      return;
+    }
+  if (ring == nil)
+    {
+      ring = [[TRFocusRingView alloc] initWithFrame: NSZeroRect];
+      [gTRFocusRings setObject: ring forKey: w];
+    }
+  NSView *sup = [v superview];
+  if ([ring superview] != sup || [[sup subviews] lastObject] != ring)
+    {
+      if ([ring superview]) [[ring superview] setNeedsDisplayInRect: [ring frame]];
+      [ring removeFromSuperview];
+      [sup addSubview: ring positioned: NSWindowAbove relativeTo: nil];
+    }
+  if (ring->target != v || !NSEqualRects([ring frame], [v frame]))
+    {
+      [sup setNeedsDisplayInRect: [ring frame]];
+      ring->target = v;
+      [ring setFrame: [v frame]];
+      [ring setNeedsDisplay: YES];
+    }
+}
+
+@interface TRFocusRingWatcher : NSObject
+@end
+@implementation TRFocusRingWatcher
+- (void)update:(NSNotification *)n { TRUpdateFocusRing([n object]); }
+@end
+
+@implementation NSWindow (TRFocusRing)
++ (void)load
+{
+  static TRFocusRingWatcher *watcher;
+  watcher = [TRFocusRingWatcher new];
+  for (NSString *name in @[ NSWindowDidUpdateNotification, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification ])
+    [[NSNotificationCenter defaultCenter] addObserver: watcher selector: @selector(update:) name: name object: nil];
 }
 @end
 #endif

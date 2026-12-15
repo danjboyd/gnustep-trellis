@@ -330,6 +330,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/slider-marks.m -o obj/gui-tests/slider-marks $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-keys.m -o obj/gui-tests/virtual-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table.m -o obj/gui-tests/table $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
 	@export LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH; status=0; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/size-for-width > obj/gui-tests/hook.log 2>&1 || status=1; \
@@ -528,6 +529,8 @@ check-gui:: all
 	  Tests/View/preview-export.sh || status=1; \
 	  bash Tests/Scripts/headless-long-tmpdir.sh > obj/gui-tests/headless-tmpdir.log 2>&1 || status=1; \
 	  grep -E "^FAIL|OK$$" obj/gui-tests/headless-tmpdir.log; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-overlay > obj/gui-tests/focus-ring-overlay.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-overlay.log | grep -E "^FAIL|FOCUSOVERLAY"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/table > obj/gui-tests/table.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/table.log | grep -E "^FAIL|TABLE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/virtual-keys > obj/gui-tests/virtual-keys.log 2>&1 || status=1; \

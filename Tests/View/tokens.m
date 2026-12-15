@@ -109,6 +109,9 @@ int main(void)
              && [[TRTokenField displayNameForToken: @"<cy@example.invalid>"] isEqual: @"cy@example.invalid"]);
       Expect("initials: DJ, AE, B", [[TRTokenField initialsForToken: parsed[0]] isEqual: @"DJ"]
              && [[TRTokenField initialsForToken: parsed[1]] isEqual: @"AE"] && [[TRTokenField initialsForToken: parsed[2]] isEqual: @"B"]);
+      Expect("initials skip punctuation: \"Atlas (PM)\" AP, \"R&D bot\" RB, \"(x)\" X, \"[...]\" its first character",
+             [[TRTokenField initialsForToken: @"Atlas (PM)"] isEqual: @"AP"] && [[TRTokenField initialsForToken: @"R&D bot"] isEqual: @"RB"]
+             && [[TRTokenField initialsForToken: @"(x)"] isEqual: @"X"] && [[TRTokenField initialsForToken: @"[...]"] isEqual: @"["]);
 
       /* 2. Markup and binding. */
       TRElementRegistry *reg = [TRElementRegistry new];

@@ -127,13 +127,28 @@ static BOOL TRHasTopLevelComma(NSString *s)
   if (at.location != NSNotFound) name = [name substringToIndex: at.location];
   NSMutableString *ini = [NSMutableString string];
   NSCharacterSet *sep = [NSCharacterSet characterSetWithCharactersInString: @" ._-,"];
-  for (NSString *w in [name componentsSeparatedByCharactersInSet: sep])
+  NSCharacterSet *alnum = [NSCharacterSet alphanumericCharacterSet];
+  NSArray *words = [name componentsSeparatedByCharactersInSet: sep];
+  /* Each word's first letter or digit: "Atlas (PM)" is AP, "R&D bot" RB
+     (aimanager-next), not "A(". A word with none adds nothing. */
+  for (NSString *w in words)
     {
-      if ([w length] == 0) continue;
-      NSRange r = [w rangeOfComposedCharacterSequenceAtIndex: 0];
+      NSUInteger i = 0, n = [w length];
+      while (i < n && ![alnum characterIsMember: [w characterAtIndex: i]])
+        i = NSMaxRange([w rangeOfComposedCharacterSequenceAtIndex: i]);
+      if (i >= n) continue;
+      NSRange r = [w rangeOfComposedCharacterSequenceAtIndex: i];
       [ini appendString: [[w substringWithRange: r] uppercaseString]];
       if ([ini length] >= 2) break;
     }
+  /* No letters or digits at all (an emoji name): its first character. */
+  if ([ini length] == 0)
+    for (NSString *w in words)
+      if ([w length])
+        {
+          [ini appendString: [w substringWithRange: [w rangeOfComposedCharacterSequenceAtIndex: 0]]];
+          break;
+        }
   return [ini length] ? ini : @"?";
 }
 

@@ -34,7 +34,7 @@ int main(void)
       });
       [TRNotifications setApplicationName: @"Example App" desktopEntry: @"example-app"];
       __block NSString *clicked = nil;
-      [TRNotifications post: @{@"id": @"ask-123", @"title": @"Pax's ask", @"body": @"Merge the reader?"}
+      (void)[TRNotifications post: @{@"id": @"ask-123", @"title": @"Pax's ask", @"body": @"Merge the reader?"}
                     clicked: ^(NSString *ident) { clicked = ident; }];
       NSArray *n1 = [calls lastObject];
       Expect("post: a Notify call with the app name, replaces 0, the title quoted (apostrophe escaped), the body",
@@ -42,7 +42,7 @@ int main(void)
              && [n1 containsObject: @"uint32 0"] && [n1 containsObject: @"'Pax\\'s ask'"] && [n1 containsObject: @"'Merge the reader?'"]);
       Expect("...and the desktop-entry hint, so the desktop groups them under the app",
              [n1 containsObject: @"{'desktop-entry': <'example-app'>}"]);
-      [TRNotifications post: @{@"id": @"ask-123", @"title": @"Pax asks again", @"body": @"Still?"} clicked: ^(NSString *i) { clicked = i; }];
+      (void)[TRNotifications post: @{@"id": @"ask-123", @"title": @"Pax asks again", @"body": @"Still?"} clicked: ^(NSString *i) { clicked = i; }];
       Expect("posting the same id again replaces it (the server's id)", [[calls lastObject] containsObject: @"uint32 7"]);
       [TRNotifications tr_handleMonitorLine: @"/org/freedesktop/Notifications: org.freedesktop.Notifications.ActionInvoked (uint32 7, 'default')"];
       Expect("a click calls the block with the app's id", [clicked isEqualToString: @"ask-123"]);
@@ -57,6 +57,11 @@ int main(void)
              && [b1 containsObject: @"{'count': <int64 3>, 'count-visible': <true>}"]);
       [TRNotifications setBadgeCount: 0];
       Expect("...and 0 hides it", [[calls lastObject] containsObject: @"{'count': <int64 0>, 'count-visible': <false>}"]);
+      NSUInteger before = [calls count];
+      BOOL front = [TRNotifications applicationIsInFront];
+      BOOL posted = [TRNotifications post: @{@"id": @"ask-9", @"title": @"Quiet", @"onlyIfInactive": @YES} clicked: nil];
+      Expect("onlyIfInactive: posted when the app isn't in front (headless: no key window), skipped when it is",
+             !front && posted && [calls count] == before + 1);
       TRNotificationsSetCommandRunner(nil);
 #else
       Expect("Linux only (the bus calls)", YES);

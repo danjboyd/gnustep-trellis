@@ -30,10 +30,16 @@ typedef void (^TRNotificationClicked)(NSString *identifier);
 
 @interface TRNotifications : NSObject
 + (void)setApplicationName:(NSString *)name desktopEntry:(nullable NSString *)desktopEntry;
-/* id (required), title, body. */
-+ (void)post:(NSDictionary<NSString *, NSString *> *)notification clicked:(nullable TRNotificationClicked)clicked;
+/* id (required), title, body; @"onlyIfInactive": @YES skips it while the
+   app is in front. YES if it was posted. */
++ (BOOL)post:(NSDictionary<NSString *, id> *)notification clicked:(nullable TRNotificationClicked)clicked;
 + (void)withdraw:(NSString *)identifier;
 + (void)setBadgeCount:(NSInteger)count;
+/* Whether the app is in front: active, with a visible key window (an
+   app tells Dan only when it isn't). A notification posted with
+   @"onlyIfInactive": @YES is skipped while this is YES, and -post:
+   then returns NO. */
++ (BOOL)applicationIsInFront;
 @end
 
 NS_ASSUME_NONNULL_END

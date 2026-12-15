@@ -94,10 +94,17 @@ static void TRStartMonitor(void)
   gTRDesktopEntry = [desktopEntry copy];
 }
 
-+ (void)post:(NSDictionary *)n clicked:(TRNotificationClicked)clicked
++ (BOOL)applicationIsInFront
+{
+  NSWindow *k = [NSApp keyWindow];
+  return [NSApp isActive] && k != nil && [k isVisible] && ![k isMiniaturized];
+}
+
++ (BOOL)post:(NSDictionary *)n clicked:(TRNotificationClicked)clicked
 {
   NSString *ident = n[@"id"];
-  if ([ident length] == 0) return;
+  if ([ident length] == 0) return NO;
+  if ([n[@"onlyIfInactive"] boolValue] && [self applicationIsInFront]) return NO;
   if (gTRServerIds == nil) { gTRServerIds = [NSMutableDictionary dictionary]; gTRClicked = [NSMutableDictionary dictionary]; }
   if (clicked) gTRClicked[ident] = [clicked copy]; else [gTRClicked removeObjectForKey: ident];
 #if defined(GNUSTEP) && !defined(_WIN32)
@@ -126,7 +133,9 @@ static void TRStartMonitor(void)
 #else
   static BOOL said;
   if (!said) { said = YES; NSLog(@"Trellis: desktop notifications aren't available on this platform yet"); }
+  return NO;
 #endif
+  return YES;
 }
 
 + (void)withdraw:(NSString *)ident

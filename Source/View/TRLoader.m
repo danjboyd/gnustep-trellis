@@ -1638,6 +1638,13 @@ static char kTRErrorBoundaryKey;
 @implementation NSView (TRActionArgument)
 - (NSString *)tr_actionArgument { return objc_getAssociatedObject(self, &kTRActionArgumentKey); }
 @end
+@implementation NSMenuItem (TRActionArgument)
+- (NSString *)tr_actionArgument
+{
+  id a = [self representedObject];
+  return [a isKindOfClass: [NSString class]] ? a : nil;
+}
+@end
 
 static BOOL TRActionAllowed(NSString *action)
 {

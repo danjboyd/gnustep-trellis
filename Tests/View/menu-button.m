@@ -19,7 +19,7 @@ static void Expect(const char *what, BOOL ok)
 @property (nonatomic, copy) NSString *lastArg;
 @end
 @implementation Owner
-- (void)notWorth:(id)sender { self.notWorth++; self.lastArg = [sender representedObject]; }
+- (void)notWorth:(id)sender { self.notWorth++; self.lastArg = [sender tr_actionArgument]; }
 - (void)snooze:(id)sender { self.snoozed++; self.lastArg = [sender representedObject]; }
 @end
 
@@ -58,6 +58,10 @@ int main(void)
       [m performActionForItemAtIndex: 3];
       Expect("choosing an item sends its action to the owner, its arg as the sender's represented object",
              o.snoozed == 1 && o.notWorth == 0 && [o.lastArg isEqualToString: @"1h"]);
+      [m performActionForItemAtIndex: 1];
+      Expect("...and as tr_actionArgument, the name a button's arg= has (one action serves both)",
+             o.notWorth == 1 && [o.lastArg isEqualToString: @"ask-7"]);
+      o.notWorth = 0;
       /* aimanager-next's ask pane header at 400pt: an icon-only menu
          button is icon-sized, not its widest item's, so Close stays in. */
       TRMarkupDocument *h = [TRMarkupDocument documentWithString:

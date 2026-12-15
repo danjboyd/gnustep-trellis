@@ -26,6 +26,7 @@
 #import "TRDialog.h"
 #import "TRPreview.h"
 #import "TREditableLabel.h"
+#import "TRSlider.h"
 #import <objc/runtime.h>
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
@@ -3724,7 +3725,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"slider"])
     {
-      NSSlider *s = [[NSSlider alloc] initWithFrame: NSMakeRect(0, 0, 100, 20)];
+      TRSlider *s = [[TRSlider alloc] initWithFrame: NSMakeRect(0, 0, 100, 20)];   /* marks: TRSlider.h */
       if (a[@"min"]) [s setMinValue: [a[@"min"] doubleValue]];
       if (a[@"max"]) [s setMaxValue: [a[@"max"] doubleValue]];
       if (a[@"value"]) [s setDoubleValue: [a[@"value"] doubleValue]];

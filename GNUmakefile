@@ -68,12 +68,13 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRPreview.m \
 	Source/View/TRNotifications.m \
 	Source/View/TREditableLabel.m \
+	Source/View/TRSlider.m \
 	Source/View/TRSwitch.m \
 	Source/View/TRWrapButton.m \
 	Source/View/TRToggleButton.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSwitch.h TRWrapButton.h TRGesture.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRSwitch.h TRWrapButton.h TRGesture.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -325,6 +326,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/preview.m -o obj/gui-tests/preview $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/notifications.m -o obj/gui-tests/notifications $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/editable-label.m -o obj/gui-tests/editable-label $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/slider-marks.m -o obj/gui-tests/slider-marks $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
 	@export LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH; status=0; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/size-for-width > obj/gui-tests/hook.log 2>&1 || status=1; \
@@ -523,6 +525,8 @@ check-gui:: all
 	  Tests/View/preview-export.sh || status=1; \
 	  bash Tests/Scripts/headless-long-tmpdir.sh > obj/gui-tests/headless-tmpdir.log 2>&1 || status=1; \
 	  grep -E "^FAIL|OK$$" obj/gui-tests/headless-tmpdir.log; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/slider-marks > obj/gui-tests/slider-marks.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/slider-marks.log | grep -E "^FAIL|SLIDERMARKS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/editable-label > obj/gui-tests/editable-label.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/editable-label.log | grep -E "^FAIL|EDITABLELABEL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/notifications > obj/gui-tests/notifications.log 2>&1 || status=1; \

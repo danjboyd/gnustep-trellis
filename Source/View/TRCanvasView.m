@@ -1572,7 +1572,44 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
       [_children[k] setFrameOrigin: [_drag.proposedPositions[k] pointValue]];
     }
   [self placeOverlaysForKeys: _drag.keys];
-  [_world setNeedsDisplay: YES];
+}
+
+/* What a drag draws where it now is, in canvas points: the dragged
+   children with their shadows and overlays, the connectors that end at
+   them, the drop target's ring and the guides. A step of a drag marks this
+   before and after, not the whole canvas: on GNUstep a mark on a view that
+   isn't opaque draws everything under it again. */
+- (NSRect)dragRect
+{
+  NSRect u = NSZeroRect;
+  CGFloat s = _camera.scale > 0 ? _camera.scale : 1, room = 40 * s + 6;
+  for (NSString *k in _drag.keys)
+    if (_children[k]) u = NSUnionRect(u, NSInsetRect([self canvasRectForWorldRect: [_children[k] frame]], -room, -room));
+  for (NSString *ok in _anchors)
+    {
+      NSView *v = _children[ok];
+      if (v == nil || [v isHidden] || ![_drag.keys containsObject: _anchors[ok].anchorKey]) continue;
+      u = NSUnionRect(u, NSInsetRect([v convertRect: [v bounds] toView: self], -room, -room));
+    }
+  for (NSString *key in _connectorOrder)
+    {
+      TRCanvasConnector *c = _connectors[key];
+      NSPoint a, b;
+      if (![_drag.keys containsObject: c->from] && ![_drag.keys containsObject: c->to]) continue;
+      if (![self getConnectorStart: &a end: &b forKey: key]) continue;
+      a = [self canvasPointForWorldPoint: a];
+      b = [self canvasPointForWorldPoint: b];
+      u = NSUnionRect(u, NSInsetRect(NSMakeRect(MIN(a.x, b.x), MIN(a.y, b.y), fabs(a.x - b.x), fabs(a.y - b.y)), -10 - c->width, -10 - c->width));
+    }
+  if (_drag.dropTargetKey)
+    u = NSUnionRect(u, NSInsetRect([self canvasRectForWorldRect: [_children[_drag.dropTargetKey] frame]], -8, -8));
+  for (TRCanvasGuide *g in _drag.guides)
+    {
+      NSPoint a = [self canvasPointForWorldPoint: g.vertical ? NSMakePoint(g.position, g.from) : NSMakePoint(g.from, g.position)];
+      NSPoint b = [self canvasPointForWorldPoint: g.vertical ? NSMakePoint(g.position, g.to) : NSMakePoint(g.to, g.position)];
+      u = NSUnionRect(u, NSInsetRect(NSMakeRect(MIN(a.x, b.x), MIN(a.y, b.y), fabs(a.x - b.x), fabs(a.y - b.y)), -2, -2));
+    }
+  return NSIntersectionRect(NSIntegralRect(u), [self bounds]);
 }
 
 - (void)restoreDragStart:(BOOL)animated
@@ -1823,13 +1860,17 @@ static BOOL TRCanvasFreePlacement(NSEvent *e)
                 for (NSString *ok in over) [_world addSubview: _children[ok] positioned: NSWindowAbove relativeTo: nil];
               }
           }
+        BOOL began = _drag.phase == TRCanvasDragPhaseBegan;
+        NSRect was = [self dragRect];
         _drag.phase = TRCanvasDragPhaseChanged;
         [self proposeDelta: NSMakePoint((p.x - _pressPoint.x) / _camera.scale, (p.y - _pressPoint.y) / _camera.scale)
                       free: TRCanvasFreePlacement(event)];
         [self updateDropTargetAt: p];
         if ([self askDelegate]) [self moveToProposed];
-        [_under setNeedsDisplay: YES];
-        [_over setNeedsDisplay: YES];
+        if (began) [_under setNeedsDisplay: YES];   /* the grid comes up, and stays until the drop */
+        NSRect now = [self dragRect];
+        [_over setNeedsDisplayInRect: was];
+        [_over setNeedsDisplayInRect: now];
         _lastDrag = p;
         return;
       }

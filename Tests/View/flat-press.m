@@ -2,7 +2,8 @@
    (headless; cardtable under GNOME Shell):
    - pressed, its title stays drawn (dark text, not the theme's white
      selected-text colour on a light fill) and a pressed layer darkens it;
-   - on GNUstep a button doesn't take the click that activates the app,
+   - on GNUstep the click that activates the app acts, once, and leaves
+     nothing pressed (its release may have gone during the activation),
      so that click can't leave it stuck pressed; a click into another of
      the app's windows goes through (one click, not two), and a panel
      that becomes key only when needed always lets it through.
@@ -118,18 +119,35 @@ int main(void)
       (void)dark1; (void)mean1;
 #endif
 #ifdef GNUSTEP
-      /* The window already key, the app becoming active with the click
-         (GNOME Shell): the press is ignored, not tracked (a release
-         handled during the activation left the button stuck pressed). */
+      /* The click that activates the app acts (Dan: Mail's Write from
+         AIManager), without tracking the usual way: its release may have
+         been handled during the activation (cardtable's stuck press). */
       {
-        int before = owner.opens;
         NSPoint bp = [b convertPoint: NSMakePoint(NSMidX([b bounds]), NSMidY([b bounds])) toView: nil];
+        NSEvent *(^mev)(NSEventType, NSPoint) = ^NSEvent *(NSEventType t, NSPoint pt) {
+          return [NSEvent mouseEventWithType: t location: pt modifierFlags: 0 timestamp: 0
+                                windowNumber: [w windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+        };
+        /* Its release already gone: nothing queued. */
+        int before = owner.opens;
         [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
-        NSEvent *down = [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: bp modifierFlags: 0 timestamp: 0
-                                       windowNumber: [w windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
-        [b mouseDown: down];   /* no mouse-up queued: it would wait forever if it tracked */
-        Expect("a press as the app becomes active (window already key) is ignored, not tracked",
-               owner.opens == before && ![[b cell] isHighlighted]);
+        NSDate *t0 = [NSDate date];
+        [b mouseDown: mev(NSEventTypeLeftMouseDown, bp)];
+        NSTimeInterval took = -[t0 timeIntervalSinceNow];
+        Expect("the activating click acts when its release went during the activation (once, soon, not left pressed)",
+               owner.opens == before + 1 && took < 1.0 && ![[b cell] isHighlighted]);
+        /* Its release still to come, over the button. */
+        [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
+        [NSApp postEvent: mev(NSEventTypeLeftMouseUp, bp) atStart: NO];
+        [b mouseDown: mev(NSEventTypeLeftMouseDown, bp)];
+        Expect("...and when its release follows, over the button (once)", owner.opens == before + 2 && ![[b cell] isHighlighted]);
+        /* Held, dragged off and released elsewhere: no click. */
+        NSPoint off = NSMakePoint(bp.x + 500, bp.y + 500);
+        [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
+        [NSApp postEvent: mev(NSEventTypeLeftMouseDragged, off) atStart: NO];
+        [NSApp postEvent: mev(NSEventTypeLeftMouseUp, off) atStart: NO];
+        [b mouseDown: mev(NSEventTypeLeftMouseDown, bp)];
+        Expect("...but held, dragged off and released elsewhere, it doesn't", owner.opens == before + 2 && ![[b cell] isHighlighted]);
       }
       /* The first click after a window maps under GNOME Shell: mouse-up
          then mouse-down, one timestamp (cardtable's event log). Through
@@ -172,18 +190,11 @@ int main(void)
                rowClicks == 1 && ![rb.node hasTrellisState: @"pressed"]);
         [kw close];
       }
-      /* First mouse: refused only for the click that activates the app. */
+      /* First mouse: taken, including the click that activates the app. */
       [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
-      Expect("on GNUstep a button doesn't take the click that activates the app", ![b acceptsFirstMouse: nil]);
+      Expect("on GNUstep a button takes the click that activates the app (one click, as on GNOME and Windows)", [b acceptsFirstMouse: nil]);
       [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.4]];
-      Expect("...but takes a click into another of the app's windows (one click, not two)", [b acceptsFirstMouse: nil]);
-      [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
-      NSPanel *p = [[NSPanel alloc] initWithContentRect: NSMakeRect(0, 0, 100, 40) styleMask: NSWindowStyleMaskBorderless
-                                                backing: NSBackingStoreBuffered defer: NO];
-      [p setBecomesKeyOnlyIfNeeded: YES];
-      NSButton *pb = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 80, 24)];
-      [[p contentView] addSubview: pb];
-      Expect("...but one in a panel that becomes key only when needed still does", [pb acceptsFirstMouse: nil]);
+      Expect("...and a click into another of the app's windows", [b acceptsFirstMouse: nil]);
 #endif
       [w close];
     }

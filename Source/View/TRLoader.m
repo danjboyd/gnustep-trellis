@@ -596,7 +596,7 @@ static BOOL TRButtonAcceptsFirstMouse(id self, SEL _cmd, NSEvent *event)
 {
   NSWindow *w = [(NSView *)self window];
   BOOL keyOnlyIfNeeded = [w isKindOfClass: [NSPanel class]] && [(NSPanel *)w becomesKeyOnlyIfNeeded];
-  if (!keyOnlyIfNeeded && TRAppJustActivated()) return NO;
+  (void)keyOnlyIfNeeded;   /* every click goes through now: see TRButtonMouseDown */
   return ((BOOL (*)(id, SEL, NSEvent *))gTRButtonFirstMouse)(self, _cmd, event);
 }
 
@@ -648,9 +648,42 @@ BOOL TRPressAlreadyReleased(NSEvent *down)
 
 void TRConsumeLooseRelease(void) { gTRLooseUp.pending = NO; }
 
+/* The click that activates the app acts, as on GNOME and Windows (Dan:
+   clicking Mail's Write from AIManager only raised the window). Its
+   release may already have been handled during the activation, so it
+   isn't tracked the usual way (that waited for ever: cardtable's stuck
+   press). The button shows the press and waits briefly for the release
+   or a drag. A release clicks if it's over the button. A drag means the
+   button really is held: the press is followed until its release. Nothing
+   at all means the release went during the activation: the click is
+   over, so it clicks. */
+static void TRActivatingClick(NSButton *b, NSEvent *down)
+{
+  if (![b isEnabled]) return;
+  NSCell *cell = [b cell];
+  [cell setHighlighted: YES];
+  [b display];
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 0.5];
+  BOOL inside = YES, released = NO;
+  for (;;)
+    {
+      NSEvent *e = [NSApp nextEventMatchingMask: NSLeftMouseUpMask | NSLeftMouseDraggedMask
+                                      untilDate: until inMode: NSEventTrackingRunLoopMode dequeue: YES];
+      if (e == nil) break;   /* the release went during the activation */
+      NSPoint p = [b convertPoint: [e locationInWindow] fromView: nil];
+      inside = [e window] == [b window] && NSPointInRect(p, [b bounds]);
+      if ([e type] == NSEventTypeLeftMouseUp) { released = YES; break; }
+      until = [NSDate distantFuture];   /* held: follow it to the release */
+      if ([cell isHighlighted] != inside) { [cell setHighlighted: inside]; [b display]; }
+    }
+  [cell setHighlighted: NO];
+  [b setNeedsDisplay: YES];
+  if (!released || inside) [b performClick: b];
+}
+
 static void TRButtonMouseDown(id self, SEL _cmd, NSEvent *event)
 {
-  if ([NSDate timeIntervalSinceReferenceDate] - gTRAppActivatedAt < 0.3) return;   /* the activating click */
+  if (TRAppJustActivated()) { TRActivatingClick((NSButton *)self, event); return; }
   if (TRPressAlreadyReleased(event))
     {
       /* Its release came first: the click is over. Click it now. */

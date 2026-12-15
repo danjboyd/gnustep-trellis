@@ -318,6 +318,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-border.m -o obj/gui-tests/scroll-border $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/launch-focus.m -o obj/gui-tests/launch-focus $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-button.m -o obj/gui-tests/menu-button $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
 	@export LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH; status=0; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/size-for-width > obj/gui-tests/hook.log 2>&1 || status=1; \
@@ -516,6 +517,8 @@ check-gui:: all
 	  Tests/View/preview-export.sh || status=1; \
 	  bash Tests/Scripts/headless-long-tmpdir.sh > obj/gui-tests/headless-tmpdir.log 2>&1 || status=1; \
 	  grep -E "^FAIL|OK$$" obj/gui-tests/headless-tmpdir.log; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/menu-button > obj/gui-tests/menu-button.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/menu-button.log | grep -E "^FAIL|MENUBUTTON"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/launch-focus > obj/gui-tests/launch-focus.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/launch-focus.log | grep -E "^FAIL|LAUNCHFOCUS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border > obj/gui-tests/scroll-border.log 2>&1 || status=1; \

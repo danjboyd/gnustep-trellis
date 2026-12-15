@@ -3327,6 +3327,67 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (a[@"editable"] && !TRYes(a[@"editable"])) [f setEditable: NO];
       v = f;
     }
+  else if ([n isEqualToString: @"button"] && [a[@"kind"] isEqualToString: @"menu"])
+    {
+      /* A menu button (Adwaita's MenuButton, WinUI's DropDownButton, a
+         pull-down on macOS): its <item>s are commands, each with its own
+         action=; <separator/> between groups (aimanager-next: an ask's ⋯). */
+      if (a[@"action"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<button kind=\"menu\">: put action= on its <item>s");
+          return nil;
+        }
+      NSPopUpButton *mb = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10) pullsDown: YES];
+      [[mb menu] setAutoenablesItems: NO];
+      [mb addItemWithTitle: a[@"title"] ?: text ?: @""];
+      if (a[@"icon"])
+        {
+          NSImage *img = TRIconImage(a[@"icon"], 16, TRIconRightToLeft(e));
+          if (img) [[mb itemAtIndex: 0] setImage: img];
+        }
+      for (TRMarkupElement *c in e.children)
+        {
+          if ([c.name isEqualToString: @"separator"]) { [[mb menu] addItem: [NSMenuItem separatorItem]]; continue; }
+          if (![c.name isEqualToString: @"item"])
+            {
+              if (error) *error = TRLoadError(doc, c, @"<button kind=\"menu\"> holds <item>s and <separator/>s, not <%@>", c.name);
+              return nil;
+            }
+          NSDictionary *ca = c.attributes;
+          NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle: ca[@"title"] ?: [c text] ?: @"" action: NULL keyEquivalent: @""];
+          if (ca[@"action"])
+            {
+              if (!TRActionAllowed(ca[@"action"]))
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@' is not allowed here (allowed: %@)",
+                                                        ca[@"action"], TRAllowedActionList());
+                  return nil;
+                }
+              SEL isel = NSSelectorFromString(ca[@"action"]);
+              if (owner != nil && ![owner respondsToSelector: isel])
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@': %@ does not implement -%@",
+                                                        ca[@"action"], NSStringFromClass([owner class]), ca[@"action"]);
+                  return nil;
+                }
+              [mi setTarget: owner];
+              [mi setAction: isel];
+            }
+          if (ca[@"arg"]) [mi setRepresentedObject: ca[@"arg"]];
+          if (ca[@"enabled"] && !TRYes(ca[@"enabled"])) [mi setEnabled: NO];
+          [[mb menu] addItem: mi];
+        }
+      if ([[mb menu] numberOfItems] < 2)
+        {
+          if (error) *error = TRLoadError(doc, e, @"<button kind=\"menu\"> has no <item>s");
+          return nil;
+        }
+      /* A pack may hand the look to the theme. */
+      NSString *mts = TRKindDirective(@"button", @"menu", @"theme-style");
+      if ([mts length] && [mb respondsToSelector: @selector(setGSThemeStyle:)])
+        [(id<TRGSThemeStyle>)mb setGSThemeStyle: mts];
+      v = mb;
+    }
   else if ([n isEqualToString: @"button"] || [n isEqualToString: @"checkbox"] || [n isEqualToString: @"radio"])
     {
       if (a[@"kind"] && (![n isEqualToString: @"button"] || ![TRButtonKinds() containsObject: a[@"kind"]]))
@@ -3713,6 +3774,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
 
   if (!container && !component && !isRole && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"] && ![n isEqualToString: @"view-switcher"]
+      && !([n isEqualToString: @"button"] && [a[@"kind"] isEqualToString: @"menu"])
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]
       && ![n isEqualToString: @"canvas"]

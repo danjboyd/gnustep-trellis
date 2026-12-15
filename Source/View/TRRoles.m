@@ -23,7 +23,7 @@ const NSInteger TRRolesVersion = 1;
 void TRUpdateThemeTokens(void);   /* TRLoader.m */
 void TRForgetThemeTokens(void);   /* TRLoader.m */
 
-NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo", @"flat", @"pill" ]; }
+NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo", @"flat", @"pill", @"menu" ]; }
 NSArray *TRFieldKinds(void) { return @[ @"search", @"title" ]; }
 NSArray *TRTextAreaKinds(void) { return @[ @"document", @"quote" ]; }
 NSArray *TRSplitKinds(void) { return @[ @"sidebar", @"inspector", @"bottom-panel" ]; }

@@ -51,7 +51,7 @@ TR_ASSUME_NONNULL_BEGIN
 TR_EXTERN const NSInteger TRRolesVersion;
 
 /* kind= values: <button kind=...> and <field kind=...>. */
-TR_EXTERN NSArray<NSString *> *TRButtonKinds(void);   /* primary, secondary, destructive, close, undo, flat, pill */
+TR_EXTERN NSArray<NSString *> *TRButtonKinds(void);   /* primary, secondary, destructive, close, undo, flat, pill, menu */
 TR_EXTERN NSArray<NSString *> *TRFieldKinds(void);    /* search, title */
 TR_EXTERN NSArray<NSString *> *TRTextAreaKinds(void); /* document, quote (since 0.13) */
 TR_EXTERN NSArray<NSString *> *TRSplitKinds(void);    /* sidebar, inspector, bottom-panel (0.13.1) */

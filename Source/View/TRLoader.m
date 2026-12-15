@@ -3527,6 +3527,21 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       for (NSUInteger i = [chosen firstIndex]; i != NSNotFound; i = [chosen indexGreaterThanIndex: i])
         [sc setSelected: YES forSegment: i];
+      if ([n isEqualToString: @"view-switcher"])
+        {
+          /* kind: what it switches, view (the default) or scope (which
+             items: Mine | Everyone). A pack's kind may hand the look to
+             the theme (WinUI: a SelectorBar for scope). */
+          NSString *vk = a[@"kind"] ?: @"view";
+          if (![vk isEqualToString: @"view"] && ![vk isEqualToString: @"scope"])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<view-switcher kind=\"%@\">: use view or scope", vk);
+              return nil;
+            }
+          NSString *ts = TRKindDirective(@"view-switcher", [vk isEqualToString: @"view"] ? @"default" : vk, @"theme-style");
+          if ([ts length] && [sc respondsToSelector: @selector(setGSThemeStyle:)])
+            [(id<TRGSThemeStyle>)sc setGSThemeStyle: ts];
+        }
       v = sc;
     }
   else if ([n isEqualToString: @"image"])

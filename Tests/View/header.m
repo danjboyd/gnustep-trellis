@@ -32,6 +32,17 @@ static void WatchSetToolbar(id self, SEL _cmd, NSToolbar *t)
 }
 
 static int gFail = 0;
+/* A theme's -setGSThemeStyle: on segmented controls, recorded. */
+static char kStyleKey;
+@interface TRSegmentedControl (HeaderTestThemeStyle)
+- (void)setGSThemeStyle:(NSString *)style;
+- (NSString *)recordedThemeStyle;
+@end
+@implementation TRSegmentedControl (HeaderTestThemeStyle)
+- (void)setGSThemeStyle:(NSString *)style { objc_setAssociatedObject(self, &kStyleKey, style, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+- (NSString *)recordedThemeStyle { return objc_getAssociatedObject(self, &kStyleKey); }
+@end
+
 static void Expect(const char *what, BOOL ok)
 {
   printf("%s %s\n", ok ? "ok  " : "FAIL", what);
@@ -345,6 +356,32 @@ int main(void)
         Expect("a theme that refuses the title-bar view (NO): the search stays in the toolbar", inBar && nw.titlebarView == nil);
         [nw close];
         [hw close];
+      }
+
+      /* view-switcher kind: scope (which items) or view (the default).
+         A pack's scope kind hands the look to the theme (winuitheme:
+         a SelectorBar). */
+      {
+        TRRolePack *sp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><kind element=\"view-switcher\" name=\"scope\">"
+          @"-tr-theme-style: selector-bar</kind></components>" name: @"scope pack" error: &err];
+        [TRRolePack registerPack: sp forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *sb = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+          @"<column><view-switcher id=\"sc1\" no-outlet=\"yes\" kind=\"scope\"><view-item title=\"Mine\"/><view-item title=\"Everyone\"/></view-switcher>"
+          @"<view-switcher id=\"sc2\" no-outlet=\"yes\"><view-item title=\"Table\"/><view-item title=\"List\"/></view-switcher></column>"
+          name: @"s.trellis" error: NULL] owner: nil options: nil error: &err];
+        if (sb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        TRSegmentedControl *s1 = (TRSegmentedControl *)[TRLoader viewWithIdentifier: @"sc1" inView: sb];
+        TRSegmentedControl *s2 = (TRSegmentedControl *)[TRLoader viewWithIdentifier: @"sc2" inView: sb];
+        Expect("view-switcher kind=scope: the pack's theme style reaches the control; a view switcher gets none",
+               [[s1 recordedThemeStyle] isEqualToString: @"selector-bar"] && [s2 recordedThemeStyle] == nil);
+        NSError *kerr = nil;
+        TRBoxView *bad = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+          @"<column><view-switcher kind=\"tabs\"><view-item title=\"A\"/></view-switcher></column>" name: @"b.trellis" error: NULL]
+                                          owner: nil options: nil error: &kerr];
+        Expect("...and another kind is an error naming view and scope",
+               bad == nil && [[kerr localizedDescription] rangeOfString: @"use view or scope"].location != NSNotFound);
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
 
       /* The pack's header-button kind: icon over label, borderless. */

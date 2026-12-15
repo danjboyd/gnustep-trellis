@@ -145,6 +145,12 @@ TR_MAIN_THREAD
 + (nullable TRBoxView *)replaceBox:(TRBoxView *)oldBox withDocument:(TRMarkupDocument *)document
                              owner:(nullable id)owner options:(nullable TRLoadOptions *)options
                              error:(NSError **)error;
+/* keep="yes" views a replaceBox: version left out (its screen had no slot
+   for them) are parked, alive, until a later version has the element
+   again (the same instance moves back in) or the app drops them (since
+   0.13.4). */
++ (void)dropKeptView:(NSString *)identifier;
++ (nullable NSView *)parkedKeptView:(NSString *)identifier;
 
 /* Builds a fresh copy of a <template id="..."> element (for list rows). */
 + (nullable NSView *)instantiateTemplate:(NSString *)templateId

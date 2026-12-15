@@ -1836,6 +1836,11 @@ static char kTRNavRelayKey;
 static NSHashTable *gTRKeptViews;           /* weak: views built from keep="yes" */
 static NSMutableDictionary *gTRKeepOffer;   /* during a replaceBox load: id -> the old tree's kept view */
 static NSMutableArray *gTRKeepSwaps;        /* during a replaceBox load: @[stand-in, kept view] */
+/* Kept views whose element a replaceBox: left out (another screen, with
+   no slot for them): held here, by id, until a later version has the
+   element again or the app drops them (aimanager-next: Card Table across
+   screen switches). */
+static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
 
 @interface TRFoldTarget : NSObject
 {
@@ -4922,6 +4927,16 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
   return NO;
 }
 
++ (void)dropKeptView:(NSString *)identifier
+{
+  NSView *v = identifier ? gTRParkedKept[identifier] : nil;
+  if (v == nil) return;
+  [gTRParkedKept removeObjectForKey: identifier];
+  [gTRKeptViews removeObject: v];
+}
+
++ (nullable NSView *)parkedKeptView:(NSString *)identifier { return identifier ? gTRParkedKept[identifier] : nil; }
+
 + (TRBoxView *)replaceBox:(TRBoxView *)old withDocument:(TRMarkupDocument *)doc owner:(id)owner
                   options:(TRLoadOptions *)options error:(NSError **)error
 {
@@ -4929,6 +4944,7 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
   /* keep="yes" views in the old tree, offered to the new one by id. */
   NSMutableDictionary *offer = [NSMutableDictionary dictionary];
   if ([gTRKeptViews count]) TRCollectKept(old, offer);
+  for (NSString *pid in gTRParkedKept) if (offer[pid] == nil) offer[pid] = gTRParkedKept[pid];
   NSMutableDictionary *savedOffer = gTRKeepOffer;
   NSMutableArray *savedSwaps = gTRKeepSwaps;
   gTRKeepOffer = offer;
@@ -4938,6 +4954,20 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
   gTRKeepOffer = savedOffer;
   gTRKeepSwaps = savedSwaps;
   if (box == nil) return nil;   /* the old tree stays */
+  /* Offers this version didn't take wait for a later one; those it took
+     are no longer parked. */
+  if (gTRParkedKept == nil) gTRParkedKept = [NSMutableDictionary dictionary];
+  for (NSArray *pair in swaps)
+    {
+      NSView *kept = pair[1];
+      for (NSString *pid in [gTRParkedKept allKeysForObject: kept]) [gTRParkedKept removeObjectForKey: pid];
+    }
+  for (NSString *pid in offer)
+    {
+      NSView *kv = offer[pid];
+      gTRParkedKept[pid] = kv;
+      [gTRKeptViews addObject: kv];
+    }
 
   NSMutableDictionary *state = [NSMutableDictionary dictionary];
   TRCollectState(old, state);

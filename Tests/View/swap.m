@@ -223,6 +223,22 @@ int main(void)
                h2 != nil && Find(h2, @"board") == board && [cardTable superview] == board && [board window] == hw);
         TRBoxView *h3 = [TRLoader replaceBox: h2 withDocument: Doc(Board(@"back")) owner: nil options: nil error: &err];
         Expect("...and again on the next change", h3 != nil && Find(h3, @"board") == board && [cardTable superview] == board);
+        /* A screen without the slot (Today) parks the live view; the next
+           screen with the slot gets the same one back (aimanager-next). */
+        TRBoxView *today = [TRLoader replaceBox: h3 withDocument: Doc(@"<column><label>Today</label></column>")
+                                          owner: nil options: nil error: &err];
+        Expect("a version without the kept view's element parks it, alive",
+               today != nil && Find(today, @"board") == nil && [TRLoader parkedKeptView: @"board"] == board && [board window] == nil);
+        TRBoxView *back = [TRLoader replaceBox: today withDocument: Doc(Board(@"back again")) owner: nil options: nil error: &err];
+        Expect("...and the next version with it gets the same instance back, its subview inside, no longer parked",
+               back != nil && Find(back, @"board") == board && [cardTable superview] == board && [board window] == hw
+               && [TRLoader parkedKeptView: @"board"] == nil);
+        TRBoxView *away = [TRLoader replaceBox: back withDocument: Doc(@"<column><label>Agents</label></column>")
+                                         owner: nil options: nil error: &err];
+        [TRLoader dropKeptView: @"board"];
+        TRBoxView *fresh = [TRLoader replaceBox: away withDocument: Doc(Board(@"fresh")) owner: nil options: nil error: &err];
+        Expect("...and one the app dropped is built anew", fresh != nil && Find(fresh, @"board") != nil
+               && Find(fresh, @"board") != board && [TRLoader parkedKeptView: @"board"] == nil);
         [hw close];
       }
       Expect("keep: it takes the new version's place and style", NSHeight([term frame]) == 90

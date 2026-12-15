@@ -65,12 +65,13 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRWindowHeader.m \
 	Source/View/TRToast.m \
 	Source/View/TRDialog.m \
+	Source/View/TRPreview.m \
 	Source/View/TRSwitch.m \
 	Source/View/TRWrapButton.m \
 	Source/View/TRToggleButton.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRSwitch.h TRWrapButton.h TRGesture.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRSwitch.h TRWrapButton.h TRGesture.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -319,6 +320,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-border.m -o obj/gui-tests/scroll-border $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/launch-focus.m -o obj/gui-tests/launch-focus $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-button.m -o obj/gui-tests/menu-button $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/preview.m -o obj/gui-tests/preview $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
 	@export LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH; status=0; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/size-for-width > obj/gui-tests/hook.log 2>&1 || status=1; \
@@ -517,6 +519,8 @@ check-gui:: all
 	  Tests/View/preview-export.sh || status=1; \
 	  bash Tests/Scripts/headless-long-tmpdir.sh > obj/gui-tests/headless-tmpdir.log 2>&1 || status=1; \
 	  grep -E "^FAIL|OK$$" obj/gui-tests/headless-tmpdir.log; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/preview > obj/gui-tests/preview.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/preview.log | grep -E "^FAIL|PREVIEW"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/menu-button > obj/gui-tests/menu-button.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/menu-button.log | grep -E "^FAIL|MENUBUTTON"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/launch-focus > obj/gui-tests/launch-focus.log 2>&1 || status=1; \

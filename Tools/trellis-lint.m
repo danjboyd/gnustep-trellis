@@ -456,7 +456,7 @@ static void TRLintElements(TRMarkupDocument *doc, NSString *path)
   NSSet *known = [NSSet setWithObjects:
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
-    @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"tokens", @"switch", @"fold-button",
+    @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   known = [known setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])

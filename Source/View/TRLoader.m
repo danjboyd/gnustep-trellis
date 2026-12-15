@@ -24,6 +24,7 @@
 #import "TRWindowHeader.h"
 #import "TRToast.h"
 #import "TRDialog.h"
+#import "TRPreview.h"
 #import <objc/runtime.h>
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
@@ -3266,6 +3267,35 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       v = pop;
     }
+  else if ([n isEqualToString: @"preview"])
+    {
+      /* A quick look over the window (TRPreview.h). */
+      TRPreview *pv = [[TRPreview alloc] initWithFrame: NSZeroRect];
+      pv.hint = a[@"hint"];
+      if (a[@"width"]) pv.preferredWidth = MAX(200, [a[@"width"] doubleValue]);
+      pv.owner = [gTRLoadOptions trellisInspecting] ? nil : owner;
+      for (NSString *k in @[ @"action-open", @"action-previous", @"action-next" ])
+        {
+          NSString *act = a[k];
+          if (act == nil) continue;
+          if (!TRActionAllowed(act))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@' is not allowed here (allowed: %@)", act, TRAllowedActionList());
+              return nil;
+            }
+          SEL sel = NSSelectorFromString(act);
+          if (owner != nil && ![owner respondsToSelector: sel])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@': %@ does not implement -%@", k, act,
+                                                    NSStringFromClass([owner class]), act);
+              return nil;
+            }
+          if ([k isEqualToString: @"action-open"]) pv.openAction = sel;
+          else if ([k isEqualToString: @"action-previous"]) pv.previousAction = sel;
+          else pv.nextAction = sel;
+        }
+      v = pv;
+    }
   else if ([n isEqualToString: @"tokens"])
     {
       TRTokenField *tf = [[TRTokenField alloc] initWithFrame: NSMakeRect(0, 0, 200, 28)];
@@ -3774,6 +3804,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
 
   if (!container && !component && !isRole && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"] && ![n isEqualToString: @"view-switcher"]
+      && ![n isEqualToString: @"preview"]
       && !([n isEqualToString: @"button"] && [a[@"kind"] isEqualToString: @"menu"])
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]
@@ -3993,7 +4024,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   /* Children. */
   TRBoxView *box = container ? (TRBoxView *)v
                  : ([v isKindOfClass: [TRScrollBox class]] ? [(TRScrollBox *)v contentBox]
-                    : ([v isKindOfClass: [TRPopover class]] ? [(TRPopover *)v contentBox] : nil));
+                    : ([v isKindOfClass: [TRPopover class]] ? [(TRPopover *)v contentBox]
+                       : ([v isKindOfClass: [TRPreview class]] ? [(TRPreview *)v contentBox] : nil)));
   if (box)
     for (TRMarkupElement *c in e.children)
       {
@@ -4057,6 +4089,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (error) *error = TRLoadError(doc, e, @"%@", [ex reason]);
           return NO;
         }
+      return YES;
+    }
+  if ([v isKindOfClass: [TRPreview class]])
+    {
+      /* Its own styles go to its content (a column: padding, gap); it
+         takes no space where it's written. */
+      NSMutableArray *ps = [NSMutableArray arrayWithObject: @"flex-direction: column; padding: 16px; gap: 12px"];
+      for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+        if (m.condition == nil) [ps addObject: m.declarations];
+      [[(TRPreview *)v contentBox] setStyleDeclarations: [ps componentsJoinedByString: @"; "]];
+      if (box) [box setStyleDeclarations: @"display: none" forSubview: v];
       return YES;
     }
   if ([v isKindOfClass: [TRWindowHeader class]] || [v isKindOfClass: [TRToast class]] || [v isKindOfClass: [TRDialog class]])

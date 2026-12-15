@@ -75,9 +75,12 @@ mostly hands roles back to the native toolkit, rather than painting them.
     AppKit's recessed bezel (`-tr-bezel: recessed`), a toggle whose on
     state AppKit draws; `pill-checked` is empty, so nothing is painted
     over it.
-- **Dialogs** are left to the fallback on purpose (`<inherit>`) until
-  the alert layout (the icon on the left) is done; it needs template
-  changes.
+  - `dialog`: an alert as macOS 11 and later draw one (NSAlert): 260 pt
+    wide, the app icon (64 pt) centred at the top, the message in bold
+    and the informative text small, centred; two buttons share the
+    width side by side, three or more are stacked full width with the
+    default on top (`flex-wrap: wrap-reverse`). Content (a field) spans
+    the width.
 - **To check on the Mac:** an invalid `entry-row`'s red label on a
   group's fill (systemRed on the window colour is already about 3:1).
 
@@ -127,7 +130,7 @@ AppKit apps (Finder, Mail, System Settings) do:
 | `nav-sidebar`, `nav-item` | A source list on the sidebar material; rounded selection inset from the edges; 13pt rows, section headings in secondary text | Done (step 2): inset rounded selection, 28 pt rows, accent icons. Still open: the sidebar material (an `NSVisualEffectView`: AppKit code) |
 | `group`, `entry-row`, `switch-row` | System Settings: a rounded inset box (about 10pt corners) on a slightly darker window, rows split by inset separators, the control at the trailing edge | Done (step 2): grouped box, trailing control. Still open: separators inset from the leading edge (`-tr-separators` has no inset) |
 | `row-list`, `list-row` | Inset rows, rounded selection in the accent (unemphasized grey when the list isn't key) | Done (step 2): rounded inset selection in the accent, no hairlines. Still open: grey when the list isn't key |
-| `dialog` | A sheet: the icon on the left (alerts), bold message, small informative text, buttons at the bottom right | Alert layout per the HIG |
+| `dialog` | An alert (macOS 11+): narrow, the app icon centred on top, bold message, small informative text, buttons sharing the width (stacked when three) | Done: NSAlert's layout. Check on the Mac |
 | `banner`, `toast` | No toasts on macOS; an inline banner in the content, or a notification | Done: banner (an info bar, tinted for warning and error); toast as a HUD at the bottom |
 | `button kind="pill"` | A capsule or recessed button | Done: recessed (a scope-bar button). Check its look on the Mac |
 | `card`, `empty-state`, `tag`, `badge` | Quiet fills, secondary text, no heavy borders | Done: card, tag, badge (step 2); empty-state as ContentUnavailableView |

@@ -220,6 +220,18 @@ int main(void)
         c = [TRDialog shownDialogForWindow: w];
         Expect("macOS pack: the confirm puts Delete first, then Cancel",
                c != nil && [Titles(c.buttons) isEqual: (@[ @"Delete", @"Cancel" ])]);
+        /* NSAlert since macOS 11: narrow (260pt), the two buttons
+           sharing the width side by side. */
+        if (c != nil && [c.buttons count] == 2)
+          {
+            NSButton *b0 = c.buttons[0], *b1 = c.buttons[1];
+            NSRect r0 = [c.contentBox convertRect: [b0 bounds] fromView: b0], r1 = [c.contentBox convertRect: [b1 bounds] fromView: b1];
+            Expect("...an alert 260pt wide, its two buttons side by side at one width",
+                   fabs(NSWidth(c.screenFrame) - 260) < 1 && fabs(NSWidth(r0) - NSWidth(r1)) < 1.5
+                   && fabs(NSMinY(r0) - NSMinY(r1)) < 0.5 && NSWidth(r0) > 100);
+            printf("     alert %s, buttons %s %s\n", [NSStringFromRect(c.screenFrame) UTF8String],
+                   [NSStringFromRect(r0) UTF8String], [NSStringFromRect(r1) UTF8String]);
+          }
         [Titled(c.buttons, @"Cancel") performClick: nil];
         Expect("...and Cancel there still takes no action", owner.deleted == 1 && [TRDialog shownDialogForWindow: w] == nil);
         [TRRolePack registerPack: nil forTheme: theme];

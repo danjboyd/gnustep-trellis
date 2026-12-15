@@ -40,9 +40,13 @@
        the text colour (not the fallback's inverted fill, which reads as
        GNOME's).
      - button kind="pill": a scope-bar button (AppKit's recessed bezel).
+     - dialog: an alert as macOS 11 and later draw one (NSAlert): narrow,
+       the app icon centred at the top, the message in bold, the
+       informative text small, all centred; two buttons share the width,
+       three or more are stacked full width with the default on top.
      The other component roles are still the fallback's until reviewed
      (docs/pack-macos.md). -->
-<inherit roles="window-header, view-switcher, view-item, dialog,
+<inherit roles="window-header, view-switcher, view-item,
                 kbd, page, form-actions, person, avatar, avatar-group, disclosure"/>
 <theme-tokens>
   --tr-radius-s: 4px; --tr-radius: 6px; --tr-radius-l: 10px;
@@ -151,6 +155,19 @@
   .tr-toast { align-items: center; gap: var(--tr-space-l); padding: 8px 10px 8px 14px; border-radius: var(--tr-radius-l);
               background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
   .tr-toast-actions { gap: var(--tr-space-s); }
+
+  /* Dialogs: NSAlert since macOS 11. */
+  .tr-dialog { width: 260px; align-items: center; gap: 6px; padding: 20px 16px 16px;
+               background-color: var(--tr-window); border-radius: 12px; }
+  .tr-dialog-icon { width: 64px; height: 64px; margin-bottom: 6px; }
+  .tr-dialog-title { font-weight: bold; text-align: center; }
+  .tr-dialog-text { font-size: var(--tr-small-font-size); text-align: center; }
+  .tr-dialog-content { align-self: stretch; gap: var(--tr-space-m); margin-top: 4px; }
+  .tr-dialog-actions { align-self: stretch; flex-wrap: wrap-reverse; gap: 8px; margin-top: 10px; }
+  .tr-dialog-actions > * { flex-grow: 1; flex-basis: 0; }
+  /* Three or more: stacked, full width, the default on top. */
+  .tr-dialog-actions > :nth-child(n+3), .tr-dialog-actions > :nth-last-child(n+3),
+  .tr-dialog-actions > :nth-child(2):nth-last-child(n+2) { flex-basis: 100%; }
 </style>
 <!-- An empty kind: AppKit's own push button, not a painted box. -->
 <kind element="button" name="default"></kind>
@@ -297,5 +314,16 @@
     <label id="tr-toast-text" class="tr-toast-text">{text}</label>
     <row class="tr-toast-actions"><slot/></row>
   </row>
+</component>
+<component name="dialog" description="A question the window asks">
+  <prop name="title" type="string" default=""/>
+  <prop name="text" type="string" default=""/>
+  <column class="tr-dialog">
+    <image class="tr-dialog-icon" name="NSApplicationIcon"/>
+    <label id="tr-dialog-title" class="tr-dialog-title" wraps="yes">{title}</label>
+    <label id="tr-dialog-text" class="tr-dialog-text" wraps="yes">{text}</label>
+    <column class="tr-dialog-content"><slot/></column>
+    <row id="tr-dialog-actions" class="tr-dialog-actions"/>
+  </column>
 </component>
 </components>

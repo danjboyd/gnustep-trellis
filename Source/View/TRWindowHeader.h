@@ -56,6 +56,14 @@ NS_ASSUME_NONNULL_BEGIN
    subtitle (#tr-header-title, #tr-header-subtitle); the window's title is
    then the app's. -setTitle: and -setSubtitle: update its labels. */
 @property (nonatomic, strong, nullable) NSView *titleItem;
+/* header-search="button": the search field's box, shown in a panel under
+   the search button instead of in the header. */
+@property (nonatomic, strong, nullable) NSView *searchFieldItem;
+/* Opens the search panel (header-search="button"), the field focused; a
+   no-op otherwise beyond focusing the field. For a Ctrl+K menu item. */
+- (IBAction)showSearch:(nullable id)sender;
+/* Whether the search panel is open. */
+@property (nonatomic, readonly) BOOL searchShown;
 /* Presses the native toolbar item (header-items="native") whose button
    has this key equivalent; the document's root box asks. */
 - (BOOL)tr_performNativeKeyEquivalent:(NSEvent *)event;

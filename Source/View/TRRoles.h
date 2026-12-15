@@ -145,6 +145,14 @@ TR_MAIN_THREAD
    bar, the page title in the command bar). */
 @property (nonatomic, copy, nullable) NSString *headerTitlePlacement;
 + (NSString *)headerTitlePlacementForActiveTheme;
+/* header-search="field|button" on <components> (since 0.13.4): how a
+   <window-header>'s <field kind="search"> shows. field (the default): the
+   field in the header (or the title bar, where the theme hosts it).
+   button: a search button in its place, the same field opening under it
+   in a small panel (Adwaita's search button); -[TRWindowHeader
+   showSearch:] opens it too (Ctrl+K). */
+@property (nonatomic, copy, nullable) NSString *headerSearch;
++ (NSString *)headerSearchForActiveTheme;
 
 /* Token values while this pack's theme is active (--tr-radius,
    --tr-space-m, ...; the file form is <theme-tokens>). Packs earlier in

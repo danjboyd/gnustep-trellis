@@ -65,6 +65,28 @@ static NSButton *TRHeaderItemButton(NSView *v)
   return [inner isKindOfClass: [NSButton class]] ? (NSButton *)inner : nil;
 }
 
+/* The panel the search field opens in (header-search="button"): it can
+   become key (the field is typed in), Escape or another window taking the
+   keyboard closes it. */
+@interface TRHeaderSearchPanel : NSPanel
+@end
+@implementation TRHeaderSearchPanel
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return NO; }
+- (void)cancelOperation:(id)sender { [self tr_close]; }
+- (void)resignKeyWindow
+{
+  [super resignKeyWindow];
+  [self tr_close];
+}
+- (void)tr_close
+{
+  if (![self isVisible]) return;
+  [[self parentWindow] removeChildWindow: self];
+  [self orderOut: nil];
+}
+@end
+
 @implementation TRWindowHeader
 {
   NSMutableArray<NSView *> *_items;
@@ -76,6 +98,8 @@ static NSButton *TRHeaderItemButton(NSView *v)
   NSString *_prefix;               /* this header's item identifiers */
   NSView *_titlebarItem;           /* the search, when the window hosts it in its title bar */
   NSString *_title, *_subtitle;
+  TRHeaderSearchPanel *_searchPanel;
+  __weak NSView *_searchButton;
   NSMutableDictionary<NSString *, TRHeaderItemRelay *> *_relays;   /* header-items="native" */
   BOOL _native, _nativeShown;
 }
@@ -104,6 +128,16 @@ static NSButton *TRHeaderItemButton(NSView *v)
 
 - (void)addItem:(NSView *)item kind:(NSString *)kind slot:(NSString *)slot
 {
+  if ([kind isEqualToString: @"search-button"])
+    {
+      NSView *inner = [[item subviews] firstObject];
+      _searchButton = inner ?: item;
+      if ([inner isKindOfClass: [NSButton class]])
+        {
+          [(NSButton *)inner setTarget: self];
+          [(NSButton *)inner setAction: @selector(tr_searchButtonPressed:)];
+        }
+    }
   [_items addObject: item];
   [_kinds addObject: kind];
   [_slots addObject: slot ?: @""];
@@ -152,6 +186,67 @@ static NSButton *TRHeaderItemButton(NSView *v)
 
 - (NSArray *)items { return [_items copy]; }
 - (NSArray *)itemKinds { return [_kinds copy]; }
+
+/* header-search="button": the field opens under the search button. */
+- (BOOL)searchShown { return _searchPanel != nil && [_searchPanel isVisible]; }
+
+- (void)tr_searchButtonPressed:(id)sender
+{
+  if ([self searchShown]) [_searchPanel tr_close];
+  else [self showSearch: sender];
+}
+
+- (IBAction)showSearch:(id)sender
+{
+  NSView *box = _searchFieldItem;
+  if (box == nil) return;
+  NSView *field = [[box subviews] firstObject];
+  if (!_searchPanel || ![self searchShown])
+    {
+      NSWindow *w = _installed ?: [self window];
+      if (w == nil) return;
+      if ([box isKindOfClass: [TRBoxView class]])
+        {
+          TRBoxView *b = (TRBoxView *)box;
+          [b.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+          TRRect f = b.node.layoutFrame;
+          [b setFrame: NSMakeRect(0, 0, MAX(200, ceil(f.width)), ceil(f.height))];
+          [b layoutTrellis];
+        }
+      NSSize sz = [box frame].size;
+      if (_searchPanel == nil)
+        {
+          _searchPanel = [[TRHeaderSearchPanel alloc] initWithContentRect: NSMakeRect(0, 0, sz.width + 16, sz.height + 16)
+                                                                styleMask: NSWindowStyleMaskBorderless
+                                                                  backing: NSBackingStoreBuffered defer: NO];
+          [_searchPanel setReleasedWhenClosed: NO];
+          [_searchPanel setHidesOnDeactivate: YES];
+          TRBoxView *pad = [TRBoxView boxWithStyle: @"padding: 8px; background-color: Canvas; border: 1px solid -tr-separator"];
+          [_searchPanel setContentView: pad];
+        }
+      TRBoxView *pad = (TRBoxView *)[_searchPanel contentView];
+      if ([box superview] != pad) { [box removeFromSuperview]; [pad addSubview: box]; }
+      [_searchPanel setContentSize: NSMakeSize(sz.width + 16, sz.height + 16)];
+      [pad setFrame: NSMakeRect(0, 0, sz.width + 16, sz.height + 16)];
+      [pad layoutTrellis];
+      /* Under the search button when it's on screen, else under the
+         window's top edge, at its right. */
+      NSRect anchor = NSZeroRect;
+      NSView *btn = _searchButton;
+      if (btn != nil && [btn window] != nil)
+        anchor = [[btn window] convertRectToScreen: [btn convertRect: [btn bounds] toView: nil]];
+      else
+        {
+          NSRect wf = [w frame];
+          anchor = NSMakeRect(NSMaxX(wf) - sz.width - 24, NSMaxY(wf) - 40, sz.width, 0);
+        }
+      NSPoint origin = NSMakePoint(MIN(NSMinX(anchor), NSMaxX([w frame]) - sz.width - 16), NSMinY(anchor) - sz.height - 16 - 4);
+      [_searchPanel setFrameOrigin: origin];
+      [w addChildWindow: _searchPanel ordered: NSWindowAbove];
+      [_searchPanel makeKeyAndOrderFront: nil];
+    }
+  [_searchPanel makeFirstResponder: field];
+}
 - (NSToolbar *)toolbar { return _toolbar; }
 
 /* For +viewWithIdentifier:inView: and swap in place: views that belong
@@ -204,7 +299,9 @@ static NSButton *TRHeaderItemButton(NSView *v)
         }
       for (NSUInteger i = 0; i < [_items count]; i++)
         if ([slot isEqualToString: @"end"] ? [_slots[i] isEqualToString: @"end"]
-                                           : (![_slots[i] isEqualToString: @"end"] && [_kinds[i] isEqualToString: slot]))
+                                           : (![_slots[i] isEqualToString: @"end"]
+                                              && ([_kinds[i] isEqualToString: slot]
+                                                  || ([slot isEqualToString: @"search"] && [_kinds[i] isEqualToString: @"search-button"]))))
           {
             [ids addObject: [self tr_identifierForItem: i]];
             [placed addIndex: i];
@@ -305,6 +402,7 @@ static NSButton *TRHeaderItemButton(NSView *v)
 
 - (void)tr_uninstall
 {
+  if (_searchPanel != nil) [_searchPanel tr_close];
   NSWindow *w = _installed;
   /* Only a toolbar this header put there: with none (a title-only
      header), nil == nil cleared the window's toolbar while its content

@@ -196,14 +196,20 @@ plain GNUstep theme and for any theme without a pack of its own.
 
 In a theme bundle all of it is markup: `<components roles-version="1"
 header-order= dialog-order= toast-placement= header-items=
-header-title-placement=>` holding `<kind element=
+header-title-placement= header-search=>` holding `<kind element=
 name=>declarations</kind>`, `<theme-tokens>--tr-*: values</theme-tokens>`
 (the token values while that theme is active) and the components.
 `header-title-placement="header"` (since 0.13.4) puts a `<window-header>`'s
 title and subtitle in a leading item of the header's own row (kinds
 `header-title`, `header-title-label`, `header-subtitle-label`; ids
 `#tr-header-title`, `#tr-header-subtitle`) and leaves the window's title to
-the app; the default, `window`, titles the window.
+the app; the default, `window`, titles the window. `header-search="button"`
+(since 0.13.4) shows a search button (`#tr-header-search-button`, styled
+as a secondary header button) where the `<field kind="search">` would be,
+and the field (still the app's outlet) opens under it in a small panel;
+Escape or another window taking the keyboard closes it, and
+`-[TRWindowHeader showSearch:]` opens it (Ctrl+K). The default, `field`,
+keeps the field in the header.
 
 A pack is three things, keyed by theme name:
 

@@ -414,6 +414,43 @@ int main(void)
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
 
+      /* header-search="button" (adwaita, deployment): one markup for both
+         themes; the field opens under a search button. */
+      {
+        TRRolePack *sp2 = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\" header-search=\"button\"></components>" name: @"search pack" error: &err];
+        [TRRolePack registerPack: sp2 forTheme: [TRRolePack activeThemeName]];
+        Owner *so = [Owner new];
+        TRBoxView *shb = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+          @"<column><window-header id=\"sh\" no-outlet=\"yes\" title=\"All projects\">"
+          @"<field kind=\"search\" id=\"query\" placeholder=\"Search projects\"/>"
+          @"<button id=\"shNew\" no-outlet=\"yes\" kind=\"primary\">New project</button></window-header></column>"
+          name: @"s.trellis" error: NULL] owner: so options: nil error: &err];
+        if (shb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        NSWindow *sw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 700, 200) styleMask: NSWindowStyleMaskTitled
+                                                      backing: NSBackingStoreBuffered defer: NO];
+        [sw setReleasedWhenClosed: NO];
+        [sw setContentView: shb];
+        [sw orderFront: nil];
+        TRWindowHeader *sh = (TRWindowHeader *)[TRLoader viewWithIdentifier: @"sh" inView: shb];
+        BOOL buttonInBar = NO, fieldInBar = NO;
+        for (NSToolbarItem *it in [[sw toolbar] items])
+          {
+            NSView *inner = [[[it view] subviews] firstObject];
+            if ([[inner identifier] isEqualToString: @"tr-header-search-button"]) buttonInBar = YES;
+            if (inner == owner.query || inner == so.query) fieldInBar = YES;
+          }
+        Expect("header-search=button: a search button in the bar, not the field; the field is still the outlet",
+               buttonInBar && !fieldInBar && [so.query isKindOfClass: [NSTextField class]] && !sh.searchShown);
+        [sh showSearch: nil];
+        Expect("...showSearch: opens the field under it, in a panel of its own",
+               sh.searchShown && [so.query window] != nil && [so.query window] != sw && [[so.query window] isVisible]);
+        [[so.query window] cancelOperation: nil];
+        Expect("...and Escape closes it", !sh.searchShown);
+        [sw close];
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
+
       /* The pack's header-button kind: icon over label, borderless. */
       {
         TRRolePack *hp = [TRRolePack packWithComponentsString:

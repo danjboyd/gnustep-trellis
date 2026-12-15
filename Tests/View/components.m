@@ -10,7 +10,10 @@
    - errors: unknown slot, missing required prop, and library definitions
      that don't check (two bodies, a leaf body, a bad prop, a slot twice);
    - the schema JSON lists components with props and description; the
-     lint and snapshots expand them.
+     lint and snapshots expand them;
+   - a body is parsed once and copied per use: each copy is the document
+     the text path (props put in the markup, then parsed) gives, element
+     for element and declaration for declaration, errors included.
    Prints COMPONENTS OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -66,6 +69,41 @@ static NSString *const kLibrary =
   @"  .from { width: 80px; }\n"
   @"  .comp { gap: 2px; }\n"
   @"</style>\n";
+
+@interface TRElementRegistry (TRComponentCopies)
+- (TRMarkupDocument *)tr_documentForComponent:(NSString *)name props:(NSDictionary *)props error:(NSError **)error;
+@end
+extern BOOL gTRParseComponentsOnce;
+
+/* Every element: name, attributes in order, content, and the cascade. */
+static void DescribeElement(TRMarkupDocument *d, TRMarkupElement *e, NSMutableString *out)
+{
+  [out appendFormat: @"<%@", e.name];
+  for (NSString *a in e.attributeOrder) [out appendFormat: @" %@=[%@]", a, e.attributes[a]];
+  [out appendString: @">"];
+  for (TRMatchedDeclarations *m in [d declarationsForElement: e])
+    [out appendFormat: @"{%@|%@}", m.declarations, m.condition ?: @""];
+  [out appendFormat: @"vars%@", [d customPropertiesForElement: e]];
+  [out appendFormat: @"text[%@]", e.text];
+  for (id c in e.content)
+    {
+      if ([c isKindOfClass: [TRMarkupElement class]]) DescribeElement(d, c, out);
+      else [out appendFormat: @"\"%@\"", c];
+    }
+  [out appendFormat: @"</%@>", e.name];
+}
+
+static NSString *DescribeUse(TRElementRegistry *r, NSString *name, NSDictionary *props, BOOL once)
+{
+  gTRParseComponentsOnce = once;
+  NSError *err = nil;
+  TRMarkupDocument *d = [r tr_documentForComponent: name props: props error: &err];
+  gTRParseComponentsOnce = YES;
+  if (d == nil) return [@"error: " stringByAppendingString: [err localizedDescription] ?: @"(none)"];
+  NSMutableString *out = [NSMutableString string];
+  DescribeElement(d, d.root, out);
+  return out;
+}
 
 static NSView *Find(NSView *root, NSString *ident) { return [TRLoader viewWithIdentifier: ident inView: root]; }
 
@@ -201,6 +239,64 @@ int main(void)
       Expect("the lint expands components (no element/prop/build findings)", structural == 0);
       NSData *png = [TRSnapshot PNGForDocument: doc width: 500 appearance: TRSnapshotAppearanceCurrent options: io error: &err];
       Expect("a snapshot draws components", png != nil);
+    }
+  @autoreleasepool
+    {
+      /* Parsed once, copied per use: the same document as the text path. */
+      TRElementRegistry *r = [TRElementRegistry new];
+      NSError *err = nil;
+      NSString *lib =
+        @"<components>\n"
+        @"  <component name=\"msg\">\n"
+        @"    <prop name=\"from\" type=\"string\"/><prop name=\"tone\" type=\"string\" default=\"plain\"/>\n"
+        @"    <prop name=\"count\" type=\"number\"/><prop name=\"flag\" type=\"boolean\"/><prop name=\"tags\" type=\"string\"/>\n"
+        @"    <row class=\"msg {tone}\" title=\"{from} ({count})\">\n"
+        @"      <label class=\"from\">{from} &amp; co {{literal}} {from}</label>\n"
+        @"      <label class=\"n\">{count} {flag} {tags}</label>\n"
+        @"      <box class=\"chip\"><label>Tag</label></box>\n"
+        @"      <slot name=\"extra\"><label>Default</label></slot>\n"
+        @"    </row>\n"
+        @"  </component>\n"
+        @"  <component name=\"plain\"><prop name=\"t\" type=\"string\"/>\n"
+        @"    <column class=\"p\"><label class=\"x\">{t}</label><label>{ not a prop</label></column>\n"
+        @"  </component>\n"
+        @"</components>\n"
+        @"<style>\n"
+        @"  .msg { --pad: 4px; gap: 6px; padding: var(--pad); }\n"
+        @"  .msg.loud { --pad: 8px; font-weight: bold; }\n"
+        @"  .msg.broken { width: var(--nope); }\n"
+        @"  .msg > .from:first-child { color: #224466; }\n"
+        @"  .chip { padding: 1px 6px; border-radius: 6px; }\n"
+        @"  .x { color: GrayText; }\n"
+        @"  @container (max-width: 300px) { .chip { display: none; } }\n"
+        @"</style>\n";
+      BOOL reg = [r registerComponentsFromString: lib name: @"copies.trellis" error: &err];
+      if (!reg) printf("     %s\n", [[err localizedDescription] UTF8String]);
+      NSArray *uses = @[
+        @[@"msg", @{@"from": @"Ada", @"tone": @"plain", @"count": @3, @"flag": @YES, @"tags": @[@"a", @"b"]}],
+        @[@"msg", @{@"from": @"Bo & <Cy> \"quoted\" {x} {{y}} &amp; &lt;", @"tone": @"loud", @"count": @2.5, @"flag": @NO}],
+        @[@"msg", @{@"from": @"\uE000\uE001 placeholder characters", @"tone": @"loud plain"}],
+        @[@"msg", @{@"tone": @"broken"}],
+        @[@"msg", @{}],
+        @[@"plain", @{@"t": @"Text"}],
+      ];
+      int same = 0;
+      for (NSArray *u in uses)
+        {
+          NSString *once = DescribeUse(r, u[0], u[1], YES), *text = DescribeUse(r, u[0], u[1], NO);
+          if ([once isEqualToString: text]) same++;
+          else printf("     <%s %s>\n       once: %s\n       text: %s\n", [u[0] UTF8String],
+                      [[[u[1] description] stringByReplacingOccurrencesOfString: @"\n" withString: @" "] UTF8String],
+                      [once UTF8String], [text UTF8String]);
+        }
+      Expect("a body parsed once and copied per use is the document the text path gives (6 uses, errors too)",
+             reg && same == (int)[uses count]);
+      Expect("...a prop in a class that breaks a var() reports it, as parsing does",
+             [DescribeUse(r, @"msg", @{@"tone": @"broken"}, YES) rangeOfString: @"var(--nope)"].location != NSNotFound);
+      /* Copies are independent: a host parent set on one isn't on another. */
+      TRMarkupDocument *d1 = [r tr_documentForComponent: @"msg" props: @{@"from": @"A"} error: &err];
+      TRMarkupDocument *d2 = [r tr_documentForComponent: @"msg" props: @{@"from": @"B"} error: &err];
+      Expect("...and each use gets its own elements", d1.root != d2.root && ![[d1.root.children[0] text] isEqual: [d2.root.children[0] text]]);
     }
   printf("%s\n", gFail ? "COMPONENTS FAIL" : "COMPONENTS OK");
   return gFail ? 1 : 0;

@@ -5,6 +5,7 @@
 */
 
 #import "TRElementRegistry.h"
+#import "TRMarkup+Internal.h"
 
 @implementation TRElementContext
 {
@@ -46,6 +47,12 @@
   NSString *template;     /* the body as markup, slots as placeholders, {prop} left in */
   NSString *styles;       /* the library's <style> blocks */
   NSArray *slots;         /* slot names, "" for the unnamed one */
+  /* Parsed once: the body with each {prop} a placeholder character, and
+     copied per use (-tr_documentForComponent:...). */
+  BOOL parsedTried;
+  TRMarkupDocument *parsed;     /* nil: this body takes the text path */
+  NSArray *keys;                /* placeholder i (U+E000 + i) is {keys[i]} */
+  BOOL keysInStyle;             /* a placeholder in class, id, style, ... */
 }
 @end
 @implementation TRComponentDefinition
@@ -338,6 +345,130 @@ static NSString *TRPropText(id v)
   [out appendString: d->styles];
   return out;
 }
+/* Off only in the test that compares the two paths. */
+BOOL gTRParseComponentsOnce = YES;
+
+#define TR_PLACEHOLDER_BASE 0xE000
+#define TR_PLACEHOLDER_MAX  0x1000
+
+static BOOL TRIsPropKey(NSString *k)
+{
+  NSUInteger n = [k length];
+  if (n == 0) return NO;
+  for (NSUInteger i = 0; i < n; i++)
+    {
+      unichar c = [k characterAtIndex: i];
+      if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'))
+        return NO;
+    }
+  return YES;
+}
+
+/* The body parsed once, {prop} as placeholders, or NO when this body
+   must go the text path: a {...} that isn't a plain name (it could span
+   markup), a placeholder character already in the text, a comment or
+   <style> (a placeholder there isn't text or an attribute value), or a
+   placeholder somewhere parsing rejects (an element or attribute name):
+   the text path then gives the same result, or error, as before. */
+static void TRParseDefinitionOnce(TRComponentDefinition *d)
+{
+  d->parsedTried = YES;
+  NSString *t = d->template;
+  if ([t rangeOfString: @"<style"].location != NSNotFound || [t rangeOfString: @"<!--"].location != NSNotFound) return;
+  NSCharacterSet *reserved = [NSCharacterSet characterSetWithRange: NSMakeRange(TR_PLACEHOLDER_BASE, TR_PLACEHOLDER_MAX)];
+  if ([t rangeOfCharacterFromSet: reserved].location != NSNotFound) return;
+  NSMutableArray *keys = [NSMutableArray array];
+  NSMutableString *out = [NSMutableString stringWithCapacity: [t length] + [d->styles length] + 2];
+  NSUInteger i = 0, n = [t length], run = 0;
+#define TR_FLUSH(upto) do { if ((upto) > run) [out appendString: [t substringWithRange: NSMakeRange(run, (upto) - run)]]; } while (0)
+  /* The same scan as -expandedMarkupForComponent:props:. */
+  while (i < n)
+    {
+      unichar ch = [t characterAtIndex: i];
+      if ((ch == '{' || ch == '}') && i + 1 < n && [t characterAtIndex: i + 1] == ch)
+        {
+          TR_FLUSH(i);
+          [out appendString: ch == '{' ? @"{" : @"}"];
+          i += 2;
+          run = i;
+          continue;
+        }
+      if (ch == '{')
+        {
+          NSRange close = [t rangeOfString: @"}" options: 0 range: NSMakeRange(i + 1, n - i - 1)];
+          if (close.location != NSNotFound)
+            {
+              TR_FLUSH(i);
+              NSString *key = [t substringWithRange: NSMakeRange(i + 1, close.location - i - 1)];
+              if (!TRIsPropKey(key)) return;
+              NSUInteger k = [keys indexOfObject: key];
+              if (k == NSNotFound) { k = [keys count]; [keys addObject: key]; }
+              if (k >= TR_PLACEHOLDER_MAX) return;
+              unichar p = (unichar)(TR_PLACEHOLDER_BASE + k);
+              [out appendString: [NSString stringWithCharacters: &p length: 1]];
+              i = NSMaxRange(close);
+              run = i;
+              continue;
+            }
+        }
+      i++;
+    }
+  TR_FLUSH(n);
+#undef TR_FLUSH
+  [out appendString: @"\n"];
+  [out appendString: d->styles];
+  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: out
+                                                          name: [NSString stringWithFormat: @"component %@", d->name]
+                                                         error: NULL];
+  if (doc == nil) return;
+  /* The attributes styles read (selectors, element defaults, kinds). */
+  static NSArray *styleAttrs;
+  if (styleAttrs == nil) styleAttrs = @[@"class", @"id", @"style", @"dir", @"kind", @"spinner"];
+  NSCharacterSet *used = [NSCharacterSet characterSetWithRange: NSMakeRange(TR_PLACEHOLDER_BASE, [keys count])];
+  BOOL inStyle = NO;
+  for (TRMarkupElement *e in [doc allElements])
+    for (NSString *a in styleAttrs)
+      if ([e.attributes[a] rangeOfCharacterFromSet: used].location != NSNotFound) inStyle = YES;
+  d->keys = keys;
+  d->keysInStyle = inStyle;
+  d->parsed = doc;
+}
+
+- (TRMarkupDocument *)tr_documentForComponent:(NSString *)name props:(NSDictionary *)props error:(NSError **)error
+{
+  TRComponentDefinition *d = _components[name];
+  if (d == nil) return nil;
+  if (gTRParseComponentsOnce)
+    @synchronized (d)
+      {
+        if (!d->parsedTried) TRParseDefinitionOnce(d);
+      }
+  if (!gTRParseComponentsOnce || d->parsed == nil)
+    return [TRMarkupDocument documentWithString: [self expandedMarkupForComponent: name props: props]
+                                           name: [NSString stringWithFormat: @"component %@", name]
+                                          error: error];
+  NSUInteger nk = [d->keys count];
+  NSMutableArray *values = [NSMutableArray arrayWithCapacity: nk];
+  for (NSString *k in d->keys) [values addObject: TRPropText(props[k])];
+  NSCharacterSet *used = nk ? [NSCharacterSet characterSetWithRange: NSMakeRange(TR_PLACEHOLDER_BASE, nk)] : nil;
+  NSString *(^fn)(NSString *) = ^NSString *(NSString *s) {
+    if (used == nil || [s rangeOfCharacterFromSet: used].location == NSNotFound) return s;
+    NSMutableString *m = [NSMutableString stringWithCapacity: [s length] + 16];
+    NSUInteger len = [s length], run = 0;
+    for (NSUInteger j = 0; j < len; j++)
+      {
+        unichar c = [s characterAtIndex: j];
+        if (c < TR_PLACEHOLDER_BASE || c >= TR_PLACEHOLDER_BASE + nk) continue;
+        if (j > run) [m appendString: [s substringWithRange: NSMakeRange(run, j - run)]];
+        [m appendString: values[c - TR_PLACEHOLDER_BASE]];
+        run = j + 1;
+      }
+    if (len > run) [m appendString: [s substringFromIndex: run]];
+    return m;
+  };
+  return [d->parsed tr_copySubstituting: fn validate: d->keysInStyle error: error];
+}
+
 - (void)setSummary:(NSString *)summary forElement:(NSString *)name { [_schema setSummary: summary forElement: name]; }
 - (TRElementSchema *)schema { return [_schema copy]; }
 - (TRElementFactory)factoryForElement:(NSString *)name { return _factories[name]; }

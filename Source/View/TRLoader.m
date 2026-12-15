@@ -200,6 +200,12 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 
 /* ------------------------------------------------------------------ */
 
+@interface TRElementRegistry (TRComponentCopies)
+/* TRElementRegistry.m: the body for one use, as if its markup had been
+   expanded with the props and parsed. */
+- (nullable TRMarkupDocument *)tr_documentForComponent:(NSString *)name props:(NSDictionary *)props error:(NSError **)error;
+@end
+
 @interface TRBoxView (TRGestureScroll)
 - (BOOL)tr_hasGestureActions;
 - (BOOL)tr_handleGestureScroll:(NSEvent *)event;
@@ -4356,11 +4362,10 @@ void TRUpdateThemeTokens(void)
       if (fill[sn] == nil) fill[sn] = [NSMutableArray array];
       [fill[sn] addObject: c];
     }
-  NSString *markup = [registry expandedMarkupForComponent: n props: props];
+  /* The body parsed once per component, copied per use with the props
+     in (a list's rows parsed it once each). */
   NSError *err = nil;
-  TRMarkupDocument *fdoc = [TRMarkupDocument documentWithString: markup
-                                                           name: [NSString stringWithFormat: @"component %@", n]
-                                                          error: &err];
+  TRMarkupDocument *fdoc = [registry tr_documentForComponent: n props: props error: &err];
   /* Used in another body's slot: the root matches selectors from there
      (.tr-group-body .tr-list-row, :first-child among the slot's rows). */
   if (fdoc != nil && gTRPendingHostUse == e)

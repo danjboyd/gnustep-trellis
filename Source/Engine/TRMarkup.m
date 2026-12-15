@@ -5,6 +5,7 @@
 */
 
 #import "TRMarkup.h"
+#import "TRMarkup+Internal.h"
 #import "TRStyle.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
@@ -1315,6 +1316,64 @@ static void TRCollectElements(TRMarkupElement *e, NSMutableArray *out)
   for (NSString *k in [[_templates allKeys] sortedArrayUsingSelector: @selector(compare:)])
     TRCollectElements(_templates[k], out);
   return out;
+}
+
+/* ---- Copies per use (TRMarkup+Internal.h) ---- */
+
+static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *parent, NSString *(^fn)(NSString *))
+{
+  TRMarkupElement *c = [TRMarkupElement new];
+  c->_name = e->_name;
+  for (NSString *a in e->_attributeOrder) c->_attributes[a] = fn(e->_attributes[a]);
+  [c->_attributeOrder setArray: e->_attributeOrder];
+  c->_parent = parent;
+  c->_line = e->_line;
+  c->_column = e->_column;
+  for (id x in e->_content)
+    {
+      if ([x isKindOfClass: [TRMarkupElement class]])
+        {
+          TRMarkupElement *k = TRCopyElement(x, c, fn);
+          [c->_children addObject: k];
+          [c->_content addObject: k];
+        }
+      else
+        {
+          NSString *t = fn(x);
+          [c->_text appendString: t];
+          [c->_content addObject: t];
+        }
+    }
+  return c;
+}
+
+- (TRMarkupDocument *)tr_copySubstituting:(NSString *(^)(NSString *))fn validate:(BOOL)validate error:(NSError **)error
+{
+  TRMarkupDocument *d = [[TRMarkupDocument alloc] init];
+  d->_name = _name;
+  d->_src = _src;
+  d->_len = d->_pos = _len;
+  d->_owner = _owner;
+  d->_rules = _rules;
+  @synchronized (self)
+    {
+      /* Index once here and share it: the copies only read it. */
+      if (_rulesAnywhere == nil || _indexedRuleCount != [_rules count]) [self indexRules];
+      d->_rulesById = _rulesById;
+      d->_rulesByClass = _rulesByClass;
+      d->_rulesByType = _rulesByType;
+      d->_rulesAnywhere = _rulesAnywhere;
+      d->_indexedRuleCount = _indexedRuleCount;
+    }
+  if (_root) d->_root = TRCopyElement(_root, nil, fn);
+  d->_templates = [NSMutableDictionary dictionary];
+  for (NSString *k in _templates) d->_templates[k] = TRCopyElement(_templates[k], nil, fn);
+  if (validate && ![d validateStyles])
+    {
+      if (error) *error = d->_error;
+      return nil;
+    }
+  return d;
 }
 
 @end

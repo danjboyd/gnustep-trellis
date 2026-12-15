@@ -35,8 +35,10 @@ typedef void (^TRNotificationClicked)(NSString *identifier);
 + (BOOL)post:(NSDictionary<NSString *, id> *)notification clicked:(nullable TRNotificationClicked)clicked;
 + (void)withdraw:(NSString *)identifier;
 + (void)setBadgeCount:(NSInteger)count;
-/* Whether the app is in front: active, with a visible key window (an
-   app tells Dan only when it isn't). A notification posted with
+/* Whether the app is in front (an app tells Dan only when it isn't):
+   active, with a visible key window, or with a visible unminimized
+   document window when the window manager left none key (openbox, until
+   a window is clicked). A notification posted with
    @"onlyIfInactive": @YES is skipped while this is YES, and -post:
    then returns NO. */
 + (BOOL)applicationIsInFront;

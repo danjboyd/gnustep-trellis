@@ -1260,9 +1260,15 @@ int main(void)
             return (MAX(la, lb) + 0.05) / (MIN(la, lb) + 0.05);
           };
           NSColor *err = rgb(@"-tr-error"), *canvas = rgb(@"Canvas");
-          Expect("-tr-error isn't pure #ff0000, and reads on Canvas (4.5:1)",
+#ifdef GNUSTEP
+          CGFloat errMin = 4.5;
+#else
+          CGFloat errMin = 3;   /* macOS's own systemRedColor (#ff3b30) is 3.6:1 on white: native, kept */
+#endif
+          printf("     -tr-error on Canvas: %.2f:1\n", contrast(err, canvas));
+          Expect("-tr-error isn't pure #ff0000, and reads on Canvas (4.5:1; 3:1 for macOS's own red)",
                  err && !([err redComponent] > 0.98 && [err greenComponent] < 0.02 && [err blueComponent] < 0.02)
-                 && contrast(err, canvas) >= 4.5);
+                 && contrast(err, canvas) >= errMin);
           NSColor *acc = rgb(@"AccentColor"), *accText = rgb(@"AccentColorText");
           printf("     AccentColorText on AccentColor: %.2f:1\n", contrast(acc, accText));
           Expect("AccentColorText reads on AccentColor (3:1, a filled button's text)", acc && accText && contrast(acc, accText) >= 3);

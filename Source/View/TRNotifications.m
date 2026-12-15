@@ -96,8 +96,18 @@ static void TRStartMonitor(void)
 
 + (BOOL)applicationIsInFront
 {
+  if (![NSApp isActive]) return NO;
   NSWindow *k = [NSApp keyWindow];
-  return [NSApp isActive] && k != nil && [k isVisible] && ![k isMiniaturized];
+  if (k != nil && [k isVisible] && ![k isMiniaturized]) return YES;
+  /* Active but no key window: a window manager that doesn't give input
+     focus to a window the app maps itself (openbox, until it's clicked;
+     aimanager-next's run) leaves GNUstep without one while the app is in
+     front. A visible, unminimized document window of the active app is
+     in front too (not a panel, the app icon or a menu). */
+  for (NSWindow *w in [NSApp windows])
+    if ([w isVisible] && ![w isMiniaturized] && ![w isKindOfClass: [NSPanel class]] && [w canBecomeKeyWindow])
+      return YES;
+  return NO;
 }
 
 + (BOOL)post:(NSDictionary *)n clicked:(TRNotificationClicked)clicked

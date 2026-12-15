@@ -196,6 +196,35 @@ int main(void)
       Expect("keep: the same instance is in the new tree; a view without keep is new",
              k2 != nil && Find(k2, @"term") == term && [term superview] == k2 && Find(k2, @"plain") != plain
              && gLiveMade == made + 1);
+      /* keep across a window-header change (aimanager-next: the board's
+         header subtitle changes during zoom; Card Table lives in the kept
+         view and must survive). */
+      {
+        NSWindow *hw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 600, 400) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [hw setReleasedWhenClosed: NO];
+        NSString *(^Board)(NSString *) = ^NSString *(NSString *sub) {
+          return [NSString stringWithFormat: @"<column><window-header title=\"Board\" subtitle=\"%@\">"
+                  @"<button no-outlet=\"yes\" kind=\"primary\">New card</button></window-header>"
+                  @"<split><column style=\"width: 160px\"><label>Side</label></column>"
+                  @"<view id=\"board\" no-outlet=\"yes\" type=\"LiveView\" keep=\"yes\" style=\"flex-grow: 1\"/></split></column>", sub];
+        };
+        TRBoxView *h1 = [TRLoader loadDocument: Doc(Board(@"12 cards")) owner: nil error: &err];
+        [hw setContentView: h1];
+        [h1 setFrame: NSMakeRect(0, 0, 600, 400)];
+        [h1 layoutTrellis];
+        LiveView *board = (LiveView *)Find(h1, @"board");
+        NSView *cardTable = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 50, 50)];
+        [board addSubview: cardTable];
+        TRBoxView *h2 = [TRLoader replaceBox: h1 withDocument: Doc(Board(@"zoomed: Parser")) owner: nil options: nil error: &err];
+        if (!h2) printf("     header keep: %s\n", [[err localizedDescription] UTF8String]);
+        [h2 layoutTrellis];
+        Expect("keep across a window-header change: the same view, its own subview inside",
+               h2 != nil && Find(h2, @"board") == board && [cardTable superview] == board && [board window] == hw);
+        TRBoxView *h3 = [TRLoader replaceBox: h2 withDocument: Doc(Board(@"back")) owner: nil options: nil error: &err];
+        Expect("...and again on the next change", h3 != nil && Find(h3, @"board") == board && [cardTable superview] == board);
+        [hw close];
+      }
       Expect("keep: it takes the new version's place and style", NSHeight([term frame]) == 90
              && [[k2 subviews] count] == 4 && [k2 nodeForSubview: term] != nil);
       Expect("keep: the keyboard stays in it", [w firstResponder] == term.inner);

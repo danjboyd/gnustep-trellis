@@ -39,6 +39,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy, nullable) NSString *sortKey;
 @property (nonatomic, copy, nullable) NSString *bindKey;   /* a label cell showing this property */
+@property (nonatomic, copy, nullable) NSString *iconName;  /* icon=: the header shows it, title its tooltip and name */
 @property (nonatomic) CGFloat width;                     /* points; 0 = flex */
 @property (nonatomic) CGFloat minWidth;
 @property (nonatomic, copy) NSString *align;              /* start, center, end */

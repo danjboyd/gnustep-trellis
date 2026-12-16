@@ -8,6 +8,7 @@
 #import "TRLoader.h"
 #import "TRTableView.h"
 #import "TRVirtualBox.h"
+#import "TRIcon.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -35,7 +36,7 @@ static NSString *const kSpec =
   @"    <template><row><label id=\"n\" bind=\"name\"/></row></template>"
   @"  </table-column>"
   @"  <table-column id=\"kind\" title=\"Kind\" width=\"110\" sort-key=\"kind\" bind=\"kind\"/>"
-  @"  <table-column id=\"needs\" title=\"Needs you\" width=\"90\" align=\"end\" sort-key=\"needs\" bind=\"needs\"/>"
+  @"  <table-column id=\"needs\" title=\"Needs you\" icon=\"flag\" width=\"90\" align=\"end\" sort-key=\"needs\" bind=\"needs\"/>"
   @"</table></column>";
 
 static NSString *LoadError(NSString *src)
@@ -150,6 +151,17 @@ int main(void)
       Expect("sorts=\"app\": a header click sends sort-action= and keeps the app's order",
              [Names(t) isEqual: (@[ @"Mail", @"card table", @"Trellis" ])] && [t.sortColumn isEqualToString: @"kind"] && o.sorts >= 4);
 
+      TRBoxView *needsHead = (TRBoxView *)[t.headerView subviews][2];
+      BOOL iconHead = NO, textHead = NO;
+      for (NSView *sv in [needsHead subviews])
+        {
+          if ([sv isKindOfClass: [TRIconImageView class]] && [((TRIconImageView *)sv).iconName isEqualToString: @"flag"]
+              && [[sv toolTip] isEqualToString: @"Needs you"]) iconHead = YES;
+          if ([sv isKindOfClass: [NSTextField class]]) textHead = YES;
+        }
+      Expect("icon=\"flag\": the header shows the icon, the title as its tooltip, no text", iconHead && !textHead);
+      Expect("...an unknown icon is an error", [LoadError(@"<column><table><table-column bind=\"a\" title=\"A\" icon=\"nope\"/></table></column>") rangeOfString: @"not an icon Trellis has"].location != NSNotFound);
+      Expect("...and an icon needs a title", [LoadError(@"<column><table><table-column bind=\"a\" icon=\"flag\"/></table></column>") rangeOfString: @"give it a title="].location != NSNotFound);
       Expect("errors: another child", [LoadError(@"<column><table><label/></table></column>") rangeOfString: @"holds <table-column>s"].location != NSNotFound);
       Expect("...no columns", [LoadError(@"<column><table/></column>") rangeOfString: @"has no <table-column>s"].location != NSNotFound);
       Expect("...a column with no cell", [LoadError(@"<column><table><table-column id=\"a\"/></table></column>") rangeOfString: @"give it a <template>"].location != NSNotFound);

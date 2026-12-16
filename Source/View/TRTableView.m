@@ -108,11 +108,23 @@ static NSString *TRCellStyle(TRTableColumn *c)
       NSTextField *t = [[NSTextField alloc] initWithFrame: NSZeroRect];
       [t setEditable: NO]; [t setSelectable: NO]; [t setBordered: NO]; [t setBezeled: NO]; [t setDrawsBackground: NO];
       [t setStringValue: c.title ?: @""];
+      if ([c.iconName length])
+        {
+          /* An icon heading (a flag for "needs you"): the title becomes the
+             tooltip and the accessible name. */
+          TRIconImageView *ic = [[TRIconImageView alloc] initWithFrame: NSMakeRect(0, 0, 14, 14)];
+          ic.iconName = c.iconName;
+          [ic setToolTip: c.title];
+          ic.tr_accessibilityLabel = c.title;
+          [hc addSubview: ic style: @"width: 14px; height: 14px; flex-shrink: 0"];
+          [hc setToolTip: c.title];
+          t = nil;
+        }
       [t setFont: [NSFont boldSystemFontOfSize: [NSFont smallSystemFontSize]]];
       [[t cell] setWraps: NO];
       [[t cell] setLineBreakMode: NSLineBreakByTruncatingTail];
       [t setTextColor: [NSColor controlTextColor]];
-      [hc addSubview: t style: @"flex-shrink: 1; min-width: 0"];
+      if (t) [hc addSubview: t style: @"flex-shrink: 1; min-width: 0"];
       if ([c.sortKey length])
         {
           TRIconImageView *arrow = [[TRIconImageView alloc] initWithFrame: NSMakeRect(0, 0, 12, 12)];
@@ -123,7 +135,7 @@ static NSString *TRCellStyle(TRTableColumn *c)
           __weak TRTableView *weakSelf = self;
           NSString *ident = c.identifier;
           [hc tr_setClickTarget: nil handler: ^{ [weakSelf tr_headerClicked: ident]; }];
-          [hc setToolTip: [NSString stringWithFormat: @"Sort by %@", c.title]];
+          if ([c.iconName length] == 0) [hc setToolTip: [NSString stringWithFormat: @"Sort by %@", c.title]];
         }
       [_header addSubview: hc style: nil];
     }

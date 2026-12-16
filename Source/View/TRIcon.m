@@ -21,7 +21,7 @@ typedef NS_ENUM(int, TRIconKind) {
   TRIconSearch, TRIconMore, TRIconCheck, TRIconPlus, TRIconMinus, TRIconAttach,
   TRIconSidebarShow,
   TRIconBold, TRIconItalic, TRIconUnderline, TRIconListBullet, TRIconListNumbered, TRIconLink, TRIconQuote,
-  TRIconGrid, TRIconList, TRIconFilter, TRIconPicture, TRIconOpenMenu,
+  TRIconGrid, TRIconList, TRIconFilter, TRIconPicture, TRIconOpenMenu, TRIconFlag,
   TRIconCount
 };
 
@@ -30,7 +30,7 @@ static NSString *const kTRIconNames[TRIconCount] = {
   @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
   @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show",
   @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote",
-  @"grid", @"list", @"filter", @"image", @"open-menu"
+  @"grid", @"list", @"filter", @"image", @"open-menu", @"flag"
 };
 
 static NSString *const kTRIconSymbolic[TRIconCount] = {
@@ -41,7 +41,9 @@ static NSString *const kTRIconSymbolic[TRIconCount] = {
   @"format-text-bold-symbolic", @"format-text-italic-symbolic", @"format-text-underline-symbolic",
   @"view-list-bullet-symbolic", @"view-list-ordered-symbolic", @"insert-link-symbolic", @"format-indent-more-symbolic",
   /* GNOME's icon theme has no funnel: a theme that ships one names it so. */
-  @"view-grid-symbolic", @"view-list-symbolic", @"funnel-symbolic", @"image-x-generic-symbolic", @"open-menu-symbolic"
+  @"view-grid-symbolic", @"view-list-symbolic", @"funnel-symbolic", @"image-x-generic-symbolic", @"open-menu-symbolic",
+  /* A flag (needs attention): GNOME's theme names it so; else the vector. */
+  @"flag-outline-thin-symbolic"
 };
 
 static int TRIconKindForName(NSString *name)
@@ -202,6 +204,14 @@ static void TRPolyline(NSBezierPath *p, int n, const CGFloat *xy)
           const CGFloat hills[] = { 2.5, 5, 6, 8.5, 8.5, 6.5, 10.5, 8, 13.5, 5 };
           TRPolyline(p, 5, hills);
           [p appendBezierPathWithOvalInRect: NSMakeRect(9, 9, 2, 2)];
+          break;
+        }
+      case TRIconFlag:
+        {
+          /* A pole and a pennant with a notched tail (needs attention). */
+          TRLine(p, 4, 2.5, 4, 13.5);
+          const CGFloat f[] = { 4, 13.5, 12.5, 13.5, 10.25, 10.75, 12.5, 8, 4, 8 };
+          TRPolyline(p, 5, f);
           break;
         }
       case TRIconOpenMenu:

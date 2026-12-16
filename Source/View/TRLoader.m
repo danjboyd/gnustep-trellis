@@ -3083,6 +3083,20 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           col.title = ca[@"title"] ?: @"";
           col.sortKey = ca[@"sort-key"];
           col.bindKey = ca[@"bind"];
+          if (ca[@"icon"])
+            {
+              if (TRIconImage(ca[@"icon"], 14, NO) == nil)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column icon=\"%@\">: not an icon Trellis has", ca[@"icon"]);
+                  return nil;
+                }
+              if ([col.title length] == 0)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column icon=>: give it a title= too (its tooltip and accessible name)");
+                  return nil;
+                }
+              col.iconName = ca[@"icon"];
+            }
           NSString *w = ca[@"width"];
           if (w && ![w isEqualToString: @"flex"])
             {

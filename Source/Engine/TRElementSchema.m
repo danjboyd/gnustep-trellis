@@ -1241,5 +1241,5 @@ NSArray *TRIconNameList(void)
             @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
             @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show",
             @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote",
-            @"grid", @"list", @"filter", @"image", @"open-menu" ];
+            @"grid", @"list", @"filter", @"image", @"open-menu", @"flag" ];
 }

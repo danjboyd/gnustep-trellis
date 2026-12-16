@@ -92,7 +92,7 @@ int main(void)
     {
       [NSApplication sharedApplication];
       NSArray *names = TRIconNames();
-      Expect("the view layer's names match the engine's list", [names isEqual: TRIconNameList()] && [names count] == 27);
+      Expect("the view layer's names match the engine's list", [names isEqual: TRIconNameList()] && [names count] == 28);
 
       /* 1. Vector icons. */
       NSMutableArray *drawn = [NSMutableArray array];

@@ -145,6 +145,17 @@ int main(void)
       Expect("items= follows the model; a selected item that went away is no longer selected",
              [t.arrangedItems count] == 3 && t.selectedKey == nil);
 
+      /* Names with numbers sort as Finder does: digits by value, case
+         ignored (gnustep-base 1.31 has no -localizedStandardCompare:). */
+      NSArray *kept = o.projects;
+      o.projects = @[ @{@"id": @"r10", @"name": @"Run 10", @"kind": @"app", @"needs": @0},
+                      @{@"id": @"r9", @"name": @"run 9", @"kind": @"app", @"needs": @0},
+                      @{@"id": @"r2", @"name": @"Run 2", @"kind": @"app", @"needs": @0} ];
+      Expect("names with numbers: digits by value, case ignored (Run 2, run 9, Run 10)",
+             [t.sortColumn isEqualToString: @"name"] && t.sortAscending
+             && [Names(t) isEqual: (@[ @"Run 2", @"run 9", @"Run 10" ])]);
+      o.projects = kept;
+
       /* sorts="app": the arrow and the action, the order is the app's. */
       t.sortsInApp = YES;
       [t clickHeaderOfColumn: @"kind"];

@@ -95,6 +95,19 @@ static NSButton *Titled(NSArray *buttons, NSString *title)
 }
 @end
 
+/* Delivers events as an app's loop does: on GNUstep's X backend a
+   window's new frame arrives as an event from the server. */
+static void Pump(NSTimeInterval secs)
+{
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: secs];
+  while ([until timeIntervalSinceNow] > 0)
+    {
+      NSEvent *e = [NSApp nextEventMatchingMask: NSAnyEventMask untilDate: [NSDate dateWithTimeIntervalSinceNow: 0.02]
+                                         inMode: NSDefaultRunLoopMode dequeue: YES];
+      if (e) [NSApp sendEvent: e];
+    }
+}
+
 int main(void)
 {
   @autoreleasepool
@@ -272,6 +285,110 @@ int main(void)
                panel != nil && [panel firstResponder] == area && !took && to.sent == 0);
         took = [panel performKeyEquivalent: Key(NSEventModifierFlagControl)];
         Expect("...Ctrl+Return there presses the primary", took && to.sent == 1);
+        [tw close];
+      }
+
+      /* Return in a field with its own action= sends the field's action;
+         Ctrl+Return presses the primary. A field without one leaves
+         Return to the primary (aimanager-next's "Add person" box). */
+      {
+        Owner *to = [Owner new];
+        NSError *terr = nil;
+        TRMarkupDocument *td = [TRMarkupDocument documentWithString:
+          @"<column><label no-outlet=\"yes\">Body</label>"
+          @"<dialog id=\"sendBack\" title=\"Share\"><column no-outlet=\"yes\">"
+          @"<field id=\"addField\" no-outlet=\"yes\" action=\"deleteAll:\"/><field id=\"plain\" no-outlet=\"yes\"/></column>"
+          @"<button no-outlet=\"yes\" kind=\"primary\" action=\"doSendBack:\">Done</button></dialog></column>"
+          name: @"f.trellis" error: &terr];
+        TRBoxView *tb = [TRLoader loadDocument: td owner: to options: nil error: &terr];
+        if (tb == nil) printf("     load: %s\n", [[terr localizedDescription] UTF8String]);
+        NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 600, 400) styleMask: NSWindowStyleMaskTitled
+                                                      backing: NSBackingStoreBuffered defer: NO];
+        [tw setReleasedWhenClosed: NO];
+        [tw setContentView: tb];
+        [tb setFrame: NSMakeRect(0, 0, 600, 400)];
+        [tb layoutTrellis];
+        [tw orderFront: nil];
+        [to.sendBack beginForWindow: tw completion: nil];
+        NSView *add = [TRLoader viewWithIdentifier: @"addField" inView: to.sendBack.contentBox];
+        NSView *plain = [TRLoader viewWithIdentifier: @"plain" inView: to.sendBack.contentBox];
+        NSWindow *panel = [add window];
+        NSEvent *(^Key)(NSEventModifierFlags) = ^NSEvent *(NSEventModifierFlags m) {
+          return [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: m timestamp: 0
+                              windowNumber: [panel windowNumber] context: nil characters: @"\r"
+               charactersIgnoringModifiers: @"\r" isARepeat: NO keyCode: 36];
+        };
+        [panel makeFirstResponder: add];
+        BOOL took = [panel performKeyEquivalent: Key(0)];
+        Expect("Return in a dialog field with action= isn't the primary's (the field gets it)",
+               panel != nil && !took && to.sent == 0 && to.sendBack.shown);
+        took = [panel performKeyEquivalent: Key(NSEventModifierFlagControl)];
+        Expect("...Ctrl+Return there presses the primary", took && to.sent == 1);
+        [to.sendBack beginForWindow: tw completion: nil];
+        [panel makeFirstResponder: plain];
+        took = [panel performKeyEquivalent: Key(0)];
+        Expect("Return in a field without an action still presses the primary", took && to.sent == 2);
+        [tw close];
+      }
+
+      /* No text= takes no line under the title; setting text brings it
+         back (cardtable). A shown dialog follows its content's size
+         (aimanager-next's sharing dialog). */
+      {
+        Owner *to = [Owner new];
+        NSError *terr = nil;
+        TRMarkupDocument *td = [TRMarkupDocument documentWithString:
+          @"<column><label no-outlet=\"yes\">Body</label>"
+          @"<dialog id=\"sendBack\" title=\"Share\"><column id=\"shareBody\" no-outlet=\"yes\"><label>one</label></column>"
+          @"<button no-outlet=\"yes\" kind=\"primary\">Done</button></dialog></column>"
+          name: @"g.trellis" error: &terr];
+        TRBoxView *tb = [TRLoader loadDocument: td owner: to options: nil error: &terr];
+        if (tb == nil) printf("     load: %s\n", [[terr localizedDescription] UTF8String]);
+        NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 700, 600) styleMask: NSWindowStyleMaskTitled
+                                                      backing: NSBackingStoreBuffered defer: NO];
+        [tw setReleasedWhenClosed: NO];
+        [tw setContentView: tb];
+        [tb setFrame: NSMakeRect(0, 0, 700, 600)];
+        [tb layoutTrellis];
+        [tw orderFront: nil];
+        TRDialog *g = to.sendBack;
+        NSView *tl = [TRLoader viewWithIdentifier: @"tr-dialog-text" inView: g.contentBox];
+        TRBoxView *tlp = (TRBoxView *)[tl superview];
+        [g beginForWindow: tw completion: nil];
+        CGFloat h0 = NSHeight(g.screenFrame);
+        Expect("no text=: the text line is out of layout", tl != nil && [tlp isKindOfClass: [TRBoxView class]]
+               && [tlp isSubviewHidden: tl]);
+        g.text = @"Permission asks go to the owners.";
+        [g.contentBox layoutTrellis];
+        Pump(0.3);
+        CGFloat h1 = NSHeight(g.screenFrame);
+        Expect("...text set while shown brings it back, and the dialog grows to show it",
+               ![tlp isSubviewHidden: tl] && h1 > h0 + 10);
+        g.text = nil;
+        [g.contentBox layoutTrellis];
+        Pump(0.3);
+        Expect("...and nil text takes it out again", [tlp isSubviewHidden: tl] && fabs(NSHeight(g.screenFrame) - h0) < 1.5);
+        printf("     dialog heights: no text %.0f, with text %.0f\n", h0, h1);
+
+        NSRect before = g.screenFrame;
+        TRBoxView *body = (TRBoxView *)[TRLoader viewWithIdentifier: @"shareBody" inView: g.contentBox];
+        TRMarkupDocument *tall = [TRMarkupDocument documentWithString:
+          @"<column id=\"shareBody\" no-outlet=\"yes\"><label>one</label><label>two</label><label>three</label>"
+          @"<label>four</label><label>five</label><label>Permission asks go to the owners.</label></column>"
+          name: @"tall.trellis" error: &terr];
+        TRBoxView *nb = [TRLoader replaceBox: body withDocument: tall owner: to options: nil error: &terr];
+        if (nb == nil) printf("     replace: %s\n", [[terr localizedDescription] UTF8String]);
+        Pump(0.4);
+        NSRect after = g.screenFrame;
+        NSButton *done = g.buttons[0];
+        NSRect dr = [g.contentBox convertRect: [done bounds] fromView: done];
+        printf("     sharing dialog %s -> %s\n", [NSStringFromRect(before) UTF8String], [NSStringFromRect(after) UTF8String]);
+        Expect("a shown dialog grows when its content does (replaceBox:), about its centre",
+               nb != nil && NSHeight(after) > NSHeight(before) + 40 && fabs(NSMidY(after) - NSMidY(before)) < 1.5
+               && fabs(NSMidX(after) - NSMidX(before)) < 1.5);
+        Expect("...its content fills it, Done inside", NSEqualSizes([g.contentBox frame].size, after.size)
+               && NSContainsRect([g.contentBox bounds], dr) && NSMinY(dr) >= 0);
+        [g end];
         [tw close];
       }
 

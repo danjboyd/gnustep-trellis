@@ -60,6 +60,11 @@ typedef void (^TRDialogCompletion)(NSButton * _Nullable pressed);
 @property (nonatomic, readonly) NSArray<NSButton *> *buttons;
 @property (nonatomic, readonly, getter=isShown) BOOL shown;
 - (void)beginForWindow:(NSWindow *)window completion:(nullable TRDialogCompletion)completion;
+/* A shown dialog follows its content: when the content lays out at a
+   new size (a replaceBox:, rows added), the panel resizes about its
+   centre. This measures again now, for content changed in ways layout
+   doesn't see (a view's own frame set by hand). */
+- (void)sizeToContent;
 /* Ends it as if no button was pressed (the completion gets nil). */
 - (void)end;
 /* Called from a button's action: the dialog stays up after it (a form

@@ -2975,6 +2975,12 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
                  && ![self inLiveResize];
   _animateNextLayout = NO;
   [self refreshSignatures];
+  /* A window sized by its content (a shown <dialog>) gets to fit it
+     first: content that grew or shrank resizes the window, and this
+     layout fills the new size (aimanager-next's sharing dialog). */
+  NSWindow *fw = [self window];
+  if ([fw contentView] == self && [fw respondsToSelector: @selector(trellisFitContentBox:)])
+    [(id<TRContentSizedWindow>)fw trellisFitContentBox: self];
   NSSize sz = [self bounds].size;
   [_node layoutWithAvailableSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
   /* A running animation ends where it was heading before the new frames

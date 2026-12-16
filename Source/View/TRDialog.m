@@ -11,8 +11,17 @@
 #import "TRNode.h"
 #import <objc/runtime.h>
 
-@interface TRDialogPanel : NSPanel
+@interface TRDialogPanel : NSPanel <TRContentSizedWindow>
+{
+@public
+  BOOL fitting;
+  NSSize fitTarget;      /* the size last asked for */
+  NSUInteger fitTries;   /* asks for it so far: capped, so a window
+                            manager that keeps another size can't start
+                            a resize loop */
+}
 @end
+static NSSize TRDialogNaturalSize(TRBoxView *content);
 /* The shown, enabled button whose key equivalent is Return. */
 static NSButton *TRDefaultButtonIn(NSView *v)
 {
@@ -29,15 +38,65 @@ static NSButton *TRDefaultButtonIn(NSView *v)
 
 @implementation TRDialogPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
+
+/* Content that grew or shrank while shown (a list that loads after the
+   dialog opens, a replaceBox:) resizes the panel about its centre, kept
+   on the parent window's screen. */
+- (void)trellisFitContentBox:(TRBoxView *)box
+{
+  if (fitting || ![self isVisible]) return;
+  NSSize size = TRDialogNaturalSize(box);
+  NSRect f = [self frame];
+  if (size.width < 1 || size.height < 1 || NSEqualSizes(size, f.size)) return;
+  if (!NSEqualSizes(size, fitTarget))
+    {
+      fitTarget = size;
+      fitTries = 0;
+    }
+  if (++fitTries > 2) return;
+  NSRect r = NSMakeRect(round(NSMidX(f) - size.width / 2), round(NSMidY(f) - size.height / 2),
+                        size.width, size.height);
+  NSRect vis = [[[self parentWindow] screen] ?: [self screen] visibleFrame];
+  if (!NSIsEmptyRect(vis))
+    {
+      if (NSMaxY(r) > NSMaxY(vis)) r.origin.y = NSMaxY(vis) - NSHeight(r);
+      if (NSMinY(r) < NSMinY(vis)) r.origin.y = MIN(NSMinY(vis), NSMaxY(vis) - NSHeight(r));
+    }
+  fitting = YES;
+  [self setFrame: r display: YES];
+#ifdef GNUSTEP
+  /* libs-back remembers the size it last asked the X server for; a late
+     ConfigureNotify from before (the window manager placing the panel
+     as it was shown) can leave the window at an older size, and asking
+     for the remembered one again is then dropped. Asking for another
+     size first gets through. */
+  if (!NSEqualSizes([self frame].size, r.size))
+    {
+      [self setFrame: NSMakeRect(r.origin.x, r.origin.y, r.size.width, r.size.height + 1) display: NO];
+      [self setFrame: r display: YES];
+    }
+#endif
+  [box setFrame: NSMakeRect(0, 0, size.width, size.height)];
+  fitting = NO;
+}
 - (BOOL)canBecomeMainWindow { return NO; }
 
 /* Return in a multi-line text view (a dialog's <textarea>) types a line
    break, not the primary's key equivalent; Ctrl or Command with Return
-   presses the primary there (cardtable). A field keeps Return. */
+   presses the primary there (cardtable). So does Return in a field with
+   its own action= (an "Add person" box: the field's action is sent;
+   aimanager-next). A field without an action leaves Return to the
+   primary, as a one-field question wants. */
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
   NSResponder *fr = [self firstResponder];
   BOOL multiLine = [fr isKindOfClass: [NSTextView class]] && ![(NSTextView *)fr isFieldEditor] && [(NSTextView *)fr isEditable];
+  if (!multiLine && [fr isKindOfClass: [NSTextView class]] && [(NSTextView *)fr isFieldEditor])
+    {
+      id owner = [(NSTextView *)fr delegate];
+      multiLine = [owner isKindOfClass: [NSTextField class]] && [(NSTextField *)owner action] != NULL
+                  && [(NSTextField *)owner isEditable];
+    }
   NSString *chars = [event charactersIgnoringModifiers];
   BOOL isReturn = [chars isEqualToString: @"\r"] || [chars isEqualToString: @"\n"] || [chars isEqualToString: @"\x03"];
   if (multiLine && isReturn && [event type] == NSEventTypeKeyDown)
@@ -90,6 +149,7 @@ NSString *const TRDialogPanelKey = @"TRDialogPanel";
       _buttons = [buttons copy];
       _kinds = [kinds copy];
       _relays = [NSMutableArray array];
+      [self tr_syncTextLine];
       /* Return presses the primary button, Escape the cancel. */
       BOOL cancelSet = NO;
       for (NSUInteger i = 0; i < [_buttons count]; i++)
@@ -134,7 +194,30 @@ NSString *const TRDialogPanelKey = @"TRDialogPanel";
 - (NSString *)title { return [self tr_labelText: @"tr-dialog-title"]; }
 - (void)setTitle:(NSString *)t { [self tr_setLabel: @"tr-dialog-title" text: t]; }
 - (NSString *)text { return [self tr_labelText: @"tr-dialog-text"]; }
-- (void)setText:(NSString *)t { [self tr_setLabel: @"tr-dialog-text" text: t]; }
+- (void)setText:(NSString *)t
+{
+  [self tr_setLabel: @"tr-dialog-text" text: t];
+  [self tr_syncTextLine];
+}
+/* No text= takes no line: the pack's text label is out of layout while
+   it's empty, and back when text is set (cardtable). */
+- (void)tr_syncTextLine
+{
+  NSView *l = [TRLoader viewWithIdentifier: @"tr-dialog-text" inView: _content];
+  if (![l isKindOfClass: [NSTextField class]]) return;
+  BOOL empty = [[(NSTextField *)l stringValue] length] == 0;
+  NSView *p = [l superview];
+  if ([p isKindOfClass: [TRBoxView class]]) [(TRBoxView *)p setHidden: empty forSubview: l];
+  else [l setHidden: empty];
+}
+
+/* The size the dialog's content asks for, unconstrained. */
+static NSSize TRDialogNaturalSize(TRBoxView *content)
+{
+  [content.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+  TRRect f = content.node.layoutFrame;
+  return NSMakeSize(ceil(f.width), ceil(f.height));
+}
 
 /* Everything is measured afresh before showing: text set while the
    content wasn't in a window isn't noticed otherwise. */
@@ -188,10 +271,9 @@ static NSString *TRXMLEscape(NSString *s)
   if (window == nil || [self isShown]) return;
   _completion = [completion copy];
   _parent = window;
+  [self tr_syncTextLine];
   TRInvalidateTree(_content);
-  [_content.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
-  TRRect f = _content.node.layoutFrame;
-  NSSize size = NSMakeSize(ceil(f.width), ceil(f.height));
+  NSSize size = TRDialogNaturalSize(_content);
   if (_panel == nil)
     {
       _panel = [[TRDialogPanel alloc] initWithContentRect: NSMakeRect(0, 0, size.width, size.height)
@@ -208,6 +290,8 @@ static NSString *TRXMLEscape(NSString *s)
   NSRect pr = [window contentRectForFrameRect: [window frame]];
   CGFloat x = NSMidX(pr) - size.width / 2;
   CGFloat y = NSMaxY(pr) - (NSHeight(pr) - size.height) / 3 - size.height;
+  _panel->fitTarget = size;
+  _panel->fitTries = 0;
   [_panel setFrame: NSMakeRect(round(x), round(y), size.width, size.height) display: NO];
   [_content setFrame: NSMakeRect(0, 0, size.width, size.height)];
   [_content layoutTrellis];
@@ -220,6 +304,13 @@ static NSString *TRXMLEscape(NSString *s)
     gTRShownDialogs = [NSMapTable mapTableWithKeyOptions: NSPointerFunctionsWeakMemory
                                             valueOptions: NSPointerFunctionsWeakMemory];
   [gTRShownDialogs setObject: self forKey: window];
+}
+
+- (void)sizeToContent
+{
+  if (![self isShown]) return;
+  TRInvalidateTree(_content);
+  [_content layoutTrellis];
 }
 
 - (void)tr_endWith:(NSButton *)pressed

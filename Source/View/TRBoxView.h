@@ -38,6 +38,14 @@ TR_ASSUME_NONNULL_BEGIN
 - (NSArray<NSView *> *)trellisKeyViewSubtrees;
 @end
 
+@class TRBoxView;
+/* A window whose size follows its content box (a shown <dialog>'s
+   panel): before each layout of its content view, the window may
+   resize itself to the content's new natural size. */
+@protocol TRContentSizedWindow <NSObject>
+- (void)trellisFitContentBox:(TRBoxView *)box;
+@end
+
 /* Main-thread only, like AppKit (docs/api.md, "Threading and
    performance"). */
 TR_MAIN_THREAD

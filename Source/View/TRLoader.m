@@ -784,11 +784,14 @@ BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] -
    half strength, inside the edge) on a view laid over the focused one,
    topmost in its superview, which takes no clicks; it follows the first
    responder of the key window. Text fields, text areas and flat buttons
-   draw their own. */
+   draw their own. On a check box or radio button the ring goes round the
+   box or the circle, 1px out from it (libadwaita's outline), not round the
+   label (cardtable). */
 @interface TRFocusRingView : NSView <TRUnmanagedSubview>
 {
 @public
   __weak NSView *target;
+  BOOL round;   /* a radio button's: a circle */
 }
 @end
 @implementation TRFocusRingView
@@ -799,7 +802,7 @@ BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] -
   NSRect b = [self bounds];
   NSRect inner = NSInsetRect(b, 2, 2);
   if (NSWidth(inner) <= 0 || NSHeight(inner) <= 0) return;
-  CGFloat rad = MIN(6, MIN(NSWidth(b), NSHeight(b)) / 2), ri = MAX(0, rad - 2);
+  CGFloat rad = round ? MIN(NSWidth(b), NSHeight(b)) / 2 : MIN(6, MIN(NSWidth(b), NSHeight(b)) / 2), ri = MAX(0, rad - 2);
   NSColor *accent = TRColorFromCSS(@"AccentColor") ?: [NSColor keyboardFocusIndicatorColor];
   NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect: b xRadius: rad yRadius: rad];
   [path appendBezierPath: ri > 0 ? [NSBezierPath bezierPathWithRoundedRect: inner xRadius: ri yRadius: ri]
@@ -810,6 +813,99 @@ BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] -
 }
 @end
 
+/* A check box or radio button: the image it shows its state with (the
+   theme draws it there, at the image's size, left of the title). 0 if v
+   isn't one; 1 a check box; 2 a radio button. */
+static int TRToggleKind(NSView *v)
+{
+  if (![v isKindOfClass: [NSButton class]] || [v isKindOfClass: [NSPopUpButton class]]) return 0;
+  NSButtonCell *c = [(NSButton *)v cell];
+  if ([c isBordered] || [c imagePosition] != NSImageLeft) return 0;
+  NSString *name = [[c image] name];
+  if ([name isEqualToString: @"GSSwitch"] || [name isEqualToString: @"NSSwitch"]) return 1;
+  if ([name isEqualToString: @"GSRadio"] || [name isEqualToString: @"NSRadioButton"]) return 2;
+  return 0;
+}
+
+/* Where a check box's box or a radio button's circle is drawn, across the
+   control: its left edge and size. Themes draw their own (Adwaita: 18pt or
+   more, 2pt in), so it's measured: the cell, without its title, drawn into
+   a small transparent bitmap, and what it painted. Once per theme, kind and
+   height. The image's place and size if nothing painted. */
+static NSMutableDictionary *gTRIndicatorBoxes;
+static NSRect TRIndicatorBox(NSButton *b)
+{
+  NSRect f = [b frame];
+  int kind = TRToggleKind(b);
+  NSString *key = [NSString stringWithFormat: @"%@/%d/%g", [[GSTheme theme] name] ?: @"", kind, NSHeight(f)];
+  if (gTRIndicatorBoxes == nil) gTRIndicatorBoxes = [NSMutableDictionary dictionary];
+  NSValue *known = gTRIndicatorBoxes[key];
+  NSRect box = NSZeroRect;
+  if (known) box = [known rectValue];
+  else
+    {
+      NSInteger W = (NSInteger)ceil(MAX(3 * NSHeight(f), 48)), H = (NSInteger)ceil(NSHeight(f));
+      NSBitmapImageRep *rep = H > 0 ? [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: W pixelsHigh: H
+                                                                         bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                                                        colorSpaceName: NSDeviceRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0] : nil;
+      NSGraphicsContext *ctx = rep ? [NSGraphicsContext graphicsContextWithBitmapImageRep: rep] : nil;
+      if (ctx)
+        {
+          memset([rep bitmapData], 0, (size_t)([rep bytesPerRow] * H));
+          NSButtonCell *c = [[b cell] copy];
+          [c setTitle: @""];
+          [c setState: NSOffState];
+          [c setHighlighted: NO];
+          [c setShowsFirstResponder: NO];   /* GNUstep's own dotted rect round the cell */
+          [NSGraphicsContext saveGraphicsState];
+          [NSGraphicsContext setCurrentContext: ctx];
+          [c drawWithFrame: NSMakeRect(0, 0, W, H) inView: b];
+          [ctx flushGraphics];
+          [NSGraphicsContext restoreGraphicsState];
+          /* Painted: unlike the right half, where only the cell's own
+             background (or nothing) is, as the title is empty. */
+          NSInteger minX = W, maxX = -1, minY = H, maxY = -1;
+          unsigned char *px = [rep bitmapData];
+          NSInteger bpr = [rep bytesPerRow];
+          unsigned char *bg = px + (H / 2) * bpr + (W * 3 / 4) * 4;
+          for (NSInteger y = 0; y < H; y++)
+            for (NSInteger x = 0; x < W; x++)
+              {
+                unsigned char *p = px + y * bpr + x * 4;
+                /* Clearly painted, not a faint antialiased edge: on a
+                   transparent background, mostly opaque; on the cell's own,
+                   a clear change of colour. */
+                BOOL painted = bg[3] < 32 ? p[3] > 96
+                             : abs(p[0] - bg[0]) + abs(p[1] - bg[1]) + abs(p[2] - bg[2]) > 60;
+                if (painted)
+                  { minX = MIN(minX, x); maxX = MAX(maxX, x); minY = MIN(minY, y); maxY = MAX(maxY, y); }
+              }
+          /* Only the vertical size is kept: indicators are centred on the
+             control's height, whichever way the bitmap is flipped. */
+          if (maxX >= minX && maxY >= minY) box = NSMakeRect(minX, 0, maxX - minX + 1, maxY - minY + 1);
+        }
+      if (NSIsEmptyRect(box))
+        {
+          NSSize is = [[[b cell] image] size];
+          box = NSMakeRect(0, 0, MIN(is.width, NSWidth(f)), MIN(is.height, NSHeight(f)));
+        }
+      gTRIndicatorBoxes[key] = [NSValue valueWithRect: box];
+    }
+  return box;
+}
+
+/* Where the ring goes, in v's superview: the box or circle of a check box
+   or radio button with a 1px gap and the 2px ring outside it; else v. */
+static NSRect TRFocusRingFrame(NSView *v)
+{
+  NSRect f = [v frame];
+  if (TRToggleKind(v) == 0) return f;
+  NSRect ib = TRIndicatorBox((NSButton *)v);
+  if (NSWidth(ib) <= 0 || NSHeight(ib) <= 0) return f;
+  NSRect box = NSMakeRect(NSMinX(f) + NSMinX(ib), NSMinY(f) + floor((NSHeight(f) - NSHeight(ib)) / 2), NSWidth(ib), NSHeight(ib));
+  return NSInsetRect(box, -3, -3);
+}
+
 static BOOL TRWantsFocusRing(NSView *v)
 {
   if ([v isKindOfClass: [NSPopUpButton class]]) return YES;
@@ -817,7 +913,7 @@ static BOOL TRWantsFocusRing(NSView *v)
     {
       NSButtonCell *c = [(NSButton *)v cell];
       if ([c isKindOfClass: [TRFlatButtonCell class]]) return NO;   /* draws its own */
-      return [c isBordered];                                         /* not a checkbox or radio */
+      return [c isBordered] || TRToggleKind(v) != 0;
     }
   if ([v isKindOfClass: [NSSegmentedControl class]] || [v isKindOfClass: [NSSlider class]]) return YES;
   if ([v isKindOfClass: [TRTableView class]]) return YES;
@@ -863,11 +959,13 @@ void TRUpdateFocusRing(NSWindow *w)
       [ring removeFromSuperview];
       [sup addSubview: ring positioned: NSWindowAbove relativeTo: nil];
     }
-  if (ring->target != v || !NSEqualRects([ring frame], [v frame]))
+  NSRect rf = TRFocusRingFrame(v);
+  if (ring->target != v || !NSEqualRects([ring frame], rf))
     {
       [sup setNeedsDisplayInRect: [ring frame]];
       ring->target = v;
-      [ring setFrame: [v frame]];
+      ring->round = TRToggleKind(v) == 2;
+      [ring setFrame: rf];
       [ring setNeedsDisplay: YES];
     }
 }

@@ -1,7 +1,8 @@
 /* A focus ring where the theme draws none (headless; cardtable): with the
    keyboard on a bordered button, a segmented control, a slider or an
    action row, a ring (the accent, inside the edge) is laid over it, on
-   top in its superview; a field and a flat button draw their own (no
+   top in its superview; on a check box or radio button, round its box or
+   circle, 1px out, not round the label; a field and a flat button draw their own (no
    overlay); losing focus or the key window removes it. GNUstep only
    (Cocoa draws its own rings). Prints FOCUSOVERLAY OK. */
 #import <AppKit/AppKit.h>
@@ -53,6 +54,8 @@ int main(void)
         @"<button id=\"btn\" no-outlet=\"yes\">Button</button>"
         @"<button id=\"flat\" no-outlet=\"yes\" bordered=\"no\">Flat</button>"
         @"<column id=\"row\" no-outlet=\"yes\" style=\"padding: 8px\"><label>A row that can be pressed</label></column>"
+        @"<checkbox id=\"check\" no-outlet=\"yes\">Requirement</checkbox>"
+        @"<radio id=\"radio\" no-outlet=\"yes\">Option</radio>"
         @"</column>" name: @"f.trellis" error: &err];
       TRBoxView *root = [TRLoader loadDocument: d owner: nil options: nil error: &err];
       KeyWindow *w = [[KeyWindow alloc] initWithContentRect: NSMakeRect(0, 0, 420, 360) styleMask: NSWindowStyleMaskBorderless
@@ -79,6 +82,62 @@ int main(void)
           snprintf(what, sizeof what, "%s focused: a ring over it, on top in its superview, drawn in the accent", [ident UTF8String]);
           Expect(what, TRFocusRingTarget(w) == v && ring != nil && NSEqualRects([ring frame], [v frame])
                        && [[[v superview] subviews] lastObject] == ring && drawn);
+        }
+      /* A check box and a radio button (cardtable: Tab to a check box
+         showed nothing): the ring round the box or circle the theme drew
+         (found here in the window's own picture, unfocused: the first run
+         of painted columns from the control's left edge), with a 1px gap
+         and the 2px ring outside it; the label has none. */
+      for (NSString *ident in @[ @"check", @"radio" ])
+        {
+          NSButton *v = (NSButton *)[TRLoader viewWithIdentifier: ident inView: root];
+          [w makeFirstResponder: nil];
+          TRUpdateFocusRing(w);
+          [root display];
+          NSBitmapImageRep *before = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
+          [root cacheDisplayInRect: [root bounds] toBitmapImageRep: before];
+          NSRect f = TestRectIn(root, v);
+          NSInteger top = (NSInteger)([root isFlipped] ? NSMinY(f) : NSHeight([root bounds]) - NSMaxY(f));
+          NSInteger x0 = (NSInteger)NSMinX(f), h = (NSInteger)NSHeight(f);
+          NSColor *bg = [[before colorAtX: x0 - 6 y: top + h / 2] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          NSInteger minX = -1, maxX = -1, minY = 99999, maxY = -1;
+          for (NSInteger x = x0 - 2; x < x0 + 3 * h; x++)
+            {
+              BOOL painted = NO;
+              for (NSInteger y = top - 4; y < top + h + 4; y++)
+                {
+                  NSColor *c = [[before colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+                  if (fabs([c redComponent] - [bg redComponent]) + fabs([c greenComponent] - [bg greenComponent])
+                      + fabs([c blueComponent] - [bg blueComponent]) > 0.06)
+                    { painted = YES; minY = MIN(minY, y); maxY = MAX(maxY, y); }
+                }
+              if (painted) { if (minX < 0) minX = x; maxX = x; }
+              else if (minX >= 0) break;
+            }
+          /* The painted box, in root's coordinates. */
+          NSRect drawn = NSMakeRect(minX, [root isFlipped] ? minY : NSHeight([root bounds]) - maxY - 1, maxX - minX + 1, maxY - minY + 1);
+          [w makeFirstResponder: v];
+          [[NSNotificationCenter defaultCenter] postNotificationName: NSWindowDidUpdateNotification object: w];
+          NSView *ring = nil;
+          for (NSView *s in [[v superview] subviews]) if ([NSStringFromClass([s class]) isEqualToString: @"TRFocusRingView"]) ring = s;
+          [root display];
+          NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
+          [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+          NSRect rr = ring ? TestRectIn(root, ring) : NSZeroRect;
+          /* Centred on what was drawn, and 1px gap + 2px ring bigger on
+             each side (6), give or take an antialiased edge the window's
+             background hides (the default radio's light lower rim). */
+          CGFloat gw = NSWidth(rr) - NSWidth(drawn), gh = NSHeight(rr) - NSHeight(drawn);
+          BOOL placed = minX >= 0 && fabs(NSMidX(rr) - NSMidX(drawn)) <= 1.5 && fabs(NSMidY(rr) - NSMidY(drawn)) <= 1.5
+                     && gw >= 5 && gw <= 9 && gh >= 5 && gh <= 9;
+          BOOL accent = ring && AccentAt(rep, root, NSMakePoint(NSMinX(rr) + 1, NSMidY(rr)))
+                             && AccentAt(rep, root, NSMakePoint(NSMaxX(rr) - 1, NSMidY(rr)));
+          BOOL labelBare = !AccentAt(rep, root, NSMakePoint(NSMaxX(f) - 1, NSMidY(f)));
+          printf("     %s: drawn %s, ring %s\n", [ident UTF8String], [NSStringFromRect(drawn) UTF8String], [NSStringFromRect(rr) UTF8String]);
+          char what[200];
+          snprintf(what, sizeof what, "%s focused: a ring round the %s the theme drew, 1px out, in the accent; none round the label",
+                   [ident UTF8String], [ident isEqualToString: @"radio"] ? "circle" : "box");
+          Expect(what, TRFocusRingTarget(w) == v && [[[v superview] subviews] lastObject] == ring && placed && accent && labelBare);
         }
       for (NSString *ident in @[ @"field", @"flat" ])
         {

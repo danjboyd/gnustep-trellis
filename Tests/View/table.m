@@ -6,6 +6,7 @@
    Shift, the keys, Space, Ctrl+A, KVO), column resize by the header's
    edge, and autosave=. Prints TABLE OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRTableView.h"
@@ -261,7 +262,7 @@ int main(void)
       BOOL aligned = [hc count] == 3;
       for (NSUInteger i = 0; aligned && i < 3; i++)
         {
-          NSRect a = [t convertRect: [rc[i] bounds] fromView: rc[i]], b = [t convertRect: [hc[i] bounds] fromView: hc[i]];
+          NSRect a = TestRectIn(t, rc[i]), b = TestRectIn(t, hc[i]);
           if (fabs(NSMinX(a) - NSMinX(b)) > 1 || fabs(NSWidth(a) - NSWidth(b)) > 1) aligned = NO;
         }
       printf("     widths: %.0f %.0f %.0f\n", NSWidth([rc[0] frame]), NSWidth([rc[1] frame]), NSWidth([rc[2] frame]));

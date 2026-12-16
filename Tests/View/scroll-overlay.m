@@ -13,6 +13,7 @@
    when it fits.
    Prints SCROLLOVERLAY OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -48,7 +49,7 @@ static BOOL StripIsBlank(TRBoxView *root, NSScrollView *s)
   NSRect r = [root bounds];
   NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: r];
   [root cacheDisplayInRect: r toBitmapImageRep: rep];
-  NSRect sf = [root convertRect: [s bounds] fromView: s];
+  NSRect sf = TestRectIn(root, s);
   NSInteger scale = (NSInteger)llround([rep pixelsWide] / r.size.width);
   NSInteger x0 = (NSInteger)((NSMaxX(sf) - 14) * scale), x1 = (NSInteger)(NSMaxX(sf) * scale) - 1;
   NSInteger y0 = (NSInteger)((r.size.height - NSMaxY(sf)) * scale), y1 = (NSInteger)((r.size.height - NSMinY(sf)) * scale) - 1;

@@ -10,6 +10,7 @@
    GNUstep only (Cocoa draws its own ring, from the cell's mask, with
    Full Keyboard Access on). Prints FOCUSRING OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -39,7 +40,7 @@ static NSBitmapImageRep *Snap(TRBoxView *root)
 
 static CGFloat EdgeChange(TRBoxView *root, NSView *v, NSBitmapImageRep *a, NSBitmapImageRep *b)
 {
-  NSRect r = [root convertRect: [v bounds] fromView: v];
+  NSRect r = TestRectIn(root, v);
   CGFloat k = [a pixelsWide] / NSWidth([root bounds]), sum = 0;
   int n = 0;
   for (CGFloat x = NSMinX(r) + 10; x < NSMaxX(r) - 10; x += 1)

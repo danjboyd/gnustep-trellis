@@ -3,6 +3,7 @@
    clip view and scroller sit inside the border and padding, the content
    laid out at the clip view's width. Prints SCROLLBORDER OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -64,7 +65,7 @@ int main(void)
       NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
       [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
       CGFloat k = [rep pixelsWide] / NSWidth([root bounds]);
-      NSRect f = [root convertRect: [s bounds] fromView: s];
+      NSRect f = TestRectIn(root, s);
       NSInteger topY = (NSInteger)((([root isFlipped] ? NSMinY(f) : NSHeight([root bounds]) - NSMaxY(f)) + 1) * k);
       NSInteger reds = 0;
       for (NSInteger x = (NSInteger)((NSMinX(f) + 20) * k); x < (NSInteger)((NSMaxX(f) - 20) * k); x++)

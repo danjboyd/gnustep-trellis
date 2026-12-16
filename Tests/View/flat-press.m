@@ -9,6 +9,7 @@
      that becomes key only when needed always lets it through.
    Prints FLATPRESS OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -37,7 +38,7 @@ static void Measure(TRBoxView *root, NSView *v, CGFloat *darkest, CGFloat *mean)
   [root display];
   NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
   [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
-  NSRect r = [root convertRect: [v bounds] fromView: v];
+  NSRect r = TestRectIn(root, v);
   CGFloat k = [rep pixelsWide] / NSWidth([root bounds]);
   CGFloat lo = 1, sum = 0;
   int n = 0;

@@ -9,6 +9,7 @@
    restyle, every spelling, and a system colour's change between draws.
    Prints BOXPAINT OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -70,7 +71,7 @@ static NSColor *PixelIn(TRBoxView *root, NSView *v, CGFloat dx, CGFloat dy)
   NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
   [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
   CGFloat sc = [rep pixelsWide] / NSWidth([root bounds]);
-  NSRect f = [v convertRect: [v bounds] toView: root];
+  NSRect f = TestRectIn(root, v);
   CGFloat y = [root isFlipped] ? NSMinY(f) + dy : NSHeight([root bounds]) - NSMaxY(f) + dy;
   return [[rep colorAtX: (NSInteger)((NSMinX(f) + dx) * sc) y: (NSInteger)(y * sc)]
            colorUsingColorSpaceName: NSCalibratedRGBColorSpace];

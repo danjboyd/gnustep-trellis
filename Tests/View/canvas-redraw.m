@@ -7,6 +7,7 @@
      faded over all of it (the veil followed -setFrameSize: only).
    Prints CANVASREDRAW OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRCanvasView.h"
@@ -31,7 +32,7 @@ static NSUInteger CountMarked(NSView *v, NSView *world)
   for (NSView *s in [v subviews])
     {
       if ([s needsDisplay] && ![s isHiddenOrHasHiddenAncestor]
-          && !NSIsEmptyRect(NSIntersectionRect([world visibleRect], [world convertRect: [s bounds] fromView: s])))
+          && !NSIsEmptyRect(NSIntersectionRect([world visibleRect], TestRectIn(world, s))))
         n++;
       n += CountMarked(s, world);
     }

@@ -8,6 +8,7 @@
      closes it when the pointer leaves.
    Prints HOVERSTATES OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRPopover.h"
@@ -33,7 +34,7 @@ static NSColor *Centre(TRBoxView *root, NSView *v)
   [root display];
   NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
   [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
-  NSRect r = [root convertRect: [v bounds] fromView: v];
+  NSRect r = TestRectIn(root, v);
   CGFloat k = [rep pixelsWide] / NSWidth([root bounds]);
   NSInteger x = (NSInteger)(NSMidX(r) * k), y = (NSInteger)(NSMidY(r) * k);
   if (![root isFlipped]) y = [rep pixelsHigh] - 1 - y;

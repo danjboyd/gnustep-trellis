@@ -38,7 +38,7 @@ static void AddRows(TRBoxView *slot, int from, int n)
 static CGFloat Bottom(TRBoxView *slot)
 {
   NSView *last = [[slot subviews] lastObject];
-  return NSMaxY([last convertRect: [last bounds] toView: [slot superview]]);
+  return NSMaxY(TestRectIn([slot superview], last));
 }
 
 int main(void)
@@ -85,7 +85,7 @@ int main(void)
       NSView *last = [[slot subviews] lastObject];
       [last scrollRectToVisible: [last bounds]];
       NSRect visible = [[sc contentView] documentVisibleRect];
-      NSRect lastInDoc = [last convertRect: [last bounds] toView: content];
+      NSRect lastInDoc = TestRectIn(content, last);
       Expect("the last row scrolls into view", NSContainsRect(visible, NSIntegralRect(lastInDoc))
              || NSIntersectsRect(visible, lastInDoc));
 

@@ -3,6 +3,7 @@
    <separator/>s between groups, enabled="no" kept; errors for action= on
    the button, other children, and no items. Prints MENUBUTTON OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -72,7 +73,7 @@ int main(void)
       [hb setFrame: NSMakeRect(0, 0, 400, 60)];
       [hb layoutTrellis];
       NSView *am = [TRLoader viewWithIdentifier: @"askmenu" inView: hb], *cl = [TRLoader viewWithIdentifier: @"close" inView: hb];
-      NSRect amr = [hb convertRect: [am bounds] fromView: am], clr = [hb convertRect: [cl bounds] fromView: cl];
+      NSRect amr = TestRectIn(hb, am), clr = TestRectIn(hb, cl);
       printf("     icon menu button %.0f wide; Close ends at %.0f of 400\n", NSWidth(amr), NSMaxX(clr));
       Expect("an icon-only menu button is icon-sized (not its widest item), and Close stays in at 400pt",
              NSWidth(amr) <= 48 && NSMaxX(clr) <= 400 && NSMaxX(amr) <= NSMinX(clr));

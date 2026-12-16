@@ -9,6 +9,7 @@
    - a pack's own pressed kind is used.
    Prints NAVSTATES OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
@@ -64,7 +65,7 @@ static NSColor *RowColour(TRBoxView *root, TRBoxView *row)
   [root display];
   NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
   [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
-  NSRect r = [root convertRect: [row bounds] fromView: row];
+  NSRect r = TestRectIn(root, row);
   CGFloat k = [rep pixelsWide] / NSWidth([root bounds]);
   NSInteger x = (NSInteger)((NSMaxX(r) - 6) * k);
   NSInteger y = (NSInteger)(NSMidY(r) * k);

@@ -3978,6 +3978,22 @@ static BOOL TRParseShadow(NSString *layer, CGFloat len[4], NSUInteger *count, NS
   return YES;
 }
 
+/* v's bounds in another view's coordinates. gnustep-gui 0.32.0's
+   -convertRect:fromView: drops the offsets when the views aren't in a
+   window (fixed upstream in 008bce5c8); -convertPoint:fromView: is right,
+   and Trellis neither rotates nor scales bounds, so two corners do. */
+static NSRect TRRectInView(NSView *to, NSView *v)
+{
+#ifdef GNUSTEP
+  NSRect b = [v bounds];
+  NSPoint p = [to convertPoint: b.origin fromView: v];
+  NSPoint q = [to convertPoint: NSMakePoint(NSMaxX(b), NSMaxY(b)) fromView: v];
+  return NSMakeRect(MIN(p.x, q.x), MIN(p.y, q.y), fabs(q.x - p.x), fabs(q.y - p.y));
+#else
+  return [to convertRect: [v bounds] fromView: v];
+#endif
+}
+
 static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
 {
   /* Runs on every draw: the cheap test (has a shadow at all) first. */
@@ -4002,7 +4018,7 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
       NSDictionary *d = k.node.style.otherDeclarations;
       NSString *sv = d[@"box-shadow"];
       if ([[sv lowercaseString] isEqualToString: @"none"]) continue;
-      NSRect f = [self convertRect: [k bounds] fromView: k];
+      NSRect f = TRRectInView(self, k);
       CGFloat base = MIN(MAX(0, [d[@"border-radius"] doubleValue]), MIN(NSWidth(f), NSHeight(f)) / 2);
       static NSString *const ck[4] = { @"border-top-left-radius", @"border-top-right-radius",
                                        @"border-bottom-right-radius", @"border-bottom-left-radius" };
@@ -4305,7 +4321,7 @@ static void TRCollectLaidOutChildren(TRBoxView *box, NSView *origin, NSMutableAr
       /* A direct child's frame is already in the box's coordinates (Trellis
          doesn't rotate or scale bounds); converting walks the view tree. */
       NSRect f = (box == origin && NSEqualSizes([s bounds].size, [s frame].size)) ? [s frame]
-               : [origin convertRect: [s bounds] fromView: s];
+               : TRRectInView(origin, s);
       if (NSWidth(f) <= 0 || NSHeight(f) <= 0) continue;
       [out addObject: [NSValue valueWithRect: f]];
     }

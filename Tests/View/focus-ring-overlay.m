@@ -5,6 +5,7 @@
    overlay); losing focus or the key window removes it. GNUstep only
    (Cocoa draws its own rings). Prints FOCUSOVERLAY OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -72,7 +73,7 @@ int main(void)
           [root display];
           NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
           [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
-          NSRect f = [root convertRect: [v bounds] fromView: v];
+          NSRect f = TestRectIn(root, v);
           BOOL drawn = AccentAt(rep, root, NSMakePoint(NSMinX(f) + 1, NSMidY(f)));
           char what[160];
           snprintf(what, sizeof what, "%s focused: a ring over it, on top in its superview, drawn in the accent", [ident UTF8String]);

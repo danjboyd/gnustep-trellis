@@ -10,6 +10,7 @@
    - lint finds nothing wrong in a roles document.
    Prints ROLES OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
@@ -209,9 +210,9 @@ int main(void)
                             @"</group></column>", nil, &err);
         [g setFrame: NSMakeRect(0, 0, 500, 300)];
         [g layoutTrellis];
-        CGFloat x1 = [Find(g, @"f1") convertRect: [Find(g, @"f1") bounds] toView: g].origin.x;
-        CGFloat x2 = [Find(g, @"f2") convertRect: [Find(g, @"f2") bounds] toView: g].origin.x;
-        CGFloat x3 = [Find(g, @"f3") convertRect: [Find(g, @"f3") bounds] toView: g].origin.x;
+        CGFloat x1 = TestRectIn(g, Find(g, @"f1")).origin.x;
+        CGFloat x2 = TestRectIn(g, Find(g, @"f2")).origin.x;
+        CGFloat x3 = TestRectIn(g, Find(g, @"f3")).origin.x;
         Expect("group: entry-row fields line up (shared label column)", fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1 && x1 > 20);
         if (!(fabs(x1 - x2) < 1 && fabs(x1 - x3) < 1)) printf("     x: %.0f %.0f %.0f\n", x1, x2, x3);
         Expect("entry-row: a textarea draws as a field", [(TRTextArea *)Find(g, @"f2") drawsFieldBezel]);
@@ -232,7 +233,7 @@ int main(void)
                                @"</group></column>", nil, &err);
           [g2 setFrame: NSMakeRect(0, 0, 500, 300)];
           [g2 layoutTrellis];
-          CGFloat plain = [Find(g2, @"p1") convertRect: [Find(g2, @"p1") bounds] toView: g2].origin.x;
+          CGFloat plain = TestRectIn(g2, Find(g2, @"p1")).origin.x;
           [TRRolePack registerPack: lp forTheme: [TRRolePack activeThemeName]];
           TRBoxView *g3 = Load(@"<column><group heading=\"About\">"
                                @"<entry-row label=\"Name\"><field id=\"p1\" no-outlet=\"yes\"/></entry-row>"
@@ -240,8 +241,8 @@ int main(void)
                                @"</group></column>", nil, &err);
           [g3 setFrame: NSMakeRect(0, 0, 500, 300)];
           [g3 layoutTrellis];
-          CGFloat packed = [Find(g3, @"p1") convertRect: [Find(g3, @"p1") bounds] toView: g3].origin.x;
-          CGFloat packed2 = [Find(g3, @"p2") convertRect: [Find(g3, @"p2") bounds] toView: g3].origin.x;
+          CGFloat packed = TestRectIn(g3, Find(g3, @"p1")).origin.x;
+          CGFloat packed2 = TestRectIn(g3, Find(g3, @"p2")).origin.x;
           [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
           Expect("group: a pack's min-width on the entry-row label sets the shared column",
                  packed >= plain + 60 && fabs(packed - packed2) < 1);
@@ -653,7 +654,7 @@ int main(void)
                        && ![mac.inheritedRoles containsObject: @"toast"] && [mac.toastPlacement isEqual: @"bottom"]);
                 Expect("...an empty state's description wraps at 360pt, centred",
                        et && NSWidth([et frame]) <= 360.5 && NSWidth([et frame]) > 200
-                       && fabs(NSMidX([es convertRect: [et bounds] fromView: et]) - NSMidX([es bounds])) < 1);
+                       && fabs(NSMidX(TestRectIn(es, et)) - NSMidX([es bounds])) < 1);
                 if (et) printf("     empty-state text %s\n", [NSStringFromRect([et frame]) UTF8String]);
               }
               {
@@ -889,7 +890,7 @@ int main(void)
             [mb layoutTrellis];
             NSTextField *sub = FindText(mr, @"Sam Rivera"), *due = FindText(mr, @"Due Fri"), *reply = FindText(mr, @"Reply");
             NSView *duePill = [due superview];
-            NSRect subR = [sub convertRect: [sub bounds] toView: mr], dueR = [duePill convertRect: [duePill bounds] toView: mr];
+            NSRect subR = TestRectIn(mr, sub), dueR = TestRectIn(mr, duePill);
             BOOL below = [mr isFlipped] ? NSMinY(dueR) >= NSMaxY(subR) - 0.5 : NSMaxY(dueR) <= NSMinY(subR) + 0.5;
             Expect("list-row and row-list props after load, slotted children kept (an end tag, detail tags)",
                    ok1 && ok2 && ok3 && ok4 && ok5 && FindText(mr, @"Budget review") != nil && sub != nil
@@ -927,7 +928,7 @@ int main(void)
             [pb layoutTrellis];
             NSScrollView *ps = (NSScrollView *)Find(pb, @"tr-page-scroll");
             NSView *create = Find(pb, @"pcreate");
-            NSRect cr = [create convertRect: [create bounds] toView: pb];
+            NSRect cr = TestRectIn(pb, create);
             printf("     page: fits %.0f tall; in 300: scroll %.0f of %.0f; create %s\n", full.height, NSHeight([ps frame]),
                    NSHeight([[ps documentView] frame]), [NSStringFromRect(cr) UTF8String]);
             Expect("<page> taller than its window scrolls, its form actions staying in view",
@@ -944,12 +945,12 @@ int main(void)
             NSView *fa = [[band subviews] firstObject];
             NSView *pbody = nil;
             for (NSView *x = create; x; x = [x superview]) if (x == band) break;
-            NSRect far = [fa convertRect: [fa bounds] toView: pb];
+            NSRect far = TestRectIn(pb, fa);
             NSView *grp = FindText(pb, @"Setup");
             /* From the heading's box up (a pack may inset the heading label itself: the macOS pack's 2px margin). */
             for (NSView *x = [grp superview]; x && x != pb; x = [x superview])
               if ([[x superview] isKindOfClass: [TRBoxView class]] && NSWidth([x frame]) <= 641 && NSWidth([x frame]) >= 600) { pbody = x; break; }
-            NSRect bodyR = pbody ? [pbody convertRect: [pbody bounds] toView: pb] : NSZeroRect;
+            NSRect bodyR = pbody ? TestRectIn(pb, pbody) : NSZeroRect;
             printf("     page at 900: actions %s, body %s, scroller %d\n", [NSStringFromRect(far) UTF8String], [NSStringFromRect(bodyR) UTF8String], [ps hasVerticalScroller]);
 #ifdef GNUSTEP
             BOOL noVisibleScroller = ![ps hasVerticalScroller];
@@ -1036,11 +1037,11 @@ int main(void)
           [fab setFrame: NSMakeRect(0, 0, 900, 400)];
           [fab layoutTrellis];
           NSView *okB = Find(fab, @"ok"), *noB = Find(fab, @"no");
-          CGFloat okX = [okB convertRect: [okB bounds] toView: fab].origin.x, noX = [noB convertRect: [noB bounds] toView: fab].origin.x;
+          CGFloat okX = TestRectIn(fab, okB).origin.x, noX = TestRectIn(fab, noB).origin.x;
           Expect("form-actions (footer): the fallback's dialog order puts Cancel before the primary; Return and Escape on them",
                  noX < okX && [[(NSButton *)okB keyEquivalent] isEqualToString: @"\r"] && [[(NSButton *)noB keyEquivalent] isEqualToString: @"\e"]);
           NSView *pg = Find(fab, @"pg"), *esv = Find(fab, @"es");
-          NSRect esr = [esv convertRect: [esv bounds] toView: fab];
+          NSRect esr = TestRectIn(fab, esv);
           Expect("<page>: content centred at most 640 wide in a 900 window; compact empty-state doesn't grow",
                  pg != nil && NSWidth(esr) <= 641 && fabs(NSMidX(esr) - 450) < 2 && NSHeight(esr) < 150);
           NSSize fit = [fab fittingSizeForWidth: 500];
@@ -1079,8 +1080,8 @@ int main(void)
                                   @"<button id=\"o2\" no-outlet=\"yes\" kind=\"secondary\">Cancel</button></form-actions></column>", nil, &err);
             [ob2 setFrame: NSMakeRect(0, 0, 400, 100)];
             [ob2 layoutTrellis];
-            CGFloat x1 = [Find(ob2, @"o1") convertRect: [Find(ob2, @"o1") bounds] toView: ob2].origin.x;
-            CGFloat x2 = [Find(ob2, @"o2") convertRect: [Find(ob2, @"o2") bounds] toView: ob2].origin.x;
+            CGFloat x1 = TestRectIn(ob2, Find(ob2, @"o1")).origin.x;
+            CGFloat x2 = TestRectIn(ob2, Find(ob2, @"o2")).origin.x;
             Expect("form-actions-order wins over dialog-order for the footer", x2 < x1);
             [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
           }
@@ -1181,7 +1182,7 @@ int main(void)
           NSView *rm = Find(pb, @"rm");
           NSBitmapImageRep *pr = [pb bitmapImageRepForCachingDisplayInRect: [pb bounds]];
           [pb cacheDisplayInRect: [pb bounds] toBitmapImageRep: pr];
-          NSRect rf = [rm convertRect: [rm bounds] toView: pb];
+          NSRect rf = TestRectIn(pb, rm);
           int dark = 0;
           for (NSInteger yy = (NSInteger)NSMinY(rf); yy < (NSInteger)NSMaxY(rf); yy++)
             for (NSInteger xx = (NSInteger)NSMinX(rf); xx < (NSInteger)NSMaxX(rf); xx++)
@@ -1204,7 +1205,7 @@ int main(void)
           [ff setFrame: NSMakeRect(0, 0, 640, 900)];
           [ff layoutTrellis];
           NSButton *create = FindButton(ff, @"Create app");
-          NSRect cr = [create convertRect: [create bounds] toView: ff];
+          NSRect cr = TestRectIn(ff, create);
           Expect("form-actions with no hint: the buttons sit at the end (right), not the start", create != nil && NSMaxX(cr) > 560);
         }
         {
@@ -1223,8 +1224,8 @@ int main(void)
         NSTextField *nameLabel = (NSTextField *)Find(eg, @"tr-entry-row-label");
         NSTextField *rowTitle = nil;
         rowTitle = FindText(Find(eg, @"lr"), @"Web server");
-        CGFloat nx = [nameLabel convertRect: [nameLabel bounds] toView: eg].origin.x;
-        CGFloat tx = [rowTitle convertRect: [rowTitle bounds] toView: eg].origin.x;
+        CGFloat nx = TestRectIn(eg, nameLabel).origin.x;
+        CGFloat tx = TestRectIn(eg, rowTitle).origin.x;
         Expect("a list-row with nothing in start lines its title up with an entry-row's label", fabs(nx - tx) < 1.5);
         if (fabs(nx - tx) >= 1.5) printf("     name x %.0f, title x %.0f\n", nx, tx);
       }
@@ -1430,7 +1431,7 @@ int main(void)
       Expect("list-row: title, subtitle, meta, and a tag in its end slot",
              [lt containsObject: @"Quarterly plan"] && [lt containsObject: @"Jordan Lee"] && [lt containsObject: @"11:21"]
              && [Find(lr, @"tg") isDescendantOf: lr] && [lt containsObject: @"Reply"]);
-      Expect("list-row: the end slot is after the text", NSMinX([Find(lr, @"tg") convertRect: [Find(lr, @"tg") bounds] toView: lr])
+      Expect("list-row: the end slot is after the text", NSMinX(TestRectIn(lr, Find(lr, @"tg")))
              > NSMaxX([[lr subviews][1] frame]) - 1);
       Expect("tag: the element's text is its text", [TextsIn(Find(box, @"tg")) isEqual: @[ @"Reply" ]]);
       Expect("row-list: heading and count", [TextsIn(Find(box, @"rl")) containsObject: @"Needs me"]
@@ -1658,7 +1659,7 @@ int main(void)
         if (cb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
         NSView *to = Find(cb, @"to"), *cc = Find(cb, @"cc"), *rcpt = Find(cb, @"rcpt");
         Expect("entry-row: a slot=end child sits after the field, inside the row", [cc isDescendantOf: to]
-               && NSMinX([cc convertRect: [cc bounds] toView: to]) >= NSMaxX([rcpt convertRect: [rcpt bounds] toView: to]) - 1);
+               && NSMinX(TestRectIn(to, cc)) >= NSMaxX(TestRectIn(to, rcpt)) - 1);
         /* Tokens added after load, in an entry-row's slot (a display:
            contents box): the frame pass used to skip the slot, so the
            chips kept their first frames and their names didn't show. */
@@ -1852,7 +1853,7 @@ int main(void)
         NSView *more = [TRLoader viewWithIdentifier: @"tr-avatar-group-more" inView: g];
         NSTextField *moreText = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-avatar-group-more-text" inView: g];
         BOOL sized = [avs count] == 5 && NSWidth([avs[0] frame]) == 24 && NSHeight([avs[1] frame]) == 24;
-        NSRect a0 = [avs[0] convertRect: [avs[0] bounds] toView: gb], a1 = [avs[1] convertRect: [avs[1] bounds] toView: gb];
+        NSRect a0 = TestRectIn(gb, avs[0]), a1 = TestRectIn(gb, avs[1]);
         BOOL overlaps = fabs((NSMaxX(a0) - NSMinX(a1)) - 6) < 0.5;
         BOOL hiddenPast = [(TRBoxView *)slot isSubviewHidden: avs[3]] && [(TRBoxView *)slot isSubviewHidden: avs[4]]
                           && ![(TRBoxView *)slot isSubviewHidden: avs[2]];

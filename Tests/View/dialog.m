@@ -9,6 +9,7 @@
    - errors: two content children; confirm= off a button.
    Prints DIALOG OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRDialog.h"
@@ -238,7 +239,7 @@ int main(void)
         if (c != nil && [c.buttons count] == 2)
           {
             NSButton *b0 = c.buttons[0], *b1 = c.buttons[1];
-            NSRect r0 = [c.contentBox convertRect: [b0 bounds] fromView: b0], r1 = [c.contentBox convertRect: [b1 bounds] fromView: b1];
+            NSRect r0 = TestRectIn(c.contentBox, b0), r1 = TestRectIn(c.contentBox, b1);
             Expect("...an alert 260pt wide, its two buttons side by side at one width",
                    fabs(NSWidth(c.screenFrame) - 260) < 1 && fabs(NSWidth(r0) - NSWidth(r1)) < 1.5
                    && fabs(NSMinY(r0) - NSMinY(r1)) < 0.5 && NSWidth(r0) > 100);
@@ -381,7 +382,7 @@ int main(void)
         Pump(0.4);
         NSRect after = g.screenFrame;
         NSButton *done = g.buttons[0];
-        NSRect dr = [g.contentBox convertRect: [done bounds] fromView: done];
+        NSRect dr = TestRectIn(g.contentBox, done);
         printf("     sharing dialog %s -> %s\n", [NSStringFromRect(before) UTF8String], [NSStringFromRect(after) UTF8String]);
         Expect("a shown dialog grows when its content does (replaceBox:), about its centre",
                nb != nil && NSHeight(after) > NSHeight(before) + 40 && fabs(NSMidY(after) - NSMidY(before)) < 1.5

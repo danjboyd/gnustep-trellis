@@ -6,6 +6,7 @@
      reduced motion.
    Prints PAINTEFFECTS OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -32,7 +33,7 @@ static NSBitmapImageRep *Grab(TRBoxView *root)
 /* The colour at the centre of a subview. */
 static NSColor *At(NSBitmapImageRep *rep, TRBoxView *root, NSView *v, CGFloat dx)
 {
-  NSRect r = [root convertRect: [v bounds] fromView: v];
+  NSRect r = TestRectIn(root, v);
   CGFloat k = [rep pixelsWide] / NSWidth([root bounds]);
   NSInteger x = (NSInteger)((NSMidX(r) + dx) * k), y = (NSInteger)(NSMidY(r) * k);
   if (![root isFlipped]) y = [rep pixelsHigh] - 1 - y;
@@ -82,7 +83,7 @@ int main(void)
       printf("     ghost %.3f %.3f %.3f\n", [g redComponent], [g greenComponent], [g blueComponent]);
 
       /* Hatch: count red-ish pixels across the box's middle row. */
-      NSRect hr = [root convertRect: [hatch bounds] fromView: hatch];
+      NSRect hr = TestRectIn(root, hatch);
       CGFloat k = [rep pixelsWide] / NSWidth([root bounds]);
       NSInteger red = 0, total = 0;
       for (CGFloat x = NSMinX(hr) + 2; x < NSMaxX(hr) - 2; x += 0.5)

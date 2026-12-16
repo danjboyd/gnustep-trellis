@@ -3,6 +3,7 @@
    window's (a light canvas in a dark window faded to dark grey), and
    follows the canvas when its colour changes. Prints CANVASVEIL OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRCanvasView.h"
@@ -21,7 +22,7 @@ static NSColor *Centre(NSView *root, NSView *v)
   [root display];
   NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
   [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
-  NSRect f = [root convertRect: [v bounds] fromView: v];
+  NSRect f = TestRectIn(root, v);
   NSInteger x = (NSInteger)NSMidX(f), y = (NSInteger)([root isFlipped] ? NSMidY(f) : NSHeight([root bounds]) - NSMidY(f));
   return [[rep colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
 }

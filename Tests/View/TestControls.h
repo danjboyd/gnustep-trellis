@@ -34,3 +34,20 @@ static inline NSButton *TestButton(NSString *title)
   return [NSButton buttonWithTitle: title target: nil action: NULL];
 #endif
 }
+
+/* v's bounds in another view's coordinates. gnustep-gui 0.32.0's
+   -convertRect:fromView: and -convertRect:toView: drop the offsets when
+   the views aren't in a window (fixed upstream in 008bce5c8), and many
+   tests measure documents that aren't; -convertPoint: is right there.
+   No rotation or scaling in these trees, so two corners do. */
+static inline NSRect TestRectIn(NSView *to, NSView *v)
+{
+#ifdef GNUSTEP
+  NSRect b = [v bounds];
+  NSPoint p = [to convertPoint: b.origin fromView: v];
+  NSPoint q = [to convertPoint: NSMakePoint(NSMaxX(b), NSMaxY(b)) fromView: v];
+  return NSMakeRect(MIN(p.x, q.x), MIN(p.y, q.y), fabs(q.x - p.x), fabs(q.y - p.y));
+#else
+  return [to convertRect: [v bounds] fromView: v];
+#endif
+}

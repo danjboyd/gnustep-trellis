@@ -6,6 +6,7 @@
    - a disabled one doesn't.
    GNUstep only (AppKit buttons don't hover). Prints BUTTONHOVER OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #ifdef GNUSTEP
@@ -31,7 +32,7 @@ static CGFloat Mean(TRBoxView *root, NSView *v)
   [root display];
   NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
   [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
-  NSRect r = [root convertRect: [v bounds] fromView: v];
+  NSRect r = TestRectIn(root, v);
   CGFloat k = [rep pixelsWide] / NSWidth([root bounds]), sum = 0;
   int n = 0;
   for (CGFloat y = NSMinY(r) + 3; y < NSMaxY(r) - 3; y += 1)

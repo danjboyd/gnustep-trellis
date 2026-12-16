@@ -3,6 +3,7 @@
    keeps the outer direction; dir="ltr" inside switches back; logical
    margins follow; a bad dir is a load error. Prints DIRECTION OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -26,7 +27,7 @@ static void Expect(const char *what, BOOL ok)
 }
 
 /* The view's frame in the coordinates of its enclosing view v. */
-static NSRect In(NSView *x, NSView *v) { return [v convertRect: [x bounds] fromView: x]; }
+static NSRect In(NSView *x, NSView *v) { return TestRectIn(v, x); }
 
 int main(void)
 {

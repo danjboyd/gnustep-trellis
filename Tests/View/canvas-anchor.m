@@ -11,6 +11,7 @@
    - load errors: anchor-at, anchor-offset, anchor-scale.
    Prints CANVASANCHOR OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRCanvasView.h"
@@ -56,13 +57,13 @@ static void Drag(NSPoint a, NSPoint b, NSUInteger flags)
 static NSPoint Centre(NSString *key)
 {
   NSView *v = [gCanvas childViewForKey: key];
-  NSRect r = [gCanvas convertRect: [v bounds] fromView: v];
+  NSRect r = TestRectIn(gCanvas, v);
   return NSMakePoint(NSMidX(r), NSMidY(r));
 }
 static NSSize ScreenSize(NSString *key)
 {
   NSView *v = [gCanvas childViewForKey: key];
-  return [gCanvas convertRect: [v bounds] fromView: v].size;
+  return TestRectIn(gCanvas, v).size;
 }
 
 static NSError *LoadError(NSString *src)

@@ -29,6 +29,7 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
   NSString *_before;
   BOOL _editing, _cancelled;
   NSColor *_labelColor;
+  NSString *_lastFitting;   /* the text before a change that broke max-lines */
 #ifndef GNUSTEP
   id _keyMonitor;
 #endif
@@ -86,6 +87,7 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
   if ([self currentEditor] == nil) [self selectText: self];
   NSText *ed = [self currentEditor];
   [ed selectAll: nil];
+  _lastFitting = [[ed string] copy];
   id t = [self target];
   if ([t respondsToSelector: @selector(editableLabelDidBeginEditing:)]) [t editableLabelDidBeginEditing: self];
 }
@@ -134,6 +136,21 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
       [ed setSelectedRange: NSMakeRange(MIN(sel.location, _maxLength), 0)];
       id t = [self target];
       if ([t respondsToSelector: @selector(editableLabelDidReachMaxLength:)]) [t editableLabelDidReachMaxLength: self];
+    }
+  /* max-lines: typed lines (line breaks + 1), whatever the width; a
+     change past it is taken back. */
+  if (_maxLines > 0)
+    {
+      NSUInteger lines = [[[ed string] componentsSeparatedByCharactersInSet: [NSCharacterSet newlineCharacterSet]] count];
+      if (lines > _maxLines && _lastFitting != nil)
+        {
+          [ed setString: _lastFitting];
+          [ed setSelectedRange: NSMakeRange([_lastFitting length], 0)];
+          id t = [self target];
+          if ([t respondsToSelector: @selector(editableLabelDidReachMaxLength:)]) [t editableLabelDidReachMaxLength: self];
+        }
+      else
+        _lastFitting = [[ed string] copy];
     }
 }
 

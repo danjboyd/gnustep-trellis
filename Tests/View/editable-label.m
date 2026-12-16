@@ -53,7 +53,7 @@ int main(void)
       NSError *err = nil;
       TRMarkupDocument *d = [TRMarkupDocument documentWithString:
         @"<column><label id=\"title\" kind=\"title\" editable=\"in-place\" max-length=\"12\" action=\"renamed:\">Parser</label>"
-        @"<text id=\"note\" editable=\"in-place\">A longer note that wraps</text>"
+        @"<text id=\"note\" editable=\"in-place\" max-lines=\"3\" style=\"width: 160px\">A longer note that wraps</text>"
         @"<box style=\"background-color: #1c71d8; padding: 4px\"><label id=\"summary\" editable=\"in-place\" placeholder=\"Add a summary\" action=\"renamed:\" style=\"color: #ffffff\"></label></box>"
         @"<button id=\"close\" no-outlet=\"yes\" action=\"closeIt:\">Close</button></column>" name: @"e.trellis" error: &err];
       TRBoxView *root = [TRLoader loadDocument: d owner: o options: nil error: &err];
@@ -136,6 +136,25 @@ int main(void)
       Expect("max-length: the owner is told when typing was cut", o.limits == lim + 1);
       [t endEditingInPlaceSaving: NO];
       Expect("endEditingInPlaceSaving: NO from code restores", !t.editingInPlace && [[t stringValue] isEqualToString: @"Kept"]);
+      /* max-lines on a <text>. */
+      TREditableLabel *nt = o.note;
+      int lim2 = o.limits;
+      [nt beginEditingInPlace];
+      NSTextView *ned = (NSTextView *)[nt currentEditor];
+      [ned setString: @""];
+      [ned insertText: @"one"];
+      [ned insertText: @"\n"]; [ned insertText: @"two"];
+      [ned insertText: @"\n"]; [ned insertText: @"three"];
+      NSString *three = [[ned string] copy];
+      [ned insertText: @"\n"]; [ned insertText: @"four"];
+      Expect("max-lines=3: a fourth typed line is refused (typing goes on in the third), and the owner told",
+             [[[ned string] componentsSeparatedByString: @"\n"] count] == 3 && [[ned string] hasPrefix: three] && o.limits > lim2);
+      [ned setString: @""];
+      int lim3 = o.limits;
+      [ned insertText: [@"" stringByPaddingToLength: 400 withString: @"long words wrap " startingAtIndex: 0]];
+      Expect("...long text with no break wraps past three lines at this width and is allowed (typed lines, not wrapped)",
+             [[ned string] length] == 400 && o.limits == lim3);
+      [nt endEditingInPlaceSaving: NO];
       NSError *bad = nil;
       TRBoxView *bb = [TRLoader loadDocument: [TRMarkupDocument documentWithString: @"<column><label editable=\"yes\">A</label></column>"
                                                                                  name: @"b.trellis" error: NULL] owner: nil options: nil error: &bad];

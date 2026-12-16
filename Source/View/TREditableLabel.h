@@ -20,7 +20,8 @@
      - (BOOL)editableLabel:(TREditableLabel *)l shouldSaveText:(NSString *)t;
          NO keeps the editor open (an empty title refused, with a message).
      - (void)editableLabelDidReachMaxLength:(TREditableLabel *)l;
-         typing or a paste was cut at max-length.
+         typing or a paste was cut at max-length, or a line break
+         refused past max-lines= (typed lines, not wrapped ones).
      - (void)editableLabelDidBeginEditing:(TREditableLabel *)l;
      - (void)editableLabelDidEndEditing:(TREditableLabel *)l;
 
@@ -34,6 +35,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface TREditableLabel : NSTextField
 @property (nonatomic) NSUInteger maxLength;          /* 0: no limit */
+@property (nonatomic) NSUInteger maxLines;           /* max-lines= (a <text>): typed lines (breaks + 1); 0: no limit */
 @property (nonatomic) BOOL multiLine;
 @property (nonatomic, readonly, getter=isEditingInPlace) BOOL editingInPlace;
 - (void)beginEditingInPlace;

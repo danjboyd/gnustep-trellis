@@ -3780,6 +3780,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           el.multiLine = wrapsL;
           if (a[@"max-length"]) el.maxLength = (NSUInteger)MAX(0, [a[@"max-length"] integerValue]);
           if (a[@"placeholder"]) [el setPlaceholderString: a[@"placeholder"]];
+          /* The owner hears shouldSaveText: and the limits with or without action=. */
+          [el setTarget: owner];
+          if (a[@"max-lines"])
+            {
+              if (!wrapsL || [a[@"max-lines"] integerValue] < 1)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"max-lines=\"%@\": a number of lines (1 or more), on a <text> or a wrapping label", a[@"max-lines"]);
+                  return nil;
+                }
+              el.maxLines = (NSUInteger)[a[@"max-lines"] integerValue];
+            }
           [[el cell] setWraps: wrapsL];
           [[el cell] setLineBreakMode: wrapsL ? NSLineBreakByWordWrapping : NSLineBreakByTruncatingTail];
           [[el cell] setScrollable: !wrapsL];

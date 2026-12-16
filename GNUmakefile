@@ -326,6 +326,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented-frame.m -o obj/gui-tests/segmented-frame $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/word-keys.m -o obj/gui-tests/word-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-dealloc.m -o obj/gui-tests/textarea-dealloc $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/draw-leaks.m -o obj/gui-tests/draw-leaks $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled.m -o obj/gui-tests/disabled $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/direction.m -o obj/gui-tests/direction $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
@@ -577,4 +578,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/word-keys.log | grep -E "^FAIL|WORDKEYS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-dealloc > obj/gui-tests/textarea-dealloc.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/textarea-dealloc.log | grep -E "^FAIL|TEXTAREADEALLOC"; \
+	  timeout 120 scripts/run-headless.sh obj/gui-tests/draw-leaks > obj/gui-tests/draw-leaks.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/draw-leaks.log | grep -E "^FAIL|DRAWLEAKS"; \
+	  timeout 120 scripts/run-headless.sh obj/gui-tests/draw-leaks -GSTheme Adwaita > obj/gui-tests/draw-leaks-adwaita.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/draw-leaks-adwaita.log | grep -E "^FAIL|DRAWLEAKS"; \
 	  exit $$status

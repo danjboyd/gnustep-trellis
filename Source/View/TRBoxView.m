@@ -694,9 +694,44 @@ static CGFloat TRLetterSpacingFor(NSString *v, CGFloat fontSize)
    conditional style that stops matching). Labels aren't touched. */
 static char kTRFieldChromeKey;
 
+#ifdef GNUSTEP
+/* gnustep-gui 0.32.0 (Debian 13's) leaks the retained dictionary
+   -_nonAutoreleasedTypingAttributes returns, with its paragraph style, on
+   every draw of: a field's placeholder, a secure field, a segment's
+   label, and a truncated cell label (cardtable measured ~14 KB per card
+   open). Fixed upstream (libs-gui 8f902928f and before); these cells run
+   the same code with the dictionary released, on every gnustep-gui. */
+@interface NSCell (TRTypingAttributes)
+- (NSDictionary *)_nonAutoreleasedTypingAttributes;
+- (NSAttributedString *)_drawAttributedString;
+@end
+@interface NSSecureTextFieldCell (TRReplacement)
+- (NSAttributedString *)_replacementAttributedString;
+@end
+
+/* The cell's typing attributes, owned (the method returns them +1). */
+NSDictionary *TRCellTypingAttributes(NSCell *cell)
+{
+  return (__bridge_transfer NSDictionary *)(__bridge void *)[cell _nonAutoreleasedTypingAttributes];
+}
+
+/* The placeholder as -[NSTextFieldCell _drawAttributedString] draws it,
+   or nil when that path wouldn't (there's text, or an attributed
+   placeholder, which doesn't leak). */
+static NSAttributedString *TRPlaceholderToDraw(NSTextFieldCell *cell)
+{
+  NSString *p = [cell placeholderString];
+  if (p == nil || [[cell stringValue] length] > 0 || [[cell placeholderAttributedString] length] > 0) return nil;
+  NSMutableDictionary *a = [TRCellTypingAttributes(cell) mutableCopy];
+  a[NSForegroundColorAttributeName] = [NSColor disabledControlTextColor];
+  return [[NSAttributedString alloc] initWithString: p attributes: a];
+}
+#endif
+
 /* A field cell whose field editor doesn't paint over a transparent field
    (GNUstep's paints controlColor across the field while editing). Swapped
-   in with object_setClass, so it adds no ivars. */
+   in with object_setClass, so it adds no ivars. On GNUstep every <field>
+   gets these cells (TRAdoptFieldCell), for the placeholder leak above. */
 @interface TRTransparentFieldCell : NSTextFieldCell
 @end
 @implementation TRTransparentFieldCell
@@ -707,6 +742,12 @@ static char kTRFieldChromeKey;
     [(NSTextView *)t setDrawsBackground: NO];
   return t;
 }
+#ifdef GNUSTEP
+- (NSAttributedString *)_drawAttributedString
+{
+  return TRPlaceholderToDraw(self) ?: [super _drawAttributedString];
+}
+#endif
 @end
 @interface TRTransparentSecureFieldCell : NSSecureTextFieldCell
 @end
@@ -718,13 +759,43 @@ static char kTRFieldChromeKey;
     [(NSTextView *)t setDrawsBackground: NO];
   return t;
 }
+#ifdef GNUSTEP
+/* As gnustep-gui's: a bullet per character, in the typing attributes. */
+- (NSAttributedString *)_replacementAttributedString
+{
+  NSUInteger n = [[self stringValue] length];
+  NSMutableString *bullets = [NSMutableString stringWithCapacity: n];
+  for (NSUInteger i = 0; i < n; i++) [bullets appendString: @"\u2022"];
+  return [[NSAttributedString alloc] initWithString: bullets attributes: TRCellTypingAttributes(self)];
+}
+#endif
 @end
+#ifdef GNUSTEP
+@interface TRSearchFieldCell : NSSearchFieldCell
+@end
+@implementation TRSearchFieldCell
+- (NSAttributedString *)_drawAttributedString
+{
+  return TRPlaceholderToDraw(self) ?: [super _drawAttributedString];
+}
+@end
+#endif
 
-void TRMakeFieldEditorFollowBackground(NSTextField *f)
+/* A new field's cell, swapped for Trellis's (above) before anything else
+   holds or associates with it. */
+void TRAdoptFieldCell(NSTextField *f)
 {
   id cell = [f cell];
   if ([cell class] == [NSTextFieldCell class]) object_setClass(cell, [TRTransparentFieldCell class]);
   else if ([cell class] == [NSSecureTextFieldCell class]) object_setClass(cell, [TRTransparentSecureFieldCell class]);
+#ifdef GNUSTEP
+  else if ([cell class] == [NSSearchFieldCell class]) object_setClass(cell, [TRSearchFieldCell class]);
+#endif
+}
+
+void TRMakeFieldEditorFollowBackground(NSTextField *f)
+{
+  TRAdoptFieldCell(f);
   /* Already editing: the editor is set up; fix it now. */
   NSText *ed = [f currentEditor];
   if (ed && ![f drawsBackground] && [ed respondsToSelector: @selector(setDrawsBackground:)])

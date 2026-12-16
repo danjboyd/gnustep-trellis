@@ -4,6 +4,9 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#if defined(GNUSTEP) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE 1   /* dladdr's Dl_info (TRStockSegmentDrawing) */
+#endif
 #import "TRLoader.h"
 #include "TRTrace.h"
 #import "TRSplitView.h"
@@ -30,6 +33,10 @@
 #import "TRTableView.h"
 #import "TRTransition.h"
 #import <objc/runtime.h>
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+#include <dlfcn.h>
+#endif
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -1538,7 +1545,103 @@ static NSArray *TRCollapseRuns(NSArray *runs)
 
 static NSString *const TRRunAttributeName = @"TRRunIndex";
 
+#ifdef GNUSTEP
+void TRAdoptFieldCell(NSTextField *f);              /* TRBoxView.m */
+NSDictionary *TRCellTypingAttributes(NSCell *cell); /* TRBoxView.m: owned */
+
+@interface NSCell (TRShorten)
+- (BOOL)_shouldShortenStringForRect:(NSRect)rect size:(NSSize)size length:(NSUInteger)length;
+@end
+@protocol TRSegmentItem
+- (void)setFrame:(NSRect)frame;
+@end
+
+/* gnustep-gui 0.32.0 leaks the typing attributes once per labelled
+   segment per draw, and again when a label is truncated (see TRBoxView.m;
+   fixed upstream). This cell runs gnustep-gui's own drawing with them
+   released, unless a theme has replaced -[NSSegmentedCell drawSegment:
+   inFrame:withView:] (Adwaita does): then the theme's runs, as it would
+   for any segmented control. */
+static BOOL TRStockSegmentDrawing(void)
+{
+  static IMP seen;
+  static BOOL stock;
+  IMP now = class_getMethodImplementation([NSSegmentedCell class], @selector(drawSegment:inFrame:withView:));
+  if (now != seen)
+    {
+      Dl_info d, g;
+      IMP gui = class_getMethodImplementation([NSSegmentedCell class], @selector(segmentCount));
+      stock = dladdr((void *)now, &d) && dladdr((void *)gui, &g) && d.dli_fbase == g.dli_fbase;
+      seen = now;
+    }
+  return stock;
+}
+
+@interface TRSegmentedCell : NSSegmentedCell
+@end
+@implementation TRSegmentedCell
+- (void)drawSegment:(NSInteger)seg inFrame:(NSRect)frame withView:(NSView *)view
+{
+  static Ivar items;
+  if (items == NULL) items = class_getInstanceVariable([NSSegmentedCell class], "_items");
+  NSArray *all = items ? object_getIvar(self, items) : nil;
+  if (!TRStockSegmentDrawing() || ![all isKindOfClass: [NSArray class]] || seg < 0 || (NSUInteger)seg >= [all count])
+    {
+      [super drawSegment: seg inFrame: frame withView: view];
+      return;
+    }
+  id segment = all[(NSUInteger)seg];
+  if ([segment respondsToSelector: @selector(setFrame:)]) [(id<TRSegmentItem>)segment setFrame: frame];
+  NSString *label = [self labelForSegment: seg];
+  NSImage *image = [self imageForSegment: seg];
+  [[GSTheme theme] drawSegmentedControlSegment: self
+                                     withFrame: frame
+                                        inView: [self controlView]
+                                         style: [self segmentStyle]
+                                         state: [self isSelectedForSegment: seg] ? GSThemeSelectedState : GSThemeNormalState
+                                   roundedLeft: seg == 0
+                                  roundedRight: (NSUInteger)seg == [all count] - 1];
+  if (label)
+    {
+      NSSize size = [label sizeWithAttributes: TRCellTypingAttributes(self)];
+      NSRect r = frame;
+      CGFloat dx = (frame.size.width - size.width) / 2;
+      r.origin.x += dx;
+      r.size.width -= dx;
+      [self _drawText: label inFrame: r];
+    }
+  if (image)
+    {
+      NSSize size = [image size];
+      NSRect r = NSMakeRect(MAX(NSMidX(frame) - size.width / 2, 0), MAX(NSMidY(frame) - size.height / 2, 0), size.width, size.height);
+      if (view != nil) r = [view centerScanRect: r];
+      [image drawInRect: r fromRect: NSZeroRect operation: NSCompositeSourceOver fraction: 1.0];
+    }
+}
+
+- (void)_drawText:(NSString *)text inFrame:(NSRect)frame
+{
+  if (text == nil) return;
+  NSDictionary *attributes = TRCellTypingAttributes(self);
+  NSSize size = [text sizeWithAttributes: attributes];
+  if ([self respondsToSelector: @selector(_shouldShortenStringForRect:size:length:)]
+      && [self _shouldShortenStringForRect: frame size: size length: [text length]])
+    {
+      [self _drawAttributedText: [[NSAttributedString alloc] initWithString: text attributes: attributes] inFrame: frame];
+      return;
+    }
+  /* Centred on the text's height, as gnustep-gui does. */
+  frame.origin.y = NSMidY(frame) - size.height / 2;
+  frame.size.height = size.height;
+  [text drawInRect: frame withAttributes: attributes];
+}
+@end
+#endif
+
 @implementation TRSegmentedControl
+#ifdef GNUSTEP
++ (Class)cellClass { return [TRSegmentedCell class]; }
+#endif
 
 - (NSSize)trellisSizeForWidth:(CGFloat)width
 {
@@ -3988,6 +4091,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           [[sf cell] setSendsWholeSearchString: YES];
           f = sf;
         }
+#ifdef GNUSTEP
+      TRAdoptFieldCell(f);   /* gnustep-gui 0.32.0's placeholder and secure-field leaks (TRBoxView.m) */
+#endif
       [f setStringValue: a[@"value"] ?: text ?: @""];
       [[f cell] setWraps: NO];
       [[f cell] setScrollable: YES];

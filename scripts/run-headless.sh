@@ -60,6 +60,37 @@ case "$(uname -s)" in
     ;;
 esac
 
+# Older gnustep-base (Debian 13's 1.31.1) ignores GNUSTEP_HOME and HOME and
+# takes the home from the password file, so the user domain would be the
+# real ~/GNUstep. Give it a private copy of the active GNUstep.conf whose
+# user folders are absolute paths in the private home, and no per-user
+# config file. Newer gnustep-base finds the same folders either way.
+# (GNUstep.sh unsets GNUSTEP_CONFIG_FILE once read: ask gnustep-config.)
+RH_CONF=${GNUSTEP_CONFIG_FILE:-$(gnustep-config --variable=GNUSTEP_CONFIG_FILE 2>/dev/null || true)}
+if [ -n "$RH_CONF" ] && [ -f "$RH_CONF" ]; then
+  RH_DOM="$(cd "$PRIV" && pwd -P)/GNUstep"
+  {
+    grep -vE '^[[:space:]]*GNUSTEP_USER_(DIR_[A-Z_]+|DEFAULTS_DIR|CONFIG_FILE)=' "$RH_CONF"
+    echo "GNUSTEP_USER_CONFIG_FILE="
+    echo "GNUSTEP_USER_DEFAULTS_DIR=$RH_DOM/Defaults"
+    echo "GNUSTEP_USER_DIR_APPS=$RH_DOM/Applications"
+    echo "GNUSTEP_USER_DIR_ADMIN_APPS=$RH_DOM/Applications/Admin"
+    echo "GNUSTEP_USER_DIR_WEB_APPS=$RH_DOM/Library/WebApplications"
+    echo "GNUSTEP_USER_DIR_TOOLS=$RH_DOM/Tools"
+    echo "GNUSTEP_USER_DIR_ADMIN_TOOLS=$RH_DOM/Tools/Admin"
+    echo "GNUSTEP_USER_DIR_LIBRARY=$RH_DOM/Library"
+    echo "GNUSTEP_USER_DIR_HEADERS=$RH_DOM/Library/Headers"
+    echo "GNUSTEP_USER_DIR_LIBRARIES=$RH_DOM/Library/Libraries"
+    echo "GNUSTEP_USER_DIR_RESOURCES=$RH_DOM/Library/Tools/Resources"
+    echo "GNUSTEP_USER_DIR_DOC=$RH_DOM/Library/Documentation"
+    echo "GNUSTEP_USER_DIR_DOC_MAN=$RH_DOM/Library/Documentation/man"
+    echo "GNUSTEP_USER_DIR_DOC_INFO=$RH_DOM/Library/Documentation/info"
+  } > "$PRIV/GNUstep.conf"
+  # gnustep-base ignores a config file anyone else can write.
+  chmod 600 "$PRIV/GNUstep.conf"
+  export GNUSTEP_CONFIG_FILE="$(cd "$PRIV" && pwd -P)/GNUstep.conf"
+fi
+
 command -v Xvfb >/dev/null || { echo "run-headless: Xvfb not installed" >&2; exit 3; }
 for n in $(seq 90 120); do
   [ -e "/tmp/.X$n-lock" ] || { DISP=":$n"; break; }

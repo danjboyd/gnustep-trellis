@@ -3,10 +3,35 @@
 #import "TREditableLabel.h"
 #import <objc/runtime.h>
 
+@protocol TREditableLabelTarget
+- (BOOL)editableLabel:(TREditableLabel *)l shouldSaveText:(NSString *)t;
+- (void)editableLabelDidReachMaxLength:(TREditableLabel *)l;
+- (void)editableLabelDidBeginEditing:(TREditableLabel *)l;
+- (void)editableLabelDidEndEditing:(TREditableLabel *)l;
+@end
+
+BOOL TREditableLabelTakesKey(NSEvent *e)
+{
+  if ([e type] != NSEventTypeKeyDown) return NO;
+  NSString *c = [e charactersIgnoringModifiers];
+  if (![c isEqualToString: @"\e"] && ![c isEqualToString: @"\r"] && ![c isEqualToString: @"\x03"]) return NO;
+  NSWindow *w = [NSApp windowWithWindowNumber: [e windowNumber]] ?: [NSApp keyWindow];
+  id fr = [w firstResponder];
+  if (![fr isKindOfClass: [NSText class]] || ![(NSText *)fr isFieldEditor]) return NO;
+  id d = [(NSText *)fr delegate];
+  if (![d isKindOfClass: [TREditableLabel class]] || ![(TREditableLabel *)d isEditingInPlace]) return NO;
+  [w sendEvent: e];   /* to the field editor: keyDown, then our command handling */
+  return YES;
+}
+
 @implementation TREditableLabel
 {
   NSString *_before;
   BOOL _editing, _cancelled;
+  NSColor *_labelColor;
+#ifndef GNUSTEP
+  id _keyMonitor;
+#endif
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -30,19 +55,55 @@
 
 - (void)beginEditingInPlace
 {
+  [self beginEditingInPlaceWithText: [self stringValue] original: [self stringValue]];
+}
+
+- (void)beginEditingInPlaceWithText:(NSString *)text original:(NSString *)original
+{
   if (_editing || [self window] == nil) return;
   _editing = YES;
   _cancelled = NO;
-  _before = [[self stringValue] copy];
+  _before = [original copy] ?: @"";
+  [self setStringValue: text ?: @""];
+  /* The theme's text on its text background (a white heading on a blue
+     box was edited white on white: cardtable). */
+  _labelColor = [self textColor];
+  [self setTextColor: [NSColor textColor]];
   [self setEditable: YES];
   [self setSelectable: YES];
   [self setDrawsBackground: YES];
   [self setBackgroundColor: [NSColor textBackgroundColor]];
+#ifndef GNUSTEP
+  /* Escape and Return reach the editor before any key equivalent (GNUstep:
+     Trellis's sendEvent: wrapper calls TREditableLabelTakesKey). */
+  if (_keyMonitor == nil)
+    _keyMonitor = [NSEvent addLocalMonitorForEventsMatchingMask: NSEventMaskKeyDown handler: ^NSEvent *(NSEvent *ev) {
+      return TREditableLabelTakesKey(ev) ? nil : ev;
+    }];
+#endif
   [[self window] makeFirstResponder: self];
   /* Already the first responder (reached by Tab): no field editor yet. */
   if ([self currentEditor] == nil) [self selectText: self];
   NSText *ed = [self currentEditor];
   [ed selectAll: nil];
+  id t = [self target];
+  if ([t respondsToSelector: @selector(editableLabelDidBeginEditing:)]) [t editableLabelDidBeginEditing: self];
+}
+
+- (void)endEditingInPlaceSaving:(BOOL)save { [self tr_finishSaving: save]; }
+
+- (void)tr_leaveEditing
+{
+#ifndef GNUSTEP
+  if (_keyMonitor) { [NSEvent removeMonitor: _keyMonitor]; _keyMonitor = nil; }
+#endif
+  [self setTextColor: _labelColor ?: [NSColor controlTextColor]];
+  _labelColor = nil;
+  [self setEditable: NO];
+  [self setSelectable: NO];
+  [self setDrawsBackground: NO];
+  id t = [self target];
+  if ([t respondsToSelector: @selector(editableLabelDidEndEditing:)]) [t editableLabelDidEndEditing: self];
 }
 
 - (void)mouseDown:(NSEvent *)e
@@ -71,6 +132,8 @@
       NSRange sel = [ed selectedRange];
       [ed setString: [[ed string] substringToIndex: _maxLength]];
       [ed setSelectedRange: NSMakeRange(MIN(sel.location, _maxLength), 0)];
+      id t = [self target];
+      if ([t respondsToSelector: @selector(editableLabelDidReachMaxLength:)]) [t editableLabelDidReachMaxLength: self];
     }
 }
 
@@ -83,13 +146,16 @@
   if (!_editing) return;
   NSString *now = [[[self currentEditor] string] copy] ?: [self stringValue];
   NSString *before = _before ?: @"";
+  /* The owner may refuse (an empty title): the editor stays open. */
+  id t = [self target];
+  if (save && ![now isEqualToString: before] && [t respondsToSelector: @selector(editableLabel:shouldSaveText:)]
+      && ![t editableLabel: self shouldSaveText: now])
+    return;
   _editing = NO;
   _before = nil;
   [self abortEditing];
   [self setStringValue: save ? now : before];
-  [self setEditable: NO];
-  [self setSelectable: NO];
-  [self setDrawsBackground: NO];
+  [self tr_leaveEditing];
   [[self window] makeFirstResponder: self];
   if (save && ![now isEqualToString: before] && [self action]) [self sendAction: [self action] to: [self target]];
 }
@@ -106,7 +172,13 @@
 {
   /* sel_isEqual: the GNUstep runtime's selectors carry types, so == can
      miss. */
-  if (sel_isEqual(sel, @selector(cancelOperation:))) { [self tr_finishSaving: NO]; return YES; }
+  /* Escape: cancelOperation: on Cocoa; GNUstep's key bindings send
+     complete: ("Escape" = "complete:"), which a label has no use for. */
+  if (sel_isEqual(sel, @selector(cancelOperation:)) || sel_isEqual(sel, @selector(complete:)))
+    {
+      [self tr_finishSaving: NO];
+      return YES;
+    }
   if (sel_isEqual(sel, @selector(insertNewline:))) { [self tr_finishSaving: YES]; return YES; }
   if (_multiLine && (sel_isEqual(sel, @selector(insertNewlineIgnoringFieldEditor:)) || sel_isEqual(sel, @selector(insertLineBreak:))))
     {
@@ -123,12 +195,17 @@
   [super textDidEndEditing: n];
   [self setAction: act];
   if (!_editing) return;
+  /* Leaving it (a click elsewhere, Tab): a save the owner refuses puts
+     the old text back (the editor can't stay open once focus left). */
+  BOOL refused = NO;
+  id t = [self target];
+  if (!_cancelled && ![[self stringValue] isEqualToString: _before ?: @""]
+      && [t respondsToSelector: @selector(editableLabel:shouldSaveText:)])
+    refused = ![t editableLabel: self shouldSaveText: [self stringValue]];
   _editing = NO;
-  if (_cancelled) [self setStringValue: _before ?: @""];
-  [self setEditable: NO];
-  [self setSelectable: NO];
-  [self setDrawsBackground: NO];
-  BOOL changed = !_cancelled && ![[self stringValue] isEqualToString: _before ?: @""];
+  if (_cancelled || refused) [self setStringValue: _before ?: @""];
+  [self tr_leaveEditing];
+  BOOL changed = !_cancelled && !refused && ![[self stringValue] isEqualToString: _before ?: @""];
   _before = nil;
   if (changed && act) [self sendAction: act to: [self target]];
 }

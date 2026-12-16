@@ -629,6 +629,9 @@ static IMP gTRAppSendEvent;
 static void TRAppSendEvent(id self, SEL _cmd, NSEvent *e)
 {
   NSEventType t = [e type];
+  /* Escape and Return while a label edits in place: to it, before any
+     button's key equivalent (cardtable's "Close (Esc)"). */
+  if (t == NSEventTypeKeyDown && TREditableLabelTakesKey(e)) return;
   if (t == NSEventTypeLeftMouseUp)
     {
       gTRLooseUp.pending = YES;
@@ -3776,6 +3779,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           [el setStringValue: body ?: @""];
           el.multiLine = wrapsL;
           if (a[@"max-length"]) el.maxLength = (NSUInteger)MAX(0, [a[@"max-length"] integerValue]);
+          if (a[@"placeholder"]) [el setPlaceholderString: a[@"placeholder"]];
           [[el cell] setWraps: wrapsL];
           [[el cell] setLineBreakMode: wrapsL ? NSLineBreakByWordWrapping : NSLineBreakByTruncatingTail];
           [[el cell] setScrollable: !wrapsL];

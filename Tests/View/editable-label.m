@@ -23,12 +23,18 @@ static void Expect(const char *what, BOOL ok)
 @end
 
 @interface Owner : NSObject
-@property (nonatomic, strong) TREditableLabel *title, *note;
-@property (nonatomic) int renamed;
+@property (nonatomic, strong) TREditableLabel *title, *note, *summary;
+@property (nonatomic) int renamed, closed, limits, begins, ends;
+@property (nonatomic) BOOL refuseEmpty;
 @property (nonatomic, copy) NSString *last;
 @end
 @implementation Owner
 - (void)renamed:(id)s { self.renamed++; self.last = [s stringValue]; }
+- (void)closeIt:(id)s { self.closed++; }
+- (BOOL)editableLabel:(TREditableLabel *)l shouldSaveText:(NSString *)t { return !(self.refuseEmpty && [t length] == 0); }
+- (void)editableLabelDidReachMaxLength:(TREditableLabel *)l { self.limits++; }
+- (void)editableLabelDidBeginEditing:(TREditableLabel *)l { self.begins++; }
+- (void)editableLabelDidEndEditing:(TREditableLabel *)l { self.ends++; }
 @end
 
 static NSEvent *Key(NSWindow *w, NSString *c)
@@ -47,7 +53,9 @@ int main(void)
       NSError *err = nil;
       TRMarkupDocument *d = [TRMarkupDocument documentWithString:
         @"<column><label id=\"title\" kind=\"title\" editable=\"in-place\" max-length=\"12\" action=\"renamed:\">Parser</label>"
-        @"<text id=\"note\" editable=\"in-place\">A longer note that wraps</text></column>" name: @"e.trellis" error: &err];
+        @"<text id=\"note\" editable=\"in-place\">A longer note that wraps</text>"
+        @"<box style=\"background-color: #1c71d8; padding: 4px\"><label id=\"summary\" editable=\"in-place\" placeholder=\"Add a summary\" action=\"renamed:\" style=\"color: #ffffff\"></label></box>"
+        @"<button id=\"close\" no-outlet=\"yes\" action=\"closeIt:\">Close</button></column>" name: @"e.trellis" error: &err];
       TRBoxView *root = [TRLoader loadDocument: d owner: o options: nil error: &err];
       if (root == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
       KeyWindow *w = [[KeyWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 200) styleMask: NSWindowStyleMaskBorderless
@@ -86,6 +94,48 @@ int main(void)
       [ed doCommandBySelector: @selector(insertNewline:)];
       Expect("...and Return saves it", !t.editingInPlace && o.renamed == 2 && [o.last length] == 12);
       Expect("a <text editable=in-place> wraps (several lines)", o.note.multiLine && [[o.note cell] wraps]);
+      /* cardtable's six. */
+      TREditableLabel *sm = o.summary;
+      [(NSButton *)[TRLoader viewWithIdentifier: @"close" inView: root] setKeyEquivalent: @"\e"];   /* "Close (Esc)" */
+      Expect("placeholder=: an empty label shows the hint, which isn't its text",
+             [[sm placeholderString] isEqualToString: @"Add a summary"] && [[sm stringValue] length] == 0);
+      [sm beginEditingInPlace];
+      NSColor *tc = [[sm textColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      NSColor *want = [[NSColor textColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      Expect("editing: the theme's text colour (a white heading on blue isn't edited white on white), and the hint isn't edited",
+             sm.editingInPlace && [[[sm currentEditor] string] length] == 0 && tc && want
+             && fabs([tc redComponent] - [want redComponent]) < 0.01 && fabs([tc greenComponent] - [want greenComponent]) < 0.01
+             && o.begins >= 1);
+      /* Escape through the application, with a button whose key is Escape. */
+      [NSApp sendEvent: Key(w, @"\e")];
+      NSColor *back = [[sm textColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      Expect("Escape cancels the edit even with an Escape button in the window (not pressed), and the label's colour returns",
+             !sm.editingInPlace && o.closed == 0 && back && [back redComponent] > 0.99 && [back blueComponent] > 0.99 && o.ends >= 1);
+      /* (Headless there's no key window for NSApp to hand the key to: ask
+         the label and the window directly.) */
+      Expect("...not editing: the label lets Escape go, and it's the button's again",
+             !TREditableLabelTakesKey(Key(w, @"\e")) && [w performKeyEquivalent: Key(w, @"\e")] && o.closed == 1);
+      /* Refusing a save. */
+      o.refuseEmpty = YES;
+      [t beginEditingInPlaceWithText: @"" original: [t stringValue]];
+      int before = o.renamed;
+      [(NSTextView *)[t currentEditor] doCommandBySelector: @selector(insertNewline:)];
+      Expect("shouldSaveText: NO keeps the editor open on Return, no action", t.editingInPlace && o.renamed == before);
+      [(NSTextView *)[t currentEditor] setString: @"Kept"];
+      [(NSTextView *)[t currentEditor] doCommandBySelector: @selector(insertNewline:)];
+      Expect("...a text it accepts saves", !t.editingInPlace && o.renamed == before + 1 && [[t stringValue] isEqualToString: @"Kept"]);
+      /* Reopening with given text. */
+      [t beginEditingInPlaceWithText: @"Typed earlier" original: @"Kept"];
+      Expect("beginEditingInPlaceWithText:original: opens with the given text", [[[t currentEditor] string] isEqualToString: @"Typed earlier"]);
+      [(NSTextView *)[t currentEditor] doCommandBySelector: @selector(cancelOperation:)];
+      Expect("...and Escape goes back to the original", [[t stringValue] isEqualToString: @"Kept"]);
+      /* The limit is reported. */
+      int lim = o.limits;
+      [t beginEditingInPlace];
+      [(NSTextView *)[t currentEditor] insertText: @"abcdefghijklmnopqrstu"];
+      Expect("max-length: the owner is told when typing was cut", o.limits == lim + 1);
+      [t endEditingInPlaceSaving: NO];
+      Expect("endEditingInPlaceSaving: NO from code restores", !t.editingInPlace && [[t stringValue] isEqualToString: @"Kept"]);
       NSError *bad = nil;
       TRBoxView *bb = [TRLoader loadDocument: [TRMarkupDocument documentWithString: @"<column><label editable=\"yes\">A</label></column>"
                                                                                  name: @"b.trellis" error: NULL] owner: nil options: nil error: &bad];

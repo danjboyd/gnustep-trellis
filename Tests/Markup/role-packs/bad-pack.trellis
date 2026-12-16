@@ -1,0 +1,5 @@
+<components roles-version="1">
+<kind element="button">x</kind>
+<component name="nope"><row><widget/></row></component>
+<label/>
+</components>

@@ -154,6 +154,11 @@ LINT = LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/trellis-lint
 check:: all
 	@python3 -I scripts/embed-packs.py --check
 	@! grep -rn 'forMode: *NSRunLoopCommonModes' Source Tools || { echo "NSRunLoopCommonModes: the distributions' gnustep-base never fires those timers; add the timer per mode"; exit 1; }
+	@echo "== role packs lint clean (a <components> root is linted as a pack)"
+	@for p in Resources/Packs/*/roles.trellis; do $(LINT) $$p > obj/pack-lint.log 2>&1 || { cat obj/pack-lint.log; echo "PACKLINT FAIL: $$p"; exit 1; }; done
+	@$(LINT) Tests/Markup/role-packs/bad-pack.trellis > obj/pack-lint.log 2>&1 && { echo "PACKLINT FAIL: a bad pack linted clean"; exit 1; } || true
+	@grep -q "4 error(s)" obj/pack-lint.log || { cat obj/pack-lint.log; echo "PACKLINT FAIL: the bad pack's four mistakes"; exit 1; }
+	@echo "PACKLINT OK"
 	@echo "== engine cases"
 	@$(CASE_RUNNER) Tests/Engine/cases
 	@echo "== virtual layout"

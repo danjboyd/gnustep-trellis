@@ -121,7 +121,8 @@ static BOOL TRIsFixedColour(NSString *v)
       @"accentcolor", @"accentcolortext", @"linktext", @"mark", @"marktext",
       @"-tr-window-background", @"-tr-separator", @"-tr-secondary-text", @"-tr-error", @"-tr-success",
       @"-tr-warning-background", @"-tr-warning-text", @"-tr-success-text",
-      @"-tr-warning-foreground", @"-tr-success-tint", @"-tr-error-tint", @"-tr-warning-tint", @"-tr-error-border", nil];
+      @"-tr-warning-foreground", @"-tr-success-tint", @"-tr-error-tint", @"-tr-warning-tint", @"-tr-error-border",
+      @"-tr-hover-fill", @"-tr-pressed-fill", @"-tr-subtle-fill", nil];
   if ([v hasPrefix: @"-tr-system("]) return NO;   /* the theme's colour list: follows the appearance */
   return ![dynamic containsObject: v];
 }
@@ -194,6 +195,10 @@ static BOOL TRLintHidden(TRMarkupElement *e)
 /* Accessibility: every control needs a name assistive apps can read. */
 static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
 {
+  /* A role pack's bodies are templates: {icon} and the like are props,
+     and the loader names some controls in code (a fold toggle from its
+     heading), so these rules can't judge them. */
+  if ([doc.root.name isEqualToString: @"components"]) return;
   NSMutableSet *labelled = [NSMutableSet set];
   NSMutableDictionary *byId = [NSMutableDictionary dictionary];
   for (TRMarkupElement *e in [doc allElements])
@@ -437,9 +442,66 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
     }
 }
 
+static NSSet *TRKnownElements(void)
+{
+  NSSet *known = [NSSet setWithObjects:
+    @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
+    @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
+    @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
+    @"table", @"table-column",
+    @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
+  return [known setByAddingObjectsFromSet: TRRoleElementNames()];
+}
+
+/* A theme role pack (a <components> root, loaded with
+   +[TRRolePack packWithComponentsString:]): the checks the pack loader
+   makes, so a pack lints clean where it loads (mail-client: Mail's
+   GumdropCompose.trellis failed as "unknown element <components>"). */
+static void TRLintRolePack(TRMarkupDocument *doc, NSString *path)
+{
+  NSSet *top = [NSSet setWithObjects: @"kind", @"component", @"theme-tokens", @"inherit", @"style", nil];
+  NSSet *known = [TRKnownElements() setByAddingObjectsFromArray: @[ @"slot", @"prop", @"fallback" ]];
+  for (TRMarkupElement *c in doc.root.children)
+    {
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)c.line, (unsigned long)c.column];
+      if (![top containsObject: c.name])
+        {
+          TRReport(where, @"error", @"role-pack", [NSString stringWithFormat:
+            @"<%@> in a role pack: it holds <kind>, <component>, <theme-tokens>, <inherit> and <style>", c.name]);
+          continue;
+        }
+      if ([c.name isEqualToString: @"kind"] && (![c.attributes[@"element"] length] || ![c.attributes[@"name"] length]))
+        TRReport(where, @"error", @"role-pack",
+                 @"<kind> needs element= and name= (<kind element=\"button\" name=\"primary\">declarations</kind>)");
+      if ([c.name isEqualToString: @"component"])
+        {
+          NSString *n = c.attributes[@"name"] ?: @"";
+          if (![TRRoleElementNames() containsObject: n])
+            TRReport(where, @"error", @"role-pack", [NSString stringWithFormat:
+              @"<component name=\"%@\"> in a role pack: not a role (trellis-lint --print-roles lists them)", n]);
+          NSMutableArray *stack = [NSMutableArray arrayWithArray: c.children];
+          while ([stack count])
+            {
+              TRMarkupElement *e = [stack lastObject];
+              [stack removeLastObject];
+              if (![known containsObject: e.name])
+                TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column],
+                         @"error", @"element", [NSString stringWithFormat:
+                           @"unknown element <%@> in a role's body; see docs/agents.md section 2", e.name]);
+              [stack addObjectsFromArray: e.children];
+            }
+        }
+    }
+}
+
 /* Elements the loader knows (TRLoader.m); anything else fails to load. */
 static void TRLintElements(TRMarkupDocument *doc, NSString *path)
 {
+  if ([doc.root.name isEqualToString: @"components"])
+    {
+      TRLintRolePack(doc, path);
+      return;
+    }
   if (gTokensOnly)
     for (NSDictionary *f in TRTokensOnlyFindings(doc))
       TRReport([NSString stringWithFormat: @"%@:%@", path, f[@"line"]], @"error", f[@"rule"], f[@"message"]);
@@ -454,13 +516,7 @@ static void TRLintElements(TRMarkupDocument *doc, NSString *path)
                  @"error", f[@"rule"], f[@"message"]);
       return;
     }
-  NSSet *known = [NSSet setWithObjects:
-    @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
-    @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
-    @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
-    @"table", @"table-column",
-    @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
-  known = [known setByAddingObjectsFromSet: TRRoleElementNames()];
+  NSSet *known = TRKnownElements();
   for (TRMarkupElement *e in [doc allElements])
     if (![known containsObject: e.name])
       {
@@ -470,7 +526,41 @@ static void TRLintElements(TRMarkupDocument *doc, NSString *path)
       }
 }
 
+/* A role pack's own --tr-* tokens (<theme-tokens>), in scope while it's
+   read, as +[TRRolePack packWithComponentsString:] does. */
+static NSDictionary *TRPackTokensInFile(NSString *path)
+{
+  NSString *source = [NSString stringWithContentsOfFile: path encoding: NSUTF8StringEncoding error: NULL];
+  NSMutableDictionary *t = [NSMutableDictionary dictionary];
+  if ([source rangeOfString: @"<theme-tokens"].location == NSNotFound) return t;
+  NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:
+    @"<theme-tokens\\b[^>]*>(.*?)</theme-tokens\\s*>" options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
+  for (NSTextCheckingResult *m in [re matchesInString: source options: 0 range: NSMakeRange(0, [source length])])
+    for (NSString *piece in [[source substringWithRange: [m rangeAtIndex: 1]] componentsSeparatedByString: @";"])
+      {
+        NSRange colon = [piece rangeOfString: @":"];
+        if (colon.location == NSNotFound) continue;
+        NSString *k = [[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *v = [[piece substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if ([k hasPrefix: @"--tr-"] && [v length]) t[k] = v;
+      }
+  return t;
+}
+
+static void TRLintTrellisFile(NSString *path, NSString *header);
 static void TRLintTrellis(NSString *path, NSString *header)
+{
+  NSDictionary *own = TRPackTokensInFile(path);
+  if ([own count] == 0) { TRLintTrellisFile(path, header); return; }
+  NSDictionary *saved = [TRMarkupDocument builtinCustomProperties];
+  NSMutableDictionary *scope = [saved mutableCopy] ?: [NSMutableDictionary dictionary];
+  [scope addEntriesFromDictionary: own];
+  [TRMarkupDocument setBuiltinCustomProperties: scope];
+  @try { TRLintTrellisFile(path, header); }
+  @finally { [TRMarkupDocument setBuiltinCustomProperties: saved]; }
+}
+
+static void TRLintTrellisFile(NSString *path, NSString *header)
 {
   NSError *err = nil;
   TRMarkupDocument *doc = [TRMarkupDocument documentWithContentsOfFile: path error: &err];

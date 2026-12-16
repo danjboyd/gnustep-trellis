@@ -23,7 +23,7 @@ const NSInteger TRRolesVersion = 1;
 void TRUpdateThemeTokens(void);   /* TRLoader.m */
 void TRForgetThemeTokens(void);   /* TRLoader.m */
 
-NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo", @"flat", @"pill", @"menu" ]; }
+NSArray *TRButtonKinds(void) { return @[ @"primary", @"secondary", @"destructive", @"close", @"undo", @"flat", @"pill", @"menu", @"toolbar" ]; }
 NSArray *TRFieldKinds(void) { return @[ @"search", @"title" ]; }
 NSArray *TRTextAreaKinds(void) { return @[ @"document", @"quote" ]; }
 NSArray *TRSplitKinds(void) { return @[ @"sidebar", @"inspector", @"bottom-panel" ]; }
@@ -490,6 +490,16 @@ static TRRolePack *TRUserBuiltinPack(NSString *themeName)
       [fallback setDeclarations: @"background-color: var(--tr-surface); border: 1px solid var(--tr-border); "
                                  @"border-radius: 999px; padding: 2px var(--tr-space-m); font-size: var(--tr-small-font-size)"
                      forElement: @"button" kind: @"pill"];
+      /* A compact flat button for a header or tool row (aimanager-next:
+         Table look, New area and Fit on the chips' line): a theme's
+         header-bar button metrics (libadwaita's .flat in a header bar,
+         WinUI's compact AppBarButton, a macOS toolbar item). Here it
+         stays tight whatever a theme pack gives flat buttons. */
+      [fallback setDeclarations: @"background-color: transparent; border-radius: var(--tr-radius-s); "
+                                 @"padding: var(--tr-space-xs) var(--tr-space-s)"
+                     forElement: @"button" kind: @"toolbar"];
+      [fallback setDeclarations: @"background-color: var(--tr-highlight); color: var(--tr-highlight-text)"
+                     forElement: @"button" kind: @"toolbar-checked"];
       /* <textarea kind=>: a flat editor filling its place (a composer's
          body), and muted quoted text. */
       [fallback setDeclarations: @"background-color: transparent; padding: var(--tr-space-l) var(--tr-space-xl)"

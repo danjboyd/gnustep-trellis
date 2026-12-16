@@ -107,6 +107,9 @@ slotted elements yet.
   while a `<button checked=>` toggle is on (KIND is its `kind=`, or `default` without one), and
   removed when it turns off, by a click, the keyboard, `-setState:` or a binding.
   `-tr-theme-style: NAME` there swaps the theme style while on. A filter chip is
+  `<button kind="toolbar">Fit</button>` (since 0.13.5): a compact flat button for a header or tool row, tight
+  whatever a theme gives `flat`; a pack's `toolbar` kind gives its header-bar metrics (libadwaita's `.flat` in a
+  header bar, WinUI's compact AppBarButton, a macOS toolbar item), and `toolbar-checked` its on state.
   `<button kind="pill" checked="no" action="filterChanged:">Waiting</button>`: the fallback
   fills `pill-checked` with the accent; `flat-checked` uses the selection colour.
 - `-tr-bezel: square | recessed` in a `<kind element="button">`: the toolkit's square bevel

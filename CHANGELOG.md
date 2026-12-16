@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (aimanager-next):** `<button kind="toolbar">`: a compact, borderless button for a header or tool row (Table look, New area and Fit on the filter chips' line). The fallback pack keeps it tight (4pt beside the title) even when a theme pack pads `flat` buttons; a pack's `toolbar` and `toolbar-checked` kinds give its own header-bar metrics. `Tests/View/roles.m`.
 - **Fixed (build; mail-client):** libTrellis didn't compile against gnustep-base 1.31 (Debian's), which has no `-localizedStandardCompare:`; `<table>` now spells out the same order (case-insensitive, digits by value).
 - **Fixed (aimanager-next):** `replaceBox:` kept a toggle's old state over the new markup's `checked=`, so a filter chip redrawn `checked="no"` after Clear stayed on (and a segmented control's `selected=` lost to its old selection). A value the new markup states (`checked=` or `state=` on a toggle, check box or switch; `selected=` on a segment) now wins; unstated ones still carry over. `Tests/View/swap.m`.
 - **Added (GNUstep; Daniel):** in a text field or text area, Ctrl+Left and Ctrl+Right move by word, with Shift extending the selection, and Ctrl+Home/End go to the start or end, as in GTK apps. GNUstep's default bindings put words on Alt and line ends on Control, and a Ctrl key mapped to Command had no binding, so Ctrl+Shift+Arrow couldn't select a word. Either modifier counts; Alt keeps GNUstep's bindings; Cocoa is unchanged (Option for words). `Tests/View/word-keys.m`.

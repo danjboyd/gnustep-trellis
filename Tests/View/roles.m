@@ -1545,6 +1545,26 @@ int main(void)
         Expect("an empty <kind/> stops the lookup: no fallback fill", [[db cell] isMemberOfClass: [NSButtonCell class]]);
         Expect("-tr-bordered: no gives a borderless button", ![fl isBordered]);
         [TRRolePack registerPack: nil forTheme: theme];
+        /* kind="toolbar": a compact flat button for a header or tool row
+           (aimanager-next): borderless, its title with little room either
+           side, and tight even when the theme pack pads flat buttons. */
+        {
+          TRRolePack *wide = [TRRolePack packWithComponentsString:
+            @"<components roles-version=\"1\">"
+            @"<kind element=\"button\" name=\"flat\">background-color: transparent; padding: 6px 18px</kind>"
+            @"</components>" name: @"wide flat pack" error: &err];
+          [TRRolePack registerPack: wide forTheme: theme];
+          TRBoxView *tb = Load(@"<column><row style=\"gap: 6px\"><button id=\"wf\" no-outlet=\"yes\" kind=\"flat\">Table look</button>"
+                               @"<button id=\"tt\" no-outlet=\"yes\" kind=\"toolbar\">Table look</button>"
+                               @"<button id=\"tc\" no-outlet=\"yes\" kind=\"toolbar\" checked=\"no\">Fit</button></row></column>", nil, &err);
+          NSButton *wf = (NSButton *)Find(tb, @"wf"), *tt = (NSButton *)Find(tb, @"tt"), *tc = (NSButton *)Find(tb, @"tc");
+          CGFloat titleW = ceil([[tt attributedTitle] size].width);
+          printf("     toolbar %.0f (title %.0f), the pack's flat %.0f\n", NSWidth([tt frame]), titleW, NSWidth([wf frame]));
+          Expect("kind=\"toolbar\": borderless and compact (at most 10pt beside its title), a toggle too",
+                 tt != nil && ![tt isBordered] && NSWidth([tt frame]) <= titleW + 10 && tc != nil && ![tc isBordered]);
+          Expect("...narrower than a theme pack's roomy flat button", NSWidth([tt frame]) + 20 < NSWidth([wf frame]));
+          [TRRolePack registerPack: nil forTheme: theme];
+        }
         Expect("a pack using a property this Trellis doesn't know still loads (the property dropped)",
                [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"><style>.x { -tr-future-thing: 1px; color: red }</style>"
                 @"<component name=\"card\"><row class=\"x\"><slot/></row></component></components>" name: @"newer pack" error: NULL] != nil);

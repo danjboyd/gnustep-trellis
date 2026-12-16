@@ -5589,6 +5589,12 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
     {
       NSView *stand = pair[0], *kept = pair[1];
       if (focused && TRViewIsInside(focused, kept)) keptFocus = focused;
+      /* A parked view's old box clears its subviews' identifiers when it
+         goes (GNUstep never releases them; cd8b54d): it takes the
+         element's id again, or viewWithIdentifier: can't find it
+         (aimanager-next's project switch). */
+      if ([[stand identifier] length] && ![[kept identifier] isEqualToString: [stand identifier]])
+        [kept setIdentifier: [stand identifier]];
       NSView *sup = [stand superview];
       BOOL done = NO;
       if ([sup isKindOfClass: [TRBoxView class]]) done = [(TRBoxView *)sup tr_exchangeSubview: stand withView: kept];

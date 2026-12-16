@@ -233,6 +233,34 @@ int main(void)
         Expect("...and the next version with it gets the same instance back, its subview inside, no longer parked",
                back != nil && Find(back, @"board") == board && [cardTable superview] == board && [board window] == hw
                && [TRLoader parkedKeptView: @"board"] == nil);
+        /* The old box freed while the view is parked: it clears its
+           subviews' identifiers as it goes, and the view must still be
+           found by its id when it comes back (aimanager-next's project
+           switch; the view straight in a column, as there). */
+        {
+          NSWindow *pw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 300) styleMask: NSWindowStyleMaskTitled
+                                                       backing: NSBackingStoreBuffered defer: NO];
+          [pw setReleasedWhenClosed: NO];
+          NSString *withK = @"<column><view type=\"LiveView\" id=\"pk\" no-outlet=\"yes\" keep=\"yes\"/></column>";
+          NSView *pk = nil;
+          __weak TRBoxView *weakA = nil;
+          TRBoxView *b = nil;
+          @autoreleasepool
+            {
+              TRBoxView *a = [TRLoader loadDocument: Doc(withK) owner: nil error: &err];
+              [pw setContentView: a];
+              pk = Find(a, @"pk");
+              weakA = a;
+              b = [TRLoader replaceBox: a withDocument: Doc(@"<column><label>other</label></column>") owner: nil options: nil error: &err];
+              a = nil;
+            }
+          [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
+          printf("     parked: old box freed %d, id now %s\n", weakA == nil, [[pk identifier] ?: @"(nil)" UTF8String]);
+          TRBoxView *c = [TRLoader replaceBox: b withDocument: Doc(withK) owner: nil options: nil error: &err];
+          Expect("...a parked view whose old box was freed comes back with its id, found by viewWithIdentifier:",
+                 pk != nil && c != nil && [[pk identifier] isEqualToString: @"pk"] && Find(c, @"pk") == pk && [pk window] == pw);
+          [pw close];
+        }
         TRBoxView *away = [TRLoader replaceBox: back withDocument: Doc(@"<column><label>Agents</label></column>")
                                          owner: nil options: nil error: &err];
         [TRLoader dropKeptView: @"board"];

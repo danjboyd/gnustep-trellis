@@ -626,12 +626,59 @@ static NSTimeInterval gTRAppActivatedAt;
    that already ended. */
 static struct { BOOL pending; NSTimeInterval ts; NSPoint loc; NSInteger win; } gTRLooseUp;
 static IMP gTRAppSendEvent;
+/* Ctrl+Left/Right move by word in text, Shift extending the selection,
+   and Ctrl+Home/End go to the ends, as in GTK (Daniel: "I can't use
+   ctrl-arrow to select a single word"). GNUstep's default bindings put
+   words on Alt and lines on Control, and a Ctrl key mapped to Command
+   (as Daniel's is) has no binding at all: either modifier counts here.
+   Cocoa keeps its own (Option for words, Command for lines). */
+SEL TRTextWordCommand(NSEvent *e)
+{
+#ifdef GNUSTEP
+  if ([e type] != NSEventTypeKeyDown) return NULL;
+  NSEventModifierFlags m = [e modifierFlags];
+  if (!(m & (NSEventModifierFlagControl | NSEventModifierFlagCommand)) || (m & NSEventModifierFlagOption)) return NULL;
+  NSString *chars = [e charactersIgnoringModifiers];
+  if ([chars length] != 1) return NULL;
+  BOOL shift = (m & NSEventModifierFlagShift) != 0;
+  switch ([chars characterAtIndex: 0])
+    {
+      case NSLeftArrowFunctionKey:
+        return shift ? @selector(moveWordBackwardAndModifySelection:) : @selector(moveWordBackward:);
+      case NSRightArrowFunctionKey:
+        return shift ? @selector(moveWordForwardAndModifySelection:) : @selector(moveWordForward:);
+      case NSHomeFunctionKey:
+        return shift ? @selector(moveToBeginningOfDocumentAndModifySelection:) : @selector(moveToBeginningOfDocument:);
+      case NSEndFunctionKey:
+        return shift ? @selector(moveToEndOfDocumentAndModifySelection:) : @selector(moveToEndOfDocument:);
+      default: break;
+    }
+#else
+  (void)e;
+#endif
+  return NULL;
+}
+
+/* The text view a word key goes to: the first responder of the event's
+   window, if it's text that shows a caret or selection. */
+static BOOL TRTextTakesWordKey(NSEvent *e)
+{
+  SEL cmd = TRTextWordCommand(e);
+  if (cmd == NULL) return NO;
+  NSWindow *w = [e window] ?: [NSApp keyWindow];
+  NSResponder *fr = [w firstResponder];
+  if (![fr isKindOfClass: [NSTextView class]] || ![(NSTextView *)fr isSelectable]) return NO;
+  [(NSTextView *)fr doCommandBySelector: cmd];
+  return YES;
+}
+
 static void TRAppSendEvent(id self, SEL _cmd, NSEvent *e)
 {
   NSEventType t = [e type];
   /* Escape and Return while a label edits in place: to it, before any
      button's key equivalent (cardtable's "Close (Esc)"). */
   if (t == NSEventTypeKeyDown && TREditableLabelTakesKey(e)) return;
+  if (t == NSEventTypeKeyDown && TRTextTakesWordKey(e)) return;
   if (t == NSEventTypeLeftMouseUp)
     {
       gTRLooseUp.pending = YES;

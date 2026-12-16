@@ -6,6 +6,7 @@
    be reachable by scrolling. Found by Mail AI: the content box kept the
    clip's height, so rows below it were cut off. Prints SCROLLGROW OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -29,7 +30,7 @@ static void AddRows(TRBoxView *slot, int from, int n)
   for (int i = from; i < from + n; i++)
     {
       TRBoxView *row = [[TRBoxView alloc] initWithStyle: @"height: 40px; background-color: #e8e8e8"];
-      [row addSubview: [NSTextField labelWithString: [NSString stringWithFormat: @"Row %d", i]] style: @""];
+      [row addSubview: TestLabel([NSString stringWithFormat: @"Row %d", i]) style: @""];
       [slot addSubview: row style: nil];
     }
 }

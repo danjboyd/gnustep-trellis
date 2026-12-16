@@ -13,6 +13,7 @@
    Writes obj/gui-tests/registry-schema.json and registry-bad.trellis for
    the trellis-lint --schema check in check-gui. Prints REGISTRY OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRInspect.h"
@@ -59,7 +60,7 @@ static TRElementRegistry *Registry(void)
                gLastProps = ctx.props;
                gLastOwner = ctx.owner;
                gLastInspecting = ctx.isInspecting;
-               NSTextField *t = [NSTextField labelWithString: ctx.props[@"title"]];
+               NSTextField *t = TestLabel(ctx.props[@"title"]);
                return t;
              }];
   [r setSummary: @"A lane of threads, with a virtual list inside" forElement: @"mail-lane"];

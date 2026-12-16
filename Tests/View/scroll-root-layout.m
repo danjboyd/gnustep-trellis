@@ -5,6 +5,7 @@
    holding the scroll, so the content box kept the old frames until its
    own scheduled layout ran on a later turn. Prints SCROLLROOT OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRMarkup.h"
@@ -37,8 +38,8 @@ int main(void)
       [w setContentView: root];
       [root layoutTrellis];
       TRBoxView *row = (TRBoxView *)[TRLoader viewWithIdentifier: @"optionRow" inView: root];
-      NSButton *b0 = [NSButton buttonWithTitle: @"First" target: nil action: NULL];
-      NSButton *b1 = [NSButton buttonWithTitle: @"Second" target: nil action: NULL];
+      NSButton *b0 = TestButton(@"First");
+      NSButton *b1 = TestButton(@"Second");
       [row addSubview: b0 style: @"display: none"];
       [row addSubview: b1 style: @""];
       [root layoutTrellis];

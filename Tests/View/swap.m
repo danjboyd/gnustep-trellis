@@ -10,6 +10,7 @@
      box or a split pane, hidden and shown), with focus inside it.
    Prints SWAP OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRSplitView.h"
@@ -155,8 +156,8 @@ int main(void)
 
       /* 3. A nested box, at the same position. */
       TRBoxView *outer = [[TRBoxView alloc] initWithStyle: @"flex-direction: row; gap: 0"];
-      NSTextField *left = [NSTextField labelWithString: @"L"];
-      NSTextField *right = [NSTextField labelWithString: @"R"];
+      NSTextField *left = TestLabel(@"L");
+      NSTextField *right = TestLabel(@"R");
       TRBoxView *mid = [TRLoader loadDocument: Doc(@"<row style=\"width: 50px\"><label>mid v1</label></row>") owner: nil error: NULL];
       [outer addSubview: left style: @"width: 30px"];
       [outer addSubview: mid style: nil];

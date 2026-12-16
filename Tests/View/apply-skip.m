@@ -7,6 +7,7 @@
    how many nested boxes the frame pass actually walked, to show that a
    local change re-applies only the path to it. Prints APPLYSKIP OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 
 static int gFail = 0;
@@ -55,7 +56,7 @@ int main(void)
             {
               WalkBox *row = [[WalkBox alloc] initWithStyle: @"flex-direction: row; gap: 4px"];
               [card addSubview: row style: @""];
-              NSTextField *t = [NSTextField labelWithString: @"Some text here"];
+              NSTextField *t = TestLabel(@"Some text here");
               [[t cell] setWraps: YES];
               [row addSubview: t style: @"flex: 1 1 0"];
               [labels addObject: t];
@@ -87,7 +88,7 @@ int main(void)
                 break;
               case 5:
                 {
-                  NSTextField *n = [NSTextField labelWithString: @"Added"];
+                  NSTextField *n = TestLabel(@"Added");
                   [row addSubview: n style: @""];
                   if ([[row subviews] count] > 3) [[row subviews][1] removeFromSuperview];
                 }

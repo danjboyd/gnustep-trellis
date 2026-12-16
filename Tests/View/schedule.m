@@ -12,6 +12,7 @@
    - with coalescesLayoutToFrames = NO every turn lays out.
    Prints SCHEDULE OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #include <time.h>
 
@@ -172,7 +173,7 @@ int main(void)
             CountBox *card = [[CountBox alloc] initWithStyle:
               @"flex: 1 1 80px; flex-direction: column; padding: 3px; border-radius: 4px; background-color: #ffffff"];
             [pr addSubview: card style: @""];
-            NSTextField *t = [NSTextField labelWithString: @"Value"];
+            NSTextField *t = TestLabel(@"Value");
             [card addSubview: t style: @""];
             [labels addObject: t];
           }

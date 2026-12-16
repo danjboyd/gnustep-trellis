@@ -13,6 +13,7 @@
    Writes obj/gui-tests/tokens-bad.trellis for trellis-lint --tokens-only.
    Prints AGENTSAFE OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRInspect.h"
@@ -44,7 +45,7 @@ static TRElementRegistry *Registry(void)
   [r registerElement: @"mail-card" props: @{@"id-ref": [TRProp string].required}
              factory: ^NSView *(TRElementContext *c, NSError **e) {
                (void)e;
-               return [NSTextField labelWithString: c.props[@"id-ref"]];
+               return TestLabel(c.props[@"id-ref"]);
              }];
   NSError *err = nil;
   [r registerComponentsFromString:

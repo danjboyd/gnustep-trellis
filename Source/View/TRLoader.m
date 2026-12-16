@@ -759,9 +759,53 @@ static void TRButtonMouseDown(id self, SEL _cmd, NSEvent *event)
 
 BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] - gTRAppActivatedAt < 0.3; }
 
+/* A press from the keyboard (-performClick:, Return on a default button,
+   Space) that isn't lost. gnustep-gui's -[NSCell performClickWithFrame:
+   inView:] locks focus on the button, draws it pressed, runs the run loop
+   for 0.1 s, draws it again, unlocks focus, and only then sends the
+   action: a button taken out of its window meanwhile (a pane redrawn when
+   news comes) failed -unlockFocus's assertion and the action was never
+   sent (cardtable: Return on Send). Here focus is held only to draw each
+   state, the button is kept alive, and the action always goes. As
+   NSButtonCell's: its sound, then the cell's. Subclasses with their own
+   (pop-ups) keep theirs; TRFlatButtonCell's calls this. */
+static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *view)
+{
+  NSButtonCell *c = self;
+  if (![c isEnabled]) return;
+  NSSound *sound = [c sound];
+  if (sound) [sound play];
+  [c setNextState];
+  NSView *keep = view;   /* held while the run loop runs */
+  if (keep != nil && [keep canDraw])
+    {
+      [keep lockFocus];
+      [c highlight: YES withFrame: frame inView: keep];
+      [keep unlockFocus];
+      [[keep window] flushWindow];
+      [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.1]];
+      if ([keep window] != nil && [keep canDraw])
+        {
+          [keep lockFocus];
+          [c highlight: NO withFrame: frame inView: keep];
+          [keep unlockFocus];
+          [[keep window] flushWindow];
+        }
+      else [c setHighlighted: NO];
+    }
+  SEL send = NSSelectorFromString(@"_sendActionFrom:");
+  if ([c respondsToSelector: send]) ((BOOL (*)(id, SEL, id))[c methodForSelector: send])(c, send, keep);
+  else if ([c action]) [NSApp sendAction: [c action] to: [c target] from: keep];
+}
+
 @implementation NSButton (TRFirstMouse)
 + (void)load
 {
+  /* NSButtonCell's own (never NSCell's, which other cells inherit). */
+  SEL pcs = @selector(performClickWithFrame:inView:);
+  Method pc = class_getInstanceMethod([NSButtonCell class], pcs);
+  if (pc && pc != class_getInstanceMethod([NSCell class], pcs)) method_setImplementation(pc, (IMP)TRButtonCellPerformClick);
+  else if (pc) class_addMethod([NSButtonCell class], pcs, (IMP)TRButtonCellPerformClick, method_getTypeEncoding(pc));
   Method m = class_getInstanceMethod([NSButton class], @selector(acceptsFirstMouse:));
   if (m && gTRButtonFirstMouse == NULL) gTRButtonFirstMouse = method_setImplementation(m, (IMP)TRButtonAcceptsFirstMouse);
   /* NSButton inherits -mouseDown: from NSControl: give it its own. */

@@ -2294,6 +2294,150 @@ static void TRAlignEntryRowLabels(NSView *group)
 }
 @end
 
+#ifdef GNUSTEP
+/* A label's cell that keeps its laid-out text (GNUstep). Stock
+   NSTextFieldCell drawing goes through NSStringDrawing's 16-entry shared
+   cache: with hundreds of labels on screen (a canvas of cards) every draw
+   misses, so each label is typeset again on every frame of a pan (about
+   half of a pan step at 200 cards: cardtable). This cell keeps its own
+   text storage, layout manager and container, built when the text,
+   attributes, title rect or font mode change, and otherwise only draws
+   the glyphs, the same way NSStringDrawing does (same container size, no
+   line-fragment padding, the same clip rule). An unflipped focus view,
+   editing, or an attributed value it can't key cheaply goes to the stock
+   drawing. The theme's -titleRectForBounds: is kept too, for the same
+   frame and state (Adwaita measures there: adwaita #164). */
+@interface NSFont (TRFontFlipHack)
++ (void)_setFontFlipHack:(BOOL)flip;
+@end
+
+@interface TRLabelCell : NSTextFieldCell
+{
+  NSTextStorage *_trStorage;
+  NSLayoutManager *_trLayout;
+  NSTextContainer *_trContainer;
+  NSRect _trUsed;
+  /* What the layout was built from. */
+  NSString *_trString;
+  NSFont *_trFont;
+  NSColor *_trColor;
+  NSTextAlignment _trAlign;
+  NSLineBreakMode _trBreak;
+  BOOL _trEnabled, _trScreenFonts, _trValid;
+  NSSize _trSize;
+  /* The theme's title rect, for a frame. */
+  NSRect _trForFrame, _trTitleRect;
+  BOOL _trTitleValid;
+  __unsafe_unretained id _trTheme;   /* compared only */
+}
+@end
+
+@implementation TRLabelCell
+- (id)copyWithZone:(NSZone *)zone
+{
+  TRLabelCell *c = [super copyWithZone: zone];
+  c->_trStorage = nil; c->_trLayout = nil; c->_trContainer = nil;
+  c->_trString = nil; c->_trFont = nil; c->_trColor = nil;
+  c->_trValid = NO; c->_trTitleValid = NO;
+  return c;
+}
+
+static BOOL TRScreenFontsNow(void)
+{
+  NSAffineTransformStruct ts = [[NSAffineTransform transform] transformStruct];
+  NSGraphicsContext *ctxt = [NSGraphicsContext currentContext];
+  if ([ctxt respondsToSelector: @selector(GSCurrentCTM)])
+    ts = [(NSAffineTransform *)[(id)ctxt GSCurrentCTM] transformStruct];
+  return ts.m11 == 1.0 && ts.m12 == 0.0 && ts.m21 == 0.0 && fabs(ts.m22) == 1.0;
+}
+
+- (NSRect)tr_titleRectForFrame:(NSRect)frame
+{
+  id theme = [NSClassFromString(@"GSTheme") performSelector: @selector(theme)];
+  if (_trTitleValid && NSEqualRects(frame, _trForFrame) && theme == _trTheme) return _trTitleRect;
+  _trTheme = theme;
+  _trTitleRect = [self titleRectForBounds: frame];
+  _trForFrame = frame;
+  _trTitleValid = YES;
+  return _trTitleRect;
+}
+
+- (void)tr_invalidateText { _trValid = NO; _trTitleValid = NO; }
+- (void)setStringValue:(NSString *)s { [super setStringValue: s]; [self tr_invalidateText]; }
+- (void)setObjectValue:(id)o { [super setObjectValue: o]; [self tr_invalidateText]; }
+- (void)setAttributedStringValue:(NSAttributedString *)a { [super setAttributedStringValue: a]; [self tr_invalidateText]; }
+- (void)setFont:(NSFont *)f { [super setFont: f]; [self tr_invalidateText]; }
+- (void)setTextColor:(NSColor *)c { [super setTextColor: c]; [self tr_invalidateText]; }
+- (void)setAlignment:(NSTextAlignment)a { [super setAlignment: a]; [self tr_invalidateText]; }
+- (void)setLineBreakMode:(NSLineBreakMode)m { [super setLineBreakMode: m]; [self tr_invalidateText]; }
+- (void)setWraps:(BOOL)w { [super setWraps: w]; [self tr_invalidateText]; }
+- (void)setEnabled:(BOOL)e { [super setEnabled: e]; [self tr_invalidateText]; }
+- (void)setBezeled:(BOOL)b { [super setBezeled: b]; [self tr_invalidateText]; }
+- (void)setBordered:(BOOL)b { [super setBordered: b]; [self tr_invalidateText]; }
+- (void)setPlaceholderString:(NSString *)p { [super setPlaceholderString: p]; [self tr_invalidateText]; }
+
+- (void)drawInteriorWithFrame:(NSRect)cellFrame inView:(NSView *)controlView
+{
+  id value = [self objectValue];
+  if (([controlView isKindOfClass: [NSControl class]] && [(NSControl *)controlView currentEditor] != nil)
+      || ![[NSView focusView] isFlipped]
+      || [value isKindOfClass: [NSAttributedString class]] || [[self stringValue] length] == 0)
+    {
+      [super drawInteriorWithFrame: cellFrame inView: controlView];
+      return;
+    }
+  NSRect rect = [self tr_titleRectForFrame: cellFrame];
+  if (rect.size.width <= 0 || rect.size.height <= 0) return;
+  NSString *str = [self stringValue];
+  NSFont *font = [self font];
+  NSColor *color = [self textColor];
+  BOOL enabled = [self isEnabled], screen = TRScreenFontsNow();
+  if (!_trValid || _trString != str || _trFont != font || _trColor != color || _trAlign != [self alignment]
+      || _trBreak != [self lineBreakMode] || _trEnabled != enabled || _trScreenFonts != screen
+      || !NSEqualSizes(_trSize, rect.size))
+    {
+      NSAttributedString *as = [self attributedStringValue];
+      if (!enabled && [as length])
+        {
+          NSMutableDictionary *at = [[as attributesAtIndex: 0 effectiveRange: NULL] mutableCopy];
+          at[NSForegroundColorAttributeName] = [NSColor disabledControlTextColor];
+          as = [[NSAttributedString alloc] initWithString: [as string] attributes: at];
+        }
+      if (_trStorage == nil)
+        {
+          _trStorage = [NSTextStorage new];
+          _trLayout = [NSLayoutManager new];
+          [_trStorage addLayoutManager: _trLayout];
+          _trContainer = [[NSTextContainer alloc] initWithContainerSize: rect.size];
+          [_trContainer setLineFragmentPadding: 0];
+          [_trLayout addTextContainer: _trContainer];
+        }
+      [_trStorage replaceCharactersInRange: NSMakeRange(0, [_trStorage length]) withAttributedString: as];
+      [_trContainer setContainerSize: rect.size];
+      [_trLayout setUsesScreenFonts: screen];
+      [_trLayout glyphRangeForTextContainer: _trContainer];
+      _trUsed = [_trLayout usedRectForTextContainer: _trContainer];
+      _trString = str; _trFont = font; _trColor = color; _trAlign = [self alignment];
+      _trBreak = [self lineBreakMode]; _trEnabled = enabled; _trScreenFonts = screen; _trSize = rect.size;
+      _trValid = YES;
+    }
+  /* As NSStringDrawing's draw_in_rect (a flipped focus view). */
+  BOOL clip = !(_trUsed.origin.x >= 0 && _trUsed.origin.y <= 0
+                && NSMaxX(_trUsed) <= rect.size.width && NSMaxY(_trUsed) <= rect.size.height);
+  if (clip)
+    {
+      [NSGraphicsContext saveGraphicsState];
+      NSRectClip(rect);
+    }
+  NSRange r = [_trLayout glyphRangeForBoundingRect: NSMakeRect(0, 0, rect.size.width, rect.size.height)
+                                   inTextContainer: _trContainer];
+  [_trLayout drawBackgroundForGlyphRange: r atPoint: rect.origin];
+  [_trLayout drawGlyphsForGlyphRange: r atPoint: rect.origin];
+  if (clip) [NSGraphicsContext restoreGraphicsState];
+}
+@end
+#endif
+
 @implementation TRLoader
 
 /* The element's white-space, as its unconditional rules and style set it
@@ -2350,6 +2494,9 @@ static NSString *TRPreformattedText(TRMarkupElement *e, BOOL collapseSpaces)
 static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 {
   NSTextField *f = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+#ifdef GNUSTEP
+  [f setCell: [[TRLabelCell alloc] initTextCell: @""]];
+#endif
   [f setStringValue: text ?: @""];
   [f setEditable: NO];
   [f setSelectable: NO];

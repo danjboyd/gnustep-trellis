@@ -164,6 +164,9 @@ static TROutletMatch TROutletMatchForOwner(id owner, NSString *ident)
 @protocol TRGSThemeStyle
 - (void)setGSThemeStyle:(NSString *)style;
 @end
+@protocol TRGSThemeStyleGetter
+- (NSString *)GSThemeStyle;
+@end
 
 @protocol TRAuxiliaryViews
 - (NSArray *)trellisAuxiliaryViews;
@@ -1551,6 +1554,11 @@ static NSString *const TRRunAttributeName = @"TRRunIndex";
     }
   NSSize cell = TRCellSize([self cell]);
   CGFloat h = MAX(cell.height, ceil([f ascender] - [f descender]) + 8);
+  /* A theme style whose items are each their own label's width
+     (WinUITheme's SelectorBar): the theme's cell measures them. */
+  if ([self respondsToSelector: @selector(GSThemeStyle)]
+      && [[(id<TRGSThemeStyleGetter>)self GSThemeStyle] isEqualToString: @"selector-bar"] && cell.width > 0)
+    return NSMakeSize(ceil(cell.width), MAX(h, 24));
   /* Labelled segments share the widest label's width; a segment with a
      width set (an icon-only one: 34pt) keeps it, and an image counts
      where there's no label (adwaita: an icon switcher was clipped). */

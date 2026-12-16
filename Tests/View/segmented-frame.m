@@ -8,6 +8,8 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import <objc/runtime.h>
+
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -188,6 +190,34 @@ static void Check(NSString *what, NSString *src)
   [w close];
 }
 
+/* winuitheme's SelectorBar: a theme style whose items are each their own
+   label's width, measured by the theme's cell. A stand-in theme here:
+   the control answers GSThemeStyle "selector-bar" and its cell measures
+   150 points; the control asks for that width, not equal segments. */
+static NSString *SelectorBarStyle(id self, SEL _cmd) { (void)self; (void)_cmd; return @"selector-bar"; }
+static NSSize SelectorBarCellSize(id self, SEL _cmd) { (void)self; (void)_cmd; return NSMakeSize(150, 30); }
+static void CheckSelectorBar(void)
+{
+  NSError *err = nil;
+  TRMarkupDocument *d = [TRMarkupDocument documentWithString:
+    @"<column><segmented id=\"s\" no-outlet=\"yes\"><item>Mine</item><item>Everyone in the team</item></segmented></column>"
+                                                       name: @"sb.trellis" error: &err];
+  TRBoxView *b = [TRLoader loadDocument: d owner: nil options: nil error: &err];
+  NSSegmentedControl *s = (NSSegmentedControl *)[TRLoader viewWithIdentifier: @"s" inView: b];
+  CGFloat equal = [(id<TRSizeForWidth>)s trellisSizeForWidth: 1000].width;
+  Class sc = objc_allocateClassPair([s class], "TRTestSelectorBarControl", 0);
+  class_addMethod(sc, @selector(GSThemeStyle), (IMP)SelectorBarStyle, "@@:");
+  objc_registerClassPair(sc);
+  Class cc = objc_allocateClassPair([[s cell] class], "TRTestSelectorBarCell", 0);
+  class_addMethod(cc, @selector(cellSize), (IMP)SelectorBarCellSize, method_getTypeEncoding(class_getInstanceMethod([NSCell class], @selector(cellSize))));
+  objc_registerClassPair(cc);
+  object_setClass([s cell], cc);
+  object_setClass(s, sc);
+  CGFloat bar = [(id<TRSizeForWidth>)s trellisSizeForWidth: 1000].width;
+  printf("     equal segments %.0f, selector-bar %.0f\n", equal, bar);
+  Expect("a selector-bar style (WinUITheme) takes the theme cell's width, not equal segments", bar == 150 && equal > 150);
+}
+
 int main(void)
 {
   @autoreleasepool
@@ -205,6 +235,7 @@ int main(void)
             @"<view-item title=\"Table\" selected=\"yes\"/><view-item title=\"Build\"/></view-switcher>"
             @"<button no-outlet=\"yes\" kind=\"primary\">New area</button></window-header><label>Body</label></column>");
       CheckScreens();
+      CheckSelectorBar();
       CheckRedraw(@"view-switcher in a window-header, the window redrawn",
             @"<column><window-header title=\"All projects\">"
             @"<view-switcher id=\"look\" no-outlet=\"yes\">"

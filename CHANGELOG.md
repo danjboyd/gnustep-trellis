@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (winuitheme):** a segmented control or view switcher whose theme style is `selector-bar` (WinUITheme's SelectorBar, items each their own label's width) asks for the width the theme's cell measures, not equal segments the width of the widest label, which left extra space before the next control. `Tests/View/segmented-frame.m`.
 - **Fixed (GNUstep; Card Table):** a text area leaked about 15 KB when it went: its associated objects (Trellis's source element and markup) and libobjc2's per-object class. GNUstep's `-[NSTextView dealloc]` sets the view's class to NSTextView and finishes in a second pass, which drops that hidden class. A text area now takes its text network apart in its own `-dealloc`, so NSTextView's runs once. `Tests/View/textarea-dealloc.m`.
 - **Added (aimanager-next):** `<button kind="toolbar">`: a compact, borderless button for a header or tool row (Table look, New area and Fit on the filter chips' line). The fallback pack keeps it tight (4pt beside the title) even when a theme pack pads `flat` buttons; a pack's `toolbar` and `toolbar-checked` kinds give its own header-bar metrics. `Tests/View/roles.m`.
 - **Fixed (build; mail-client):** libTrellis didn't compile against gnustep-base 1.31 (Debian's), which has no `-localizedStandardCompare:`; `<table>` now spells out the same order (case-insensitive, digits by value).

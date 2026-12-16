@@ -370,6 +370,13 @@ it a row. Lint reports this as `stretched`.
   container query.
 - **Push items apart:** `<spacer/>` (which is `flex: 1`), or
   `margin-left: auto` on the item to push right.
+- **Centre one item on a row, whatever its neighbours** (a view switcher
+  in a header row, as GNOME's header bar centres its title):
+  `<spacer/><segmented style="justify-self: center">…</segmented><spacer/>`.
+  A Trellis extension (CSS ignores `justify-self` in flex): the item sits
+  at the row's centre, and the spacers either side give and take the
+  difference, so it doesn't move when the groups beyond them change (a
+  screen switch). Without room it stays where the spacers put it.
 - **Equal buttons that wrap:** `#options { flex-wrap: wrap; gap: 6px }` and
   `#options > button { flex: 1 1 160px }` (in a row).
 - **Truncating vs wrapping:** labels don't wrap by default. Use `<text>` or

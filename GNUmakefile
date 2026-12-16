@@ -323,6 +323,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header.m -o obj/gui-tests/header $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast.m -o obj/gui-tests/toast $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog.m -o obj/gui-tests/dialog $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented-frame.m -o obj/gui-tests/segmented-frame $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled.m -o obj/gui-tests/disabled $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/direction.m -o obj/gui-tests/direction $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
@@ -566,4 +567,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay -GSTheme Adwaita > obj/gui-tests/scroll-overlay-adwaita.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay-adwaita.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/segmented-frame > obj/gui-tests/segmented-frame.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/segmented-frame.log | grep -E "^FAIL|SEGFRAME"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/segmented-frame -GSTheme Adwaita > obj/gui-tests/segmented-frame-adwaita.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/segmented-frame-adwaita.log | grep -E "^FAIL|SEGFRAME"; \
 	  exit $$status

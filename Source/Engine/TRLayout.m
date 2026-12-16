@@ -1422,6 +1422,34 @@ static TRSize TRLayoutFlex(TRNode *node, const TRStyleStorage *s, const TREdges 
           it->mainPos = pos;
           pos += it->target + it->mainTrail + between + (j + 1 < cnt ? mainGap : 0);
         }
+      /* Trellis extension (CSS ignores justify-self in flex): a row item
+         with justify-self: center is centred on its line, whatever its
+         neighbours, the way GtkCenterBox and AdwHeaderBar centre their
+         title (Card Table's Table|Build switcher, between two spacers
+         with different groups beyond them, moved when the screen
+         changed). The growing items on either side (spacers) give and
+         take the difference; without room it stays where flex put it. */
+      if (isRow)
+        for (NSInteger j = 0; j < cnt; j++)
+          {
+            TRItem *it = &li[j];
+            if (it->s->justifySelf != TRAlignCenter) continue;
+            TRFloat delta = (innerMain - it->target) / 2 - it->mainPos;
+            TRItem *prev = j > 0 && li[j - 1].s->flexGrow > 0 ? &li[j - 1] : NULL;
+            TRItem *next = j + 1 < cnt && li[j + 1].s->flexGrow > 0 ? &li[j + 1] : NULL;
+            TRFloat prevRoom = prev ? prev->target - TRMax(prev->minMain, prev->pbMain) : 0;
+            TRFloat nextRoom = next ? next->target - TRMax(next->minMain, next->pbMain) : 0;
+            if (delta < 0) delta = -TRMin(-delta, TRMax(prevRoom, 0));
+            else delta = TRMin(delta, TRMax(nextRoom, 0));
+            if (delta == 0) continue;
+            if (prev) prev->target += delta;
+            it->mainPos += delta;
+            if (next)
+              {
+                next->mainPos += delta;
+                next->target -= delta;
+              }
+          }
     }
 
   /* ---- Cross-axis alignment (9.6) ---- */

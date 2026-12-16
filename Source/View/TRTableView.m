@@ -102,13 +102,16 @@ static NSString *TRCellText(id v)
 }
 
 /* As Finder sorts names: case-insensitive, digits by value. Spelled out
-   rather than -localizedStandardCompare:, which gnustep-base 1.31 lacks. */
+   rather than -localizedStandardCompare:, which gnustep-base 1.31 lacks;
+   and on lowercased copies rather than NSCaseInsensitiveSearch |
+   NSNumericSearch, because 1.31.1 drops the case flag when the numeric
+   one is set (capitals then sort first). Names equal but for case fall
+   back to the literal order, so the sort stays stable. */
 static NSComparisonResult TRStandardCompare(NSString *a, NSString *b)
 {
-  return [a compare: b
-            options: NSCaseInsensitiveSearch | NSNumericSearch
-              range: NSMakeRange(0, [a length])
-             locale: [NSLocale currentLocale]];
+  NSString *la = [a lowercaseString], *lb = [b lowercaseString];
+  NSComparisonResult r = [la compare: lb options: NSNumericSearch];
+  return r != NSOrderedSame ? r : [a compare: b];
 }
 
 /* Values compare as their kind does: strings as Finder sorts them,

@@ -54,6 +54,16 @@ static NSString *TRCellText(id v)
   return [v description];
 }
 
+/* As Finder sorts names: case-insensitive, digits by value. Spelled out
+   rather than -localizedStandardCompare:, which gnustep-base 1.31 lacks. */
+static NSComparisonResult TRStandardCompare(NSString *a, NSString *b)
+{
+  return [a compare: b
+            options: NSCaseInsensitiveSearch | NSNumericSearch
+              range: NSMakeRange(0, [a length])
+             locale: [NSLocale currentLocale]];
+}
+
 /* Values compare as their kind does: strings as Finder sorts them,
    numbers and dates in order; empty values last. */
 static NSComparisonResult TRCompareValues(id a, id b)
@@ -61,10 +71,10 @@ static NSComparisonResult TRCompareValues(id a, id b)
   BOOL na = (a == nil || a == [NSNull null]), nb = (b == nil || b == [NSNull null]);
   if (na || nb) return na == nb ? NSOrderedSame : (na ? NSOrderedDescending : NSOrderedAscending);
   if ([a isKindOfClass: [NSString class]] && [b isKindOfClass: [NSString class]])
-    return [(NSString *)a localizedStandardCompare: b];
+    return TRStandardCompare(a, b);
   if ([a respondsToSelector: @selector(compare:)] && [a isKindOfClass: [b class]])
     return [a compare: b];
-  return [[a description] localizedStandardCompare: [b description]];
+  return TRStandardCompare([a description], [b description]);
 }
 
 @implementation TRTableView

@@ -7,6 +7,9 @@
 #import "TRTextArea.h"
 #import "TRBoxView.h"
 #import "TRRoles.h"
+#ifdef GNUSTEP
+#import <objc/runtime.h>
+#endif
 
 @interface TRTextArea ()
 - (void)tr_heightMayHaveChanged;
@@ -127,6 +130,38 @@ static NSString *const TRMarkAttribute = @"TRMark";
   [self tr_heightMayHaveChanged];
   [self setNeedsDisplay: YES];
 }
+
+#ifdef GNUSTEP
+/* GNUstep's -[NSTextView dealloc], for a view that made its own text
+   network, sets the view's class to NSTextView and returns, to finish in a
+   second -dealloc when the network lets go of it. Setting the class drops
+   libobjc2's per-object hidden class, which holds the view's associated
+   objects (Trellis's source element and markup) and is freed only as part
+   of the object's own destruction: about 15 KB lost per text area (Card
+   Table). Take the network apart here instead, with its container no
+   longer holding the view, so NSTextView's -dealloc finds no text storage
+   and runs once, as an ordinary object's does. */
+- (void)dealloc
+{
+  NSTextContainer *tc = [self textContainer];
+  Ivar held = class_getInstanceVariable([NSTextContainer class], "_textView");
+  /* Read and clear the ivar as raw memory: no retain or release of a view
+     that is already being deallocated. */
+  __unsafe_unretained id *slot = held == NULL || tc == nil ? NULL
+    : (__unsafe_unretained id *)(void *)((char *)(__bridge void *)tc + ivar_getOffset(held));
+  if (slot != NULL && *slot == self)
+    {
+      /* The container's reference is the one -initWithFrame: gave back;
+         forget it without a release, as the container's own -dealloc
+         would have sent us. */
+      [[NSNotificationCenter defaultCenter] removeObserver: tc
+                                                      name: NSViewFrameDidChangeNotification
+                                                    object: self];
+      *slot = nil;
+      [self setTextContainer: nil];   /* releases the text storage, and with it the network */
+    }
+}
+#endif
 
 - (instancetype)initWithFrame:(NSRect)frame
 {

@@ -3348,12 +3348,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       tv.registry = gTRLoadOptions.registry;
       tv.keyPath = a[@"key"];
       NSString *sel = a[@"selection"] ?: @"single";
-      if (![@[ @"none", @"single" ] containsObject: sel])
+      if (![@[ @"none", @"single", @"multiple" ] containsObject: sel])
         {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table selection=\"%@\">: none or single (multiple comes later)", sel);
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table selection=\"%@\">: none, single or multiple", sel);
           return nil;
         }
       tv.allowsSelection = ![sel isEqualToString: @"none"];
+      tv.allowsMultipleSelection = [sel isEqualToString: @"multiple"];
       if (a[@"sorts"] && ![@[ @"trellis", @"app" ] containsObject: a[@"sorts"]])
         {
           if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sorts=\"%@\">: trellis (the default) or app", a[@"sorts"]);
@@ -3375,6 +3376,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             }
           tv.sortColumn = a[@"sort"];
         }
+      if ([a[@"autosave"] length]) tv.autosaveName = a[@"autosave"];   /* after sort=: a kept sort wins */
       for (NSString *k in @[ @"action", @"selection-action", @"sort-action" ])
         {
           NSString *act = a[k];

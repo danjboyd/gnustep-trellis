@@ -1,8 +1,10 @@
-/* <table> (headless; docs/design-table.md phase 2, the new AIManager
-   app's list of projects): columns and widths, header alignment, sorting
-   (click, reverse, sorts="app"), single selection by key across sorts,
-   the keyboard, action= on double click and Return, items= binding, and
-   load errors. Prints TABLE OK. */
+/* <table> (headless; docs/design-table.md phases 2 and 3, the new
+   AIManager app's list of projects): columns and widths, header
+   alignment, sorting (click, reverse, sorts="app"), single selection by
+   key across sorts, the keyboard, action= on double click and Return,
+   items= binding, load errors; multiple selection (clicks with Ctrl and
+   Shift, the keys, Space, Ctrl+A, KVO), column resize by the header's
+   edge, and autosave=. Prints TABLE OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -61,6 +63,162 @@ static NSEvent *Key(NSWindow *w, unichar k)
   return [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
                       windowNumber: [w windowNumber] context: nil characters: ch
        charactersIgnoringModifiers: ch isARepeat: NO keyCode: 0];
+}
+
+@interface Watcher : NSObject
+@property (nonatomic) int changes;
+@end
+@implementation Watcher
+- (void)observeValueForKeyPath:(NSString *)k ofObject:(id)o change:(NSDictionary *)c context:(void *)x { self.changes++; }
+@end
+
+static NSEvent *KeyM(NSWindow *w, unichar k, NSEventModifierFlags m)
+{
+  NSString *ch = [NSString stringWithCharacters: &k length: 1];
+  return [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: m timestamp: 0
+                      windowNumber: [w windowNumber] context: nil characters: ch
+       charactersIgnoringModifiers: ch isARepeat: NO keyCode: 0];
+}
+
+/* Phase 3: multiple selection, column resize, autosave=. */
+static void PhaseThree(void)
+{
+  [[NSUserDefaults standardUserDefaults] removeObjectForKey: @"TRTable test-projects"];
+  Owner *o = [Owner new];
+  NSMutableArray *items = [NSMutableArray array];
+  for (int i = 1; i <= 8; i++)
+    [items addObject: @{@"id": [NSString stringWithFormat: @"i%d", i], @"name": [NSString stringWithFormat: @"Item %d", i],
+                        @"kind": i % 2 ? @"app" : @"theme"}];
+  o.projects = items;
+  NSString *spec =
+    @"<column style=\"width: 600px; height: 300px\">"
+    @"<table id=\"t\" no-outlet=\"yes\" items=\"projects\" key=\"id\" sort=\"name\" selection=\"multiple\" autosave=\"test-projects\""
+    @"       action=\"openProject:\" selection-action=\"picked:\" sort-action=\"sorted:\">"
+    @"  <table-column id=\"name\" title=\"Project\" width=\"flex\" sort-key=\"name\" bind=\"name\"/>"
+    @"  <table-column id=\"kind\" title=\"Kind\" width=\"110\" sort-key=\"kind\" bind=\"kind\"/>"
+    @"  <table-column id=\"note\" title=\"Note\" width=\"flex\" min-width=\"60\" bind=\"kind\"/>"
+    @"</table></column>";
+  NSError *err = nil;
+  TRMarkupDocument *d = [TRMarkupDocument documentWithString: spec name: @"t3.trellis" error: &err];
+  TRLoadOptions *opts = [TRLoadOptions new];
+  opts.dataContext = o;
+  TRBoxView *root = [TRLoader loadDocument: d owner: o options: opts error: &err];
+  if (root == nil) { Expect([[NSString stringWithFormat: @"multiple loads: %@", err] UTF8String], NO); return; }
+  NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 600, 300) styleMask: NSWindowStyleMaskTitled
+                                              backing: NSBackingStoreBuffered defer: NO];
+  [w setReleasedWhenClosed: NO];
+  [w setContentView: root];
+  [root setFrame: NSMakeRect(0, 0, 600, 300)];
+  [root layoutTrellis];
+  [w makeKeyAndOrderFront: nil];
+  TRTableView *t = (TRTableView *)[TRLoader viewWithIdentifier: @"t" inView: root];
+  [t.bodyView updateVirtualContent];
+  [t layoutTrellis];
+  Watcher *kvo = [Watcher new];
+  [t addObserver: kvo forKeyPath: @"selectedKeys" options: 0 context: NULL];
+
+  Expect("selection=\"multiple\" loads", t.allowsMultipleSelection);
+  [t clickRow: 1 count: 1 modifiers: 0];
+  Expect("multiple: a click selects one row", [t.selectedKeys isEqual: (@[ @"i2" ])] && o.picks == 1);
+  [t clickRow: 3 count: 1 modifiers: NSEventModifierFlagCommand];
+  Expect("...Command+click adds a row", [t.selectedKeys isEqual: (@[ @"i2", @"i4" ])] && o.picks == 2);
+#ifdef GNUSTEP
+  [t clickRow: 1 count: 1 modifiers: NSEventModifierFlagControl];
+  Expect("...Ctrl+click toggles one off (GNUstep: Ctrl or Command)", [t.selectedKeys isEqual: (@[ @"i4" ])]);
+#else
+  [t clickRow: 1 count: 1 modifiers: NSEventModifierFlagCommand];
+  Expect("...Command+click toggles one off", [t.selectedKeys isEqual: (@[ @"i4" ])]);
+#endif
+  [t clickRow: 6 count: 1 modifiers: NSEventModifierFlagShift];
+  Expect("...Shift+click selects the range from the last click (the Ctrl+click)",
+         [t.selectedKeys isEqual: (@[ @"i2", @"i3", @"i4", @"i5", @"i6", @"i7" ])]);
+  [t clickRow: 2 count: 1 modifiers: NSEventModifierFlagShift];
+  Expect("...another Shift+click: the range from the same anchor", [t.selectedKeys isEqual: (@[ @"i2", @"i3" ])]);
+  Expect("selectedKeys is KVO-observable", kvo.changes >= 5);
+
+  [w makeFirstResponder: t];
+  [t clickRow: 0 count: 1 modifiers: 0];
+  [t keyDown: KeyM(w, NSDownArrowFunctionKey, NSEventModifierFlagShift)];
+  [t keyDown: KeyM(w, NSDownArrowFunctionKey, NSEventModifierFlagShift)];
+  Expect("Shift+Down extends the selection", [t.selectedKeys isEqual: (@[ @"i1", @"i2", @"i3" ])]);
+  [t keyDown: KeyM(w, NSUpArrowFunctionKey, NSEventModifierFlagShift)];
+  Expect("Shift+Up shrinks it back toward the anchor", [t.selectedKeys isEqual: (@[ @"i1", @"i2" ])]);
+  [t keyDown: KeyM(w, NSDownArrowFunctionKey, NSEventModifierFlagCommand)];
+  [t keyDown: KeyM(w, NSDownArrowFunctionKey, NSEventModifierFlagCommand)];
+  Expect("Ctrl+Down moves the focus row without selecting", [t.focusedKey isEqual: @"i4"] && [t.selectedKeys isEqual: (@[ @"i1", @"i2" ])]);
+  [t keyDown: KeyM(w, ' ', 0)];
+  Expect("Space toggles the focus row", [t.selectedKeys isEqual: (@[ @"i1", @"i2", @"i4" ])]);
+  [t keyDown: KeyM(w, ' ', 0)];
+  Expect("...and back", [t.selectedKeys isEqual: (@[ @"i1", @"i2" ])]);
+  [t keyDown: KeyM(w, 'a', NSEventModifierFlagCommand)];
+  Expect("Ctrl+A selects all", [t.selectedKeys count] == 8);
+  [t keyDown: KeyM(w, NSDownArrowFunctionKey, 0)];
+  Expect("Down alone selects just the next row", [t.selectedKeys isEqual: (@[ @"i5" ])]);
+  [t keyDown: KeyM(w, NSPageDownFunctionKey, 0)];
+  Expect("Page Down moves by a screen", t.selectedRow > 5 && t.selectedRow != NSNotFound);
+  [t keyDown: KeyM(w, NSHomeFunctionKey, NSEventModifierFlagShift)];
+  Expect("Shift+Home selects to the first row", [t.selectedKeys count] > 5 && [t.selectedKeys[0] isEqual: @"i1"]);
+  [t keyDown: KeyM(w, 0x1b, 0)];
+  Expect("Escape clears it", [t.selectedKeys count] == 0);
+  t.selectedKeys = @[ @"i8", @"i3", @"zz" ];
+  Expect("selectedKeys can be set (in shown order; unknown keys dropped)", [t.selectedKeys isEqual: (@[ @"i3", @"i8" ])]);
+  o.projects = [items subarrayWithRange: NSMakeRange(0, 5)];
+  Expect("items= changes: selected items that went away aren't selected", [t.selectedKeys isEqual: (@[ @"i3" ])]);
+  o.projects = items;
+  [t clickRow: 0 count: 1 modifiers: 0];
+  [t clickRow: 2 count: 1 modifiers: NSEventModifierFlagShift];
+  int opens = o.opens;
+  [t clickRow: 1 count: 2 modifiers: 0];
+  Expect("a double click on a selected row opens it and keeps the selection", o.opens == opens + 1 && [t.selectedKeys count] == 3);
+  [t removeObserver: kvo forKeyPath: @"selectedKeys"];
+
+  /* Column resize: the edge between two headers. */
+  NSArray *hc = [t.headerView subviews];
+  CGFloat kind0 = NSWidth([hc[1] frame]), name0 = NSWidth([hc[0] frame]);
+  [t dragEdgeAfterColumn: @"name" by: 40];
+  [t.bodyView updateVirtualContent];
+  [t layoutTrellis];
+  TRBoxView *row0 = (TRBoxView *)[t.bodyView viewForItemAtIndex: 0];
+  printf("     name %.0f -> %.0f, kind %.0f -> %.0f\n", name0, NSWidth([hc[0] frame]), kind0, NSWidth([hc[1] frame]));
+  Expect("dragging the edge after a flex column moves it with the pointer; the other flex column gives the room",
+         fabs(NSWidth([hc[0] frame]) - (name0 + 40)) < 1 && fabs(NSWidth([hc[1] frame]) - kind0) < 1 && [t widthOfColumn: @"name"] > 0);
+  Expect("...and the rows' cells follow the header's", fabs(NSWidth([[row0 subviews][1] frame]) - NSWidth([hc[1] frame])) < 1);
+  [t dragEdgeAfterColumn: @"kind" by: 30];
+  [t layoutTrellis];
+  Expect("dragging the edge after a fixed column resizes that column", fabs([t widthOfColumn: @"kind"] - (kind0 + 30)) < 1);
+  [t dragEdgeAfterColumn: @"kind" by: -500];
+  Expect("...not below its minimum", [t widthOfColumn: @"kind"] >= 24);
+  /* With the mouse: press on the edge between Kind and Note, drag 15
+     points right, let go. */
+  {
+    [t layoutTrellis];
+    NSArray *cells = [t.headerView subviews];
+    CGFloat before = NSWidth([cells[1] frame]);
+    NSPoint edge = NSMakePoint((NSMaxX([cells[1] frame]) + NSMinX([cells[2] frame])) / 2, NSMidY([cells[1] frame]));
+    NSPoint at = [t.headerView convertPoint: edge toView: nil];
+    NSEvent *(^mouse)(NSEventType, CGFloat) = ^NSEvent *(NSEventType type, CGFloat dx) {
+      return [NSEvent mouseEventWithType: type location: NSMakePoint(at.x + dx, at.y) modifierFlags: 0 timestamp: 0
+                            windowNumber: [w windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+    };
+    [NSApp postEvent: mouse(NSLeftMouseDragged, 8) atStart: NO];
+    [NSApp postEvent: mouse(NSLeftMouseUp, 15) atStart: NO];
+    [w sendEvent: mouse(NSLeftMouseDown, 0)];
+    [t layoutTrellis];
+    printf("     mouse drag: kind %.0f -> %.0f\n", before, NSWidth([cells[1] frame]));
+    Expect("a mouse drag on the edge between two headers resizes the column", fabs(NSWidth([cells[1] frame]) - (before + 15)) < 1.5);
+  }
+  [t setWidth: 120 ofColumn: @"kind"];
+  [t clickHeaderOfColumn: @"kind"];
+  NSDictionary *saved = [[NSUserDefaults standardUserDefaults] dictionaryForKey: @"TRTable test-projects"];
+  Expect("autosave= keeps the widths and the sort", [saved[@"widths"][@"kind"] doubleValue] == 120 && [saved[@"sort"] isEqual: @"kind"]);
+  [w close];
+
+  /* A new load with the same autosave= puts them back (over sort=). */
+  TRBoxView *root2 = [TRLoader loadDocument: [TRMarkupDocument documentWithString: spec name: @"t3b.trellis" error: &err]
+                                      owner: o options: opts error: &err];
+  TRTableView *t2 = (TRTableView *)[TRLoader viewWithIdentifier: @"t" inView: root2];
+  Expect("autosave= restores the widths and the sort", [t2 widthOfColumn: @"kind"] == 120 && [t2.sortColumn isEqual: @"kind"] && t2.sortAscending);
+  [[NSUserDefaults standardUserDefaults] removeObjectForKey: @"TRTable test-projects"];
 }
 
 int main(void)
@@ -171,6 +329,12 @@ int main(void)
           if ([sv isKindOfClass: [NSTextField class]]) textHead = YES;
         }
       Expect("icon=\"flag\": the header shows the icon, the title as its tooltip, no text", iconHead && !textHead);
+      /* The only flex column: dragging its edge, the fixed column beyond
+         gives the room and the table still fills. */
+      [t dragEdgeAfterColumn: @"name" by: 20];
+      Expect("the only flex column's edge: the fixed column beyond gives the room",
+             [t widthOfColumn: @"name"] == 0 && fabs([t widthOfColumn: @"kind"] - 90) < 1);
+      [t setWidth: 110 ofColumn: @"kind"];
       Expect("...an unknown icon is an error", [LoadError(@"<column><table><table-column bind=\"a\" title=\"A\" icon=\"nope\"/></table></column>") rangeOfString: @"not an icon Trellis has"].location != NSNotFound);
       Expect("...and an icon needs a title", [LoadError(@"<column><table><table-column bind=\"a\" icon=\"flag\"/></table></column>") rangeOfString: @"give it a title="].location != NSNotFound);
       Expect("errors: another child", [LoadError(@"<column><table><label/></table></column>") rangeOfString: @"holds <table-column>s"].location != NSNotFound);
@@ -178,8 +342,9 @@ int main(void)
       Expect("...a column with no cell", [LoadError(@"<column><table><table-column id=\"a\"/></table></column>") rangeOfString: @"give it a <template>"].location != NSNotFound);
       Expect("...a bad width", [LoadError(@"<column><table><table-column bind=\"a\" width=\"wide\"/></table></column>") rangeOfString: @"points (110) or flex"].location != NSNotFound);
       Expect("...sort= naming no column", [LoadError(@"<column><table sort=\"x\"><table-column bind=\"a\"/></table></column>") rangeOfString: @"not one of its columns"].location != NSNotFound);
-      Expect("...selection=\"multiple\" (not yet)", [LoadError(@"<column><table selection=\"multiple\"><table-column bind=\"a\"/></table></column>") rangeOfString: @"none or single"].location != NSNotFound);
+      Expect("...a bad selection=", [LoadError(@"<column><table selection=\"many\"><table-column bind=\"a\"/></table></column>") rangeOfString: @"none, single or multiple"].location != NSNotFound);
       [w close];
+      PhaseThree();
     }
   printf("%s\n", gFail ? "TABLE FAIL" : "TABLE OK");
   return gFail ? 1 : 0;

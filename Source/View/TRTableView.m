@@ -28,17 +28,64 @@ static NSString *const kTRRowStyle = @"flex-direction: row; align-items: center;
 @public
   __weak TRTableView *table;
   NSMutableArray<NSView *> *cells;   /* each cell's content */
-  BOOL selected;
+  BOOL selected, focused, multiple;
+  int joins;                         /* 1: selected row above, 2: below */
+  NSUInteger widthGeneration;        /* the column widths its cells have */
+}
+@end
+
+/* The header row: a drag at the edge between two header cells resizes
+   the columns. */
+@interface TRTableHeaderView : TRBoxView
+{
+@public
+  __weak TRTableView *table;
 }
 @end
 
 @interface TRTableView () <TRVirtualDataSource>
 - (void)rowView:(TRTableRowView *)row clicked:(NSEvent *)event;
+- (NSInteger)tr_edgeAtPoint:(NSPoint)p inHeader:(NSView *)header;
+- (void)tr_dragEdge:(NSInteger)edge withEvent:(NSEvent *)event;
 @end
 
 @implementation TRTableRowView
 - (void)mouseDown:(NSEvent *)event { [table rowView: self clicked: event]; }
 @end
+
+@implementation TRTableHeaderView
+- (NSView *)hitTest:(NSPoint)p
+{
+  NSPoint local = [self convertPoint: p fromView: [self superview]];
+  if ([table tr_edgeAtPoint: local inHeader: self] != NSNotFound) return self;
+  return [super hitTest: p];
+}
+- (void)mouseDown:(NSEvent *)event
+{
+  NSInteger edge = [table tr_edgeAtPoint: [self convertPoint: [event locationInWindow] fromView: nil] inHeader: self];
+  if (edge != NSNotFound) [table tr_dragEdge: edge withEvent: event];
+  else [super mouseDown: event];
+}
+- (void)resetCursorRects
+{
+  [super resetCursorRects];
+  NSArray *cells = [self subviews];
+  for (NSUInteger i = 0; i + 1 < [cells count]; i++)
+    [self addCursorRect: NSMakeRect(NSMaxX([cells[i] frame]) + 2, 0, 8, NSHeight([self bounds]))
+                 cursor: [NSCursor resizeLeftRightCursor]];
+}
+@end
+
+/* The modifier that toggles one row (Command on macOS; on GNUstep either
+   Control or Command, since a Ctrl key is often mapped to Command). */
+static BOOL TRToggleModifier(NSEventModifierFlags m)
+{
+#ifdef GNUSTEP
+  return (m & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) != 0;
+#else
+  return (m & NSEventModifierFlagCommand) != 0;
+#endif
+}
 
 static id TRTableValue(id item, NSString *path)
 {
@@ -85,6 +132,10 @@ static NSComparisonResult TRCompareValues(id a, id b)
   NSMutableDictionary<NSString *, NSView *> *_arrows;   /* column id -> its sort arrow */
   NSArray *_items, *_arranged;
   CGFloat _scrollerInset, _scrollerInsetRight;
+  NSMutableOrderedSet *_selection;   /* selected keys */
+  id _focusKey, _anchorKey;
+  NSUInteger _widthGeneration;
+  BOOL _restoring;
 }
 
 + (instancetype)tableWithColumns:(NSArray<TRTableColumn *> *)columns
@@ -111,7 +162,10 @@ static NSString *TRCellStyle(TRTableColumn *c)
   _arrows = [NSMutableDictionary dictionary];
   _sortAscending = YES;
   _allowsSelection = YES;
-  _header = [TRBoxView boxWithStyle: kTRRowStyle];
+  _selection = [NSMutableOrderedSet orderedSet];
+  TRTableHeaderView *header = [TRTableHeaderView boxWithStyle: kTRRowStyle];
+  header->table = self;
+  _header = header;
   for (TRTableColumn *c in _columns)
     {
       TRBoxView *hc = [TRBoxView boxWithStyle: [TRCellStyle(c) stringByAppendingString: @"; gap: 4px"]];
@@ -217,7 +271,13 @@ static NSString *TRCellStyle(TRTableColumn *c)
       else if ([content isKindOfClass: [NSTextField class]])
         [(NSTextField *)content setStringValue: TRCellText(TRTableValue(item, col.bindKey ?: col.sortKey ?: col.identifier))];
     }
-  [self tr_styleRow: row selected: _selectedKey != nil && [[self keyForItem: item] isEqual: _selectedKey]];
+  if (row->widthGeneration != _widthGeneration)
+    {
+      for (NSUInteger c = 0; c < [_columns count] && c < [[row subviews] count]; c++)
+        [(TRBoxView *)[row subviews][c] setStyleDeclarations: TRCellStyle(_columns[c])];
+      row->widthGeneration = _widthGeneration;
+    }
+  [self tr_styleRow: row atIndex: i];
 }
 
 /* Selected: the accent fill with its text colour (a theme's selection
@@ -229,12 +289,41 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   for (NSView *s in [v subviews]) TRCollectLabels(s, out);
 }
 
-- (void)tr_styleRow:(TRTableRowView *)row selected:(BOOL)sel
+- (BOOL)tr_showsFocusRow
 {
-  if (row->selected == sel) return;
+  return _allowsMultipleSelection && [[self window] firstResponder] == self;
+}
+
+- (BOOL)tr_rowIsSelected:(NSInteger)i
+{
+  id k = [self tr_keyAtRow: i];
+  return k != nil && [_selection containsObject: k];
+}
+
+- (void)tr_styleRow:(TRTableRowView *)row atIndex:(NSInteger)i
+{
+  id key = [self tr_keyAtRow: i];
+  BOOL sel = key != nil && [_selection containsObject: key];
+  BOOL foc = !sel && key != nil && [key isEqual: _focusKey] && [self tr_showsFocusRow];
+  /* A run of selected rows reads as one block: rounded at its ends only. */
+  int joins = sel ? ([self tr_rowIsSelected: i - 1] ? 1 : 0) | ([self tr_rowIsSelected: i + 1] ? 2 : 0) : 0;
+  if (row->selected == sel && row->focused == foc && row->multiple == _allowsMultipleSelection && row->joins == joins) return;
+  BOOL selChanged = row->selected != sel;
   row->selected = sel;
-  [row setStyleDeclarations: sel ? [kTRRowStyle stringByAppendingString: @"; background-color: AccentColor; border-radius: 6px"]
-                                 : kTRRowStyle];
+  row->focused = foc;
+  row->joins = joins;
+  row->multiple = _allowsMultipleSelection;
+  /* Multiple selection: a 1px border (clear, or the accent on the focus
+     row) inside the same padding, so rows don't move. */
+  NSString *base = _allowsMultipleSelection
+    ? [kTRRowStyle stringByAppendingFormat: @"; padding: 3px 9px; border-radius: 6px; border: 1px solid %@",
+                   foc || sel ? @"AccentColor" : @"transparent"]
+    : kTRRowStyle;
+  NSString *corners = [NSString stringWithFormat: @"; border-radius: 6px; border-top-left-radius: %dpx; border-top-right-radius: %dpx;"
+                                                  @" border-bottom-left-radius: %dpx; border-bottom-right-radius: %dpx",
+                                                  joins & 1 ? 0 : 6, joins & 1 ? 0 : 6, joins & 2 ? 0 : 6, joins & 2 ? 0 : 6];
+  [row setStyleDeclarations: sel ? [base stringByAppendingFormat: @"; background-color: AccentColor%@", corners] : base];
+  if (!selChanged) return;
   static NSMapTable *own;
   if (own == nil) own = [NSMapTable weakToStrongObjectsMapTable];
   NSMutableArray *labels = [NSMutableArray array];
@@ -257,11 +346,13 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 
 - (void)tr_restyleVisibleRows
 {
-  [[_body realizedIndexes] enumerateIndexesUsingBlock: ^(NSUInteger i, BOOL *stop) {
-    NSView *v = [_body viewForItemAtIndex: (NSInteger)i];
-    if ([v isKindOfClass: [TRTableRowView class]] && i < [_arranged count])
-      [self tr_styleRow: (TRTableRowView *)v selected: _selectedKey != nil && [[self keyForItem: _arranged[i]] isEqual: _selectedKey]];
-  }];
+  NSIndexSet *shown = [_body realizedIndexes];
+  for (NSUInteger i = [shown firstIndex]; i != NSNotFound; i = [shown indexGreaterThanIndex: i])
+    {
+      NSView *v = [_body viewForItemAtIndex: (NSInteger)i];
+      if ([v isKindOfClass: [TRTableRowView class]] && i < [_arranged count])
+        [self tr_styleRow: (TRTableRowView *)v atIndex: (NSInteger)i];
+    }
 }
 
 /* ---- Items and sorting ---- */
@@ -309,8 +400,17 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
       for (NSNumber *n in idx) [out addObject: items[[n unsignedIntegerValue]]];
       _arranged = out;
     }
-  /* A selected item that went away: no selection. */
-  if (_selectedKey != nil && [self tr_rowOfKey: _selectedKey] == NSNotFound) _selectedKey = nil;
+  /* Selected items that went away are no longer selected. */
+  if ([_selection count])
+    {
+      NSMutableSet *present = [NSMutableSet setWithCapacity: [_arranged count]];
+      for (id item in _arranged) { id k = [self keyForItem: item]; if (k) [present addObject: k]; }
+      NSMutableOrderedSet *kept = [_selection mutableCopy];
+      for (id k in _selection) if (![present containsObject: k]) [kept removeObject: k];
+      if ([kept count] != [_selection count]) [self tr_setSelection: kept notify: NO];
+      if (_focusKey && ![present containsObject: _focusKey]) _focusKey = nil;
+      if (_anchorKey && ![present containsObject: _anchorKey]) _anchorKey = nil;
+    }
   [_body reloadData];
 }
 
@@ -358,6 +458,7 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   else { _sortColumn = [ident copy]; _sortAscending = YES; }
   [self tr_updateArrows];
   [self tr_rearrange];
+  [self tr_autosave];
   if (_sortAction && _target) [NSApp sendAction: _sortAction to: _target from: self];
 }
 
@@ -371,7 +472,19 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   return NSNotFound;
 }
 
-- (NSInteger)selectedRow { return [self tr_rowOfKey: _selectedKey]; }
+- (NSInteger)selectedRow { return [self tr_rowOfKey: [self selectedKey]]; }
+
+- (id)selectedKey
+{
+  if ([_selection count] == 0) return nil;
+  if (_focusKey && [_selection containsObject: _focusKey]) return _focusKey;
+  for (id item in _arranged)
+    {
+      id k = [self keyForItem: item];
+      if (k && [_selection containsObject: k]) return k;
+    }
+  return [_selection firstObject];
+}
 
 - (id)selectedItem
 {
@@ -379,22 +492,124 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   return r == NSNotFound ? nil : _arranged[(NSUInteger)r];
 }
 
+- (id)focusedKey { return _focusKey; }
+
+- (NSArray *)selectedKeys
+{
+  NSMutableArray *a = [NSMutableArray arrayWithCapacity: [_selection count]];
+  for (id item in _arranged)
+    {
+      id k = [self keyForItem: item];
+      if (k && [_selection containsObject: k]) [a addObject: k];
+    }
+  return a;
+}
+
++ (BOOL)automaticallyNotifiesObserversForKey:(NSString *)key
+{
+  if ([key isEqualToString: @"selectedKeys"] || [key isEqualToString: @"selectedKey"]) return NO;
+  return [super automaticallyNotifiesObserversForKey: key];
+}
+
+/* Every selection change goes through here: KVO, the rows' look, and
+   selection-action= when the user made it. */
+- (void)tr_setSelection:(NSOrderedSet *)keys notify:(BOOL)notify
+{
+  BOOL changed = ![[NSSet setWithArray: [keys array]] isEqualToSet: [NSSet setWithArray: [_selection array]]];
+  if (changed)
+    {
+      [self willChangeValueForKey: @"selectedKeys"];
+      [self willChangeValueForKey: @"selectedKey"];
+      _selection = [keys mutableCopy];
+      [self didChangeValueForKey: @"selectedKey"];
+      [self didChangeValueForKey: @"selectedKeys"];
+    }
+  [self tr_restyleVisibleRows];
+  if (changed && notify && _selectionAction && _target) [NSApp sendAction: _selectionAction to: _target from: self];
+}
+
+- (void)setSelectedKeys:(NSArray *)keys
+{
+  NSMutableOrderedSet *s = [NSMutableOrderedSet orderedSet];
+  for (id k in keys) if ([self tr_rowOfKey: k] != NSNotFound) [s addObject: k];
+  if (!_allowsMultipleSelection && [s count] > 1) s = [NSMutableOrderedSet orderedSetWithObject: [s firstObject]];
+  if ([s count]) _focusKey = _anchorKey = [s lastObject];
+  [self tr_setSelection: s notify: NO];
+}
+
 - (void)setSelectedKey:(id)key
 {
-  _selectedKey = (key != nil && [self tr_rowOfKey: key] != NSNotFound) ? key : nil;
+  [self setSelectedKeys: key ? @[ key ] : @[]];
+}
+
+- (void)setAllowsMultipleSelection:(BOOL)multiple
+{
+  _allowsMultipleSelection = multiple;
+  if (!multiple && [_selection count] > 1)
+    [self tr_setSelection: [NSOrderedSet orderedSetWithObject: [self selectedKey]] notify: NO];
   [self tr_restyleVisibleRows];
 }
 
+- (id)tr_keyAtRow:(NSInteger)row
+{
+  return (row >= 0 && row < (NSInteger)[_arranged count]) ? [self keyForItem: _arranged[(NSUInteger)row]] : nil;
+}
+
+- (void)tr_scrollTo:(NSInteger)row
+{
+  if (row >= 0 && row < (NSInteger)[_arranged count])
+    [_body scrollToItemAtIndex: row position: TRVirtualScrollPositionNearest];
+}
+
+/* Selects just this row (none for -1): it becomes the focus and the
+   anchor of later Shift ranges. */
 - (void)tr_select:(NSInteger)row notify:(BOOL)notify
 {
   if (!_allowsSelection) return;
-  id key = (row >= 0 && row < (NSInteger)[_arranged count]) ? [self keyForItem: _arranged[(NSUInteger)row]] : nil;
-  BOOL changed = !((key == nil && _selectedKey == nil) || [key isEqual: _selectedKey]);
-  _selectedKey = key;
+  id key = [self tr_keyAtRow: row];
+  _focusKey = _anchorKey = key;
+  [self tr_setSelection: key ? [NSOrderedSet orderedSetWithObject: key] : [NSOrderedSet orderedSet] notify: notify];
+  [self tr_scrollTo: row];
+}
+
+/* The rows from the anchor to this one (multiple selection). */
+- (void)tr_selectRangeTo:(NSInteger)row notify:(BOOL)notify
+{
+  NSInteger a = [self tr_rowOfKey: _anchorKey];
+  if (a == NSNotFound) { [self tr_select: row notify: notify]; return; }
+  NSMutableOrderedSet *s = [NSMutableOrderedSet orderedSet];
+  for (NSInteger i = MIN(a, row); i <= MAX(a, row); i++) { id k = [self tr_keyAtRow: i]; if (k) [s addObject: k]; }
+  _focusKey = [self tr_keyAtRow: row];
+  [self tr_setSelection: s notify: notify];
+  [self tr_scrollTo: row];
+}
+
+- (void)tr_toggle:(NSInteger)row notify:(BOOL)notify
+{
+  id key = [self tr_keyAtRow: row];
+  if (key == nil || !_allowsSelection) return;
+  NSMutableOrderedSet *s = [_selection mutableCopy];
+  if ([s containsObject: key]) [s removeObject: key]; else [s addObject: key];
+  _focusKey = _anchorKey = key;
+  [self tr_setSelection: s notify: notify];
+  [self tr_scrollTo: row];
+}
+
+- (void)tr_focus:(NSInteger)row
+{
+  id key = [self tr_keyAtRow: row];
+  if (key == nil) return;
+  _focusKey = key;
   [self tr_restyleVisibleRows];
-  if (row >= 0 && row < (NSInteger)[_arranged count])
-    [_body scrollToItemAtIndex: row position: TRVirtualScrollPositionNearest];
-  if (changed && notify && _selectionAction && _target) [NSApp sendAction: _selectionAction to: _target from: self];
+  [self tr_scrollTo: row];
+}
+
+- (void)selectAll:(id)sender
+{
+  if (!_allowsSelection || !_allowsMultipleSelection) return;
+  NSMutableOrderedSet *s = [NSMutableOrderedSet orderedSet];
+  for (id item in _arranged) { id k = [self keyForItem: item]; if (k) [s addObject: k]; }
+  [self tr_setSelection: s notify: YES];
 }
 
 - (void)tr_open:(NSInteger)row
@@ -408,7 +623,15 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 
 - (void)clickRow:(NSInteger)row count:(NSInteger)clickCount
 {
-  [self tr_select: row notify: YES];
+  [self clickRow: row count: clickCount modifiers: 0];
+}
+
+- (void)clickRow:(NSInteger)row count:(NSInteger)clickCount modifiers:(NSEventModifierFlags)m
+{
+  if (_allowsMultipleSelection && clickCount < 2 && (m & NSEventModifierFlagShift)) [self tr_selectRangeTo: row notify: YES];
+  else if (_allowsMultipleSelection && clickCount < 2 && TRToggleModifier(m)) [self tr_toggle: row notify: YES];
+  else if (!(clickCount >= 2 && [_selection containsObject: [self tr_keyAtRow: row] ?: [NSNull null]] && [_selection count] > 1))
+    [self tr_select: row notify: YES];   /* a double click on a selected row keeps a multiple selection */
   if (clickCount >= 2) [self tr_open: row];
 }
 
@@ -417,7 +640,7 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   [[self window] makeFirstResponder: self];
   NSInteger row = [_body indexOfItemView: rowView];
   if (row == NSNotFound) return;
-  [self clickRow: row count: [event clickCount]];
+  [self clickRow: row count: [event clickCount] modifiers: [event modifierFlags]];
 }
 
 /* ---- Keyboard: the table is one Tab stop; the selection moves in it. ---- */
@@ -425,25 +648,207 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)canBecomeKeyView { return ![self isHiddenOrHasHiddenAncestor]; }
 
+- (BOOL)becomeFirstResponder
+{
+  BOOL ok = [super becomeFirstResponder];
+  if (ok) [self tr_restyleVisibleRows];
+  return ok;
+}
+
+- (BOOL)resignFirstResponder
+{
+  BOOL ok = [super resignFirstResponder];
+  if (ok) [self performSelector: @selector(tr_restyleVisibleRows) withObject: nil afterDelay: 0];
+  return ok;
+}
+
+/* Rows a Page Up or Page Down moves by: what the body shows. */
+- (NSInteger)tr_rowsPerPage
+{
+  NSIndexSet *shown = [_body realizedIndexes];
+  NSView *v = [shown count] ? [_body viewForItemAtIndex: (NSInteger)[shown firstIndex]] : nil;
+  CGFloat rowH = v ? NSHeight([v frame]) : _body.estimatedSize;
+  return MAX(1, (NSInteger)floor(NSHeight([[_body contentView] bounds]) / MAX(rowH, 1)) - 1);
+}
+
 - (void)keyDown:(NSEvent *)event
 {
   NSString *cs = [event charactersIgnoringModifiers];
   unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
-  NSInteger n = (NSInteger)[_arranged count], r = [self selectedRow];
+  NSEventModifierFlags m = [event modifierFlags];
+  NSInteger n = (NSInteger)[_arranged count];
+  NSInteger f = [self tr_rowOfKey: _focusKey];
+  if (f == NSNotFound) f = [self selectedRow];
+  NSInteger target = NSNotFound;
   switch (c)
     {
-    case NSDownArrowFunctionKey: if (n) [self tr_select: r == NSNotFound ? 0 : MIN(r + 1, n - 1) notify: YES]; return;
-    case NSUpArrowFunctionKey: if (n) [self tr_select: r == NSNotFound ? n - 1 : MAX(r - 1, 0) notify: YES]; return;
-    case NSHomeFunctionKey: if (n) [self tr_select: 0 notify: YES]; return;
-    case NSEndFunctionKey: if (n) [self tr_select: n - 1 notify: YES]; return;
+    case NSDownArrowFunctionKey: if (n) target = f == NSNotFound ? 0 : MIN(f + 1, n - 1); break;
+    case NSUpArrowFunctionKey: if (n) target = f == NSNotFound ? n - 1 : MAX(f - 1, 0); break;
+    case NSHomeFunctionKey: if (n) target = 0; break;
+    case NSEndFunctionKey: if (n) target = n - 1; break;
+    case NSPageDownFunctionKey: if (n) target = f == NSNotFound ? 0 : MIN(f + [self tr_rowsPerPage], n - 1); break;
+    case NSPageUpFunctionKey: if (n) target = f == NSNotFound ? 0 : MAX(f - [self tr_rowsPerPage], 0); break;
+    case ' ':
+      if (f != NSNotFound && _allowsSelection)
+        {
+          if (_allowsMultipleSelection) [self tr_toggle: f notify: YES];
+          else [self tr_select: f notify: YES];
+          return;
+        }
+      break;
+    case 'a': case 'A':
+      if (TRToggleModifier(m) && _allowsMultipleSelection) { [self selectAll: nil]; return; }
+      break;
     case NSCarriageReturnCharacter: case NSEnterCharacter: case NSNewlineCharacter:
-      if (r != NSNotFound) { [self tr_open: r]; return; }
+      {
+        NSInteger r = [_selection containsObject: _focusKey ?: [NSNull null]] ? f : [self selectedRow];
+        if (r != NSNotFound) { [self tr_open: r]; return; }
+      }
       break;
     case 0x1b:
-      if (_selectedKey != nil) { [self tr_select: -1 notify: YES]; return; }
+      if ([_selection count]) { [self tr_setSelection: [NSOrderedSet orderedSet] notify: YES]; return; }
       break;
     }
+  if (target != NSNotFound)
+    {
+      if (_allowsMultipleSelection && (m & NSEventModifierFlagShift)) [self tr_selectRangeTo: target notify: YES];
+      else if (_allowsMultipleSelection && TRToggleModifier(m)) [self tr_focus: target];
+      else [self tr_select: target notify: YES];
+      return;
+    }
   [super keyDown: event];
+}
+
+/* ---- Column widths: dragging the edge between two headers. ---- */
+
+- (CGFloat)widthOfColumn:(NSString *)ident { return [self tr_column: ident].width; }
+
+- (void)tr_applyWidths
+{
+  _widthGeneration++;
+  NSArray *hcells = [_header subviews];
+  for (NSUInteger c = 0; c < [_columns count] && c < [hcells count]; c++)
+    [(TRBoxView *)hcells[c] setStyleDeclarations: [TRCellStyle(_columns[c]) stringByAppendingString: @"; gap: 4px"]];
+  NSIndexSet *shown = [_body realizedIndexes];
+  for (NSUInteger i = [shown firstIndex]; i != NSNotFound; i = [shown indexGreaterThanIndex: i])
+    {
+      NSView *v = [_body viewForItemAtIndex: (NSInteger)i];
+      if (![v isKindOfClass: [TRTableRowView class]]) continue;
+      TRTableRowView *row = (TRTableRowView *)v;
+      for (NSUInteger c = 0; c < [_columns count] && c < [[row subviews] count]; c++)
+        [(TRBoxView *)[row subviews][c] setStyleDeclarations: TRCellStyle(_columns[c])];
+      row->widthGeneration = _widthGeneration;
+    }
+  [self layoutTrellis];
+  [_header setNeedsDisplay: YES];
+  [[self window] invalidateCursorRectsForView: _header];
+}
+
+- (void)setWidth:(CGFloat)width ofColumn:(NSString *)ident
+{
+  TRTableColumn *c = [self tr_column: ident];
+  if (c == nil) return;
+  c.width = width > 0 ? MAX(width, MAX(c.minWidth, 24)) : 0;
+  [self tr_applyWidths];
+  [self tr_autosave];
+}
+
+/* The edge after header cell i, if p (in the header) is within 4 points
+   of it: NSNotFound otherwise. */
+- (NSInteger)tr_edgeAtPoint:(NSPoint)p inHeader:(NSView *)header
+{
+  NSArray *cells = [header subviews];
+  for (NSUInteger i = 0; i + 1 < [cells count] && i + 1 < [_columns count]; i++)
+    {
+      /* The edge is midway through the gap between the two cells. */
+      CGFloat x = (NSMaxX([cells[i] frame]) + NSMinX([cells[i + 1] frame])) / 2;
+      if (fabs(p.x - x) <= 4 && p.y >= 0 && p.y <= NSHeight([header bounds])) return (NSInteger)i;
+    }
+  return NSNotFound;
+}
+
+/* Moves the edge after column i by dx from the widths at the start, so
+   it follows the pointer: the left column takes the new width (a flex one
+   becomes fixed) while another flex column fills the table; when the
+   left one is the only flex column, the fixed column on the right gives
+   or takes the room instead, and the table still fills. */
+- (void)tr_moveEdge:(NSInteger)i by:(CGFloat)dx startLeft:(CGFloat)l startRight:(CGFloat)r
+{
+  TRTableColumn *left = _columns[(NSUInteger)i], *right = _columns[(NSUInteger)i + 1];
+  NSUInteger flex = 0;
+  for (TRTableColumn *c in _columns) if (c.width <= 0) flex++;
+  if (left.width <= 0 && flex == 1 && right.width > 0)
+    right.width = MAX(MAX(right.minWidth, 24), round(r - dx));
+  else
+    left.width = MAX(MAX(left.minWidth, 24), round(l + dx));
+  [self tr_applyWidths];
+}
+
+- (void)dragEdgeAfterColumn:(NSString *)ident by:(CGFloat)dx
+{
+  NSUInteger i = [_columns indexOfObject: [self tr_column: ident]];
+  if (i == NSNotFound || i + 1 >= [_columns count]) return;
+  NSArray *cells = [_header subviews];
+  [self tr_moveEdge: (NSInteger)i by: dx startLeft: NSWidth([cells[i] frame]) startRight: NSWidth([cells[i + 1] frame])];
+  [self tr_autosave];
+}
+
+- (void)tr_dragEdge:(NSInteger)i withEvent:(NSEvent *)down
+{
+  NSArray *cells = [_header subviews];
+  CGFloat l = NSWidth([cells[(NSUInteger)i] frame]), r = NSWidth([cells[(NSUInteger)i + 1] frame]);
+  CGFloat x0 = [down locationInWindow].x;
+  NSWindow *w = [self window];
+  for (;;)
+    {
+#ifdef GNUSTEP
+      NSEvent *e = [w nextEventMatchingMask: NSLeftMouseDraggedMask | NSLeftMouseUpMask];
+#else
+      NSEvent *e = [w nextEventMatchingMask: NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp];
+#endif
+      [self tr_moveEdge: i by: [e locationInWindow].x - x0 startLeft: l startRight: r];
+      if ([e type] == NSEventTypeLeftMouseUp) break;
+    }
+  [self tr_autosave];
+}
+
+/* ---- autosave= ---- */
+
+- (NSString *)tr_autosaveKey { return [@"TRTable " stringByAppendingString: _autosaveName]; }
+
+- (void)tr_autosave
+{
+  if ([_autosaveName length] == 0 || _restoring) return;
+  NSMutableDictionary *widths = [NSMutableDictionary dictionary];
+  for (TRTableColumn *c in _columns) widths[c.identifier] = @(c.width);
+  NSMutableDictionary *d = [NSMutableDictionary dictionaryWithObject: widths forKey: @"widths"];
+  if (_sortColumn) { d[@"sort"] = _sortColumn; d[@"ascending"] = @(_sortAscending); }
+  [[NSUserDefaults standardUserDefaults] setObject: d forKey: [self tr_autosaveKey]];
+}
+
+- (void)setAutosaveName:(NSString *)name
+{
+  _autosaveName = [name copy];
+  if ([_autosaveName length] == 0) return;
+  NSDictionary *d = [[NSUserDefaults standardUserDefaults] dictionaryForKey: [self tr_autosaveKey]];
+  if (d == nil) return;
+  _restoring = YES;
+  NSDictionary *widths = [d[@"widths"] isKindOfClass: [NSDictionary class]] ? d[@"widths"] : nil;
+  for (TRTableColumn *c in _columns)
+    {
+      id w = widths[c.identifier];
+      if ([w respondsToSelector: @selector(doubleValue)]) c.width = MAX(0, [w doubleValue]);
+    }
+  [self tr_applyWidths];
+  NSString *sort = [d[@"sort"] isKindOfClass: [NSString class]] ? d[@"sort"] : nil;
+  if (sort && [[self tr_column: sort].sortKey length])
+    {
+      _sortColumn = [sort copy];
+      _sortAscending = [d[@"ascending"] respondsToSelector: @selector(boolValue)] ? [d[@"ascending"] boolValue] : YES;
+      [self tr_updateArrows];
+      [self tr_rearrange];
+    }
+  _restoring = NO;
 }
 
 /* ---- Layout: the header's columns line up with the rows' when the

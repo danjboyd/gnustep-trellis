@@ -133,7 +133,7 @@ keys' cell mode only if a later version adds it; not in the first.
 1. **TRVirtualBox item keys** (small, also useful to `<virtual>` users).
 2. **`<table>` with columns, flex widths, sorting and single selection**,
    the fallback pack's look; table.m.
-3. **Multiple selection, the keyboard and column resize with autosave.**
+3. **Multiple selection, the keyboard and column resize with autosave.** Done (0.13.4).
 4. **Pack kinds** for Adwaita, WinUI and macOS (with their owners), the
    gallery page, the benchmark.
 

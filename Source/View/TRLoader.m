@@ -5500,10 +5500,30 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state)
   for (NSView *c in TRSubviewsAndAuxiliary(v)) TRCollectState(c, state);
 }
 
+/* The new version's markup states this control's value itself (checked=
+   or state= on a toggle, check box or switch; selected= on a segment):
+   an app redrawing from its model says what it is, and that wins over
+   what the old view had (aimanager-next's filter chip stayed on after
+   Clear redrew it checked="no"). */
+static BOOL TRMarkupStatesValue(NSView *v)
+{
+  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
+  if (e == nil) return NO;
+  if ([v isKindOfClass: [NSSegmentedControl class]])
+    {
+      for (TRMarkupElement *c in e.children)
+        if (c.attributes[@"selected"] != nil) return YES;
+      return e.attributes[@"selected"] != nil;
+    }
+  if ([v isKindOfClass: [NSButton class]] && ![v isKindOfClass: [NSPopUpButton class]])
+    return e.attributes[@"checked"] != nil || e.attributes[@"state"] != nil;
+  return NO;
+}
+
 static void TRRestoreState(NSView *v, NSDictionary *state)
 {
   NSString *ident = [v identifier];
-  NSDictionary *s = [ident length] && !TRBindingIsBound(v) ? state[ident] : nil;
+  NSDictionary *s = [ident length] && !TRBindingIsBound(v) && !TRMarkupStatesValue(v) ? state[ident] : nil;
   if (s)
     {
       if (s[@"scroll"] && [v isKindOfClass: [NSScrollView class]])

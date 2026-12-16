@@ -139,7 +139,9 @@ TR_MAIN_THREAD
    Trellis box at the same position), carrying over by id what the user
    had: the focused view (and a field's selection), editable fields'
    text, check boxes, radio buttons, pop-ups, segmented controls and
-   sliders (unless bound: those follow the model), and scroll positions
+   sliders (unless bound, or the new markup states the value with
+   checked=, state= or a segment's selected=: those follow the model),
+   and scroll positions
    (scroll views and virtual lists). A <view type="X" id="i" keep="yes">
    (since 0.13.1) isn't rebuilt: the old tree's view with that id and
    exactly that class moves into the new tree, in the new version's place

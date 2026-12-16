@@ -170,6 +170,33 @@ int main(void)
              mid2 != nil && [mid2 superview] == outer && NSMinX([mid2 frame]) == 30 && NSWidth([mid2 frame]) == 80
              && NSMinX([right frame]) == 110);
 
+      /* A value the new markup states wins over the old view's: the app
+         redraws from its model (aimanager-next's filter chip stayed on
+         after Clear redrew it checked="no"). Unstated ones carry over. */
+      {
+        NSString *(^Chips)(NSString *, NSString *) = ^NSString *(NSString *chk, NSString *sel) {
+          return [NSString stringWithFormat:
+            @"<column><row><button id=\"pf-resp\" no-outlet=\"yes\" kind=\"pill\" checked=\"%@\">Responsibility</button>"
+            @"<checkbox id=\"loose\" no-outlet=\"yes\" title=\"Loose\"/>"
+            @"<segmented id=\"mode\" no-outlet=\"yes\"><item selected=\"%@\">Table</item><item>Build</item></segmented></row></column>",
+            chk, sel];
+        };
+        TRBoxView *c1 = [TRLoader loadDocument: Doc(Chips(@"no", @"yes")) owner: nil error: &err];
+        NSButton *chip = (NSButton *)Find(c1, @"pf-resp");
+        [chip setState: NSOnState];   /* the click */
+        [(NSButton *)Find(c1, @"loose") setState: NSOnState];
+        [(NSSegmentedControl *)Find(c1, @"mode") setSelectedSegment: 1];
+        TRBoxView *c2 = [TRLoader replaceBox: c1 withDocument: Doc(Chips(@"yes", @"no")) owner: nil options: nil error: &err];
+        Expect("the app's redraw with checked=\"yes\": on", [(NSButton *)Find(c2, @"pf-resp") state] == NSOnState);
+        TRBoxView *c3 = [TRLoader replaceBox: c2 withDocument: Doc(Chips(@"no", @"yes")) owner: nil options: nil error: &err];
+        Expect("...Clear redraws it checked=\"no\": off, though the old chip was on",
+               [(NSButton *)Find(c3, @"pf-resp") state] == NSOffState);
+        Expect("...a segmented control's selected= wins over the old selection too",
+               [(NSSegmentedControl *)Find(c3, @"mode") selectedSegment] == 0);
+        Expect("...a check box whose markup says nothing still keeps what was clicked",
+               [(NSButton *)Find(c3, @"loose") state] == NSOnState);
+      }
+
       /* 4. keep="yes": the live view itself moves across. */
       TRBoxView *k1 = [TRLoader loadDocument: Doc(@"<column><label>one</label>"
                          @"<view id=\"term\" no-outlet=\"yes\" type=\"LiveView\" keep=\"yes\" style=\"height: 60px\"/>"

@@ -520,9 +520,11 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (BOOL)isOpaque { return _backgroundColor != nil && [_backgroundColor alphaComponent] >= 1; }
 
+void TRRefreshVeils(NSView *v);   /* TRBoxView.m */
 - (void)setBackgroundColor:(NSColor *)c
 {
   _backgroundColor = [c copy];
+  TRRefreshVeils(self);   /* faded children fade toward the new colour */
   [self setNeedsDisplay: YES];
 }
 

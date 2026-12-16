@@ -2398,6 +2398,8 @@ static NSColor *TRColourBehind(NSView *v)
   return [[v window] backgroundColor] ?: [NSColor windowBackgroundColor];
 }
 
+static NSInteger gTRVeils;   /* live veils: TRRefreshVeils walks nothing while there are none */
+
 /* opacity on the box itself (since 0.14). */
 - (void)tr_applyBoxOpacity
 {
@@ -2407,12 +2409,13 @@ static NSColor *TRColourBehind(NSView *v)
   TRBoxVeil *veil = _veil;
   if (o >= 0.999)
     {
-      if (veil) { [veil removeFromSuperview]; _veil = nil; }
+      if (veil) { [veil removeFromSuperview]; _veil = nil; gTRVeils--; }
       return;
     }
   if (veil == nil)
     {
       veil = _veil = [[TRBoxVeil alloc] initWithFrame: [self bounds]];
+      gTRVeils++;
       [self addSubview: veil positioned: NSWindowAbove relativeTo: nil];
     }
   else if ([[self subviews] lastObject] != veil)
@@ -3238,9 +3241,32 @@ static NSButton *TRFindReturnButton(NSView *v)
   [super viewWillMoveToWindow: newWindow];
 }
 
+/* What's behind a faded box is known only once it's in place: a box
+   styled while loading (no superview yet) took the window's colour, and
+   on a canvas of another colour (light in dark mode) faded to dark grey
+   (cardtable). Worked out again for it and the faded boxes inside it
+   whenever it moves, and by a canvas when its colour changes. */
+void TRRefreshVeils(NSView *v)
+{
+#ifdef GNUSTEP
+  if (gTRVeils <= 0) return;
+  if ([v isKindOfClass: [TRBoxView class]] && ((TRBoxView *)v)->_veil != nil) [(TRBoxView *)v tr_applyBoxOpacity];
+  for (NSView *s in [v subviews]) TRRefreshVeils(s);
+#else
+  (void)v;
+#endif
+}
+
+- (void)viewDidMoveToSuperview
+{
+  [super viewDidMoveToSuperview];
+  if ([self superview] != nil) TRRefreshVeils(self);
+}
+
 - (void)viewDidMoveToWindow
 {
   [super viewDidMoveToWindow];
+  if ([self window] != nil) TRRefreshVeils(self);
   if ([self window] != nil) [self tr_syncDefaultButton];
 #ifdef GNUSTEP
   if (_tracksStates) [self tr_updateHoverTracking];

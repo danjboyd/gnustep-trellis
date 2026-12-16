@@ -332,6 +332,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table.m -o obj/gui-tests/table $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-cache.m -o obj/gui-tests/label-cache $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-veil.m -o obj/gui-tests/canvas-veil $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
 	@export LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH; status=0; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/size-for-width > obj/gui-tests/hook.log 2>&1 || status=1; \
@@ -530,6 +531,8 @@ check-gui:: all
 	  Tests/View/preview-export.sh || status=1; \
 	  bash Tests/Scripts/headless-long-tmpdir.sh > obj/gui-tests/headless-tmpdir.log 2>&1 || status=1; \
 	  grep -E "^FAIL|OK$$" obj/gui-tests/headless-tmpdir.log; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-veil > obj/gui-tests/canvas-veil.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/canvas-veil.log | grep -E "^FAIL|CANVASVEIL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/label-cache > obj/gui-tests/label-cache.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/label-cache.log | grep -E "^FAIL|LABELCACHE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-overlay > obj/gui-tests/focus-ring-overlay.log 2>&1 || status=1; \

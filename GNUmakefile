@@ -335,6 +335,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-button.m -o obj/gui-tests/menu-button $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rect-in.m -o obj/gui-tests/rect-in $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/press-lost.m -o obj/gui-tests/press-lost $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-edge.m -o obj/gui-tests/menu-edge $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/preview.m -o obj/gui-tests/preview $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/notifications.m -o obj/gui-tests/notifications $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/editable-label.m -o obj/gui-tests/editable-label $(GUI_TEST_LIBS)
@@ -566,6 +567,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/rect-in.log | grep -E "^FAIL|RECTIN"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/press-lost > obj/gui-tests/press-lost.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/press-lost.log | grep -E "^FAIL|PRESSLOST"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/menu-edge > obj/gui-tests/menu-edge.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/menu-edge.log | grep -E "^FAIL|MENUEDGE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/launch-focus > obj/gui-tests/launch-focus.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/launch-focus.log | grep -E "^FAIL|LAUNCHFOCUS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border > obj/gui-tests/scroll-border.log 2>&1 || status=1; \

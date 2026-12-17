@@ -2595,6 +2595,29 @@ static void TRAlignEntryRowLabels(NSView *group)
   if (img != nil) s.width += [img size].width + 4;
   return s;
 }
+#ifdef GNUSTEP
+/* libs-gui drops a pull-down's menu from the button's left edge whatever
+   room is left, so near the screen's right edge its end was cut off
+   (aimanager-next: a trailing ⋯). As GTK's menus do, a menu that doesn't
+   fit is right-aligned to the button instead, and kept on screen. Cocoa
+   already does this. */
+- (void)attachPopUpWithFrame:(NSRect)cellFrame inView:(NSView *)controlView
+{
+  [super attachPopUpWithFrame: cellFrame inView: controlView];
+  NSWindow *mw = [[[self menu] menuRepresentation] window];
+  NSWindow *cw = [controlView window];
+  if (mw == nil || cw == nil) return;
+  NSScreen *screen = [cw screen] ?: [NSScreen mainScreen];
+  NSRect sf = [screen frame], f = [mw frame];
+  NSRect b = [controlView convertRect: cellFrame toView: nil];
+  b.origin = [cw convertBaseToScreen: b.origin];
+  CGFloat x = NSMinX(f);
+  if (NSMaxX(f) > NSMaxX(sf)) x = NSMaxX(b) - NSWidth(f);
+  if (x + NSWidth(f) > NSMaxX(sf)) x = NSMaxX(sf) - NSWidth(f);
+  if (x < NSMinX(sf)) x = NSMinX(sf);
+  if (x != NSMinX(f)) [mw setFrameOrigin: NSMakePoint(x, NSMinY(f))];
+}
+#endif
 @end
 
 #ifdef GNUSTEP

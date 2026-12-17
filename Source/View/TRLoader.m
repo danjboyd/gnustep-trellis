@@ -1560,12 +1560,19 @@ NSString *const TRLoaderDidReloadNotification = @"TRLoaderDidReloadNotification"
   NSString *path;
   NSData *contents;
   __weak id owner;
+  __weak TRBoxView *box;
 }
 @end
 @implementation TRHotReloadEntry
 @end
 
-static NSMapTable *gWatched;          /* TRBoxView (weak) -> TRHotReloadEntry */
+/* The watched boxes: a list of entries each holding its box weakly, not a
+   weak-keyed NSMapTable. Enumerating one of those is wrong on libs-base
+   1.31.1 (its key enumerator returns a weak key's runtime record, not the
+   object) and after a removal on later libs-base (fast enumeration can
+   still hand back the removed key); both crashed. A __weak ivar is the
+   runtime's, the same on every libs-base. */
+static NSMutableArray *gWatched;      /* TRHotReloadEntry */
 static NSTimer *gReloadTimer;
 static int gHotReload = -1;           /* -1: not decided yet */
 
@@ -5251,12 +5258,13 @@ static void TRWatchLoadedFile(TRBoxView *box, NSString *path, id owner)
 #ifndef TR_NO_HOT_RELOAD
   if (box != nil && TRHotReloadOn())
     {
-      if (gWatched == nil) gWatched = [NSMapTable weakToStrongObjectsMapTable];
+      if (gWatched == nil) gWatched = [NSMutableArray array];
       TRHotReloadEntry *en = [TRHotReloadEntry new];
       en->path = [path copy];
       en->contents = [NSData dataWithContentsOfFile: path];
       en->owner = owner;
-      [gWatched setObject: en forKey: box];
+      en->box = box;
+      [gWatched addObject: en];
       [TRLoader setHotReloadEnabled: YES];   /* starts the timer */
     }
 #else
@@ -5358,9 +5366,10 @@ static NSString *TRImagePath(TRMarkupDocument *doc, NSString *src)
 {
   if (!TRHotReloadOn() || gWatched == nil) return 0;
   NSUInteger n = 0;
-  for (TRBoxView *old in [[gWatched keyEnumerator] allObjects])
+  for (TRHotReloadEntry *en in [gWatched copy])
     {
-      TRHotReloadEntry *en = [gWatched objectForKey: old];
+      TRBoxView *old = en->box;
+      if (old == nil) { [gWatched removeObjectIdenticalTo: en]; continue; }
       NSData *now = [NSData dataWithContentsOfFile: en->path];
       if (now == nil || [now isEqualToData: en->contents]) continue;
       en->contents = now;
@@ -5392,8 +5401,7 @@ static NSString *TRImagePath(TRMarkupDocument *doc, NSString *src)
       else
         [box setFrame: [old frame]];
       [box layoutTrellis];
-      [gWatched removeObjectForKey: old];
-      [gWatched setObject: en forKey: box];
+      en->box = box;
       if ([owner respondsToSelector: @selector(trellisDidReload:)]) [owner trellisDidReload: box];
       [[NSNotificationCenter defaultCenter] postNotificationName: TRLoaderDidReloadNotification
                                                           object: box

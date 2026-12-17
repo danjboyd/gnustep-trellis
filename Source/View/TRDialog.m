@@ -123,7 +123,32 @@ static NSButton *TRDefaultButtonIn(NSView *v)
 @implementation TRDialogRelay
 @end
 
-static NSMapTable *gTRShownDialogs;   /* window -> dialog, both weak */
+/* The shown dialogs, each with its window, both held weakly: a list, not
+   a weak-to-weak NSMapTable, whose enumeration is wrong on libs-base
+   1.31.1 (the key enumerator returns a weak key's runtime record) and can
+   return removed keys on later libs-base. */
+@interface TRShownDialog : NSObject
+{
+@public
+  __weak NSWindow *window;
+  __weak TRDialog *dialog;
+}
+@end
+@implementation TRShownDialog
+@end
+static NSMutableArray *gTRShownDialogs;   /* TRShownDialog */
+
+static TRShownDialog *TRShownDialogFor(NSWindow *window)
+{
+  TRShownDialog *found = nil;
+  for (TRShownDialog *s in [gTRShownDialogs copy])
+    {
+      NSWindow *w = s->window;
+      if (w == nil || s->dialog == nil) [gTRShownDialogs removeObjectIdenticalTo: s];
+      else if (w == window) found = s;
+    }
+  return found;
+}
 
 NSString *const TRDialogWillShowNotification = @"TRDialogWillShowNotification";
 NSString *const TRDialogDidEndNotification = @"TRDialogDidEndNotification";
@@ -236,7 +261,8 @@ static void TRInvalidateTree(NSView *v)
 
 + (TRDialog *)shownDialogForWindow:(NSWindow *)window
 {
-  return [gTRShownDialogs objectForKey: window];
+  TRShownDialog *sd = window ? TRShownDialogFor(window) : nil;
+  return sd ? sd->dialog : nil;
 }
 
 static NSString *TRXMLEscape(NSString *s)
@@ -300,10 +326,15 @@ static NSString *TRXMLEscape(NSString *s)
                                                     userInfo: @{TRDialogPanelKey: _panel}];
   if (![_panel parentWindow]) [window addChildWindow: _panel ordered: NSWindowAbove];
   [_panel makeKeyAndOrderFront: nil];
-  if (gTRShownDialogs == nil)
-    gTRShownDialogs = [NSMapTable mapTableWithKeyOptions: NSPointerFunctionsWeakMemory
-                                            valueOptions: NSPointerFunctionsWeakMemory];
-  [gTRShownDialogs setObject: self forKey: window];
+  if (gTRShownDialogs == nil) gTRShownDialogs = [NSMutableArray array];
+  TRShownDialog *sd = TRShownDialogFor(window);
+  if (sd == nil)
+    {
+      sd = [TRShownDialog new];
+      sd->window = window;
+      [gTRShownDialogs addObject: sd];
+    }
+  sd->dialog = self;
 }
 
 - (void)sizeToContent
@@ -325,7 +356,8 @@ static NSString *TRXMLEscape(NSString *s)
                                                       userInfo: @{TRDialogPanelKey: _panel}];
   if (parent)
     {
-      if ([gTRShownDialogs objectForKey: parent] == self) [gTRShownDialogs removeObjectForKey: parent];
+      TRShownDialog *sd = TRShownDialogFor(parent);
+      if (sd != nil && sd->dialog == self) [gTRShownDialogs removeObjectIdenticalTo: sd];
       [parent makeKeyWindow];
     }
   TRDialogCompletion c = _completion;
@@ -338,10 +370,10 @@ static NSString *TRXMLEscape(NSString *s)
 + (TRDialog *)dialogForButton:(NSButton *)button
 {
   if (button == nil || gTRShownDialogs == nil) return nil;
-  for (NSWindow *w in [gTRShownDialogs keyEnumerator])
+  for (TRShownDialog *s in [gTRShownDialogs copy])
     {
-      TRDialog *d = [gTRShownDialogs objectForKey: w];
-      if ([d->_buttons containsObject: button]) return d;
+      TRDialog *d = s->dialog;
+      if (d != nil && [d->_buttons containsObject: button]) return d;
     }
   return nil;
 }

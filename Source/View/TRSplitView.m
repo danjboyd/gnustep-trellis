@@ -8,6 +8,7 @@
 #import "TRNode+Internal.h"
 #import "TRIcon.h"
 #import "TRLoader.h"
+#import "TRRoles.h"
 
 @interface TRSplitPane : NSObject
 {
@@ -97,6 +98,7 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   BOOL _applying;       /* setting pane frames ourselves */
   BOOL _inSetFrame;     /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
   BOOL _tracking;       /* the user is dragging a divider */
+  BOOL _gripDragging;   /* a pane divider's grip shows the drag (GNUstep) */
   BOOL _parking;        /* taking a hidden pane out of the subviews */
   NSInteger _keyDivider; /* the divider the keyboard moves */
   BOOL _disabled;        /* no dragging, no keyboard */
@@ -842,6 +844,38 @@ static const CGFloat TRSplitGrab = 3;
   return best;
 }
 
+/* divider="pane": libs-gui draws the wide divider as a strip with the
+   theme's dimple (a dot in the default theme, none under Adwaita), and
+   nothing says it drags (cardtable). A short rounded grip along the
+   divider, in the pack's muted colour, stronger while it's dragged.
+   macOS draws its own pane splitter. */
+static NSColor *TRSplitGripColor(void)
+{
+  NSString *c = [TRRolePack themeTokensForActiveTheme][@"--tr-muted"] ?: [TRMarkupDocument builtinCustomProperties][@"--tr-muted"];
+  return (c ? TRColorFromCSS(c) : nil) ?: [NSColor disabledControlTextColor];
+}
+
+- (void)drawDividerInRect:(NSRect)rect
+{
+  /* NSSplitView draws only its dimple image here (the default theme's
+     dot, nothing under Adwaita): a pane divider shows the grip instead. */
+  if ([self dividerStyle] != NSSplitViewDividerStylePaneSplitter)
+    {
+      [super drawDividerInRect: rect];
+      return;
+    }
+  BOOL row = (_direction == TRSplitDirectionRow);
+  CGFloat along = row ? NSHeight(rect) : NSWidth(rect);
+  CGFloat across = row ? NSWidth(rect) : NSHeight(rect);
+  CGFloat len = MIN((CGFloat)36, along - 8), thick = MIN((CGFloat)3, across - 2);
+  if (len < 12 || thick < 1) return;
+  NSRect g = row ? NSMakeRect(NSMidX(rect) - thick / 2, NSMidY(rect) - len / 2, thick, len)
+                 : NSMakeRect(NSMidX(rect) - len / 2, NSMidY(rect) - thick / 2, len, thick);
+  g = [self centerScanRect: g];
+  [[TRSplitGripColor() colorWithAlphaComponent: _gripDragging ? 0.9 : 0.55] set];
+  [[NSBezierPath bezierPathWithRoundedRect: g xRadius: thick / 2 yRadius: thick / 2] fill];
+}
+
 - (NSView *)hitTest:(NSPoint)point
 {
   if (!_disabled && ![self isHidden] && NSPointInRect(point, [self frame]))
@@ -908,7 +942,11 @@ static const CGFloat TRSplitGrab = 3;
   NSInteger k = [self tr_dividerAtPoint: [self convertPoint: [event locationInWindow] fromView: nil]];
   if (k >= 0)
     {
+      _gripDragging = YES;
+      if ([self dividerStyle] == NSSplitViewDividerStylePaneSplitter) [self setNeedsDisplay: YES];
       [self tr_dragDivider: k from: event];
+      _gripDragging = NO;
+      if ([self dividerStyle] == NSSplitViewDividerStylePaneSplitter) [self setNeedsDisplay: YES];
       [[self window] invalidateCursorRectsForView: self];
       if (_action && _target)
         [NSApp sendAction: _action to: _target from: self];

@@ -66,7 +66,7 @@ Since 0.5, `<segmented>` (a `TRSegmentedControl`): `<item>` children
 
 Since 0.5, `<split>` builds resizable panes (a `TRSplitView`):
 attributes `direction` (`row`, `column`), `divider` (`thin`, `thick`,
-`pane`) and `autosave`; each child is a pane, sized along the split by its
+`pane`: since 0.13 a wide divider with a grip in the middle on GNUstep) and `autosave`; each child is a pane, sized along the split by its
 `width`/`height`, `min-`/`max-` sizes and `flex-grow`.
 
 Since 0.4, rich text in `<label>` and `<text>`: `<b>`,

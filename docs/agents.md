@@ -493,7 +493,8 @@ it a row. Lint reports this as `stretched`.
   ```
 
   - `direction="row"` (default: side by side) or `"column"` (stacked);
-    `divider="thin"` (default), `"thick"` or `"pane"`.
+    `divider="thin"` (default), `"thick"` or `"pane"` (wide, with a grip in
+    the middle that says it drags: use it where the divider must be found).
   - The split fills the remaining space (`flex: 1`), like `<scroll>`.
   - In code: `-dividerPositions`, `-setDividerPositions:` (clamped to the
     limits, saved under `autosave`), and `target`/`action`, sent after

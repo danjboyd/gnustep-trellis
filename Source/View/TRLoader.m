@@ -1114,6 +1114,62 @@ void TRUpdateFocusRing(NSWindow *w)
 @end
 #endif
 
+#ifdef GNUSTEP
+/* A template image (Trellis's icons) drawn tinted, from a cache. gnustep-gui
+   tints a template on every draw by building a new NSCachedImageRep, an
+   offscreen window with its X round trips (mail-client: 50-90 ms each on a
+   loaded Xwayland desktop, 16 windows over four drag-selects). The tint is
+   the current colour, as gnustep-gui's: so the tinted image is made once
+   per image, colour and size, as a plain bitmap, and drawn from then on.
+   NO when img isn't a template (the caller draws it as before). */
+@protocol TRTemplateQuery
+- (BOOL)isTemplate;
+@end
+static NSMapTable *gTRTintedTemplates;   /* image (weak) -> key -> tinted image */
+static BOOL TRDrawTemplateTinted(NSImage *img, NSRect dst, CGFloat fraction)
+{
+  if (img == nil || ![img respondsToSelector: @selector(isTemplate)] || ![(id<TRTemplateQuery>)img isTemplate]) return NO;
+  if (NSWidth(dst) <= 0 || NSHeight(dst) <= 0) return YES;
+  NSGraphicsContext *ctx = [NSGraphicsContext currentContext];
+  CGFloat r = 0, g = 0, b = 0, a = 1;
+  DPScurrentrgbcolor(ctx, &r, &g, &b);
+  DPScurrentalpha(ctx, &a);
+  NSInteger W = (NSInteger)ceil(NSWidth(dst)), H = (NSInteger)ceil(NSHeight(dst));
+  NSString *key = [NSString stringWithFormat: @"%.4f/%.4f/%.4f/%.4f/%ldx%ld", r, g, b, a, (long)W, (long)H];
+  if (gTRTintedTemplates == nil) gTRTintedTemplates = [NSMapTable weakToStrongObjectsMapTable];
+  NSMutableDictionary *byKey = [gTRTintedTemplates objectForKey: img];
+  if (byKey == nil)
+    {
+      byKey = [NSMutableDictionary dictionary];
+      [gTRTintedTemplates setObject: byKey forKey: img];
+    }
+  NSImage *tinted = byKey[key];
+  if (tinted == nil)
+    {
+      /* Once: the colour, cut to the image's shape, read back as a bitmap
+         (an image's focus is itself a cached window; it isn't kept). */
+      NSImage *work = [[NSImage alloc] initWithSize: NSMakeSize(W, H)];
+      [work lockFocus];
+      NSRect all = NSMakeRect(0, 0, W, H);
+      [[NSColor clearColor] set];
+      NSRectFillUsingOperation(all, NSCompositeCopy);
+      [[NSColor colorWithDeviceRed: r green: g blue: b alpha: a] set];
+      NSRectFill(all);
+      [img drawInRect: all fromRect: NSZeroRect operation: NSCompositeDestinationIn fraction: 1.0
+       respectFlipped: YES hints: nil];
+      NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithFocusedViewRect: all];
+      [work unlockFocus];
+      tinted = [[NSImage alloc] initWithSize: NSMakeSize(W, H)];
+      if (rep) [tinted addRepresentation: rep];
+      if ([byKey count] > 16) [byKey removeAllObjects];   /* a button animating its colour */
+      byKey[key] = tinted;
+    }
+  [tinted drawInRect: dst fromRect: NSZeroRect operation: NSCompositeSourceOver fraction: fraction
+      respectFlipped: YES hints: nil];
+  return YES;
+}
+#endif
+
 @implementation TRFlatButtonCell
 {
   __weak NSView *_trView;   /* the button: GNUstep's -controlView is set only by NSButtonCell's own drawing */
@@ -1427,6 +1483,7 @@ static BOOL TRPressShownAbove(NSView *v)
     {
       NSRect ir = [view centerScanRect: NSMakeRect(x, NSMidY(frame) - is.height / 2, is.width, is.height)];
 #ifdef GNUSTEP
+      if (!TRDrawTemplateTinted([self image], ir, dim ? 0.5 : 1.0))
       [[self image] drawInRect: ir fromRect: NSZeroRect operation: NSCompositeSourceOver
 #else
       [[self image] drawInRect: ir fromRect: NSZeroRect operation: NSCompositingOperationSourceOver
@@ -1840,7 +1897,8 @@ static BOOL TRStockSegmentDrawing(void)
       NSSize size = [image size];
       NSRect r = NSMakeRect(MAX(NSMidX(frame) - size.width / 2, 0), MAX(NSMidY(frame) - size.height / 2, 0), size.width, size.height);
       if (view != nil) r = [view centerScanRect: r];
-      [image drawInRect: r fromRect: NSZeroRect operation: NSCompositeSourceOver fraction: 1.0];
+      if (!TRDrawTemplateTinted(image, r, 1.0))
+        [image drawInRect: r fromRect: NSZeroRect operation: NSCompositeSourceOver fraction: 1.0];
     }
 }
 

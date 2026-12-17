@@ -759,6 +759,30 @@ static void TRButtonMouseDown(id self, SEL _cmd, NSEvent *event)
 
 BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] - gTRAppActivatedAt < 0.3; }
 
+/* A text view Trellis loaded (<view type="NSTextView">, a subclass of
+   the app's) loses its associated objects when GNUstep's -dealloc changes
+   its class (see TRTextViewTakeApartOwnNetwork in TRTextArea.m): about
+   8 KB a view per load, two in AIManager's Work screen. Before
+   NSTextView's own -dealloc runs, a view that carries a source element
+   (so Trellis made it) has its own network taken apart. TRTextArea does
+   this in its own -dealloc. Views the app made itself are left alone. */
+void TRTextViewTakeApartOwnNetwork(__unsafe_unretained NSTextView *tv);
+static IMP gTROrigTextViewDealloc;
+static void TRTextViewDealloc(__unsafe_unretained id self, SEL _cmd)
+{
+  if (objc_getAssociatedObject(self, &kTRSourceElementKey) != nil)
+    TRTextViewTakeApartOwnNetwork(self);
+  ((void (*)(id, SEL))gTROrigTextViewDealloc)(self, _cmd);
+}
+@implementation NSTextView (TRLoadedDealloc)
++ (void)load
+{
+  Method m = class_getInstanceMethod([NSTextView class], NSSelectorFromString(@"dealloc"));
+  if (m && m != class_getInstanceMethod([NSView class], NSSelectorFromString(@"dealloc")))
+    gTROrigTextViewDealloc = method_setImplementation(m, (IMP)TRTextViewDealloc);
+}
+@end
+
 /* A press from the keyboard (-performClick:, Return on a default button,
    Space) that isn't lost. gnustep-gui's -[NSCell performClickWithFrame:
    inView:] locks focus on the button, draws it pressed, runs the run loop

@@ -6,7 +6,7 @@
    it closes) left a frame a toolbar's height too short, every time. Four
    "launches" on one autosave name: each opens a window, puts up the
    document, checks the height, and takes the content down (on macOS,
-   that the height doesn't drift from the second launch). Prints
+   that no launch comes back shorter than the second). Prints
    HEADERAUTOSAVE OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -38,8 +38,19 @@ static NSString *const kDoc =
   @"<label no-outlet=\"yes\">Body</label>"
   @"</column>";
 
-/* One launch: returns the window's height once the document is up. */
+/* One launch: returns the window's height once the document is up. Its
+   window is gone when it returns, as at a process's exit: libs-gui 0.32.0
+   won't give a window a frame autosave name that a live window holds. */
+static CGFloat LaunchIn(NSString *name, BOOL resize, BOOL *hadToolbar);
 static CGFloat Launch(NSString *name, BOOL resize, BOOL *hadToolbar)
+{
+  CGFloat h;
+  @autoreleasepool { h = LaunchIn(name, resize, hadToolbar); }
+  Turn();
+  return h;
+}
+
+static CGFloat LaunchIn(NSString *name, BOOL resize, BOOL *hadToolbar)
 {
   NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 900, 500)
                                             styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable | NSWindowStyleMaskClosable
@@ -80,9 +91,10 @@ int main(void)
       CGFloat first = Launch(name, YES, &tb);
       Expect("the header's toolbar is up", tb);
       Expect("the window is the height it was resized to", fabs(first - 600) < 0.5);
-      /* GNUstep keeps the height the user left. Cocoa saves what the
-         window was once its toolbar went (one toolbar-less frame, the
-         same every time), so there the check is that it doesn't drift. */
+      /* GNUstep keeps the height the user left. Cocoa's own autosave
+         alternates (600, 580, 600, 580 on mac-02: what the window was
+         once its toolbar went, or not), so there the check is that no
+         launch comes back shorter than the second: no drift. */
 #ifdef GNUSTEP
       CGFloat want = 600;
 #else
@@ -94,8 +106,13 @@ int main(void)
           if (want < 0) want = h;
           char what[96];
           snprintf(what, sizeof what, "launch %d comes back at the height it was left at", i + 1);
-          Expect(what, tb && fabs(h - want) < 0.5);
-          if (fabs(h - want) >= 0.5) printf("     height %.0f, not %.0f\n", h, want);
+#ifdef GNUSTEP
+          BOOL kept = fabs(h - want) < 0.5;
+#else
+          BOOL kept = h > want - 0.5;
+#endif
+          Expect(what, tb && kept);
+          if (!kept) printf("     height %.0f, not %.0f\n", h, want);
         }
       [[NSUserDefaults standardUserDefaults] removeObjectForKey: [@"NSWindow Frame " stringByAppendingString: name]];
       if (gFail == 0) printf("HEADERAUTOSAVE OK\n");

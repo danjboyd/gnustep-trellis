@@ -96,6 +96,25 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)tr_setHTMLString:(NSString *)html;
 @end
 
+/* <rich-text> (since 0.13): an attributed string shown as text, not
+   edited: selectable and copyable (Ctrl/Cmd-C, the context menu), its
+   height its text's at the width layout gives it, as a label's is. The
+   app makes the string (ObjcMarkdown, say) and sets attributedString, or
+   binds it with bind=; Trellis adds no markup of its own. Runs with no
+   font or colour take the element's CSS font-size, font-weight,
+   font-style and color (the system font and the control text colour by
+   default); runs that have them keep them. A click on a link
+   (NSLinkAttributeName) sends action= to the owner, with clickedLink
+   set; without action= the text view's delegate or the system opens it.
+   It isn't a Tab stop: a click selects in it, as in a chat transcript. */
+@interface TRRichText : TRTextView <TRSizeForWidth>
+@property (nonatomic, copy, null_resettable) NSAttributedString *attributedString;
+@property (nonatomic, weak, nullable) id target;
+@property (nonatomic, nullable) SEL action;
+@property (nonatomic, readonly, nullable) id clickedLink;   /* during the action */
+- (void)trellisApplyDeclarations:(NSDictionary<NSString *, NSString *> *)declarations;
+@end
+
 TR_EXTERN NSString *const TRTextAreaFormatDidChangeNotification;
 
 NS_ASSUME_NONNULL_END

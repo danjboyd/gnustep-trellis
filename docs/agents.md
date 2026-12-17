@@ -572,9 +572,13 @@ A custom view whose height depends on its width (a text view at natural
 height, say) can implement `-trellisSizeForWidth:` (the `TRSizeForWidth`
 protocol in TRViewMeasure.h). Trellis calls it with the width on offer,
 or `CGFLOAT_MAX` for the view's max-content size, and lays it out in one
-pass. This is the way to put rendered Markdown, chat bubbles or any
-custom-drawn text in a layout: return the height your drawing needs at
-that width, and call `-[TRBoxView invalidateSubview:]` when the content
-changes. Without it, a custom view is measured by its intrinsic content
+pass. This is the way to put custom-drawn content (chat bubbles, a
+chart) in a layout: return the height your drawing needs at that width,
+and call `-[TRBoxView invalidateSubview:]` when the content changes. For
+rendered Markdown or any other attributed string, use `<rich-text>`
+instead (since 0.13): set its `attributedString` (or `bind=` it) and it
+shows the text read-only, selectable and copyable, at its height for the
+width it gets; `action=` receives link clicks (`clickedLink`). Trellis
+renders no Markdown itself: the app makes the string. Without it, a custom view is measured by its intrinsic content
 size (or its frame). Outlets bind by KVC, so an `IBOutlet` ivar `_title` serves
 `id="title"`, and lint accepts it.

@@ -4260,6 +4260,14 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       [[ta undoManager] removeAllActions];
       v = ta;
     }
+  else if ([n isEqualToString: @"rich-text"])
+    {
+      /* The app sets the attributed string (or binds it); text in the
+         markup is a plain stand-in until then. */
+      TRRichText *rt = [[TRRichText alloc] initWithFrame: NSMakeRect(0, 0, 200, 20)];
+      [rt setString: a[@"value"] ?: text ?: @""];
+      v = rt;
+    }
   else if ([n isEqualToString: @"field"])
     {
       if (a[@"kind"] && ![TRFieldKinds() containsObject: a[@"kind"]])
@@ -4810,7 +4818,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Action. */
   NSString *action = (roleActionAsProp || [v isKindOfClass: [TRTableView class]]) ? nil : a[@"action"];   /* a table took its own */
-  if (action && ([v isKindOfClass: [TRPopover class]] || [v isKindOfClass: [TRTokenField class]]))
+  if (action && ([v isKindOfClass: [TRPopover class]] || [v isKindOfClass: [TRTokenField class]]
+                 || [v isKindOfClass: [TRRichText class]]))
     {
       if (!TRActionAllowed(action))
         {

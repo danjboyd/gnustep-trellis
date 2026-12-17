@@ -12,6 +12,7 @@
 #import <objc/runtime.h>
 #import "TRPopover+Internal.h"
 #import "TRTokenField.h"
+#import "TRTextArea.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static char kTRBindingSpecKey, kTRBindingObserversKey, kTRBoundListKey;
@@ -136,6 +137,13 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
       NSArray *t = [value isKindOfClass: [NSArray class]] ? value
         : ([value isKindOfClass: [NSString class]] ? [TRTokenField tokensFromString: value] : @[]);
       if (![[(TRTokenField *)v tokens] isEqual: t]) [(TRTokenField *)v setTokens: t];
+      return;
+    }
+  if ([v isKindOfClass: [TRRichText class]])
+    {
+      NSAttributedString *as = [value isKindOfClass: [NSAttributedString class]] ? value
+        : [[NSAttributedString alloc] initWithString: value == nil || value == [NSNull null] ? @"" : [value description]];
+      if (![[(TRRichText *)v attributedString] isEqualToAttributedString: as]) [(TRRichText *)v setAttributedString: as];
       return;
     }
   if ([v isKindOfClass: [NSTextView class]])

@@ -1173,3 +1173,184 @@ static NSString *TRHTMLAttribute(NSString *tagBody, NSString *name)
   [self setNeedsDisplay: YES];
 }
 @end
+
+/* ---- <rich-text> -------------------------------------------------------- */
+
+@implementation TRRichText
+{
+  NSAttributedString *_source;   /* as the app gave it: restyling starts here */
+  NSFont *_baseFont;
+  NSColor *_baseColor;
+  id _clickedLink;
+}
+
+- (instancetype)initWithFrame:(NSRect)frame
+{
+  if ((self = [super initWithFrame: frame]) != nil)
+    {
+      _source = [NSAttributedString new];
+      [self setRichText: YES];
+      [self setImportsGraphics: NO];
+      [self setEditable: NO];
+      [self setSelectable: YES];
+      [self setDrawsBackground: NO];
+      [self setVerticallyResizable: NO];
+      [self setHorizontallyResizable: NO];
+      [self setTextContainerInset: NSZeroSize];
+      [[self textContainer] setLineFragmentPadding: 0];   /* the text lines up with the labels around it */
+      [[self textContainer] setWidthTracksTextView: YES];
+      [[self textContainer] setHeightTracksTextView: NO];
+      [[self textContainer] setContainerSize: NSMakeSize(NSWidth(frame), 1e7)];
+    }
+  return self;
+}
+
+- (NSFont *)tr_baseFont { return _baseFont ?: [NSFont systemFontOfSize: 0]; }
+- (NSColor *)tr_baseColor { return _baseColor ?: [NSColor controlTextColor]; }
+
+/* The app's string with the element's font and colour under runs that
+   have none. */
+- (NSAttributedString *)tr_styled
+{
+  NSMutableAttributedString *m = [_source mutableCopy];
+  NSRange all = NSMakeRange(0, [m length]);
+  NSFont *f = [self tr_baseFont];
+  NSColor *c = [self tr_baseColor];
+  /* By hand: gnustep-base has no -enumerateAttribute:…usingBlock:. */
+  NSString *keys[2] = { NSFontAttributeName, NSForegroundColorAttributeName };
+  id values[2] = { f, c };
+  for (int k = 0; k < 2; k++)
+    for (NSUInteger i = 0; i < all.length; )
+      {
+        NSRange r;
+        id v = [_source attribute: keys[k] atIndex: i longestEffectiveRange: &r inRange: all];
+        if (v == nil) [m addAttribute: keys[k] value: values[k] range: r];
+        i = NSMaxRange(r);
+      }
+  return m;
+}
+
+- (void)tr_render
+{
+  [[self textStorage] setAttributedString: [self tr_styled]];
+  [self setSelectedRange: NSMakeRange(0, 0)];
+  NSView *sup = [self superview];
+  if ([sup isKindOfClass: [TRBoxView class]]) [(TRBoxView *)sup invalidateSubview: self];
+  [self setNeedsDisplay: YES];
+}
+
+- (NSAttributedString *)attributedString { return [_source copy]; }
+- (void)setAttributedString:(NSAttributedString *)s
+{
+  _source = s ? [s copy] : [NSAttributedString new];
+  [self tr_render];
+}
+- (void)setString:(NSString *)string
+{
+  [self setAttributedString: [[NSAttributedString alloc] initWithString: string ?: @""]];
+}
+
+- (NSSize)trellisSizeForWidth:(CGFloat)width
+{
+  NSAttributedString *s = [[self textStorage] length] ? [self textStorage]
+    : [[NSAttributedString alloc] initWithString: @" " attributes: @{ NSFontAttributeName: [self tr_baseFont] }];
+  /* Measured on a copy, so the live layout isn't disturbed. */
+  NSTextStorage *ts = [[NSTextStorage alloc] initWithAttributedString: s];
+  NSLayoutManager *lm = [NSLayoutManager new];
+  NSTextContainer *tc = [[NSTextContainer alloc] initWithContainerSize: NSMakeSize(MAX(1, width), 1e7)];
+  [tc setLineFragmentPadding: 0];
+  [lm addTextContainer: tc];
+  [ts addLayoutManager: lm];
+  [lm glyphRangeForTextContainer: tc];
+  NSRect used = [lm usedRectForTextContainer: tc];
+  /* Max-content (a width like CGFLOAT_MAX): the longest line, as a
+     label's. */
+  CGFloat w = width >= 1e6 ? ceil(used.size.width) : width;
+  if ([[self textStorage] length] == 0 && width >= 1e6) w = 0;
+  return NSMakeSize(w, ceil(used.size.height));
+}
+
+/* Not a Tab stop (a transcript of messages would be all stops); a click
+   still selects. */
+- (BOOL)canBecomeKeyView { return NO; }
+
+- (id)clickedLink { return _clickedLink; }
+- (void)clickedOnLink:(id)link atIndex:(NSUInteger)charIndex
+{
+  if (_action != NULL)
+    {
+      _clickedLink = link;
+      [NSApp sendAction: _action to: _target from: self];
+      _clickedLink = nil;
+      return;
+    }
+#ifdef GNUSTEP
+  /* gnustep-gui's asks only a delegate; Cocoa's then opens the URL. */
+  id d = [self delegate];
+  if ([d respondsToSelector: @selector(textView:clickedOnLink:atIndex:)]
+      && [(id<NSTextViewDelegate>)d textView: self clickedOnLink: link atIndex: charIndex]) return;
+  NSURL *u = [link isKindOfClass: [NSURL class]] ? link
+    : ([link isKindOfClass: [NSString class]] ? [NSURL URLWithString: link] : nil);
+  if ([[u scheme] length]) [[NSWorkspace sharedWorkspace] openURL: u];
+#else
+  [super clickedOnLink: link atIndex: charIndex];
+#endif
+}
+
+/* The character under a point if it's in a link, else NSNotFound (past
+   a line's end isn't). */
+- (NSUInteger)tr_linkIndexAtPoint:(NSPoint)p
+{
+  NSLayoutManager *lm = [self layoutManager];
+  NSTextContainer *tc = [self textContainer];
+  NSTextStorage *ts = [self textStorage];
+  if (lm == nil || tc == nil || [ts length] == 0) return NSNotFound;
+  NSPoint o = [self textContainerOrigin];
+  p.x -= o.x; p.y -= o.y;
+  NSUInteger g = [lm glyphIndexForPoint: p inTextContainer: tc fractionOfDistanceThroughGlyph: NULL];
+  if (!NSPointInRect(p, [lm boundingRectForGlyphRange: NSMakeRange(g, 1) inTextContainer: tc])) return NSNotFound;
+  NSUInteger i = [lm characterIndexForGlyphAtIndex: g];
+  if (i >= [ts length] || [ts attribute: NSLinkAttributeName atIndex: i effectiveRange: NULL] == nil) return NSNotFound;
+  return i;
+}
+
+/* A press on a link opens it on release over the same link, as GTK's
+   and WinUI's do (gnustep-gui's text view only tells a delegate). A
+   press elsewhere selects. */
+- (void)mouseDown:(NSEvent *)event
+{
+  NSUInteger i = [self tr_linkIndexAtPoint: [self convertPoint: [event locationInWindow] fromView: nil]];
+  if (i == NSNotFound) { [super mouseDown: event]; return; }
+  NSRange linkRange;
+  id link = [[self textStorage] attribute: NSLinkAttributeName atIndex: i effectiveRange: &linkRange];
+  NSEvent *e = event;
+  while ([e type] != NSEventTypeLeftMouseUp)
+    {
+      e = [[self window] nextEventMatchingMask: NSLeftMouseUpMask | NSLeftMouseDraggedMask
+                                     untilDate: [NSDate distantFuture] inMode: NSEventTrackingRunLoopMode dequeue: YES];
+      if (e == nil) return;
+    }
+  NSUInteger j = [self tr_linkIndexAtPoint: [self convertPoint: [e locationInWindow] fromView: nil]];
+  if (j != NSNotFound && NSLocationInRange(j, linkRange)) [self clickedOnLink: link atIndex: i];
+}
+
+- (void)trellisApplyDeclarations:(NSDictionary *)decls
+{
+  /* The whole style each time: what it no longer says goes back to the default. */
+  NSString *v;
+  _baseFont = nil;
+  _baseColor = nil;
+  if ((v = decls[@"font-size"]) != nil || decls[@"font-weight"] != nil || decls[@"font-style"] != nil)
+    {
+      CGFloat size = v ? [v doubleValue] : [[self tr_baseFont] pointSize];
+      NSString *w = decls[@"font-weight"], *fs = decls[@"font-style"];
+      NSFont *f = [NSFont systemFontOfSize: size];
+      NSFontManager *fm = [NSFontManager sharedFontManager];
+      if (w && ([w isEqualToString: @"bold"] || [w integerValue] >= 600)) f = [fm convertFont: f toHaveTrait: NSBoldFontMask];
+      if (fs && ([fs isEqualToString: @"italic"] || [fs hasPrefix: @"oblique"])) f = [fm convertFont: f toHaveTrait: NSItalicFontMask];
+      _baseFont = f;
+    }
+  if ((v = decls[@"color"]) != nil && TRColorFromCSS(v)) _baseColor = TRColorFromCSS(v);
+  [self tr_render];
+}
+@end

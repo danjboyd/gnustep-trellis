@@ -337,6 +337,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/press-lost.m -o obj/gui-tests/press-lost $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-edge.m -o obj/gui-tests/menu-edge $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textview-leak.m -o obj/gui-tests/textview-leak $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rich-text-element.m -o obj/gui-tests/rich-text-element $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/preview.m -o obj/gui-tests/preview $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/notifications.m -o obj/gui-tests/notifications $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/editable-label.m -o obj/gui-tests/editable-label $(GUI_TEST_LIBS)
@@ -572,6 +573,10 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/menu-edge.log | grep -E "^FAIL|MENUEDGE"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/textview-leak > obj/gui-tests/textview-leak.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/textview-leak.log | grep -E "^FAIL|TEXTVIEWLEAK"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/rich-text-element > obj/gui-tests/rich-text-element.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/rich-text-element.log | grep -E "^FAIL|RICHTEXTEL"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/rich-text-element -GSTheme Adwaita > obj/gui-tests/rich-text-element-adwaita.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/rich-text-element-adwaita.log | grep -E "^FAIL|RICHTEXTEL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/launch-focus > obj/gui-tests/launch-focus.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/launch-focus.log | grep -E "^FAIL|LAUNCHFOCUS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border > obj/gui-tests/scroll-border.log 2>&1 || status=1; \

@@ -23,6 +23,11 @@
 #import "TRTextArea.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
+
+/* TRLoader.m: the content size of a <scroll> sized by its content. */
+@interface TRScrollBox (TRFitContent)
+- (TRSize)tr_contentSizeForWidth:(TRFloat)w;
+@end
 #include <time.h>
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
@@ -1470,6 +1475,7 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
 
 /* A style was pushed to a leaf's text: its measure cache knows. */
 static void TRNoteTextStyle(TRBoxView *box, NSView *view, TRStyle *st);
+static void TRSyncScrollMeasure(TRNode *n, NSView *view);
 
 /* What a leaf's measured size depends on, read without allocating. It
    replaces TRContentSignature() in the per-pass check, which built a
@@ -2744,6 +2750,7 @@ static NSInteger gTRVeils;   /* live veils: TRRefreshVeils walks nothing while t
   BOOL ok = TRNodeApplyDeclarations(n, declarations, error);
   TRApplyTextStyle(view, n.style.otherDeclarations);
   TRNoteTextStyle(self, view, n.style);
+  TRSyncScrollMeasure(n, view);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
   if (before == nil || n->_conditions != nil || ![TRLayoutText(n.style) isEqualToString: before])
     {
@@ -2762,6 +2769,30 @@ static void TRNoteTextStyle(TRBoxView *box, NSView *view, TRStyle *st)
   if (tc) tc->_textStyle = st;
 }
 
+/* A <scroll> with auto height and a max-height is as tall as its content,
+   clamped by min-height and max-height, as in CSS (a chat box that grows a
+   line at a time, then scrolls). Any other scroll has no intrinsic size:
+   it lays out as an empty box, sized by its style. */
+static void TRSyncScrollMeasure(TRNode *n, NSView *view)
+{
+  if (![view isKindOfClass: [TRScrollBox class]]) return;
+  TRStyle *st = n.style;
+  BOOL fit = st.height.unit == TRUnitAuto
+             && st.maxHeight.unit != TRUnitUndefined && st.maxHeight.unit != TRUnitAuto;
+  if (fit == (n.measureBlock != nil)) return;
+  if (!fit)
+    {
+      n.measureBlock = nil;
+      return;
+    }
+  __weak TRScrollBox *weakScroll = (TRScrollBox *)view;
+  n.measureBlock = ^TRSize(TRSize avail, TRMeasureMode wm, TRMeasureMode hm) {
+    TRScrollBox *sv = weakScroll;
+    if (sv == nil) return TRSizeMake(0, 0);
+    return [sv tr_contentSizeForWidth: wm == TRMeasureModeUndefined ? TRUndefined : avail.width];
+  };
+}
+
 - (void)trellisSetParsedStyle:(TRStyle *)style forSubview:(NSView *)view
 {
   TRNode *n = [self nodeForSubview: view];
@@ -2769,6 +2800,7 @@ static void TRNoteTextStyle(TRBoxView *box, NSView *view, TRStyle *st)
   n.style = style;
   TRApplyTextStyle(view, n.style.otherDeclarations);
   TRNoteTextStyle(self, view, n.style);
+  TRSyncScrollMeasure(n, view);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
   [_signatures removeObjectForKey: view];
   [self scheduleLayout];

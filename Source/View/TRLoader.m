@@ -281,6 +281,7 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   BOOL _boxAsked;          /* -layoutContent called for the content box's own layout */
   BOOL _autohide;          /* GNUstep: -autohidesScrollers, which Trellis does itself */
   TRScrollChrome *_chrome; /* its border and background, when styled */
+  CGFloat _fitHeight;      /* content height last measured for a fitting scroll (-1 none) */
 }
 
 /* border and border-radius on a <scroll> (aimanager-next's note boxes):
@@ -403,6 +404,7 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
   if ((self = [super initWithFrame: frame]) != nil)
     {
       _overlay = -1;
+      _fitHeight = -1;
       _box = [TRBoxView boxWithStyle: @"flex-direction: column"];
       [self setHasVerticalScroller: YES];
       [self setHasHorizontalScroller: NO];
@@ -531,11 +533,43 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
       [_box.node layoutWithAvailableSize: TRSizeMake(width, NAN) direction: [_box inheritedLayoutDirection]];
     }
   CGFloat h = MAX(ceil(_box.node.layoutFrame.height), cs.height);
+  /* A scroll sized by its content (-tr_contentSizeForWidth:): when the
+     content's height changes (a <textarea> gains a line), the box around
+     the scroll measures it again. */
+  TRNode *sn = [self tr_styleNode];
+  if (sn.measureBlock != nil && _fitHeight >= 0
+      && fabs(ceil(_box.node.layoutFrame.height) - _fitHeight) > 0.5)
+    {
+      _fitHeight = ceil(_box.node.layoutFrame.height);
+      [sn markDirty];
+      [(TRBoxView *)sv setNeedsTrellisLayout];
+    }
   /* The box lays itself out when its size changes (-setFrame:); lay out
      here only when it didn't, so a resize isn't laid out twice. */
   NSSize old = [_box frame].size;
   [_box setFrame: NSMakeRect(0, 0, width, h)];
   if (NSEqualSizes(old, [_box frame].size)) [_box layoutTrellis];
+}
+
+/* The size of a scroll whose height is its content's (auto height and a
+   max-height; the box around it measures it with this): the content laid
+   out at the width it would have, less a legacy scroller's column, and
+   that content's height. The box clamps it by min-height and max-height,
+   and the scroll scrolls past max-height. */
+- (TRSize)tr_contentSizeForWidth:(TRFloat)w
+{
+  CGFloat reserve = 0;
+  if (_overlay != 1 && [self hasVerticalScroller] && NSWidth([self frame]) > 0)
+    {
+      CGFloat l, r, lo, hi;
+      [self tr_insetsLeft: &l right: &r low: &lo high: &hi];
+      reserve = MAX(0, NSWidth([self frame]) - l - r - [self contentSize].width);
+    }
+  TRFloat cw = isnan(w) ? TRUndefined : MAX(0, w - reserve);
+  [_box.node layoutWithAvailableSize: TRSizeMake(cw, TRUndefined) direction: [_box inheritedLayoutDirection]];
+  TRRect f = _box.node.layoutFrame;
+  _fitHeight = ceil(f.height);
+  return TRSizeMake(isnan(w) ? ceil(f.width) + reserve : w, _fitHeight);
 }
 
 /* GNUstep's -setFrame: does not go through -setFrameSize:, so both; on

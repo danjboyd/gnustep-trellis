@@ -396,6 +396,11 @@ it a row. Lint reports this as `stretched`.
   `<scroll horizontal="auto">`. The content takes its natural width and
   scrolls sideways when it doesn't fit. Text in it doesn't wrap unless
   its box has a width.
+- **A box that grows with its text (a chat composer):** give the
+  `<scroll>` a `max-height` and no `height`:
+  `<scroll style="flex: 1; min-height: 22px; max-height: 132px"><textarea rows="1"/></scroll>`.
+  It is as tall as its content, from `min-height` up to `max-height`,
+  then scrolls. A scroll without `max-height` is sized by its style only.
 - **Filter chips:** a row of `<button kind="pill" checked="no"
   action="filterChanged:">Waiting</button>`, not `<tag>` (a tag is a status
   label: no action, no focus). Read `[sender state]` in the action; the

@@ -5,7 +5,8 @@
    two). Loads one, a subclass of the app's and a <textarea> 200 times
    each in one window and checks the heap (glibc's in-use bytes) grows by
    less than 2 KB a load; a text view the app makes itself still works and
-   is freed. Prints TEXTVIEWLEAK OK. */
+   is freed; an app's own subclass of TRTextView is freed with its ivars.
+   Prints TEXTVIEWLEAK OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -24,6 +25,20 @@ static void Expect(const char *what, BOOL ok)
 @interface AppTextView : NSTextView
 @end
 @implementation AppTextView
+@end
+
+/* An app's own text view on TRTextView, made by the app, with an ivar. */
+@interface Payload : NSObject
+@end
+@implementation Payload
+@end
+@interface ChatView : TRTextView
+{
+@public
+  Payload *payload;
+}
+@end
+@implementation ChatView
 @end
 
 static void Spin(void) { [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.005]]; }
@@ -95,6 +110,41 @@ int main(void)
       Spin();
       Expect("and is freed", gone == nil);
     }
+  /* TRTextView: an app's subclass, made with -initWithFrame:, is freed
+     whole: its ivars released, and the heap flat. */
+  {
+    __weak Payload *held = nil;
+    __weak ChatView *gone = nil;
+#if defined(__GLIBC__)
+    size_t at = 0;
+#endif
+    for (int r = 1; r <= 220; r++)
+      {
+        @autoreleasepool
+          {
+            ChatView *cv = [[ChatView alloc] initWithFrame: NSMakeRect(0, 0, 300, 200)];
+            cv->payload = [Payload new];
+            [[w contentView] addSubview: cv];
+            [cv setString: @"a message\nanother"];
+            [w display];
+            if (r == 220) { held = cv->payload; gone = cv; }
+            [cv removeFromSuperview];
+          }
+        @autoreleasepool { Spin(); }
+#if defined(__GLIBC__)
+        if (r == 20) { struct mallinfo2 mi = mallinfo2(); at = mi.uordblks + mi.hblkhd; }
+#endif
+      }
+    char what[200];
+#if defined(__GLIBC__)
+    struct mallinfo2 mi = mallinfo2();
+    double kb = ((double)(mi.uordblks + mi.hblkhd) - (double)at) / 1024.0 / 200;
+    snprintf(what, sizeof what, "an app's TRTextView subclass: freed with its ivars, the heap under 2 KB a view (%.2f)", kb);
+    Expect(what, gone == nil && held == nil && kb < 2.0);
+#else
+    Expect("an app's TRTextView subclass: freed with its ivars", gone == nil && held == nil);
+#endif
+  }
   [w close];
   printf("%s\n", gFail ? "TEXTVIEWLEAK FAIL" : "TEXTVIEWLEAK OK");
   return gFail;

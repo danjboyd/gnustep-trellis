@@ -62,6 +62,55 @@ static NSString *const TRSlantAttribute = @"TRSlant";
 }
 @end
 
+#ifdef GNUSTEP
+/* GNUstep's -[NSTextView dealloc], for a view that made its own text
+   network, sets the view's class to NSTextView and returns, to finish in a
+   second -dealloc when the network lets go of it. Setting the class drops
+   libobjc2's per-object hidden class, which holds the view's associated
+   objects (Trellis's source element and markup) and is freed only as part
+   of the object's own destruction: about 15 KB lost per text area (Card
+   Table). Take the network apart here instead, with its container no
+   longer holding the view, so NSTextView's -dealloc finds no text storage
+   and runs once, as an ordinary object's does. Only a network the view
+   made itself (one layout manager, one container: -initWithFrame:'s);
+   TRLoader calls this too, for a <view type="NSTextView"> (about 8 KB a
+   view: cardtable's endurance round). */
+void TRTextViewTakeApartOwnNetwork(__unsafe_unretained NSTextView *tv)
+{
+  /* tv is being deallocated: never retained here (ARC would release it
+     again, and dealloc it twice). */
+  NSTextContainer *tc = [tv textContainer];
+  NSLayoutManager *lm = (NSLayoutManager *)[tc layoutManager];
+  if (tc == nil || [[lm textContainers] count] != 1 || [[[lm textStorage] layoutManagers] count] != 1) return;
+  Ivar held = class_getInstanceVariable([NSTextContainer class], "_textView");
+  /* Read and clear the ivar as raw memory: no retain or release of a view
+     that is already being deallocated. */
+  __unsafe_unretained id *slot = held == NULL ? NULL
+    : (__unsafe_unretained id *)(void *)((char *)(__bridge void *)tc + ivar_getOffset(held));
+  if (slot != NULL && *slot == tv)
+    {
+      /* The container's reference is the one -initWithFrame: gave back;
+         forget it without a release, as the container's own -dealloc
+         would have sent us. */
+      [[NSNotificationCenter defaultCenter] removeObserver: tc
+                                                      name: NSViewFrameDidChangeNotification
+                                                    object: tv];
+      *slot = nil;
+      [tv setTextContainer: nil];   /* releases the text storage, and with it the network */
+    }
+}
+
+#endif
+
+@implementation TRTextView
+#ifdef GNUSTEP
+- (void)dealloc
+{
+  TRTextViewTakeApartOwnNetwork(self);
+}
+#endif
+@end
+
 @implementation TRTextArea
 {
   CGFloat _lineHeight;   /* CSS line-height in points, 0 for normal */
@@ -131,49 +180,6 @@ static NSString *const TRMarkAttribute = @"TRMark";
   [self setNeedsDisplay: YES];
 }
 
-#ifdef GNUSTEP
-/* GNUstep's -[NSTextView dealloc], for a view that made its own text
-   network, sets the view's class to NSTextView and returns, to finish in a
-   second -dealloc when the network lets go of it. Setting the class drops
-   libobjc2's per-object hidden class, which holds the view's associated
-   objects (Trellis's source element and markup) and is freed only as part
-   of the object's own destruction: about 15 KB lost per text area (Card
-   Table). Take the network apart here instead, with its container no
-   longer holding the view, so NSTextView's -dealloc finds no text storage
-   and runs once, as an ordinary object's does. Only a network the view
-   made itself (one layout manager, one container: -initWithFrame:'s);
-   TRLoader calls this too, for a <view type="NSTextView"> (about 8 KB a
-   view: cardtable's endurance round). */
-void TRTextViewTakeApartOwnNetwork(__unsafe_unretained NSTextView *tv)
-{
-  /* tv is being deallocated: never retained here (ARC would release it
-     again, and dealloc it twice). */
-  NSTextContainer *tc = [tv textContainer];
-  NSLayoutManager *lm = (NSLayoutManager *)[tc layoutManager];
-  if (tc == nil || [[lm textContainers] count] != 1 || [[[lm textStorage] layoutManagers] count] != 1) return;
-  Ivar held = class_getInstanceVariable([NSTextContainer class], "_textView");
-  /* Read and clear the ivar as raw memory: no retain or release of a view
-     that is already being deallocated. */
-  __unsafe_unretained id *slot = held == NULL ? NULL
-    : (__unsafe_unretained id *)(void *)((char *)(__bridge void *)tc + ivar_getOffset(held));
-  if (slot != NULL && *slot == tv)
-    {
-      /* The container's reference is the one -initWithFrame: gave back;
-         forget it without a release, as the container's own -dealloc
-         would have sent us. */
-      [[NSNotificationCenter defaultCenter] removeObserver: tc
-                                                      name: NSViewFrameDidChangeNotification
-                                                    object: tv];
-      *slot = nil;
-      [tv setTextContainer: nil];   /* releases the text storage, and with it the network */
-    }
-}
-
-- (void)dealloc
-{
-  TRTextViewTakeApartOwnNetwork(self);
-}
-#endif
 
 - (instancetype)initWithFrame:(NSRect)frame
 {

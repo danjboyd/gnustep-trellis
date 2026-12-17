@@ -20,7 +20,19 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface TRTextArea : NSTextView <TRSizeForWidth>
+/* An NSTextView with no look of its own that is freed whole (since
+   0.13), for an app's own text views to inherit from. On GNUstep, an
+   NSTextView that made its own text network (-initWithFrame:) changes
+   its class in -dealloc and finishes later, so a subclass's ivars and
+   associated objects, and the network itself, were never released
+   (cardtable: 19 KB per conversation view). TRTextView takes its own
+   network apart first, so it is deallocated once, as any object is. On
+   macOS it is plain NSTextView. Trellis's own text views already do this
+   (<textarea>, <view type="NSTextView">). */
+@interface TRTextView : NSTextView
+@end
+
+@interface TRTextArea : TRTextView <TRSizeForWidth>
 @property (nonatomic, copy, nullable) NSString *placeholderString;
 @property (nonatomic) NSUInteger minimumLines;   /* rows=; default 3 */
 /* Tab and Shift-Tab move focus, as a form field's do (AdwEntryRow, a

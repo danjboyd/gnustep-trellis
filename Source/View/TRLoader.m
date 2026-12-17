@@ -947,37 +947,62 @@ static NSRect TRIndicatorBox(NSButton *b)
   else
     {
       NSInteger W = (NSInteger)ceil(MAX(3 * NSHeight(f), 48)), H = (NSInteger)ceil(NSHeight(f));
-      NSBitmapImageRep *rep = H > 0 ? [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: W pixelsHigh: H
-                                                                         bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
-                                                                        colorSpaceName: NSDeviceRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0] : nil;
-      NSGraphicsContext *ctx = rep ? [NSGraphicsContext graphicsContextWithBitmapImageRep: rep] : nil;
-      if (ctx)
+      NSButtonCell *c = [[b cell] copy];
+      [c setTitle: @""];
+      [c setState: NSOffState];
+      [c setHighlighted: NO];
+      [c setShowsFirstResponder: NO];   /* GNUstep's own dotted rect round the cell */
+      NSBitmapImageRep *rep = nil;
+      if (H > 0)
         {
-          memset([rep bitmapData], 0, (size_t)([rep bytesPerRow] * H));
-          NSButtonCell *c = [[b cell] copy];
-          [c setTitle: @""];
-          [c setState: NSOffState];
-          [c setHighlighted: NO];
-          [c setShowsFirstResponder: NO];   /* GNUstep's own dotted rect round the cell */
-          [NSGraphicsContext saveGraphicsState];
-          [NSGraphicsContext setCurrentContext: ctx];
+#ifdef GNUSTEP
+          /* gnustep-back 0.32.0 gives +graphicsContextWithBitmapImageRep: no
+             surface: nothing is drawn, and -flushGraphics crashes in XFlush
+             with no display (cardtable). An image's focus draws on every
+             version; the pixels are read back from it. */
+          NSImage *img = [[NSImage alloc] initWithSize: NSMakeSize(W, H)];
+          [img lockFocus];
+          [[NSColor clearColor] set];
+          NSRectFillUsingOperation(NSMakeRect(0, 0, W, H), NSCompositeCopy);
           [c drawWithFrame: NSMakeRect(0, 0, W, H) inView: b];
-          [ctx flushGraphics];
-          [NSGraphicsContext restoreGraphicsState];
+          rep = [[NSBitmapImageRep alloc] initWithFocusedViewRect: NSMakeRect(0, 0, W, H)];
+          [img unlockFocus];
+#else
+          rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: W pixelsHigh: H
+                                                     bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                                    colorSpaceName: NSDeviceRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
+          NSGraphicsContext *ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep: rep];
+          if (ctx == nil) rep = nil;
+          else
+            {
+              memset([rep bitmapData], 0, (size_t)([rep bytesPerRow] * H));
+              [NSGraphicsContext saveGraphicsState];
+              [NSGraphicsContext setCurrentContext: ctx];
+              [c drawWithFrame: NSMakeRect(0, 0, W, H) inView: b];
+              [ctx flushGraphics];
+              [NSGraphicsContext restoreGraphicsState];
+            }
+#endif
+        }
+      if (rep != nil && [rep bitsPerSample] == 8 && [rep samplesPerPixel] >= 3 && ![rep isPlanar])
+        {
           /* Painted: unlike the right half, where only the cell's own
              background (or nothing) is, as the title is empty. */
-          NSInteger minX = W, maxX = -1, minY = H, maxY = -1;
+          NSInteger RW = MIN(W, [rep pixelsWide]), RH = MIN(H, [rep pixelsHigh]);
+          NSInteger spp = [rep samplesPerPixel], bpp = [rep bitsPerPixel] / 8;
+          BOOL alpha = [rep hasAlpha] && spp >= 4;
+          NSInteger minX = RW, maxX = -1, minY = RH, maxY = -1;
           unsigned char *px = [rep bitmapData];
           NSInteger bpr = [rep bytesPerRow];
-          unsigned char *bg = px + (H / 2) * bpr + (W * 3 / 4) * 4;
-          for (NSInteger y = 0; y < H; y++)
-            for (NSInteger x = 0; x < W; x++)
+          unsigned char *bg = px + (RH / 2) * bpr + (RW * 3 / 4) * bpp;
+          for (NSInteger y = 0; y < RH; y++)
+            for (NSInteger x = 0; x < RW; x++)
               {
-                unsigned char *p = px + y * bpr + x * 4;
+                unsigned char *p = px + y * bpr + x * bpp;
                 /* Clearly painted, not a faint antialiased edge: on a
                    transparent background, mostly opaque; on the cell's own,
                    a clear change of colour. */
-                BOOL painted = bg[3] < 32 ? p[3] > 96
+                BOOL painted = alpha && bg[3] < 32 ? p[3] > 96
                              : abs(p[0] - bg[0]) + abs(p[1] - bg[1]) + abs(p[2] - bg[2]) > 60;
                 if (painted)
                   { minX = MIN(minX, x); maxX = MAX(maxX, x); minY = MIN(minY, y); maxY = MAX(maxY, y); }

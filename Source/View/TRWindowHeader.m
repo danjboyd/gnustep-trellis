@@ -6,6 +6,7 @@
 */
 
 #import "TRWindowHeader.h"
+#import <objc/runtime.h>
 #import "TRLoader.h"
 #import "TRBoxView.h"
 #import "TRRoles.h"
@@ -31,6 +32,11 @@ static void TRSetWindowSubtitle(NSWindow *w, NSString *subtitle)
   if ([w respondsToSelector: @selector(setSubtitle:)]) [(id<TRWindowSubtitle>)w setSubtitle: subtitle ?: @""];
   else if ([w respondsToSelector: @selector(setGSThemeSubtitle:)]) [(id<TRThemeWindowHooks>)w setGSThemeSubtitle: subtitle ?: @""];
 }
+
+/* The header whose subtitle the window shows (compared, never messaged):
+   a header leaving the window clears only a subtitle it put there, so a
+   header swapped in first keeps its own. */
+static char kTRSubtitleOwnerKey;
 
 static NSUInteger gTRHeaderSerial;
 
@@ -202,7 +208,7 @@ static BOOL TRThemeDrawsPopoverPanels(void)
 {
   _subtitle = [subtitle copy];
   if (_titleItem) { [self tr_updateTitleItem]; return; }
-  if (_installed) TRSetWindowSubtitle(_installed, _subtitle);
+  if (_installed) [self tr_claimWindowSubtitle: _installed];
 }
 
 - (NSArray *)items { return [_items copy]; }
@@ -403,7 +409,7 @@ static BOOL TRThemeDrawsPopoverPanels(void)
   if ([_order count] == 0)
     {
       if (_title && !_titleItem) [w setTitle: _title];
-      if (_subtitle && !_titleItem) TRSetWindowSubtitle(w, _subtitle);
+      [self tr_claimWindowSubtitle: w];
       _installed = w;
       return;
     }
@@ -424,14 +430,31 @@ static BOOL TRThemeDrawsPopoverPanels(void)
   [_toolbar setDisplayMode: anyNative ? NSToolbarDisplayModeIconAndLabel : NSToolbarDisplayModeIconOnly];
   [w setToolbar: _toolbar];
   if (_title && !_titleItem) [w setTitle: _title];
-  if (_subtitle && !_titleItem) TRSetWindowSubtitle(w, _subtitle);
+  [self tr_claimWindowSubtitle: w];
   _installed = w;
+}
+
+/* The window shows this header's subtitle, or none: a header without one
+   doesn't leave the subtitle an earlier header set (with the title in the
+   header's first item, the item shows it and the window none). */
+- (void)tr_claimWindowSubtitle:(NSWindow *)w
+{
+  NSString *s = _titleItem ? nil : _subtitle;
+  TRSetWindowSubtitle(w, s);
+  objc_setAssociatedObject(w, &kTRSubtitleOwnerKey,
+                           [s length] ? [NSValue valueWithPointer: (__bridge void *)self] : nil,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 - (void)tr_uninstall
 {
   if (_searchPanel != nil) [_searchPanel tr_close];
   NSWindow *w = _installed;
+  if (w != nil && [objc_getAssociatedObject(w, &kTRSubtitleOwnerKey) pointerValue] == (__bridge void *)self)
+    {
+      objc_setAssociatedObject(w, &kTRSubtitleOwnerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      TRSetWindowSubtitle(w, nil);
+    }
   /* Only a toolbar this header put there: with none (a title-only
      header), nil == nil cleared the window's toolbar while its content
      view was being removed, and a theme that tiles its decoration then

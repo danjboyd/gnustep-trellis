@@ -359,6 +359,53 @@ int main(void)
         [hw close];
       }
 
+      /* Swapping headers: one without a subtitle leaves the window with
+         none, whichever header came before (aimanager-next). */
+      {
+        HookWindow *sw = [[HookWindow alloc] initWithContentRect: NSMakeRect(0, 0, 600, 200) styleMask: NSWindowStyleMaskTitled
+                                                         backing: NSBackingStoreBuffered defer: NO];
+        [sw setReleasedWhenClosed: NO];
+        NSString *(^shown)(void) = ^NSString *(void) {
+          if ([sw respondsToSelector: @selector(subtitle)]) return [sw valueForKey: @"subtitle"] ?: @"";
+          return sw.themeSubtitle ?: @"";
+        };
+        NSView *(^load)(NSString *) = ^NSView *(NSString *m) {
+          NSError *e = nil;
+          return [TRLoader loadDocument: [TRMarkupDocument documentWithString: m name: @"sw.trellis" error: NULL]
+                                  owner: nil options: nil error: &e];
+        };
+        NSString *a = @"<column><window-header title=\"Hearing data pipeline\" subtitle=\"Projects\">"
+                      @"<button no-outlet=\"yes\" kind=\"primary\">New</button></window-header></column>";
+        NSString *b = @"<column><window-header title=\"Today\"/></column>";
+        NSString *c = @"<column><window-header title=\"Today\">"
+                      @"<button no-outlet=\"yes\" kind=\"primary\">New</button></window-header></column>";
+        [sw setContentView: load(a)];
+        BOOL setA = [shown() isEqualToString: @"Projects"];
+        [sw setContentView: load(b)];
+        BOOL clearB = [shown() length] == 0 && [[sw title] isEqualToString: @"Today"];
+        [sw setContentView: load(a)];
+        [sw setContentView: load(c)];
+        BOOL clearC = [shown() length] == 0;
+        [sw setContentView: load(a)];
+        [sw setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
+        BOOL clearGone = [shown() length] == 0;
+        /* A header that comes in before the old one leaves keeps its own. */
+        NSView *holder = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 600, 200)];
+        NSView *va = load(a), *vb = load(@"<column><window-header title=\"Inbox\" subtitle=\"3 unread\"/></column>");
+        [sw setContentView: holder];
+        [holder addSubview: va];
+        [holder addSubview: vb];
+        [va removeFromSuperview];
+        BOOL keepsNew = [shown() isEqualToString: @"3 unread"];
+        Expect("a header without a subtitle clears the one an earlier header set (title-only and with items)",
+               setA && clearB && clearC);
+        Expect("...a header leaving the window takes its subtitle with it, but not a newer header's",
+               clearGone && keepsNew);
+        if (!(setA && clearB && clearC && clearGone && keepsNew))
+          printf("     setA=%d clearB=%d clearC=%d gone=%d keepsNew=%d now=\"%s\"\n", setA, clearB, clearC, clearGone, keepsNew, [shown() UTF8String]);
+        [sw close];
+      }
+
       /* view-switcher kind: scope (which items) or view (the default).
          A pack's scope kind hands the look to the theme (winuitheme:
          a SelectorBar). */

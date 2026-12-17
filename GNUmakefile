@@ -342,6 +342,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-every-control.m -o obj/gui-tests/focus-every-control $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/template-icon-cache.m -o obj/gui-tests/template-icon-cache $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-paste.m -o obj/gui-tests/textarea-paste $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-autosave.m -o obj/gui-tests/header-autosave $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/preview.m -o obj/gui-tests/preview $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/notifications.m -o obj/gui-tests/notifications $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/editable-label.m -o obj/gui-tests/editable-label $(GUI_TEST_LIBS)
@@ -597,6 +598,10 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/textarea-paste.log | grep -E "^FAIL|TAPASTE|Segmentation"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-paste -GSTheme Adwaita > obj/gui-tests/textarea-paste-adwaita.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/textarea-paste-adwaita.log | grep -E "^FAIL|TAPASTE|Segmentation"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-autosave > obj/gui-tests/header-autosave.log 2>&1 || status=1; \
+	  grep -E "^FAIL|HEADERAUTOSAVE|Segmentation" obj/gui-tests/header-autosave.log; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-autosave -GSTheme Adwaita > obj/gui-tests/header-autosave-adwaita.log 2>&1 || status=1; \
+	  grep -E "^FAIL|HEADERAUTOSAVE|Segmentation" obj/gui-tests/header-autosave-adwaita.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/launch-focus > obj/gui-tests/launch-focus.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/launch-focus.log | grep -E "^FAIL|LAUNCHFOCUS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border > obj/gui-tests/scroll-border.log 2>&1 || status=1; \

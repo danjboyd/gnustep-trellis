@@ -114,6 +114,22 @@ static BOOL TRThemeDrawsPopoverPanels(void)
 }
 @end
 
+/* Puts a toolbar up or takes it down, keeping the window's autosaved
+   frame right. libs-gui's -setToolbar: nil shrinks the window while the
+   old toolbar still counts as visible, so the save that the resize
+   triggers takes the toolbar's height off a second time: a window with
+   a frame autosave name came back that much shorter at every launch
+   (aimanager-next). Saving again once the toolbar is set writes the
+   frame libs-gui means to keep (the frame less any toolbar now up). */
+static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
+{
+  [w setToolbar: toolbar];
+#ifdef GNUSTEP
+  NSString *name = [w frameAutosaveName];
+  if ([name length]) [w saveFrameUsingName: name];
+#endif
+}
+
 @implementation TRWindowHeader
 {
   NSMutableArray<NSView *> *_items;
@@ -428,7 +444,7 @@ static BOOL TRThemeDrawsPopoverPanels(void)
   [_toolbar setAutosavesConfiguration: NO];
   /* Native items show the toolbar's own caption under the icon. */
   [_toolbar setDisplayMode: anyNative ? NSToolbarDisplayModeIconAndLabel : NSToolbarDisplayModeIconOnly];
-  [w setToolbar: _toolbar];
+  TRSetWindowToolbar(w, _toolbar);
   if (_title && !_titleItem) [w setTitle: _title];
   [self tr_claimWindowSubtitle: w];
   _installed = w;
@@ -459,7 +475,7 @@ static BOOL TRThemeDrawsPopoverPanels(void)
      header), nil == nil cleared the window's toolbar while its content
      view was being removed, and a theme that tiles its decoration then
      (Adwaita) converted rects across the half-removed tree. */
-  if (w != nil && _toolbar != nil && [w toolbar] == _toolbar) [w setToolbar: nil];
+  if (w != nil && _toolbar != nil && [w toolbar] == _toolbar) TRSetWindowToolbar(w, nil);
   if (w != nil && _titlebarItem != nil && [w respondsToSelector: @selector(setGSThemeTitlebarAccessoryView:)])
     [(id<TRThemeWindowHooks>)w setGSThemeTitlebarAccessoryView: nil];
   _titlebarItem = nil;

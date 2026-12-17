@@ -94,6 +94,29 @@ NS_ASSUME_NONNULL_BEGIN
    script and style dropped) and replaces the text. */
 - (NSString *)tr_HTMLString;
 - (void)tr_setHTMLString:(NSString *)html;
+
+/* Pasting a picture or files (since 0.13): see TRTextAreaPasteDelegate.
+   -paste: calls this with the general pasteboard; YES when the delegate
+   took it. */
+- (BOOL)tr_offerPasteboard:(NSPasteboard *)pasteboard;
+/* Whether -paste: has something to do with this pasteboard: text the
+   textarea reads, or a picture or files its delegate is offered. */
+- (BOOL)tr_canPasteFromPasteboard:(NSPasteboard *)pasteboard;
+@end
+
+/* A textarea's delegate (the owner, when it implements one of these or
+   -textDidChange:) can take a pasted picture or files (since 0.13): a
+   screenshot, an image copied from a browser, files copied in a file
+   manager. When the pasteboard holds an image (anything NSImage reads)
+   or files, Paste (Ctrl/Cmd-V, the Edit menu, the context menu) asks
+   the delegate first, before the textarea pastes text; return YES when
+   you took it, and the textarea pastes nothing, or NO to have it paste
+   the pasteboard's text as usual. Paste is enabled for a pasteboard
+   holding only a picture or files when the delegate implements this.
+   Without it, a picture or files with no text are ignored, as before. */
+@protocol TRTextAreaPasteDelegate <NSObject>
+@optional
+- (BOOL)textArea:(NSTextView *)textArea pastePasteboard:(NSPasteboard *)pasteboard;
 @end
 
 /* <rich-text> (since 0.13): an attributed string shown as text, not

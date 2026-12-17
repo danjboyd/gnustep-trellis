@@ -4380,7 +4380,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (a[@"html"]) [ta tr_setHTMLString: a[@"html"]];
         }
       if (a[@"editable"] && !TRYes(a[@"editable"])) [ta setEditable: NO];
-      if (owner != nil && [owner respondsToSelector: @selector(textDidChange:)]) [ta setDelegate: owner];
+      if (owner != nil && ([owner respondsToSelector: @selector(textDidChange:)]
+                           || [owner respondsToSelector: @selector(textArea:pastePasteboard:)]))
+        [ta setDelegate: owner];
       [[ta undoManager] removeAllActions];
       v = ta;
     }

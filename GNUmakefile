@@ -341,6 +341,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-fit.m -o obj/gui-tests/scroll-fit $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-every-control.m -o obj/gui-tests/focus-every-control $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/template-icon-cache.m -o obj/gui-tests/template-icon-cache $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-paste.m -o obj/gui-tests/textarea-paste $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/preview.m -o obj/gui-tests/preview $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/notifications.m -o obj/gui-tests/notifications $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/editable-label.m -o obj/gui-tests/editable-label $(GUI_TEST_LIBS)
@@ -592,6 +593,10 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/template-icon-cache.log | grep -E "^FAIL|ICONCACHE|Segmentation"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/template-icon-cache -GSTheme Adwaita > obj/gui-tests/template-icon-cache-adwaita.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/template-icon-cache-adwaita.log | grep -E "^FAIL|ICONCACHE|Segmentation"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-paste > obj/gui-tests/textarea-paste.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/textarea-paste.log | grep -E "^FAIL|TAPASTE|Segmentation"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-paste -GSTheme Adwaita > obj/gui-tests/textarea-paste-adwaita.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/textarea-paste-adwaita.log | grep -E "^FAIL|TAPASTE|Segmentation"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/launch-focus > obj/gui-tests/launch-focus.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/launch-focus.log | grep -E "^FAIL|LAUNCHFOCUS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border > obj/gui-tests/scroll-border.log 2>&1 || status=1; \

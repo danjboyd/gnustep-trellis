@@ -7,9 +7,7 @@
 #import "TRTextArea.h"
 #import "TRBoxView.h"
 #import "TRRoles.h"
-#ifdef GNUSTEP
-#import <objc/runtime.h>
-#endif
+#import <objc/runtime.h>   /* sel_isEqual (macOS needs it too) */
 
 @interface TRTextArea ()
 - (void)tr_heightMayHaveChanged;
@@ -476,6 +474,63 @@ static CGFloat TRLineHeightValue(NSString *v, CGFloat size)
         [ts removeAttribute: k range: all];
     }
   [self tr_restyle];
+}
+
+/* A picture or files on the pasteboard: an image NSImage can read, or
+   file names (GNUstep) or file URLs (macOS). */
+static BOOL TRPasteboardHoldsPictureOrFiles(NSPasteboard *pb)
+{
+  NSArray *types = [pb types];
+#ifdef GNUSTEP
+  if ([types containsObject: NSFilenamesPboardType]) return YES;
+#else
+  if ([types containsObject: NSPasteboardTypeFileURL]) return YES;
+#endif
+  return [NSImage canInitWithPasteboard: pb];
+}
+
+- (BOOL)tr_offerPasteboard:(NSPasteboard *)pb
+{
+  id d = [self delegate];
+  if (pb == nil || ![self isEditable]
+      || ![d respondsToSelector: @selector(textArea:pastePasteboard:)]
+      || !TRPasteboardHoldsPictureOrFiles(pb))
+    return NO;
+  return [(id<TRTextAreaPasteDelegate>)d textArea: self pastePasteboard: pb];
+}
+
+- (BOOL)tr_canPasteFromPasteboard:(NSPasteboard *)pb
+{
+  if (pb == nil || ![self isEditable]) return NO;
+  if ([pb availableTypeFromArray: [self readablePasteboardTypes]] != nil) return YES;
+  return [[self delegate] respondsToSelector: @selector(textArea:pastePasteboard:)]
+         && TRPasteboardHoldsPictureOrFiles(pb);
+}
+
+- (void)paste:(id)sender
+{
+  if ([self tr_offerPasteboard: [NSPasteboard generalPasteboard]]) return;
+  [super paste: sender];
+}
+
+- (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item
+{
+  /* An image-only pasteboard: NSTextView disables Paste (nothing it
+     reads), so a delegate that takes pictures would never be asked. */
+  if (sel_isEqual([item action], @selector(paste:))
+      && [[self delegate] respondsToSelector: @selector(textArea:pastePasteboard:)])
+    return [self tr_canPasteFromPasteboard: [NSPasteboard generalPasteboard]];
+  return [super validateUserInterfaceItem: item];
+}
+
+/* macOS's menus ask -validateMenuItem: (gnustep-gui's forwards it to
+   the method above). */
+- (BOOL)validateMenuItem:(NSMenuItem *)item
+{
+  if (sel_isEqual([item action], @selector(paste:))
+      && [[self delegate] respondsToSelector: @selector(textArea:pastePasteboard:)])
+    return [self tr_canPasteFromPasteboard: [NSPasteboard generalPasteboard]];
+  return [super validateMenuItem: item];
 }
 
 /* Pasting and dropping take plain text: a message keeps its own look. */

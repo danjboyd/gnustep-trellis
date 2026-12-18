@@ -544,6 +544,45 @@ int main(void)
       Expect("box-shadow: a blurred one darkens just below the box and fades out",
              [softBelow redComponent] < 0.85 && [softFar redComponent] > [softBelow redComponent]);
     }
+    {
+      /* A shadow that spills past the box that paints it (adwaita: a card
+         exactly as wide as its page column had no side shadow) is painted
+         by the ancestors, as CSS does, once: the same pixels as a card
+         whose parent has room. */
+      NSString *cardStyle = @"background-color: #ffffff; width: 100px; height: 40px; box-shadow: 0 2px 8px 2px rgba(0, 0, 0, 0.5)";
+      TRBoxView *outer3 = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; padding: 20px; flex-direction: row; gap: 30px; align-items: flex-start"];
+      TRBoxView *clamp = [[TRBoxView alloc] initWithStyle: @"width: 100px; height: 40px"];
+      TRBoxView *inClamp = [[TRBoxView alloc] initWithStyle: cardStyle];
+      TRBoxView *roomy = [[TRBoxView alloc] initWithStyle: cardStyle];
+      [clamp addSubview: inClamp];
+      [outer3 addSubview: clamp];
+      [outer3 addSubview: roomy];
+      NSWindow *cw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 100)
+                                                 styleMask: NSWindowStyleMaskBorderless
+                                                   backing: NSBackingStoreBuffered defer: NO];
+      [cw setReleasedWhenClosed: NO];
+      [cw setContentView: outer3];
+      [outer3 setFrame: NSMakeRect(0, 0, 300, 100)];
+      [outer3 layoutTrellis];
+      [outer3 display];
+      NSBitmapImageRep *cr = [outer3 bitmapImageRepForCachingDisplayInRect: [outer3 bounds]];
+      [outer3 cacheDisplayInRect: [outer3 bounds] toBitmapImageRep: cr];
+      NSRect a = [clamp frame], b = [roomy frame];
+      /* Left, right, above and below each card, the same offsets. */
+      CGFloat offs[4][2] = { { -3, 20 }, { 103, 20 }, { 50, -2 }, { 50, 44 } };
+      CGFloat worst = 0, darkest = 1;
+      for (int i = 0; i < 4; i++)
+        {
+          NSColor *pa = [[cr colorAtX: (NSInteger)(NSMinX(a) + offs[i][0]) y: (NSInteger)(NSMinY(a) + offs[i][1])] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          NSColor *pb = [[cr colorAtX: (NSInteger)(NSMinX(b) + offs[i][0]) y: (NSInteger)(NSMinY(b) + offs[i][1])] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          worst = MAX(worst, fabs([pa redComponent] - [pb redComponent]));
+          darkest = MIN(darkest, [pa redComponent]);
+        }
+      printf("     spilled shadow: largest difference %.3f, darkest %.3f\n", worst, darkest);
+      Expect("box-shadow: a shadow past its parent's edge shows on every side, as one whose parent has room",
+             darkest < 0.95 && worst < 0.02);
+      [cw close];
+    }
     if (reds != 2) printf("     separator runs: %ld\n", (long)reds);
     [win close];
   }

@@ -2508,6 +2508,12 @@ static NSInteger gTRVeils;   /* live veils: TRRefreshVeils walks nothing while t
 #endif
 }
 
+/* Shadows that spill past their painter (see -tr_drawChildShadows). */
+static NSHashTable *gTRSpillingShadows;
+static BOOL TRHasShadow(TRBoxView *b);
+static void TRNoteShadowSpill(TRBoxView *k);
+static void TRNoteShadowSpills(TRBoxView *b);
+
 - (void)trellisStyleDidChange
 {
   _opaqueKnown = NO;
@@ -2517,6 +2523,7 @@ static NSInteger gTRVeils;   /* live veils: TRRefreshVeils walks nothing while t
      window's content is drawn whole. Marking it now only costs a walk
      up its superviews for every style set while loading. */
   if ([self window] != nil) [self setNeedsDisplay: YES];
+  if (TRHasShadow(self) || [gTRSpillingShadows containsObject: self]) TRNoteShadowSpill(self);
 }
 
 - (TRNode *)node
@@ -3053,6 +3060,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   TRCheckMainThread("-layoutTrellis");
   TR_TRACE_BEGIN("Layout", trace);
   [self layoutRoot];
+  TRNoteShadowSpills(self);
   TR_TRACE_END("Layout", trace);
 }
 
@@ -4041,16 +4049,78 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
     }
 }
 
-- (void)tr_drawChildShadows
+/* Shadows that spill past the box that paints them, its nearest box
+   ancestor that isn't display: contents (adwaita, against GNOME
+   Settings: a card exactly as wide as its page column had no side
+   shadow; one as tall had none at all). CSS paints the spill over the
+   ancestors, so each further ancestor paints it here, outside the child
+   on the way down, which has painted its own part. Noted after each
+   layout and style change; usually a handful. */
+static TRBoxView *TRShadowPainter(TRBoxView *k)
 {
-  NSMutableArray *kids = [NSMutableArray array];
-  TRCollectShadowed(self, kids);
-  for (TRBoxView *k in kids)
+  NSView *p = [k superview];
+  while ([p isKindOfClass: [TRBoxView class]] && ((TRBoxView *)p).node.style.display == TRDisplayContents) p = [p superview];
+  return [p isKindOfClass: [TRBoxView class]] ? (TRBoxView *)p : nil;
+}
+
+static BOOL TRHasShadow(TRBoxView *b)
+{
+  NSString *sv = b.node.style.otherDeclarations[@"box-shadow"];
+  return sv != nil && ![[sv lowercaseString] isEqualToString: @"none"];
+}
+
+/* Where a box's shadow can reach, in its own coordinates' terms: f is
+   the box in some view, the result in that view. */
+static NSRect TRShadowExtent(TRBoxView *k, NSRect f)
+{
+  NSRect ext = NSZeroRect;
+  for (NSString *layer in TRShadowLayers(k.node.style.otherDeclarations[@"box-shadow"]))
+    {
+      CGFloat len[4] = { 0, 0, 0, 0 };
+      NSUInteger n = 0;
+      NSString *colour = nil;
+      if (!TRParseShadow(layer, len, &n, &colour)) continue;
+      CGFloat blur = n > 2 ? MAX(0, len[2]) : 0, spread = n > 3 ? len[3] : 0;
+      NSRect r = NSOffsetRect(NSInsetRect(f, -(spread + blur), -(spread + blur)), len[0], len[1]);
+      ext = NSIsEmptyRect(ext) ? r : NSUnionRect(ext, r);
+    }
+  return ext;
+}
+
+static void TRNoteShadowSpill(TRBoxView *k)
+{
+  TRBoxView *p = TRHasShadow(k) ? TRShadowPainter(k) : nil;
+  NSRect ext = p ? TRShadowExtent(k, TRRectInView(p, k)) : NSZeroRect;
+  if (p == nil || NSIsEmptyRect(ext) || NSContainsRect([p bounds], ext))
+    {
+      [gTRSpillingShadows removeObject: k];
+      return;
+    }
+  if (gTRSpillingShadows == nil) gTRSpillingShadows = [NSHashTable weakObjectsHashTable];
+  [gTRSpillingShadows addObject: k];
+}
+
+static void TRNoteShadowSpills(TRBoxView *b)
+{
+  for (NSView *s in [b subviews])
+    {
+      if (![s isKindOfClass: [TRBoxView class]]) continue;
+      TRBoxView *k = (TRBoxView *)s;
+      if (TRHasShadow(k) || [gTRSpillingShadows containsObject: k]) TRNoteShadowSpill(k);
+      TRNoteShadowSpills(k);
+    }
+}
+
+/* Paints k's shadow in `in`, outside k, and outside `skip` (in `in`'s
+   coordinates) when it isn't empty: the part a box further down painted. */
+static void TRPaintShadow(NSView *in, TRBoxView *k, NSRect skip)
+{
+  {
     {
       NSDictionary *d = k.node.style.otherDeclarations;
       NSString *sv = d[@"box-shadow"];
-      if ([[sv lowercaseString] isEqualToString: @"none"]) continue;
-      NSRect f = TRRectInView(self, k);
+      if ([[sv lowercaseString] isEqualToString: @"none"]) return;
+      NSRect f = TRRectInView(in, k);
       CGFloat base = MIN(MAX(0, [d[@"border-radius"] doubleValue]), MIN(NSWidth(f), NSHeight(f)) / 2);
       static NSString *const ck[4] = { @"border-top-left-radius", @"border-top-right-radius",
                                        @"border-bottom-right-radius", @"border-bottom-left-radius" };
@@ -4058,8 +4128,9 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
       for (int i = 0; i < 4; i++) rad[i] = d[ck[i]] ? MIN(MAX(0, [d[ck[i]] doubleValue]), MIN(NSWidth(f), NSHeight(f)) / 2) : base;
       NSBezierPath *boxPath = TRCornerPath(f, rad);
       /* Clip to outside the child: the bounds with the child's shape cut out. */
-      NSBezierPath *outside = [NSBezierPath bezierPathWithRect: NSInsetRect(f, -200, -200)];
-      [outside appendBezierPath: boxPath];
+      NSBezierPath *outside = [NSBezierPath bezierPathWithRect: NSInsetRect(NSIsEmptyRect(skip) ? f : NSUnionRect(f, skip), -200, -200)];
+      if (NSIsEmptyRect(skip)) [outside appendBezierPath: boxPath];
+      else [outside appendBezierPath: [NSBezierPath bezierPathWithRect: skip]];
 #ifdef GNUSTEP
       [outside setWindingRule: NSEvenOddWindingRule];
 #else
@@ -4119,6 +4190,36 @@ static void TRCollectShadowed(TRBoxView *box, NSMutableArray *out)
             }
           [NSGraphicsContext restoreGraphicsState];
         }
+    }
+  }
+}
+
+- (void)tr_drawChildShadows
+{
+  NSMutableArray *kids = [NSMutableArray array];
+  TRCollectShadowed(self, kids);
+  for (TRBoxView *k in kids) TRPaintShadow(self, k, NSZeroRect);
+  if ([gTRSpillingShadows count] == 0) return;
+  for (TRBoxView *k in [gTRSpillingShadows allObjects])
+    {
+      TRBoxView *p = TRShadowPainter(k);
+      if (p == nil || p == self || [k isHidden] || [p isSubviewHidden: k]) continue;
+      /* The way down from here to the painter: boxes only, none hidden
+         and none that clips (overflow), as CSS clips the shadow there.
+         `below` is the last box on it that has a box (not contents). */
+      TRBoxView *below = nil;
+      BOOL reaches = YES;
+      NSView *v = p;
+      for (; v != nil && v != self; v = [v superview])
+        {
+          if (![v isKindOfClass: [TRBoxView class]] || [v isHidden]) { reaches = NO; break; }
+          TRBoxView *bv = (TRBoxView *)v;
+          if (bv.node.style.overflow != TROverflowVisible) { reaches = NO; break; }
+          if ([[bv superview] isKindOfClass: [TRBoxView class]] && [(TRBoxView *)[bv superview] isSubviewHidden: bv]) { reaches = NO; break; }
+          if (bv.node.style.display != TRDisplayContents) below = bv;
+        }
+      if (!reaches || v != self || below == nil) continue;
+      TRPaintShadow(self, k, TRRectInView(self, below));
     }
 }
 

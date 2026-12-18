@@ -23,6 +23,26 @@ static void Expect(const char *what, BOOL ok)
 
 /* Renders a 120x40 box with the given style on white and counts the
    pixels along row y (from the top) that are mostly red. */
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+/* A theme that paints one surface style itself (red, in the path it's
+   given) and declines every other. */
+static NSUInteger gSurfaceCalls;
+@interface GSTheme (TestSurface)
+- (BOOL)drawTrellisSurfaceStyle:(NSString *)style inPath:(NSBezierPath *)path frame:(NSRect)frame view:(NSView *)view;
+@end
+@implementation GSTheme (TestSurface)
+- (BOOL)drawTrellisSurfaceStyle:(NSString *)style inPath:(NSBezierPath *)path frame:(NSRect)frame view:(NSView *)view
+{
+  gSurfaceCalls++;
+  if (![style isEqualToString: @"TestSatin"]) return NO;
+  [[NSColor redColor] set];
+  [path fill];
+  return YES;
+}
+@end
+#endif
+
 static NSBitmapImageRep *Render(NSString *style)
 {
   TRBoxView *outer = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; padding: 0"];
@@ -586,6 +606,21 @@ int main(void)
     if (reds != 2) printf("     separator runs: %ld\n", (long)reds);
     [win close];
   }
+#ifdef GNUSTEP
+  /* -tr-theme-style on a box: the theme paints its surface in the
+     border-box shape, or declines and the background-color shows. */
+  {
+    gSurfaceCalls = 0;
+    NSBitmapImageRep *ts = Render(@"background-color: #00ff00; border-radius: 12px; -tr-theme-style: TestSatin");
+    NSBitmapImageRep *tn = Render(@"background-color: #00ff00; -tr-theme-style: Other");
+    NSColor *declined = [[tn colorAtX: 60 y: 20] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+    printf("     theme surface calls: %lu\n", (unsigned long)gSurfaceCalls);
+    Expect("-tr-theme-style on a box: the theme paints the surface, in the rounded shape",
+           IsRed(ts, 60, 20) && !IsRed(ts, 0, 0) && gSurfaceCalls >= 2);
+    Expect("...and when it declines, the background-color shows",
+           [declined greenComponent] > 0.9 && [declined redComponent] < 0.1);
+  }
+#endif
   /* outline (libadwaita's focus ring): painted inside with a negative
      offset, no layout space, so the box keeps its frame. */
   {

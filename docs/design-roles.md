@@ -319,6 +319,29 @@ This is parsed like a container query and evaluated against the active
 theme name. It's meant to be rare. Lint counts the blocks, and in roles
 mode it reports each one as an info finding.
 
+### A theme's surface on a box (`-tr-theme-style`)
+
+`-tr-theme-style: NAME` on any box (a `<style>` rule in a pack, or a
+document's own CSS; since 0.14, GNUstep) hands the box's surface to the
+theme: Trellis calls
+
+```objc
+- (BOOL)drawTrellisSurfaceStyle:(NSString *)style inPath:(NSBezierPath *)path
+                          frame:(NSRect)frame view:(NSView *)view;
+```
+
+on `[GSTheme theme]` when the theme implements it, with the border-box
+shape CSS gives (`border-radius` and the per-corner radii) and the box's
+bounds. The theme paints the material (a satin gradient with its insets,
+a WinUI acrylic, a card fill) and returns YES; Trellis then skips the
+`background-color`. It may paint its own silhouette within `frame` (an
+elliptical corner CSS radii can't give). CSS still lays the box out and
+draws its border; `NO`, or a theme without the method, leaves the
+`background-color` (keep one as the fallback). A pack uses it to give a
+tag, badge, selected row or card title the same material as the theme's
+buttons, which take `-tr-theme-style` through their kinds. On macOS it's
+ignored.
+
 ### Roles lint (`trellis-lint --roles`)
 
 This builds on `--tokens-only`.

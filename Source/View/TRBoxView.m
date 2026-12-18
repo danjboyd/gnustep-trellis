@@ -23,6 +23,22 @@
 #import "TRTextArea.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+#endif
+
+#ifdef GNUSTEP
+/* -tr-theme-style on a box (since 0.14; cromatic-theme): the theme paints
+   the box's surface, its material, in the border-box shape CSS gives, and
+   says whether it did. CSS still lays the box out and draws its border.
+   A theme without the method, or one that answers NO, gets the
+   background-color as before. */
+@protocol TRThemeSurface
+- (BOOL)drawTrellisSurfaceStyle:(NSString *)style inPath:(NSBezierPath *)path
+                          frame:(NSRect)frame view:(NSView *)view;
+@end
+#endif
+
 
 /* TRLoader.m: the content size of a <scroll> sized by its content. */
 @interface TRScrollBox (TRFitContent)
@@ -4534,6 +4550,21 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
                                            @"border-bottom-right-radius", @"border-bottom-left-radius" };
   for (int k = 0; k < 4; k++)
     radii[k] = d[cornerKeys[k]] ? MIN(MAX(0, [d[cornerKeys[k]] doubleValue]), MIN(NSWidth(r), NSHeight(r)) / 2) : radius;
+#ifdef GNUSTEP
+  NSString *surface = d[@"-tr-theme-style"];
+  if ([surface length])
+    {
+      id theme = [GSTheme theme];
+      if ([theme respondsToSelector: @selector(drawTrellisSurfaceStyle:inPath:frame:view:)])
+        {
+          [NSGraphicsContext saveGraphicsState];
+          BOOL drawn = [(id<TRThemeSurface>)theme drawTrellisSurfaceStyle: surface inPath: TRCornerPath(r, radii)
+                                                                    frame: r view: self];
+          [NSGraphicsContext restoreGraphicsState];
+          if (drawn) bg = nil;
+        }
+    }
+#endif
   if (bg)
     {
       NSColor *c = TRPaintColor(bg);

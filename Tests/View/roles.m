@@ -1131,6 +1131,32 @@ int main(void)
           Expect("font-family: monospace gives the fixed-pitch font; a list falls through to the first that resolves; unknown gives the system font",
                  [[f1 familyName] isEqualToString: [mono familyName]] && [[f2 familyName] isEqualToString: [mono familyName]]
                  && fabs([f2 pointSize] - 20) < 0.5 && [[f3 familyName] isEqualToString: [[NSFont systemFontOfSize: 0] familyName]]);
+          /* font-weight by number (cromatic-theme: 500 for a Medium face),
+             on NSFontManager's scale as libs-back reads fontconfig's. */
+          extern NSInteger TRFontManagerWeightForCSS(NSString *w);
+          NSArray *cssW = @[@"100", @"200", @"300", @"400", @"normal", @"500", @"600", @"700", @"bold", @"800", @"900", @"bolder", @""];
+          NSInteger wantW[13] = { 1, 2, 3, 5, 5, 6, 7, 9, 9, 11, 12, 0, 0 };
+          BOOL mapped = YES;
+          for (NSUInteger i = 0; i < [cssW count]; i++) mapped = mapped && TRFontManagerWeightForCSS(cssW[i]) == wantW[i];
+          Expect("font-weight: 100 to 900 map to NSFontManager's weights (500 is Medium, 6)", mapped);
+          /* A family with no face at that weight takes its nearest (here,
+             a family with regular and bold only: 500 is the regular face,
+             700 the bold one). */
+          NSFontManager *wfm = [NSFontManager sharedFontManager];
+          NSArray *members = [wfm availableMembersOfFontFamily: @"DejaVu Sans"];
+          if ([members count] >= 2)
+            {
+              TRBoxView *wb = Load(@"<column><label id=\"w5\" no-outlet=\"yes\" style=\"font-family: 'DejaVu Sans'; font-weight: 500\">m</label>"
+                                   @"<label id=\"w7\" no-outlet=\"yes\" style=\"font-family: 'DejaVu Sans'; font-weight: 700\">b</label></column>", nil, &err);
+              NSFont *w5 = [(NSTextField *)Find(wb, @"w5") font], *w7 = [(NSTextField *)Find(wb, @"w7") font];
+              printf("     DejaVu Sans at 500: %s (weight %ld); at 700: %s\n", [[w5 fontName] UTF8String],
+                     (long)[wfm weightOfFont: w5], [[w7 fontName] UTF8String]);
+              Expect("...a family without a Medium face gives its regular one at 500, and bold at 700",
+                     [[w5 familyName] isEqualToString: @"DejaVu Sans"] && !([wfm traitsOfFont: w5] & NSBoldFontMask)
+                     && ([wfm traitsOfFont: w7] & NSBoldFontMask));
+            }
+          else
+            printf("     (no DejaVu Sans with two faces here: the face check is skipped)\n");
         }
         {
           /* <form-actions>: footer in the dialog order with Return/Escape; header placement moves the buttons. */

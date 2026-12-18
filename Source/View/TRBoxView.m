@@ -584,7 +584,23 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls);
    then a family (NSFontManager, "Segoe Fluent Icons"); the generic
    monospace, system-ui and sans-serif map to the user's fonts. nil when
    none resolves (the system font is used). */
-static NSFont *TRFontForFamily(NSString *list, CGFloat size, BOOL bold)
+/* A CSS font-weight (100 to 900, normal, bold) as NSFontManager's 0 to 15
+   scale, as libs-back reads fontconfig's: thin 1, ultralight 2, light 3,
+   regular 5, medium 6, demibold 7, bold 9, ultrabold 11, black 12. 0 for
+   none or anything else (bolder, lighter). */
+NSInteger TRFontManagerWeightForCSS(NSString *w)
+{
+  w = [[w stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+  if ([w length] == 0) return 0;
+  if ([w isEqualToString: @"normal"]) return 5;
+  if ([w isEqualToString: @"bold"]) return 9;
+  NSInteger n = [w integerValue];
+  if (n < 1 || n > 1000) return 0;
+  static const NSInteger scale[10] = { 1, 1, 2, 3, 5, 6, 7, 9, 11, 12 };   /* by hundreds, 0 to 900 */
+  return scale[MIN(9, (n + 50) / 100)];
+}
+
+static NSFont *TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weight)
 {
   if ([list length] == 0) return nil;
   NSFontManager *fm = [NSFontManager sharedFontManager];
@@ -603,6 +619,10 @@ static NSFont *TRFontForFamily(NSString *list, CGFloat size, BOOL bold)
       else
         {
           f = [NSFont fontWithName: name size: size];
+          /* A weight between the family's faces (font-weight: 500, a
+             Medium face; cromatic-theme) first, then regular or bold. */
+          if (f == nil && weight > 0 && weight != 5 && weight != 9)
+            f = [fm fontWithFamily: name traits: bold ? NSBoldFontMask : 0 weight: weight size: size];
           if (f == nil) f = [fm fontWithFamily: name traits: bold ? NSBoldFontMask : 0 weight: bold ? 9 : 5 size: size];
           if (f == nil && [name rangeOfString: @" "].location != NSNotFound)
             f = [NSFont fontWithName: [name stringByReplacingOccurrencesOfString: @" " withString: @""] size: size];
@@ -917,7 +937,7 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       BOOL bold = w ? ([w isEqualToString: @"bold"] || [w integerValue] >= 600)
                     : (([[NSFontManager sharedFontManager] traitsOfFont: font] & NSBoldFontMask) != 0);
       BOOL italic = fs && ([fs isEqualToString: @"italic"] || [fs hasPrefix: @"oblique"]);
-      NSFont *f = TRFontForFamily(decls[@"font-family"] ?: themeFamily, size, bold);
+      NSFont *f = TRFontForFamily(decls[@"font-family"] ?: themeFamily, size, bold, TRFontManagerWeightForCSS(w));
       if (f == nil) f = bold ? [NSFont boldSystemFontOfSize: size] : [NSFont systemFontOfSize: size];
       if (italic && f)
         {

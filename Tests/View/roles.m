@@ -393,6 +393,40 @@ int main(void)
                  && [ctxs containsObject: @"none"] && [ctxs containsObject: @"page"]);
           [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         }
+        {
+          /* <kind element="popup" name="row">: a pop-up at a list-row's
+             end takes it (adwaita: AdwComboRow), one elsewhere doesn't. */
+          NSString *doc2 = @"<column style=\"width: 400px\"><list-row title=\"Style\"><popup slot=\"end\" items=\"System, Light, Dark\"/></list-row>"
+                           @"<popup id=\"free\" no-outlet=\"yes\" items=\"A, B\"/></column>";
+          TRBoxView *pb0 = Load(doc2, nil, &err);
+          [pb0 setFrame: NSMakeRect(0, 0, 400, 200)];
+          [pb0 layoutTrellis];
+          TRRolePack *pp = [TRRolePack packWithComponentsString:
+            @"<components roles-version=\"1\"><kind element=\"popup\" name=\"row\">margin-right: 30px</kind></components>"
+                                                           name: @"popup pack" error: &err];
+          [TRRolePack registerPack: pp forTheme: [TRRolePack activeThemeName]];
+          TRBoxView *pb1 = Load(doc2, nil, &err);
+          [pb1 setFrame: NSMakeRect(0, 0, 400, 200)];
+          [pb1 layoutTrellis];
+          [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+          NSPopUpButton *(^RowPopup)(TRBoxView *) = ^NSPopUpButton *(TRBoxView *root) {
+            NSMutableArray *w3 = [NSMutableArray arrayWithObject: root];
+            while ([w3 count])
+              {
+                NSView *x = [w3 firstObject];
+                [w3 removeObjectAtIndex: 0];
+                if ([x isKindOfClass: [NSPopUpButton class]] && ![[x identifier] isEqualToString: @"free"]) return (NSPopUpButton *)x;
+                [w3 addObjectsFromArray: [x subviews]];
+              }
+            return nil;
+          };
+          NSPopUpButton *p0 = RowPopup(pb0), *p1 = RowPopup(pb1);
+          CGFloat e0 = NSMaxX([pb0 convertRect: [p0 bounds] fromView: p0]), e1 = NSMaxX([pb1 convertRect: [p1 bounds] fromView: p1]);
+          CGFloat f0 = NSMinX([(NSView *)Find(pb0, @"free") frame]), f1 = NSMinX([(NSView *)Find(pb1, @"free") frame]);
+          printf("     row pop-up ends at %.0f, with the kind %.0f; free pop-up at %.0f, %.0f\n", e0, e1, f0, f1);
+          Expect("popup kind \"row\": a pop-up at a list-row's end takes the pack's CSS, a free one doesn't",
+                 p0 != nil && p1 != nil && fabs((e0 - e1) - 30) < 1 && fabs(f0 - f1) < 0.5);
+        }
         NSTextField *helpLabel = (NSTextField *)Find(nb, @"tr-entry-row-help");
         Expect("...and the row's help line is left alone", helpLabel == nil || ![helpLabel isEditable]);
         [fw close];

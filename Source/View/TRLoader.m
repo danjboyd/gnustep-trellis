@@ -3289,6 +3289,36 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                 }
             }
         }
+      if ([n isEqualToString: @"list-row"] || [n isEqualToString: @"switch-row"])
+        {
+          /* The pack's popup kind "row" on a <popup> at the row's end
+             (adwaita: AdwComboRow, the value and a chevron with no fill):
+             its CSS and -tr-theme-style, as entry-field is for an
+             entry-row's field. Without an id, the row's only pop-up. */
+          NSString *pcss = TRKindCSS(@"popup", @"row");
+          NSString *pts = TRKindDirective(@"popup", @"row", @"theme-style");
+          if ([pcss length] || [pts length])
+            {
+              NSUInteger popups = 0;
+              for (TRMarkupElement *c in e.children) if ([c.name isEqualToString: @"popup"]) popups++;
+              for (TRMarkupElement *c in e.children)
+                {
+                  if (![c.name isEqualToString: @"popup"] || ![c.attributes[@"slot"] isEqualToString: @"end"]) continue;
+                  NSView *pv = nil;
+                  if ([c identifier]) pv = [TRLoader viewWithIdentifier: [c identifier] inView: v];
+                  else if (popups == 1)
+                    {
+                      NSArray *all = [TRLoader tr_allViewsOfClass: [NSPopUpButton class] in: v];
+                      if ([all count] == 1) pv = all[0];
+                    }
+                  if (![pv isKindOfClass: [NSPopUpButton class]]) continue;
+                  if ([pts length] && [pv respondsToSelector: @selector(setGSThemeStyle:)])
+                    [(id<TRGSThemeStyle>)pv setGSThemeStyle: pts];
+                  if ([pcss length] && [[pv superview] isKindOfClass: [TRBoxView class]])
+                    [(TRBoxView *)[pv superview] setStyleDeclarations: TRResolveVars(pcss, doc, c) forSubview: pv];
+                }
+            }
+        }
       if (([n isEqualToString: @"entry-row"] || [n isEqualToString: @"list-row"]) && [v isKindOfClass: [TRBoxView class]])
         TRRegisterFocusWithinRoot((TRBoxView *)v, TRResolveVars(TRKindCSS(n, @"focus"), doc, e));
       if ([n isEqualToString: @"group"])

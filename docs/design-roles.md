@@ -103,6 +103,10 @@ slotted elements yet.
 - `<kind element="entry-field" name="default">CSS</kind>`: applied to the field in an
   entry-row. `-tr-bordered: no` turns off its bezel and fill, and the textarea's field bezel, so
   the row itself can be the entry.
+- `<kind element="popup" name="row">CSS</kind>` (since 0.14): applied to a `<popup slot="end">`
+  in a list-row or switch-row (by its id, or the row's only pop-up). `-tr-theme-style` there
+  reaches the pop-up too: `-tr-theme-style: flat` for AdwComboRow's value and chevron with no
+  fill. A pop-up elsewhere isn't touched.
 - `<kind element="button" name="KIND-checked">CSS</kind>`: applied on top of the button's kind
   while a `<button checked=>` toggle is on (KIND is its `kind=`, or `default` without one), and
   removed when it turns off, by a click, the keyboard, `-setState:` or a binding.

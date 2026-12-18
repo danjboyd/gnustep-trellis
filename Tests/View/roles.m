@@ -421,7 +421,14 @@ int main(void)
             return nil;
           };
           NSPopUpButton *p0 = RowPopup(pb0), *p1 = RowPopup(pb1);
-          CGFloat e0 = NSMaxX([pb0 convertRect: [p0 bounds] fromView: p0]), e1 = NSMaxX([pb1 convertRect: [p1 bounds] fromView: p1]);
+          /* Frames added up by hand: libs-gui 0.32.0's -convertRect:fromView:
+             is wrong for views outside a window (it gave 74 for both). */
+          CGFloat (^EndIn)(NSView *, NSView *) = ^CGFloat (NSView *v, NSView *root) {
+            CGFloat x = NSWidth([v frame]);
+            for (; v && v != root; v = [v superview]) x += NSMinX([v frame]);
+            return x;
+          };
+          CGFloat e0 = EndIn(p0, pb0), e1 = EndIn(p1, pb1);
           CGFloat f0 = NSMinX([(NSView *)Find(pb0, @"free") frame]), f1 = NSMinX([(NSView *)Find(pb1, @"free") frame]);
           printf("     row pop-up ends at %.0f, with the kind %.0f; free pop-up at %.0f, %.0f\n", e0, e1, f0, f1);
           Expect("popup kind \"row\": a pop-up at a list-row's end takes the pack's CSS, a free one doesn't",

@@ -231,6 +231,16 @@ Trellis owns the schema of each role: its props, kinds and children. A
 pack implements roles. It can't change their props, so a document stays
 portable.
 
+**`{context}`** (since 0.14): every role's template also gets `{context}`,
+the nearest role it sits in at the use site (`group`, `row-list`, `page`,
+`card`, `dialog`, ...), or `none`. Selectors don't reach into a nested
+role's template, so this is how a pack draws a part by where the role is
+used: `<column class="adw-row in-{context}">` with `.in-group
+.adw-row-chevron { ... }` (a group row that opens something ends in a
+chevron, a row-list row doesn't), a `meta` at body size in a group and
+caption size in a row-list, a `banner` in a `page` as a rounded callout
+rather than a strip. It isn't a prop a document can set.
+
 **Lookup:** for theme name T, Trellis tries these in order:
 1. a pack the app registered for T;
 2. `Resources/Trellis/roles.trellis` in the active theme's bundle;

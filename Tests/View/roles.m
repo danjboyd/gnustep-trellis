@@ -359,6 +359,40 @@ int main(void)
         for (NSTextField *tf in rowFields) allBare = allBare && ![tf isBezeled] && ![tf drawsBackground];
         printf("     editable fields in id-less entry rows: %lu\n", (unsigned long)[rowFields count]);
         Expect("bare entry-field: a <field> or <tokens> with no id draws bare too", allBare);
+        {
+          /* {context}: the role a role sits in (adwaita: a group row with
+             a chevron, a row-list row without; a banner in a page). */
+          TRRolePack *cp = [TRRolePack packWithComponentsString:
+            @"<components roles-version=\"1\">"
+            @"<component name=\"list-row\"><prop name=\"title\"/><column class=\"in-{context}\"><label>{title}</label><label class=\"ctx\">{context}</label></column></component>"
+            @"<component name=\"banner\"><prop name=\"text\"/><column><label class=\"ctx\">{context}</label></column></component>"
+            @"<style>.in-group { background-color: #ff0000 }</style></components>"
+                                                           name: @"context pack" error: &err];
+          if (cp == nil) printf("     context pack: %s\n", [[err localizedDescription] UTF8String]);
+          [TRRolePack registerPack: cp forTheme: [TRRolePack activeThemeName]];
+          TRBoxView *cb = Load(@"<column><group heading=\"G\"><list-row title=\"In group\"/></group>"
+                               @"<row-list heading=\"L\"><list-row title=\"In list\"/></row-list>"
+                               @"<list-row title=\"Alone\"/><page><banner text=\"B\"/></page></column>", nil, &err);
+          NSMutableArray *ctxs = [NSMutableArray array];
+          NSMutableArray *walk2 = [NSMutableArray arrayWithObject: cb ?: [NSView new]];
+          while ([walk2 count])
+            {
+              NSView *w = [walk2 firstObject];
+              [walk2 removeObjectAtIndex: 0];
+              if ([w isKindOfClass: [NSTextField class]])
+                {
+                  NSString *sv = [(NSTextField *)w stringValue];
+                  if ([sv isEqualToString: @"group"] || [sv isEqualToString: @"row-list"] || [sv isEqualToString: @"none"] || [sv isEqualToString: @"page"])
+                    [ctxs addObject: sv];
+                }
+              [walk2 addObjectsFromArray: [w subviews]];
+            }
+          printf("     contexts: %s\n", [[ctxs componentsJoinedByString: @" "] UTF8String]);
+          Expect("{context}: a list-row in a group, one in a row-list, one alone, a banner in a page",
+                 [ctxs containsObject: @"group"] && [ctxs containsObject: @"row-list"]
+                 && [ctxs containsObject: @"none"] && [ctxs containsObject: @"page"]);
+          [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+        }
         NSTextField *helpLabel = (NSTextField *)Find(nb, @"tr-entry-row-help");
         Expect("...and the row's help line is left alone", helpLabel == nil || ![helpLabel isEditable]);
         [fw close];

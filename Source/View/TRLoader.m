@@ -3136,6 +3136,19 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           m[@"initials"] = [TRTokenField initialsForToken: rp[@"name"]];
           rp = m;
         }
+      {
+        /* {context} in a template (since 0.14): the nearest role this
+           one sits in at the use site, or "none": a pack can tell a row
+           in a group from one in a row-list, or a banner in a page
+           (adwaita: a chevron on a group row that opens something, a
+           property value's size, a callout banner). */
+        NSString *ctx = @"none";
+        for (TRMarkupElement *p = e.parent; p != nil; p = p.parent)
+          if ([TRRoleElementNames() containsObject: p.name]) { ctx = p.name; break; }
+        NSMutableDictionary *m = [rp mutableCopy];
+        m[@"context"] = ctx;
+        rp = m;
+      }
       v = [self viewForComponentElement: e props: rp registry: pack.registry document: doc owner: owner error: error];
       if (v == nil) return nil;
       TRHideEmptyTemplateParts(v);

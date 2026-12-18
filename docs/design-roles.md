@@ -342,6 +342,23 @@ tag, badge, selected row or card title the same material as the theme's
 buttons, which take `-tr-theme-style` through their kinds. On macOS it's
 ignored.
 
+### A theme's own focus ring
+
+Where GNUstep themes draw no focus ring (a bordered button, a pop-up, a
+segmented control, a slider, a row), Trellis lays one over the control.
+A theme that draws its own, say one following its buttons' silhouette,
+implements
+
+```objc
+- (BOOL)drawTrellisFocusRingForView:(NSView *)target inFrame:(NSRect)frame view:(NSView *)ringView;
+```
+
+on its GSTheme (since 0.14). It's asked first, each time the ring is
+drawn: `target` is the focused control, `frame` the ring's rect in
+`ringView` (the control's frame, or the box or circle of a check box or
+radio button), and `ringView` the view to draw in, laid on top of the
+control. YES means Trellis draws none; NO gives the usual ring.
+
 ### Roles lint (`trellis-lint --roles`)
 
 This builds on `--tokens-only`.

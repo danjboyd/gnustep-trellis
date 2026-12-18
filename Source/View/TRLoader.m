@@ -896,12 +896,32 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
   BOOL round;   /* a radio button's: a circle */
 }
 @end
+#ifdef GNUSTEP
+/* A theme can draw the ring itself (since 0.14; cromatic-theme: a ring
+   that follows its own silhouette): it's asked first, with the focused
+   view and the ring's frame in the ring view, and YES means Trellis draws
+   none. */
+@protocol TRThemeFocusRing
+- (BOOL)drawTrellisFocusRingForView:(NSView *)target inFrame:(NSRect)frame view:(NSView *)ringView;
+@end
+#endif
 @implementation TRFocusRingView
 - (NSView *)hitTest:(NSPoint)p { return nil; }
 - (BOOL)isOpaque { return NO; }
 - (void)drawRect:(NSRect)r
 {
   NSRect b = [self bounds];
+#ifdef GNUSTEP
+  id theme = [GSTheme theme];
+  NSView *t = target;
+  if (t && [theme respondsToSelector: @selector(drawTrellisFocusRingForView:inFrame:view:)])
+    {
+      [NSGraphicsContext saveGraphicsState];
+      BOOL drawn = [(id<TRThemeFocusRing>)theme drawTrellisFocusRingForView: t inFrame: b view: self];
+      [NSGraphicsContext restoreGraphicsState];
+      if (drawn) return;
+    }
+#endif
   NSRect inner = NSInsetRect(b, 2, 2);
   if (NSWidth(inner) <= 0 || NSHeight(inner) <= 0) return;
   CGFloat rad = round ? MIN(NSWidth(b), NSHeight(b)) / 2 : MIN(6, MIN(NSWidth(b), NSHeight(b)) / 2), ri = MAX(0, rad - 2);

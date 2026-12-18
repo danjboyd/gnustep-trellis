@@ -9,6 +9,9 @@
 #import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+#endif
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -27,6 +30,23 @@ void TRUpdateFocusRing(NSWindow *w);
 @implementation KeyWindow
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)isKeyWindow { return YES; }
+@end
+
+/* A theme that draws the ring itself, when asked to (gThemeRing): it
+   records the view and paints nothing, so no accent shows. */
+static BOOL gThemeRing;
+static __weak NSView *gThemeRingTarget;
+static NSUInteger gThemeRingCalls;
+@interface GSTheme (TestFocusRing)
+- (BOOL)drawTrellisFocusRingForView:(NSView *)target inFrame:(NSRect)frame view:(NSView *)ringView;
+@end
+@implementation GSTheme (TestFocusRing)
+- (BOOL)drawTrellisFocusRingForView:(NSView *)target inFrame:(NSRect)frame view:(NSView *)ringView
+{
+  gThemeRingCalls++;
+  gThemeRingTarget = target;
+  return gThemeRing && NSEqualRects(frame, [ringView bounds]);
+}
 @end
 
 static BOOL AccentAt(NSBitmapImageRep *rep, NSView *root, NSPoint p)
@@ -149,6 +169,24 @@ int main(void)
           Expect(what, TRFocusRingTarget(w) == nil);
         }
       NSView *btn = [TRLoader viewWithIdentifier: @"btn" inView: root];
+      /* A theme that draws its own ring (cromatic-theme): asked first,
+         with the focused view; YES and Trellis draws none. */
+      {
+        gThemeRing = YES;
+        gThemeRingCalls = 0;
+        [w makeFirstResponder: btn];
+        TRUpdateFocusRing(w);
+        [root display];
+        NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
+        [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+        NSRect f = TestRectIn(root, btn);
+        BOOL accent = AccentAt(rep, root, NSMakePoint(NSMinX(f) + 1, NSMidY(f)));
+        Expect("a theme with -drawTrellisFocusRingForView:inFrame:view: draws the ring: asked with the focused view, Trellis draws none",
+               gThemeRingCalls > 0 && gThemeRingTarget == btn && !accent);
+        gThemeRing = NO;
+        [w makeFirstResponder: nil];
+        TRUpdateFocusRing(w);
+      }
       [w makeFirstResponder: btn];
       TRUpdateFocusRing(w);
       /* -hitTest: takes a point in the receiver's superview's coordinates. */

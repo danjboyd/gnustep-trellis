@@ -218,6 +218,52 @@ static void CheckSelectorBar(void)
   Expect("a selector-bar style (WinUITheme) takes the theme cell's width, not equal segments", bar == 150 && equal > 150);
 }
 
+/* Each segment's label is centred in it (Daniel: "all our segmented
+   controls have right-aligned text labels"; mail-client): the columns of
+   the label's dark ink, across the middle rows, centred on the segment,
+   for a short and a long label. */
+static void CheckLabelCentre(void)
+{
+  NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 240, 24) styleMask: NSWindowStyleMaskBorderless
+                                              backing: NSBackingStoreBuffered defer: NO];
+  [w setReleasedWhenClosed: NO];
+  NSView *root = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 240, 24)];
+  [w setContentView: root];
+  TRSegmentedControl *sc = [[TRSegmentedControl alloc] initWithFrame: NSMakeRect(0, 0, 240, 24)];
+  [sc setSegmentCount: 2];
+  [sc setLabel: @"Mi" forSegment: 0];
+  [sc setLabel: @"Unread Messages" forSegment: 1];
+  [sc setWidth: 120 forSegment: 0];
+  [sc setWidth: 120 forSegment: 1];
+  [root addSubview: sc];
+  [sc setFrame: NSMakeRect(0, 0, 240, 24)];
+  [w orderFront: nil];
+  [root display];
+  NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
+  [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+  BOOL ok = YES;
+  for (int seg = 0; seg < 2; seg++)
+    {
+      int first = -1, last = -1;
+      for (int x = seg * 120 + 6; x < seg * 120 + 114; x++)
+        for (int y = 8; y <= 16; y++)
+          {
+            NSColor *c = [[rep colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+            if (([c redComponent] + [c greenComponent] + [c blueComponent]) / 3 < 0.45)
+              {
+                if (first < 0) first = x;
+                last = x;
+                break;
+              }
+          }
+      double centre = (first + last) / 2.0, want = seg * 120 + 60;
+      printf("     segment %d label ink %d-%d, centre %.1f (segment centre %.0f)\n", seg, first, last, centre, want);
+      ok = ok && first >= 0 && fabs(centre - want) <= 2;
+    }
+  Expect("segment labels are centred in their segments, short and long", ok);
+  [w close];
+}
+
 int main(void)
 {
   @autoreleasepool
@@ -236,6 +282,7 @@ int main(void)
             @"<button no-outlet=\"yes\" kind=\"primary\">New area</button></window-header><label>Body</label></column>");
       CheckScreens();
       CheckSelectorBar();
+      CheckLabelCentre();
       CheckRedraw(@"view-switcher in a window-header, the window redrawn",
             @"<column><window-header title=\"All projects\">"
             @"<view-switcher id=\"look\" no-outlet=\"yes\">"

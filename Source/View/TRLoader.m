@@ -1910,15 +1910,11 @@ static BOOL TRStockSegmentDrawing(void)
                                          state: [self isSelectedForSegment: seg] ? GSThemeSelectedState : GSThemeNormalState
                                    roundedLeft: seg == 0
                                   roundedRight: (NSUInteger)seg == [all count] - 1];
-  if (label)
-    {
-      NSSize size = [label sizeWithAttributes: TRCellTypingAttributes(self)];
-      NSRect r = frame;
-      CGFloat dx = (frame.size.width - size.width) / 2;
-      r.origin.x += dx;
-      r.size.width -= dx;
-      [self _drawText: label inFrame: r];
-    }
+  /* The whole segment: -_drawText:inFrame: places the label by the
+     cell's alignment (centred) and shortens it to fit. gnustep-gui also
+     centred it here first, which put every label right of centre
+     (Daniel; the libs-gui fix drops it the same way). */
+  if (label) [self _drawText: label inFrame: frame];
   if (image)
     {
       NSSize size = [image size];

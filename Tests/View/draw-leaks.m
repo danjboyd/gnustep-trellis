@@ -61,6 +61,57 @@ static void SameAsStock(const char *what, NSControl *c, Class stock, int *leaks)
   object_setClass(cell, mine);
   Expect(what, mine != stock && [a isEqual: b]);
 }
+
+/* Whether this gnustep-gui's own NSSegmentedCell centres a label (the
+   libs-gui fix; 0.32.0 and master before it put a short label right of
+   centre, Trellis's cell no longer does): a lone 200pt segment, "Mi",
+   its ink's middle within 2pt of the centre. */
+static BOOL StockCentresLabels(void)
+{
+  NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 200, 24) styleMask: NSWindowStyleMaskBorderless
+                                              backing: NSBackingStoreBuffered defer: NO];
+  [w setReleasedWhenClosed: NO];
+  NSSegmentedControl *sc = [[NSSegmentedControl alloc] initWithFrame: NSMakeRect(0, 0, 200, 24)];
+  [sc setSegmentCount: 1];
+  [sc setWidth: 200 forSegment: 0];
+  [sc setLabel: @"Mi" forSegment: 0];
+  [w setContentView: sc];
+  [sc setFrame: NSMakeRect(0, 0, 200, 24)];
+  [sc display];
+  NSBitmapImageRep *rep = [sc bitmapImageRepForCachingDisplayInRect: [sc bounds]];
+  [sc cacheDisplayInRect: [sc bounds] toBitmapImageRep: rep];
+  int first = -1, last = -1;
+  for (int x = 6; x < 194; x++)
+    for (int y = 8; y <= 16; y++)
+      {
+        NSColor *c = [[rep colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        if (([c redComponent] + [c greenComponent] + [c blueComponent]) / 3 < 0.45)
+          {
+            if (first < 0) first = x;
+            last = x;
+            break;
+          }
+      }
+  [w close];
+  return first >= 0 && fabs((first + last) / 2.0 - 100) <= 2;
+}
+
+/* Segments: the same pixels as the stock cell where this gnustep-gui
+   centres labels; where it doesn't, the same segments (labels blanked
+   for the comparison), as Trellis centres them and it doesn't
+   (segmented-frame.m checks where the labels go). */
+static void SameAsStockSegments(const char *what, NSSegmentedControl *c, BOOL stockCentres, int *leaks)
+{
+  NSMutableArray *labels = [NSMutableArray array];
+  if (!stockCentres)
+    for (NSInteger i = 0; i < [c segmentCount]; i++)
+      {
+        [labels addObject: [c labelForSegment: i] ?: @""];
+        [c setLabel: @"" forSegment: i];
+      }
+  SameAsStock(what, c, [NSSegmentedCell class], leaks);
+  for (NSUInteger i = 0; i < [labels count]; i++) [c setLabel: labels[i] forSegment: (NSInteger)i];
+}
 #endif
 
 int main(void)
@@ -119,8 +170,11 @@ int main(void)
       SameAsStock("the placeholder looks as gnustep-gui draws it", place, [NSTextFieldCell class], &stockLeaks[0]);
       SameAsStock("the secure field's bullets look as gnustep-gui draws them", secret, [NSSecureTextFieldCell class], &stockLeaks[1]);
       SameAsStock("the search field looks as gnustep-gui draws it", find, [NSSearchFieldCell class], &stockLeaks[2]);
-      SameAsStock("segments look as gnustep-gui draws them", tabs, [NSSegmentedCell class], &stockLeaks[3]);
-      SameAsStock("...truncated ones too", narrow, [NSSegmentedCell class], &stockLeaks[4]);
+      BOOL stockCentres = StockCentresLabels();
+      if (!stockCentres)
+        printf("     (this gnustep-gui puts segment labels right of centre: segments compared without their labels)\n");
+      SameAsStockSegments("segments look as gnustep-gui draws them", (NSSegmentedControl *)tabs, stockCentres, &stockLeaks[3]);
+      SameAsStockSegments("...truncated ones too", (NSSegmentedControl *)narrow, stockCentres, &stockLeaks[4]);
       GSDebugAllocationActive(NO);
       printf("     with the stock cells (this gnustep-gui's own leaks): placeholder %d, secure %d, search %d, segments %d, truncated %d\n",
              stockLeaks[0], stockLeaks[1], stockLeaks[2], stockLeaks[3], stockLeaks[4]);

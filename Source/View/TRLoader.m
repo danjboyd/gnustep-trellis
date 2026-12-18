@@ -3242,6 +3242,22 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
               NSMutableArray *fields = [NSMutableArray array];
               if ([c identifier]) { NSView *fv = [TRLoader viewWithIdentifier: [c identifier] inView: v]; if (fv) [fields addObject: fv]; }
               else if ([c.name isEqualToString: @"textarea"]) [fields addObjectsFromArray: [TRLoader tr_allViewsOfClass: [TRTextArea class] in: v]];
+              else if ([c.name isEqualToString: @"field"] || [c.name isEqualToString: @"tokens"])
+                {
+                  /* A field with no id (adwaita: the stock settings and
+                     form screens drew it boxed inside the row): the
+                     row's editable text field, not the pack's own labels
+                     (ids tr-...) nor a text area's insides. */
+                  for (NSTextField *tf in [TRLoader tr_allViewsOfClass: [NSTextField class] in: v])
+                    {
+                      if ([[tf identifier] hasPrefix: @"tr-"]) continue;
+                      if (![tf isEditable] && ![tf isBezeled]) continue;
+                      BOOL inArea = NO;
+                      for (NSView *s = [tf superview]; s != nil && s != v; s = [s superview])
+                        if ([s isKindOfClass: [TRTextArea class]]) { inArea = YES; break; }
+                      if (!inArea && ![fields containsObject: tf]) [fields addObject: tf];
+                    }
+                }
               for (NSView *fv in fields)
                 {
                   if ([fv isKindOfClass: [TRTextArea class]])

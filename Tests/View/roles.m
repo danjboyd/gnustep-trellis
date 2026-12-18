@@ -342,6 +342,25 @@ int main(void)
         TRTextArea *bt = (TRTextArea *)Find(tab, @"bt");
         Expect("bare entry-field: a textarea drops its bezel and starts its text where a bare field does",
                ![bt drawsFieldBezel] && [bt bareFieldInset] && [[bt textContainer] lineFragmentPadding] <= 2);
+        /* adwaita: the stock gallery's entry rows have fields with no id;
+           those drew boxed inside the row. */
+        TRBoxView *nb = Load(@"<column><entry-row label=\"Name\" help=\"Shown to others\"><field placeholder=\"Jordan Lee\"/></entry-row>"
+                             @"<entry-row label=\"Tags\"><tokens/></entry-row></column>", nil, &err);
+        NSMutableArray *rowFields = [NSMutableArray array];
+        NSMutableArray *walk = [NSMutableArray arrayWithObject: nb];
+        while ([walk count])
+          {
+            NSView *w = [walk lastObject];
+            [walk removeLastObject];
+            if ([w isKindOfClass: [NSTextField class]] && [(NSTextField *)w isEditable]) [rowFields addObject: w];
+            [walk addObjectsFromArray: [w subviews]];
+          }
+        BOOL allBare = [rowFields count] >= 2;
+        for (NSTextField *tf in rowFields) allBare = allBare && ![tf isBezeled] && ![tf drawsBackground];
+        printf("     editable fields in id-less entry rows: %lu\n", (unsigned long)[rowFields count]);
+        Expect("bare entry-field: a <field> or <tokens> with no id draws bare too", allBare);
+        NSTextField *helpLabel = (NSTextField *)Find(nb, @"tr-entry-row-help");
+        Expect("...and the row's help line is left alone", helpLabel == nil || ![helpLabel isEditable]);
         [fw close];
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }

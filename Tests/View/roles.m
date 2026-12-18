@@ -394,6 +394,39 @@ int main(void)
           [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         }
         {
+          /* <kind element="split-pane" name="content"> (winuitheme: Windows
+             11's content layer): the panes beside a sidebar take it; a
+             nested split is wrapped in a box that carries it; without the
+             kind nothing changes. */
+          NSString *doc3 = @"<column style=\"width: 600px; height: 300px\"><split kind=\"sidebar\">"
+                           @"<column id=\"side\" no-outlet=\"yes\"><label>Nav</label></column>"
+                           @"<split id=\"inner\" no-outlet=\"yes\" kind=\"inspector\"><column id=\"list\" no-outlet=\"yes\"><label>List</label></column>"
+                           @"<column id=\"insp\" no-outlet=\"yes\"><label>Info</label></column></split></split>"
+                           @"<split kind=\"sidebar\"><column no-outlet=\"yes\"><label>Nav</label></column>"
+                           @"<column id=\"main\" no-outlet=\"yes\"><label>Main</label></column></split></column>";
+          TRBoxView *cb0 = Load(doc3, nil, &err);
+          TRRolePack *cp = [TRRolePack packWithComponentsString:
+            @"<components roles-version=\"1\"><kind element=\"split-pane\" name=\"content\">background-color: #ff0000; border-top-left-radius: 8px</kind></components>"
+                                                           name: @"content pack" error: &err];
+          [TRRolePack registerPack: cp forTheme: [TRRolePack activeThemeName]];
+          TRBoxView *cb1 = Load(doc3, nil, &err);
+          [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+          NSString *(^BG)(NSView *) = ^NSString *(NSView *v) {
+            return [v isKindOfClass: [TRBoxView class]] ? ((TRBoxView *)v).node.style.otherDeclarations[@"background-color"] : nil;
+          };
+          NSView *inner0 = Find(cb0, @"inner"), *inner1 = Find(cb1, @"inner");
+          NSView *main0 = Find(cb0, @"main"), *main1 = Find(cb1, @"main");
+          printf("     content pane: nested split's parent %s (bg %s); box pane bg %s; side bg %s\n",
+                 [NSStringFromClass([[inner1 superview] class]) UTF8String], [BG([inner1 superview]) ?: @"-" UTF8String],
+                 [BG(main1) ?: @"-" UTF8String], [BG(Find(cb1, @"side")) ?: @"-" UTF8String]);
+          Expect("split-pane kind \"content\": the panes beside a sidebar take it (a nested split in a box), the sidebar doesn't",
+                 [BG([inner1 superview]) isEqualToString: @"#ff0000"] && [BG(main1) isEqualToString: @"#ff0000"]
+                 && ![BG(Find(cb1, @"side")) isEqualToString: @"#ff0000"]
+                 && ![BG(Find(cb1, @"list")) isEqualToString: @"#ff0000"] && ![BG(Find(cb1, @"insp")) isEqualToString: @"#ff0000"]);
+          Expect("...and without the kind, nothing is wrapped or painted",
+                 ![[inner0 superview] isKindOfClass: [TRBoxView class]] && BG(main0) == nil);
+        }
+        {
           /* <kind element="popup" name="row">: a pop-up at a list-row's
              end takes it (adwaita: AdwComboRow), one elsewhere doesn't. */
           NSString *doc2 = @"<column style=\"width: 400px\"><list-row title=\"Style\"><popup slot=\"end\" items=\"System, Light, Dark\"/></list-row>"

@@ -57,7 +57,9 @@ window under WinUITheme, and a Mac window on macOS.
   - `<button kind="primary|secondary|destructive|close|undo">`
   - `<field kind="search">`
   - `<tokens>` inside an `<entry-row>`
-  - `<split kind="sidebar|inspector|bottom-panel">`
+  - `<split kind="sidebar|inspector|bottom-panel">` (a pack styles the
+    side pane, and with `split-pane` kind `content` the content beside a
+    sidebar)
   A button without `kind=` is an ordinary button, as now.
 - **New elements, without a prefix:** window-header, nav-sidebar,
   nav-item, row-list, list-row, group, entry-row, tag, badge,
@@ -341,6 +343,21 @@ draws its border; `NO`, or a theme without the method, leaves the
 tag, badge, selected row or card title the same material as the theme's
 buttons, which take `-tr-theme-style` through their kinds. On macOS it's
 ignored.
+
+### The content beside a sidebar (`split-pane` kind `content`)
+
+A pack's `<kind element="split-pane" name="sidebar|inspector|bottom-panel">`
+styles a split's side pane. `<kind element="split-pane" name="content">`
+(since 0.14; winuitheme) styles the other panes of a
+`<split kind="sidebar">`, the content beside the navigation: Windows 11
+puts it on a lighter layer with a rounded top-start corner and a hairline
+(`background-color: var(--tr-layer); border-top: 1px solid
+var(--tr-border); border-left: 1px solid var(--tr-border);
+border-top-left-radius: 8px`). There is no fallback, so a pack without it
+looks as before. The app's own declarations on the pane still win. A pane
+that isn't a box (usually a nested `<split kind="inspector">`) is wrapped
+in a box that fills it and carries the style, only when the pack has the
+kind; its id stays on the split.
 
 ### A theme's own focus ring
 

@@ -4221,6 +4221,25 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         {
           NSView *pv = [self viewForElement: c document: doc owner: owner error: error];
           if (pv == nil) return nil;
+          /* The content beside a sidebar (since 0.14; winuitheme): a pack's
+             <kind element="split-pane" name="content"> styles the other
+             panes of a <split kind="sidebar"> (Windows 11 sets content on
+             a lighter layer with a rounded top-start corner beside the
+             navigation pane). No fallback, so other packs are unchanged,
+             and the app's own declarations on the pane still win. A pane
+             that isn't a box (a nested inspector split) is wrapped in one
+             to carry the paint, only when the pack styles it. */
+          NSString *contentCSS = nil;
+          if ([splitKind isEqualToString: @"sidebar"] && paneIndex > 0)
+            {
+              contentCSS = TRKindCSS(@"split-pane", @"content");
+              if ([contentCSS length] && ![pv isKindOfClass: [TRBoxView class]])
+                {
+                  TRBoxView *layer = [TRBoxView boxWithStyle: @"flex-direction: column"];
+                  [layer addSubview: pv style: @"flex-grow: 1; align-self: stretch; min-height: 0; min-width: 0"];
+                  pv = layer;
+                }
+            }
           [sv addPane: pv];
           NSString *h = c.attributes[@"hidden"];
           BOOL hidePane = NO;
@@ -4253,6 +4272,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                 }
               if ([kc length]) [base addObject: TRResolveVars(kc, doc, c)];
             }
+          else if ([contentCSS length])
+            [base addObject: TRResolveVars(contentCSS, doc, c)];
           NSArray *matched = [doc declarationsForElement: c];
           for (TRMatchedDeclarations *m in matched)
             if (m.condition == nil) [base addObject: m.declarations];

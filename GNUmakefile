@@ -615,8 +615,12 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-border-adwaita.log | grep -E "^FAIL|SCROLLBORDER"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay > obj/gui-tests/scroll-overlay.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay.log | tail -1; \
-	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay -GSTheme Adwaita > obj/gui-tests/scroll-overlay-adwaita.log 2>&1 || status=1; \
-	  grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay-adwaita.log | tail -1; \
+	  bash Tests/Scripts/have-adwaita.sh; have=$$?; \
+	  if [ $$have -eq 0 ]; then \
+	    timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay -GSTheme Adwaita > obj/gui-tests/scroll-overlay-adwaita.log 2>&1 || status=1; \
+	    grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay-adwaita.log | tail -1; \
+	  elif [ $$have -eq 1 ]; then echo "SCROLLOVERLAY OK (Adwaita run skipped: Adwaita theme not installed)"; \
+	  else status=1; fi; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/segmented-frame > obj/gui-tests/segmented-frame.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/segmented-frame.log | grep -E "^FAIL|SEGFRAME"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/segmented-frame -GSTheme Adwaita > obj/gui-tests/segmented-frame-adwaita.log 2>&1 || status=1; \

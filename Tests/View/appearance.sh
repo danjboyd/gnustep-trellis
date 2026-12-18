@@ -5,22 +5,15 @@
 # fixture must have one in dark. Run from the repo root, after make.
 set -u
 fail=0
-# On GNUstep the checks need the Adwaita theme; without it every count is
-# misleading, so say so and fail.
-if [ "$(uname)" != Darwin ]; then
-  . scripts/env.sh >/dev/null 2>&1 || true
-  priv=${TRELLIS_GNUSTEP_HOME:-$HOME/.cache/trellis-gnustep-home}
-  found=""
-  for d in "$priv/GNUstep/Library/Themes" \
-           "$(gnustep-config --variable=GNUSTEP_LOCAL_LIBRARY 2>/dev/null)/Themes" \
-           "$(gnustep-config --variable=GNUSTEP_SYSTEM_LIBRARY 2>/dev/null)/Themes" \
-           "$(gnustep-config --variable=GNUSTEP_NETWORK_LIBRARY 2>/dev/null)/Themes"; do
-    [ -d "$d/Adwaita.theme" ] && found="$d" && break
-  done
-  if [ -z "$found" ]; then
-    echo "APPEARANCE FAIL: Adwaita theme not installed (looked in the private GNUSTEP_HOME and the LOCAL/SYSTEM/NETWORK Themes folders)"
-    exit 1
-  fi
+# On GNUstep the checks need the Adwaita theme; without it every count
+# is misleading, so they're skipped, saying so (TRELLIS_REQUIRE_ADWAITA=1
+# fails instead; Tests/Scripts/have-adwaita.sh).
+bash Tests/Scripts/have-adwaita.sh; have=$?
+if [ $have -eq 1 ]; then
+  echo "APPEARANCE OK (skipped: Adwaita theme not installed; looked in the private GNUSTEP_HOME and the LOCAL/SYSTEM/NETWORK Themes folders)"
+  exit 0
+elif [ $have -ne 0 ]; then
+  echo "APPEARANCE FAIL: Adwaita theme not installed"; exit 1
 fi
 render() {  # file appearance -> prints the number of low-contrast findings, or CRASH
   local f=$1 ap=$2 sample="" out rc

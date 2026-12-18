@@ -10,7 +10,14 @@ cd "$(dirname "$0")/../.."
 APP="${PREVIEW:-scripts/run-headless.sh TrellisPreview.app/TrellisPreview}"
 out=$(mktemp -d)
 fail=0
-for ap in light dark; do
+# The dark scheme needs Adwaita; without it, the dark check is skipped,
+# saying so (TRELLIS_REQUIRE_ADWAITA=1 fails instead).
+bash Tests/Scripts/have-adwaita.sh; have=$?
+skipped=""
+appearances="light dark"
+if [ $have -eq 1 ]; then appearances=light; skipped=" (dark skipped: Adwaita theme not installed)"
+elif [ $have -ne 0 ]; then fail=1; fi
+for ap in $appearances; do
   $APP Examples/TrellisDemo/Settings.trellis --snapshot "$out/$ap.png" --export-json "$out/$ap.json" \
     --appearance "$ap" --width 520 --height 400 -GSTheme Adwaita >"$out/$ap.log" 2>&1
   if [ ! -s "$out/$ap.png" ] || [ ! -s "$out/$ap.json" ]; then
@@ -42,4 +49,4 @@ else
   echo "FAIL focus-order overlay: snapshot missing or unchanged"; fail=1
 fi
 rm -rf "${out:?}"
-[ $fail -eq 0 ] && echo "PREVIEWEXPORT OK" || { echo "PREVIEWEXPORT FAIL"; exit 1; }
+[ $fail -eq 0 ] && echo "PREVIEWEXPORT OK$skipped" || { echo "PREVIEWEXPORT FAIL"; exit 1; }

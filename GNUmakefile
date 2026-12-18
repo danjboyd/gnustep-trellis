@@ -615,7 +615,7 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-border-adwaita.log | grep -E "^FAIL|SCROLLBORDER"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay > obj/gui-tests/scroll-overlay.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay.log | tail -1; \
-	  bash Tests/Scripts/have-adwaita.sh; have=$$?; \
+	  bash Tests/Scripts/have-theme.sh; have=$$?; \
 	  if [ $$have -eq 0 ]; then \
 	    timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay -GSTheme Adwaita > obj/gui-tests/scroll-overlay-adwaita.log 2>&1 || status=1; \
 	    grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay-adwaita.log | tail -1; \
@@ -625,6 +625,10 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/segmented-frame.log | grep -E "^FAIL|SEGFRAME"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/segmented-frame -GSTheme Adwaita > obj/gui-tests/segmented-frame-adwaita.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/segmented-frame-adwaita.log | grep -E "^FAIL|SEGFRAME"; \
+	  if bash Tests/Scripts/have-theme.sh Gumdrop; then \
+	    timeout 60 scripts/run-headless.sh obj/gui-tests/segmented-frame -GSTheme Gumdrop > obj/gui-tests/segmented-frame-gumdrop.log 2>&1 || status=1; \
+	    grep -v _NET_WORKAREA obj/gui-tests/segmented-frame-gumdrop.log | grep -E "^FAIL|SEGFRAME"; \
+	  else echo "SEGFRAME OK (Gumdrop run skipped: Gumdrop theme not installed)"; fi; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/word-keys > obj/gui-tests/word-keys.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/word-keys.log | grep -E "^FAIL|WORDKEYS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-dealloc > obj/gui-tests/textarea-dealloc.log 2>&1 || status=1; \

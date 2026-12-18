@@ -12,7 +12,7 @@ out=$(mktemp -d)
 fail=0
 # The dark scheme needs Adwaita; without it, the dark check is skipped,
 # saying so (TRELLIS_REQUIRE_ADWAITA=1 fails instead).
-bash Tests/Scripts/have-adwaita.sh; have=$?
+bash Tests/Scripts/have-theme.sh; have=$?
 skipped=""
 appearances="light dark"
 if [ $have -eq 1 ]; then appearances=light; skipped=" (dark skipped: Adwaita theme not installed)"

@@ -7,8 +7,8 @@ set -u
 fail=0
 # On GNUstep the checks need the Adwaita theme; without it every count
 # is misleading, so they're skipped, saying so (TRELLIS_REQUIRE_ADWAITA=1
-# fails instead; Tests/Scripts/have-adwaita.sh).
-bash Tests/Scripts/have-adwaita.sh; have=$?
+# fails instead; Tests/Scripts/have-theme.sh).
+bash Tests/Scripts/have-theme.sh; have=$?
 if [ $have -eq 1 ]; then
   echo "APPEARANCE OK (skipped: Adwaita theme not installed; looked in the private GNUSTEP_HOME and the LOCAL/SYSTEM/NETWORK Themes folders)"
   exit 0

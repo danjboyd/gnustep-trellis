@@ -1886,6 +1886,12 @@ static BOOL TRStockSegmentDrawing(void)
   return stock;
 }
 
+/* Set while TRSegmentedCell draws a label itself: its -_drawText:inFrame:
+   is for that only. Otherwise the theme's (or gnustep-gui's) runs, as a
+   theme that replaces segment drawing calls it (Gumdrop's draws the label
+   centred in the whole segment; this override hid it, Daniel). */
+static BOOL gTRDrawingStockSegmentLabel;
+
 @interface TRSegmentedCell : NSSegmentedCell
 @end
 @implementation TRSegmentedCell
@@ -1914,7 +1920,12 @@ static BOOL TRStockSegmentDrawing(void)
      cell's alignment (centred) and shortens it to fit. gnustep-gui also
      centred it here first, which put every label right of centre
      (Daniel; the libs-gui fix drops it the same way). */
-  if (label) [self _drawText: label inFrame: frame];
+  if (label)
+    {
+      gTRDrawingStockSegmentLabel = YES;
+      [self _drawText: label inFrame: frame];
+      gTRDrawingStockSegmentLabel = NO;
+    }
   if (image)
     {
       NSSize size = [image size];
@@ -1927,6 +1938,11 @@ static BOOL TRStockSegmentDrawing(void)
 
 - (void)_drawText:(NSString *)text inFrame:(NSRect)frame
 {
+  if (!gTRDrawingStockSegmentLabel)
+    {
+      [super _drawText: text inFrame: frame];
+      return;
+    }
   if (text == nil) return;
   NSDictionary *attributes = TRCellTypingAttributes(self);
   NSSize size = [text sizeWithAttributes: attributes];

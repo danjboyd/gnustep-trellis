@@ -127,6 +127,32 @@ static NSString *TRPropTypeName(TRPropType t)
 }
 @end
 
+/* A <theme-tokens> body as its declarations, in order: CSS comments
+   removed (as in <style>), split at ';', each piece trimmed. Each entry is
+   @[name, value]; a piece with no ':' has the value @"" and the whole
+   piece as its name (the lint reports it). Empty pieces are skipped. */
+NSArray<NSArray<NSString *> *> *TRThemeTokenDeclarations(NSString *text)
+{
+  static NSRegularExpression *comment;
+  if (comment == nil)
+    comment = [NSRegularExpression regularExpressionWithPattern: @"/\\*.*?(\\*/|$)"
+                                                        options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
+  NSString *plain = [comment stringByReplacingMatchesInString: text ?: @"" options: 0
+                                                        range: NSMakeRange(0, [text length]) withTemplate: @" "];
+  NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSString *piece in [plain componentsSeparatedByString: @";"])
+    {
+      NSString *p = [piece stringByTrimmingCharactersInSet: ws];
+      if (![p length]) continue;
+      NSRange colon = [p rangeOfString: @":"];
+      if (colon.location == NSNotFound) { [out addObject: @[p, @""]]; continue; }
+      [out addObject: @[[[p substringToIndex: colon.location] stringByTrimmingCharactersInSet: ws],
+                        [[p substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: ws]]];
+    }
+  return out;
+}
+
 NSSet<NSString *> *TRRoleElementNames(void)
 {
   static NSSet *set;

@@ -470,6 +470,21 @@ static void TRLintRolePack(TRMarkupDocument *doc, NSString *path)
             @"<%@> in a role pack: it holds <kind>, <component>, <theme-tokens>, <inherit> and <style>", c.name]);
           continue;
         }
+      if ([c.name isEqualToString: @"theme-tokens"])
+        {
+          /* The loader keeps only --tr-* names with a value and logs the
+             rest (cromatic-theme: a comment glued to the first token lost
+             it, and the pack still checked clean). */
+          for (NSArray *d in TRThemeTokenDeclarations(c.text))
+            {
+              if (![d[0] hasPrefix: @"--tr-"])
+                TRReport(where, @"error", @"role-pack", [NSString stringWithFormat:
+                  @"<theme-tokens> sets only --tr-* tokens, not \"%@\" (the loader drops it)", d[0]]);
+              else if (![d[1] length])
+                TRReport(where, @"error", @"role-pack", [NSString stringWithFormat:
+                  @"<theme-tokens>: %@ has no value (the loader drops it)", d[0]]);
+            }
+        }
       if ([c.name isEqualToString: @"kind"] && (![c.attributes[@"element"] length] || ![c.attributes[@"name"] length]))
         TRReport(where, @"error", @"role-pack",
                  @"<kind> needs element= and name= (<kind element=\"button\" name=\"primary\">declarations</kind>)");

@@ -48,8 +48,11 @@ is copied into it). It writes:
 - `index.html`: the contact sheet, one row per view in the same order for
   every theme, so two sheets compare tile for tile.
 
-**Exit status:** 0 clean; 1 a lint error, or a gallery screen that didn't
-load; 3 the theme's role pack didn't load (`trellis-render` exits 3 when
+**Exit status:** 0 clean; 1 a lint error, a gallery screen that didn't
+load, or a pack file that doesn't lint clean (the pack, `--pack` or the
+bundle's `Resources/Trellis/roles.trellis`, goes through `trellis-lint`
+first, into `log/pack-lint.log`: the loader drops a `<theme-tokens>` entry
+it can't use with only a log line); 3 the theme's role pack didn't load (`trellis-render` exits 3 when
 `+[TRRolePack packLoadError]` is set, so a broken pack can't pass on the
 fallback); 2 a usage error or a render that crashed.
 

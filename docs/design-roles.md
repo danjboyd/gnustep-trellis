@@ -201,7 +201,9 @@ In a theme bundle all of it is markup: `<components roles-version="1"
 header-order= dialog-order= toast-placement= header-items=
 header-title-placement= header-search=>` holding `<kind element=
 name=>declarations</kind>`, `<theme-tokens>--tr-*: values</theme-tokens>`
-(the token values while that theme is active) and the components.
+(the token values while that theme is active; CSS comments allowed, since
+0.13.4; a name that isn't `--tr-*` or has no value is dropped and is a
+`trellis-lint` error) and the components.
 `header-title-placement="header"` (since 0.13.4) puts a `<window-header>`'s
 title and subtitle in a leading item of the header's own row (kinds
 `header-title`, `header-title-label`, `header-subtitle-label`; ids

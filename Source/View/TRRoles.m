@@ -162,14 +162,8 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
   NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:
     @"<theme-tokens\\b[^>]*>(.*?)</theme-tokens\\s*>" options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
   for (NSTextCheckingResult *m in [re matchesInString: source options: 0 range: NSMakeRange(0, [source length])])
-    for (NSString *piece in [[source substringWithRange: [m rangeAtIndex: 1]] componentsSeparatedByString: @";"])
-      {
-        NSRange colon = [piece rangeOfString: @":"];
-        if (colon.location == NSNotFound) continue;
-        NSString *k = [[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        NSString *v = [[piece substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        if ([k hasPrefix: @"--tr-"] && [v length]) t[k] = v;
-      }
+    for (NSArray *d in TRThemeTokenDeclarations([source substringWithRange: [m rangeAtIndex: 1]]))
+      if ([d[0] hasPrefix: @"--tr-"] && [d[1] length]) t[d[0]] = d[1];
   return t;
 }
 
@@ -341,15 +335,11 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
      --tr-* values while this pack's theme is active. */
   for (TRMarkupElement *c in doc.root.children)
     if ([c.name isEqualToString: @"theme-tokens"])
-      for (NSString *piece in [c.text componentsSeparatedByString: @";"])
+      for (NSArray *d in TRThemeTokenDeclarations(c.text))
         {
-          NSRange colon = [piece rangeOfString: @":"];
-          if (colon.location == NSNotFound) continue;
-          NSString *k = [[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-          NSString *v = [[piece substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-          if ([k hasPrefix: @"--tr-"] && [v length]) p->_tokens[k] = v;
-          else if ([k length])
-            NSLog(@"Trellis: role pack %@: <theme-tokens> sets only --tr-* tokens, not %@", name, k);
+          if ([d[0] hasPrefix: @"--tr-"] && [d[1] length]) p->_tokens[d[0]] = d[1];
+          else
+            NSLog(@"Trellis: role pack %@: <theme-tokens> sets only --tr-* tokens, not %@", name, d[0]);
         }
   return p;
 }

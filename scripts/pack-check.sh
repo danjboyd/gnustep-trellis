@@ -14,7 +14,7 @@
 #   DIR/png/VIEW-APPEARANCE-W.png, DIR/json/... (frames, lint, rolePacks)
 #   DIR/summary.json  one entry per view x appearance x width
 #   DIR/index.html    the contact sheet (same tile order in every theme)
-# Exit: 0 clean; 1 a lint error; 3 the theme's role pack didn't load; 2 usage
+# Exit: 0 clean; 1 a lint error (in a render, or in the pack file itself); 3 the theme's role pack didn't load; 2 usage
 # or a render that crashed. Roles that fell through to the fallback pack are
 # listed, not failed: falling through is allowed, but it should be a choice.
 #
@@ -86,6 +86,20 @@ render() {
 
 status=0
 runs="$out/runs.tsv"; : > "$runs"
+
+# The pack itself goes through trellis-lint first: the loader drops what
+# it can't use with only a log line (a <theme-tokens> name that isn't a
+# --tr-* token), so a pack would still render. Its errors fail the check (1).
+packfile=$pack
+[ -n "$packfile" ] || [ -z "$bundle" ] || packfile="$bundle/Resources/Trellis/roles.trellis"
+if [ -n "$packfile" ] && [ -f "$packfile" ] && [ -x "$build/trellis-lint" ]; then
+  "$build/trellis-lint" "$packfile" > "$out/log/pack-lint.log" 2>&1
+  if grep -q ": error" "$out/log/pack-lint.log"; then
+    status=1
+    echo "pack-check: the pack doesn't lint clean ($out/log/pack-lint.log):"
+    grep ": error" "$out/log/pack-lint.log" | head -10
+  fi
+fi
 while read -r name file height vwidths; do
   # A Windows checkout (autocrlf) ends each line with \r; the last field
   # keeps it (bash doesn't trim \r as whitespace).

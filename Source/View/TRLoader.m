@@ -35,7 +35,9 @@
 #import <objc/runtime.h>
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif   /* on Windows, GNUstep's headers bring in <windows.h> (GetModuleHandleExA) */
 #endif
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
@@ -1906,9 +1908,18 @@ static BOOL TRStockSegmentDrawing(void)
   IMP now = class_getMethodImplementation([NSSegmentedCell class], @selector(drawSegment:inFrame:withView:));
   if (now != seen)
     {
-      Dl_info d, g;
       IMP gui = class_getMethodImplementation([NSSegmentedCell class], @selector(segmentCount));
+#ifdef _WIN32
+      /* No dladdr in MinGW: ask which module (DLL) each method is in. */
+      HMODULE d = NULL, g = NULL;
+      DWORD flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+        | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+      stock = GetModuleHandleExA(flags, (LPCSTR)(void *)now, &d)
+        && GetModuleHandleExA(flags, (LPCSTR)(void *)gui, &g) && d == g;
+#else
+      Dl_info d, g;
       stock = dladdr((void *)now, &d) && dladdr((void *)gui, &g) && d.dli_fbase == g.dli_fbase;
+#endif
       seen = now;
     }
   return stock;

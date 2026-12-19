@@ -991,8 +991,21 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
   TRRefreshInheritedColor(view, decls);
 }
 
+static char kTRLabelSurfaceKey;
 static void TRApplyOwnTextStyle(NSView *view, NSDictionary *decls)
 {
+  /* A label's surface (-tr-theme-style) is drawn by its cell from the
+     style: repaint when it comes, changes or goes. */
+  if ([view isKindOfClass: [NSTextField class]])
+    {
+      NSString *surf = decls[@"-tr-theme-style"];
+      id had = objc_getAssociatedObject(view, &kTRLabelSurfaceKey);
+      if (surf != nil || had != nil)
+        {
+          objc_setAssociatedObject(view, &kTRLabelSurfaceKey, surf ? decls : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+          [view setNeedsDisplay: YES];
+        }
+    }
   /* opacity on a leaf (since 0.13): an icon draws itself dimmed (GNUstep
      ignores a view's alphaValue); anything else takes alphaValue. Boxes
      don't take it (trellis-lint says so). */
@@ -4842,3 +4855,48 @@ NSView *TRAccessibilityTitleView(NSView *view) { return TRAccessibilityTitleView
 void TRSetAccessibilityRole(NSView *view, NSString *role) { TRSetAccessibilityRoleImpl(view, role); }
 NSString *TRAccessibilityRole(NSView *view) { return TRAccessibilityRoleImpl(view); }
 void TRApplyLeafStyle(NSView *view, NSString *declarations) { TRApplyLeafStyleImpl(view, declarations); }
+
+#ifdef GNUSTEP
+/* -tr-theme-style on a label (since 0.14; mail-client's bead): the
+   label's surface, drawn behind its text by TRLabelCell. The theme paints
+   it in the shape border-radius gives, else the background-color fills
+   it; *textRect comes back inset by the label's padding (a label without
+   a surface keeps its text at the edge, as before). NO, and textRect
+   untouched, for a label without -tr-theme-style. */
+BOOL TRDrawLabelSurface(NSView *label, NSRect frame, NSRect *textRect)
+{
+  NSView *sup = [label superview];
+  if (![sup isKindOfClass: [TRBoxView class]]) return NO;
+  TRNode *n = [(TRBoxView *)sup nodeForSubview: label];
+  NSDictionary *d = n.style.otherDeclarations;
+  NSString *surface = d[@"-tr-theme-style"];
+  if ([surface length] == 0 || [[surface lowercaseString] isEqualToString: @"none"]) return NO;
+  CGFloat radius = MIN(MAX(0, [d[@"border-radius"] doubleValue]), MIN(NSWidth(frame), NSHeight(frame)) / 2);
+  CGFloat radii[4];
+  static NSString *const cornerKeys[4] = { @"border-top-left-radius", @"border-top-right-radius",
+                                           @"border-bottom-right-radius", @"border-bottom-left-radius" };
+  for (int k = 0; k < 4; k++)
+    radii[k] = d[cornerKeys[k]] ? MIN(MAX(0, [d[cornerKeys[k]] doubleValue]), MIN(NSWidth(frame), NSHeight(frame)) / 2) : radius;
+  NSBezierPath *path = TRCornerPath(frame, radii);
+  BOOL drawn = NO;
+  id theme = [GSTheme theme];
+  if ([theme respondsToSelector: @selector(drawTrellisSurfaceStyle:inPath:frame:view:)])
+    {
+      [NSGraphicsContext saveGraphicsState];
+      drawn = [(id<TRThemeSurface>)theme drawTrellisSurfaceStyle: surface inPath: path frame: frame view: label];
+      [NSGraphicsContext restoreGraphicsState];
+    }
+  NSString *bg = d[@"background-color"] ?: d[@"background"];
+  NSColor *c = (!drawn && bg) ? TRPaintColor(bg) : nil;
+  if (c) { [c set]; [path fill]; }
+  if (textRect)
+    {
+      CGFloat l = [n layoutPaddingForEdge: TREdgeLeft], t = [n layoutPaddingForEdge: TREdgeTop];
+      CGFloat r = [n layoutPaddingForEdge: TREdgeRight], b = [n layoutPaddingForEdge: TREdgeBottom];
+      BOOL flipped = [label isFlipped];
+      *textRect = NSMakeRect(NSMinX(frame) + l, NSMinY(frame) + (flipped ? t : b),
+                             MAX(0, NSWidth(frame) - l - r), MAX(0, NSHeight(frame) - t - b));
+    }
+  return YES;
+}
+#endif

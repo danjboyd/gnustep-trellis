@@ -350,6 +350,22 @@ tag, badge, selected row or card title the same material as the theme's
 buttons, which take `-tr-theme-style` through their kinds. On macOS it's
 ignored.
 
+A `<label>` takes it too (since 0.14; Mail's unread bead): the theme
+paints the label's surface behind its text, in the shape `border-radius`
+gives, with the label as the view; when it declines, the label's
+`background-color` fills that shape. Such a label draws its text inside
+its `padding` (other labels still don't, so `label-padding` lint skips
+it), and `color` sets the text over the surface:
+
+```css
+.unread { -tr-theme-style: mail-gel-blue; background-color: #3b82f6;
+          border-radius: 999px; padding: 1px 7px; color: #ffffff; }
+```
+
+`-tr-theme-style: none` takes the surface away. A label's surface is a
+GNUstep theme hook: on macOS the label draws as before (put it in a box
+for a background there).
+
 ### The content beside a sidebar (`split-pane` kind `content`)
 
 A pack's `<kind element="split-pane" name="sidebar|inspector|bottom-panel">`

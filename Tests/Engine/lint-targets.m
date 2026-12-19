@@ -130,6 +130,9 @@ int main(void)
              LabelPads(@"NSTextField", @"padding-left: 0px; padding-top: 0px") == 0 && LabelPads(@"NSTextField", nil) == 0
              && LabelPads(@"NSTextField", @42) == 0 && LabelPads(@"TRTextArea", @"padding: 6px") == 0
              && LabelPads(@"TRBoxView", @"padding: 6px") == 0 && LabelPads(@"NSTextField", @"margin: 4px") == 0);
+      Expect("label-padding: a label with a theme surface (-tr-theme-style) isn't flagged; one with -tr-theme-style: none is",
+             LabelPads(@"NSTextField", @"-tr-theme-style: mail-gel; padding: 1px 7px") == 0
+             && LabelPads(@"NSTextField", @"padding: 1px 7px; -tr-theme-style: none") == 1);
       NSArray *f = TRLintFrameTree(Box(0, 0, 400, 300, @[Btn(@"close", 0, 0, 16, 16), Btn(@"pin", 18, 0, 16, 16)], nil), 400, 300);
       NSString *msg = [f count] ? f[0][@"message"] : @"";
       Expect("the message names the target, its size and the neighbour",

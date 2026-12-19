@@ -371,6 +371,10 @@ static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
       /* Fields and textareas draw a background (0.13), and a field takes
          border: none (no bezel). */
       BOOL fieldLike = [e.name isEqualToString: @"field"] || [e.name isEqualToString: @"textarea"];
+      /* A label with a theme surface (since 0.14) draws its fallback
+         background-color and its border-radius shape. */
+      NSString *surf = [[d[@"-tr-theme-style"] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+      BOOL surfaced = [e.name isEqualToString: @"label"] && [surf length] && ![surf isEqualToString: @"none"];
       for (NSString *k in @[@"background", @"background-color", @"border", @"border-color", @"border-style", @"border-radius"])
         {
           NSString *val = [[d[k] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
@@ -378,6 +382,7 @@ static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
           if (d[k] && !([e.name isEqualToString: @"scroll"] && [k hasPrefix: @"background"])
               && !(button && ([k hasPrefix: @"background"] || [k hasPrefix: @"border"]))
               && !(fieldLike && [k hasPrefix: @"background"])
+              && !(surfaced && ([k hasPrefix: @"background"] || [k isEqualToString: @"border-radius"]))
               && !([e.name isEqualToString: @"field"] && ([k isEqualToString: @"border"] || [k isEqualToString: @"border-style"]) && noBorder))
             [found addObject: k];
         }

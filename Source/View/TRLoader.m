@@ -2955,6 +2955,8 @@ static void TRAlignEntryRowLabels(NSView *group)
 + (void)_setFontFlipHack:(BOOL)flip;
 @end
 
+BOOL TRDrawLabelSurface(NSView *label, NSRect frame, NSRect *textRect);   /* TRBoxView.m */
+
 @interface TRLabelCell : NSTextFieldCell
 {
   NSTextStorage *_trStorage;
@@ -3019,6 +3021,19 @@ static BOOL TRScreenFontsNow(void)
 - (void)setBezeled:(BOOL)b { [super setBezeled: b]; [self tr_invalidateText]; }
 - (void)setBordered:(BOOL)b { [super setBordered: b]; [self tr_invalidateText]; }
 - (void)setPlaceholderString:(NSString *)p { [super setPlaceholderString: p]; [self tr_invalidateText]; }
+
+/* -tr-theme-style on the label: its surface first, the text inside its
+   padding (TRBoxView.m). */
+- (void)drawWithFrame:(NSRect)cellFrame inView:(NSView *)controlView
+{
+  NSRect text = cellFrame;
+  if (TRDrawLabelSurface(controlView, cellFrame, &text))
+    {
+      [self drawInteriorWithFrame: text inView: controlView];
+      return;
+    }
+  [super drawWithFrame: cellFrame inView: controlView];
+}
 
 - (void)drawInteriorWithFrame:(NSRect)cellFrame inView:(NSView *)controlView
 {

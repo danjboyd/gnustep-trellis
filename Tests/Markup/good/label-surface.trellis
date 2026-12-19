@@ -1,0 +1,8 @@
+<!-- A label with a theme surface (-tr-theme-style, since 0.14) draws its
+     fallback background-color in its border-radius shape: no
+     leaf-box-style warning. -->
+<row style="gap: 4px; align-items: center">
+  <label>Inbox</label>
+  <label class="bead">12</label>
+</row>
+<style> .bead { -tr-theme-style: unread-bead; background-color: #1c71d8; color: #ffffff; border-radius: 999px; padding: 1px 7px; } </style>

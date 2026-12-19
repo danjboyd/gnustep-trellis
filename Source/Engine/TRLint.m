@@ -182,6 +182,13 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
               for (NSString *tok in [v componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]])
                 if ([tok length] && [tok doubleValue] != 0) padded = YES;
             }
+          /* A label with a theme surface (-tr-theme-style, since 0.14)
+             draws its text inside its padding. */
+          NSRegularExpression *surf = [NSRegularExpression regularExpressionWithPattern:
+            @"(^|[;\\s])-tr-theme-style\\s*:\\s*([^;\\s]+)" options: 0 error: NULL];
+          NSTextCheckingResult *sm = [surf firstMatchInString: c[@"style"] options: 0 range: NSMakeRange(0, [c[@"style"] length])];
+          if (sm && ![[[c[@"style"] substringWithRange: [sm rangeAtIndex: 2]] lowercaseString] isEqualToString: @"none"])
+            padded = NO;
           if (padded)
             TRAdd(out, TRLintRuleLabelPadding, @"warning", c, cp,
                   [NSString stringWithFormat: @"%@: padding on a label or text field makes its frame bigger but doesn't move "

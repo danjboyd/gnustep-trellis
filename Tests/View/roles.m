@@ -657,8 +657,31 @@ int main(void)
                      lk != nil && [[ch font] pointSize] < [[pl font] pointSize]
                      && ([[NSFontManager sharedFontManager] traitsOfFont: [ch font]] & NSBoldFontMask)
                      && ![[dm textColor] isEqual: [pl textColor]]);
+              /* ...and dim is a different colour, not the same one twice
+                 (the default theme's secondaryLabelColor is black). */
+              NSColor *dr = [[dm textColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+              NSColor *pr = [[pl textColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+              CGFloat dd = dr && pr ? fabs([dr redComponent] - [pr redComponent]) + fabs([dr greenComponent] - [pr greenComponent])
+                                      + fabs([dr blueComponent] - [pr blueComponent]) + fabs([dr alphaComponent] - [pr alphaComponent]) : 0;
+              Expect("a dim label's colour differs from the text colour under any theme (GrayText isn't the text colour)", dd > 0.15);
+              if (dd <= 0.15) printf("     dim %s, plain %s\n", [[dr description] UTF8String], [[pr description] UTF8String]);
             }
             Expect("the loader rejects an unknown label kind", Contains(ErrorText(@"<column><label kind=\"body\">Hi</label></column>"), @"body-strong"));
+            {
+              /* The fallback pack's empty state (Gumdrop, the plain theme):
+                 a 48pt icon as a status page's, 24pt when compact; it was
+                 32pt and the glyph drew at about 18pt (gallery sweep). */
+              TRBoxView *eb = Load(@"<column style=\"width: 600px; height: 400px\"><empty-state id=\"es\" no-outlet=\"yes\" icon=\"search\" title=\"Nothing\"/>"
+                                   @"<empty-state id=\"ec\" no-outlet=\"yes\" compact=\"yes\" icon=\"search\" title=\"Nothing\"/></column>", nil, &err);
+              [eb setFrame: NSMakeRect(0, 0, 600, 400)];
+              [eb layoutTrellis];
+              NSView *es = Find(eb, @"es"), *ec = Find(eb, @"ec");
+              NSView *ei = [[es subviews] firstObject], *ci = [[ec subviews] firstObject];
+              Expect("the fallback pack's empty state: a 48pt icon, 24pt when compact",
+                     ei && NSWidth([ei frame]) == 48 && NSHeight([ei frame]) == 48
+                     && ci && NSWidth([ci frame]) == 24 && NSHeight([ci frame]) == 24);
+              if (ei && ci) printf("     empty-state icon %s, compact %s\n", [NSStringFromRect([ei frame]) UTF8String], [NSStringFromRect([ci frame]) UTF8String]);
+            }
             TRBoxView *txb = Load(@"<column style=\"width: 300px\"><text id=\"tc\" no-outlet=\"yes\" kind=\"caption\">Small print</text>"
                                   @"<text id=\"tb\" no-outlet=\"yes\">Body</text></column>", nil, &err);
             Expect("<text> takes the label kinds (caption: smaller than body)",

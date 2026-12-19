@@ -516,6 +516,20 @@ NSColor *TRColorFromCSS(NSString *css)
        give a blue selectedControlColor, which is used). On Cocoa a grey
        accent can be the user's choice (Graphite), so it stays. */
     BOOL wantsHue = [c isEqualToString: @"accentcolor"] || [c isEqualToString: @"linktext"];
+    /* Secondary text that isn't the text colour: libs-gui's System list
+       gives secondaryLabelColor plain black, as controlTextColor, so under
+       the default theme every dim label, caption and empty-state text drew
+       full black (gallery sweep); the next name (disabledControlTextColor,
+       dark grey there) is used instead. Gumdrop and Adwaita set a grey. */
+    BOOL wantsDim = [c isEqualToString: @"graytext"] || [c isEqualToString: @"-tr-secondary-text"];
+    NSColor *textRGB = wantsDim ? [[NSColor controlTextColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace] : nil;
+    BOOL (^sameAsText)(NSColor *) = ^BOOL (NSColor *col) {
+      NSColor *rgb = textRGB ? [col colorUsingColorSpaceName: NSCalibratedRGBColorSpace] : nil;
+      return rgb != nil && fabs([rgb redComponent] - [textRGB redComponent]) < 0.02
+        && fabs([rgb greenComponent] - [textRGB greenComponent]) < 0.02
+        && fabs([rgb blueComponent] - [textRGB blueComponent]) < 0.02
+        && fabs([rgb alphaComponent] - [textRGB alphaComponent]) < 0.02;
+    };
 #endif
     if (names != nil)
       {
@@ -540,6 +554,7 @@ NSColor *TRColorFromCSS(NSString *css)
                     CGFloat r = [rgb redComponent], g = [rgb greenComponent], b = [rgb blueComponent];
                     if (rgb == nil || MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)) < 0.15) continue;
                   }
+                if (wantsDim && sameAsText(t)) continue;
                 return t;
               }
         }
@@ -556,11 +571,15 @@ NSColor *TRColorFromCSS(NSString *css)
                 CGFloat r = [rgb redComponent], g = [rgb greenComponent], b = [rgb blueComponent];
                 if (rgb == nil || MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)) < 0.15) continue;
               }
+            if (wantsDim && sameAsText(col)) continue;
 #endif
             return col;
           }
 #ifdef GNUSTEP
         if (wantsHue) return TRSRGB(0.16, 0.45, 0.85, 1);
+        /* No secondary colour apart from the text's: the text colour at
+           libadwaita's dim-label opacity. */
+        if (wantsDim && textRGB) return [textRGB colorWithAlphaComponent: 0.55];
 #endif
       }
   }

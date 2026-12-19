@@ -27,7 +27,11 @@ Colours: hex, `rgb()`/`rgba()`, a few names, and the CSS system colours
 `-tr-secondary-text` and `-tr-error`, and since 0.3 `-tr-warning-background`
 and `-tr-warning-text` (a fixed light pair, like `Mark`/`MarkText`). System
 colours resolve to AppKit's dynamic colours when the view draws, so they
-follow the appearance and theme (since 0.1.1).
+follow the appearance and theme (since 0.1.1). `GrayText` and
+`-tr-secondary-text` are never the text colour: where a theme's
+secondary colour is the same as its text colour (libs-gui's default
+theme), the next one is used (`disabledControlTextColor`), else the text
+colour at 55% opacity.
 
 Since 0.3, `<button bordered="no">` makes a flat, title-only button, and
 `color:` on a button colours its title.

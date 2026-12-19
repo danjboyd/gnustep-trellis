@@ -51,6 +51,28 @@ static NSUInteger gTRHeaderSerial;
 @property (nonatomic, weak) NSButton *button;
 - (void)press:(id)sender;
 @end
+@implementation TRToolbarItem
+- (void)setEnabled:(BOOL)enabled
+{
+  if ([self view] == nil && enabled == [self isEnabled]) return;
+  [super setEnabled: enabled];
+}
+@end
+
+@implementation TRToolbar
+- (void)validateVisibleItems
+{
+  for (NSToolbarItem *item in [self visibleItems])
+    {
+      NSString *ident = [item itemIdentifier];
+      if ([ident isEqualToString: NSToolbarFlexibleSpaceItemIdentifier] || [ident isEqualToString: NSToolbarSpaceItemIdentifier]
+          || [ident isEqualToString: NSToolbarSeparatorItemIdentifier])
+        continue;
+      [item validate];
+    }
+}
+@end
+
 @implementation TRHeaderItemRelay
 - (void)press:(id)sender
 {
@@ -438,7 +460,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
     for (NSView *item in _items)
       if (TRButtonIconName(TRHeaderItemButton(item), NULL)) anyNative = YES;
   _nativeShown = anyNative;
-  _toolbar = [[NSToolbar alloc] initWithIdentifier: [@"TRHeader." stringByAppendingString: _prefix]];
+  _toolbar = [[TRToolbar alloc] initWithIdentifier: [@"TRHeader." stringByAppendingString: _prefix]];
   [_toolbar setDelegate: self];
   [_toolbar setAllowsUserCustomization: NO];
   [_toolbar setAutosavesConfiguration: NO];
@@ -521,7 +543,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   NSUInteger i = (NSUInteger)[parts[3] integerValue];
   if (i >= [_items count]) return nil;
   NSView *v = _items[i];
-  NSToolbarItem *it = [[NSToolbarItem alloc] initWithItemIdentifier: ident];
+  NSToolbarItem *it = [[TRToolbarItem alloc] initWithItemIdentifier: ident];
   NSButton *nb = _native ? TRHeaderItemButton(v) : nil;
   BOOL mirrored = NO;
   NSString *icon = TRButtonIconName(nb, &mirrored);

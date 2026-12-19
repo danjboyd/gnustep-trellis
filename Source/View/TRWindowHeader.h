@@ -37,6 +37,23 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/* A toolbar item that leaves its button alone when validation doesn't
+   change it. NSToolbar validates its items after every event, and
+   GNUstep gui 0.32.0's -[NSControl setEnabled:] repaints even when the
+   state is the same: the toolbar strip plus a scrolled strip join into one
+   dirty rectangle, nearly the whole window on each wheel step. The
+   window-header's toolbar uses it; an app's own NSToolbar can too (since
+   0.14). */
+@interface TRToolbarItem : NSToolbarItem
+@end
+
+/* A toolbar that doesn't validate its spaces and separators: gui 0.32.0
+   validates a flexible space after every event, and with no target it
+   is set disabled again and its button repaints. The window-header's
+   toolbar is one; an app's own toolbar can be too (since 0.14). */
+@interface TRToolbar : NSToolbar
+@end
+
 @interface TRWindowHeader : NSView
 /* Setting them while the header is up changes the window's (an app that
    retitles as the user types sets them from code). */

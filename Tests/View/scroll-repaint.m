@@ -16,6 +16,7 @@
 #import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRWindowHeader.h"
 
 #ifndef GNUSTEP
 /* AppKit's scroll views are layer-backed: nothing to copy, nothing to
@@ -82,7 +83,9 @@ static long Differ(NSBitmapImageRep *a, NSBitmapImageRep *b)
 - (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)t { return @[ @"a", @"b", @"c" ]; }
 - (NSToolbarItem *)toolbar:(NSToolbar *)t itemForItemIdentifier:(NSString *)ident willBeInsertedIntoToolbar:(BOOL)flag
 {
-  NSToolbarItem *i = [[NSToolbarItem alloc] initWithItemIdentifier: ident];
+  /* An app's own toolbar: with plain NSToolbarItems, gui 0.32.0 repaints
+     every button after every event (see TRToolbarItem). */
+  NSToolbarItem *i = [[TRToolbarItem alloc] initWithItemIdentifier: ident];
   [i setLabel: [ident uppercaseString]];
   [i setImage: [NSImage imageNamed: @"NSApplicationIcon"]];
   [i setTarget: self];
@@ -113,6 +116,12 @@ int main(int argc, char **argv)
       NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 640, 480)
                                                 styleMask: NSTitledWindowMask | NSResizableWindowMask
                                                   backing: NSBackingStoreBuffered defer: NO];
+      [w setReleasedWhenClosed: NO];
+      /* Held until exit: tearing down a window with a toolbar, gui 0.32.0
+         releases it once too often (a zombie message at the end, not in
+         Trellis). */
+      static NSWindow *keep;
+      keep = w;
       /* A document without a <window-header> gets a plain toolbar. */
       Tools *tools = [Tools new];
       if (argc > 2 && strcmp(argv[2], "tint") == 0)

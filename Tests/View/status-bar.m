@@ -18,6 +18,17 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* A view's frame in root's coordinates, x only matters here. Added up by
+   hand: gui 0.32.0's convertRect:toView: gives a zero origin for views in
+   no window. */
+static NSRect InRoot(NSView *v, NSView *root)
+{
+  NSRect r = [v frame];
+  for (NSView *s = [v superview]; s != nil && s != root; s = [s superview])
+    r = NSOffsetRect(r, NSMinX([s frame]) - NSMinX([s bounds]), NSMinY([s frame]) - NSMinY([s bounds]));
+  return r;
+}
+
 static TRBoxView *Load(NSString *src)
 {
   NSError *err = nil;
@@ -46,12 +57,13 @@ int main(void)
       NSView *sb = [TRLoader viewWithIdentifier: @"sb" inView: root];
       NSTextField *text = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-status-bar-text" inView: root];
       NSView *undo = [TRLoader viewWithIdentifier: @"undo" inView: root];
-      NSRect tf = [text convertRect: [text bounds] toView: root], uf = [undo convertRect: [undo bounds] toView: root];
-      NSRect sf = [sb convertRect: [sb bounds] toView: root];
+      NSRect tf = InRoot(text, root), uf = InRoot(undo, root), sf = InRoot(sb, root);
       Expect("it's a role: <status-bar> loads, with the text in #tr-status-bar-text",
              sb != nil && [text isKindOfClass: [NSTextField class]] && [[text stringValue] hasPrefix: @"214 messages"]);
-      Expect("it sits at the foot, full width", fabs(NSMaxY(sf) - 120) < 1 || fabs(NSMinY(sf)) < 1);
-      Expect("the items come after the text, at the end", NSMinX(uf) >= NSMaxX(tf) - 0.5 && fabs(NSMaxX(uf) - NSMaxX(sf)) < 24);
+      Expect("it sits at the foot, full width", (fabs(NSMaxY(sf) - 120) < 1 || fabs(NSMinY(sf)) < 1) && fabs(NSWidth(sf) - 360) < 1 && NSHeight(sf) < 40);
+      BOOL after = NSMinX(uf) >= NSMaxX(tf) - 0.5 && fabs(NSMaxX(uf) - NSMaxX(sf)) < 24;
+      Expect("the items come after the text, at the end", after);
+      if (!after) printf("     text %s, undo %s, bar %s\n", [NSStringFromRect(tf) UTF8String], [NSStringFromRect(uf) UTF8String], [NSStringFromRect(sf) UTF8String]);
       Expect("the text is narrower than it needs: it's cut", NSWidth(tf) < [[text cell] cellSize].width);
       NSUInteger clipped = 0;
       for (NSDictionary *f in TRLintFrameTree(TRFrameTreeForView(root), 360, 120))

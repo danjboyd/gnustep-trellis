@@ -293,6 +293,8 @@ static void TRPolyline(NSBezierPath *p, int n, const CGFloat *xy)
 }
 @end
 
+static char kTRIconSymbolicKey;
+
 NSImage *TRIconVectorImage(NSString *icon, CGFloat size, BOOL mirrored)
 {
   int k = TRIconKindForName(icon);
@@ -305,10 +307,13 @@ NSImage *TRIconVectorImage(NSString *icon, CGFloat size, BOOL mirrored)
   NSImage *img = [[NSImage alloc] initWithSize: NSMakeSize(size, size)];
   [img addRepresentation: rep];
   if ([img respondsToSelector: @selector(setTemplate:)]) [(id<TRTemplateImage>)img setTemplate: YES];   /* macOS tints it */
+  /* A shape to tint, as a theme's symbolic image is: an icon label draws
+     it in its CSS colour or the text colour as resolved when it draws
+     (it was drawn as cached, black on Adwaita's dark window). */
+  objc_setAssociatedObject(img, &kTRIconSymbolicKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   return img;
 }
 
-static char kTRIconSymbolicKey;
 
 BOOL TRIconImageIsSymbolic(NSImage *image)
 {

@@ -1162,7 +1162,11 @@ void TRUpdateFocusRing(NSWindow *w)
 static NSMapTable *gTRTintedTemplates;   /* image (weak) -> key -> tinted image */
 static BOOL TRDrawTemplateTinted(NSImage *img, NSRect dst, CGFloat fraction)
 {
-  if (img == nil || ![img respondsToSelector: @selector(isTemplate)] || ![(id<TRTemplateQuery>)img isTemplate]) return NO;
+  /* A template, or a shape Trellis tints (its vector icons, a theme's
+     symbolic image): gnustep-gui 0.32.0 has no -isTemplate, and there a
+     flat button's icon kept the colour it was drawn in. */
+  BOOL tmpl = img != nil && [img respondsToSelector: @selector(isTemplate)] && [(id<TRTemplateQuery>)img isTemplate];
+  if (img == nil || !(tmpl || TRIconImageIsSymbolic(img))) return NO;
   if (NSWidth(dst) <= 0 || NSHeight(dst) <= 0) return YES;
   NSGraphicsContext *ctx = [NSGraphicsContext currentContext];
   CGFloat r = 0, g = 0, b = 0, a = 1;
@@ -1518,7 +1522,16 @@ static BOOL TRPressShownAbove(NSView *v)
     {
       NSRect ir = [view centerScanRect: NSMakeRect(x, NSMidY(frame) - is.height / 2, is.width, is.height)];
 #ifdef GNUSTEP
-      if (!TRDrawTemplateTinted([self image], ir, dim ? 0.5 : 1.0))
+      /* The icon in the title's colour: a template is tinted with the
+         current colour, which was whatever the last draw left (black, so
+         a disclosure's chevron drew black on Adwaita's dark window). */
+      NSAttributedString *full = [self attributedTitle];
+      NSColor *ic = [full length] ? [full attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL] : nil;
+      [NSGraphicsContext saveGraphicsState];
+      [(ic ?: _titleColor ?: [NSColor controlTextColor]) set];
+      BOOL tinted = TRDrawTemplateTinted([self image], ir, dim ? 0.5 : 1.0);
+      [NSGraphicsContext restoreGraphicsState];
+      if (!tinted)
       [[self image] drawInRect: ir fromRect: NSZeroRect operation: NSCompositeSourceOver
 #else
       [[self image] drawInRect: ir fromRect: NSZeroRect operation: NSCompositingOperationSourceOver

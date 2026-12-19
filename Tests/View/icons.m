@@ -283,6 +283,55 @@ int main(void)
     [small setName: nil];
     if (prev) [prev setName: @"edit-find-symbolic"];
   }
+  {
+    /* Icons take their colour (Adwaita dark: the empty state's 64pt icon
+       and a disclosure's chevron drew black on the dark window). An icon
+       label large enough for our vector icon follows its CSS colour, and
+       a flat button's icon its title's, whatever colour was current
+       before it drew. */
+    NSError *ce = nil;
+    TRMarkupDocument *cd = [TRMarkupDocument documentWithString:
+      @"<column style=\"padding: 8px; gap: 8px; align-items: start; background-color: #ffffff\">"
+      @"<label id=\"big\" no-outlet=\"yes\" icon=\"search\" style=\"width: 64px; height: 64px; color: #ff0000\"/>"
+      @"<button id=\"fb\" no-outlet=\"yes\" bordered=\"no\" icon=\"chevron-right\" style=\"color: #ff0000\">Go on</button>"
+      @"</column>" name: @"c.trellis" error: &ce];
+    TRBoxView *cr = [TRLoader loadDocument: cd owner: nil options: nil error: &ce];
+    NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 200, 140) styleMask: NSWindowStyleMaskBorderless
+                                                backing: NSBackingStoreBuffered defer: NO];
+    [w setReleasedWhenClosed: NO];
+    [w setContentView: cr];
+    [cr setFrame: NSMakeRect(0, 0, 200, 140)];
+    [cr layoutTrellis];
+    [cr display];
+    NSBitmapImageRep *rep = [cr bitmapImageRepForCachingDisplayInRect: [cr bounds]];
+    [cr cacheDisplayInRect: [cr bounds] toBitmapImageRep: rep];
+    /* Red and dark pixels in a rect of root's (bitmap rows run top down). */
+    void (^count)(NSRect, int *, int *) = ^(NSRect r, int *red, int *dark) {
+      *red = 0; *dark = 0;
+      for (int y = (int)NSMinY(r); y < (int)NSMaxY(r); y++)
+        for (int x = (int)NSMinX(r); x < (int)NSMaxX(r); x++)
+          {
+            int row = [cr isFlipped] ? y : (int)NSHeight([cr bounds]) - 1 - y;
+            NSColor *c = [[rep colorAtX: x y: row] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+            if (c == nil) continue;
+            if ([c redComponent] > 0.6 && [c greenComponent] < 0.45 && [c blueComponent] < 0.45) (*red)++;
+            else if ([c redComponent] < 0.35 && [c greenComponent] < 0.35 && [c blueComponent] < 0.35) (*dark)++;
+          }
+    };
+    NSView *big = [TRLoader viewWithIdentifier: @"big" inView: cr];
+    NSView *fb = [TRLoader viewWithIdentifier: @"fb" inView: cr];
+    NSRect bf = big ? [cr convertRect: [big bounds] fromView: big] : NSZeroRect;
+    NSRect ff = fb ? [cr convertRect: [fb bounds] fromView: fb] : NSZeroRect;
+    /* The button's icon is its leading part, before the title. */
+    NSRect fi = NSMakeRect(NSMinX(ff), NSMinY(ff), MIN(NSHeight(ff), NSWidth(ff)) * 0.8, NSHeight(ff));
+    int red = 0, dark = 0, fred = 0, fdark = 0;
+    count(bf, &red, &dark);
+    count(fi, &fred, &fdark);
+    printf("     64pt icon: %d red, %d dark; button icon: %d red, %d dark\n", red, dark, fred, fdark);
+    Expect("a 64pt icon label (our vector icon) takes its CSS colour", big && red > 40 && dark < red / 4);
+    Expect("a flat button's icon takes its title's colour, not the colour left current", fb && fred > 6 && fdark < fred / 4);
+    [w close];
+  }
   printf("%s\n", gFail ? "ICONS FAIL" : "ICONS OK");
   return gFail ? 1 : 0;
 }

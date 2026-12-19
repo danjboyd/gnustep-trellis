@@ -360,8 +360,10 @@ for `.trellis` files. Its rules:
   `editable`); `style="…"` is inline CSS.
 - **CSS scope:** type, class and id selectors, plus the child combinator
   `>`, all scoped to the file. There's no cascade between files and no
-  inheritance except `direction`, `color` and `font-*`. Specificity
-  follows CSS.
+  inheritance except `direction` and `color`. `color` reaches labels
+  and icons without one of their own, from the nearest enclosing box
+  that sets it; fields and buttons keep the control's colour (as CSS's
+  user-agent styles give them one). Specificity follows CSS.
 - **Binding:** `id` matches an outlet (an ivar or property) on the owner,
   set by KVC at load time. `action="approve:"` targets the owner. A
   mismatch is a load error, and `trellis-lint --owner Class.h` catches it

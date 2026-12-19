@@ -903,7 +903,95 @@ static void TRApplyFieldChrome(NSTextField *f, NSDictionary *decls)
   [f setNeedsDisplay: YES];
 }
 
+/* color inherits (CSS): a label (a non-editable text field) or an icon
+   without a color of its own takes the nearest enclosing box's. Fields
+   and buttons keep the control's own colour, as CSS's user-agent styles
+   give them one. kTRInheritedColorKey holds what the view looked like
+   before it inherited, so it goes back when the box's colour goes. */
+static char kTRInheritedColorKey;
+static BOOL TRInheritsColor(NSView *view)
+{
+  if ([view isKindOfClass: [TRIconImageView class]]) return YES;
+  return [view isKindOfClass: [NSTextField class]] && ![(NSTextField *)view isEditable]
+         && ![view respondsToSelector: @selector(trellisApplyDeclarations:)];
+}
+static NSString *TRInheritedColor(NSView *view)
+{
+  for (NSView *v = [view superview]; v != nil; v = [v superview])
+    if ([v isKindOfClass: [TRBoxView class]])
+      {
+        NSString *c = [(TRBoxView *)v node].style.otherDeclarations[@"color"];
+        if (c != nil) return c;
+      }
+  return nil;
+}
+
+/* The inherited colour, after the view's own style (own: its
+   declarations) is applied; also when an enclosing box's colour changes. */
+static void TRRefreshInheritedColor(NSView *view, NSDictionary *own)
+{
+  if (!TRInheritsColor(view)) return;
+  if (own[@"color"] != nil)
+    {
+      objc_setAssociatedObject(view, &kTRInheritedColorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      return;
+    }
+  BOOL icon = [view isKindOfClass: [TRIconImageView class]];
+  NSString *ic = TRInheritedColor(view);
+  id was = objc_getAssociatedObject(view, &kTRInheritedColorKey);
+  NSColor *col = ic ? TRColorFromCSS(ic) : nil;
+  if (col != nil)
+    {
+      if (was == nil)
+        {
+          id mine = icon ? ((TRIconImageView *)view).iconColor : [(NSTextField *)view textColor];
+          objc_setAssociatedObject(view, &kTRInheritedColorKey, mine ?: [NSNull null], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+      if (icon) ((TRIconImageView *)view).iconColor = col;
+      else [(NSTextField *)view setTextColor: col];
+    }
+  else if (was != nil)
+    {
+      /* The box's colour went: back to the view's own. */
+      objc_setAssociatedObject(view, &kTRInheritedColorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      NSColor *mine = was == [NSNull null] ? nil : was;
+      if (icon) ((TRIconImageView *)view).iconColor = mine;
+      else if (mine) [(NSTextField *)view setTextColor: mine];
+    }
+}
+
+/* A box's colour changed: its labels and icons that inherit, down to
+   the boxes that set a colour of their own. */
+static void TRPushInheritedColor(NSView *root)
+{
+  for (NSView *s in [root subviews])
+    {
+      if ([s isKindOfClass: [TRBoxView class]])
+        {
+          if ([(TRBoxView *)s node].style.otherDeclarations[@"color"] == nil) TRPushInheritedColor(s);
+        }
+      else if ([root isKindOfClass: [TRBoxView class]] && TRInheritsColor(s))
+        {
+          TRNode *n = [(TRBoxView *)root nodeForSubview: s];
+          if (n != nil)
+            {
+              TRRefreshInheritedColor(s, n.style.otherDeclarations);
+              [s setNeedsDisplay: YES];
+            }
+        }
+      else if ([[s subviews] count] > 0)
+        TRPushInheritedColor(s);   /* a scroll view's content */
+    }
+}
+
+static void TRApplyOwnTextStyle(NSView *view, NSDictionary *decls);
 static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
+{
+  TRApplyOwnTextStyle(view, decls);
+  TRRefreshInheritedColor(view, decls);
+}
+
+static void TRApplyOwnTextStyle(NSView *view, NSDictionary *decls)
 {
   /* opacity on a leaf (since 0.13): an icon draws itself dimmed (GNUstep
      ignores a view's alphaValue); anything else takes alphaValue. Boxes
@@ -1856,6 +1944,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSHashTable *_placed;           /* subviews laid out at least once */
   /* -isOpaque, cached until the style changes (-trellisStyleDidChange). */
   BOOL _opaqueKnown, _opaque;
+  NSString *_pushedColor;   /* the color its labels last inherited from it */
   BOOL _inSetFrame;               /* -setFrame: is running (Cocoa calls -setFrameSize: from it) */
   __unsafe_unretained TRStyle *_opaqueStyle;
   /* Gestures: a wheel's open gesture (ended by a timer), a background drag. */
@@ -2592,6 +2681,12 @@ static void TRNoteShadowSpills(TRBoxView *b);
 - (void)trellisStyleDidChange
 {
   _opaqueKnown = NO;
+  NSString *color = _node.style.otherDeclarations[@"color"];
+  if (color != _pushedColor && ![color isEqual: _pushedColor])
+    {
+      _pushedColor = [color copy];
+      TRPushInheritedColor(self);
+    }
   [self tr_applyBoxOpacity];
   /* A box not in a window yet (a tree being built or loaded) is drawn in
      full when it joins one: -addSubview: marks the added view, and a

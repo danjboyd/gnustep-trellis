@@ -1419,12 +1419,14 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
 }
 
 /* A control that wants the press itself: a button, an editable or
-   selectable field, a slider. A label (a field that is neither) doesn't. */
+   selectable field, a slider, or a view adopting TRCanvasPressTaking
+   (and anything inside one). A label (a field that is neither) doesn't. */
 static BOOL TRCanvasWantsPress(NSView *v)
 {
   for (; v != nil; v = [v superview])
     {
       if ([v isKindOfClass: [TRCanvasView class]]) return NO;
+      if ([v conformsToProtocol: @protocol(TRCanvasPressTaking)]) return YES;
       if ([v isKindOfClass: [NSTextField class]])
         {
           NSTextField *f = (NSTextField *)v;

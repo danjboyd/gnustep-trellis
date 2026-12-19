@@ -143,6 +143,16 @@ typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
 - (nullable NSString *)canvas:(TRCanvasView *)canvas templateForItemAtIndex:(NSInteger)index;
 @end
 
+/* A view in the canvas (a child, an overlay, or one the app added over
+   the canvas) that takes presses itself, as a control does, rather than
+   the canvas taking them to drag and select: a drawing overlay, say.
+   Presses on its subviews are its own too. To let presses through while
+   it's idle (no drawing tool on), have its -hitTest: return nil then, as
+   in AppKit: the press goes to what's under it (a child's control, or
+   the canvas). Since 0.14. */
+@protocol TRCanvasPressTaking
+@end
+
 @interface TRCanvasView : NSView
 
 /* Camera. Setting it clamps the scale to minZoom...maxZoom. */

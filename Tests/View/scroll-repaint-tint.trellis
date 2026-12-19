@@ -1,0 +1,26 @@
+<!-- Tests/View/scroll-repaint.m's second case: a list in a <scroll> over
+     a half-transparent background. What's behind the content isn't one
+     solid colour, so the scroll must not copy, and must still draw right. -->
+<column class="page">
+  <column class="tint">
+    <scroll class="list">
+      <column class="rows">
+        <label>Row 1</label><label>Row 2</label><label>Row 3</label><label>Row 4</label>
+        <label>Row 5</label><label>Row 6</label><label>Row 7</label><label>Row 8</label>
+        <label>Row 9</label><label>Row 10</label><label>Row 11</label><label>Row 12</label>
+        <label>Row 13</label><label>Row 14</label><label>Row 15</label><label>Row 16</label>
+        <label>Row 17</label><label>Row 18</label><label>Row 19</label><label>Row 20</label>
+        <label>Row 21</label><label>Row 22</label><label>Row 23</label><label>Row 24</label>
+        <label>Row 25</label><label>Row 26</label><label>Row 27</label><label>Row 28</label>
+        <label>Row 29</label><label>Row 30</label><label>Row 31</label><label>Row 32</label>
+        <label>Row 33</label><label>Row 34</label><label>Row 35</label><label>Row 36</label>
+      </column>
+    </scroll>
+  </column>
+</column>
+<style>
+  .page { flex-grow: 1; padding: 16px; }
+  .tint { flex-grow: 1; background-color: rgba(0, 0, 128, 0.5); padding: 8px; }
+  .list { flex-grow: 1; }
+  .rows { gap: 6px; }
+</style>

@@ -273,6 +273,101 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 }
 @end
 
+@interface TRScrollBox (TRStyleNode)
+- (TRNode *)tr_styleNode;
+@end
+
+#ifdef GNUSTEP
+/* Copy on scroll (GNUstep). A scroll view that doesn't draw its own
+   background (every <scroll>) gets a clip view that never copies: the
+   pixels behind the content would move with it, and gnustep-gui, like
+   AppKit, turns copying off. Then every wheel step repaints the whole
+   visible content and everything behind it (cromatic-theme measured the
+   whole window per step). Copying is right when what's behind the
+   content is one solid colour, so this clip view checks that before
+   each scroll, and copies only then: the scroll's own background, or
+   the nearest painting ancestor's, is an opaque colour (a box's
+   background-color, or the window's under a theme that draws it
+   plainly), and no view that draws is on top of it. */
+static BOOL TRStyleBackdrop(TRStyle *st, BOOL *solid)
+{
+  /* NO when the style paints nothing behind its content. */
+  NSDictionary *d = st.otherDeclarations;
+  if (d[@"-tr-theme-style"] != nil || d[@"background-image"] != nil) { *solid = NO; return YES; }
+  NSString *bg = d[@"background-color"] ?: d[@"background"];
+  if (bg == nil) return NO;
+  NSColor *c = TRColorFromCSS(bg);
+  NSColor *rgb = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+  *solid = rgb != nil && [rgb alphaComponent] >= 1.0;
+  return YES;
+}
+
+static BOOL TRDrawsNothing(NSView *v)
+{
+  static IMP plain;
+  if (plain == NULL) plain = class_getMethodImplementation([NSView class], @selector(drawRect:));
+  return class_getMethodImplementation([v class], @selector(drawRect:)) == plain;
+}
+
+/* Whether a view drawn after `under` (a later sibling of it or of one of
+   its ancestors) draws over `rect` (window coordinates). */
+static BOOL TRCoveredAbove(NSView *under, NSRect rect)
+{
+  for (NSView *v = under; [v superview] != nil; v = [v superview])
+    {
+      NSArray *sibs = [[v superview] subviews];
+      NSUInteger i = [sibs indexOfObjectIdenticalTo: v];
+      for (NSUInteger j = i + 1; j < [sibs count]; j++)
+        {
+          NSView *s = sibs[j];
+          if ([s isHidden] || NSIsEmptyRect([s frame])) continue;
+          if (!NSIntersectsRect([s convertRect: [s bounds] toView: nil], rect)) continue;
+          if (!TRDrawsNothing(s) || [[s subviews] count] > 0) return YES;
+        }
+    }
+  return NO;
+}
+
+static BOOL TRUniformBackdrop(TRScrollBox *scroll, NSRect rect)
+{
+  BOOL solid = NO;
+  TRNode *own = [scroll tr_styleNode];
+  if (own != nil && TRStyleBackdrop(own.style, &solid)) return solid;
+  NSView *frameView = [[[scroll window] contentView] superview];   /* draws the window's background */
+  for (NSView *a = [scroll superview]; a != nil && a != frameView; a = [a superview])
+    {
+      if ([a isKindOfClass: [TRBoxView class]])
+        {
+          if (TRStyleBackdrop(((TRBoxView *)a).node.style, &solid)) return solid;
+          continue;
+        }
+      if (!TRDrawsNothing(a)) return NO;   /* something we can't see into */
+    }
+  /* The window's background, drawn by the theme. */
+  NSWindow *w = [scroll window];
+  NSColor *c = [[w backgroundColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+  if (c == nil || [c alphaComponent] < 1.0) return NO;
+  static IMP stock;
+  if (stock == NULL) stock = class_getMethodImplementation([GSTheme class], @selector(drawWindowBackground:view:));
+  return class_getMethodImplementation([[GSTheme theme] class], @selector(drawWindowBackground:view:)) == stock;
+}
+
+@interface TRClipView : NSClipView
+@end
+@implementation TRClipView
+- (void)setBoundsOrigin:(NSPoint)p
+{
+  NSView *sv = [self superview];
+  if ([sv isKindOfClass: [TRScrollBox class]] && [self window] != nil && ![self drawsBackground])
+    {
+      NSRect r = [self convertRect: [self bounds] toView: nil];
+      [self setCopiesOnScroll: TRUniformBackdrop((TRScrollBox *)sv, r) && !TRCoveredAbove(self, r)];
+    }
+  [super setBoundsOrigin: p];
+}
+@end
+#endif
+
 @implementation TRScrollBox
 {
   TRBoxView *_box;
@@ -411,6 +506,10 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
       [self setHasVerticalScroller: YES];
       [self setHasHorizontalScroller: NO];
       [self setBorderType: NSNoBorder];
+#ifdef GNUSTEP
+      /* Copies on scroll when what's behind the content is one colour. */
+      [self setContentView: [[TRClipView alloc] initWithFrame: [[self contentView] frame]]];
+#endif
       [self setDrawsBackground: NO];
       [self setDocumentView: _box];
 #ifdef GNUSTEP

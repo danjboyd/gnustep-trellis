@@ -18,6 +18,20 @@
 #import "TRWindowHeader.h"
 #import "TRRoles.h"
 #import <objc/runtime.h>
+#if defined(GNUSTEP) && __has_include(<objc/hooks.h>)
+#import <objc/hooks.h>
+#include <string.h>
+/* Counts calls of -state whose selector types differ from the method's
+   (libobjc2 logs "Calling [... -state] with incorrect signature"). */
+#define TR_COUNT_STATE_MISMATCH 1
+static int gStateMismatches;
+static IMP (*gPrevMismatch)(Class, SEL, struct objc_slot2 *);
+static IMP CountMismatch(Class c, SEL s, struct objc_slot2 *r)
+{
+  if (strcmp(sel_getName(s), "state") == 0) gStateMismatches++;
+  return gPrevMismatch(c, s, r);
+}
+#endif
 
 /* -[NSWindow setToolbar: nil] while a watched view is still in a window:
    taking the toolbar off resizes the window, which may handle events and
@@ -198,7 +212,16 @@ int main(void)
       [owner.query setStringValue: @"budget"];
       NSButton *oldCompose = owner.composeButton;
       TRMarkupDocument *d2 = [TRMarkupDocument documentWithString: Doc(@"Sent") name: @"h.trellis" error: NULL];
+#ifdef TR_COUNT_STATE_MISMATCH
+      gPrevMismatch = _objc_selector_type_mismatch2;
+      _objc_selector_type_mismatch2 = CountMismatch;
+#endif
       TRBoxView *b2 = [TRLoader replaceBox: box withDocument: d2 owner: owner options: nil error: &err];
+#ifdef TR_COUNT_STATE_MISMATCH
+      _objc_selector_type_mismatch2 = gPrevMismatch;
+      Expect("a swap reads the buttons' state without a signature mismatch (aimanager-next)", gStateMismatches == 0);
+      if (gStateMismatches) printf("     %d mismatched -state calls\n", gStateMismatches);
+#endif
       Turn();
       TRWindowHeader *h2 = (TRWindowHeader *)[TRLoader viewWithIdentifier: @"hdr" inView: b2];
       Expect("after a swap: the new header's toolbar and title",

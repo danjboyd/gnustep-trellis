@@ -6035,7 +6035,16 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state)
       else if ([v isKindOfClass: [NSSlider class]])
         s[@"double"] = @([(NSSlider *)v doubleValue]);
       else if ([v isKindOfClass: [NSButton class]])
-        s[@"state"] = @([(NSButton *)v state]);
+        {
+#ifdef GNUSTEP
+          /* GNUstep's headers give -state the unsigned NSControlStateValue
+             and its library NSInteger, so a typed call logs "incorrect
+             signature" (aimanager-next): read it as the cell's object value. */
+          s[@"state"] = @([[[(NSButton *)v cell] objectValue] integerValue]);
+#else
+          s[@"state"] = @([(NSButton *)v state]);
+#endif
+        }
       else if ([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
         s[@"text"] = [(NSTextField *)v stringValue] ?: @"";
       else if ([v isKindOfClass: [TRTokenField class]])

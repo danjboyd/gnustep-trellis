@@ -565,7 +565,10 @@ void TRRefreshVeils(NSView *v);   /* TRBoxView.m */
       _snapshot.now = _camera;
       [_snapshot setNeedsDisplay: YES];
     }
+  [self cameraDidChange];
 }
+
+- (void)cameraDidChange {}
 
 /* GNUstep's -setFrame: doesn't go through -setFrameSize: (found by
    cardtable: the world kept its 100x100 init size). */

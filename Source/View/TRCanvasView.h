@@ -148,6 +148,13 @@ typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
 /* Camera. Setting it clamps the scale to minZoom...maxZoom. */
 @property (nonatomic) TRCanvasCamera camera;
 - (void)setCamera:(TRCanvasCamera)camera animated:(BOOL)animated;
+/* For subclasses: called after every camera change has been applied, so
+   at each step of a glide (-setCamera:animated:, -zoomToFitKey:animated:),
+   at each pan and zoom (input, -panBy:, -zoomBy:aboutPoint:) and when the
+   canvas is resized. Also called once from the initializer, before a
+   subclass's own initialization runs. Does nothing by default; a
+   subclass needn't call super. Since 0.14. */
+- (void)cameraDidChange;
 @property (nonatomic) CGFloat minZoom;   /* default 0.1 */
 @property (nonatomic) CGFloat maxZoom;   /* default 4 */
 /* The world rect the canvas shows. */

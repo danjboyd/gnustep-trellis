@@ -61,6 +61,13 @@
                      border-top: 1px solid var(--tr-next-light); }
   .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: var(--tr-space-xs); }
   .tr-form-actions-buttons { align-items: center; gap: var(--tr-space-m); flex-shrink: 0; }
+  /* A status line: sunken white well along the foot, as a NeXT panel's
+     message field. */
+  .tr-status-bar { align-items: center; gap: var(--tr-space-m); flex-shrink: 0; min-height: 22px; padding: 2px var(--tr-space-m);
+                   background-color: var(--tr-next-grey); border-top: 1px solid var(--tr-next-light); }
+  .tr-status-bar-text { flex-grow: 1; flex-shrink: 1; min-width: 0; margin: 0 var(--tr-space-xs);
+                        font-family: var(--tr-next-font); font-size: var(--tr-small-font-size); color: var(--tr-next-black); }
+  .tr-status-bar-end { align-items: center; gap: var(--tr-space-s); flex-shrink: 0; }
   .tr-avatar { align-items: center; justify-content: center; flex-shrink: 0;
                border: 1px solid var(--tr-next-black); border-top-color: var(--tr-next-light); border-left-color: var(--tr-next-light); }
   .tr-avatar-initials { font-family: var(--tr-next-font); font-weight: bold; }
@@ -308,6 +315,13 @@
     <row class="tr-disclosure-head"><button id="tr-fold-toggle" class="tr-disclosure-toggle" bordered="no" icon="chevron-right">{title}</button></row>
     <column class="tr-disclosure-content"><slot/></column>
   </column>
+</component>
+<component name="status-bar" description="A one-line strip along a window's foot: status text (cut with an ellipsis) and trailing items">
+  <prop name="text" type="string" default=""/>
+  <row class="tr-status-bar">
+    <label id="tr-status-bar-text" class="tr-status-bar-text">{text}</label>
+    <row class="tr-status-bar-end"><slot/></row>
+  </row>
 </component>
 <component name="form-actions" description="A form's commit buttons (and a hint), placed by the pack">
   <row class="tr-form-actions">

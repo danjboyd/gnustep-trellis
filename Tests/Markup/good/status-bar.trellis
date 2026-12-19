@@ -1,0 +1,8 @@
+<!-- A status bar: its text ends in an ellipsis when narrow (not clipped-text), with trailing items. -->
+<column style="width: 360px; height: 120px">
+  <label style="flex-grow: 1">Content</label>
+  <status-bar id="sb" text="214 messages, 12 unread. Last checked a moment ago, next check in five minutes">
+    <button kind="flat" action="noop:">Undo</button>
+    <progress value="0.4" a11y-label="Storage used" style="width: 60px"/>
+  </status-bar>
+</column>

@@ -80,6 +80,12 @@
 
   <label kind="caption-heading">Empty state</label>
   <empty-state compact="yes" icon="search" title="Nothing waiting" text="Mail you're asked about shows up here."/>
+
+  <label kind="caption-heading">Status bar</label>
+  <status-bar text="214 messages, 12 unread. Last checked a moment ago, next check in five minutes">
+    <button kind="flat" action="noop:">Undo</button>
+    <progress value="0.4" a11y-label="Storage used" style="width: 60px"/>
+  </status-bar>
 </column>
 
 <style>

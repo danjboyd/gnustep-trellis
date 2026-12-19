@@ -160,7 +160,7 @@ NSSet<NSString *> *TRRoleElementNames(void)
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects: @"window-header", @"nav-sidebar", @"nav-item", @"row-list", @"list-row",
                                  @"group", @"entry-row", @"tag", @"badge", @"view-switcher", @"view-item",
-                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", @"page", @"form-actions", @"person",
+                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", @"page", @"form-actions", @"status-bar", @"person",
                                  @"avatar", @"avatar-group", @"disclosure", nil];
   });
   return set;
@@ -817,6 +817,10 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-form-actions { align-items: center; justify-content: flex-end; gap: var(--tr-space-m); padding: var(--tr-space-m); }\n"
   @"  .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: var(--tr-space-xs); }\n"
   @"  .tr-form-actions-buttons { align-items: center; gap: var(--tr-space-s); flex-shrink: 0; }\n"
+  @"  .tr-status-bar { align-items: center; gap: var(--tr-space-m); flex-shrink: 0; min-height: 24px;\n"
+  @"                   padding: 2px var(--tr-space-m); border-top: 1px solid var(--tr-border); }\n"
+  @"  .tr-status-bar-text { flex-grow: 1; flex-shrink: 1; min-width: 0; color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-status-bar-end { align-items: center; gap: var(--tr-space-s); flex-shrink: 0; }\n"
   @"  .tr-avatar { border-radius: 999px; align-items: center; justify-content: center; flex-shrink: 0; align-self: center; }\n"
   @"  .tr-avatar-initials { font-weight: bold; }\n"
   @"  .tr-avatar-group { align-items: center; align-self: flex-start; }\n"
@@ -1059,6 +1063,13 @@ static NSString *const kTRFallbackRoles =
   @"icon=\"chevron-right\">{title}</button></row>\n"
   @"    <column class=\"tr-disclosure-content\"><slot/></column>\n"
   @"  </column>\n"
+  @"</component>\n"
+  @"<component name=\"status-bar\" description=\"A one-line strip along a window's foot: status text (cut with an ellipsis) and trailing items\">\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <row class=\"tr-status-bar\">\n"
+  @"    <label id=\"tr-status-bar-text\" class=\"tr-status-bar-text\">{text}</label>\n"
+  @"    <row class=\"tr-status-bar-end\"><slot/></row>\n"
+  @"  </row>\n"
   @"</component>\n"
   @"<component name=\"form-actions\" description=\"A form's commit buttons (and a hint), placed by the pack\">\n"
   @"  <row class=\"tr-form-actions\">\n"

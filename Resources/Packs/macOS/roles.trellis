@@ -47,7 +47,7 @@
      The other component roles are still the fallback's until reviewed
      (docs/pack-macos.md). -->
 <inherit roles="window-header, view-switcher, view-item,
-                kbd, page, form-actions, person, avatar, avatar-group, disclosure"/>
+                kbd, page, form-actions, person, avatar, avatar-group, disclosure, status-bar"/>
 <theme-tokens>
   --tr-radius-s: 4px; --tr-radius: 6px; --tr-radius-l: 10px;
   --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 20px;

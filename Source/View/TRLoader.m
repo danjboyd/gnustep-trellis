@@ -3716,6 +3716,15 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                 TRMarkEllipsizes(t);
             }
         }
+      if ([n isEqualToString: @"status-bar"])
+        {
+          /* Its text ends in "…" when the window is narrow: meant (the
+             pack's own label may have another id: found by text). */
+          extern void TRMarkEllipsizes(NSView *v);
+          for (NSView *t in [TRLoader tr_allViewsOfClass: [NSTextField class] in: v])
+            if ([[(NSTextField *)t stringValue] length] && [[(NSTextField *)t stringValue] isEqualToString: rp[@"text"] ?: @""])
+              TRMarkEllipsizes(t);
+        }
       if ([n isEqualToString: @"list-row"])
         for (TRMarkupElement *c in e.children)
           if ([c.attributes[@"slot"] isEqualToString: @"end"] && [c identifier])

@@ -1,14 +1,17 @@
 <!-- Pack gallery: a preferences page. Groups with descriptions, switch,
-     entry and choice rows, help lines, a destructive action. Made-up data. -->
+     entry and choice rows (rows with a leading icon, as WinUI's
+     SettingsCard and AdwActionRow show them), help lines, a destructive
+     action. Made-up data. -->
 <column class="settings" no-outlet="yes">
   <window-header title="Settings" subtitle="Example app"/>
   <page>
     <group heading="Appearance" description="How the app looks on this computer.">
       <list-row title="Style" subtitle="Follow the system, or choose">
+        <label slot="start" class="row-icon" icon="image" role="none"/>
         <popup slot="end" items="System, Light, Dark"/>
       </list-row>
-      <list-row title="Density"><segmented slot="end" a11y-label="Density" selected="Comfortable"><item>Comfortable</item><item>Compact</item></segmented></list-row>
-      <switch-row title="Animations" subtitle="Slide panels in and out"><switch state="yes"/></switch-row>
+      <list-row title="Density"><label slot="start" class="row-icon" icon="grid" role="none"/><segmented slot="end" a11y-label="Density" selected="Comfortable"><item>Comfortable</item><item>Compact</item></segmented></list-row>
+      <switch-row title="Animations" subtitle="Slide panels in and out"><label slot="start" class="row-icon" icon="forward" role="none"/><switch state="yes"/></switch-row>
       <list-row title="Text size"><slider slot="end" min="9" max="24" value="13" a11y-label="Text size"/></list-row>
     </group>
     <group heading="Account" description="Your name and email are shown to the people you write to.">
@@ -17,7 +20,7 @@
       <entry-row label="Signature" count="0 / 200"><textarea rows="3" placeholder="Best, Jordan"/></entry-row>
     </group>
     <group heading="Notifications">
-      <switch-row title="Desktop notifications"><switch state="yes"/></switch-row>
+      <switch-row title="Desktop notifications"><label slot="start" class="row-icon" icon="flag" role="none"/><switch state="yes"/></switch-row>
       <switch-row title="Sounds" subtitle="A chime when something needs you"><switch/></switch-row>
       <list-row title="Quiet hours" subtitle="No notifications from 22:00 to 07:00" action="noop:"/>
     </group>
@@ -38,4 +41,7 @@
 <style>
   .settings { gap: var(--tr-space-l); }
   .radios { gap: var(--tr-space-m); }
+  /* A row's leading icon: 16px (AdwActionRow), or the pack's
+     --tr-row-icon-size (WinUI's SettingsCard: 20px). */
+  .row-icon { width: var(--tr-row-icon-size, 16px); height: var(--tr-row-icon-size, 16px); flex-shrink: 0; }
 </style>

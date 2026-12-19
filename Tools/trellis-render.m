@@ -20,6 +20,7 @@
 #import "TRSplitView.h"
 #import "TRInspect.h"
 #import "TRRoles.h"
+#import "TRDialog.h"
 #import "TRAppKitCompat.h"
 #import "TRIsolation.h"
 #ifdef GNUSTEP
@@ -229,7 +230,8 @@ static void TRUsage(void)
     "usage: trellis-render (Screen.trellis [--sample S.json] | --screen NAME)\n"
     "                      [--width W | --widths W1,W2,...] [--height H]\n"
     "                      [--png out.png] [--json out.json] [--outlines] [--lint] [--theme NAME] [--pack roles.trellis]\n"
-    "                      [--appearance light|dark] [-DefaultsKey value ...] [--GNU-Debug=NAME]\n"
+    "                      [--appearance light|dark] [--dialog ID] [-DefaultsKey value ...] [--GNU-Debug=NAME]\n"
+    "--dialog ID renders the document's <dialog id=ID> as it opens, centred over a dimmed backdrop\n"
     "screens: %s\n", [[TRSampleScreenNames() componentsJoinedByString: @", "] UTF8String]);
   exit(2);
 }
@@ -243,7 +245,7 @@ int main(int argc, const char **argv)
       NSMutableArray *widths = [NSMutableArray array];
       double height = NAN;
       BOOL outlines = NO, printLint = NO;
-      NSString *theme = nil, *appearance = nil, *packPath = nil;
+      NSString *theme = nil, *appearance = nil, *packPath = nil, *dialogId = nil;
       for (int i = 1; i < argc; i++)
         {
           NSString *a = args[i];
@@ -265,6 +267,7 @@ int main(int argc, const char **argv)
           else if ([a isEqualToString: @"--sample"] && next) { samplePath = next; i++; }
           else if ([a isEqualToString: @"--appearance"] && next) { appearance = next; i++; }
           else if ([a isEqualToString: @"--pack"] && next) { packPath = next; i++; }
+          else if ([a isEqualToString: @"--dialog"] && next) { dialogId = next; i++; }
           /* -Key value: an NSUserDefaults argument (GNUstep already put it
              in the argument domain), e.g. -GnomeThemeColorScheme force-dark. */
           else if ([a hasPrefix: @"-"] && ![a hasPrefix: @"--"] && next) i++;
@@ -373,6 +376,22 @@ int main(int argc, const char **argv)
           else
             box = TRSampleScreen(screen);
           if (box == nil) TRDie(2, @"unknown screen '%@'", screen);
+          if (dialogId)
+            {
+              /* The dialog as it opens (its pack's content at its natural
+                 size), centred over a dimmed stage the size of the render,
+                 as a modal dialog sits over its window. */
+              NSView *dv = [TRLoader viewWithIdentifier: dialogId inView: box];
+              if (![dv isKindOfClass: [TRDialog class]]) TRDie(1, @"no <dialog id=\"%@\"> in %@", dialogId, file ?: screen);
+              TRDialog *dlg = (TRDialog *)dv;
+              NSSize ns = [dlg naturalSize];
+              TRBoxView *content = [dlg contentBox];
+              [content removeFromSuperview];
+              TRBoxView *stage = [TRBoxView boxWithStyle: @"flex-direction: column; align-items: center; justify-content: center; "
+                                                          @"padding: 32px 16px; background-color: rgba(0, 0, 0, 0.3)"];
+              [stage addSubview: content style: [NSString stringWithFormat: @"width: %gpx; max-width: 100%%; flex-shrink: 0", ceil(ns.width)]];
+              box = stage;
+            }
 
           double H = height;
           if (isnan(H))

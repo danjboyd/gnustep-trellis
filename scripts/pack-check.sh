@@ -120,8 +120,10 @@ while read -r name file height vwidths; do
   for a in $appearances; do
     for w in ${widths:-$vwidths}; do
       tag="$name-$a-$w"
-      args=("$build/trellis-render" "$ROOT/$file" --width "$w" --height "$height"
+      args=("$build/trellis-render" "$ROOT/${file%%#*}" --width "$w" --height "$height"
             --png "$out/png/$tag.png" --json "$out/json/$tag.json" --lint)
+      # FILE#ID: the document's <dialog id=ID>, as it opens.
+      [ "$file" = "${file%%#*}" ] || args+=(--dialog "${file#*#}")
       [ "$theme" = "GNUstep" ] || [ $cocoa = yes ] || args+=(--theme "$theme")
       [ -z "$pack" ] || args+=(--pack "$pack")
       if [ -n "$hook" ]; then

@@ -1,14 +1,14 @@
-<!-- Pack gallery: the three-pane app. A nav sidebar with badge kinds, a
+<!-- Pack gallery: the three-pane app. A nav sidebar with icons and badge kinds, a
      row-list with selection and folding, an inspector. Render at 480, 900
      and 1280: the sidebar folds first, then the inspector. Made-up data. -->
 <column class="app" no-outlet="yes">
 <split kind="sidebar" collapse-below="auto">
   <nav-sidebar>
-    <nav-item action="noop:" title="Today" badge="3" badge-kind="accent" key="1"/>
-    <nav-item action="noop:" title="Agents" badge="3" badge-kind="error" selected="yes" key="2"/>
-    <nav-item action="noop:" title="Rulebook" badge="1" badge-kind="warning"/>
-    <nav-item action="noop:" title="Projects" badge="12"/>
-    <nav-item action="noop:" title="Archive"/>
+    <nav-item action="noop:" icon="flag" title="Today" badge="3" badge-kind="accent" key="1"/>
+    <nav-item action="noop:" icon="list" title="Agents" badge="3" badge-kind="error" selected="yes" key="2"/>
+    <nav-item action="noop:" icon="quote" title="Rulebook" badge="1" badge-kind="warning"/>
+    <nav-item action="noop:" icon="grid" title="Projects" badge="12"/>
+    <nav-item action="noop:" icon="image" title="Pictures"/>
   </nav-sidebar>
   <split kind="inspector" collapse-below="auto">
     <column class="list">

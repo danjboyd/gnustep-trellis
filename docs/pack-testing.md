@@ -16,14 +16,15 @@ order.
 | View | What it exercises |
 |---|---|
 | every-role | each role in each of its kinds, side by side: buttons (disabled too), the type ramp, tags, badges, avatars, view switcher, banners, cards with dim text on the tint, lists, groups, disclosures, an empty state |
-| settings | a preferences page: groups with descriptions, switch, entry, choice, slider, check box and radio rows, help lines, a destructive action |
-| sidebar-list-detail | the three-pane app at 480, 900 and 1280: nav badges of each kind, selected and unread rows, foldable and folded lists, an inspector; both splits use `collapse-below="auto"` |
+| settings | a preferences page: groups with descriptions, switch, entry, choice, slider, check box and radio rows, rows and switch-rows with a leading icon (16px, or the pack's `--tr-row-icon-size`), help lines, a destructive action |
+| sidebar-list-detail | the three-pane app at 480, 900 and 1280: nav items with icons and badges of each kind, selected and unread rows, foldable and folded lists, an inspector; both splits use `collapse-below="auto"` |
 | form-dialog | validation (`invalid=`, `status-kind`), help and counts, tokens, a disabled primary, form actions with a hint, a destructive dialog, a toast with Undo |
 | form-real | App Starter's New app window (`Tests/Markup/good/app-starter-form.trellis`): a real form, which caught a clipped focus ring the made-up views missed |
 | chat | a transcript: avatars, an avatar group, short and long messages, a folded tool call, a composer |
 | dashboard | banners of every kind with and without a title and buttons, stat cards, callout cards, tags, progress |
 | states | empty, loading and error pages, and a compact empty state in a list |
 | dense-list | a long list in a scroll that overflows its box, so the scroller shows |
+| content-dialog | a `<dialog>` with a primary, a secondary and a close button, drawn as it opens over a dimmed backdrop (views.txt's `FILE#ID`, trellis-render `--dialog ID`): WinUI's ContentDialog, AdwAlertDialog, NSAlert |
 | stress | long German compounds, wrapping check box and radio titles, right-to-left rows, a 4-digit badge, long button labels |
 
 Add a screen when a pack bug got past all of these: send it to the

@@ -59,6 +59,10 @@ typedef void (^TRDialogCompletion)(NSButton * _Nullable pressed);
 /* In the pack's order. */
 @property (nonatomic, readonly) NSArray<NSButton *> *buttons;
 @property (nonatomic, readonly, getter=isShown) BOOL shown;
+/* The size it opens at: its content's natural size under the pack (a
+   renderer drawing the dialog without a window: trellis-render
+   --dialog). Since 0.14. */
+@property (nonatomic, readonly) NSSize naturalSize;
 - (void)beginForWindow:(NSWindow *)window completion:(nullable TRDialogCompletion)completion;
 /* A shown dialog follows its content: when the content lays out at a
    new size (a replaceBox:, rows added), the panel resizes about its

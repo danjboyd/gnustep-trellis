@@ -174,7 +174,7 @@ trellis-render does, as library calls. All main thread only.
 | `TRSwitch` (`on`, `tr_stateDidChange`, `-toggle`) | TRSwitch.h | `<switch>` and `<switch-row>` (since 0.13): an NSSwitch the theme draws, at the size its pack gives (`<kind element="switch" name="default">-tr-size: W H</kind>`). |
 | `TRWrapButton`, `TRWrapButtonCell` | TRWrapButton.h | `<checkbox wraps="yes">`, `<radio wraps="yes">` (since 0.13): the title wraps to the width given, the mark level with its first line. AppKit draws it natively; on GNUstep the theme draws the mark and Trellis the title. |
 | `<button checked=>` toggles; `<kind element="button" name="KIND-checked">` | TRRoles.h | A toggle (since 0.13) pressed while on. Its pack's `KIND-checked` declarations (and `-tr-theme-style`) apply while it's on, through clicks, keys, `-setState:` and bindings: `<button kind="pill" checked="no">` is a filter chip. |
-| `TRDialog` (`-beginForWindow:completion:`, `-end`, `buttons`, `contentBox`, `shown`, `+confirmationWithText:actionTitle:destructive:`, `+shownDialogForWindow:`; since 0.13.1 `TRDialogWillShowNotification`, `TRDialogDidEndNotification`, `TRDialogPanelKey`); `TRRolePack.dialogOrder`; `confirm=` on `<button>` | TRDialog.h, TRRoles.h | `<dialog>` (since 0.13): a question over the window, buttons in the pack's order; `confirm=` asks before a button's action. |
+| `TRDialog` (`-beginForWindow:completion:`, `-end`, `buttons`, `contentBox`, `shown`, `+confirmationWithText:actionTitle:destructive:`, `+shownDialogForWindow:`; since 0.14 `naturalSize`; since 0.13.1 `TRDialogWillShowNotification`, `TRDialogDidEndNotification`, `TRDialogPanelKey`); `TRRolePack.dialogOrder`; `confirm=` on `<button>` | TRDialog.h, TRRoles.h | `<dialog>` (since 0.13): a question over the window, buttons in the pack's order; `confirm=` asks before a button's action. |
 | `TRToast` (`-show`, `-showWithText:`, `-hide`, `text`, `timeout`, `shown`, `screenFrame`); `TRRolePack.toastPlacement`, `+toastPlacementForActiveTheme` | TRToast.h, TRRoles.h | `<toast>` (since 0.13): a passing message over its window, placed by the pack. |
 | `TRWindowHeader` (`title`, `subtitle`, `items`, `itemKinds`, `toolbar`); `TRRolePack.headerOrder`, `+headerOrderForActiveTheme` | TRWindowHeader.h, TRRoles.h | `<window-header>` (since 0.13): the window's title and a toolbar of its items, placed by kind. |
 | `TRRolePack` (`+packWithComponentsString:name:error:`, `+packWithComponentsFile:error:`, `+registerPack:forTheme:`, `+activeThemeName`, `+fallbackPack`, `+packsForTheme:`, `+packForRole:`, `-setDeclarations:forElement:kind:`), `TRRolesVersion`, `TRButtonKinds()`, `TRFieldKinds()`; `TRRoleElementNames()`, `TRIsThemeSpecificAttribute()`, `TRThemeTokenDeclarations()` (since 0.13.4), `TRRolesFindings()`, `TRInspectOptions.roles`, `trellis-lint --roles`; `TRSetKindDeclarationsProvider()` | TRRoles.h, TRElementSchema.h, TRMarkup.h | Roles (since 0.13; docs/design-roles.md): role elements and `kind=` drawn by the active theme's pack, with props Trellis owns. |
@@ -264,8 +264,9 @@ virtual-list scrolling with real text; its output format may change.
   disallowed element and every bad prop, not only the first.
 
 `trellis-lint`, `trellis-render` (`--widths`, `--height`, `--theme`,
-`--sample`, `--png`, `--json`, `--lint`, and since 0.1.1 `--appearance
-light|dark` and `-DefaultsKey value` pass-through), `trellis-case` and
+`--sample`, `--png`, `--json`, `--lint`, since 0.1.1 `--appearance
+light|dark` and `-DefaultsKey value` pass-through, and since 0.14 `--dialog ID`,
+a document's `<dialog>` as it opens), `trellis-case` and
 TrellisPreview are supported, with their documented options.
 `trellis-bench` (since 0.4 with `--virtual N`) is a measuring tool; its
 output format may change.

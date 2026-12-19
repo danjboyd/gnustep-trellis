@@ -255,6 +255,12 @@ static void TRInvalidateTree(NSView *v)
     }
 }
 - (NSArray *)buttons { return _buttons; }
+- (NSSize)naturalSize
+{
+  [self tr_syncTextLine];
+  TRInvalidateTree(_content);
+  return TRDialogNaturalSize(_content);
+}
 - (BOOL)isShown { return _panel != nil && [_panel isVisible]; }
 - (NSRect)screenFrame { return [self isShown] ? [_panel frame] : NSZeroRect; }
 - (NSArray *)trellisAuxiliaryViews { return @[ _content ]; }

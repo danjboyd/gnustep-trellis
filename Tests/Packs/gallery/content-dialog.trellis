@@ -1,0 +1,12 @@
+<!-- Pack gallery: a dialog with all three kinds of button, rendered as it
+     opens (pack-check passes --dialog saveChanges): WinUI's ContentDialog
+     (Primary, Secondary, Close), AdwAlertDialog, NSAlert. The page behind
+     it is never drawn. Made-up data. -->
+<column no-outlet="yes">
+  <label>Behind the dialog</label>
+  <dialog id="saveChanges" title="Save changes to “Trip notes”?" text="Your changes will be lost if you close without saving.">
+    <button kind="primary" action="noop:">Save</button>
+    <button kind="secondary" action="noop:">Don't save</button>
+    <button kind="close" action="noop:">Cancel</button>
+  </dialog>
+</column>

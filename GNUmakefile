@@ -275,6 +275,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/negative-sizes.m -o obj/gui-tests/negative-sizes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/theme-atrule.m -o obj/gui-tests/theme-atrule $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-repaint.m -o obj/gui-tests/scroll-repaint $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/style-noop.m -o obj/gui-tests/style-noop $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/runloop-timers.m -o obj/gui-tests/runloop-timers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rich-text.m -o obj/gui-tests/rich-text $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
@@ -396,6 +397,8 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-repaint Tests/View/scroll-repaint-tint.trellis tint > obj/gui-tests/scroll-repaint-tint.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/scroll-repaint-tint.log; then echo "SCROLLREPAINT FAIL: message sent to a freed object (tint)"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-repaint-tint.log | tail -1; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/style-noop > obj/gui-tests/style-noop.log 2>&1 || status=1; \
+	  grep "^FAIL" obj/gui-tests/style-noop.log; grep -v _NET_WORKAREA obj/gui-tests/style-noop.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/runloop-timers > obj/gui-tests/rltimers.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/rltimers.log; then echo "RUNLOOP-TIMERS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rltimers.log | tail -1; \

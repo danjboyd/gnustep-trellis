@@ -1760,15 +1760,35 @@ static BOOL TRGestureFromScroll(NSEvent *e, TRGestureAxis axis, TRGestureKind *k
    conditional styles (container queries, states), so the next match
    change rebuilds from them instead of dropping them; the overlays are
    then re-applied on the next pass. */
-static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError **error)
+/* What a style is, for telling whether applying declarations changed
+   it: its layout and its other (paint) declarations. */
+static NSArray *TRStyleSnapshot(TRStyle *st)
 {
+  return st ? @[ TRLayoutText(st) ?: @"", [st.otherDeclarations copy] ?: @{} ] : @[];
+}
+
+/* *unchanged (when given) says whether the node's style, and its base
+   style under conditions, came out as they were. */
+static BOOL TRNodeApplyDeclarationsNoting(TRNode *n, NSString *declarations, NSError **error, BOOL *unchanged)
+{
+  NSArray *was = unchanged ? TRStyleSnapshot(n.style) : nil;
   BOOL ok = [n.style applyDeclarations: declarations error: error];
+  BOOL same = ok && unchanged && [TRStyleSnapshot(n.style) isEqual: was];
   if (ok && n->_conditions != nil)
     {
+      NSArray *baseWas = TRStyleSnapshot(n->_baseStyle);
       [n->_baseStyle applyDeclarations: declarations error: NULL];
-      if (n->_matchedMask != 0) { n->_matchedMask = ~0ULL; [n markDirty]; }
+      BOOL baseSame = [TRStyleSnapshot(n->_baseStyle) isEqual: baseWas];
+      if (!baseSame && n->_matchedMask != 0) { n->_matchedMask = ~0ULL; [n markDirty]; }
+      same = same && baseSame;
     }
+  if (unchanged) *unchanged = same;
   return ok;
+}
+
+static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError **error)
+{
+  return TRNodeApplyDeclarationsNoting(n, declarations, error, NULL);
 }
 
 /* opacity on a box under GNUstep, which ignores a view's alphaValue: a
@@ -2630,7 +2650,12 @@ static void TRNoteShadowSpills(TRBoxView *b);
 - (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error
 {
   NSString *before = [self layoutPending] ? nil : TRLayoutText(_node.style);
-  BOOL ok = TRNodeApplyDeclarations(_node, declarations, error);
+  BOOL unchanged = NO;
+  BOOL ok = TRNodeApplyDeclarationsNoting(_node, declarations, error, &unchanged);
+  /* The style it already had (an app that sets its styles on every
+     layout pass, Mail): no repaint, no layout, which would only bring
+     the app's next pass. */
+  if (ok && unchanged) return YES;
   [self trellisStyleDidChange];
   /* A paint-only change (a background, a border colour) repaints the box
      without a layout. */
@@ -2809,7 +2834,9 @@ static void TRNoteShadowSpills(TRBoxView *b);
       return NO;
     }
   NSString *before = [self layoutPending] ? nil : TRLayoutText(n.style);
-  BOOL ok = TRNodeApplyDeclarations(n, declarations, error);
+  BOOL unchanged = NO;
+  BOOL ok = TRNodeApplyDeclarationsNoting(n, declarations, error, &unchanged);
+  if (ok && unchanged) return YES;   /* as above */
   TRApplyTextStyle(view, n.style.otherDeclarations);
   TRNoteTextStyle(self, view, n.style);
   TRSyncScrollMeasure(n, view);

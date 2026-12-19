@@ -279,6 +279,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/color-inherit.m -o obj/gui-tests/color-inherit $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-surface.m -o obj/gui-tests/label-surface $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/status-bar.m -o obj/gui-tests/status-bar $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-within.m -o obj/gui-tests/focus-within $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/runloop-timers.m -o obj/gui-tests/runloop-timers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rich-text.m -o obj/gui-tests/rich-text $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
@@ -409,6 +410,8 @@ check-gui:: all
 	  grep "^FAIL" obj/gui-tests/label-surface.log; grep -v _NET_WORKAREA obj/gui-tests/label-surface.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/status-bar > obj/gui-tests/status-bar.log 2>&1 || status=1; \
 	  grep "^FAIL" obj/gui-tests/status-bar.log; grep -v _NET_WORKAREA obj/gui-tests/status-bar.log | tail -1; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/focus-within > obj/gui-tests/focus-within.log 2>&1 || status=1; \
+	  grep "^FAIL" obj/gui-tests/focus-within.log; grep -v _NET_WORKAREA obj/gui-tests/focus-within.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/runloop-timers > obj/gui-tests/rltimers.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/rltimers.log; then echo "RUNLOOP-TIMERS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rltimers.log | tail -1; \

@@ -937,6 +937,18 @@ static NSHashTable *gTRFocusRoots;
 - (void)windowDidUpdate:(NSNotification *)note { TRUpdateFocusWithin([note object]); }
 @end
 
+/* The focused view each window had at its last check, and the roots'
+   generation then: NSWindowDidUpdate comes after every event, and with
+   thousands of rows registered (a list's built rows) walking them all each
+   time cost seconds of main thread (mail-client's 4 h soak, 2026-12-19:
+   32% of its stall time). Nothing to do unless the focused view or the
+   roots changed. The focused view, not the first responder: Tab from one
+   field to the next keeps the same field editor and changes its delegate.
+   Held weakly (NSNull for none), so a freed view whose address is reused
+   doesn't look unchanged. */
+static NSMapTable *gTRFocusLastView, *gTRFocusLastGeneration;
+static NSUInteger gTRFocusGeneration;
+
 void TRUpdateFocusWithin(NSWindow *w)
 {
   if (w == nil || [gTRFocusRoots count] == 0) return;
@@ -947,9 +959,27 @@ void TRUpdateFocusWithin(NSWindow *w)
     frView = (NSView *)[(NSTextView *)fr delegate];   /* a text field being edited */
   else if ([fr isKindOfClass: [NSView class]])
     frView = fr;
+  if (gTRFocusLastView == nil)
+    {
+      gTRFocusLastView = [NSMapTable weakToWeakObjectsMapTable];
+      gTRFocusLastGeneration = [NSMapTable weakToStrongObjectsMapTable];
+    }
+  id key = frView ?: (id)[NSNull null];
+  if ([gTRFocusLastView objectForKey: w] == key
+      && [[gTRFocusLastGeneration objectForKey: w] unsignedIntegerValue] == gTRFocusGeneration
+      && [gTRFocusLastGeneration objectForKey: w] != nil)
+    return;
+  [gTRFocusLastView setObject: key forKey: w];
+  [gTRFocusLastGeneration setObject: @(gTRFocusGeneration) forKey: w];
   for (TRBoxView *root in [gTRFocusRoots allObjects])
     {
-      if ([root window] != w) continue;
+      if ([root window] != w)
+        {
+          /* Out of every window (a cached row): it can't hold focus. */
+          if ([root window] == nil && [root.node hasTrellisState: @"focus-within"])
+            [root.node setTrellisState: @"focus-within" active: NO];
+          continue;
+        }
       /* An action row focused itself counts too (it draws the same ring). */
       BOOL on = frView != nil && [frView isDescendantOf: root];
       if (on == [root.node hasTrellisState: @"focus-within"]) continue;
@@ -977,6 +1007,7 @@ void TRRegisterFocusWithinRoot(TRBoxView *root, NSString *css)
                                                    name: NSWindowDidUpdateNotification object: nil];
     }
   [gTRFocusRoots addObject: root];
+  gTRFocusGeneration++;
 }
 
 /* ---- Role props after load ---- */

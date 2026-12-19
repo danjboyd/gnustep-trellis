@@ -179,6 +179,7 @@ typedef NS_ENUM(NSInteger, TRPseudoKind) {
   NSArray *compounds;   /* left to right */
   NSString *declarations;
   NSString *condition;  /* @container condition, or nil */
+  NSArray<NSString *> *themes;   /* @theme names (lowercase), or nil: any theme */
   NSUInteger specificity, order, line;
   NSUInteger pos;       /* its selector's offset in the source */
   BOOL structural;      /* a compound has a structural pseudo-class */
@@ -308,6 +309,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSMutableDictionary<NSString *, NSMutableArray *> *_rulesById, *_rulesByClass, *_rulesByType;
   NSMutableArray *_rulesAnywhere;
   NSUInteger _indexedRuleCount;
+  NSArray<NSString *> *_parseThemes;   /* inside @theme while parsing */
 }
 @end
 
@@ -447,6 +449,18 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
       if (gBuiltinCustom == nil) gBuiltinCustom = [self defaultBuiltinCustomProperties];
       return gBuiltinCustom;
     }
+}
+
+static NSString *gTRActiveThemeName;
+
++ (void)setActiveThemeName:(NSString *)name
+{
+  @synchronized ([TRMarkupDocument class]) { gTRActiveThemeName = [name copy]; }
+}
+
++ (NSString *)activeThemeName
+{
+  @synchronized ([TRMarkupDocument class]) { return gTRActiveThemeName; }
 }
 
 /* Values for a typical desktop theme; the AppKit layer replaces the
@@ -1016,6 +1030,7 @@ static NSCache *gTRParsedCSS;
         {
           TRRule *r = _rules[k], *p = [TRRule new];
           p->compounds = r->compounds; p->declarations = r->declarations; p->condition = r->condition;
+          p->themes = r->themes;
           p->specificity = r->specificity; p->structural = r->structural;
           p->pos = r->pos - offset;   /* relative to the stylesheet */
           [protos addObject: p];
@@ -1027,6 +1042,7 @@ static NSCache *gTRParsedCSS;
     {
       TRRule *r = [TRRule new];
       r->compounds = p->compounds; r->declarations = p->declarations; r->condition = p->condition;
+      r->themes = p->themes;
       r->specificity = p->specificity; r->structural = p->structural;
       r->order = [_rules count];
       r->pos = offset + p->pos;
@@ -1091,6 +1107,30 @@ static NSCache *gTRParsedCSS;
             return [self failAt: offset + i message: @"@zoom takes (min-scale: N) or (max-scale: N), not %@", c];
           if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
         }
+      else if ([prelude hasPrefix: @"@theme"]
+               && ([prelude length] == 6 || [[NSCharacterSet whitespaceAndNewlineCharacterSet]
+                                               characterIsMember: [prelude characterAtIndex: 6]]))
+        {
+          /* @theme WinUITheme, Adwaita { ... } (0.14): rules for those
+             themes only, in source order like @media. */
+          if (cond != nil || _parseThemes != nil)
+            return [self failAt: offset + i message: @"@theme must be at the top level of a stylesheet"];
+          NSMutableArray *names = [NSMutableArray array];
+          for (NSString *raw in [[prelude substringFromIndex: 6] componentsSeparatedByString: @","])
+            {
+              NSString *t = [raw stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+              if ([t length] == 0
+                  || [t rangeOfCharacterFromSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]].location != NSNotFound)
+                return [self failAt: offset + i message: @"@theme takes theme names separated by commas, not '%@'",
+                                     [[prelude substringFromIndex: 6] stringByTrimmingCharactersInSet:
+                                       [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
+              [names addObject: [t lowercaseString]];
+            }
+          _parseThemes = names;
+          BOOL ok = [self tr_parseCSS: body offset: bodyOffset condition: nil];
+          _parseThemes = nil;
+          if (!ok) return NO;
+        }
       else if ([prelude hasPrefix: @"@"])
         return [self failAt: offset + i message: @"unsupported at-rule %@", prelude];
       else
@@ -1137,6 +1177,7 @@ static NSCache *gTRParsedCSS;
               r->compounds = compounds;
               r->declarations = decls;
               r->condition = ruleCond;
+              r->themes = _parseThemes;
               r->specificity = spec;
               r->order = [_rules count];
               r->pos = offset + i;
@@ -1316,9 +1357,17 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
   [candidates addObjectsFromArray: _rulesByType[e->_name] ?: @[]];
   [candidates addObjectsFromArray: _rulesAnywhere];
   NSMutableArray *matched = [NSMutableArray array];
+  NSString *theme = nil;
   for (TRRule *r in candidates)
     if (TRMatchFrom(r->compounds, (NSInteger)[r->compounds count] - 1, e))
-      [matched addObject: r];
+      {
+        if (r->themes != nil)
+          {
+            if (theme == nil) theme = [[TRMarkupDocument activeThemeName] lowercaseString] ?: @"";
+            if (![r->themes containsObject: theme]) continue;
+          }
+        [matched addObject: r];
+      }
   [matched sortUsingFunction: TRCompareRules context: NULL];
   for (TRRule *r in matched)
     {

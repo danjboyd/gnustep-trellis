@@ -291,6 +291,12 @@ font has one (nothing otherwise); in runs it slants if there is none.
   `@container (min-width: 560px) { ... }` and `(max-width: ...)`. The
   condition tests the nearest ancestor with
   `container-type: inline-size`. Put that on your root.
+- **Per-theme rules (since 0.14):** `@theme Gumdrop, WinUITheme { ... }`
+  holds rules for those themes only (names compared without case), in
+  source order like `@media`. Keep it rare: a role or a token usually
+  says it better. It sits at the top level of a stylesheet, not inside
+  `@container` or another `@theme`. The theme is read when a document is
+  loaded; switching theme affects documents loaded after.
 - **Custom properties and tokens:** declare `--name: value` on an element
   (usually the root) and use `var(--name)` or `var(--name, fallback)` in
   any value. They inherit down the tree, and a descendant can redefine

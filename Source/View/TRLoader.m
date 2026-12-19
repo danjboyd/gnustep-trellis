@@ -5622,6 +5622,9 @@ void TRUpdateThemeTokens(void)
   t[@"--tr-scroller-width"] = TRPxString(sw);
   /* The active theme's role packs may set token values (radius, spacing). */
   [t addEntriesFromDictionary: [TRRolePack themeTokensForActiveTheme]];
+  /* Before the tokens: a new tokens dictionary drops the cached cascades,
+     so @theme blocks are matched again for the new theme. */
+  [TRMarkupDocument setActiveThemeName: [TRRolePack activeThemeName]];
   [TRMarkupDocument setBuiltinCustomProperties: t];
 }
 

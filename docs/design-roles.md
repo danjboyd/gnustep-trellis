@@ -13,7 +13,7 @@ its WinUI boards (checked against all 15). Every role is built:
   field, `checked` toggles, the entry-row `end` slot, theme-resolved
   icon names and live header titles.
 
-Still to come: row-list `items=`/`selection=`, `@theme`, and the theme
+Still to come: row-list `items=`/`selection=`, and the theme
 packs themselves (Adwaita, WinUITheme, Gumdrop, GNUstep, Aqua).
 
 ## Why
@@ -317,9 +317,15 @@ placed at load time.
 @theme WinUITheme { .compose-body { padding: 12px } }
 ```
 
-This is parsed like a container query and evaluated against the active
-theme name. It's meant to be rare. Lint counts the blocks, and in roles
-mode it reports each one as an info finding.
+Since 0.14. The rules inside apply under the named themes only (several
+names separated by commas, compared without regard to case), in source
+order like `@media`: a later plain rule of the same specificity still
+wins. The name is the running theme's, as `+[TRRolePack activeThemeName]`
+gives it (`Aqua` on macOS), read when a document is loaded. `@theme` sits
+at the top level of a stylesheet; inside `@container` or another
+`@theme` it's a load error. Without a theme name (trellis-lint) no block
+applies. It's meant to be rare. Not yet: lint counting the blocks and
+reporting each one as an info finding in roles mode.
 
 ### A theme's surface on a box (`-tr-theme-style`)
 

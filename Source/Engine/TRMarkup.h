@@ -138,6 +138,11 @@ TR_EXTERN void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider _Nullabl
 + (void)setBuiltinCustomProperties:(NSDictionary<NSString *, NSString *> *)properties;
 + (NSDictionary<NSString *, NSString *> *)builtinCustomProperties;
 + (NSDictionary<NSString *, NSString *> *)defaultBuiltinCustomProperties;
+/* The theme `@theme NAME { ... }` blocks are matched against (0.14),
+   compared without regard to case. Set by libTrellis with the theme
+   tokens; nil (the default, as in trellis-lint) applies no @theme block. */
++ (void)setActiveThemeName:(nullable NSString *)name;
++ (nullable NSString *)activeThemeName;
 
 /* Every element, depth first. */
 - (NSArray<TRMarkupElement *> *)allElements;

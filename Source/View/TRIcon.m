@@ -459,15 +459,32 @@ static NSUInteger gTRIconMaskBuilds;
 
 /* Masks shared between views: every row's icon view of one icon draws the
    same tinted shape. TRIconImage() makes a new NSImage per call, sharing
-   the theme image's representations, so the key is the first
+   the theme image's representations, so a mask's owner is the first
    representation (held by the entry, so its address can't be reused while
-   cached), the tint as resolved, and the drawn size. */
+   cached); our vector icons get a new representation per call, so theirs
+   is the shape itself, by name (mail-client: keyed by the representation,
+   each rebuilt row made a mask of its own, up to the cache's 256). The
+   key adds the tint as resolved and the drawn size. */
 static NSCache *gTRIconMasks;
-static NSString *TRIconMaskKey(NSImage *img, NSString *tintKey, NSSize d)
+/* Also TRDrawTemplateTinted's cache key (TRLoader.m; private, not in
+   TRIcon.h). */
+id TRIconShapeOwner(NSImage *img);
+id TRIconShapeOwner(NSImage *img)
 {
   NSImageRep *rep = [[img representations] firstObject];
-  if (rep == nil) return nil;
-  return [NSString stringWithFormat: @"%p|%@|%.1fx%.1f", (void *)rep, tintKey, d.width, d.height];
+  if ([rep isKindOfClass: [TRIconRep class]])
+    {
+      TRIconRep *v = (TRIconRep *)rep;
+      return [NSString stringWithFormat: @"vector:%d:%d", v->_kind, (int)v->_mirrored];
+    }
+  return rep;
+}
+static NSString *TRIconMaskKey(id owner, NSString *tintKey, NSSize d)
+{
+  if (owner == nil) return nil;
+  if ([owner isKindOfClass: [NSString class]])
+    return [NSString stringWithFormat: @"%@|%@|%.1fx%.1f", owner, tintKey, d.width, d.height];
+  return [NSString stringWithFormat: @"%p|%@|%.1fx%.1f", (void *)owner, tintKey, d.width, d.height];
 }
 NSUInteger TRIconMaskBuildCount(void) { return gTRIconMaskBuilds; }
 
@@ -554,11 +571,12 @@ static NSString *TRIconTintKey(NSColor *c)
       /* The shape in the text colour: fill, keep only where the image is. */
       NSColor *tint = _iconColor ?: [NSColor controlTextColor];
       NSString *tintKey = TRIconTintKey(tint);
-      NSString *sharedKey = TRIconMaskKey(img, tintKey, d);
-      NSArray *shared = sharedKey ? [gTRIconMasks objectForKey: sharedKey] : nil;   /* @[rep, mask] */
+      id owner = TRIconShapeOwner(img);
+      NSString *sharedKey = TRIconMaskKey(owner, tintKey, d);
+      NSArray *shared = sharedKey ? [gTRIconMasks objectForKey: sharedKey] : nil;   /* @[owner, mask] */
       if (_mask != nil && _maskSource == img && NSEqualSizes(_maskSize, d) && [_maskTint isEqualToString: tintKey])
         img = _mask;
-      else if (shared != nil && shared[0] == [[img representations] firstObject])
+      else if (shared != nil && (shared[0] == owner || [shared[0] isEqual: owner]))
         {
           _maskSource = img;
           _maskTint = tintKey;
@@ -580,7 +598,20 @@ static NSString *TRIconTintKey(NSColor *c)
       [img drawInRect: NSMakeRect(0, 0, d.width, d.height) fromRect: NSZeroRect operation: NSCompositingOperationDestinationIn
              fraction: 1 respectFlipped: NO hints: nil];
 #endif
+#ifdef GNUSTEP
+      /* Kept as a bitmap: an image's focus is an offscreen window with a
+         graphics context of its own, which a cached mask held for as long
+         as it was cached (mail-client). */
+      NSBitmapImageRep *bits = [[NSBitmapImageRep alloc] initWithFocusedViewRect: NSMakeRect(0, 0, d.width, d.height)];
       [mask unlockFocus];
+      if (bits != nil)
+        {
+          mask = [[NSImage alloc] initWithSize: d];
+          [mask addRepresentation: bits];
+        }
+#else
+      [mask unlockFocus];
+#endif
       _maskSource = img;
       _maskTint = tintKey;
       _maskSize = d;
@@ -588,7 +619,7 @@ static NSString *TRIconTintKey(NSColor *c)
       if (sharedKey)
         {
           if (gTRIconMasks == nil) { gTRIconMasks = [NSCache new]; [gTRIconMasks setCountLimit: 256]; }
-          [gTRIconMasks setObject: @[ [[img representations] firstObject], mask ] forKey: sharedKey];
+          [gTRIconMasks setObject: @[ owner, mask ] forKey: sharedKey];
         }
       img = mask;
         }

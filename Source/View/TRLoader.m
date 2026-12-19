@@ -1458,7 +1458,8 @@ static void TRViewSetHidden(id self, SEL _cmd, BOOL hidden)
 @protocol TRTemplateQuery
 - (BOOL)isTemplate;
 @end
-static NSMapTable *gTRTintedTemplates;   /* image (weak) -> key -> tinted image */
+id TRIconShapeOwner(NSImage *img);   /* TRIcon.m: the shape an icon image draws (a representation, or a vector icon's name) */
+static NSMapTable *gTRTintedTemplates;   /* shape -> key -> tinted image */
 static BOOL TRDrawTemplateTinted(NSImage *img, NSRect dst, CGFloat fraction)
 {
   /* A template, or a shape Trellis tints (its vector icons, a theme's
@@ -1473,12 +1474,23 @@ static BOOL TRDrawTemplateTinted(NSImage *img, NSRect dst, CGFloat fraction)
   DPScurrentalpha(ctx, &a);
   NSInteger W = (NSInteger)ceil(NSWidth(dst)), H = (NSInteger)ceil(NSHeight(dst));
   NSString *key = [NSString stringWithFormat: @"%.4f/%.4f/%.4f/%.4f/%ldx%ld", r, g, b, a, (long)W, (long)H];
-  if (gTRTintedTemplates == nil) gTRTintedTemplates = [NSMapTable weakToStrongObjectsMapTable];
-  NSMutableDictionary *byKey = [gTRTintedTemplates objectForKey: img];
+  /* Keyed by the shape, not the image: TRIconImage() makes a new image
+     per button, sharing the theme image's representations, and our vector
+     icons make a new representation too. Keyed by the image, every button
+     tinted its own, drawing its image into a new offscreen image, and the
+     image kept a cached copy (an offscreen window with a graphics context)
+     for as long as the button lived (mail-client: 518 of Mail's 629 live
+     contexts, its rows' flat buttons). */
+  id owner = TRIconShapeOwner(img) ?: img;
+  if (gTRTintedTemplates == nil) gTRTintedTemplates = [NSMapTable strongToStrongObjectsMapTable];
+  NSMutableDictionary *byKey = [gTRTintedTemplates objectForKey: owner];
   if (byKey == nil)
     {
+      /* Held strongly (a vector icon's key is a string made per call), so
+         bounded: an app's own template images are shapes too. */
+      if ([gTRTintedTemplates count] >= 128) [gTRTintedTemplates removeAllObjects];
       byKey = [NSMutableDictionary dictionary];
-      [gTRTintedTemplates setObject: byKey forKey: img];
+      [gTRTintedTemplates setObject: byKey forKey: owner];
     }
   NSImage *tinted = byKey[key];
   if (tinted == nil)

@@ -353,6 +353,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-drag.m -o obj/gui-tests/canvas-drag $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-anchor.m -o obj/gui-tests/canvas-anchor $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-zoom.m -o obj/gui-tests/canvas-zoom $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-contexts.m -o obj/gui-tests/icon-contexts $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-virtual.m -o obj/gui-tests/canvas-virtual $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-redraw.m -o obj/gui-tests/canvas-redraw $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring.m -o obj/gui-tests/focus-ring $(GUI_TEST_LIBS)
@@ -597,6 +598,10 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-anchor > obj/gui-tests/canvas-anchor.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/canvas-anchor.log; then echo "CANVASANCHOR FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/canvas-anchor.log | grep -E "^FAIL|CANVASANCHOR"; \
+	  timeout 120 scripts/run-headless.sh obj/gui-tests/icon-contexts > obj/gui-tests/icon-contexts.log 2>&1 || status=1; \
+	  grep -E "^FAIL|ICONCONTEXTS|Segmentation" obj/gui-tests/icon-contexts.log; \
+	  timeout 120 scripts/run-headless.sh obj/gui-tests/icon-contexts -GSTheme Adwaita > obj/gui-tests/icon-contexts-adwaita.log 2>&1 || status=1; \
+	  grep -E "^FAIL|ICONCONTEXTS|Segmentation" obj/gui-tests/icon-contexts-adwaita.log; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-zoom > obj/gui-tests/canvas-zoom.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/canvas-zoom.log; then echo "CANVASZOOM FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/canvas-zoom.log | grep -E "^FAIL|CANVASZOOM"; \

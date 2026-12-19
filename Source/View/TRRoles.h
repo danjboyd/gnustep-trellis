@@ -136,7 +136,7 @@ TR_MAIN_THREAD
    action, confirm= and enabled state still apply. */
 @property (nonatomic, copy, nullable) NSString *headerItems;
 + (NSString *)headerItemsForActiveTheme;
-/* header-title-placement="window|header" on <components> (since 0.13.4):
+/* header-title-placement="window|header" on <components> (since 0.14):
    where a <window-header>'s title and subtitle go. window (the default):
    the window's title (and -setSubtitle:). header: a leading item in the
    header's own row, a box (kind header-title) holding #tr-header-title and
@@ -145,7 +145,7 @@ TR_MAIN_THREAD
    bar, the page title in the command bar). */
 @property (nonatomic, copy, nullable) NSString *headerTitlePlacement;
 + (NSString *)headerTitlePlacementForActiveTheme;
-/* header-search="field|button" on <components> (since 0.13.4): how a
+/* header-search="field|button" on <components> (since 0.14): how a
    <window-header>'s <field kind="search"> shows. field (the default): the
    field in the header (or the title bar, where the theme hosts it).
    button: a search button in its place, the same field opening under it

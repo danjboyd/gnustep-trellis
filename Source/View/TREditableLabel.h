@@ -1,5 +1,5 @@
 /* TREditableLabel.h - <label editable="in-place"> and <text editable=
-   "in-place"> (since 0.13.4): a heading that becomes an editor of the same
+   "in-place"> (since 0.14): a heading that becomes an editor of the same
    font and frame when clicked, or on Return or Space while it has the
    keyboard.
 

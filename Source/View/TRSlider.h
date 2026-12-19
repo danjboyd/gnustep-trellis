@@ -1,4 +1,4 @@
-/* TRSlider.h - the slider <slider> makes (since 0.13.4), with marks on
+/* TRSlider.h - the slider <slider> makes (since 0.14), with marks on
    its track.
 
      slider.marks = @[ @{@"value": @0.3, @"color": @"#1f7a43", @"tip": @"Merged"} ];

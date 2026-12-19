@@ -21,7 +21,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /* An NSTextView with no look of its own that is freed whole (since
-   0.13), for an app's own text views to inherit from. On GNUstep, an
+   0.14), for an app's own text views to inherit from. On GNUstep, an
    NSTextView that made its own text network (-initWithFrame:) changes
    its class in -dealloc and finishes later, so a subclass's ivars and
    associated objects, and the network itself, were never released
@@ -95,7 +95,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)tr_HTMLString;
 - (void)tr_setHTMLString:(NSString *)html;
 
-/* Pasting a picture or files (since 0.13): see TRTextAreaPasteDelegate.
+/* Pasting a picture or files (since 0.14): see TRTextAreaPasteDelegate.
    -paste: calls this with the general pasteboard; YES when the delegate
    took it. */
 - (BOOL)tr_offerPasteboard:(NSPasteboard *)pasteboard;
@@ -105,7 +105,7 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 /* A textarea's delegate (the owner, when it implements one of these or
-   -textDidChange:) can take a pasted picture or files (since 0.13): a
+   -textDidChange:) can take a pasted picture or files (since 0.14): a
    screenshot, an image copied from a browser, files copied in a file
    manager. When the pasteboard holds an image (anything NSImage reads)
    or files, Paste (Ctrl/Cmd-V, the Edit menu, the context menu) asks
@@ -119,7 +119,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)textArea:(NSTextView *)textArea pastePasteboard:(NSPasteboard *)pasteboard;
 @end
 
-/* <rich-text> (since 0.13): an attributed string shown as text, not
+/* <rich-text> (since 0.14): an attributed string shown as text, not
    edited: selectable and copyable (Ctrl/Cmd-C, the context menu), its
    height its text's at the width layout gives it, as a label's is. The
    app makes the string (ObjcMarkdown, say) and sets attributedString, or

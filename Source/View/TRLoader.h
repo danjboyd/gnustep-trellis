@@ -76,7 +76,7 @@ TR_MAIN_THREAD
 @interface NSView (TRActionArgument)
 @property (nonatomic, readonly, copy, nullable) NSString *tr_actionArgument;
 @end
-/* The same on a menu item (since 0.13.4): an <item arg=> of a menu
+/* The same on a menu item (since 0.14): an <item arg=> of a menu
    button, so one action serves a button and a menu item alike. */
 @interface NSMenuItem (TRActionArgument)
 @property (nonatomic, readonly, copy, nullable) NSString *tr_actionArgument;
@@ -155,7 +155,7 @@ TR_MAIN_THREAD
 /* keep="yes" views a replaceBox: version left out (its screen had no slot
    for them) are parked, alive, until a later version has the element
    again (the same instance moves back in) or the app drops them (since
-   0.13.4). */
+   0.14). */
 + (void)dropKeptView:(NSString *)identifier;
 + (nullable NSView *)parkedKeptView:(NSString *)identifier;
 

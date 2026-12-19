@@ -1,5 +1,5 @@
 /* TRNotifications.h - desktop notifications and the app icon's badge
-   (since 0.13.4).
+   (since 0.14).
 
      [TRNotifications setApplicationName: @"Example" desktopEntry: @"example-app"];
      [TRNotifications post: @{@"id": @"ask-123", @"title": @"Pax asks",
@@ -35,7 +35,7 @@ typedef void (^TRNotificationClicked)(NSString *identifier);
 + (BOOL)post:(NSDictionary<NSString *, id> *)notification clicked:(nullable TRNotificationClicked)clicked;
 + (void)withdraw:(NSString *)identifier;
 + (void)setBadgeCount:(NSInteger)count;
-/* Whether the app is in front (an app tells Dan only when it isn't):
+/* Whether the app is in front (an app notifies the user only when it isn't):
    active, with a visible key window, or with a visible unminimized
    document window when the window manager left none key (openbox, until
    a window is clicked). A notification posted with

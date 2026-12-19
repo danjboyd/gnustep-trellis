@@ -1,4 +1,4 @@
-/* TRTableView.h - <table> (since 0.13.4): a sortable table of items, one
+/* TRTableView.h - <table> (since 0.14): a sortable table of items, one
    row per item, built on TRVirtualBox (only the rows on screen have
    views). docs/design-table.md.
      <table id="projects" items="projects" key="id" selection="multiple"

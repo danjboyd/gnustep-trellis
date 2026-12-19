@@ -76,7 +76,7 @@ TR_EXTERN NSSet<NSString *> *TRCommonElementAttributes(void);
 TR_EXTERN NSSet<NSString *> *TRRoleElementNames(void);
 TR_EXTERN BOOL TRIsThemeSpecificAttribute(NSString *name);
 /* A role pack's <theme-tokens> body as @[name, value] pairs, in order,
-   with CSS comments removed (since 0.13.4). A piece with no ':' comes
+   with CSS comments removed (since 0.14). A piece with no ':' comes
    back as @[piece, @""]. The pack loader and trellis-lint both read it. */
 TR_EXTERN NSArray<NSArray<NSString *> *> *TRThemeTokenDeclarations(NSString *text);
 

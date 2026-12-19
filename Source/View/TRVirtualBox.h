@@ -29,7 +29,7 @@ TR_ASSUME_NONNULL_BEGIN
 - (nullable NSString *)virtualBox:(TRVirtualBox *)box templateForItemAtIndex:(NSInteger)index;
 /* A better estimate than estimatedSize for an item never measured. */
 - (CGFloat)virtualBox:(TRVirtualBox *)box estimatedSizeAtIndex:(NSInteger)index;
-/* The item's identity (since 0.13.4), e.g. its id: with keys, -reloadData
+/* The item's identity (since 0.14), e.g. its id: with keys, -reloadData
    keeps what belongs to an item with the item, wherever it moved (a
    sort, a refresh from the hub): its view, the keyboard focus in it, the
    scroll position anchored to it, and its measured height. Asked for every

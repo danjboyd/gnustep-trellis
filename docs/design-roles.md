@@ -119,7 +119,7 @@ slotted elements yet.
   `<button kind="pill" checked="no" action="filterChanged:">Waiting</button>`: the fallback
   fills `pill-checked` with the accent; `flat-checked` uses the selection colour.
 - `-tr-bezel: square | recessed` in a `<kind element="button">`: the toolkit's square bevel
-  (NeXT) or its recessed scope-bar bezel (since 0.13.4; the macOS pack's pill, with an empty
+  (NeXT) or its recessed scope-bar bezel (since 0.14; the macOS pack's pill, with an empty
   `pill-checked` so AppKit draws the on state) instead of the rounded push button.
 - `<kind element="nav-item" name="hover">CSS</kind>` and `name="pressed"` (since 0.14; also `list-row`, for rows with `action=`): applied to the row's root while the pointer is over it, and while it's held down (on the row or its title). Trellis tracks the states; the pack only styles them. Use `-tr-tint: <colour>` for a state layer laid over the row's background, so a selected row's colour shows through (fallback: `-tr-tint: var(--tr-hover-fill)` and `var(--tr-pressed-fill)`, 7% and 16% of the text colour, as libadwaita). `--tr-subtle-fill` (4%, since 0.14) is fainter still, for a grouped box a shade off the window.
 
@@ -209,14 +209,14 @@ header-order= dialog-order= toast-placement= header-items=
 header-title-placement= header-search=>` holding `<kind element=
 name=>declarations</kind>`, `<theme-tokens>--tr-*: values</theme-tokens>`
 (the token values while that theme is active; CSS comments allowed, since
-0.13.4; a name that isn't `--tr-*` or has no value is dropped and is a
+0.14; a name that isn't `--tr-*` or has no value is dropped and is a
 `trellis-lint` error) and the components.
-`header-title-placement="header"` (since 0.13.4) puts a `<window-header>`'s
+`header-title-placement="header"` (since 0.14) puts a `<window-header>`'s
 title and subtitle in a leading item of the header's own row (kinds
 `header-title`, `header-title-label`, `header-subtitle-label`; ids
 `#tr-header-title`, `#tr-header-subtitle`) and leaves the window's title to
 the app; the default, `window`, titles the window. `header-search="button"`
-(since 0.13.4) shows a search button (`#tr-header-search-button`, styled
+(since 0.14) shows a search button (`#tr-header-search-button`, styled
 as a secondary header button) where the `<field kind="search">` would be,
 and the field (still the app's outlet) opens under it in a small panel;
 Escape or another window taking the keyboard closes it, and

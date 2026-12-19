@@ -1,4 +1,4 @@
-/* TRPreview.h - the object <preview> creates (since 0.13.4): a quick look.
+/* TRPreview.h - the object <preview> creates (since 0.14): a quick look.
 
    <preview id="look" hint="← Prev · → Next · Space close · ↵ Open"
             action-open="openCard:" action-previous="previousCard:"

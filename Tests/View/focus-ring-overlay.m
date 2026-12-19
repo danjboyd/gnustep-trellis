@@ -183,7 +183,25 @@ int main(void)
         BOOL accent = AccentAt(rep, root, NSMakePoint(NSMinX(f) + 1, NSMidY(f)));
         Expect("a theme with -drawTrellisFocusRingForView:inFrame:view: draws the ring: asked with the focused view, Trellis draws none",
                gThemeRingCalls > 0 && gThemeRingTarget == btn && !accent);
+        /* A flat button draws its ring itself: the theme is asked there
+           too, with the button as target and view (cromatic-theme). */
+        NSView *flat = [TRLoader viewWithIdentifier: @"flat" inView: root];
+        gThemeRingCalls = 0;
+        gThemeRingTarget = nil;
+        [w makeFirstResponder: flat];
+        TRUpdateFocusRing(w);
+        [root display];
+        rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
+        [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+        f = TestRectIn(root, flat);
+        accent = AccentAt(rep, root, NSMakePoint(NSMinX(f) + 1, NSMidY(f)));
+        Expect("a flat button asks the theme too: it draws the ring, Trellis draws none",
+               gThemeRingCalls > 0 && gThemeRingTarget == flat && !accent);
         gThemeRing = NO;
+        [root display];
+        rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
+        [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+        Expect("a flat button without the theme's ring draws its own", AccentAt(rep, root, NSMakePoint(NSMinX(f) + 1, NSMidY(f))));
         [w makeFirstResponder: nil];
         TRUpdateFocusRing(w);
       }

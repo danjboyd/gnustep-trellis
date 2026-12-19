@@ -905,6 +905,20 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
 - (BOOL)drawTrellisFocusRingForView:(NSView *)target inFrame:(NSRect)frame view:(NSView *)ringView;
 @end
 #endif
+#ifdef GNUSTEP
+/* A flat button draws its ring in itself, not in the overlay: a theme
+   that draws its own (cromatic-theme) is asked first there too, with the
+   button as both target and view. YES when it drew one. */
+static BOOL TRThemeDrewFocusRing(NSView *target, NSRect frame)
+{
+  id theme = [GSTheme theme];
+  if (target == nil || ![theme respondsToSelector: @selector(drawTrellisFocusRingForView:inFrame:view:)]) return NO;
+  [NSGraphicsContext saveGraphicsState];
+  BOOL drawn = [(id<TRThemeFocusRing>)theme drawTrellisFocusRingForView: target inFrame: frame view: target];
+  [NSGraphicsContext restoreGraphicsState];
+  return drawn;
+}
+#endif
 @implementation TRFocusRingView
 - (NSView *)hitTest:(NSPoint)p { return nil; }
 - (BOOL)isOpaque { return NO; }
@@ -1343,7 +1357,8 @@ static BOOL TRPressShownAbove(NSView *v)
      showsFirstResponder for the first responder of the key window;
      the theme's ring is drawn by the -drawWithFrame: this replaces. */
   if (!_hidesFocusRing && [self showsFirstResponder] && [self isEnabled]
-      && view != nil && [[view window] firstResponder] == view)
+      && view != nil && [[view window] firstResponder] == view
+      && !TRThemeDrewFocusRing(view, frame))
     {
       NSColor *accent = TRColorFromCSS(@"AccentColor") ?: [NSColor keyboardFocusIndicatorColor];
       NSColor *ring = [accent colorWithAlphaComponent: 0.5];

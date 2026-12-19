@@ -374,7 +374,10 @@ on its GSTheme (since 0.14). It's asked first, each time the ring is
 drawn: `target` is the focused control, `frame` the ring's rect in
 `ringView` (the control's frame, or the box or circle of a check box or
 radio button), and `ringView` the view to draw in, laid on top of the
-control. YES means Trellis draws none; NO gives the usual ring.
+control. YES means Trellis draws none; NO gives the usual ring. A
+borderless (flat) button draws its ring itself rather than in an
+overlay; it asks the same way, with the button as both `target` and
+`ringView` and `frame` its cell's frame.
 
 ### Roles lint (`trellis-lint --roles`)
 

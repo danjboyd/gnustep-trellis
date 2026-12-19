@@ -183,6 +183,8 @@ check:: all
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/selector-match
 	@echo "== scripts/env.sh keeps the caller's variables"
 	@Tests/Scripts/env-sh-vars.sh
+	@echo "== pack-check lints the pack in the toolchain's environment"
+	@Tests/Scripts/pack-check-lint-env.sh
 	@echo "== parity compare.py (synthetic folders)"
 	@$$(command -v python3 || command -v python) -I Tests/Scripts/parity-compare-regress.py
 	@echo "== pe-deps.py (synthetic PE files)"

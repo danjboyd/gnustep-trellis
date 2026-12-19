@@ -14,7 +14,7 @@
 #   DIR/png/VIEW-APPEARANCE-W.png, DIR/json/... (frames, lint, rolePacks)
 #   DIR/summary.json  one entry per view x appearance x width
 #   DIR/index.html    the contact sheet (same tile order in every theme)
-# Exit: 0 clean; 1 a lint error (in a render, or in the pack file itself); 3 the theme's role pack didn't load; 2 usage
+# Exit: 0 clean; 1 a lint error (in a render, or in the pack file itself); 3 the theme's role pack didn't load; 2 usage, trellis-lint not running,
 # or a render that crashed. Roles that fell through to the fallback pack are
 # listed, not failed: falling through is allowed, but it should be a choice.
 #
@@ -90,14 +90,25 @@ runs="$out/runs.tsv"; : > "$runs"
 # The pack itself goes through trellis-lint first: the loader drops what
 # it can't use with only a log line (a <theme-tokens> name that isn't a
 # --tr-* token), so a pack would still render. Its errors fail the check (1).
+# It runs in the toolchain's environment, as the renders do (run-headless.sh
+# sources env.sh): from a shell without it, the loader couldn't find
+# gnustep-base, and its "error while loading shared libraries" read as a
+# lint error. A lint that doesn't run is a usage failure (2), said as such.
 packfile=$pack
 [ -n "$packfile" ] || [ -z "$bundle" ] || packfile="$bundle/Resources/Trellis/roles.trellis"
 if [ -n "$packfile" ] && [ -f "$packfile" ] && [ -x "$build/trellis-lint" ]; then
-  "$build/trellis-lint" "$packfile" > "$out/log/pack-lint.log" 2>&1
-  if grep -q ": error" "$out/log/pack-lint.log"; then
+  ( [ $cocoa = yes ] || . "$HERE/env.sh" >/dev/null 2>&1
+    export LD_LIBRARY_PATH="$build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    "$build/trellis-lint" "$packfile" ) > "$out/log/pack-lint.log" 2>&1
+  lrc=$?
+  if [ $lrc -eq 1 ] && grep -q ": error" "$out/log/pack-lint.log"; then
     status=1
     echo "pack-check: the pack doesn't lint clean ($out/log/pack-lint.log):"
     grep ": error" "$out/log/pack-lint.log" | head -10
+  elif [ $lrc -ne 0 ]; then
+    status=2
+    echo "pack-check: trellis-lint didn't run on the pack (exit $lrc; $out/log/pack-lint.log):"
+    head -3 "$out/log/pack-lint.log"
   fi
 fi
 while read -r name file height vwidths; do

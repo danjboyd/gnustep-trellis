@@ -310,6 +310,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSMutableArray *_rulesAnywhere;
   NSUInteger _indexedRuleCount;
   NSArray<NSString *> *_parseThemes;   /* inside @theme while parsing */
+  NSMutableArray<NSDictionary *> *_themeBlocks;
 }
 @end
 
@@ -394,6 +395,8 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
 }
 
 @implementation TRMarkupDocument
+
+- (NSArray<NSDictionary *> *)themeBlocks { return _themeBlocks ? [_themeBlocks copy] : @[]; }
 
 + (instancetype)documentWithContentsOfFile:(NSString *)path error:(NSError **)error
 {
@@ -1115,7 +1118,7 @@ static NSCache *gTRParsedCSS;
              themes only, in source order like @media. */
           if (cond != nil || _parseThemes != nil)
             return [self failAt: offset + i message: @"@theme must be at the top level of a stylesheet"];
-          NSMutableArray *names = [NSMutableArray array];
+          NSMutableArray *names = [NSMutableArray array], *written = [NSMutableArray array];
           for (NSString *raw in [[prelude substringFromIndex: 6] componentsSeparatedByString: @","])
             {
               NSString *t = [raw stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -1125,7 +1128,12 @@ static NSCache *gTRParsedCSS;
                                      [[prelude substringFromIndex: 6] stringByTrimmingCharactersInSet:
                                        [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
               [names addObject: [t lowercaseString]];
+              [written addObject: t];
             }
+          NSUInteger bl = 0, bc = 0;
+          [self lineCol: offset + i line: &bl col: &bc];
+          if (_themeBlocks == nil) _themeBlocks = [NSMutableArray array];
+          [_themeBlocks addObject: @{ @"themes": written, @"line": @(bl), @"column": @(bc) }];
           _parseThemes = names;
           BOOL ok = [self tr_parseCSS: body offset: bodyOffset condition: nil];
           _parseThemes = nil;

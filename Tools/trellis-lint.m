@@ -28,7 +28,8 @@ static BOOL gRoles;                 /* --roles */
 
 static void TRReport(NSString *where, NSString *sev, NSString *rule, NSString *msg)
 {
-  if ([sev isEqualToString: @"error"]) gErrors++; else gWarnings++;
+  if ([sev isEqualToString: @"error"]) gErrors++;
+  else if (![sev isEqualToString: @"info"]) gWarnings++;   /* info: a note, not counted */
   printf("%s: %s [%s] %s\n", [where UTF8String], [sev UTF8String], [rule UTF8String], [msg UTF8String]);
 }
 
@@ -700,6 +701,14 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintAccessibility(doc, path);
   TRLintBlockChildren(doc, path);
   TRLintLeafBoxStyles(doc, path);
+  /* @theme blocks (0.14): lint runs under no theme, so their rules apply
+     to nothing here and weren't checked against the elements they'd
+     style. Said once per block, as info. */
+  for (NSDictionary *tb in doc.themeBlocks)
+    TRReport([NSString stringWithFormat: @"%@:%@:%@", path, tb[@"line"], tb[@"column"]], @"info", @"theme-block",
+             [NSString stringWithFormat: @"@theme %@: trellis-lint runs under no theme, so these rules weren't applied "
+                                         @"or checked; render under the theme (trellis-render --theme NAME --lint) to check them",
+                                         [tb[@"themes"] componentsJoinedByString: @", "]]);
   TRLintUnsupported(doc, path);
   TRLintElements(doc, path);
   TRLintTemplateStructural(doc, path);

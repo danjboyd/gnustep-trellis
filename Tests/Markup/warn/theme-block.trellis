@@ -1,0 +1,8 @@
+<!-- expect: info [theme-block] @theme Gumdrop, WinUITheme: trellis-lint runs under no theme -->
+<column><label id="due" class="chip">Due</label></column>
+<style>
+  .chip { color: CanvasText; }
+  @theme Gumdrop, WinUITheme {
+    .chip { color: #ffffff; }
+  }
+</style>

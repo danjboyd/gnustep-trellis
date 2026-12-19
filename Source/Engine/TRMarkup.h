@@ -143,6 +143,10 @@ TR_EXTERN void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider _Nullabl
    tokens; nil (the default, as in trellis-lint) applies no @theme block. */
 + (void)setActiveThemeName:(nullable NSString *)name;
 + (nullable NSString *)activeThemeName;
+/* The document's @theme blocks, in source order (for trellis-lint):
+   @{@"themes": names as written, @"line": NSNumber, @"column": NSNumber}.
+   Since 0.14. */
+@property (nonatomic, readonly) NSArray<NSDictionary *> *themeBlocks;
 
 /* Every element, depth first. */
 - (NSArray<TRMarkupElement *> *)allElements;

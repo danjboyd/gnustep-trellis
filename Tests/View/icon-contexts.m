@@ -3,17 +3,21 @@
    button's icon). On cairo, gnustep-gui keeps a cached copy of an image
    once it's drawn (an offscreen window with a graphics context of its
    own) until the image goes, and -[NSImage lockFocus] draws into one.
-   Two checks:
+   Three checks:
    - Kept rows (Mail keeps hundreds of built rows): each flat button
      tinted its own new icon image, which then held two contexts for as
      long as the button lived, 6 a row of three. Now the tint is shared
      by the icon's shape: adding 40 rows may add at most 10 contexts
-     after the first 10 (before: 180).
+     after the first 10 (before: 180). A theme that tints icons itself
+     keeps its tinted copy with the image (Adwaita alpha27), so buttons
+     share one image per shape as well (before, with it: 200).
    - Rebuilt rows: an icon label's mask was a lockFocus image cached
      under a representation that our vector icons make anew per call, so
      each rebuild kept another, up to 256. 300 rebuilds must level off:
      at most 10 more live contexts at the 300th than at the 150th
      (before: +150).
+   - Kept view-switchers with icons: each segment had an image of its
+     own, two contexts each while it lived (Adwaita: 4 a switcher).
    GNUstep only (GSDebugAllocationCount). Prints ICONCONTEXTS OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -84,6 +88,34 @@ int main(void)
       int keptEnd = GSDebugAllocationCount(contextClass);
       printf("     kept rows: live contexts %d after 10 rows, %d after 50\n", keptAt10, keptEnd);
       Expect("kept rows of flat icon buttons share their tinted icons", keptEnd <= keptAt10 + 10);
+      [keptRows removeAllObjects];
+
+      /* Kept view-switchers with icons (under a pack that shows icons
+         alone, Adwaita's): each segment had a new icon image, which kept
+         two contexts while the switcher lived (before: 4 a switcher of
+         two). 30 more switchers may add at most 10. */
+      NSString *switcherDoc = @"<column><view-switcher>"
+        @"<view-item title=\"Search\" icon=\"search\"/><view-item title=\"Flagged\" icon=\"flag\"/>"
+        @"</view-switcher></column>";
+      int switchersAt10 = 0;
+      for (int i = 1; i <= 40; i++)
+        {
+          @autoreleasepool
+            {
+              NSError *err = nil;
+              TRBoxView *box = [TRLoader loadDocument: [TRMarkupDocument documentWithString: switcherDoc name: @"vs.trellis" error: &err]
+                                                owner: nil options: nil error: &err];
+              if (box == nil) { printf("     load: %s\n", [[err localizedDescription] UTF8String]); gFail++; break; }
+              [keptRows addObject: box];
+              [w setContentView: box];
+              [w display];
+              Turn();
+            }
+          if (i == 10) switchersAt10 = GSDebugAllocationCount(contextClass);
+        }
+      int switchersEnd = GSDebugAllocationCount(contextClass);
+      printf("     kept view-switchers: live contexts %d after 10, %d after 40\n", switchersAt10, switchersEnd);
+      Expect("kept view-switchers share their icon images", switchersEnd <= switchersAt10 + 10);
       [keptRows removeAllObjects];
 
       int settled = 0, last = 0;

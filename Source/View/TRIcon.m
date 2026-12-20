@@ -479,6 +479,34 @@ id TRIconShapeOwner(NSImage *img)
     }
   return rep;
 }
+/* One image per icon shape and size, for controls that only draw it (a
+   view-switcher's segments; private, not in TRIcon.h). On GNUstep a drawn
+   image keeps a cached copy with a graphics context of its own while it
+   lives, so a new image per segment kept two contexts per icon segment
+   for as long as the control did (Adwaita, which draws the icons). The
+   key is the shape (TRIconShapeOwner: the theme's representation, held by
+   the cached image so its address can't be reused, or our vector icon by
+   name), so a theme change, which brings new representations, gets new
+   images. Callers mustn't change the image (size, template). */
+NSImage *TRIconSharedImage(NSString *icon, CGFloat size, BOOL mirrored);
+NSImage *TRIconSharedImage(NSString *icon, CGFloat size, BOOL mirrored)
+{
+  static NSMutableDictionary *shared;
+  NSImage *fresh = TRIconImage(icon, size, mirrored);
+  if (fresh == nil) return nil;
+  id owner = TRIconShapeOwner(fresh);
+  if (owner == nil) return fresh;
+  NSString *key = [owner isKindOfClass: [NSString class]]
+    ? [NSString stringWithFormat: @"%@|%.1f|%d", owner, size, (int)mirrored]
+    : [NSString stringWithFormat: @"%p|%.1f|%d", (void *)owner, size, (int)mirrored];
+  if (shared == nil) shared = [NSMutableDictionary dictionary];
+  NSImage *have = shared[key];
+  if (have != nil) return have;
+  if ([shared count] >= 128) [shared removeAllObjects];
+  shared[key] = fresh;
+  return fresh;
+}
+
 static NSString *TRIconMaskKey(id owner, NSString *tintKey, NSSize d)
 {
   if (owner == nil) return nil;

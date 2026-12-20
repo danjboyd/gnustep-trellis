@@ -1447,6 +1447,7 @@ static void TRViewSetHidden(id self, SEL _cmd, BOOL hidden)
 @end
 #endif
 
+NSImage *TRIconSharedImage(NSString *icon, CGFloat size, BOOL mirrored);   /* TRIcon.m: one image per shape, for controls that only draw it */
 #ifdef GNUSTEP
 /* A template image (Trellis's icons) drawn tinted, from a cache. gnustep-gui
    tints a template on every draw by building a new NSCachedImageRep, an
@@ -3655,7 +3656,7 @@ static void TRApplyFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStrin
       BOOL rtl = [toggle tr_isRightToLeft];
       CGFloat sz = [[toggle font] pointSize];
       NSString *icon = open ? @"chevron-down" : @"chevron-right";
-      NSImage *img = TRIconImage(icon, sz, rtl);
+      NSImage *img = TRIconSharedImage(icon, sz, rtl);
       if (img) [toggle setImage: img];
       TRSetButtonIconName(toggle, icon, rtl);   /* layout redraws it for the direction it finds */
 #ifndef GNUSTEP
@@ -5907,7 +5908,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       [mb addItemWithTitle: a[@"title"] ?: text ?: @""];
       if (a[@"icon"])
         {
-          NSImage *img = TRIconImage(a[@"icon"], 16, TRIconRightToLeft(e));
+          NSImage *img = TRIconSharedImage(a[@"icon"], 16, TRIconRightToLeft(e));
           if (img) [[mb itemAtIndex: 0] setImage: img];
           /* Icon only: the icon alone, as GNOME's and WinUI's icon menu
              buttons (no title, no arrow). */
@@ -6030,7 +6031,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           /* --tr-icon-size (since 0.13): the pack's button icon size
              (libadwaita: 16), else the title's font size. */
           CGFloat iconSize = [[TRMarkupDocument builtinCustomProperties][@"--tr-icon-size"] doubleValue];
-          NSImage *img = TRIconImage(a[@"icon"], iconSize > 0 ? iconSize : [[b font] pointSize], TRIconRightToLeft(e));
+          /* Shared per shape (TRIconSharedImage, TRIcon.m): a theme that
+             tints icons keeps its tinted copy with the image, and each copy
+             drawn keeps a graphics context, so an image per button kept two
+             per button (Adwaita alpha27; mail-client's rows). */
+          NSImage *img = TRIconSharedImage(a[@"icon"], iconSize > 0 ? iconSize : [[b font] pointSize], TRIconRightToLeft(e));
           TRSetButtonIconName(b, a[@"icon"], TRIconRightToLeft(e));   /* a native header item redraws it bigger */
           if (img == nil) TRWarnMissingIcon(a[@"icon"]);   /* the theme lacks it: the title only */
           else
@@ -6281,7 +6286,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             for (NSUInteger i = 0; i < [icons count] && i < [titles count]; i++)
               {
                 if ([icons[i] length] == 0) continue;
-                NSImage *img = TRIconImage(icons[i], 16, NO);
+                /* Shared per icon: each image drawn keeps a cached copy
+                   (TRIconSharedImage, TRIcon.m). */
+                NSImage *img = TRIconSharedImage(icons[i], 16, NO);
                 if (img == nil) continue;
                 [sc setImage: img forSegment: i];
                 [sc setLabel: @"" forSegment: i];

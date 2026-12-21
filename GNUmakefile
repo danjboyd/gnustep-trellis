@@ -265,6 +265,15 @@ conformance-record: all
 GUI_TEST_FLAGS = $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/View -ISource/Engine
 GUI_TEST_LIBS = -L./obj -lTrellis -lTrellisEngine $(shell gnustep-config --gui-libs)
 
+# TRELLIS_GUI_NOT_REQUIRED="SPLIT DRAWLEAKS-ADWAITA ...": checks a gate
+# decided beforehand aren't required on this configuration (a gnustep-gui
+# or gnustep-base release's own bug, or a base that ignores GNUSTEP_HOME,
+# which trellis-render refuses by design). Each still runs; its output is
+# kept, each line prefixed "[not required here: NAME]", and it doesn't
+# change check-gui's exit status. Unset (the default): every check counts.
+TRELLIS_GUI_NOT_REQUIRED ?=
+tr_not_required = echo " $(TRELLIS_GUI_NOT_REQUIRED) " | grep -q " $(1) "
+
 check-gui:: all
 	@mkdir -p obj/gui-tests
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/size-for-width.m -o obj/gui-tests/size-for-width $(GUI_TEST_LIBS)
@@ -506,9 +515,11 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/async-load > obj/gui-tests/asyncload.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/asyncload.log; then echo "ASYNCLOAD FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/asyncload.log | tail -1; \
+	  if $(call tr_not_required,SPLIT); then { status=0; NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/split > obj/gui-tests/split.log 2>&1 || status=1; if grep -q "deallocated instance" obj/gui-tests/split.log; then echo "SPLIT FAIL: message sent to a freed object"; status=1; fi; grep -v _NET_WORKAREA obj/gui-tests/split.log | tail -1; } 2>&1 | sed "s/^/[not required here: SPLIT] /"; else \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/split > obj/gui-tests/split.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/split.log; then echo "SPLIT FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/split.log | tail -1; \
+	  true; fi; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-round > obj/gui-tests/split-round.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/split-round.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/segmented > obj/gui-tests/segmented.log 2>&1 || status=1; \
@@ -531,8 +542,10 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/inspect > obj/gui-tests/inspect.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/inspect.log; then echo "INSPECT FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/inspect.log | grep -E "^timing|INSPECT"; \
+	  if $(call tr_not_required,INSPECTPARITY); then { status=0; python3 -I Tests/View/inspect-parity.py > obj/gui-tests/inspectparity.log 2>&1 || status=1; grep -E "^FAIL|INSPECTPARITY" obj/gui-tests/inspectparity.log; } 2>&1 | sed "s/^/[not required here: INSPECTPARITY] /"; else \
 	  python3 -I Tests/View/inspect-parity.py > obj/gui-tests/inspectparity.log 2>&1 || status=1; \
 	  grep -E "^FAIL|INSPECTPARITY" obj/gui-tests/inspectparity.log; \
+	  true; fi; \
 	  NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/registry > obj/gui-tests/registry.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/registry.log; then echo "REGISTRY FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/registry.log | grep -E "^FAIL|REGISTRY"; \
@@ -628,7 +641,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/flat-press > obj/gui-tests/flat-press.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/flat-press.log; then echo "FLATPRESS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/flat-press.log | grep -E "^FAIL|FLATPRESS"; \
+	  if $(call tr_not_required,RENDERTILES); then { status=0; LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render PNGNEAR=obj/gui-tests/png-near bash Tests/View/render-tiles.sh || status=1; } 2>&1 | sed "s/^/[not required here: RENDERTILES] /"; else \
 	  LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render PNGNEAR=obj/gui-tests/png-near bash Tests/View/render-tiles.sh || status=1; \
+	  true; fi; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/header > obj/gui-tests/header.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/header.log; then echo "HEADER FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header.log | grep -E "^FAIL|HEADER"; \
@@ -704,11 +719,19 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/popup-empty.log | tail -1; \
 	  timeout 300 scripts/run-headless.sh obj/gui-tests/virtual-bench > obj/gui-tests/vbench.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/vbench.log | tail -3; \
+	  if $(call tr_not_required,APPEARANCE); then { status=0; Tests/View/appearance.sh || status=1; } 2>&1 | sed "s/^/[not required here: APPEARANCE] /"; else \
 	  Tests/View/appearance.sh || status=1; \
+	  true; fi; \
+	  if $(call tr_not_required,SCROLLQUERY); then { status=0; Tests/View/scroll-container-query.sh || status=1; } 2>&1 | sed "s/^/[not required here: SCROLLQUERY] /"; else \
 	  Tests/View/scroll-container-query.sh || status=1; \
+	  true; fi; \
+	  if $(call tr_not_required,PREVIEWEXPORT); then { status=0; Tests/View/preview-export.sh || status=1; } 2>&1 | sed "s/^/[not required here: PREVIEWEXPORT] /"; else \
 	  Tests/View/preview-export.sh || status=1; \
+	  true; fi; \
+	  if $(call tr_not_required,HEADLESS-TMPDIR); then { status=0; bash Tests/Scripts/headless-long-tmpdir.sh > obj/gui-tests/headless-tmpdir.log 2>&1 || status=1; grep -E "^FAIL|OK$$" obj/gui-tests/headless-tmpdir.log; } 2>&1 | sed "s/^/[not required here: HEADLESS-TMPDIR] /"; else \
 	  bash Tests/Scripts/headless-long-tmpdir.sh > obj/gui-tests/headless-tmpdir.log 2>&1 || status=1; \
 	  grep -E "^FAIL|OK$$" obj/gui-tests/headless-tmpdir.log; \
+	  true; fi; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-veil > obj/gui-tests/canvas-veil.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/canvas-veil.log | grep -E "^FAIL|CANVASVEIL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/label-cache > obj/gui-tests/label-cache.log 2>&1 || status=1; \
@@ -833,6 +856,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/tab-view-adwaita.log | grep -E "^FAIL|^UNSUPPORTED|^TABVIEW"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/draw-leaks > obj/gui-tests/draw-leaks.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/draw-leaks.log | grep -E "^FAIL|DRAWLEAKS"; \
+	  if $(call tr_not_required,DRAWLEAKS-ADWAITA); then { status=0; timeout 120 scripts/run-headless.sh obj/gui-tests/draw-leaks -GSTheme Adwaita > obj/gui-tests/draw-leaks-adwaita.log 2>&1 || status=1; grep -v _NET_WORKAREA obj/gui-tests/draw-leaks-adwaita.log | grep -E "^FAIL|DRAWLEAKS"; } 2>&1 | sed "s/^/[not required here: DRAWLEAKS-ADWAITA] /"; else \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/draw-leaks -GSTheme Adwaita > obj/gui-tests/draw-leaks-adwaita.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/draw-leaks-adwaita.log | grep -E "^FAIL|DRAWLEAKS"; \
+	  true; fi; \
 	  exit $$status

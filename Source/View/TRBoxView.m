@@ -1067,9 +1067,8 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       NSColor *col = TRColorFromCSS(v);
       if (col && objc_getAssociatedObject(ctl, &kTRBaseTextColorKey) == nil)
         {
-          /* Its own colour: from before it inherited a box's, if it did. */
-          id inherited = objc_getAssociatedObject(ctl, &kTRInheritedColorKey);
-          objc_setAssociatedObject(ctl, &kTRBaseTextColorKey, inherited ?: [(NSTextField *)ctl textColor] ?: (id)[NSNull null],
+          /* Its own colour (this Trellis has no inherited colour). */
+          objc_setAssociatedObject(ctl, &kTRBaseTextColorKey, [(NSTextField *)ctl textColor] ?: (id)[NSNull null],
                                    OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
       if (col) [(NSTextField *)ctl setTextColor: col];

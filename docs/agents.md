@@ -101,6 +101,19 @@ the user's settings. trellis-render refuses to run without it.
   control asks for room for its longest label. In code it's a
   `TRSegmentedControl`: `selectedTitles` reads and sets the selection; in
   a sample file, `{"selected": "Table"}` or a list of titles.
+- **Action bars (since 0.14):** `<action-bar><button action="reply:"
+  arg="m1" kind="primary">Reply</button><button action="archive:"
+  arg="m1">Archive</button>…</action-bar>`: a row of commands as one
+  joined, momentary segmented control (a `TRActionBar`). Each `<button>`
+  is a segment with its own `action=`, `arg=` (the action reads it as
+  `[sender tr_actionArgument]`), `enabled=` and `icon=`; `kind="primary"`
+  marks one, drawn in the accent. A button with a title shows the title
+  (its icon goes to the menu); one with an icon alone shows the icon.
+  When the bar is narrower than its commands, the last ones go into a
+  final "More" segment, a menu of them, and the primary stays: it never
+  wraps, so give it `flex: 1` (or a width) in a row to let it shrink. A
+  pack's `<kind element="action-bar" name="default">` styles it, and
+  `-tr-theme-style` there hands the look to the theme. It's one Tab stop.
 - **Hiding (since 0.5):** `hidden` (or `hidden="yes"`) starts an element
   hidden; in code, `[box setHidden: NO forSubview: view]` shows it again.
   A hidden view is laid out as if `display: none`, but its style is left

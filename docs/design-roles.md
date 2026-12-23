@@ -437,3 +437,15 @@ This builds on `--tokens-only`.
   implements (`<components roles-version="1">`), and the loader warns
   on a mismatch.
 - **list-row accessories** go in named slots, `start` and `end`.
+
+## action-bar (0.14, settled with cromatic-theme and Mail)
+
+- **`action-bar`**: one native momentary segmented control
+  (`TRActionBar`); the pack's `<kind element="action-bar"
+  name="default">` styles it and its `-tr-theme-style` reaches the
+  control (as view-switcher's); `kind=primary` marks one segment
+  (`-trellisPrimarySegment`), filled with the accent unless the theme
+  draws it; "More" is the last segment, a menu of the overflowed items,
+  and the primary never overflows. A titled command shows its title only
+  (its icon is for the menu). Known gap: the control is one focus stop,
+  not one per region.

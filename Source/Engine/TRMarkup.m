@@ -1283,6 +1283,12 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
      scope (which items) is the pack's "scope" kind, else "default". */
   BOOL switcher = [e->_name isEqualToString: @"view-switcher"];
   if (switcher && (kind == nil || [kind isEqualToString: @"view"])) kind = @"default";
+  /* An <action-bar> takes its pack's "default" kind (0.14). */
+  if ([e->_name isEqualToString: @"action-bar"])
+    {
+      if (kind == nil) kind = @"default";
+      switcher = YES;
+    }
   if (kind != nil && gTRKindProvider != nil)
     {
       NSString *kd = gTRKindProvider(e->_name, kind);

@@ -8,6 +8,7 @@
    the theme (-tr-theme-style). Run at 1x and at -GSScaleFactor 2.
    Prints ACTIONBAR OK. */
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
@@ -141,8 +142,11 @@ int main(void)
       NSMenu *menu = [bar trellisOverflowMenu];
       Expect("More's menu lists the overflowed commands", menu && [menu numberOfItems] == (NSInteger)[over count]);
       NSMenuItem *last = [menu numberOfItems] ? [menu itemAtIndex: [menu numberOfItems] - 1] : nil;
+      if (last) printf("     last item: %s, %s, arg %s, target is the owner: %s\n", [[last title] UTF8String],
+                       [NSStringFromSelector([last action]) UTF8String], [[last tr_actionArgument] UTF8String] ?: "(none)",
+                       [last target] == owner ? "yes" : "no");
       Expect("...each with its action and arg (Snooze: snooze: m1)",
-             last && [[last title] isEqual: @"Snooze"] && [last action] == @selector(snooze:)
+             last && [[last title] isEqual: @"Snooze"] && sel_isEqual([last action], @selector(snooze:))
              && [[last tr_actionArgument] isEqual: @"m1"] && [last target] == owner);
       NSInteger delIdx = menu ? [menu indexOfItemWithTitle: @"Delete"] : -1;
       Expect("...and a disabled command is a disabled item", delIdx < 0 || ![[menu itemAtIndex: delIdx] isEnabled]);
@@ -166,6 +170,29 @@ int main(void)
       [root layoutTrellis];
       Expect("wide again: all seven back, no More", [[bar trellisVisibleTitles] count] == 7 && [bar segmentCount] == 7);
       Expect("...and the arg-less send still works", ([bar trellisActivateSegment: 3], [[owner->calls lastObject] isEqual: @"archive(m1)"]));
+
+      /* The primary draws in the accent; the others don't. */
+      {
+        [root display];
+        NSRect br = [bar bounds];
+        NSBitmapImageRep *rep = [bar bitmapImageRepForCachingDisplayInRect: br];
+        [bar cacheDisplayInRect: br toBitmapImageRep: rep];
+        CGFloat x0 = 6, x1 = [bar widthForSegment: 0] + 8;   /* inside Reply's segment, off its label; inside Reply All's */
+        CGFloat sy = (CGFloat)[rep pixelsHigh] / NSHeight(br), sx = (CGFloat)[rep pixelsWide] / NSWidth(br);
+        NSInteger py = (NSInteger)(NSHeight(br) / 2 * sy);
+        NSColor *p0 = [[rep colorAtX: (NSInteger)(x0 * sx) y: py] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        NSColor *p1 = [[rep colorAtX: (NSInteger)(x1 * sx) y: py] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        NSColor *acc = [TRColorFromCSS(@"AccentColor") colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        BOOL (^near)(NSColor *, NSColor *) = ^BOOL(NSColor *a, NSColor *b) {
+          return a && b && fabs([a redComponent] - [b redComponent]) < 0.08 && fabs([a greenComponent] - [b greenComponent]) < 0.08
+            && fabs([a blueComponent] - [b blueComponent]) < 0.08;
+        };
+        printf("     primary pixel %.2f %.2f %.2f, next %.2f %.2f %.2f, accent %.2f %.2f %.2f\n",
+               [p0 redComponent], [p0 greenComponent], [p0 blueComponent], [p1 redComponent], [p1 greenComponent], [p1 blueComponent],
+               [acc redComponent], [acc greenComponent], [acc blueComponent]);
+        Expect("the primary segment is filled with the accent", near(p0, acc));
+        Expect("...and the next one isn't", !near(p1, acc));
+      }
 
       /* A primary that isn't first stays visible when the rest overflow. */
       Owner *o2 = [Owner new];

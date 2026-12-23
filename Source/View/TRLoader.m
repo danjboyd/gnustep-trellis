@@ -1922,15 +1922,78 @@ static BOOL gTRDrawingStockSegmentLabel;
 
 @interface TRSegmentedCell : NSSegmentedCell
 @end
+
+/* The text colour of an action bar's primary segment while its label
+   draws (nil otherwise). */
+static NSColor *gTRSegmentLabelColor;
+
+/* An <action-bar>'s primary command (0.14): the accent fill, joined to
+   its neighbours (square inner edges, rounded outer ends), unless a
+   pack's -tr-theme-style hands the look to the theme. */
+static NSFont *TRActionBarBold(NSFont *f);
+static BOOL TRIsPrimarySegment(NSView *view, NSInteger seg)
+{
+  if (![view isKindOfClass: [TRActionBar class]] || seg != [(TRActionBar *)view trellisPrimarySegment]) return NO;
+  return !([view respondsToSelector: @selector(GSThemeStyle)] && [[(id<TRGSThemeStyleGetter>)view GSThemeStyle] length]);
+}
+
+static void TRFillPrimarySegment(NSRect frame, BOOL first, BOOL last, NSView *view, CGFloat radius)
+{
+  NSColor *accent = TRColorFromCSS(@"AccentColor") ?: [NSColor selectedControlColor];
+  NSRect r = NSInsetRect(frame, 0, 1);
+  if (first) { r.origin.x += 1; r.size.width -= 1; }
+  if (last) r.size.width -= 1;
+  if (view != nil) r = [view centerScanRect: r];
+  CGFloat rad = MIN(radius, NSHeight(r) / 2);
+  NSBezierPath *p = [NSBezierPath bezierPath];
+  CGFloat x0 = NSMinX(r), x1 = NSMaxX(r), y0 = NSMinY(r), y1 = NSMaxY(r);
+  [p moveToPoint: NSMakePoint(x0 + (first ? rad : 0), y0)];
+  if (last) [p appendBezierPathWithArcFromPoint: NSMakePoint(x1, y0) toPoint: NSMakePoint(x1, y1) radius: rad];
+  else [p lineToPoint: NSMakePoint(x1, y0)];
+  if (last) [p appendBezierPathWithArcFromPoint: NSMakePoint(x1, y1) toPoint: NSMakePoint(x0, y1) radius: rad];
+  else [p lineToPoint: NSMakePoint(x1, y1)];
+  if (first) [p appendBezierPathWithArcFromPoint: NSMakePoint(x0, y1) toPoint: NSMakePoint(x0, y0) radius: rad];
+  else [p lineToPoint: NSMakePoint(x0, y1)];
+  if (first) [p appendBezierPathWithArcFromPoint: NSMakePoint(x0, y0) toPoint: NSMakePoint(x1, y0) radius: rad];
+  else [p lineToPoint: NSMakePoint(x0, y0)];
+  [p closePath];
+  [accent set];
+  [p fill];
+}
+
+static NSColor *TRPrimarySegmentTextColor(NSSegmentedCell *cell, NSInteger seg)
+{
+  NSColor *c = TRColorFromCSS(@"AccentColorText") ?: [NSColor whiteColor];
+  return [cell isEnabledForSegment: seg] ? c : [c colorWithAlphaComponent: 0.5];
+}
 @implementation TRSegmentedCell
 - (void)drawSegment:(NSInteger)seg inFrame:(NSRect)frame withView:(NSView *)view
 {
   static Ivar items;
   if (items == NULL) items = class_getInstanceVariable([NSSegmentedCell class], "_items");
   NSArray *all = items ? object_getIvar(self, items) : nil;
+  BOOL primary = TRIsPrimarySegment([self controlView] ?: view, seg);
   if (!TRStockSegmentDrawing() || ![all isKindOfClass: [NSArray class]] || seg < 0 || (NSUInteger)seg >= [all count])
     {
       [super drawSegment: seg inFrame: frame withView: view];
+      if (primary)
+        {
+          /* A theme's own segment drawing: the fill and label over it. */
+          TRFillPrimarySegment(frame, seg == 0, seg == [self segmentCount] - 1, view, 5);
+          NSString *l = [self labelForSegment: seg];
+          if ([l length])
+            {
+              NSMutableDictionary *at = [TRCellTypingAttributes(self) mutableCopy];
+              at[NSForegroundColorAttributeName] = TRPrimarySegmentTextColor(self, seg);
+              /* Themes that draw segments themselves (Adwaita) set labels
+                 bold, as GNOME's buttons: so does this one. */
+              NSFont *f = at[NSFontAttributeName] ?: [self font];
+              if (f) at[NSFontAttributeName] = TRActionBarBold(f);
+              NSSize sz = [l sizeWithAttributes: at];
+              [l drawInRect: NSMakeRect(NSMidX(frame) - sz.width / 2, NSMidY(frame) - sz.height / 2, sz.width, sz.height)
+             withAttributes: at];
+            }
+        }
       return;
     }
   id segment = all[(NSUInteger)seg];
@@ -1944,6 +2007,7 @@ static BOOL gTRDrawingStockSegmentLabel;
                                          state: [self isSelectedForSegment: seg] ? GSThemeSelectedState : GSThemeNormalState
                                    roundedLeft: seg == 0
                                   roundedRight: (NSUInteger)seg == [all count] - 1];
+  if (primary) TRFillPrimarySegment(frame, seg == 0, (NSUInteger)seg == [all count] - 1, view, 1.5);   /* the stock bezel is square */
   /* The whole segment: -_drawText:inFrame: places the label by the
      cell's alignment (centred) and shortens it to fit. gnustep-gui also
      centred it here first, which put every label right of centre
@@ -1951,7 +2015,9 @@ static BOOL gTRDrawingStockSegmentLabel;
   if (label)
     {
       gTRDrawingStockSegmentLabel = YES;
+      gTRSegmentLabelColor = primary ? TRPrimarySegmentTextColor(self, seg) : nil;
       [self _drawText: label inFrame: frame];
+      gTRSegmentLabelColor = nil;
       gTRDrawingStockSegmentLabel = NO;
     }
   if (image)
@@ -1973,6 +2039,12 @@ static BOOL gTRDrawingStockSegmentLabel;
     }
   if (text == nil) return;
   NSDictionary *attributes = TRCellTypingAttributes(self);
+  if (gTRSegmentLabelColor)
+    {
+      NSMutableDictionary *m = [attributes mutableCopy];
+      m[NSForegroundColorAttributeName] = gTRSegmentLabelColor;
+      attributes = m;
+    }
   NSSize size = [text sizeWithAttributes: attributes];
   if ([self respondsToSelector: @selector(_shouldShortenStringForRect:size:length:)]
       && [self _shouldShortenStringForRect: frame size: size length: [text length]])
@@ -2040,6 +2112,208 @@ static BOOL gTRDrawingStockSegmentLabel;
 {
   for (NSInteger i = 0; i < [self segmentCount]; i++)
     [self setSelected: [titles containsObject: [self labelForSegment: i] ?: @""] forSegment: i];
+}
+
+@end
+
+/* ------------------------------------------------------------------ */
+
+void TRSetActionArgument(NSView *view, NSString *argument);
+
+@implementation TRActionBar
+{
+  NSArray<NSDictionary *> *_items;   /* title, image, action, arg, enabled, primary */
+  __weak id _owner;
+  NSArray<NSNumber *> *_shown, *_hidden;   /* item indexes */
+  NSMenu *_menu;
+  BOOL _applied;
+}
+
+- (void)tr_setItems:(NSArray<NSDictionary *> *)items owner:(id)owner
+{
+  _items = [items copy];
+  _owner = owner;
+  [[self cell] setTrackingMode: NSSegmentSwitchTrackingMomentary];
+  [self setTarget: self];
+  [self setAction: @selector(tr_segmentClicked:)];
+  _applied = NO;
+  [self tr_fitWidth: CGFLOAT_MAX];
+}
+
+static NSFont *TRActionBarBold(NSFont *f)
+{
+  return [[NSFontManager sharedFontManager] convertFont: f toHaveTrait: NSBoldFontMask] ?: f;
+}
+
+/* A segment's own width: its label in the bold face too (themes draw
+   either), plus an image; an image alone is 34pt (libadwaita's linked
+   image buttons). */
+- (CGFloat)tr_widthOfTitle:(NSString *)title image:(NSImage *)image
+{
+  NSFont *f = [self font] ?: [NSFont systemFontOfSize: 0];
+  CGFloat w = 0;
+  for (NSFont *font in @[ f, TRActionBarBold(f) ])
+    w = MAX(w, [title ?: @"" sizeWithAttributes: @{NSFontAttributeName: font}].width);
+  if ([title length] == 0) return image ? 34 : 24;
+  return ceil(w) + 24;
+}
+
+- (CGFloat)tr_widthOfItem:(NSUInteger)i
+{
+  NSString *t = _items[i][@"title"];
+  return [self tr_widthOfTitle: t image: [t length] ? nil : _items[i][@"image"]];
+}
+
+- (CGFloat)tr_moreWidth { return [self tr_widthOfTitle: @"More" image: nil]; }
+
+/* Which commands show at a width: all if they fit; else, in order, as
+   many as fit beside More, the primary always. Returns the bar's width. */
+- (CGFloat)tr_arrangeForWidth:(CGFloat)width shown:(NSArray **)shownOut hidden:(NSArray **)hiddenOut
+{
+  NSUInteger n = [_items count];
+  CGFloat all = 2;
+  for (NSUInteger i = 0; i < n; i++) all += [self tr_widthOfItem: i];
+  NSMutableArray *shown = [NSMutableArray array], *hidden = [NSMutableArray array];
+  if (all <= width + 0.5 || n == 0)
+    {
+      for (NSUInteger i = 0; i < n; i++) [shown addObject: @(i)];
+      if (shownOut) *shownOut = shown;
+      if (hiddenOut) *hiddenOut = hidden;
+      return all;
+    }
+  NSUInteger primary = NSNotFound;
+  for (NSUInteger i = 0; i < n; i++) if ([_items[i][@"primary"] boolValue]) { primary = i; break; }
+  CGFloat used = 2 + [self tr_moreWidth] + (primary != NSNotFound ? [self tr_widthOfItem: primary] : 0);
+  BOOL full = NO;
+  for (NSUInteger i = 0; i < n; i++)
+    {
+      if (i == primary) { [shown addObject: @(i)]; continue; }
+      CGFloat w = [self tr_widthOfItem: i];
+      if (!full && used + w <= width + 0.5) { [shown addObject: @(i)]; used += w; }
+      else { full = YES; [hidden addObject: @(i)]; }
+    }
+  if (shownOut) *shownOut = shown;
+  if (hiddenOut) *hiddenOut = hidden;
+  return used;
+}
+
+- (void)tr_fitWidth:(CGFloat)width
+{
+  NSArray *shown = nil, *hidden = nil;
+  [self tr_arrangeForWidth: width shown: &shown hidden: &hidden];
+  if (_applied && [shown isEqual: _shown] && [hidden isEqual: _hidden]) return;
+  _shown = shown;
+  _hidden = hidden;
+  _applied = YES;
+  BOOL more = [hidden count] > 0;
+  NSInteger count = (NSInteger)[shown count] + (more ? 1 : 0);
+  [self setSegmentCount: count];
+  id cell = [self cell];
+  BOOL tips = [cell respondsToSelector: @selector(setToolTip:forSegment:)];
+  for (NSInteger s = 0; s < (NSInteger)[shown count]; s++)
+    {
+      NSDictionary *it = _items[[shown[(NSUInteger)s] unsignedIntegerValue]];
+      NSString *title = it[@"title"] ?: @"";
+      [self setLabel: title forSegment: s];
+      /* A titled command shows its title; its icon is for More's menu
+         (a segment draws an image over its label). An icon alone shows. */
+      NSImage *img = [title length] ? nil : it[@"image"];
+      [self setImage: img forSegment: s];
+      [self setWidth: [self tr_widthOfTitle: title image: img] forSegment: s];
+      [self setEnabled: [it[@"enabled"] boolValue] forSegment: s];
+      if (tips) [cell setToolTip: ([title length] ? title : it[@"tooltip"]) forSegment: s];
+    }
+  _menu = nil;
+  if (more)
+    {
+      NSInteger s = count - 1;
+      [self setLabel: @"More" forSegment: s];
+      [self setImage: nil forSegment: s];
+      [self setWidth: [self tr_moreWidth] forSegment: s];
+      [self setEnabled: YES forSegment: s];
+      if (tips) [cell setToolTip: @"More" forSegment: s];
+      _menu = [[NSMenu alloc] initWithTitle: @"More"];
+      [_menu setAutoenablesItems: NO];
+      for (NSNumber *i in hidden)
+        {
+          NSDictionary *it = _items[[i unsignedIntegerValue]];
+          NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle: it[@"title"] ?: @""
+                                                      action: NSSelectorFromString(it[@"action"])
+                                                keyEquivalent: @""];
+          [mi setTarget: _owner];
+          if (it[@"arg"]) [mi setRepresentedObject: it[@"arg"]];
+          if (it[@"image"]) [mi setImage: it[@"image"]];
+          [mi setEnabled: [it[@"enabled"] boolValue]];
+          [_menu addItem: mi];
+        }
+    }
+  [self setNeedsDisplay: YES];
+}
+
+- (NSSize)trellisSizeForWidth:(CGFloat)width
+{
+  NSSize s = [super trellisSizeForWidth: width];
+  return NSMakeSize([self tr_arrangeForWidth: width shown: NULL hidden: NULL], s.height);
+}
+
+- (void)setFrameSize:(NSSize)size
+{
+  [super setFrameSize: size];
+  if (_items) [self tr_fitWidth: size.width];
+}
+
+/* GNUstep's -setFrame: doesn't go through -setFrameSize:. */
+- (void)setFrame:(NSRect)frame
+{
+  [super setFrame: frame];
+  if (_items) [self tr_fitWidth: NSWidth(frame)];
+}
+
+- (NSInteger)trellisPrimarySegment
+{
+  for (NSUInteger s = 0; s < [_shown count]; s++)
+    if ([_items[[_shown[s] unsignedIntegerValue]][@"primary"] boolValue]) return (NSInteger)s;
+  return -1;
+}
+
+- (NSArray<NSString *> *)tr_titles:(NSArray *)indexes
+{
+  NSMutableArray *a = [NSMutableArray array];
+  for (NSNumber *i in indexes) [a addObject: _items[[i unsignedIntegerValue]][@"title"] ?: @""];
+  return a;
+}
+- (NSArray<NSString *> *)trellisVisibleTitles { return [self tr_titles: _shown]; }
+- (NSArray<NSString *> *)trellisOverflowTitles { return [self tr_titles: _hidden]; }
+- (NSMenu *)trellisOverflowMenu { return _menu; }
+
+- (void)tr_segmentClicked:(id)sender
+{
+  [self trellisActivateSegment: [self selectedSegment]];
+}
+
+- (void)trellisActivateSegment:(NSInteger)segment
+{
+  if (segment < 0) return;
+  if ((NSUInteger)segment < [_shown count])
+    {
+      NSDictionary *it = _items[[_shown[(NSUInteger)segment] unsignedIntegerValue]];
+      if (![it[@"enabled"] boolValue] || [it[@"action"] length] == 0) return;
+      TRSetActionArgument(self, it[@"arg"]);
+      [NSApp sendAction: NSSelectorFromString(it[@"action"]) to: _owner from: self];
+      TRSetActionArgument(self, nil);
+      return;
+    }
+  if (_menu == nil || segment != [self segmentCount] - 1) return;
+  /* More: its menu under the segment (the event's, for a click). */
+  NSEvent *ev = [NSApp currentEvent];
+  if (ev && ([ev type] == NSLeftMouseDown || [ev type] == NSLeftMouseUp))
+    [NSMenu popUpContextMenu: _menu withEvent: ev forView: self];
+  else
+    {
+      CGFloat x = 1;
+      for (NSInteger s = 0; s < segment; s++) x += [self widthForSegment: s];
+      [_menu popUpMenuPositioningItem: nil atLocation: NSMakePoint(x, [self isFlipped] ? NSHeight([self bounds]) : 0) inView: self];
+    }
 }
 
 @end
@@ -3092,6 +3366,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   /* <view-switcher> is the native segmented control (view-item children);
      a view-item anywhere else is an error. */
   if (isRole && [n isEqualToString: @"view-switcher"]) isRole = NO;
+  /* <action-bar> is native too: one segmented control (TRActionBar). */
+  if (isRole && [n isEqualToString: @"action-bar"]) isRole = NO;
   if (isRole && [n isEqualToString: @"view-item"])
     {
       if (error) *error = TRLoadErrorOfKind(doc, e, @"element", @"<view-item> belongs inside <view-switcher>");
@@ -4773,6 +5049,79 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (a[@"selected"]) [p selectItemWithTitle: a[@"selected"]];
       v = p;
     }
+  else if ([n isEqualToString: @"action-bar"])
+    {
+      if (a[@"action"] || a[@"arg"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<action-bar>: put action= and arg= on each <button>");
+          return nil;
+        }
+      NSMutableArray *items = [NSMutableArray array];
+      BOOL havePrimary = NO;
+      for (TRMarkupElement *c in e.children)
+        {
+          if (![c.name isEqualToString: @"button"])
+            {
+              if (error) *error = TRLoadError(doc, c, @"<action-bar> holds <button>s, not <%@>", c.name);
+              return nil;
+            }
+          NSDictionary *ca = c.attributes;
+          NSString *k = ca[@"kind"];
+          if (k && ![k isEqualToString: @"primary"])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<action-bar> <button kind=\"%@\">: only kind=\"primary\" (one command)", k);
+              return nil;
+            }
+          if (k && havePrimary)
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<action-bar> has one kind=\"primary\" <button> at most");
+              return nil;
+            }
+          havePrimary = havePrimary || k != nil;
+          NSString *act = ca[@"action"];
+          if (act)
+            {
+              if (!TRActionAllowed(act))
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@' is not allowed here (allowed: %@)",
+                                                        act, TRAllowedActionList());
+                  return nil;
+                }
+              if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(act)])
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@': %@ does not implement -%@",
+                                                        act, NSStringFromClass([owner class]), act);
+                  return nil;
+                }
+            }
+          NSString *title = ca[@"title"] ?: [c text] ?: @"";
+          NSMutableDictionary *it = [NSMutableDictionary dictionary];
+          it[@"title"] = title;
+          if (act) it[@"action"] = act;
+          if (ca[@"arg"]) it[@"arg"] = ca[@"arg"];
+          if (ca[@"tooltip"]) it[@"tooltip"] = ca[@"tooltip"];
+          it[@"enabled"] = @(!ca[@"enabled"] || TRYes(ca[@"enabled"]));
+          it[@"primary"] = @(k != nil);
+          if ([ca[@"icon"] length])
+            {
+              NSImage *img = TRIconImage(ca[@"icon"], 16, TRIconRightToLeft(c));
+              if (img) it[@"image"] = img;
+            }
+          [items addObject: it];
+        }
+      if ([items count] == 0)
+        {
+          if (error) *error = TRLoadError(doc, e, @"<action-bar> has no <button>s");
+          return nil;
+        }
+      TRActionBar *ab = [[TRActionBar alloc] initWithFrame: NSMakeRect(0, 0, 100, 24)];
+      [ab tr_setItems: items owner: owner];
+      NSString *ts = TRKindDirective(@"action-bar", a[@"kind"] ?: @"default", @"theme-style");
+      if ([ts length] == 0 && a[@"kind"]) ts = TRKindDirective(@"action-bar", @"default", @"theme-style");
+      if ([ts length] && [ab respondsToSelector: @selector(setGSThemeStyle:)])
+        [(id<TRGSThemeStyle>)ab setGSThemeStyle: ts];
+      v = ab;
+    }
   else if ([n isEqualToString: @"segmented"] || [n isEqualToString: @"view-switcher"])
     {
       NSMutableArray *titles = [NSMutableArray array], *icons = [NSMutableArray array];
@@ -5042,7 +5391,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
 
   if (!container && !component && !isRole && ![n isEqualToString: @"popup"] && ![n isEqualToString: @"segmented"] && ![n isEqualToString: @"view-switcher"]
-      && ![n isEqualToString: @"preview"]
+      && ![n isEqualToString: @"action-bar"] && ![n isEqualToString: @"preview"]
       && !([n isEqualToString: @"button"] && [a[@"kind"] isEqualToString: @"menu"])
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]

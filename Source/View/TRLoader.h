@@ -272,6 +272,26 @@ TR_EXTERN void TRUpdateThemeTokens(void);
 @property (nonatomic, copy) NSArray<NSString *> *selectedTitles;
 @end
 
+/* <action-bar> (since 0.14): a row of commands as one momentary
+   segmented control. Each <button> child is a segment with its own
+   action=, arg= (read back as the bar's tr_actionArgument during the
+   send), icon= and enabled=; kind="primary" marks one. When the bar is
+   narrower than its commands, the last ones go into a final "More"
+   segment, a menu of them, and the primary stays: one row, never a wrap.
+   A pack's action-bar kind "default" may hand the look to the theme
+   (-tr-theme-style). Known gap: the control is one focus stop. */
+@interface TRActionBar : TRSegmentedControl
+/* The primary command's segment, or -1. */
+@property (nonatomic, readonly) NSInteger trellisPrimarySegment;
+/* The commands shown as segments (More not counted), and those in More. */
+@property (nonatomic, readonly) NSArray<NSString *> *trellisVisibleTitles;
+@property (nonatomic, readonly) NSArray<NSString *> *trellisOverflowTitles;
+/* More's menu (nil when everything fits). */
+@property (nonatomic, readonly, nullable) NSMenu *trellisOverflowMenu;
+/* What a click on a segment does: send its command, or open More. */
+- (void)trellisActivateSegment:(NSInteger)segment;
+@end
+
 /* An NSScrollView whose document view is a Trellis column.
    scrollsHorizontally (<scroll horizontal="auto">, since 0.13.1): the
    content box is as wide as its content's max-content width, or the

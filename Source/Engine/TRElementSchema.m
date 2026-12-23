@@ -161,7 +161,7 @@ NSSet<NSString *> *TRRoleElementNames(void)
     set = [NSSet setWithObjects: @"window-header", @"nav-sidebar", @"nav-item", @"row-list", @"list-row",
                                  @"group", @"entry-row", @"tag", @"badge", @"view-switcher", @"view-item",
                                  @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", @"page", @"form-actions", @"person",
-                                 @"avatar", @"avatar-group", @"disclosure", nil];
+                                 @"avatar", @"avatar-group", @"disclosure", @"action-bar", nil];
   });
   return set;
 }

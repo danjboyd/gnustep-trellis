@@ -317,6 +317,10 @@ TR_EXTERN void TRUpdateThemeTokens(void);
    each command; More's is the bar's more-tone=. Nil when none is set.
    Trellis's own drawing ignores it. */
 - (nullable NSString *)trellisToneForSegment:(NSInteger)segment;
+/* More's menu while it's open from the keyboard (Space on More), else
+   nil: Up and Down move, Return or Space choose, Escape closes, and the
+   bar takes every key meanwhile. */
+- (nullable NSMenu *)trellisOpenOverflowMenu;
 @end
 /* The tone= values an <action-bar> command takes. */
 TR_EXTERN NSArray<NSString *> *TRActionBarTones(void);

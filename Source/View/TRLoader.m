@@ -2077,6 +2077,8 @@ void TRUpdateFocusRing(NSWindow *w);
 @implementation TRSegmentedControl
 {
   NSInteger _keySegment;   /* the segment the keyboard marks, while focused; -1 */
+@protected
+  BOOL _keyPress;          /* inside a press from the keyboard */
 }
 #ifdef GNUSTEP
 + (Class)cellClass { return [TRSegmentedCell class]; }
@@ -2096,6 +2098,10 @@ void TRUpdateFocusRing(NSWindow *w);
    keys, Return). Only the marked segment shows focus. */
 
 - (BOOL)acceptsFirstResponder { return [self isEnabled]; }
+
+/* Overridden by an action bar, whose More menu may be open. */
+- (BOOL)tr_menuTakesKey:(NSEvent *)event { return NO; }
+- (void)tr_closeOverflow { }
 
 - (BOOL)tr_segmentUsable:(NSInteger)i
 {
@@ -2128,7 +2134,11 @@ void TRUpdateFocusRing(NSWindow *w);
 - (BOOL)resignFirstResponder
 {
   BOOL ok = [super resignFirstResponder];
-  if (ok) [self tr_markSegment: -1];
+  if (ok)
+    {
+      [self tr_closeOverflow];
+      [self tr_markSegment: -1];
+    }
   return ok;
 }
 
@@ -2145,8 +2155,11 @@ void TRUpdateFocusRing(NSWindow *w);
   return i;
 }
 
+
+
 - (void)keyDown:(NSEvent *)event
 {
+  if ([self tr_menuTakesKey: event]) return;
   NSString *k = [event charactersIgnoringModifiers];
   NSUInteger mods = [event modifierFlags] & (NSCommandKeyMask | NSControlKeyMask | NSAlternateKeyMask);
   unichar c = [k length] == 1 ? [k characterAtIndex: 0] : 0;
@@ -2165,7 +2178,12 @@ void TRUpdateFocusRing(NSWindow *w);
       case NSHomeFunctionKey: [self tr_markSegment: [self tr_usableFrom: -1 step: 1]]; return;
       case NSEndFunctionKey: [self tr_markSegment: [self tr_usableFrom: n step: -1]]; return;
       case ' ':
-        if ([self tr_segmentUsable: cur]) [self tr_clickSegment: cur];
+        if ([self tr_segmentUsable: cur])
+          {
+            _keyPress = YES;
+            [self tr_clickSegment: cur];
+            _keyPress = NO;
+          }
         return;
       default: break;
       }
@@ -2339,6 +2357,7 @@ NSArray<NSString *> *TRActionBarTones(void)
   NSMenu *_menu;
   BOOL _applied;
   NSString *_moreTone;
+  NSPopUpButtonCell *_morePopUp;   /* More opened from the keyboard (GNUstep) */
 }
 
 - (void)tr_setMoreTone:(NSString *)tone { _moreTone = [tone copy]; }
@@ -2546,6 +2565,75 @@ static NSFont *TRActionBarBold(NSFont *f)
   [self trellisActivateSegment: [self selectedSegment]];
 }
 
+/* More from the keyboard (GNUstep). The menu is a pull-down attached
+   under the segment; while it's open the bar takes every key: Up, Down,
+   Home and End move over choosable items, Return, Enter or Space choose,
+   Escape closes. Focus stays on the bar, marked on More. */
+- (NSMenu *)trellisOpenOverflowMenu
+{
+  NSMenu *m = [_morePopUp menu];
+  return [[[m menuRepresentation] window] isVisible] ? m : nil;
+}
+
+- (void)tr_closeOverflow
+{
+  if (_morePopUp == nil) return;
+  if ([[[[_morePopUp menu] menuRepresentation] window] isVisible]) [_morePopUp dismissPopUp];
+  _morePopUp = nil;
+}
+
+#ifdef GNUSTEP
+static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
+{
+  if (i <= 0 || i >= [m numberOfItems]) return NO;   /* 0: a pull-down's hidden title */
+  NSMenuItem *mi = [m itemAtIndex: i];
+  return ![mi isSeparatorItem] && [mi isEnabled];
+}
+
+- (void)tr_openOverflowFromKeyboard:(NSInteger)segment
+{
+  [self tr_closeOverflow];
+  NSPopUpButtonCell *pc = [[NSPopUpButtonCell alloc] initTextCell: @"" pullsDown: YES];
+  [[pc menu] setAutoenablesItems: NO];
+  [pc addItemWithTitle: @"More"];
+  for (NSMenuItem *mi in [_menu itemArray]) [[pc menu] addItem: [mi copy]];
+  [pc setFont: [self font]];
+  _morePopUp = pc;
+  [pc attachPopUpWithFrame: [self tr_rectForSegment: segment] inView: self];
+  NSMenuView *mv = (NSMenuView *)[[pc menu] menuRepresentation];
+  for (NSInteger j = 1; j < [[pc menu] numberOfItems]; j++)
+    if (TRMenuChoosable([pc menu], j)) { [mv setHighlightedItemIndex: j]; break; }
+}
+
+- (BOOL)tr_menuTakesKey:(NSEvent *)event
+{
+  NSMenu *m = [self trellisOpenOverflowMenu];
+  if (m == nil) { _morePopUp = nil; return NO; }
+  NSMenuView *mv = (NSMenuView *)[m menuRepresentation];
+  NSString *cs = [event charactersIgnoringModifiers];
+  unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
+  NSInteger n = [m numberOfItems], i = [mv highlightedItemIndex];
+  if (c == NSUpArrowFunctionKey || c == NSDownArrowFunctionKey || c == NSHomeFunctionKey || c == NSEndFunctionKey)
+    {
+      if (c == NSHomeFunctionKey) { i = 0; c = NSDownArrowFunctionKey; }
+      else if (c == NSEndFunctionKey) { i = n; c = NSUpArrowFunctionKey; }
+      NSInteger step = c == NSDownArrowFunctionKey ? 1 : -1;
+      if (i < 0 && step < 0) i = n;
+      for (NSInteger j = i + step; j >= 0 && j < n; j += step)
+        if (TRMenuChoosable(m, j)) { [mv setHighlightedItemIndex: j]; break; }
+    }
+  else if (c == NSCarriageReturnCharacter || c == NSEnterCharacter || c == NSNewlineCharacter || c == ' ')
+    {
+      [self tr_closeOverflow];
+      if (TRMenuChoosable(m, i)) [m performActionForItemAtIndex: i];
+    }
+  else if (c == 0x1b)
+    [self tr_closeOverflow];
+  /* Any other key: swallowed while the menu is open. */
+  return YES;
+}
+#endif
+
 /* A click handled by TRSegmentedControl (an instant or activating one). */
 - (void)tr_clickSegment:(NSInteger)i
 {
@@ -2633,6 +2721,17 @@ static NSFont *TRActionBarBold(NSFont *f)
       return;
     }
   if (_menu == nil || segment != [self segmentCount] - 1) return;
+#ifdef GNUSTEP
+  /* From the keyboard: a pull-down under More that the bar drives, as
+     TRMenuButton's (gnustep-gui's -popUpMenuPositioningItem:… only places
+     the menu, with no loop for keys: mail-client, Space on More showed
+     nothing). */
+  if (_keyPress)
+    {
+      [self tr_openOverflowFromKeyboard: segment];
+      return;
+    }
+#endif
   /* More: its menu under the segment (the event's, for a click). */
   NSEvent *ev = [NSApp currentEvent];
   if (ev && ([ev type] == NSLeftMouseDown || [ev type] == NSLeftMouseUp))

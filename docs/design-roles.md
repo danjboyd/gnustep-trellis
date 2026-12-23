@@ -341,7 +341,13 @@ look, and a theme's pack outranks them. The order, lowest first:
 5. `style=`.
 
 It's property by property: where the pack's kind sets a width but no
-colour, the layer's colour shows. Conditional rules (`@container`,
+colour, the layer's colour shows. Where the pack's kind hands the
+control's surface to the theme (`-tr-theme-style`), the theme draws it:
+the layer's `background*`, `border*` and `box-shadow` are dropped for
+that control, and its colour, font and metrics still apply. A kind the
+theme draws natively, with no pack CSS at all, can't be told apart from
+no kind; give it a `-tr-theme-style` in the pack if the theme should own
+it. Conditional rules (`@container`,
 `:hover`, `:active`) inside the layer sort before the ordinary
 conditional rules, as overlays over the base style. `defaults` is the
 only layer name; another name, a `@layer` statement without a block,

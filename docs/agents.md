@@ -296,7 +296,9 @@ font has one (nothing otherwise); in runs it slants if there is none.
   Trellis's element defaults, before the pack's `kind=` declarations,
   property by property. Put the colours and metrics you want when the
   theme has nothing to say there; a theme whose pack styles that kind
-  keeps its own look. Your ordinary rules still beat the pack, and
+  keeps its own look; where its kind sets `-tr-theme-style`, your
+  layer's background, border and shadow are dropped for that control so
+  the theme draws it. Your ordinary rules still beat the pack, and
   `style=` beats everything. `defaults` is the only layer name. It sits
   at the top level of a stylesheet, not inside `@container` or another
   `@layer`.

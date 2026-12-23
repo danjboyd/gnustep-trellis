@@ -7,6 +7,7 @@
 #import "TRRoles.h"
 #import <objc/runtime.h>
 #import "TRMarkup.h"
+#import "TRMarkup+Internal.h"
 #import "TRElementSchema.h"
 #import "TRLoader.h"
 #import "TRBoxView.h"
@@ -701,6 +702,9 @@ void TRRolesInstallKindProvider(void)
     /* <text> (wrapping prose) takes the label type ramp too. */
     if ([element isEqualToString: @"text"]) return TRKindCSS(@"label", kind);
     return TRKindCSS(element, kind);
+  });
+  TRSetKindThemeDrawnProvider(^BOOL (NSString *element, NSString *kind) {
+    return [TRKindDirective(element, kind, @"theme-style") length] > 0;
   });
 }
 

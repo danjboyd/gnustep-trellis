@@ -46,6 +46,12 @@ void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider provider)
   gTRKindProvider = [provider copy];
 }
 
+static TRKindThemeDrawnProvider gTRKindThemeDrawn;
+void TRSetKindThemeDrawnProvider(TRKindThemeDrawnProvider provider)
+{
+  gTRKindThemeDrawn = [provider copy];
+}
+
 @implementation TRMarkupElement
 - (instancetype)init
 {
@@ -1316,12 +1322,36 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
       [matched addObject: r];
   [matched sortUsingFunction: TRCompareRules context: NULL];
   /* @layer defaults (0.14): after the element defaults, before the
-     pack's kind= declarations. */
+     pack's kind= declarations. Where the pack's kind hands the surface
+     to the theme (-tr-theme-style), the theme draws it: the layer's
+     background, border, radius and shadow are dropped for the element. */
+  NSString *layerKind = e->_attributes[@"kind"];
+  if ([e->_name isEqualToString: @"view-switcher"] && (layerKind == nil || [layerKind isEqualToString: @"view"]))
+    layerKind = @"default";
+  BOOL themeDrawn = NO, askedThemeDrawn = NO;
   for (TRRule *r in matched)
     if (r->defaults && r->condition == nil)
       {
+        NSString *decls = r->declarations;
+        if (layerKind != nil && gTRKindThemeDrawn != nil)
+          {
+            if (!askedThemeDrawn) { themeDrawn = gTRKindThemeDrawn(e->_name, layerKind); askedThemeDrawn = YES; }
+            if (themeDrawn)
+              {
+                NSMutableArray *keep = [NSMutableArray array];
+                for (NSArray *pair in TRSplitDeclarations(decls))
+                  {
+                    NSString *prop = [pair[0] lowercaseString];
+                    if ([prop hasPrefix: @"background"] || [prop hasPrefix: @"border"] || [prop isEqualToString: @"box-shadow"])
+                      continue;
+                    [keep addObject: pair];
+                  }
+                decls = TRJoinDeclarations(keep);
+                if ([decls length] == 0) continue;
+              }
+          }
         TRMatchedDeclarations *m = [TRMatchedDeclarations new];
-        m->_declarations = r->declarations;
+        m->_declarations = decls;
         m->_line = r->line;
         m->_structural = r->structural;
         [out addObject: m];

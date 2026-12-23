@@ -117,6 +117,43 @@ int main(void)
              fabs(SizeOf(b5, @"i").width - 90) < 0.5 && fabs(SizeOf(b5, @"i").height - 36) < 0.5
              && fabs(SizeOf(b6, @"i").width - 90) < 0.5 && fabs(SizeOf(b6, @"i").height - 36) < 0.5);
 
+      /* A kind the theme draws (-tr-theme-style, no paint of its own):
+         the layer's surface (background, border, radius, shadow) must
+         not cover the theme's drawing; its text colour and metrics
+         still apply. A kind without -tr-theme-style keeps the layer's
+         surface. aimanager-next's Card Table under Cromatica. */
+      TRRolePack *tp = [TRRolePack packWithComponentsString:
+        @"<components roles-version=\"1\">"
+        @"<kind element=\"button\" name=\"primary\">-tr-theme-style: accent</kind>"
+        @"<kind element=\"button\" name=\"secondary\">font-weight: bold</kind>"
+        @"</components>" name: @"theme-drawn pack" error: &err];
+      if (tp == nil) printf("     pack: %s\n", [[err localizedDescription] UTF8String]);
+      [TRRolePack registerPack: tp forTheme: [TRRolePack activeThemeName]];
+      NSString *tsrc =
+        @"<column><style>@layer defaults { button { background-color: #ff0000; border: 2px solid #00ff00;"
+        @" border-radius: 9px; box-shadow: 0 1px 2px #000000; color: #123456; min-width: 77px } }</style>"
+        @"<button id=\"p\" kind=\"primary\">P</button><button id=\"s\" kind=\"secondary\">S</button></column>";
+      TRMarkupDocument *td = [TRMarkupDocument documentWithString: tsrc name: @"td.trellis" error: &err];
+      TRBoxView *tb = td ? [TRLoader loadDocument: td owner: nil error: &err] : nil;
+      if (tb == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+      NSString *(^decls)(NSString *) = ^NSString *(NSString *ident) {
+        NSMutableArray *a = [NSMutableArray array];
+        for (TRMarkupElement *el in [td allElements])
+          if ([el.attributes[@"id"] isEqualToString: ident])
+            for (TRMatchedDeclarations *m in [td declarationsForElement: el]) [a addObject: m.declarations];
+        return [a componentsJoinedByString: @" | "];
+      };
+      NSString *dp = decls(@"p"), *ds = decls(@"s");
+      printf("     primary: %s\n     secondary: %s\n", [dp UTF8String], [ds UTF8String]);
+      Expect("theme-drawn kind: no layer background, border, radius or shadow",
+             [dp rangeOfString: @"#ff0000"].location == NSNotFound && [dp rangeOfString: @"border"].location == NSNotFound
+             && [dp rangeOfString: @"box-shadow"].location == NSNotFound);
+      Expect("...but the layer's colour and size still apply", [dp rangeOfString: @"#123456"].location != NSNotFound
+             && [dp rangeOfString: @"min-width: 77px"].location != NSNotFound);
+      Expect("a kind with paint of its own keeps the layer's surface underneath",
+             [ds rangeOfString: @"#ff0000"].location != NSNotFound && [ds rangeOfString: @"border-radius"].location != NSNotFound);
+      [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+
       /* Misplaced or other layers are load errors. */
       NSString *e1 = LoadError(@"@layer base { #a { width: 1px } }");
       Expect("another layer name is a load error naming defaults", e1 && [e1 rangeOfString: @"@layer defaults"].location != NSNotFound);

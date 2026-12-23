@@ -298,10 +298,12 @@ font has one (nothing otherwise); in runs it slants if there is none.
   theme has nothing to say there; a theme whose pack styles that kind
   keeps its own look; where its kind sets `-tr-theme-style`, your
   layer's background, border and shadow are dropped for that control so
-  the theme draws it. Your ordinary rules still beat the pack, and
-  `style=` beats everything. `defaults` is the only layer name. It sits
-  at the top level of a stylesheet, not inside `@container` or another
-  `@layer`.
+  the theme draws it. Tokens follow the same order: a `--tr-*` token
+  you set in the layer gives way where the pack's `<theme-tokens>` set
+  it ("my state colours unless the theme has its own"). Your ordinary
+  rules still beat the pack, and `style=` beats everything. `defaults`
+  is the only layer name. It sits at the top level of a stylesheet, not
+  inside `@container` or another `@layer`.
 - **Custom properties and tokens:** declare `--name: value` on an element
   (usually the root) and use `var(--name)` or `var(--name, fallback)` in
   any value. They inherit down the tree, and a descendant can redefine

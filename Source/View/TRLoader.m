@@ -5615,7 +5615,11 @@ void TRUpdateThemeTokens(void)
 #endif
   t[@"--tr-scroller-width"] = TRPxString(sw);
   /* The active theme's role packs may set token values (radius, spacing). */
-  [t addEntriesFromDictionary: [TRRolePack themeTokensForActiveTheme]];
+  NSDictionary *packTokens = [TRRolePack themeTokensForActiveTheme];
+  [t addEntriesFromDictionary: packTokens];
+  /* Before the tokens (whose change drops the cached cascades): @layer
+     defaults yields to the new pack's tokens. */
+  [TRMarkupDocument setThemeTokenNames: [NSSet setWithArray: [packTokens allKeys]]];
   [TRMarkupDocument setBuiltinCustomProperties: t];
 }
 

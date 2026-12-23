@@ -129,6 +129,7 @@ void TRSetKindThemeDrawnProvider(TRKindThemeDrawnProvider provider)
   NSString *_declarations, *_condition;
   NSUInteger _line;
   BOOL _structural;
+  BOOL _defaultsLayer;   /* from @layer defaults: its --tr-* yield to the theme's */
 }
 @end
 @implementation TRMatchedDeclarations
@@ -456,6 +457,21 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
 /* The built-in tokens are process-wide: the AppKit layer sets them on
    the main thread while a document may be parsed on another. Readers get
    an immutable dictionary under the lock and keep it. */
+/* The --tr-* tokens the active theme's pack sets (<theme-tokens>): an
+   app's @layer defaults doesn't override these (0.14). Set before the
+   tokens, whose change drops the cached cascades. */
+static NSSet<NSString *> *gThemeTokenNames;
++ (void)setThemeTokenNames:(NSSet<NSString *> *)names
+{
+  NSSet *copy = [names copy];
+  @synchronized ([TRMarkupDocument class]) { gThemeTokenNames = copy; }
+}
+
++ (NSSet<NSString *> *)themeTokenNames
+{
+  @synchronized ([TRMarkupDocument class]) { return gThemeTokenNames ?: [NSSet set]; }
+}
+
 + (void)setBuiltinCustomProperties:(NSDictionary<NSString *, NSString *> *)properties
 {
   NSDictionary *copy = [properties copy];
@@ -553,12 +569,16 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
   NSMutableDictionary *vars = [(parent ? [self customPropertiesForElement: parent]
                                 : (topTemplate && _root ? [self customPropertiesForElement: _root]
                                    : [TRMarkupDocument builtinCustomProperties])) mutableCopy];
+  NSSet *themeOwned = nil;
   for (TRMatchedDeclarations *m in [self rawDeclarationsForElement: e])
     {
       if (m->_condition != nil) continue;
+      if (m->_defaultsLayer && themeOwned == nil) themeOwned = [TRMarkupDocument themeTokenNames];
       for (NSArray *pair in TRSplitDeclarations(m->_declarations))
         if ([pair count] > 1 && [pair[0] hasPrefix: @"--"])
           {
+            /* @layer defaults sits below the theme's pack, tokens too. */
+            if (m->_defaultsLayer && [themeOwned containsObject: pair[0]]) continue;
             NSString *v = TRSubstituteVars(pair[1], vars, 0, NULL);
             if (v) vars[pair[0]] = v;
           }
@@ -1389,6 +1409,7 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
         m->_declarations = decls;
         m->_line = r->line;
         m->_structural = r->structural;
+        m->_defaultsLayer = YES;
         [out addObject: m];
       }
   NSString *kind = e->_attributes[@"kind"];

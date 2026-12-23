@@ -380,7 +380,10 @@ the layer's `background*`, `border*` and `box-shadow` are dropped for
 that control, and its colour, font and metrics still apply. A kind the
 theme draws natively, with no pack CSS at all, can't be told apart from
 no kind; give it a `-tr-theme-style` in the pack if the theme should own
-it. Conditional rules (`@container`,
+it. Tokens go the same way: a `--tr-*` token set in the layer is
+skipped where the active pack's `<theme-tokens>` set that token, so the
+theme's value shows; the app's own names (`--my-ink`) and tokens the
+pack leaves alone keep the layer's value. Conditional rules (`@container`,
 `:hover`, `:active`) inside the layer sort before the ordinary
 conditional rules, as overlays over the base style. `defaults` is the
 only layer name; another name, a `@layer` statement without a block,

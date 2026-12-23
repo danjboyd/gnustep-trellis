@@ -72,6 +72,7 @@ typedef NSSegmentedControl<ABar> TestBar;
 @end
 @implementation Catcher
 - (void)keyDown:(NSEvent *)e { [keys appendString: [e charactersIgnoringModifiers] ?: @"?"]; }
+- (void)escapePressed:(id)s { [keys appendString: @"<esc button>"]; }
 @end
 
 static NSEvent *Key(NSWindow *w, NSString *chars)
@@ -487,6 +488,39 @@ int main(void)
         Expect("Return chooses it (its command runs) and closes the menu",
                [o8->calls count] == 1 && ![[mv window] isVisible] && [b8 trellisOpenOverflowMenu] == nil);
         Expect("...and the mark stays on More", has && [b8 trellisFocusedSegment] == moreSeg);
+        /* It opens below the bar, not over what's above it (mail-client:
+           it covered the email's subject). */
+        [b8 keyDown: Key(w8, @" ")];
+        NSMenu *om1 = canOpen ? [b8 trellisOpenOverflowMenu] : nil;
+        NSWindow *mw = [[om1 menuRepresentation] window];
+        NSRect barOnScreen = [b8 convertRect: [b8 bounds] toView: nil];
+        barOnScreen.origin = [w8 convertBaseToScreen: barOnScreen.origin];
+        printf("     menu window y %g..%g, bar y %g..%g (screen)\n", NSMinY([mw frame]), NSMaxY([mw frame]),
+               NSMinY(barOnScreen), NSMaxY(barOnScreen));
+        Expect("More's keyboard menu opens below the bar", mw && NSMaxY([mw frame]) <= NSMinY(barOnScreen) + 2);
+
+        /* Escape while it's open closes the menu, even with a button whose
+           key equivalent is Escape in the window (Mail's drawer Close):
+           key equivalents run before keyDown:. */
+        NSButton *esc = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+        [esc setKeyEquivalent: @"\e"];
+        [esc setTarget: catcher];
+        [esc setAction: @selector(escapePressed:)];
+        [r8 addSubview: esc];
+        [catcher->keys setString: @""];
+        [NSApp sendEvent: Key(w8, @"\e")];
+        printf("     Escape through the app: menu %s, %s\n", [b8 trellisOpenOverflowMenu] ? "still open" : "closed",
+               [catcher->keys length] ? [catcher->keys UTF8String] : "no button");
+        Expect("Escape through the app closes the menu, not the window's Escape button",
+               om1 && [b8 trellisOpenOverflowMenu] == nil && [catcher->keys length] == 0);
+        [b8 keyDown: Key(w8, @" ")];
+        [catcher->keys setString: @""];
+        BOOL tookEsc = [w8 performKeyEquivalent: Key(w8, @"\e")];
+        Expect("...and as a key equivalent: the bar takes Escape before the window's Escape button",
+               tookEsc && [b8 trellisOpenOverflowMenu] == nil && [catcher->keys length] == 0);
+        [esc removeFromSuperview];
+        if ([b8 trellisOpenOverflowMenu]) [b8 keyDown: Key(w8, @"\e")];
+
         [o8->calls removeAllObjects];
         [b8 keyDown: Key(w8, @" ")];
         NSMenu *om2 = canOpen ? [b8 trellisOpenOverflowMenu] : nil;

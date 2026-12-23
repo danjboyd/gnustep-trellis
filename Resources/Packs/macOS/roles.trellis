@@ -111,7 +111,7 @@
   .tr-list-row-meta { color: var(--tr-muted); font-size: var(--tr-small-font-size); }
   .tr-list-row-detail { gap: var(--tr-space-xs); flex-wrap: wrap; padding-top: var(--tr-space-xs); }
   .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }
-  .tr-list-row-selected-yes { background-color: var(--tr-accent); }
+  .tr-list-row-selected-yes { background-color: var(--tr-accent); color: var(--tr-accent-text); }
   .tr-list-row-selected-yes .tr-list-row-title, .tr-list-row-selected-yes .tr-list-row-subtitle,
   .tr-list-row-selected-yes .tr-list-row-meta { color: var(--tr-accent-text); }
 

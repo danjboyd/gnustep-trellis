@@ -48,6 +48,10 @@
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static char kTRTabIndexKey, kTRA11yLabelKey, kTRA11yTitleKey, kTRA11yRoleKey, kTRA11yCollectionKey, kTRA11yPositionKey;
+/* What a text control looked like before a style first set its font or
+   text colour: a later style that names neither puts it back (a role's
+   row going from selected to not, unread to read; mail-client). */
+static char kTRBaseFontKey, kTRBaseTextColorKey;
 static char kTRLineHeightKey;   /* NSNumber: the CSS line-height in points, on a text control */
 static char kTRLetterSpacingKey;   /* NSNumber: the CSS letter-spacing in points */
 
@@ -1022,13 +1026,26 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
   /* --tr-font-family (a pack's theme token, since 0.13.3): the face for
      every control without a font-family of its own (NeXT: Helvetica). */
   NSString *themeFamily = decls[@"font-family"] ? nil : [TRMarkupDocument builtinCustomProperties][@"--tr-font-family"];
-  if ([decls count] == 0 && themeFamily == nil) return;
+  if ([decls count] == 0 && themeFamily == nil && objc_getAssociatedObject(view, &kTRBaseFontKey) == nil
+      && objc_getAssociatedObject(view, &kTRBaseTextColorKey) == nil) return;   /* nothing to set or put back */
   NSControl *ctl = (NSControl *)view;
   NSString *v;
-  NSFont *font = [ctl font];
-  if (font != nil && ((v = decls[@"font-size"]) != nil || decls[@"font-weight"] != nil
-                       || decls[@"font-style"] != nil || decls[@"font-family"] != nil || themeFamily != nil))
+  NSFont *base = objc_getAssociatedObject(ctl, &kTRBaseFontKey);
+  NSFont *font = base ?: [ctl font];
+  BOOL styledFont = decls[@"font-size"] != nil || decls[@"font-weight"] != nil
+                    || decls[@"font-style"] != nil || decls[@"font-family"] != nil || themeFamily != nil;
+  if (!styledFont && base != nil)
     {
+      /* The style no longer sets the font: the control's own again. */
+      objc_setAssociatedObject(ctl, &kTRBaseFontKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      [ctl setFont: base];
+    }
+  if (font != nil && styledFont)
+    {
+      if (base == nil) objc_setAssociatedObject(ctl, &kTRBaseFontKey, font, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      v = decls[@"font-size"];
+      /* Size and weight not named come from the control's own font, not
+         from what an earlier style made it (bold stays after unread). */
       CGFloat size = v ? [v doubleValue] : [font pointSize];
       NSString *w = decls[@"font-weight"], *fs = decls[@"font-style"];
       BOOL bold = w ? ([w isEqualToString: @"bold"] || [w integerValue] >= 600)
@@ -1048,7 +1065,25 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
   if ((v = decls[@"color"]) != nil && [ctl respondsToSelector: @selector(setTextColor:)])
     {
       NSColor *col = TRColorFromCSS(v);
+      if (col && objc_getAssociatedObject(ctl, &kTRBaseTextColorKey) == nil)
+        {
+          /* Its own colour: from before it inherited a box's, if it did. */
+          id inherited = objc_getAssociatedObject(ctl, &kTRInheritedColorKey);
+          objc_setAssociatedObject(ctl, &kTRBaseTextColorKey, inherited ?: [(NSTextField *)ctl textColor] ?: (id)[NSNull null],
+                                   OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
       if (col) [(NSTextField *)ctl setTextColor: col];
+    }
+  else if (v == nil && [ctl respondsToSelector: @selector(setTextColor:)])
+    {
+      /* The style no longer sets a colour: the control's own again (an
+         inherited colour, if any, is applied after this). */
+      id was = objc_getAssociatedObject(ctl, &kTRBaseTextColorKey);
+      if (was != nil)
+        {
+          objc_setAssociatedObject(ctl, &kTRBaseTextColorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+          if (was != [NSNull null]) [(NSTextField *)ctl setTextColor: was];
+        }
     }
   else if (v != nil && [ctl isKindOfClass: [NSButton class]])
     {

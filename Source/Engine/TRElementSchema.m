@@ -885,7 +885,7 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-list-row-subtitle { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
   @"  .tr-list-row-meta { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
   @"  .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }\n"
-  @"  .tr-list-row-selected-yes { background-color: var(--tr-highlight); }\n"
+  @"  .tr-list-row-selected-yes { background-color: var(--tr-highlight); color: var(--tr-highlight-text); }\n"
   @"  .tr-list-row-selected-yes .tr-list-row-title { color: var(--tr-highlight-text); }\n"
   @"  .tr-toast { align-items: center; gap: var(--tr-space-m); padding: var(--tr-space-s) var(--tr-space-m);\n"
   @"              border-radius: var(--tr-radius-l); background-color: var(--tr-text); }\n"

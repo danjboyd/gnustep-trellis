@@ -2070,11 +2070,138 @@ static NSColor *TRPrimarySegmentTextColor(NSSegmentedCell *cell, NSInteger seg)
 
 BOOL TRPressAlreadyReleased(NSEvent *down);
 void TRConsumeLooseRelease(void);
+#ifdef GNUSTEP
+void TRUpdateFocusRing(NSWindow *w);
+#endif
 
 @implementation TRSegmentedControl
+{
+  NSInteger _keySegment;   /* the segment the keyboard marks, while focused; -1 */
+}
 #ifdef GNUSTEP
 + (Class)cellClass { return [TRSegmentedCell class]; }
 #endif
+
+- (instancetype)initWithFrame:(NSRect)frame
+{
+  if ((self = [super initWithFrame: frame])) _keySegment = -1;
+  return self;
+}
+
+/* ---- The keyboard (0.14; mail-client: Tab reached an <action-bar>,
+   then nothing could be pressed: gnustep-gui's segmented control has no
+   keys). Left and Right move a mark between enabled segments (mirrored
+   right to left), Home and End go to the ends, Space presses the marked
+   one; any other key goes on up the responder chain (an app's list
+   keys, Return). Only the marked segment shows focus. */
+
+- (BOOL)acceptsFirstResponder { return [self isEnabled]; }
+
+- (BOOL)tr_segmentUsable:(NSInteger)i
+{
+  return i >= 0 && i < [self segmentCount] && [self isEnabledForSegment: i];
+}
+
+- (void)tr_markSegment:(NSInteger)i
+{
+  if (i == _keySegment) return;
+  _keySegment = i;
+  [self setNeedsDisplay: YES];
+#ifdef GNUSTEP
+  TRUpdateFocusRing([self window]);
+#endif
+}
+
+- (BOOL)becomeFirstResponder
+{
+  BOOL ok = [super becomeFirstResponder];
+  if (ok)
+    {
+      NSInteger start = [self selectedSegment];
+      if (![self tr_segmentUsable: start])
+        for (start = 0; start < [self segmentCount] && ![self tr_segmentUsable: start]; start++) ;
+      [self tr_markSegment: start < [self segmentCount] ? start : -1];
+    }
+  return ok;
+}
+
+- (BOOL)resignFirstResponder
+{
+  BOOL ok = [super resignFirstResponder];
+  if (ok) [self tr_markSegment: -1];
+  return ok;
+}
+
+- (NSInteger)trellisFocusedSegment
+{
+  if (_keySegment >= [self segmentCount]) _keySegment = -1;
+  return _keySegment;
+}
+
+- (NSInteger)tr_usableFrom:(NSInteger)i step:(NSInteger)step
+{
+  for (NSInteger j = i + step; j >= 0 && j < [self segmentCount]; j += step)
+    if ([self tr_segmentUsable: j]) return j;
+  return i;
+}
+
+- (void)keyDown:(NSEvent *)event
+{
+  NSString *k = [event charactersIgnoringModifiers];
+  NSUInteger mods = [event modifierFlags] & (NSCommandKeyMask | NSControlKeyMask | NSAlternateKeyMask);
+  unichar c = [k length] == 1 ? [k characterAtIndex: 0] : 0;
+  NSInteger cur = [self trellisFocusedSegment], n = [self segmentCount];
+  BOOL rtl = [self userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionRightToLeft;
+  if (mods == 0 && n > 0)
+    switch (c)
+      {
+      case NSRightArrowFunctionKey:
+      case NSLeftArrowFunctionKey:
+        {
+          NSInteger step = (c == NSRightArrowFunctionKey) != rtl ? 1 : -1;
+          [self tr_markSegment: cur < 0 ? [self tr_usableFrom: step > 0 ? -1 : n step: step] : [self tr_usableFrom: cur step: step]];
+          return;
+        }
+      case NSHomeFunctionKey: [self tr_markSegment: [self tr_usableFrom: -1 step: 1]]; return;
+      case NSEndFunctionKey: [self tr_markSegment: [self tr_usableFrom: n step: -1]]; return;
+      case ' ':
+        if ([self tr_segmentUsable: cur]) [self tr_clickSegment: cur];
+        return;
+      default: break;
+      }
+  [[self nextResponder] keyDown: event];
+}
+
+/* Where a segment draws (bounds coordinates), as -tr_segmentAtPoint:
+   finds them. */
+- (NSRect)tr_rectForSegment:(NSInteger)seg
+{
+  NSInteger n = [self segmentCount];
+  CGFloat fixed = 0;
+  NSInteger free = 0;
+  for (NSInteger i = 0; i < n; i++)
+    {
+      CGFloat w = [self widthForSegment: i];
+      if (w > 0) fixed += w; else free++;
+    }
+  CGFloat share = free ? MAX(0, (NSWidth([self bounds]) - fixed) / free) : 0;
+  CGFloat x = NSMinX([self bounds]);
+  for (NSInteger i = 0; i < n; i++)
+    {
+      CGFloat w = [self widthForSegment: i];
+      if (w <= 0) w = share;
+      if (i == seg) return NSMakeRect(x, NSMinY([self bounds]), w, NSHeight([self bounds]));
+      x += w;
+    }
+  return [self bounds];
+}
+
+/* The focus ring: round the marked segment, else the control. */
+- (NSRect)trellisFocusRingRect
+{
+  NSInteger k = [self trellisFocusedSegment];
+  return k >= 0 ? [self tr_rectForSegment: k] : [self bounds];
+}
 
 - (NSSize)trellisSizeForWidth:(CGFloat)width
 {
@@ -2428,6 +2555,7 @@ static NSFont *TRActionBarBold(NSFont *f)
 
 - (NSRect)trellisFocusRingRect
 {
+  if ([self trellisFocusedSegment] >= 0) return [super trellisFocusRingRect];
   CGFloat w = 0;
   for (NSInteger s = 0; s < [self segmentCount]; s++) w += [self widthForSegment: s];
   NSRect b = [self bounds];

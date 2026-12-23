@@ -100,7 +100,12 @@ int main(void)
           BOOL drawn = AccentAt(rep, root, NSMakePoint(NSMinX(f) + 1, NSMidY(f)));
           char what[160];
           snprintf(what, sizeof what, "%s focused: a ring over it, on top in its superview, drawn in the accent", [ident UTF8String]);
-          Expect(what, TRFocusRingTarget(w) == v && ring != nil && NSEqualRects([ring frame], [v frame])
+          /* A segmented control's ring goes round its marked segment
+             (0.14: the keyboard moves the mark), the others round the view. */
+          NSRect want = [v frame];
+          if ([v respondsToSelector: @selector(trellisFocusRingRect)])
+            want = [v convertRect: [(TRSegmentedControl *)v trellisFocusRingRect] toView: [v superview]];
+          Expect(what, TRFocusRingTarget(w) == v && ring != nil && NSEqualRects([ring frame], want)
                        && [[[v superview] subviews] lastObject] == ring && drawn);
         }
       /* A check box and a radio button (cardtable: Tab to a check box

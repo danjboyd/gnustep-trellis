@@ -273,6 +273,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/layout-transition.m -o obj/gui-tests/layout-transition $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/gestures.m -o obj/gui-tests/gestures $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/negative-sizes.m -o obj/gui-tests/negative-sizes $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-miss.m -o obj/gui-tests/icon-miss $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/runloop-timers.m -o obj/gui-tests/runloop-timers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rich-text.m -o obj/gui-tests/rich-text $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
@@ -387,6 +388,8 @@ check-gui:: all
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/negative-sizes > obj/gui-tests/negsizes.log 2>&1 || status=1; \
 	  if grep -q "given negative" obj/gui-tests/negsizes.log; then echo "NEGATIVE-SIZES FAIL: GNUstep warned of a negative frame"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/negsizes.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/icon-miss > obj/gui-tests/icon-miss.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/icon-miss.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/runloop-timers > obj/gui-tests/rltimers.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/rltimers.log; then echo "RUNLOOP-TIMERS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rltimers.log | tail -1; \

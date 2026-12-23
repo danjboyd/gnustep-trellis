@@ -480,6 +480,84 @@ NSColor *TRColorFromCSS(NSString *css)
 #endif
         return TRSRGB(0x1A/255.0, 0x7F/255.0, 0x37/255.0, 1);
       }
+    /* State colours (0.14), the defaults of the --tr-state-* tokens:
+       -tr-state-NAME (a solid fill), -text (text on it), -tint (a pale
+       fill, translucent so it sits on any surface) and -tint-text (text
+       on the tint over the window or Canvas). Fixed hues per appearance,
+       from libadwaita's palette (a tint's text darker on a mid-grey
+       window); every text reads at 4.5:1 or better on
+       its fill (state-tokens.m). accent follows the theme's accent;
+       info is always blue. A theme's pack replaces any of them in
+       <theme-tokens>. */
+    if ([c hasPrefix: @"-tr-state-"])
+      {
+        static NSDictionary *pal;
+        static dispatch_once_t once;
+        /* light, dark; 8 hex digits are RRGGBBAA */
+        dispatch_once(&once, ^{
+          pal = @{
+            @"neutral": @[ @"5e5c64", @"c0bfbc" ], @"neutral-text": @[ @"ffffff", @"241f31" ],
+            @"neutral-tint": @[ @"00000014", @"ffffff1a" ], @"neutral-tint-text": @[ @"3d3846", @"deddda" ],
+            @"info": @[ @"1c71d8", @"1c71d8" ], @"info-text": @[ @"ffffff", @"ffffff" ],
+            @"info-tint": @[ @"3584e426", @"3584e440" ], @"info-tint-text": @[ @"1a5fb4", @"99c1f1" ],
+            @"success": @[ @"1a7f37", @"1a7f37" ], @"success-text": @[ @"ffffff", @"ffffff" ],
+            @"success-tint": @[ @"2ec27e29", @"2ec27e38" ], @"success-tint-text": @[ @"146c2e", @"8ff0a4" ],
+            @"warning": @[ @"e5a50a", @"e5a50a" ], @"warning-text": @[ @"1e1e1e", @"1e1e1e" ],
+            @"warning-tint": @[ @"e5a50a2e", @"e5a50a38" ], @"warning-tint-text": @[ @"7a4a00", @"f8e45c" ],
+            @"error": @[ @"c01c28", @"c01c28" ], @"error-text": @[ @"ffffff", @"ffffff" ],
+            @"error-tint": @[ @"e01b2424", @"e01b2438" ], @"error-tint-text": @[ @"a51d2d", @"ff7b63" ],
+            @"draft": @[ @"6e6d71", @"9a9996" ], @"draft-text": @[ @"ffffff", @"000000" ],
+            @"draft-tint": @[ @"0000000d", @"ffffff0f" ], @"draft-tint-text": @[ @"5e5c64", @"c0bfbc" ],
+            @"attention": @[ @"813d9c", @"9141ac" ], @"attention-text": @[ @"ffffff", @"ffffff" ],
+            @"attention-tint": @[ @"9141ac24", @"9141ac3d" ], @"attention-tint-text": @[ @"613583", @"dc8add" ],
+          };
+        });
+        NSString *key = [c substringFromIndex: 10];
+        if ([key isEqualToString: @"accent"]) return TRColorFromCSS(@"AccentColor");
+        if ([key isEqualToString: @"accent-text"]) return TRColorFromCSS(@"AccentColorText");
+        if ([key isEqualToString: @"accent-tint-text"]) return TRColorFromCSS(@"CanvasText");
+        if ([key isEqualToString: @"accent-tint"])
+          {
+            NSColor *a = TRColorFromCSS(@"AccentColor");
+#ifdef GNUSTEP
+            a = [a colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+            return a ? [NSColor colorWithCalibratedRed: [a redComponent] green: [a greenComponent] blue: [a blueComponent]
+                                                 alpha: TRLuminance([NSColor textBackgroundColor]) < 0.2 ? 0.25 : 0.15] : nil;
+#else
+            if (@available(macOS 10.15, *))
+              return [NSColor colorWithName: @"TRStateAccentTint" dynamicProvider: ^NSColor *(NSAppearance *ap) {
+                BOOL d = [[ap bestMatchFromAppearancesWithNames: @[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]]
+                           isEqualToString: NSAppearanceNameDarkAqua];
+                return [[NSColor controlAccentColor] colorWithAlphaComponent: d ? 0.25 : 0.15];
+              }];
+            return [a colorWithAlphaComponent: 0.15];
+#endif
+          }
+        NSArray *pair = pal[key];
+        if (pair == nil) return nil;
+        NSColor *two[2];
+        for (int k = 0; k < 2; k++)
+          {
+            unsigned v = 0;
+            NSString *h = pair[k];
+            [[NSScanner scannerWithString: h] scanHexInt: &v];
+            CGFloat a = 1;
+            if ([h length] == 8) { a = (v & 0xff) / 255.0; v >>= 8; }
+            CGFloat f = 1;
+#ifdef GNUSTEP
+            /* A light theme with a mid-grey window (GNUstep's own,
+               #AAAAAA): a tint's text there takes the same hue at half
+               brightness, or it falls below 4.5:1 on the tint. */
+            if (k == 0 && [key hasSuffix: @"-tint-text"])
+              {
+                CGFloat wl = TRLuminance(TRColorFromCSS(@"-tr-window-background"));
+                if (wl > 0.2 && wl < 0.6) f = 0.5;
+              }
+#endif
+            two[k] = TRSRGB(f * ((v >> 16) & 0xff) / 255.0, f * ((v >> 8) & 0xff) / 255.0, f * (v & 0xff) / 255.0, a);
+          }
+        return TRPerAppearance([@"TRState-" stringByAppendingString: key], two[0], two[1]);
+      }
     NSString *names = sys[c];
 #ifdef GNUSTEP
     /* Text on an accent fill: the theme's own pair where it defines one

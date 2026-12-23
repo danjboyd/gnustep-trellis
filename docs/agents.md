@@ -320,7 +320,17 @@ font has one (nothing otherwise); in runs it slants if there is none.
     `--tr-warning` / `--tr-warning-text`, `--tr-highlight` /
     `--tr-highlight-text`, `--tr-mark` (a marked range's background,
     since 0.13); `--tr-icon-size` (a button icon's size; unset: the
-    title's font size; since 0.13).
+    title's font size; since 0.13);
+  - states (since 0.14): `--tr-state-NAME` (a solid fill) with
+    `--tr-state-NAME-text` (text on it), and `--tr-state-NAME-tint` (a
+    pale fill) with `--tr-state-NAME-tint-text` (text on the tint), for
+    `neutral`, `info`, `accent`, `success`, `warning`, `error`, `draft`
+    and `attention`. Use them for your own state colours, so a theme's
+    pack can restyle them with the roles. Each follows light and dark.
+    Since Trellis defines them, `var(--tr-state-info, #1c71d8)` takes
+    Trellis's (or the theme's) value, never your fallback: to keep a
+    colour of your own, set the token yourself, in your pack's
+    `<theme-tokens>` or on your root.
 
   ```css
   .app  { --gap: var(--tr-space-m); gap: var(--gap); padding: var(--tr-space-l); }

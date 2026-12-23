@@ -484,6 +484,27 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     @"--tr-guide": @"#ff2d78", @"--tr-canvas-grid": @"-tr-separator",
     /* Hover and pressed state layers (0.14), for -tr-tint. */
     @"--tr-hover-fill": @"-tr-hover-fill", @"--tr-pressed-fill": @"-tr-pressed-fill", @"--tr-subtle-fill": @"-tr-subtle-fill",
+    /* States (0.14): one kind list for tag, card-heading, heading-kind
+       and apps. --tr-state-NAME is a solid fill and -text the text on it;
+       -tint a pale (translucent) fill and -tint-text the text on that.
+       The values are appearance-aware colours (TRBoxView.m); a theme's
+       pack sets its own in <theme-tokens>. */
+    @"--tr-state-neutral": @"-tr-state-neutral", @"--tr-state-neutral-text": @"-tr-state-neutral-text",
+    @"--tr-state-neutral-tint": @"-tr-state-neutral-tint", @"--tr-state-neutral-tint-text": @"-tr-state-neutral-tint-text",
+    @"--tr-state-info": @"-tr-state-info", @"--tr-state-info-text": @"-tr-state-info-text",
+    @"--tr-state-info-tint": @"-tr-state-info-tint", @"--tr-state-info-tint-text": @"-tr-state-info-tint-text",
+    @"--tr-state-accent": @"-tr-state-accent", @"--tr-state-accent-text": @"-tr-state-accent-text",
+    @"--tr-state-accent-tint": @"-tr-state-accent-tint", @"--tr-state-accent-tint-text": @"-tr-state-accent-tint-text",
+    @"--tr-state-success": @"-tr-state-success", @"--tr-state-success-text": @"-tr-state-success-text",
+    @"--tr-state-success-tint": @"-tr-state-success-tint", @"--tr-state-success-tint-text": @"-tr-state-success-tint-text",
+    @"--tr-state-warning": @"-tr-state-warning", @"--tr-state-warning-text": @"-tr-state-warning-text",
+    @"--tr-state-warning-tint": @"-tr-state-warning-tint", @"--tr-state-warning-tint-text": @"-tr-state-warning-tint-text",
+    @"--tr-state-error": @"-tr-state-error", @"--tr-state-error-text": @"-tr-state-error-text",
+    @"--tr-state-error-tint": @"-tr-state-error-tint", @"--tr-state-error-tint-text": @"-tr-state-error-tint-text",
+    @"--tr-state-draft": @"-tr-state-draft", @"--tr-state-draft-text": @"-tr-state-draft-text",
+    @"--tr-state-draft-tint": @"-tr-state-draft-tint", @"--tr-state-draft-tint-text": @"-tr-state-draft-tint-text",
+    @"--tr-state-attention": @"-tr-state-attention", @"--tr-state-attention-text": @"-tr-state-attention-text",
+    @"--tr-state-attention-tint": @"-tr-state-attention-tint", @"--tr-state-attention-tint-text": @"-tr-state-attention-tint-text",
     /* <avatar>'s 14 colours (libadwaita's count), each with its text colour. */
     @"--tr-avatar-1": @"#a63030", @"--tr-avatar-1-text": @"#ffffff",
     @"--tr-avatar-2": @"#a66630", @"--tr-avatar-2-text": @"#ffffff",

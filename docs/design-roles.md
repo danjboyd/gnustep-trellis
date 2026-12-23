@@ -311,6 +311,39 @@ placed at load time.
   the window or is released. A window holds at most one header. A second
   one is a load error.
 
+### State colours (`--tr-state-*`)
+
+Since 0.14. One kind list for the roles with a kind and for apps, so a
+theme styles every "warning" the same way:
+
+| token | what it is |
+|-------|------------|
+| `--tr-state-NAME` | a solid fill (a title band, a solid pill) |
+| `--tr-state-NAME-text` | text on the solid fill |
+| `--tr-state-NAME-tint` | a pale fill, translucent so it sits on any surface (a chip) |
+| `--tr-state-NAME-tint-text` | text on the tint, over the window or Canvas |
+
+NAME is `neutral`, `info`, `accent`, `success`, `warning`, `error`,
+`draft` or `attention` (a person must act; not the same as warning). The
+defaults are the colours `-tr-state-NAME` (and `-text`, `-tint`,
+`-tint-text`): libadwaita's hues per appearance; `accent` is the
+theme's accent, and `info` always blue. Every text reads at 4.5:1 on its
+fill, in light, dark and on GNUstep's mid-grey window (where a tint's
+text takes the same hue at half brightness); the exception is accent's
+solid pair, the theme's own AccentColor and AccentColorText
+(state-tokens.m checks them and reports that one). A pack sets its own
+in `<theme-tokens>`:
+
+```xml
+<theme-tokens>--tr-state-info-tint: #dbe7f9; --tr-state-info-tint-text: #1a5fb4;</theme-tokens>
+```
+
+The fallback `tag` reads them: `accent` the solid pair, `warning`,
+`success` and `error` the tint pair (`success` was drawn in the accent
+before; now it's green). Defining these names means a `var()` fallback
+an app wrote for them no longer applies; an app that wants its own
+colour sets the token.
+
 ### Per-theme styles
 
 ```css

@@ -6,6 +6,9 @@
 
 #import "TRIcon.h"
 #import <objc/runtime.h>
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+#endif
 
 /* -isTemplate/-setTemplate: exist on macOS and newer libs-gui only; older
    NSImage.h doesn't declare them, and ARC refuses an undeclared selector
@@ -320,6 +323,79 @@ BOOL TRIconImageIsSymbolic(NSImage *image)
   return image != nil && [objc_getAssociatedObject(image, &kTRIconSymbolicKey) boolValue];
 }
 
+/* Names the theme lacks, remembered (0.14, GNUstep): GNUstep doesn't
+   remember a miss, so each +imageNamed: miss searched the disk again,
+   about 12 ms, on every build and resize (mail-client, Mail under
+   Cromatica). A theme change starts afresh, and so does registering any
+   image by name (-[NSImage setName:], wrapped once here: it calls the
+   original, then forgets), so an image an app names later is found.
+   TRIconForgetMissingNames() does it by hand (images added another way).
+   Hits aren't kept here: AppKit keeps them. Cocoa remembers misses
+   itself: nothing is cached there. */
+static NSMutableSet *gTRMissingImages;
+static NSString *gTRMissingTheme;
+
+#ifdef GNUSTEP
+static IMP gTROrigSetName;
+static BOOL TRSetNameForgetting(id self, SEL _cmd, NSString *name)
+{
+  BOOL ok = ((BOOL (*)(id, SEL, NSString *))gTROrigSetName)(self, _cmd, name);
+  if (name != nil) TRIconForgetMissingNames();
+  return ok;
+}
+
+static void TRWatchImageNames(void)
+{
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    Method m = class_getInstanceMethod([NSImage class], @selector(setName:));
+    if (m != NULL) gTROrigSetName = method_setImplementation(m, (IMP)TRSetNameForgetting);
+  });
+}
+#endif
+
+static NSString *TRIconThemeKey(void)
+{
+#ifdef GNUSTEP
+  return [[GSTheme theme] name] ?: @"";
+#else
+  return @"";
+#endif
+}
+
+static NSImage *TRThemeImageNamed(NSString *name)
+{
+  if ([name length] == 0) return nil;
+#ifndef GNUSTEP
+  return [NSImage imageNamed: name];
+#else
+  TRWatchImageNames();
+  @synchronized ([NSImage class])
+    {
+      NSString *theme = TRIconThemeKey();
+      if (gTRMissingImages == nil || ![theme isEqualToString: gTRMissingTheme])
+        {
+          gTRMissingImages = [NSMutableSet set];
+          gTRMissingTheme = [theme copy];
+        }
+      if ([gTRMissingImages containsObject: name]) return nil;
+    }
+  NSImage *img = [NSImage imageNamed: name];
+  if (img == nil)
+    @synchronized ([NSImage class]) { [gTRMissingImages addObject: name]; }
+  return img;
+#endif
+}
+
+void TRIconForgetMissingNames(void)
+{
+  @synchronized ([NSImage class])
+    {
+      gTRMissingImages = nil;
+      gTRMissingTheme = nil;
+    }
+}
+
 NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
 {
   if ([icon length] == 0) return nil;
@@ -328,16 +404,16 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
   if (k >= 0)
     {
       NSString *sym = kTRIconSymbolic[k];
-      if (mirrored && TRIconIsDirectional(k)) themed = [NSImage imageNamed: [sym stringByAppendingString: @"-rtl"]];
-      if (themed == nil) themed = [NSImage imageNamed: sym];
+      if (mirrored && TRIconIsDirectional(k)) themed = TRThemeImageNamed([sym stringByAppendingString: @"-rtl"]);
+      if (themed == nil) themed = TRThemeImageNamed(sym);
     }
   else
     {
       /* Any other name is the theme's: GNOME symbolic names as written
          (mail-attachment-symbolic) or without the suffix. */
-      themed = [NSImage imageNamed: icon];
+      themed = TRThemeImageNamed(icon);
       if (themed == nil && ![icon hasSuffix: @"-symbolic"])
-        themed = [NSImage imageNamed: [icon stringByAppendingString: @"-symbolic"]];
+        themed = TRThemeImageNamed([icon stringByAppendingString: @"-symbolic"]);
       if (themed == nil) return nil;
     }
   if (themed != nil && k >= 0 && size > 0)
@@ -371,7 +447,7 @@ NSImage *TRIconImage(NSString *icon, CGFloat size, BOOL mirrored)
         [(id<TRTemplateImage>)c setTemplate: YES];
       /* A GNOME symbolic image (our kinds' names are all -symbolic, and so
          is any name we found by adding the suffix) is a shape to tint. */
-      BOOL symbolic = tmpl || k >= 0 || [icon hasSuffix: @"-symbolic"] || [NSImage imageNamed: icon] == nil;
+      BOOL symbolic = tmpl || k >= 0 || [icon hasSuffix: @"-symbolic"] || TRThemeImageNamed(icon) == nil;
       if (symbolic) objc_setAssociatedObject(c, &kTRIconSymbolicKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       return c;
     }

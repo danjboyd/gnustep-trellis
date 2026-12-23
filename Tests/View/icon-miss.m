@@ -3,7 +3,7 @@
    remember a miss, so each +[NSImage imageNamed:] miss searched the disk,
    about 12 ms, twice for a plain name; 5.8 of 18.3 s of stalls). Counts
    +imageNamed: calls through a test-only swizzle. A name the app
-   registers later is found after TRIconForgetMissingNames().
+   names later (-setName:) is found.
    Prints ICONMISS OK. */
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
@@ -31,9 +31,6 @@ static NSUInteger Asked(NSArray *names)
   for (NSString *s in names) n += [gAsked countForObject: s];
   return n;
 }
-
-/* Declared here until the header has it (the test came first). */
-extern void TRIconForgetMissingNames(void) __attribute__((weak));
 
 int main(void)
 {
@@ -71,14 +68,17 @@ int main(void)
       Expect("the plain miss behind a -symbolic hit is asked once", [gAsked countForObject: @"tr-found"] <= 1);
       Expect("...and the image is found each time", TRIconImage(@"tr-found", 16, NO) != nil);
 
-      /* An image the app registers after a miss. */
+      /* An image the app registers after a miss: naming it is enough. */
       Expect("a name not yet registered: nil", TRIconImage(@"tr-late-icon", 16, NO) == nil);
       NSImage *late = [[NSImage alloc] initWithSize: NSMakeSize(16, 16)];
       [late setName: @"tr-late-icon"];
-      Expect("TRIconForgetMissingNames() exists", TRIconForgetMissingNames != NULL);
-      if (TRIconForgetMissingNames) TRIconForgetMissingNames();
-      Expect("after TRIconForgetMissingNames() a name registered later is found",
+      Expect("an image named after a miss is found (-setName: forgets the misses)",
              TRIconImage(@"tr-late-icon", 16, NO) != nil);
+      [gAsked removeAllObjects];
+      TRIconImage(@"tr-no-such-icon", 16, NO);
+      TRIconForgetMissingNames();
+      TRIconImage(@"tr-no-such-icon", 16, NO);
+      Expect("TRIconForgetMissingNames() asks again", Asked(fam) >= 3);
 
       printf(gFail ? "ICONMISS FAIL\n" : "ICONMISS OK\n");
     }

@@ -34,6 +34,11 @@ NSString * _Nullable TRIconSymbolicName(NSString *icon);
    size points; mirrored for right-to-left. Another name: the theme's
    image by that name (or name-symbolic), else nil. */
 NSImage * _Nullable TRIconImage(NSString *icon, CGFloat size, BOOL mirrored);
+/* Since 0.14 (GNUstep) a name the theme lacks is looked up once per
+   theme, not on every build and resize. Naming an image (-setName:)
+   forgets the misses, so it's found; call this when images arrive some
+   other way (a bundle added later). */
+void TRIconForgetMissingNames(void);
 
 /* What <label icon=…> makes (since 0.13 a class of its own): the icon is
    drawn again at the view's laid-out size, so a 64px empty-state icon is

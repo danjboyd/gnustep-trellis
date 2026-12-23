@@ -123,7 +123,12 @@ the user's settings. trellis-render refuses to run without it.
   on a command says what it does, for a theme that colours each command
   (Cromatica); the bar's `more-tone=` is More's; Trellis's own drawing
   ignores them. `priority="1"` keeps a command visible longer than
-  those with less (0 by default; equal ones go from the end). A bar
+  those with less (0 by default, negatives allowed; equal ones go from
+  the end). Rank every command you want kept, not only the one: with
+  `Reply priority="2"`, `Done priority="1"`, `Reply all priority="-1"`
+  the narrowest bar is Reply | More, and Reply all is the first to go
+  (Done alone at 1 would push an unranked Reply out first; a
+  `kind="primary"` command always stays). A bar
   never grows wider than its segments, even under `flex: 1`. A pack's
   `--tr-action-bar-item-padding` (12px a side) and
   `--tr-action-bar-seam` (0; room between two commands for a theme's

@@ -447,5 +447,11 @@ This builds on `--tokens-only`.
   (`-trellisPrimarySegment`), filled with the accent unless the theme
   draws it; "More" is the last segment, a menu of the overflowed items,
   and the primary never overflows. A titled command shows its title only
-  (its icon is for the menu). Known gap: the control is one focus stop,
-  not one per region.
+  (its icon is for the menu). For a theme that colours each command
+  (Cromatica, ask 13726): `tone=` on a command (the state names; More's
+  is the bar's `more-tone=`), read per segment with
+  `-trellisToneForSegment:`; `--tr-action-bar-item-padding` and
+  `--tr-action-bar-seam` in the pack's `<theme-tokens>` make room for
+  its seams; `priority=` says which commands stay visible longest; the
+  bar's frame is never wider than its segments. Known gap: the control
+  is one focus stop, not one per region.

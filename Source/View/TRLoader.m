@@ -2198,6 +2198,12 @@ void TRConsumeLooseRelease(void);
 
 void TRSetActionArgument(NSView *view, NSString *argument);
 
+/* tone= on an <action-bar> command: the state names (--tr-state-*). */
+NSArray<NSString *> *TRActionBarTones(void)
+{
+  return @[ @"neutral", @"info", @"accent", @"success", @"warning", @"error", @"draft", @"attention" ];
+}
+
 @implementation TRActionBar
 {
   NSArray<NSDictionary *> *_items;   /* title, image, action, arg, enabled, primary */
@@ -2205,6 +2211,15 @@ void TRSetActionArgument(NSView *view, NSString *argument);
   NSArray<NSNumber *> *_shown, *_hidden;   /* item indexes */
   NSMenu *_menu;
   BOOL _applied;
+  NSString *_moreTone;
+}
+
+- (void)tr_setMoreTone:(NSString *)tone { _moreTone = [tone copy]; }
+
+static CGFloat TRActionBarToken(NSString *name, CGFloat dflt)
+{
+  NSString *v = [TRMarkupDocument builtinCustomProperties][name];
+  return [v length] ? MAX(0, [v doubleValue]) : dflt;
 }
 
 - (void)tr_setItems:(NSArray<NSDictionary *> *)items owner:(id)owner
@@ -2233,7 +2248,7 @@ static NSFont *TRActionBarBold(NSFont *f)
   for (NSFont *font in @[ f, TRActionBarBold(f) ])
     w = MAX(w, [title ?: @"" sizeWithAttributes: @{NSFontAttributeName: font}].width);
   if ([title length] == 0) return image ? 34 : 24;
-  return ceil(w) + 24;
+  return ceil(w) + 2 * TRActionBarToken(@"--tr-action-bar-item-padding", 12);
 }
 
 - (CGFloat)tr_widthOfItem:(NSUInteger)i
@@ -2249,7 +2264,8 @@ static NSFont *TRActionBarBold(NSFont *f)
 - (CGFloat)tr_arrangeForWidth:(CGFloat)width shown:(NSArray **)shownOut hidden:(NSArray **)hiddenOut
 {
   NSUInteger n = [_items count];
-  CGFloat all = 2;
+  CGFloat seam = TRActionBarToken(@"--tr-action-bar-seam", 0);
+  CGFloat all = 2 + (n > 1 ? seam * (n - 1) : 0);
   for (NSUInteger i = 0; i < n; i++) all += [self tr_widthOfItem: i];
   NSMutableArray *shown = [NSMutableArray array], *hidden = [NSMutableArray array];
   if (all <= width + 0.5 || n == 0)
@@ -2259,17 +2275,28 @@ static NSFont *TRActionBarBold(NSFont *f)
       if (hiddenOut) *hiddenOut = hidden;
       return all;
     }
+  /* The primary always; then by priority= (higher stays longer), equal
+     ones in order, until one doesn't fit. Shown in markup order. */
   NSUInteger primary = NSNotFound;
   for (NSUInteger i = 0; i < n; i++) if ([_items[i][@"primary"] boolValue]) { primary = i; break; }
-  CGFloat used = 2 + [self tr_moreWidth] + (primary != NSNotFound ? [self tr_widthOfItem: primary] : 0);
-  BOOL full = NO;
-  for (NSUInteger i = 0; i < n; i++)
+  NSMutableIndexSet *keep = [NSMutableIndexSet indexSet];
+  CGFloat used = 2 + [self tr_moreWidth];
+  if (primary != NSNotFound) { [keep addIndex: primary]; used += [self tr_widthOfItem: primary] + seam; }
+  NSMutableArray *order = [NSMutableArray array];
+  for (NSUInteger i = 0; i < n; i++) if (i != primary) [order addObject: @(i)];
+  NSArray *items = _items;
+  [order sortWithOptions: NSSortStable usingComparator: ^NSComparisonResult(NSNumber *a, NSNumber *b) {
+    NSInteger pa = [items[[a unsignedIntegerValue]][@"priority"] integerValue], pb = [items[[b unsignedIntegerValue]][@"priority"] integerValue];
+    return pa > pb ? NSOrderedAscending : pa < pb ? NSOrderedDescending : NSOrderedSame;
+  }];
+  for (NSNumber *i in order)
     {
-      if (i == primary) { [shown addObject: @(i)]; continue; }
-      CGFloat w = [self tr_widthOfItem: i];
-      if (!full && used + w <= width + 0.5) { [shown addObject: @(i)]; used += w; }
-      else { full = YES; [hidden addObject: @(i)]; }
+      CGFloat w = [self tr_widthOfItem: [i unsignedIntegerValue]] + seam;
+      if (used + w > width + 0.5) break;
+      [keep addIndex: [i unsignedIntegerValue]];
+      used += w;
     }
+  for (NSUInteger i = 0; i < n; i++) [([keep containsIndex: i] ? shown : hidden) addObject: @(i)];
   if (shownOut) *shownOut = shown;
   if (hiddenOut) *hiddenOut = hidden;
   return used;
@@ -2285,6 +2312,7 @@ static NSFont *TRActionBarBold(NSFont *f)
   _applied = YES;
   BOOL more = [hidden count] > 0;
   NSInteger count = (NSInteger)[shown count] + (more ? 1 : 0);
+  CGFloat seam = TRActionBarToken(@"--tr-action-bar-seam", 0);
   [self setSegmentCount: count];
   id cell = [self cell];
   BOOL tips = [cell respondsToSelector: @selector(setToolTip:forSegment:)];
@@ -2297,7 +2325,7 @@ static NSFont *TRActionBarBold(NSFont *f)
          (a segment draws an image over its label). An icon alone shows. */
       NSImage *img = [title length] ? nil : it[@"image"];
       [self setImage: img forSegment: s];
-      [self setWidth: [self tr_widthOfTitle: title image: img] forSegment: s];
+      [self setWidth: [self tr_widthOfTitle: title image: img] + (s < count - 1 ? seam : 0) forSegment: s];
       [self setEnabled: [it[@"enabled"] boolValue] forSegment: s];
       if (tips) [cell setToolTip: ([title length] ? title : it[@"tooltip"]) forSegment: s];
     }
@@ -2334,8 +2362,18 @@ static NSFont *TRActionBarBold(NSFont *f)
   return NSMakeSize([self tr_arrangeForWidth: width shown: NULL hidden: NULL], s.height);
 }
 
+/* No wider than its segments: a bar given more room (flex: 1) keeps its
+   own width, at the start, as a theme paints its silhouette to the
+   view's bounds (mail-client: Cromatica stretched the last segment). */
+- (CGFloat)tr_clampedWidth:(CGFloat)width
+{
+  if (_items == nil) return width;
+  return MIN(width, ceil([self tr_arrangeForWidth: width shown: NULL hidden: NULL]));
+}
+
 - (void)setFrameSize:(NSSize)size
 {
+  size.width = [self tr_clampedWidth: size.width];
   [super setFrameSize: size];
   if (_items) [self tr_fitWidth: size.width];
 }
@@ -2343,8 +2381,20 @@ static NSFont *TRActionBarBold(NSFont *f)
 /* GNUstep's -setFrame: doesn't go through -setFrameSize:. */
 - (void)setFrame:(NSRect)frame
 {
+  CGFloat w = [self tr_clampedWidth: NSWidth(frame)];
+  if ([self userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionRightToLeft) frame.origin.x += NSWidth(frame) - w;
+  frame.size.width = w;
   [super setFrame: frame];
-  if (_items) [self tr_fitWidth: NSWidth(frame)];
+  if (_items) [self tr_fitWidth: w];
+}
+
+/* The theme's colour for a segment, by what its command does (tone=,
+   one of the state names); More's is the bar's more-tone=. Nil: none. */
+- (NSString *)trellisToneForSegment:(NSInteger)segment
+{
+  if (segment < 0) return nil;
+  if ((NSUInteger)segment < [_shown count]) return _items[[_shown[(NSUInteger)segment] unsignedIntegerValue]][@"tone"];
+  return (_menu && segment == [self segmentCount] - 1) ? _moreTone : nil;
 }
 
 - (NSInteger)trellisPrimarySegment
@@ -2391,7 +2441,7 @@ static NSFont *TRActionBarBold(NSFont *f)
   for (NSDictionary *it in _items)
     {
       NSMutableDictionary *d = [NSMutableDictionary dictionary];
-      for (NSString *k in @[ @"title", @"action", @"arg", @"icon", @"enabled", @"primary" ])
+      for (NSString *k in @[ @"title", @"action", @"arg", @"icon", @"enabled", @"primary", @"tone", @"priority" ])
         if (it[k]) d[k] = it[k];
       [a addObject: d];
     }
@@ -5253,6 +5303,27 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (ca[@"tooltip"]) it[@"tooltip"] = ca[@"tooltip"];
           it[@"enabled"] = @(!ca[@"enabled"] || TRYes(ca[@"enabled"]));
           it[@"primary"] = @(k != nil);
+          if (ca[@"tone"])
+            {
+              if (![TRActionBarTones() containsObject: ca[@"tone"]])
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<action-bar> <button tone=\"%@\">: use %@",
+                                                        ca[@"tone"], [TRActionBarTones() componentsJoinedByString: @", "]);
+                  return nil;
+                }
+              it[@"tone"] = ca[@"tone"];
+            }
+          if (ca[@"priority"])
+            {
+              NSScanner *sc = [NSScanner scannerWithString: ca[@"priority"]];
+              NSInteger pr = 0;
+              if (![sc scanInteger: &pr] || ![sc isAtEnd])
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<action-bar> <button priority=\"%@\">: a whole number (higher stays visible longer; 0 by default)", ca[@"priority"]);
+                  return nil;
+                }
+              it[@"priority"] = @(pr);
+            }
           if ([ca[@"icon"] length])
             {
               it[@"icon"] = ca[@"icon"];
@@ -5266,7 +5337,14 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (error) *error = TRLoadError(doc, e, @"<action-bar> has no <button>s");
           return nil;
         }
+      if (a[@"more-tone"] && ![TRActionBarTones() containsObject: a[@"more-tone"]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<action-bar more-tone=\"%@\">: use %@",
+                                                a[@"more-tone"], [TRActionBarTones() componentsJoinedByString: @", "]);
+          return nil;
+        }
       TRActionBar *ab = [[TRActionBar alloc] initWithFrame: NSMakeRect(0, 0, 100, 24)];
+      [ab tr_setMoreTone: a[@"more-tone"]];
       [ab tr_setItems: items owner: owner];
       NSString *ts = TRKindDirective(@"action-bar", a[@"kind"] ?: @"default", @"theme-style");
       if ([ts length] == 0 && a[@"kind"]) ts = TRKindDirective(@"action-bar", @"default", @"theme-style");

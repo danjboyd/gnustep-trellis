@@ -305,7 +305,14 @@ TR_EXTERN void TRUpdateThemeTokens(void);
 /* Where its focus ring goes (bounds coordinates): round the segments,
    not a frame stretched wider (flex: 1). */
 - (NSRect)trellisFocusRingRect;
+/* A segment's tone= (what its command does: neutral, info, accent,
+   success, warning, error, draft or attention), for a theme that colours
+   each command; More's is the bar's more-tone=. Nil when none is set.
+   Trellis's own drawing ignores it. */
+- (nullable NSString *)trellisToneForSegment:(NSInteger)segment;
 @end
+/* The tone= values an <action-bar> command takes. */
+TR_EXTERN NSArray<NSString *> *TRActionBarTones(void);
 
 /* An NSScrollView whose document view is a Trellis column.
    scrollsHorizontally (<scroll horizontal="auto">, since 0.13.1): the

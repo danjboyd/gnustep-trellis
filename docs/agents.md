@@ -118,7 +118,16 @@ the user's settings. trellis-render refuses to run without it.
   say when nothing is selected), `setTrellisCommandEnabled:atIndex:`,
   `setTrellisCommandArgument:forAction:` (the message the commands act
   on), and `trellisCommands` lists them (title, action, arg, icon,
-  enabled, primary) for an app that mirrors them in a toolbar.
+  enabled, primary, tone, priority) for an app that mirrors them in a
+  toolbar. `tone="info|success|warning|attention|…"` (the state names)
+  on a command says what it does, for a theme that colours each command
+  (Cromatica); the bar's `more-tone=` is More's; Trellis's own drawing
+  ignores them. `priority="1"` keeps a command visible longer than
+  those with less (0 by default; equal ones go from the end). A bar
+  never grows wider than its segments, even under `flex: 1`. A pack's
+  `--tr-action-bar-item-padding` (12px a side) and
+  `--tr-action-bar-seam` (0; room between two commands for a theme's
+  seam) set the segments' widths.
 - **Hiding (since 0.5):** `hidden` (or `hidden="yes"`) starts an element
   hidden; in code, `[box setHidden: NO forSubview: view]` shows it again.
   A hidden view is laid out as if `display: none`, but its style is left

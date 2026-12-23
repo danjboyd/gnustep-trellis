@@ -459,6 +459,10 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     @"--tr-control-height": @"22px", @"--tr-field-height": @"22px", @"--tr-scroller-width": @"15px",
     @"--tr-space-xs": @"2px", @"--tr-space-s": @"4px", @"--tr-space-m": @"8px", @"--tr-space-l": @"12px",
     @"--tr-space-xl": @"20px",
+    /* <action-bar> (0.14): room each side of a command's label, and a
+       theme's seam between two commands (Cromatica's curved one). */
+    @"--tr-action-bar-item-padding": @"12px",
+    @"--tr-action-bar-seam": @"0px",
     @"--tr-radius-s": @"4px", @"--tr-radius": @"6px", @"--tr-radius-l": @"10px",
     @"--tr-text": @"CanvasText", @"--tr-surface": @"Canvas", @"--tr-window": @"-tr-window-background",
     @"--tr-muted": @"GrayText", @"--tr-border": @"-tr-separator", @"--tr-accent": @"AccentColor",

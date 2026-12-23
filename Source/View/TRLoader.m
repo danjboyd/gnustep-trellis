@@ -2598,11 +2598,22 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
   [pc addItemWithTitle: @"More"];
   for (NSMenuItem *mi in [_menu itemArray]) [[pc menu] addItem: [mi copy]];
   [pc setFont: [self font]];
+  /* Below the bar (mail-client: a new cell's default edge put it over
+     what's above, on an unflipped bar). */
+  [pc setPreferredEdge: [self isFlipped] ? NSMaxYEdge : NSMinYEdge];
   _morePopUp = pc;
   [pc attachPopUpWithFrame: [self tr_rectForSegment: segment] inView: self];
   NSMenuView *mv = (NSMenuView *)[[pc menu] menuRepresentation];
   for (NSInteger j = 1; j < [[pc menu] numberOfItems]; j++)
     if (TRMenuChoosable([pc menu], j)) { [mv setHighlightedItemIndex: j]; break; }
+}
+
+/* Key equivalents run before keyDown:, so a window's Escape button
+   (Mail's drawer Close) took Escape while More's menu was open. */
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+  if ([self trellisOpenOverflowMenu] != nil && [event type] == NSKeyDown) return [self tr_menuTakesKey: event];
+  return [super performKeyEquivalent: event];
 }
 
 - (BOOL)tr_menuTakesKey:(NSEvent *)event

@@ -25,6 +25,7 @@
 - (NSRect)trellisFocusRingRect;
 - (NSString *)trellisToneForSegment:(NSInteger)segment;
 - (NSInteger)trellisFocusedSegment;
+- (NSMenu *)trellisOpenOverflowMenu;
 - (void)setTrellisCommandEnabled:(BOOL)enabled atIndex:(NSUInteger)index;
 - (NSUInteger)setTrellisCommandsEnabled:(BOOL)enabled forAction:(NSString *)action;
 - (NSUInteger)setTrellisCommandArgument:(NSString *)arg forAction:(NSString *)action;
@@ -446,6 +447,53 @@ int main(void)
         Expect("other keys (j, Return) go on up the responder chain", [catcher->keys isEqual: @"j\r"]);
         [w8 makeFirstResponder: nil];
         Expect("out of focus, no command is marked", has && [b8 trellisFocusedSegment] == -1);
+
+        /* More from the keyboard (mail-client: Space on More opened
+           nothing in Mail): its menu opens under it with the first item
+           highlighted; Up and Down move, Return chooses, Escape closes;
+           no key reaches the app while it's open. */
+        [r8 setFrame: NSMakeRect(0, 0, 150, 60)];
+        [r8 layoutTrellis];
+        [w8 makeFirstResponder: nil];
+        [w8 makeFirstResponder: b8];
+        printf("     narrow keyboard bar: %s + More[%s]\n", [Join([b8 trellisVisibleTitles]) UTF8String], [Join([b8 trellisOverflowTitles]) UTF8String]);
+        [b8 keyDown: Key(w8, Arrow(NSEndFunctionKey))];
+        NSInteger moreSeg = [b8 segmentCount] - 1;
+        BOOL onMore = has && [b8 trellisFocusedSegment] == moreSeg && [[b8 labelForSegment: moreSeg] isEqual: @"More"];
+        Expect("End marks More", onMore);
+        BOOL canOpen = [b8 respondsToSelector: @selector(trellisOpenOverflowMenu)];
+        [o8->calls removeAllObjects];
+        [catcher->keys setString: @""];
+        if (onMore) [b8 keyDown: Key(w8, @" ")];
+        NSMenu *om = canOpen ? [b8 trellisOpenOverflowMenu] : nil;
+        NSMenuView *mv = (NSMenuView *)[om menuRepresentation];
+        BOOL shown = om && [[mv window] isVisible];
+        printf("     Space on More: menu %s, highlighted %ld of %ld\n", shown ? "open" : "not open",
+               (long)(shown ? [mv highlightedItemIndex] : -1), (long)[om numberOfItems]);
+        Expect("Space on More opens its menu", shown);
+        NSInteger first = shown ? [mv highlightedItemIndex] : -1;
+        NSString *firstOn = nil;
+        for (NSMenuItem *mi in [[b8 trellisOverflowMenu] itemArray]) if ([mi isEnabled]) { firstOn = [mi title]; break; }
+        Expect("...with the first enabled command highlighted (Reply all is off: Forward)",
+               shown && first >= 0 && [[[om itemAtIndex: first] title] isEqual: firstOn] && [firstOn isEqual: @"Forward"]);
+        [b8 keyDown: Key(w8, Arrow(NSDownArrowFunctionKey))];
+        NSInteger second = shown ? [mv highlightedItemIndex] : -1;
+        Expect("Down moves to the next command", shown && second > first);
+        [b8 keyDown: Key(w8, @"j")];
+        Expect("while it's open no key reaches the app", [catcher->keys length] == 0);
+        NSString *chosen = second >= 0 ? [[om itemAtIndex: second] title] : nil;
+        [b8 keyDown: Key(w8, @"\r")];
+        printf("     Return chose %s: %s\n", [chosen UTF8String] ?: "(none)", [[o8->calls componentsJoinedByString: @", "] UTF8String]);
+        Expect("Return chooses it (its command runs) and closes the menu",
+               [o8->calls count] == 1 && ![[mv window] isVisible] && [b8 trellisOpenOverflowMenu] == nil);
+        Expect("...and the mark stays on More", has && [b8 trellisFocusedSegment] == moreSeg);
+        [o8->calls removeAllObjects];
+        [b8 keyDown: Key(w8, @" ")];
+        NSMenu *om2 = canOpen ? [b8 trellisOpenOverflowMenu] : nil;
+        [b8 keyDown: Key(w8, Arrow(0x1b))];
+        Expect("Escape closes it without a command", om2 != nil && [b8 trellisOpenOverflowMenu] == nil
+               && ![[[om2 menuRepresentation] window] isVisible] && [o8->calls count] == 0);
+        [w8 makeFirstResponder: nil];
 
         /* <segmented>: the same keys; Space selects. */
         Owner *o9 = [Owner new];

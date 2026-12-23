@@ -24,6 +24,7 @@
 - (NSArray<NSDictionary *> *)trellisCommands;
 - (NSRect)trellisFocusRingRect;
 - (NSString *)trellisToneForSegment:(NSInteger)segment;
+- (NSInteger)trellisFocusedSegment;
 - (void)setTrellisCommandEnabled:(BOOL)enabled atIndex:(NSUInteger)index;
 - (NSUInteger)setTrellisCommandsEnabled:(BOOL)enabled forAction:(NSString *)action;
 - (NSUInteger)setTrellisCommandArgument:(NSString *)arg forAction:(NSString *)action;
@@ -60,6 +61,25 @@ static NSTimeInterval InstantClick(NSControl *c, NSPoint inControl)
   return took;
 }
 typedef NSSegmentedControl<ABar> TestBar;
+
+/* Keys that go on up the responder chain land here. */
+@interface Catcher : NSResponder
+{
+@public
+  NSMutableString *keys;
+}
+@end
+@implementation Catcher
+- (void)keyDown:(NSEvent *)e { [keys appendString: [e charactersIgnoringModifiers] ?: @"?"]; }
+@end
+
+static NSEvent *Key(NSWindow *w, NSString *chars)
+{
+  return [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                      windowNumber: [w windowNumber] context: nil characters: chars charactersIgnoringModifiers: chars
+                         isARepeat: NO keyCode: 0];
+}
+static NSString *Arrow(unichar c) { return [NSString stringWithCharacters: &c length: 1]; }
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -377,6 +397,71 @@ int main(void)
         Expect("--tr-action-bar-item-padding (20 a side) and --tr-action-bar-seam (10 between) widen the segments",
                fabs([b7 widthForSegment: 0] - (before0 + 16 + 10)) < 0.5 && fabs([b7 widthForSegment: 5] - (beforeLast + 16)) < 0.5);
         [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
+
+      /* The keyboard (mail-client: Tab reached the bar, then nothing could
+         be pressed). Left and Right move a focus mark between enabled
+         segments, Home and End to the ends, Space presses the marked one;
+         every other key (Mail's J, K, E, R and Return) goes on up. */
+      {
+        Owner *o8 = [Owner new];
+        TRBoxView *r8 = Load(@"<column style=\"align-items: flex-start\"><action-bar id=\"b2\">"
+                             @"<button action=\"reply:\">Reply</button><button action=\"replyAll:\" enabled=\"no\">Reply all</button>"
+                             @"<button action=\"forward:\">Forward</button><button action=\"archive:\">Done</button>"
+                             @"</action-bar></column>", o8, &err);
+        NSWindow *w8 = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 300, 600, 60) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [w8 setReleasedWhenClosed: NO];
+        [w8 setContentView: r8];
+        [r8 setFrame: NSMakeRect(0, 0, 600, 60)];
+        [r8 layoutTrellis];
+        Catcher *catcher = [Catcher new];
+        catcher->keys = [NSMutableString string];
+        [r8 setNextResponder: catcher];
+        TestBar *b8 = (TestBar *)[TRLoader viewWithIdentifier: @"b2" inView: r8];
+        [w8 makeKeyAndOrderFront: nil];
+        BOOL took = [w8 makeFirstResponder: b8];
+        BOOL has = [b8 respondsToSelector: @selector(trellisFocusedSegment)];
+        Expect("the bar takes focus, marking its first command", took && has && [b8 trellisFocusedSegment] == 0);
+        NSString *right = Arrow(NSRightArrowFunctionKey), *left = Arrow(NSLeftArrowFunctionKey);
+        [b8 keyDown: Key(w8, right)];
+        Expect("Right skips the disabled Reply all (Forward)", has && [b8 trellisFocusedSegment] == 2);
+        [b8 keyDown: Key(w8, @" ")];
+        Expect("Space presses the marked command (forward)", [[o8->calls lastObject] isEqual: @"forward(-)"]);
+        BOOL any = NO;
+        for (NSInteger i = 0; i < [b8 segmentCount]; i++) any = any || [b8 isSelectedForSegment: i];
+        Expect("...and leaves nothing selected", !any);
+        [b8 keyDown: Key(w8, Arrow(NSEndFunctionKey))];
+        Expect("End goes to the last (Done)", has && [b8 trellisFocusedSegment] == 3);
+        [b8 keyDown: Key(w8, right)];
+        Expect("Right at the end stays", has && [b8 trellisFocusedSegment] == 3);
+        [b8 keyDown: Key(w8, Arrow(NSHomeFunctionKey))];
+        [b8 keyDown: Key(w8, left)];
+        Expect("Home goes to the first; Left there stays", has && [b8 trellisFocusedSegment] == 0);
+        NSRect ring = [b8 respondsToSelector: @selector(trellisFocusRingRect)] ? [b8 trellisFocusRingRect] : NSZeroRect;
+        Expect("the ring goes round the marked command only", fabs(NSWidth(ring) - [b8 widthForSegment: 0]) < 3);
+        [catcher->keys setString: @""];
+        [b8 keyDown: Key(w8, @"j")];
+        [b8 keyDown: Key(w8, @"\r")];
+        Expect("other keys (j, Return) go on up the responder chain", [catcher->keys isEqual: @"j\r"]);
+        [w8 makeFirstResponder: nil];
+        Expect("out of focus, no command is marked", has && [b8 trellisFocusedSegment] == -1);
+
+        /* <segmented>: the same keys; Space selects. */
+        Owner *o9 = [Owner new];
+        TRBoxView *r9 = Load(@"<column style=\"align-items: flex-start\"><segmented id=\"b3\" action=\"reply:\">"
+                             @"<item>One</item><item>Two</item><item>Three</item></segmented></column>", o9, &err);
+        [w8 setContentView: r9];
+        [r9 setFrame: NSMakeRect(0, 0, 600, 60)];
+        [r9 layoutTrellis];
+        NSSegmentedControl *s9 = (NSSegmentedControl *)[TRLoader viewWithIdentifier: @"b3" inView: r9];
+        [w8 makeFirstResponder: s9];
+        [s9 keyDown: Key(w8, right)];
+        [s9 keyDown: Key(w8, right)];
+        [s9 keyDown: Key(w8, @" ")];
+        Expect("<segmented>: Right, Right, Space selects Three and sends the action",
+               [s9 selectedSegment] == 2 && [o9->calls count] == 1);
+        [w8 orderOut: nil];
       }
 
       /* A primary that isn't first stays visible when the rest overflow. */

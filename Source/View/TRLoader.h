@@ -290,6 +290,21 @@ TR_EXTERN void TRUpdateThemeTokens(void);
 @property (nonatomic, readonly, nullable) NSMenu *trellisOverflowMenu;
 /* What a click on a segment does: send its command, or open More. */
 - (void)trellisActivateSegment:(NSInteger)segment;
+/* The commands as loaded and since changed, in order: title, action,
+   arg, icon (its name), enabled and primary (for an app that mirrors
+   them elsewhere, a toolbar). */
+@property (nonatomic, readonly) NSArray<NSDictionary<NSString *, id> *> *trellisCommands;
+/* Turn commands on or off after load (all of them when action is nil);
+   returns how many matched. A disabled command's segment and menu item
+   are disabled and send nothing. */
+- (void)setTrellisCommandEnabled:(BOOL)enabled atIndex:(NSUInteger)index;
+- (NSUInteger)setTrellisCommandsEnabled:(BOOL)enabled forAction:(nullable NSString *)action;
+/* A new arg= for commands (all of them when action is nil): the message
+   a reader's bar acts on changes with the selection. */
+- (NSUInteger)setTrellisCommandArgument:(nullable NSString *)arg forAction:(nullable NSString *)action;
+/* Where its focus ring goes (bounds coordinates): round the segments,
+   not a frame stretched wider (flex: 1). */
+- (NSRect)trellisFocusRingRect;
 @end
 
 /* An NSScrollView whose document view is a Trellis column.

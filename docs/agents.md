@@ -114,6 +114,11 @@ the user's settings. trellis-render refuses to run without it.
   wraps, so give it `flex: 1` (or a width) in a row to let it shrink. A
   pack's `<kind element="action-bar" name="default">` styles it, and
   `-tr-theme-style` there hands the look to the theme. It's one Tab stop.
+  From code: `setTrellisCommandsEnabled:forAction:` (nil: all of them,
+  say when nothing is selected), `setTrellisCommandEnabled:atIndex:`,
+  `setTrellisCommandArgument:forAction:` (the message the commands act
+  on), and `trellisCommands` lists them (title, action, arg, icon,
+  enabled, primary) for an app that mirrors them in a toolbar.
 - **Hiding (since 0.5):** `hidden` (or `hidden="yes"`) starts an element
   hidden; in code, `[box setHidden: NO forSubview: view]` shows it again.
   A hidden view is laid out as if `display: none`, but its style is left

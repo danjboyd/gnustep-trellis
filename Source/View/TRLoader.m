@@ -1060,6 +1060,14 @@ static NSRect TRIndicatorBox(NSButton *b)
 static NSRect TRFocusRingFrame(NSView *v)
 {
   NSRect f = [v frame];
+  /* An action bar stretched wider than its segments (flex: 1): round
+     the segments (mail-client, Adwaita). */
+  if ([v respondsToSelector: @selector(trellisFocusRingRect)])
+    {
+      NSRect r = [(TRActionBar *)v trellisFocusRingRect];
+      if ([v superview]) r = [v convertRect: r toView: [v superview]];
+      return r;
+    }
   if (TRToggleKind(v) == 0) return f;
   NSRect ib = TRIndicatorBox((NSButton *)v);
   if (NSWidth(ib) <= 0 || NSHeight(ib) <= 0) return f;
@@ -2060,6 +2068,9 @@ static NSColor *TRPrimarySegmentTextColor(NSSegmentedCell *cell, NSInteger seg)
 @end
 #endif
 
+BOOL TRPressAlreadyReleased(NSEvent *down);
+void TRConsumeLooseRelease(void);
+
 @implementation TRSegmentedControl
 #ifdef GNUSTEP
 + (Class)cellClass { return [TRSegmentedCell class]; }
@@ -2098,6 +2109,73 @@ static NSColor *TRPrimarySegmentTextColor(NSSegmentedCell *cell, NSInteger seg)
       w += content + 24;
     }
   return NSMakeSize(MAX(w, cell.width), MAX(h, 24));
+}
+
+/* The segment under a point (bounds coordinates): by the set widths, the
+   rest sharing what's left equally (as the cell draws them). */
+- (NSInteger)tr_segmentAtPoint:(NSPoint)p
+{
+  NSInteger n = [self segmentCount];
+  if (n <= 0 || !NSPointInRect(p, [self bounds])) return -1;
+  CGFloat fixed = 0;
+  NSInteger free = 0;
+  for (NSInteger i = 0; i < n; i++)
+    {
+      CGFloat w = [self widthForSegment: i];
+      if (w > 0) fixed += w; else free++;
+    }
+  CGFloat share = free ? MAX(0, (NSWidth([self bounds]) - fixed) / free) : 0;
+  CGFloat x = NSMinX([self bounds]);
+  for (NSInteger i = 0; i < n; i++)
+    {
+      CGFloat w = [self widthForSegment: i];
+      if (w <= 0) w = share;
+      if (p.x < x + w) return i;
+      x += w;
+    }
+  return -1;
+}
+
+/* A click on a segment, done here: select it (one), toggle it (any), or
+   neither (momentary), then send the action. */
+- (void)tr_clickSegment:(NSInteger)i
+{
+  if (i < 0 || ![self isEnabled] || ![self isEnabledForSegment: i]) return;
+  NSSegmentSwitchTracking mode = [[self cell] trackingMode];
+  if (mode == NSSegmentSwitchTrackingSelectAny) [self setSelected: ![self isSelectedForSegment: i] forSegment: i];
+  else [self setSelectedSegment: i];
+  [self sendAction: [self action] to: [self target]];
+  if (mode == NSSegmentSwitchTrackingMomentary) [self setSelected: NO forSegment: i];
+}
+
+/* A press whose release reached the app first (libs-back: the first
+   press waits on gdnc and the X queue hands over the release before it;
+   mail-client: xdotool click 1 was lost on an <action-bar>), or the press
+   that activates the app: the tracking loop would wait for a release
+   that already went. As TRButtonMouseDown does for buttons: the click is
+   over, so act on it now. Otherwise AppKit tracks as usual. */
+- (void)mouseDown:(NSEvent *)event
+{
+  BOOL released = TRPressAlreadyReleased(event);
+  if (released || TRAppJustActivated())
+    {
+      NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
+      if (released) TRConsumeLooseRelease();
+      else
+        {
+          /* Activating: wait briefly for the release (or follow a drag). */
+          NSEvent *e = [NSApp nextEventMatchingMask: NSLeftMouseUpMask | NSLeftMouseDraggedMask
+                                          untilDate: [NSDate dateWithTimeIntervalSinceNow: 0.5]
+                                             inMode: NSEventTrackingRunLoopMode dequeue: YES];
+          while (e && [e type] == NSEventTypeLeftMouseDragged)
+            e = [NSApp nextEventMatchingMask: NSLeftMouseUpMask | NSLeftMouseDraggedMask untilDate: [NSDate distantFuture]
+                                      inMode: NSEventTrackingRunLoopMode dequeue: YES];
+          if (e) p = [self convertPoint: [e locationInWindow] fromView: nil];
+        }
+      [self tr_clickSegment: [self tr_segmentAtPoint: p]];
+      return;
+    }
+  [super mouseDown: event];
 }
 
 - (NSArray<NSString *> *)selectedTitles
@@ -2291,8 +2369,81 @@ static NSFont *TRActionBarBold(NSFont *f)
   [self trellisActivateSegment: [self selectedSegment]];
 }
 
+/* A click handled by TRSegmentedControl (an instant or activating one). */
+- (void)tr_clickSegment:(NSInteger)i
+{
+  if (i < 0 || ![self isEnabled]) return;
+  [self trellisActivateSegment: i];
+}
+
+- (NSRect)trellisFocusRingRect
+{
+  CGFloat w = 0;
+  for (NSInteger s = 0; s < [self segmentCount]; s++) w += [self widthForSegment: s];
+  NSRect b = [self bounds];
+  if (w <= 0 || w + 2 >= NSWidth(b)) return b;
+  return NSMakeRect(NSMinX(b), NSMinY(b), w + 2, NSHeight(b));
+}
+
+- (NSArray<NSDictionary *> *)trellisCommands
+{
+  NSMutableArray *a = [NSMutableArray array];
+  for (NSDictionary *it in _items)
+    {
+      NSMutableDictionary *d = [NSMutableDictionary dictionary];
+      for (NSString *k in @[ @"title", @"action", @"arg", @"icon", @"enabled", @"primary" ])
+        if (it[k]) d[k] = it[k];
+      [a addObject: d];
+    }
+  return a;
+}
+
+- (void)tr_reapply
+{
+  _applied = NO;
+  [self tr_fitWidth: NSWidth([self frame]) > 0 ? NSWidth([self frame]) : CGFLOAT_MAX];
+}
+
+- (NSUInteger)tr_setValue:(id)value forKey:(NSString *)key action:(NSString *)action index:(NSUInteger)index
+{
+  NSMutableArray *items = [_items mutableCopy];
+  NSUInteger changed = 0;
+  for (NSUInteger i = 0; i < [items count]; i++)
+    {
+      if (index != NSNotFound && i != index) continue;
+      if (action && ![items[i][@"action"] isEqual: action]) continue;
+      NSMutableDictionary *it = [items[i] mutableCopy];
+      if (value) it[key] = value; else [it removeObjectForKey: key];
+      items[i] = it;
+      changed++;
+    }
+  if (changed) { _items = items; [self tr_reapply]; }
+  return changed;
+}
+
+- (void)setTrellisCommandEnabled:(BOOL)enabled atIndex:(NSUInteger)index
+{
+  if (index < [_items count]) [self tr_setValue: @(enabled) forKey: @"enabled" action: nil index: index];
+}
+
+- (NSUInteger)setTrellisCommandsEnabled:(BOOL)enabled forAction:(NSString *)action
+{
+  return [self tr_setValue: @(enabled) forKey: @"enabled" action: action index: NSNotFound];
+}
+
+- (NSUInteger)setTrellisCommandArgument:(NSString *)arg forAction:(NSString *)action
+{
+  return [self tr_setValue: [arg copy] forKey: @"arg" action: action index: NSNotFound];
+}
+
 - (void)trellisActivateSegment:(NSInteger)segment
 {
+  /* GNUstep's momentary tracking leaves the segment selected: clear it
+     first, as the command may rebuild or resize the bar (mail-client: the
+     highlight stayed, then sat on another command after a resize). */
+  for (NSInteger s = 0; s < [self segmentCount]; s++)
+    if ([self isSelectedForSegment: s]) [self setSelected: NO forSegment: s];
+  [self setNeedsDisplay: YES];
   if (segment < 0) return;
   if ((NSUInteger)segment < [_shown count])
     {
@@ -5104,6 +5255,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           it[@"primary"] = @(k != nil);
           if ([ca[@"icon"] length])
             {
+              it[@"icon"] = ca[@"icon"];
               NSImage *img = TRIconImage(ca[@"icon"], 16, TRIconRightToLeft(c));
               if (img) it[@"image"] = img;
             }

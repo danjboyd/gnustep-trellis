@@ -23,6 +23,7 @@
 - (NSString *)GSThemeStyle;
 - (NSArray<NSDictionary *> *)trellisCommands;
 - (NSRect)trellisFocusRingRect;
+- (NSString *)trellisToneForSegment:(NSInteger)segment;
 - (void)setTrellisCommandEnabled:(BOOL)enabled atIndex:(NSUInteger)index;
 - (NSUInteger)setTrellisCommandsEnabled:(BOOL)enabled forAction:(NSString *)action;
 - (NSUInteger)setTrellisCommandArgument:(NSString *)arg forAction:(NSString *)action;
@@ -315,6 +316,67 @@ int main(void)
           }
         else
           Expect("TRActionBar has setTrellisCommandsEnabled:forAction:", NO);
+      }
+
+      /* Daniel's pick for Mail under Cromatica (ask 13726): a colour per
+         command by what it does (tone=, the state names), room for the
+         theme's seams (pack tokens), which commands stay longest
+         (priority=), and the bar no wider than its segments under flex: 1
+         (Cromatica paints the last segment out to the frame). */
+      {
+        Owner *o6 = [Owner new];
+        NSString *six = @"<button action=\"reply:\" tone=\"info\">Reply</button>"
+                        @"<button action=\"replyAll:\" tone=\"info\">Reply all</button>"
+                        @"<button action=\"forward:\" tone=\"info\">Forward</button>"
+                        @"<button action=\"junk:\" tone=\"warning\">Needs me</button>"
+                        @"<button action=\"archive:\" tone=\"success\" priority=\"1\">Done</button>"
+                        @"<button action=\"snooze:\" tone=\"attention\">Move</button>";
+        TRBoxView *r6 = Load([NSString stringWithFormat: @"<row><action-bar id=\"b2\" more-tone=\"attention\" style=\"flex: 1\">%@</action-bar></row>", six], o6, &err);
+        if (r6 == nil) printf("     load: %s\n", [[err localizedDescription] UTF8String]);
+        TestBar *b6 = r6 ? (TestBar *)[TRLoader viewWithIdentifier: @"b2" inView: r6] : nil;
+        [r6 setFrame: NSMakeRect(0, 0, 900, 40)];
+        [r6 layoutTrellis];
+        CGFloat segs = 0;
+        for (NSInteger i = 0; i < [b6 segmentCount]; i++) segs += [b6 widthForSegment: i];
+        printf("     flex: 1 in 900: frame %g, segments %g\n", NSWidth([b6 frame]), segs);
+        Expect("flex: 1 leaves the bar's frame at its segments' width (a theme paints to the frame)",
+               b6 && NSWidth([b6 frame]) <= segs + 2.5 && NSWidth([b6 frame]) >= segs);
+        BOOL tones = [b6 respondsToSelector: @selector(trellisToneForSegment:)];
+        Expect("tone= per command: Reply info, Needs me warning, Done success, Move attention",
+               tones && [[b6 trellisToneForSegment: 0] isEqual: @"info"] && [[b6 trellisToneForSegment: 3] isEqual: @"warning"]
+               && [[b6 trellisToneForSegment: 4] isEqual: @"success"] && [[b6 trellisToneForSegment: 5] isEqual: @"attention"]);
+        Expect("...listed in trellisCommands", tones && [[b6 trellisCommands][4][@"tone"] isEqual: @"success"]);
+
+        /* Narrow: Done (priority 1) stays; Reply all goes before it. */
+        CGFloat w3 = 0;
+        for (NSInteger i = 0; i < 3; i++) w3 += [b6 widthForSegment: i];   /* about Reply, Reply all, Forward */
+        [r6 setFrame: NSMakeRect(0, 0, w3 + 10, 40)];
+        [r6 layoutTrellis];
+        NSArray *v6 = [b6 trellisVisibleTitles];
+        printf("     priority at %g: %s + More[%s]\n", w3 + 10, [Join(v6) UTF8String], [Join([b6 trellisOverflowTitles]) UTF8String]);
+        Expect("priority=\"1\" keeps Done visible while others go to More", [v6 containsObject: @"Done"] && [[b6 trellisOverflowTitles] count] > 0);
+        Expect("...in markup order", [v6 count] < 2 || [v6 indexOfObject: @"Done"] == [v6 count] - 1 || ![v6 containsObject: @"Move"]);
+        Expect("More takes more-tone= (attention)", tones && [[b6 trellisToneForSegment: [b6 segmentCount] - 1] isEqual: @"attention"]);
+        NSString *te = LoadError(@"<action-bar><button action=\"reply:\" tone=\"petrol\">R</button></action-bar>");
+        Expect("a bad tone is a load error naming the list", te && [te rangeOfString: @"attention"].location != NSNotFound);
+        Expect("a bad priority is a load error", LoadError(@"<action-bar><button action=\"reply:\" priority=\"high\">R</button></action-bar>") != nil);
+
+        /* The theme's seams: pack tokens widen each segment. */
+        [r6 setFrame: NSMakeRect(0, 0, 1200, 40)];
+        [r6 layoutTrellis];
+        CGFloat before0 = [b6 widthForSegment: 0], beforeLast = [b6 widthForSegment: 5];
+        TRRolePack *sp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><theme-tokens>--tr-action-bar-item-padding: 20px; --tr-action-bar-seam: 10px;</theme-tokens></components>"
+                                                          name: @"seam pack" error: &err];
+        [TRRolePack registerPack: sp forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *r7 = Load([NSString stringWithFormat: @"<row><action-bar id=\"b3\">%@</action-bar></row>", six], [Owner new], &err);
+        [r7 setFrame: NSMakeRect(0, 0, 1200, 40)];
+        [r7 layoutTrellis];
+        TestBar *b7 = (TestBar *)[TRLoader viewWithIdentifier: @"b3" inView: r7];
+        printf("     seam pack: Reply %g -> %g, Move (last) %g -> %g\n", before0, [b7 widthForSegment: 0], beforeLast, [b7 widthForSegment: 5]);
+        Expect("--tr-action-bar-item-padding (20 a side) and --tr-action-bar-seam (10 between) widen the segments",
+               fabs([b7 widthForSegment: 0] - (before0 + 16 + 10)) < 0.5 && fabs([b7 widthForSegment: 5] - (beforeLast + 16)) < 0.5);
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       }
 
       /* A primary that isn't first stays visible when the rest overflow. */

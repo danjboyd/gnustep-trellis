@@ -21,7 +21,43 @@
 - (NSMenu *)trellisOverflowMenu;
 - (void)trellisActivateSegment:(NSInteger)segment;
 - (NSString *)GSThemeStyle;
+- (NSArray<NSDictionary *> *)trellisCommands;
+- (NSRect)trellisFocusRingRect;
+- (void)setTrellisCommandEnabled:(BOOL)enabled atIndex:(NSUInteger)index;
+- (NSUInteger)setTrellisCommandsEnabled:(BOOL)enabled forAction:(NSString *)action;
+- (NSUInteger)setTrellisCommandArgument:(NSString *)arg forAction:(NSString *)action;
 @end
+
+/* A click whose release reached the app before its press (libs-back:
+   the first press waits on gdnc and the X queue delivers the release
+   first; xdotool click 1 in Mail). The release goes through the app;
+   the press goes to the control. A release far outside is queued after
+   1 s so the old tracking loop ends instead of waiting for ever. */
+/* Returns how long the press took to be handled. */
+static NSTimeInterval InstantClick(NSControl *c, NSPoint inControl)
+{
+  NSWindow *w = [c window];
+  NSPoint p = [c convertPoint: inControl toView: nil];
+  NSTimeInterval ts = [[NSProcessInfo processInfo] systemUptime];
+  NSEvent *up = [NSEvent mouseEventWithType: NSLeftMouseUp location: p modifierFlags: 0 timestamp: ts
+                               windowNumber: [w windowNumber] context: nil eventNumber: 1 clickCount: 1 pressure: 0];
+  NSEvent *down = [NSEvent mouseEventWithType: NSLeftMouseDown location: p modifierFlags: 0 timestamp: ts + 0.001
+                                 windowNumber: [w windowNumber] context: nil eventNumber: 2 clickCount: 1 pressure: 1];
+  NSEvent *far = [NSEvent mouseEventWithType: NSLeftMouseUp location: NSMakePoint(-500, -500) modifierFlags: 0 timestamp: ts + 1
+                                windowNumber: [w windowNumber] context: nil eventNumber: 3 clickCount: 1 pressure: 0];
+  [NSApp sendEvent: up];
+  NSTimer *t = [NSTimer timerWithTimeInterval: 1.0 repeats: NO block: ^(NSTimer *x) { [NSApp postEvent: far atStart: NO]; }];
+  [[NSRunLoop currentRunLoop] addTimer: t forMode: NSDefaultRunLoopMode];
+  [[NSRunLoop currentRunLoop] addTimer: t forMode: NSEventTrackingRunLoopMode];
+  NSTimeInterval t0 = [NSDate timeIntervalSinceReferenceDate];
+  [c mouseDown: down];
+  NSTimeInterval took = [NSDate timeIntervalSinceReferenceDate] - t0;
+  /* Drain what's left (the queued release) so it can't reach later checks. */
+  NSEvent *e;
+  while ((e = [NSApp nextEventMatchingMask: NSLeftMouseUpMask untilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]
+                                    inMode: NSDefaultRunLoopMode dequeue: YES])) { }
+  return took;
+}
 typedef NSSegmentedControl<ABar> TestBar;
 
 static int gFail = 0;
@@ -192,6 +228,93 @@ int main(void)
                [acc redComponent], [acc greenComponent], [acc blueComponent]);
         Expect("the primary segment is filled with the accent", near(p0, acc));
         Expect("...and the next one isn't", !near(p1, acc));
+      }
+
+      /* Mail's trial (mail-client): an instant click (release before
+         press) acts; no segment stays selected after a command; the
+         focus ring covers the segments, not a flex-stretched frame. */
+      {
+        [owner->calls removeAllObjects];
+        [win orderFront: nil];
+        CGFloat mid = [bar widthForSegment: 0] + [bar widthForSegment: 1] / 2;   /* Reply All */
+        NSTimeInterval took = InstantClick(bar, NSMakePoint(mid, NSHeight([bar bounds]) / 2));
+        printf("     instant click: %s, in %.2f s\n", [[owner->calls componentsJoinedByString: @", "] UTF8String], took);
+        Expect("an instant click (release first) sends the segment's command at once", [owner->calls containsObject: @"replyAll(m1)"] && took < 0.5);
+        BOOL any = NO;
+        for (NSInteger i = 0; i < [bar segmentCount]; i++) any = any || [bar isSelectedForSegment: i];
+        Expect("...and leaves no segment selected", !any);
+        [bar setSelected: YES forSegment: 2];   /* as GNUstep's momentary tracking leaves it */
+        [bar trellisActivateSegment: 2];
+        any = NO;
+        for (NSInteger i = 0; i < [bar segmentCount]; i++) any = any || [bar isSelectedForSegment: i];
+        Expect("a command clears the momentary selection before it's sent", !any);
+
+        /* A plain segmented control takes the instant click too. */
+        Owner *o4 = [Owner new];
+        TRBoxView *r4 = Load(@"<column style=\"align-items: flex-start\"><segmented id=\"b3\" action=\"reply:\">"
+                             @"<item>One</item><item>Two</item></segmented></column>", o4, &err);
+        NSWindow *w4 = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 200, 300, 60) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [w4 setReleasedWhenClosed: NO];
+        [w4 setContentView: r4];
+        [r4 setFrame: NSMakeRect(0, 0, 300, 60)];
+        [r4 layoutTrellis];
+        [w4 orderFront: nil];
+        [r4 display];
+        NSSegmentedControl *sc = (NSSegmentedControl *)[TRLoader viewWithIdentifier: @"b3" inView: r4];
+        NSTimeInterval took4 = InstantClick(sc, NSMakePoint(NSWidth([sc bounds]) * 0.75, NSHeight([sc bounds]) / 2));
+        printf("     <segmented> instant click: segment %ld, %lu sent, in %.2f s\n", (long)[sc selectedSegment], (unsigned long)[o4->calls count], took4);
+        Expect("<segmented>: an instant click selects the segment and sends the action at once",
+               [sc selectedSegment] == 1 && [o4->calls count] == 1 && took4 < 0.5);
+        [w4 orderOut: nil];
+
+        /* The bar stretched by flex: 1 in a row. */
+        Owner *o5 = [Owner new];
+        TRBoxView *r5 = Load(@"<row><action-bar id=\"b2\" style=\"flex: 1\"><button action=\"reply:\">Reply</button>"
+                             @"<button action=\"junk:\">Junk</button></action-bar></row>", o5, &err);
+        [r5 setFrame: NSMakeRect(0, 0, 600, 40)];
+        [r5 layoutTrellis];
+        NSView *b5 = [TRLoader viewWithIdentifier: @"b2" inView: r5];
+        CGFloat segs = 0;
+        for (NSInteger i = 0; i < [(NSSegmentedControl *)b5 segmentCount]; i++) segs += [(NSSegmentedControl *)b5 widthForSegment: i];
+        NSRect ring = [b5 respondsToSelector: @selector(trellisFocusRingRect)] ? [(TestBar *)b5 trellisFocusRingRect] : [b5 bounds];
+        printf("     flex: 1 bar %g wide, segments %g, ring %g\n", NSWidth([b5 frame]), segs, NSWidth(ring));
+        Expect("a stretched bar's focus ring covers its segments, not its frame", NSWidth(ring) <= segs + 4);
+      }
+
+      /* What Mail needs to adopt it: commands on and off after load,
+         their argument changed, and the list (Gumdrop mirrors them in
+         the toolbar). */
+      {
+        NSArray *cmds = [bar respondsToSelector: @selector(trellisCommands)] ? [bar trellisCommands] : nil;
+        Expect("trellisCommands lists all seven, with action, arg, icon and primary",
+               [cmds count] == 7 && [cmds[0][@"action"] isEqual: @"reply:"] && [cmds[0][@"primary"] boolValue]
+               && [cmds[3][@"icon"] isEqual: @"check"] && [cmds[0][@"arg"] isEqual: @"m1"] && [cmds[5][@"enabled"] boolValue] == NO);
+        if ([bar respondsToSelector: @selector(setTrellisCommandsEnabled:forAction:)])
+          {
+            Expect("all off (no email selected): 7 changed", [bar setTrellisCommandsEnabled: NO forAction: nil] == 7);
+            BOOL anyOn = NO;
+            for (NSInteger i = 0; i < [bar segmentCount]; i++) anyOn = anyOn || [bar isEnabledForSegment: i];
+            Expect("...and every segment is disabled", !anyOn);
+            [owner->calls removeAllObjects];
+            [bar trellisActivateSegment: 0];
+            Expect("...so nothing is sent", [owner->calls count] == 0);
+            [bar setTrellisCommandsEnabled: YES forAction: nil];
+            [bar setTrellisCommandEnabled: NO atIndex: 1];
+            Expect("one off by index (Reply All)", ![bar isEnabledForSegment: 1] && [bar isEnabledForSegment: 0]);
+            Expect("a new argument for every command (m2)", [bar setTrellisCommandArgument: @"m2" forAction: nil] == 7);
+            [bar trellisActivateSegment: 0];
+            Expect("...reaches the action (reply(m2))", [[owner->calls lastObject] isEqual: @"reply(m2)"]);
+            [root setFrame: NSMakeRect(0, 0, 330, 120)];
+            [root layoutTrellis];
+            NSMenu *m = [bar trellisOverflowMenu];
+            NSMenuItem *sn = [m numberOfItems] ? [m itemAtIndex: [m numberOfItems] - 1] : nil;
+            Expect("...and More's items (Snooze: m2)", [[sn tr_actionArgument] isEqual: @"m2"]);
+            [root setFrame: NSMakeRect(0, 0, 900, 120)];
+            [root layoutTrellis];
+          }
+        else
+          Expect("TRActionBar has setTrellisCommandsEnabled:forAction:", NO);
       }
 
       /* A primary that isn't first stays visible when the rest overflow. */

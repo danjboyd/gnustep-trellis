@@ -154,6 +154,43 @@ int main(void)
              [ds rangeOfString: @"#ff0000"].location != NSNotFound && [ds rangeOfString: @"border-radius"].location != NSNotFound);
       [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
 
+      /* Tokens too (aimanager-next: "my state colours unless the theme
+         has its own"): a --tr-* token set in @layer defaults gives way
+         where the active pack's <theme-tokens> set it; tokens the pack
+         doesn't set, and the app's own names, still apply; an ordinary
+         rule still beats the pack. */
+      {
+        NSString *css = @"@layer defaults { column { --tr-state-info: #112233; --tr-state-error: #445566; --app-ink: #778899 } }"
+                        @" .mine { --tr-state-info: #abcdef }";
+        NSString *body = @"<label id=\"ti\" style=\"color: var(--tr-state-info)\">i</label>"
+                         @"<label id=\"te\" style=\"color: var(--tr-state-error)\">e</label>"
+                         @"<label id=\"ta\" style=\"color: var(--app-ink)\">a</label>"
+                         @"<row class=\"mine\"><label id=\"tm\" style=\"color: var(--tr-state-info)\">m</label></row>";
+        NSColor *(^ink)(TRBoxView *, NSString *) = ^NSColor *(TRBoxView *b, NSString *ident) {
+          NSTextField *f = (NSTextField *)[TRLoader viewWithIdentifier: ident inView: b];
+          return [[f textColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        };
+        BOOL (^is)(NSColor *, NSString *) = ^BOOL (NSColor *c, NSString *hex) {
+          NSColor *w = [TRColorFromCSS(hex) colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          return c && w && fabs([c redComponent] - [w redComponent]) < 0.01 && fabs([c greenComponent] - [w greenComponent]) < 0.01
+            && fabs([c blueComponent] - [w blueComponent]) < 0.01;
+        };
+        TRBoxView *nb = Load(css, body);
+        Expect("no pack token: the layer's token applies (#112233)", nb && is(ink(nb, @"ti"), @"#112233"));
+        TRRolePack *tp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><theme-tokens>--tr-state-info: #00aa00;</theme-tokens></components>"
+                                                          name: @"token pack" error: &err];
+        [TRRolePack registerPack: tp forTheme: [TRRolePack activeThemeName]];
+        TRBoxView *pb = Load(css, body);
+        NSColor *ti = pb ? ink(pb, @"ti") : nil;
+        printf("     with the pack: info %.2f %.2f %.2f\n", [ti redComponent], [ti greenComponent], [ti blueComponent]);
+        Expect("the pack sets the token: the pack's wins over @layer defaults (#00aa00)", pb && is(ti, @"#00aa00"));
+        Expect("...a token the pack doesn't set stays the layer's (#445566)", pb && is(ink(pb, @"te"), @"#445566"));
+        Expect("...the app's own names stay (#778899)", pb && is(ink(pb, @"ta"), @"#778899"));
+        Expect("...and an ordinary rule still beats the pack (#abcdef)", pb && is(ink(pb, @"tm"), @"#abcdef"));
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      }
+
       /* Misplaced or other layers are load errors. */
       NSString *e1 = LoadError(@"@layer base { #a { width: 1px } }");
       Expect("another layer name is a load error naming defaults", e1 && [e1 rangeOfString: @"@layer defaults"].location != NSNotFound);

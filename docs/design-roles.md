@@ -321,6 +321,35 @@ This is parsed like a container query and evaluated against the active
 theme name. It's meant to be rare. Lint counts the blocks, and in roles
 mode it reports each one as an info finding.
 
+### An app's look below the theme's (`@layer defaults`)
+
+```css
+@layer defaults {
+  button.send { background-color: #1c71d8; color: #ffffff }
+  .count { color: var(--tr-muted) }
+}
+```
+
+Since 0.14. One app, several themes: the rules inside are the app's own
+look, and a theme's pack outranks them. The order, lowest first:
+
+1. Trellis's element defaults;
+2. the app's `@layer defaults`, by specificity then source order;
+3. the active theme's pack `kind=` declarations (an app-registered pack
+   is the active theme's first pack, so it beats the theme bundle's);
+4. the app's ordinary rules, by specificity then source order;
+5. `style=`.
+
+It's property by property: where the pack's kind sets a width but no
+colour, the layer's colour shows. Conditional rules (`@container`,
+`:hover`, `:active`) inside the layer sort before the ordinary
+conditional rules, as overlays over the base style. `defaults` is the
+only layer name; another name, a `@layer` statement without a block,
+or `@layer` inside `@container` or another `@layer` is a load error.
+Role parts are
+styled by their pack only, as before; the layer reaches what the
+document's own CSS reaches.
+
 ### A theme's surface on a box (`-tr-theme-style`)
 
 `-tr-theme-style: NAME` on any box (a `<style>` rule in a pack, or a

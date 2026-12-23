@@ -291,6 +291,15 @@ font has one (nothing otherwise); in runs it slants if there is none.
   `@container (min-width: 560px) { ... }` and `(max-width: ...)`. The
   condition tests the nearest ancestor with
   `container-type: inline-size`. Put that on your root.
+- **Your look below the theme's (since 0.14):** `@layer defaults { ... }`
+  holds rules that sit below the active theme's role pack: after
+  Trellis's element defaults, before the pack's `kind=` declarations,
+  property by property. Put the colours and metrics you want when the
+  theme has nothing to say there; a theme whose pack styles that kind
+  keeps its own look. Your ordinary rules still beat the pack, and
+  `style=` beats everything. `defaults` is the only layer name. It sits
+  at the top level of a stylesheet, not inside `@container` or another
+  `@layer`.
 - **Custom properties and tokens:** declare `--name: value` on an element
   (usually the root) and use `var(--name)` or `var(--name, fallback)` in
   any value. They inherit down the tree, and a descendant can redefine

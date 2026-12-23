@@ -51,9 +51,9 @@ int main(void)
       [NSApplication sharedApplication];
       NSError *err = nil;
 
-      /* The theme's pack: a label kind that sets a width only. */
+      /* The theme's pack: a label kind that sets a width and a colour. */
       TRRolePack *p = [TRRolePack packWithComponentsString:
-        @"<components roles-version=\"1\"><kind element=\"label\" name=\"big\">width: 90px</kind></components>"
+        @"<components roles-version=\"1\"><kind element=\"label\" name=\"caption\">width: 90px; color: #008000</kind></components>"
                                                        name: @"layer test pack" error: &err];
       if (p == nil) { printf("FAIL pack: %s\n", [[err localizedDescription] UTF8String]); return 1; }
       [TRRolePack registerPack: p forTheme: [TRRolePack activeThemeName]];
@@ -65,8 +65,8 @@ int main(void)
         @"}"
         @"#b { width: 40px }"
         @"label { height: 22px }",
-        @"<label id=\"a\" kind=\"big\">a</label>"
-        @"<label id=\"b\" kind=\"big\">b</label>"
+        @"<label id=\"a\" kind=\"caption\">a</label>"
+        @"<label id=\"b\" kind=\"caption\">b</label>"
         @"<label id=\"c\">c</label>"
         @"<label id=\"d\">d</label>");
       NSSize a = SizeOf(b, @"a"), bs = SizeOf(b, @"b"), c = SizeOf(b, @"c"), d = SizeOf(b, @"d");
@@ -82,31 +82,37 @@ int main(void)
       /* What the pack leaves alone, @layer defaults fills in, property
          by property: the kind sets the width, the layer the height. */
       TRBoxView *b2 = Load(@"@layer defaults { #e { width: 50px; height: 33px } }",
-                           @"<label id=\"e\" kind=\"big\">e</label>");
+                           @"<label id=\"e\" kind=\"caption\">e</label>");
       NSSize e = SizeOf(b2, @"e");
       Expect("property by property: width from the pack, height from @layer defaults (e: 90x33)",
              fabs(e.width - 90) < 0.5 && fabs(e.height - 33) < 0.5);
 
-      /* @theme inside it, and it inside @theme. */
-      NSString *t = [TRRolePack activeThemeName];
-      TRBoxView *b3 = Load([NSString stringWithFormat:
-        @"@layer defaults { @theme %@ { #f { height: 34px } } @theme NoSuchTheme { #f { height: 80px } } }"
-        @"@theme %@ { @layer defaults { #g { width: 44px; height: 35px } } }", t, t],
-                           @"<label id=\"f\">f</label><label id=\"g\" kind=\"big\">g</label>");
-      Expect("@theme inside @layer defaults applies under that theme (f: height 34)", fabs(SizeOf(b3, @"f").height - 34) < 0.5);
-      Expect("@layer defaults inside @theme stays below the pack (g: 90x35)",
-             fabs(SizeOf(b3, @"g").width - 90) < 0.5 && fabs(SizeOf(b3, @"g").height - 35) < 0.5);
+      /* Paint too: the pack's colour wins over the layer's; without a
+         kind the layer's colour shows. */
+      TRBoxView *bp = Load(@"@layer defaults { label { color: #800000 } }",
+                           @"<label id=\"pk\" kind=\"caption\">k</label><label id=\"pn\">n</label>");
+      NSColor *ck = [[(NSTextField *)[TRLoader viewWithIdentifier: @"pk" inView: bp] textColor]
+                      colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]];
+      NSColor *cn = [[(NSTextField *)[TRLoader viewWithIdentifier: @"pn" inView: bp] textColor]
+                      colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]];
+      printf("     kind colour %s, plain colour %s\n", [[ck description] UTF8String], [[cn description] UTF8String]);
+      Expect("the pack's kind colour beats the layer's (green, not dark red)",
+             ck && [ck greenComponent] > 0.4 && [ck redComponent] < 0.1);
+      Expect("without a kind the layer's colour shows (dark red)",
+             cn && [cn redComponent] > 0.4 && [cn greenComponent] < 0.1);
+
+      /* (No @theme on this line: the @theme nesting checks are on the 0.14 branch.) */
 
       /* Inline style= beats everything, as before. */
       TRBoxView *b4 = Load(@"@layer defaults { #h { width: 50px } }",
-                           @"<label id=\"h\" kind=\"big\" style=\"width: 60px\">h</label>");
+                           @"<label id=\"h\" kind=\"caption\" style=\"width: 60px\">h</label>");
       Expect("style= beats the pack and @layer defaults (h: width 60)", fabs(SizeOf(b4, @"h").width - 60) < 0.5);
 
       /* Large stylesheets are parsed once and shared: the layer survives. */
       NSMutableString *big = [NSMutableString stringWithString: @"@layer defaults { #i { width: 50px; height: 36px } }"];
       for (int k = 0; k < 120; k++) [big appendFormat: @".unused-class-%d { min-width: %dpx }", k, k];
-      TRBoxView *b5 = Load(big, @"<label id=\"i\" kind=\"big\">i</label><label id=\"j\" class=\"j\">j</label>");
-      TRBoxView *b6 = Load(big, @"<label id=\"i\" kind=\"big\">i</label>");
+      TRBoxView *b5 = Load(big, @"<label id=\"i\" kind=\"caption\">i</label><label id=\"j\" class=\"j\">j</label>");
+      TRBoxView *b6 = Load(big, @"<label id=\"i\" kind=\"caption\">i</label>");
       Expect("in a shared (large) stylesheet the layer still sits below the pack (i: 90x36, twice)",
              fabs(SizeOf(b5, @"i").width - 90) < 0.5 && fabs(SizeOf(b5, @"i").height - 36) < 0.5
              && fabs(SizeOf(b6, @"i").width - 90) < 0.5 && fabs(SizeOf(b6, @"i").height - 36) < 0.5);

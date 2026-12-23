@@ -182,6 +182,7 @@ typedef NS_ENUM(NSInteger, TRPseudoKind) {
   NSUInteger specificity, order, line;
   NSUInteger pos;       /* its selector's offset in the source */
   BOOL structural;      /* a compound has a structural pseudo-class */
+  BOOL defaults;        /* in @layer defaults: below the pack's kinds */
 }
 @end
 @implementation TRRule
@@ -308,6 +309,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSMutableDictionary<NSString *, NSMutableArray *> *_rulesById, *_rulesByClass, *_rulesByType;
   NSMutableArray *_rulesAnywhere;
   NSUInteger _indexedRuleCount;
+  BOOL _parseDefaults;                 /* inside @layer defaults while parsing */
 }
 @end
 
@@ -1016,7 +1018,7 @@ static NSCache *gTRParsedCSS;
         {
           TRRule *r = _rules[k], *p = [TRRule new];
           p->compounds = r->compounds; p->declarations = r->declarations; p->condition = r->condition;
-          p->specificity = r->specificity; p->structural = r->structural;
+          p->specificity = r->specificity; p->structural = r->structural; p->defaults = r->defaults;
           p->pos = r->pos - offset;   /* relative to the stylesheet */
           [protos addObject: p];
         }
@@ -1027,7 +1029,7 @@ static NSCache *gTRParsedCSS;
     {
       TRRule *r = [TRRule new];
       r->compounds = p->compounds; r->declarations = p->declarations; r->condition = p->condition;
-      r->specificity = p->specificity; r->structural = p->structural;
+      r->specificity = p->specificity; r->structural = p->structural; r->defaults = p->defaults;
       r->order = [_rules count];
       r->pos = offset + p->pos;
       NSUInteger l, cc;
@@ -1091,6 +1093,26 @@ static NSCache *gTRParsedCSS;
             return [self failAt: offset + i message: @"@zoom takes (min-scale: N) or (max-scale: N), not %@", c];
           if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
         }
+      else if ([prelude hasPrefix: @"@layer"]
+               && ([prelude length] == 6 || [[NSCharacterSet whitespaceAndNewlineCharacterSet]
+                                               characterIsMember: [prelude characterAtIndex: 6]]))
+        {
+          /* @layer defaults { ... } (0.14): the app's own look, below the
+             active theme's pack. Its rules come after Trellis's element
+             defaults and before the pack's kind= declarations, so a theme
+             that styles a kind keeps it and these fill in the rest;
+             ordinary rules still beat the pack. The one layer name. */
+          NSString *name = [[prelude substringFromIndex: 6]
+            stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if (![name isEqualToString: @"defaults"])
+            return [self failAt: offset + i message: @"only @layer defaults is supported (the app's look, below the theme's pack), not '%@'", prelude];
+          if (cond != nil || _parseDefaults)
+            return [self failAt: offset + i message: @"@layer defaults must be at the top level of a stylesheet"];
+          _parseDefaults = YES;
+          BOOL ok = [self tr_parseCSS: body offset: bodyOffset condition: nil];
+          _parseDefaults = NO;
+          if (!ok) return NO;
+        }
       else if ([prelude hasPrefix: @"@"])
         return [self failAt: offset + i message: @"unsupported at-rule %@", prelude];
       else
@@ -1137,6 +1159,7 @@ static NSCache *gTRParsedCSS;
               r->compounds = compounds;
               r->declarations = decls;
               r->condition = ruleCond;
+              r->defaults = _parseDefaults;
               r->specificity = spec;
               r->order = [_rules count];
               r->pos = offset + i;
@@ -1175,12 +1198,13 @@ static NSString *TRElementDefaults(NSString *name)
 }
 
 /* Conditional rules sort after unconditional ones (they are overlays
-   applied after layout, on top of the base style); then specificity, then
-   source order. */
+   applied after layout, on top of the base style); then @layer defaults
+   before the rest; then specificity, then source order. */
 static NSInteger TRCompareRules(id x, id y, void *ctx)
 {
   TRRule *a = x, *b = y;
   if ((a->condition != nil) != (b->condition != nil)) return a->condition ? NSOrderedDescending : NSOrderedAscending;
+  if (a->defaults != b->defaults) return a->defaults ? NSOrderedAscending : NSOrderedDescending;
   if (a->specificity != b->specificity) return a->specificity < b->specificity ? NSOrderedAscending : NSOrderedDescending;
   return a->order < b->order ? NSOrderedAscending : (a->order > b->order ? NSOrderedDescending : NSOrderedSame);
 }
@@ -1276,6 +1300,32 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
       m->_declarations = def;
       [out addObject: m];
     }
+  if (_rulesAnywhere == nil || _indexedRuleCount != [_rules count]) [self indexRules];
+  NSMutableArray *candidates = [NSMutableArray array];
+  NSString *ident = e->_attributes[@"id"];
+  if (ident) [candidates addObjectsFromArray: _rulesById[ident] ?: @[]];
+  NSArray *classes = [e classes];
+  for (NSUInteger i = 0; i < [classes count]; i++)
+    if ([classes indexOfObject: classes[i]] == i)   /* "a a": the bucket once */
+      [candidates addObjectsFromArray: _rulesByClass[classes[i]] ?: @[]];
+  [candidates addObjectsFromArray: _rulesByType[e->_name] ?: @[]];
+  [candidates addObjectsFromArray: _rulesAnywhere];
+  NSMutableArray *matched = [NSMutableArray array];
+  for (TRRule *r in candidates)
+    if (TRMatchFrom(r->compounds, (NSInteger)[r->compounds count] - 1, e))
+      [matched addObject: r];
+  [matched sortUsingFunction: TRCompareRules context: NULL];
+  /* @layer defaults (0.14): after the element defaults, before the
+     pack's kind= declarations. */
+  for (TRRule *r in matched)
+    if (r->defaults && r->condition == nil)
+      {
+        TRMatchedDeclarations *m = [TRMatchedDeclarations new];
+        m->_declarations = r->declarations;
+        m->_line = r->line;
+        m->_structural = r->structural;
+        [out addObject: m];
+      }
   NSString *kind = e->_attributes[@"kind"];
   /* A <view-switcher>'s kind says what it switches: view (the default:
      how the items are shown) is its pack's "default" kind (the macOS pack
@@ -1305,23 +1355,9 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
       m->_line = e->_line;
       [out addObject: m];
     }
-  if (_rulesAnywhere == nil || _indexedRuleCount != [_rules count]) [self indexRules];
-  NSMutableArray *candidates = [NSMutableArray array];
-  NSString *ident = e->_attributes[@"id"];
-  if (ident) [candidates addObjectsFromArray: _rulesById[ident] ?: @[]];
-  NSArray *classes = [e classes];
-  for (NSUInteger i = 0; i < [classes count]; i++)
-    if ([classes indexOfObject: classes[i]] == i)   /* "a a": the bucket once */
-      [candidates addObjectsFromArray: _rulesByClass[classes[i]] ?: @[]];
-  [candidates addObjectsFromArray: _rulesByType[e->_name] ?: @[]];
-  [candidates addObjectsFromArray: _rulesAnywhere];
-  NSMutableArray *matched = [NSMutableArray array];
-  for (TRRule *r in candidates)
-    if (TRMatchFrom(r->compounds, (NSInteger)[r->compounds count] - 1, e))
-      [matched addObject: r];
-  [matched sortUsingFunction: TRCompareRules context: NULL];
   for (TRRule *r in matched)
     {
+      if (r->defaults && r->condition == nil) continue;   /* emitted before the kind */
       TRMatchedDeclarations *m = [TRMatchedDeclarations new];
       m->_declarations = r->declarations;
       m->_condition = r->condition;

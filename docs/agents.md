@@ -342,6 +342,19 @@ font has one (nothing otherwise); in runs it slants if there is none.
   custom property set inside `@container` applies only inside that block
   (write the `var()` uses there too, as above). `var()` works inside
   `calc()` and the other math functions: `calc(var(--gap) * 2)`.
+- **States from code (since 0.14):** to change how a loaded element
+  looks when its state changes, flip a class and let the stylesheet
+  (and the theme's pack) style it, rather than setting colours in code:
+  `[box setTrellisClass: @"unread" enabled: YES forSubview: row]`. The
+  cascade runs again for that element and everything inside it, so
+  `.unread .title { ... }` follows, and removing the class takes its
+  declarations away. Styles you set from code on those views are
+  dropped; set them again after. Parts inside a role refuse it (their
+  pack styles them). When you do set styles from code,
+  `setStyleDeclarations:` resolves `var(--tr-state-error)` and
+  `var(--x, fallback)` against the theme's tokens at the time of the
+  call; an unknown token without a fallback drops that declaration and
+  logs it.
 - **Unknown properties and bad values are errors,** with `file:line:col`.
 
 ## 4. Where Trellis is not the browser

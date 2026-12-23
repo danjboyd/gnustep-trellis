@@ -293,6 +293,20 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   return NO;
 }
 
+@implementation TRMarkupElement (TRInternalClasses)
+- (BOOL)tr_isCopy { return _source != nil; }
+- (void)tr_setClassAttribute:(NSString *)value
+{
+  if (value) _attributes[@"class"] = [value copy];
+  else [_attributes removeObjectForKey: @"class"];
+  if (value && ![_attributeOrder containsObject: @"class"]) [_attributeOrder addObject: @"class"];
+  if (!value) [_attributeOrder removeObject: @"class"];
+  _classes = nil;
+  _classesSource = nil;
+  _cascades = nil;
+}
+@end
+
 /* ------------------------------------------------------------------ */
 #pragma mark Document
 
@@ -1507,4 +1521,11 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
   return d;
 }
 
+@end
+
+@implementation TRMarkupDocument (TRInternalClasses)
+- (void)tr_forgetCachedStyles
+{
+  [_customCache removeAllObjects];
+}
 @end

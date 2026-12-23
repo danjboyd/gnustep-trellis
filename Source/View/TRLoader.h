@@ -283,6 +283,25 @@ TR_EXTERN void TRUpdateThemeTokens(void);
 @property (nonatomic) BOOL scrollsHorizontally;
 @end
 
+/* Classes from code (since 0.14). An element loaded from markup gains or
+   loses a class, and the cascade runs again for it and everything inside
+   it: rules that now match add their declarations, rules that no longer
+   match take theirs away (the style is rebuilt, not merged), descendant
+   and @container rules follow, style= still wins. Use it for states a
+   theme's pack or your stylesheet should style (.unread, .danger) rather
+   than setting colours from code. view is the receiver or any view
+   inside it that was loaded from markup. Styles set from code on the
+   restyled views (-setStyleDeclarations:) are dropped: set them again
+   after. NO for a view not loaded from markup, a part inside a role (its
+   pack styles it; the document's rules don't reach it), or a name that
+   isn't a single class name (letters, digits, - and _). */
+@interface TRBoxView (TRTrellisClasses)
+- (BOOL)setTrellisClass:(NSString *)name enabled:(BOOL)enabled forSubview:(NSView *)view
+    TR_SWIFT_NAME(setTrellisClass(_:enabled:forSubview:));
+/* The view's classes now, or nil when it wasn't loaded from markup. */
+- (nullable NSArray<NSString *> *)trellisClassesForSubview:(NSView *)view;
+@end
+
 TR_ASSUME_NONNULL_END
 
 #endif

@@ -13,11 +13,6 @@
 #import "TRLoader.h"
 #import "TRRoles.h"
 
-/* Until the header declares them (this test came first). */
-@interface TRBoxView (TRTrellisClassesTestForward)
-- (BOOL)setTrellisClass:(NSString *)name enabled:(BOOL)enabled forSubview:(NSView *)view;
-- (NSArray<NSString *> *)trellisClassesForSubview:(NSView *)view;
-@end
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -69,6 +64,7 @@ int main(void)
         @" .card.wide { width: 200px; }"
         @" .wide .inner { width: 150px; }"
         @" .flag { width: 30px; }"
+        @" .hot { color: #ff0000; font-weight: bold; }"
         @" .danger { background-color: var(--tr-state-error); }"
         @" @container (min-width: 10px) { .tall { height: 44px; } }"
         @"</style>"
@@ -107,6 +103,12 @@ int main(void)
         Expect("a class on a plain element applies (u 30 wide)",
                [BoxOf(@"u") setTrellisClass: @"flag" enabled: YES forSubview: V(@"u")] && fabs(W(@"u") - 30) < 0.5);
 
+        NSTextField *uf = (NSTextField *)V(@"u");
+        NSColor *was = [uf textColor];
+        [BoxOf(@"u") setTrellisClass: @"hot" enabled: YES forSubview: uf];
+        Expect("a class's text colour reaches a label (red)", Same([uf textColor], TRColorFromCSS(@"#ff0000")));
+        [BoxOf(@"u") setTrellisClass: @"hot" enabled: NO forSubview: uf];
+        Expect("...and goes when the class does (the label's own colour again)", Same([uf textColor], was));
         Expect("an @container rule follows a class from code (card 44 tall)",
                [cb setTrellisClass: @"tall" enabled: YES forSubview: V(@"c")] && fabs(H(@"c") - 44) < 0.5);
         Expect("...and goes with it (20 tall)",

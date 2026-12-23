@@ -2739,8 +2739,82 @@ static void TRNoteShadowSpills(TRBoxView *b);
   if (before == nil || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
 }
 
+/* var() in a style set from code (0.14): resolved now against the token
+   table (the running theme's tokens, its pack's included), with the
+   fallback where one is given and the token isn't defined. A declaration
+   whose var() resolves to nothing is dropped and logged once per token;
+   the rest apply. A theme change doesn't re-resolve it: set it again. */
+static NSString *TRResolveCodeVars(NSString *decls)
+{
+  if ([decls rangeOfString: @"var("].location == NSNotFound) return decls;
+  NSDictionary *vars = [TRMarkupDocument builtinCustomProperties];
+  static NSMutableSet *warned;
+  NSMutableArray *keep = [NSMutableArray array];
+  NSUInteger n = [decls length], start = 0;
+  int depth = 0;
+  for (NSUInteger i = 0; i <= n; i++)
+    {
+      unichar ch = i < n ? [decls characterAtIndex: i] : ';';
+      if (ch == '(') { depth++; continue; }
+      if (ch == ')') { if (depth > 0) depth--; continue; }
+      if (ch != ';' || depth != 0) continue;
+      NSString *piece = [decls substringWithRange: NSMakeRange(start, i - start)];
+      start = i + 1;
+      NSString *missing = nil;
+      for (int pass = 0; pass < 8 && missing == nil && [piece rangeOfString: @"var("].location != NSNotFound; pass++)
+        {
+          NSRange r = [piece rangeOfString: @"var(" options: NSBackwardsSearch];   /* innermost first */
+          NSUInteger j = NSMaxRange(r), d = 1, m = [piece length];
+          while (j < m && d) { unichar c = [piece characterAtIndex: j++]; if (c == '(') d++; else if (c == ')') d--; }
+          if (d) { missing = @"(unclosed var())"; break; }
+          NSString *inner = [piece substringWithRange: NSMakeRange(NSMaxRange(r), j - 1 - NSMaxRange(r))];
+          NSRange comma = [inner rangeOfString: @","];
+          NSString *name = [(comma.location == NSNotFound ? inner : [inner substringToIndex: comma.location])
+                             stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          NSString *fb = comma.location == NSNotFound ? nil
+            : [[inner substringFromIndex: NSMaxRange(comma)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          NSString *value = vars[name] ?: fb;
+          if (value == nil) { missing = name; break; }
+          piece = [piece stringByReplacingCharactersInRange: NSMakeRange(r.location, j - r.location) withString: value];
+        }
+      if (missing != nil)
+        {
+          @synchronized ([TRBoxView class])
+            {
+              if (warned == nil) warned = [NSMutableSet set];
+              if (![warned containsObject: missing])
+                {
+                  [warned addObject: missing];
+                  NSLog(@"Trellis: var(%@) in a style set from code isn't a token here and has no fallback; "
+                        @"dropped \"%@\"", missing, [piece stringByTrimmingCharactersInSet:
+                                                      [NSCharacterSet whitespaceAndNewlineCharacterSet]]);
+                }
+            }
+          continue;
+        }
+      [keep addObject: piece];
+    }
+  return [keep componentsJoinedByString: @";"];
+}
+
+/* Classes set from code (0.14): a subview's style back to the default,
+   no conditions, before the loader runs its cascade again. nil: this
+   box's own. */
+- (void)trellisResetStyleForSubview:(NSView *)view
+{
+  TRNode *n = view ? [self nodeForSubview: view] : _node;
+  if (n == nil) return;
+  n->_conditions = nil;
+  n->_baseStyle = nil;
+  n->_matchedMask = 0;
+  n.style = [TRStyle new];
+  if (view) [_signatures removeObjectForKey: view];
+  [self scheduleLayout];
+}
+
 - (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error
 {
+  declarations = TRResolveCodeVars(declarations);
   NSString *before = [self layoutPending] ? nil : TRLayoutText(_node.style);
   BOOL ok = TRNodeApplyDeclarations(_node, declarations, error);
   [self trellisStyleDidChange];
@@ -2913,6 +2987,7 @@ static void TRNoteShadowSpills(TRBoxView *b);
 
 - (BOOL)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view error:(NSError **)error
 {
+  declarations = TRResolveCodeVars(declarations);
   TRNode *n = [self nodeForSubview: view];
   if (n == nil)
     {
@@ -2993,7 +3068,7 @@ static void TRSyncScrollMeasure(TRNode *n, NSView *view)
 - (BOOL)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
                       error:(NSError **)error
 {
-  BOOL ok = [_node addConditionalStyle: declarations when: condition error: error];
+  BOOL ok = [_node addConditionalStyle: TRResolveCodeVars(declarations) when: condition error: error];
   [self scheduleLayout];
   return ok;
 }
@@ -3008,7 +3083,7 @@ static void TRSyncScrollMeasure(TRNode *n, NSView *view)
                                           userInfo: @{NSLocalizedDescriptionKey: @"not a subview of this box"}];
       return NO;
     }
-  BOOL ok = [n addConditionalStyle: declarations when: condition error: error];
+  BOOL ok = [n addConditionalStyle: TRResolveCodeVars(declarations) when: condition error: error];
   [self scheduleLayout];
   return ok;
 }

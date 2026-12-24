@@ -25,6 +25,11 @@
 #import <objc/message.h>
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
+
+/* TRWindowHeader's: the controls it put in the toolbar or title bar. */
+@protocol TRInstalledKeyViewItems
+- (NSArray<NSView *> *)trellisInstalledKeyViewItems;
+@end
 #endif
 
 #ifdef GNUSTEP
@@ -3307,6 +3312,13 @@ static void TRSetEnabledImpl(NSView *view, BOOL enabled)
 
 static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
 {
+  /* A <window-header> (hidden itself): the controls it put in the toolbar
+     or the title bar, in its place. */
+  if ([v respondsToSelector: @selector(trellisInstalledKeyViewItems)])
+    {
+      for (NSView *item in [(id<TRInstalledKeyViewItems>)v trellisInstalledKeyViewItems]) TRCollectKeyViews(item, out);
+      return;
+    }
   if ([v isHidden]) return;
   if ([v isKindOfClass: [TRBoxView class]])
     {
@@ -3553,7 +3565,8 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
     {
       NSView *text = nil;
       for (NSView *v in ordered)
-        if (([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable] && [(NSTextField *)v isEnabled])
+        if (![v isDescendantOf: self]) continue;   /* a header's search, in the toolbar: not at launch */
+        else if (([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable] && [(NSTextField *)v isEnabled])
             || ([v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isEditable]))
           { text = v; break; }
       NSView *want = text ?: (NSView *)_keyLoopSentinel;

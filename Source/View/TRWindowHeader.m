@@ -303,6 +303,37 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
    to the document but live elsewhere (here, in the toolbar). */
 - (NSArray *)trellisAuxiliaryViews { return [_items copy]; }
 
+/* The header's controls take their place in the window's one key loop
+   (TRBoxView's, which asks for them here): the items the toolbar or the
+   theme's title bar shows, in document order. On their own, outside the
+   document's tree, each wrap made a loop of its own, so Tab never left
+   them (password-manager: the search in Cromatica's title bar). */
+- (NSArray<NSView *> *)trellisInstalledKeyViewItems
+{
+  NSWindow *w = _installed;
+  if (w == nil) return @[];
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSView *item in _items)
+    if ([item window] == w && ![item isHiddenOrHasHiddenAncestor]) [out addObject: item];
+  return out;
+}
+
+/* The document's outermost box, whose loop holds this header's items. */
+- (TRBoxView *)tr_rootBox
+{
+  TRBoxView *outer = nil;
+  for (NSView *p = [self superview]; p != nil; p = [p superview])
+    if ([p isKindOfClass: [TRBoxView class]]) outer = (TRBoxView *)p;
+  return outer;
+}
+
+- (void)tr_setItemsManageKeyLoops:(BOOL)yn
+{
+  for (NSView *item in _items)
+    if ([item isKindOfClass: [TRBoxView class]] && ((TRBoxView *)item).managesKeyViewLoop != yn)
+      ((TRBoxView *)item).managesKeyViewLoop = yn;
+}
+
 /* Installed and uninstalled once the move is done, not before: taking
    the toolbar off resizes the window, which can handle events (and
    rebuild cursor rects over the whole view tree) while this header's
@@ -420,6 +451,10 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
           _order = o;
           break;
         }
+  /* The items join the document's loop, not loops of their own; it's
+     rebuilt once the toolbar holds them. */
+  [self tr_setItemsManageKeyLoops: NO];
+  [[self tr_rootBox] performSelector: @selector(recalculateTrellisKeyViewLoop) withObject: nil afterDelay: 0];
   /* No items left (a header whose commands went to a footer, or one
      that has none): the title and subtitle only, no empty command bar. */
   if ([_order count] == 0)
@@ -480,6 +515,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
     [(id<TRThemeWindowHooks>)w setGSThemeTitlebarAccessoryView: nil];
   _titlebarItem = nil;
   _relays = nil;
+  [self tr_setItemsManageKeyLoops: YES];
   [_toolbar setDelegate: nil];
   _toolbar = nil;
   _installed = nil;

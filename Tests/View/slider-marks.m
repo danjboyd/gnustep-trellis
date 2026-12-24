@@ -15,6 +15,31 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* A snapshot at one pixel per point (nearest), so the checks read the
+   same pixels at any scale factor (a 1pt ring is 2 pixels at 2x). */
+static NSBitmapImageRep *Grab(NSView *v)
+{
+  NSRect b = [v bounds];
+  NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect: b];
+  [v cacheDisplayInRect: b toBitmapImageRep: rep];
+  NSInteger w = (NSInteger)ceil(NSWidth(b)), h = (NSInteger)ceil(NSHeight(b));
+  if ([rep pixelsWide] <= w || w <= 0 || h <= 0) return rep;
+  CGFloat sx = (CGFloat)[rep pixelsWide] / w, sy = (CGFloat)[rep pixelsHigh] / h;
+  NSBitmapImageRep *out = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: w pixelsHigh: h
+                                                               bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                                              colorSpaceName: NSCalibratedRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
+  NSUInteger px[5];
+  for (NSInteger y = 0; y < h; y++)
+    for (NSInteger x = 0; x < w; x++)
+      {
+        px[0] = px[1] = px[2] = 0; px[3] = 255;
+        [rep getPixel: px atX: (NSInteger)((x + 0.5) * sx) y: (NSInteger)((y + 0.5) * sy)];
+        if ([rep samplesPerPixel] < 4) px[3] = 255;
+        [out setPixel: px atX: x y: y];
+      }
+  return out;
+}
+
 static BOOL RedNear(NSBitmapImageRep *rep, CGFloat sx, CGFloat sy, NSView *root)
 {
   for (int dx = -2; dx <= 2; dx++)
@@ -52,8 +77,7 @@ int main(void)
              p0.x < p5.x && p5.x < p1.x && p0.x >= 0 && p1.x <= NSWidth([s bounds]));
       s.marks = @[ @{@"value": @0.3, @"color": @"#ff0000", @"tip": @"Merged"} ];
       [root display];
-      NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
-      [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+      NSBitmapImageRep *rep = Grab(root);
       NSPoint m = [root convertPoint: [s tr_pointForValue: 0.3] fromView: s];
       NSPoint none = [root convertPoint: [s tr_pointForValue: 0.7] fromView: s];
       Expect("a mark is drawn on the track at its value, in its colour (and none elsewhere)",

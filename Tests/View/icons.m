@@ -32,6 +32,31 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* A snapshot at one pixel per point (nearest), so the checks read the
+   same pixels at any scale factor (a 1pt ring is 2 pixels at 2x). */
+static NSBitmapImageRep *Grab(NSView *v)
+{
+  NSRect b = [v bounds];
+  NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect: b];
+  [v cacheDisplayInRect: b toBitmapImageRep: rep];
+  NSInteger w = (NSInteger)ceil(NSWidth(b)), h = (NSInteger)ceil(NSHeight(b));
+  if ([rep pixelsWide] <= w || w <= 0 || h <= 0) return rep;
+  CGFloat sx = (CGFloat)[rep pixelsWide] / w, sy = (CGFloat)[rep pixelsHigh] / h;
+  NSBitmapImageRep *out = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: w pixelsHigh: h
+                                                               bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                                              colorSpaceName: NSCalibratedRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
+  NSUInteger px[5];
+  for (NSInteger y = 0; y < h; y++)
+    for (NSInteger x = 0; x < w; x++)
+      {
+        px[0] = px[1] = px[2] = 0; px[3] = 255;
+        [rep getPixel: px atX: (NSInteger)((x + 0.5) * sx) y: (NSInteger)((y + 0.5) * sy)];
+        if ([rep samplesPerPixel] < 4) px[3] = 255;
+        [out setPixel: px atX: x y: y];
+      }
+  return out;
+}
+
 /* The image drawn into a 32 x 32 canvas: alpha per pixel (0-255). */
 static NSData *Pixels(NSImage *img)
 {
@@ -303,8 +328,7 @@ int main(void)
     [cr setFrame: NSMakeRect(0, 0, 200, 140)];
     [cr layoutTrellis];
     [cr display];
-    NSBitmapImageRep *rep = [cr bitmapImageRepForCachingDisplayInRect: [cr bounds]];
-    [cr cacheDisplayInRect: [cr bounds] toBitmapImageRep: rep];
+    NSBitmapImageRep *rep = Grab(cr);
     /* Red and dark pixels in a rect of root's (bitmap rows run top down). */
     void (^count)(NSRect, int *, int *) = ^(NSRect r, int *red, int *dark) {
       *red = 0; *dark = 0;

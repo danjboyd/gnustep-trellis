@@ -10,12 +10,16 @@
      back, over the ring above it (a button drawn to its edges, as
      Cromatica's): the ring is drawn again after, not
      lost until Tab went away and back.
+   - an opaque view inside the focused box, reaching its edges, that
+     redraws itself (Mail's message view): the ring over it is drawn
+     again after it (mail-client).
    The window's pixels are read back after the run loop has drawn what
    was marked. Prints FOCUSQUIET OK. */
 #import <AppKit/AppKit.h>
 #import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRElementRegistry.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -48,8 +52,18 @@ NSView *TRFocusRingTarget(NSWindow *w);
 }
 @end
 
+/* A view that draws itself, opaque, to the edges of the focused box
+   (Mail's message view): its own redraw covered the ring over it. */
+@interface Opaque : NSView
+@property (nonatomic) int draws;
+@end
+@implementation Opaque
+- (BOOL)isOpaque { return YES; }
+- (void)drawRect:(NSRect)r { (void)r; self.draws++; [[NSColor whiteColor] set]; NSRectFill([self bounds]); }
+@end
+
 @interface Owner : NSObject
-@property (nonatomic, strong) id b1, b2, b3;
+@property (nonatomic, strong) id b1, b2, b3, pane, web;
 @property (nonatomic) int pressed;
 @end
 @implementation Owner
@@ -101,8 +115,17 @@ int main(void)
         @"<button id=\"b1\" action=\"press:\">First</button>"
         @"<button id=\"b2\" action=\"press:\">Second</button>"
         @"<button id=\"b3\" action=\"press:\">Third</button>"
+        @"<column id=\"pane\" style=\"height: 40px; padding: 0; align-items: stretch\"><opaque-view id=\"web\" style=\"flex: 1\"/></column>"
         @"</column>" name: @"q.trellis" error: &err];
-      TRBoxView *root = [TRLoader loadDocument: d owner: o options: nil error: &err];
+      TRElementRegistry *reg = [TRElementRegistry new];
+      [reg registerElement: @"opaque-view" props: @{} acceptsChildren: NO
+                   factory: ^NSView *(TRElementContext *c, NSError **e) {
+                     (void)c; (void)e;
+                     return [[Opaque alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+                   } error: NULL];
+      TRLoadOptions *lo = [TRLoadOptions new];
+      lo.registry = reg;
+      TRBoxView *root = [TRLoader loadDocument: d owner: o options: lo error: &err];
       KeyWindow *w = [[KeyWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 200) styleMask: NSWindowStyleMaskBorderless
                                                     backing: NSBackingStoreBuffered defer: NO];
       [w setReleasedWhenClosed: NO];
@@ -144,6 +167,23 @@ int main(void)
       printf("     press: ring before %d, after %d; first responder still the button: %d\n", before, after, [w firstResponder] == o.b3);
       Expect("a press from the keyboard sends the action", o.pressed == n + 1);
       Expect("...and the ring is drawn again after the button's pressed drawing", before && after);
+
+      /* A focusable box whose opaque child reaches its edges. */
+      TRBoxView *pane = o.pane;
+      [pane tr_setClickTarget: nil handler: ^{}];
+      Opaque *web = o.web;
+      [w makeFirstResponder: pane];
+      [w update];
+      [w display];
+      Turn();
+      BOOL shown = TRFocusRingTarget(w) == pane && Ring(Pixels(root), root, pane);
+      int d0 = web.draws;
+      [web setNeedsDisplay: YES];   /* it repaints on its own */
+      [w displayIfNeeded];
+      Turn();
+      BOOL kept = Ring(Pixels(root), root, pane);
+      printf("     opaque child: ring before %d, after its own redraw %d (it drew %d times)\n", shown, kept, web.draws - d0);
+      Expect("an opaque child redrawn on its own doesn't cover the focused box's ring", shown && kept && web.draws > d0);
 #else
       printf("     (Cocoa draws its own focus rings)\n");
 #endif

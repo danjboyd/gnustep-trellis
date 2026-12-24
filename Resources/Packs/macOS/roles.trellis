@@ -276,7 +276,7 @@
 <component name="tag" description="A short status label on a row">
   <prop name="kind" type="enum" values="neutral, accent, warning, success, error" default="neutral"/>
   <prop name="text" type="string" default=""/>
-  <row class="tr-tag tr-tag-{kind}"><label id="tr-tag-text" class="tr-tag-label">{text}</label></row>
+  <row class="tr-tag tr-tag-{kind}" style="max-width: 100%; min-width: 0"><label id="tr-tag-text" class="tr-tag-label" style="min-width: 0; flex-shrink: 1">{text}</label></row>
 </component>
 <component name="badge" description="A count">
   <prop name="count" type="string" default=""/>

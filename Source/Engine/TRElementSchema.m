@@ -941,7 +941,7 @@ static NSString *const kTRFallbackRoles =
   @"<component name=\"tag\" description=\"A short status label on a row\">\n"
   @"  <prop name=\"kind\" type=\"enum\" values=\"neutral, accent, warning, success, error\" default=\"neutral\"/>\n"
   @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
-  @"  <row class=\"tr-tag tr-tag-{kind}\"><label id=\"tr-tag-text\" class=\"tr-tag-label\">{text}</label></row>\n"
+  @"  <row class=\"tr-tag tr-tag-{kind}\" style=\"max-width: 100%; min-width: 0\"><label id=\"tr-tag-text\" class=\"tr-tag-label\" style=\"min-width: 0; flex-shrink: 1\">{text}</label></row>\n"
   @"</component>\n"
   @"<component name=\"badge\" description=\"A count\">\n"
   @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
@@ -1137,6 +1137,19 @@ static NSString *const kTRFallbackRoles =
 
 NSString *TRFallbackRolesSource(void) { return kTRFallbackRoles; }
 
+/* Parsed once, for the roles' props here and for the fallback pack
+   (TRRolePack): it was parsed twice at launch (mail-client). */
+TRMarkupDocument *TRFallbackRolesDocument(void)
+{
+  static TRMarkupDocument *doc;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSError *err = nil;
+    doc = [TRMarkupDocument documentWithString: kTRFallbackRoles name: @"Trellis fallback roles" error: &err];
+  });
+  return doc;
+}
+
 NSArray<NSString *> *TRLabelKinds(void) { return @[ @"title", @"subtitle", @"body-strong", @"caption", @"caption-heading", @"dim" ]; }
 
 /* The roles' props, from the fallback pack's <component>s. */
@@ -1146,8 +1159,7 @@ TRElementSchema *TRRolePropsSchema(void)
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     TRElementSchema *s = [TRElementSchema new];
-    NSError *err = nil;
-    TRMarkupDocument *d = [TRMarkupDocument documentWithString: kTRFallbackRoles name: @"fallback roles" error: &err];
+    TRMarkupDocument *d = TRFallbackRolesDocument();
     for (TRMarkupElement *c in d.root.children)
       {
         if (![c.name isEqualToString: @"component"] || [c.attributes[@"name"] length] == 0) continue;

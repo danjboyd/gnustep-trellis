@@ -183,7 +183,9 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
 + (instancetype)tr_packWithComponentsString:(NSString *)source name:(NSString *)name error:(NSError **)error
 {
   NSError *err = nil;
-  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: source name: name error: &err];
+  /* The fallback's source is parsed once, shared with the roles' props. */
+  TRMarkupDocument *doc = source == TRFallbackRolesSource() ? TRFallbackRolesDocument()
+                          : [TRMarkupDocument documentWithString: source name: name error: &err];
   /* A pack written for a newer Trellis may use a property this one
      doesn't know: drop it (logged), rather than lose the whole pack. */
   for (int tries = 0; doc == nil && tries < 32; tries++)

@@ -403,8 +403,8 @@ int main(void)
 
       /* The keyboard (mail-client: Tab reached the bar, then nothing could
          be pressed). Left and Right move a focus mark between enabled
-         segments, Home and End to the ends, Space presses the marked one;
-         every other key (Mail's J, K, E, R and Return) goes on up. */
+         segments, Home and End to the ends, Space, Return and Enter press
+         the marked one; every other key (Mail's J, K, E, R) goes on up. */
       {
         Owner *o8 = [Owner new];
         TRBoxView *r8 = Load(@"<column style=\"align-items: flex-start\"><action-bar id=\"b2\">"
@@ -444,8 +444,15 @@ int main(void)
         Expect("the ring goes round the marked command only", fabs(NSWidth(ring) - [b8 widthForSegment: 0]) < 3);
         [catcher->keys setString: @""];
         [b8 keyDown: Key(w8, @"j")];
+        Expect("other keys (j) go on up the responder chain", [catcher->keys isEqual: @"j"]);
+        /* Return and Enter press it too, as they press a focused button
+           (password-manager: Return did nothing on a focused segment). */
+        [o8->calls removeAllObjects];
         [b8 keyDown: Key(w8, @"\r")];
-        Expect("other keys (j, Return) go on up the responder chain", [catcher->keys isEqual: @"j\r"]);
+        [b8 keyDown: Key(w8, [NSString stringWithFormat: @"%C", (unichar)3])];
+        printf("     Return, Enter: %s; up the chain: \"%s\"\n", [[o8->calls componentsJoinedByString: @", "] UTF8String], [catcher->keys UTF8String]);
+        Expect("Return and Enter press the marked command (reply), as Space does, and don't go on up",
+               [o8->calls isEqual: (@[ @"reply(-)", @"reply(-)" ])] && [catcher->keys isEqual: @"j"]);
         [w8 makeFirstResponder: nil];
         Expect("out of focus, no command is marked", has && [b8 trellisFocusedSegment] == -1);
 

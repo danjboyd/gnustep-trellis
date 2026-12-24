@@ -264,6 +264,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/size-for-width.m -o obj/gui-tests/size-for-width $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/preview-open-file.m -o obj/gui-tests/preview-open-file $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/key-view-loop.m -o obj/gui-tests/key-view-loop $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-tab.m -o obj/gui-tests/header-tab $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/accessibility.m -o obj/gui-tests/accessibility $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hot-reload.m -o obj/gui-tests/hot-reload $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/key-view-hang.m -o obj/gui-tests/key-view-hang $(GUI_TEST_LIBS)
@@ -357,6 +358,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-keys.m -o obj/gui-tests/virtual-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table.m -o obj/gui-tests/table $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-quiet.m -o obj/gui-tests/focus-ring-quiet $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-cache.m -o obj/gui-tests/label-cache $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-veil.m -o obj/gui-tests/canvas-veil $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
@@ -367,6 +369,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/openfile.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/key-view-loop > obj/gui-tests/keyview.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/keyview.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-tab > obj/gui-tests/header-tab.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-tab.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/key-view-hang > obj/gui-tests/keyhang.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/keyhang.log; then echo "KEYHANG FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/keyhang.log | tail -1; \
@@ -632,6 +636,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-border-adwaita.log | grep -E "^FAIL|SCROLLBORDER"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay > obj/gui-tests/scroll-overlay.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-quiet > obj/gui-tests/focus-ring-quiet.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-quiet.log | tail -1; \
 	  bash Tests/Scripts/have-theme.sh; have=$$?; \
 	  if [ $$have -eq 0 ]; then \
 	    timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay -GSTheme Adwaita > obj/gui-tests/scroll-overlay-adwaita.log 2>&1 || status=1; \

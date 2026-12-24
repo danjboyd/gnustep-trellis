@@ -827,6 +827,7 @@ static void TRTextViewDealloc(__unsafe_unretained id self, SEL _cmd)
    state, the button is kept alive, and the action always goes. As
    NSButtonCell's: its sound, then the cell's. Subclasses with their own
    (pop-ups) keep theirs; TRFlatButtonCell's calls this. */
+void TRFocusRingRedrawOver(NSView *v);
 static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *view)
 {
   NSButtonCell *c = self;
@@ -840,6 +841,7 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
       [keep lockFocus];
       [c highlight: YES withFrame: frame inView: keep];
       [keep unlockFocus];
+      TRFocusRingRedrawOver(keep);
       [[keep window] flushWindow];
       [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.1]];
       if ([keep window] != nil && [keep canDraw])
@@ -847,6 +849,7 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
           [keep lockFocus];
           [c highlight: NO withFrame: frame inView: keep];
           [keep unlockFocus];
+          TRFocusRingRedrawOver(keep);
           [[keep window] flushWindow];
         }
       else [c setHighlighted: NO];
@@ -1201,11 +1204,41 @@ void TRUpdateFocusRing(NSWindow *w)
     }
 }
 
+/* Drawing a view outside -display (a button drawn pressed and back from
+   the keyboard) paints over a ring laid over it, which nothing marked:
+   it was lost until focus went away and back (password-manager). */
+void TRFocusRingRedrawOver(NSView *v)
+{
+  TRFocusRingView *ring = v ? [gTRFocusRings objectForKey: [v window]] : nil;
+  if ([ring superview] != nil && ring->target == v) [ring setNeedsDisplay: YES];
+}
+
 @interface TRFocusRingWatcher : NSObject
 @end
 @implementation TRFocusRingWatcher
 - (void)update:(NSNotification *)n { TRUpdateFocusRing([n object]); }
 @end
+
+/* NSWindowDidUpdate comes after events only: focus moved, or the focused
+   view hidden, by code no event ran (a completion delivered on the main
+   thread) left the ring where it was, over whatever was there, until the
+   next key or click (password-manager). So the ring follows
+   -makeFirstResponder: and the hiding of the view it's on too. */
+static IMP gTRWindowMakeFirstResponder, gTRViewSetHidden;
+static BOOL TRWindowMakeFirstResponder(id self, SEL _cmd, NSResponder *r)
+{
+  BOOL ok = ((BOOL (*)(id, SEL, NSResponder *))gTRWindowMakeFirstResponder)(self, _cmd, r);
+  if ([gTRFocusRings objectForKey: self] != nil || [self isKeyWindow]) TRUpdateFocusRing(self);
+  return ok;
+}
+static void TRViewSetHidden(id self, SEL _cmd, BOOL hidden)
+{
+  ((void (*)(id, SEL, BOOL))gTRViewSetHidden)(self, _cmd, hidden);
+  NSWindow *w = hidden ? [(NSView *)self window] : nil;
+  TRFocusRingView *ring = w ? [gTRFocusRings objectForKey: w] : nil;
+  NSView *t = ring ? ring->target : nil;
+  if (t != nil && [ring superview] != nil && (t == self || [t isDescendantOf: self])) TRUpdateFocusRing(w);
+}
 
 @implementation NSWindow (TRFocusRing)
 + (void)load
@@ -1214,6 +1247,11 @@ void TRUpdateFocusRing(NSWindow *w)
   watcher = [TRFocusRingWatcher new];
   for (NSString *name in @[ NSWindowDidUpdateNotification, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification ])
     [[NSNotificationCenter defaultCenter] addObserver: watcher selector: @selector(update:) name: name object: nil];
+  Method mfr = class_getInstanceMethod([NSWindow class], @selector(makeFirstResponder:));
+  if (mfr && gTRWindowMakeFirstResponder == NULL)
+    gTRWindowMakeFirstResponder = method_setImplementation(mfr, (IMP)TRWindowMakeFirstResponder);
+  Method sh = class_getInstanceMethod([NSView class], @selector(setHidden:));
+  if (sh && gTRViewSetHidden == NULL) gTRViewSetHidden = method_setImplementation(sh, (IMP)TRViewSetHidden);
 }
 @end
 #endif
@@ -2155,9 +2193,10 @@ void TRUpdateFocusRing(NSWindow *w);
 /* ---- The keyboard (0.14; mail-client: Tab reached an <action-bar>,
    then nothing could be pressed: gnustep-gui's segmented control has no
    keys). Left and Right move a mark between enabled segments (mirrored
-   right to left), Home and End go to the ends, Space presses the marked
-   one; any other key goes on up the responder chain (an app's list
-   keys, Return). Only the marked segment shows focus. */
+   right to left), Home and End go to the ends, Space, Return and Enter
+   press the marked one, as they press a focused button; any other key
+   goes on up the responder chain (an app's list keys). Only the marked
+   segment shows focus. */
 
 - (BOOL)acceptsFirstResponder { return [self isEnabled]; }
 
@@ -2239,6 +2278,12 @@ void TRUpdateFocusRing(NSWindow *w);
         }
       case NSHomeFunctionKey: [self tr_markSegment: [self tr_usableFrom: -1 step: 1]]; return;
       case NSEndFunctionKey: [self tr_markSegment: [self tr_usableFrom: n step: -1]]; return;
+      case '\r':
+      case 3:   /* Enter */
+        /* As a focused button takes them (password-manager); with no
+           segment marked, Return goes on up (a default button). */
+        if (![self tr_segmentUsable: cur]) break;
+        /* fall through */
       case ' ':
         if ([self tr_segmentUsable: cur])
           {

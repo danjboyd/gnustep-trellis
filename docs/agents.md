@@ -100,8 +100,9 @@ the user's settings. trellis-render refuses to run without it.
   error there). Since 0.14 the keyboard works every segmented
   control (`<segmented>`, `<view-switcher>`, `<action-bar>`): it's one
   Tab stop; Left and Right move a mark between enabled segments (Home
-  and End to the ends), Space presses the marked one, and other keys
-  (Return, an app's own) go on up the responder chain. The focus ring
+  and End to the ends), Space, Return and Enter press the marked one
+  (as they press a focused button), and other keys (an app's own) go on
+  up the responder chain. The focus ring
   goes round the marked segment; a theme reads `trellisFocusedSegment`. Segments share the width equally and the
   control asks for room for its longest label. In code it's a
   `TRSegmentedControl`: `selectedTitles` reads and sets the selection; in

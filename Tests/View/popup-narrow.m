@@ -5,11 +5,13 @@
    200 and 90 px for a 415x34 popup. Expected, as GTK and AppKit have it:
    one line at its natural height at every width; given less room than
    its longest item it narrows to the room it has (not below a small
-   floor), and the title is cut with an ellipsis rather than wrapped.
+   floor), and the title is cut with an ellipsis rather than wrapped; at
+   its natural width its title area holds the widest item.
    Prints POPUPNARROW OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import <objc/runtime.h>
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -67,6 +69,41 @@ int main(void)
       NSPopUpButton *tiny = Popup(longItems, 20, @"gap: 6px");
       printf("     at 20: %gx%g\n", NSWidth([tiny frame]), NSHeight([tiny frame]));
       Expect("not narrower than a small floor (room for the arrow and an ellipsis)", NSWidth([tiny frame]) >= 40);
+      /* At its natural width the title has room for the widest item: the
+         title area ends before the chevron, and the natural width must
+         allow for that (Adwaita's "System" drew as "Syst..." in a
+         settings row with room to spare). */
+      for (NSString *items in @[ @"System, Light, Dark", @"One, Two", longItems ])
+        {
+          NSPopUpButton *fit = Popup(items, 900, @"gap: 6px");
+          NSPopUpButtonCell *pc = [fit cell];
+          CGFloat widest = 0;
+          NSDictionary *attrs = @{ NSFontAttributeName: [pc font] ?: [NSFont systemFontOfSize: 0] };
+          for (NSMenuItem *mi in [pc itemArray]) widest = MAX(widest, [[mi title] sizeWithAttributes: attrs].width);
+          NSRect tr = [pc titleRectForBounds: [fit bounds]];
+          printf("     \"%s\": popup %g wide, title area %g, widest title %g\n", [[items substringToIndex: MIN([items length], 20)] UTF8String],
+                 NSWidth([fit frame]), NSWidth(tr), widest);
+          char what[200];
+          snprintf(what, sizeof what, "at its natural width, the title area holds the widest item (%s)", [[items substringToIndex: MIN([items length], 20)] UTF8String]);
+          Expect(what, NSWidth(tr) + 0.5 >= widest);
+        }
+#ifdef GNUSTEP
+      /* With no image beside it (a theme such as Adwaita draws its own
+         chevron and passes the title's own frame), the title area is the
+         cell's own: it lost 4px at the end, and a bold "System" that fit
+         drew as "Syst...". */
+      {
+        NSPopUpButton *np = Popup(@"System, Light, Dark", 900, @"gap: 6px");
+        NSPopUpButtonCell *pc = [np cell];
+        [pc setImagePosition: NSNoImage];
+        NSRect r = NSMakeRect(11, 1, 63, 31);
+        IMP plain = method_getImplementation(class_getInstanceMethod([NSPopUpButtonCell class], @selector(titleRectForBounds:)));
+        NSRect mine = [pc titleRectForBounds: r];
+        NSRect stock = ((NSRect (*)(id, SEL, NSRect))plain)(pc, @selector(titleRectForBounds:), r);
+        printf("     no image: title area %g, NSPopUpButtonCell's %g\n", NSWidth(mine), NSWidth(stock));
+        Expect("with no image beside it, the title area isn't cut short", NSWidth(mine) + 0.5 >= NSWidth(stock));
+      }
+#endif
       NSPopUpButton *cut = Popup(longItems, 200, @"gap: 6px");
       Expect("its title is cut with an ellipsis, not wrapped", [[cut cell] lineBreakMode] == NSLineBreakByTruncatingTail);
       printf(gFail ? "POPUPNARROW FAIL\n" : "POPUPNARROW OK\n");

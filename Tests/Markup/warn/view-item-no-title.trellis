@@ -1,0 +1,2 @@
+<!-- expect: <view-switcher> has 1 item(s) with no title -->
+<column><window-header title="Mail"><view-switcher><view-item title="Inbox" icon="list-bullet" selected="yes"/><view-item icon="search"/></view-switcher></window-header></column>

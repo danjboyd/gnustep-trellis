@@ -1,0 +1,2 @@
+<!-- expect: error [icon-label] -->
+<column><window-header title="Mail"><button icon="plus" a11y-label="New message" action="noop:"/></window-header><action-bar><button icon="trash" action="noop:"/><button action="noop:">Archive</button></action-bar></column>

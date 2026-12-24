@@ -1,0 +1,2 @@
+<!-- An icon view switcher in a header: every item has a title (a pack may show the icon alone, with the title as its tooltip and name). -->
+<column><window-header title="Mail"><view-switcher><view-item title="Inbox" icon="list-bullet" selected="yes"/><view-item title="Search" icon="search"/></view-switcher></window-header></column>

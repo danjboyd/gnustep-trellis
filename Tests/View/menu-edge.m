@@ -31,6 +31,9 @@ int main(void)
                                                     styleMask: NSWindowStyleMaskBorderless
                                                       backing: NSBackingStoreBuffered defer: NO];
           [w setReleasedWhenClosed: NO];
+          /* Placed by its frame, which is in device pixels at a scale
+             factor (600 wide at 2x): its right edge 20 in from the screen's. */
+          if (nearEdge) [w setFrameOrigin: NSMakePoint(NSMaxX(sf) - NSWidth([w frame]) - 20, NSMinY([w frame]))];
           NSError *err = nil;
           TRBoxView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString: m name: @"m.trellis" error: &err]
                                              owner: nil options: nil error: &err];
@@ -40,12 +43,10 @@ int main(void)
           [w orderFront: nil];
           [w display];
           NSPopUpButton *b = (NSPopUpButton *)[TRLoader viewWithIdentifier: @"m" inView: root];
-          /* The button's left and right on screen: the window's x plus the
-             button's x in the root (the root fills the window). */
-          NSRect inRoot = [b frame];
-          for (NSView *v = [b superview]; v != root && v != nil; v = [v superview])
-            inRoot.origin.x += [v frame].origin.x;
-          CGFloat bl = [w frame].origin.x + NSMinX(inRoot), br = bl + NSWidth(inRoot);
+          /* The button's left and right on screen, in the window's own
+             units (device pixels at a scale factor, as the menu's frame). */
+          NSRect inRoot = [b convertRect: [b bounds] toView: nil];
+          CGFloat bl = [w convertBaseToScreen: inRoot.origin].x, br = bl + NSWidth(inRoot);
           [[b cell] attachPopUpWithFrame: [b bounds] inView: b];
           NSRect mf = [[[[b menu] menuRepresentation] window] frame];
           [[b cell] dismissPopUp];

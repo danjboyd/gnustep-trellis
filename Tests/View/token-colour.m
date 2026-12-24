@@ -50,6 +50,10 @@ int main(void)
       Expect("an unknown token without a fallback: nil", TRColorFromCSS(@"var(--tr-no-such)") == nil);
       Expect("unclosed var(): nil", TRColorFromCSS(@"var(--tr-window") == nil);
       Expect("a token that isn't a colour: nil", TRColorFromCSS(@"var(--tr-space-m)") == nil);
+      Expect("--tr-content (the main work area) is --tr-window's colour unless a theme sets it",
+             Same(TRColorFromCSS(@"var(--tr-content)"), TRColorFromCSS(@"var(--tr-window)")));
+      Expect("--tr-inspector (a side panel) is --tr-surface's colour unless a theme sets it",
+             Same(TRColorFromCSS(@"var(--tr-inspector)"), TRColorFromCSS(@"var(--tr-surface)")));
       Expect("plain colours still work", Same(TRColorFromCSS(@"#ff0000"), [NSColor colorWithCalibratedRed: 1 green: 0 blue: 0 alpha: 1]));
 
       /* The theme's pack defines the token: code gets the pack's colour. */
@@ -62,6 +66,31 @@ int main(void)
              Same(TRColorFromCSS(@"var(--tr-content, var(--tr-window))"), TRColorFromCSS(@"#123456")));
       Expect("...and a Trellis token the pack overrides: the pack's (#654321)",
              Same(TRColorFromCSS(@"var(--tr-window)"), TRColorFromCSS(@"#654321")));
+      [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+
+      /* A pack that sets only --tr-window: --tr-content follows it. */
+      p = [TRRolePack packWithComponentsString:
+        @"<components roles-version=\"1\"><theme-tokens>--tr-window: #654321; --tr-surface: #fedcba;</theme-tokens></components>"
+                                         name: @"window only pack" error: &err];
+      [TRRolePack registerPack: p forTheme: [TRRolePack activeThemeName]];
+      [TRLoader loadDocument: [TRMarkupDocument documentWithString: @"<column/>" name: @"c.trellis" error: &err] owner: nil error: &err];
+      Expect("a pack that sets only --tr-window: --tr-content follows it (#654321)", Same(TRColorFromCSS(@"var(--tr-content)"), TRColorFromCSS(@"#654321")));
+      Expect("...and --tr-inspector follows --tr-surface (#fedcba)", Same(TRColorFromCSS(@"var(--tr-inspector)"), TRColorFromCSS(@"#fedcba")));
+      [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+
+      /* Inside a kind, the pack's token beats Trellis's default of the
+         same name (cromatic-theme's question). */
+      p = [TRRolePack packWithComponentsString:
+        @"<components roles-version=\"1\"><theme-tokens>--tr-content: #123456;</theme-tokens>"
+        @"<kind element=\"button\" name=\"primary\">background-color: var(--tr-content)</kind></components>"
+                                         name: @"kind token pack" error: &err];
+      Expect("the kind pack loads", p != nil);
+      [TRRolePack registerPack: p forTheme: [TRRolePack activeThemeName]];
+      TRBoxView *kr = [TRLoader loadDocument: [TRMarkupDocument documentWithString: @"<column><button id=\"k\" kind=\"primary\">T</button></column>" name: @"k.trellis" error: &err] owner: nil error: &err];
+      NSView *kb = [TRLoader viewWithIdentifier: @"k" inView: kr];
+      NSString *kbg = [(TRBoxView *)[kb superview] nodeForSubview: kb].style.otherDeclarations[@"background-color"];
+      printf("     kind's background-color: %s\n", [kbg UTF8String]);
+      Expect("in a kind, var(--tr-content) is the pack's (#123456), not Trellis's default", Same(TRColorFromCSS(kbg), TRColorFromCSS(@"#123456")));
       [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
 
       printf(gFail ? "TOKENCOLOUR FAIL\n" : "TOKENCOLOUR OK\n");

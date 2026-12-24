@@ -169,8 +169,10 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   [self addItem: item kind: kind slot: nil];
 }
 
+void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
 - (void)addItem:(NSView *)item kind:(NSString *)kind slot:(NSString *)slot
 {
+  TRViewTreeChanged();
   if ([kind isEqualToString: @"search-button"])
     {
       NSView *inner = [[item subviews] firstObject];

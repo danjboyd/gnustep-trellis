@@ -211,8 +211,16 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   return a;
 }
 
+void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
+- (void)didAddSubview:(NSView *)subview
+{
+  TRViewTreeChangedAt(self);
+  [super didAddSubview: subview];
+}
+
 - (void)willRemoveSubview:(NSView *)subview
 {
+  TRViewTreeChangedAt(self);
   TRSplitPane *p = _parking ? nil : [self infoForPane: subview];
   if (p) [_panes removeObject: p];
   [super willRemoveSubview: subview];

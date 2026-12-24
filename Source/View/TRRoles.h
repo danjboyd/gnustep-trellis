@@ -222,6 +222,11 @@ TR_MAIN_THREAD
 @interface NSView (TRRoleProps)
 - (nullable NSString *)tr_roleValueForProp:(NSString *)prop;
 - (BOOL)tr_setRoleValue:(nullable NSString *)value forProp:(NSString *)prop;
+/* Several props, one rebuild (after 0.13.3; mail-client: about 1.4 ms a
+   prop on a list-row). Values are strings; NSNull removes a prop. NO,
+   and nothing changes, if any prop is unknown or any value isn't taken.
+     [row tr_setRoleValues: @{ @"title": sender, @"subtitle": subject, @"meta": time }]; */
+- (BOOL)tr_setRoleValues:(NSDictionary<NSString *, id> *)values;
 @end
 
 /* An <avatar>'s name after load (since 0.13): its initials and its

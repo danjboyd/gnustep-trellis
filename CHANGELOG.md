@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (Windows):** `TRLoader.m` included `<dlfcn.h>`, which MSYS2 CLANG64 doesn't have (password-manager's build stopped there). The one `dladdr` use (is the segmented cell's drawing gnustep-gui's own?) uses `GetModuleHandleEx` on Windows.
 - **Fixed (GNUstep, HiDPI):** at a scale factor, windows Trellis sizes itself came out at half size: a `<popover>` (and its offset), a `<preview>` panel, a `<split>`'s folded sidebar or inspector shown over the content (whose content was also laid out at twice the window), and the extra height a box's window grows by for a toolbar. GNUstep's window frames are device pixels at a scale factor; these were sized in points. The roles, preview and popover tests check sizes in points at any scale.
 - **Fixed (GNUstep, HiDPI):** at a scale factor, dragging a `<table>` column edge moved it twice as far as the pointer (at 2x): the drag measured in window units (device pixels). It now measures in the header's units. `Tests/View/table.m` drags 15pt at any scale.
 - **Fixed (GNUstep, HiDPI):** at a scale factor a `<dialog>` (and the confirmation and alert dialogs) came up at half its size, and was placed by its parent's size in points: its panel was sized in points while GNUstep's window frames are device pixels. It is now sized and centred in the frame's units, and grows about its centre at any scale. `make check-gui` also runs the dialog test at `-GSScaleFactor 2`.

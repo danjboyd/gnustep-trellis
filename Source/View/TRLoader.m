@@ -36,7 +36,9 @@
 #import <objc/runtime.h>
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif   /* on Windows, GNUstep's headers bring in <windows.h> */
 #endif
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
@@ -2082,6 +2084,22 @@ NSDictionary *TRCellTypingAttributes(NSCell *cell); /* TRBoxView.m: owned */
    released, unless a theme has replaced -[NSSegmentedCell drawSegment:
    inFrame:withView:] (Adwaita does): then the theme's runs, as it would
    for any segmented control. */
+/* The shared library (or DLL) code at p belongs to; NULL if unknown.
+   Windows has no dladdr (password-manager's MSYS2 CLANG64 build). */
+static const void *TRModuleOf(const void *p)
+{
+#ifdef _WIN32
+  HMODULE h = NULL;
+  if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          (LPCSTR)p, &h))
+    return NULL;
+  return (const void *)h;
+#else
+  Dl_info d;
+  return dladdr(p, &d) ? d.dli_fbase : NULL;
+#endif
+}
+
 static BOOL TRStockSegmentDrawing(void)
 {
   static IMP seen;
@@ -2089,9 +2107,9 @@ static BOOL TRStockSegmentDrawing(void)
   IMP now = class_getMethodImplementation([NSSegmentedCell class], @selector(drawSegment:inFrame:withView:));
   if (now != seen)
     {
-      Dl_info d, g;
       IMP gui = class_getMethodImplementation([NSSegmentedCell class], @selector(segmentCount));
-      stock = dladdr((void *)now, &d) && dladdr((void *)gui, &g) && d.dli_fbase == g.dli_fbase;
+      const void *mine = TRModuleOf((const void *)now);
+      stock = mine != NULL && mine == TRModuleOf((const void *)gui);
       seen = now;
     }
   return stock;

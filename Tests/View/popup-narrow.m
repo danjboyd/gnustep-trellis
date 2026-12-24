@@ -65,7 +65,12 @@ int main(void)
         }
       NSPopUpButton *small = Popup(@"One, Two", 90, @"gap: 6px");
       NSSize sn = [[small cell] cellSize];
-      Expect("a popup that fits keeps its natural size", fabs(NSWidth([small frame]) - sn.width) < 0.5 && fabs(NSHeight([small frame]) - sn.height) < 0.5);
+      /* Frames land on whole points; at a scale factor the natural size
+         can be a fraction (a 24.49pt title at 2x), so up to a point over. */
+      printf("     fits: %s, natural %s\n", [NSStringFromSize([small frame].size) UTF8String], [NSStringFromSize(sn) UTF8String]);
+      Expect("a popup that fits keeps its natural size",
+             NSWidth([small frame]) >= sn.width - 0.5 && NSWidth([small frame]) < sn.width + 1
+             && NSHeight([small frame]) >= sn.height - 0.5 && NSHeight([small frame]) < sn.height + 1);
       NSPopUpButton *tiny = Popup(longItems, 20, @"gap: 6px");
       printf("     at 20: %gx%g\n", NSWidth([tiny frame]), NSHeight([tiny frame]));
       Expect("not narrower than a small floor (room for the arrow and an ellipsis)", NSWidth([tiny frame]) >= 40);

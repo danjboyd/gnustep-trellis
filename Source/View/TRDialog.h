@@ -9,7 +9,9 @@
 
    A question the window asks. It takes no space where it's written;
    -beginForWindow:completion: shows it over the window (in a key child
-   window) with its buttons in the order the active theme's role pack
+   window), modal to that window: the window's content takes no clicks
+   and the window can't stay key while it shows (other windows stay
+   live), with its buttons in the order the active theme's role pack
    gives (TRRolePack.dialogOrder: cancel first and the default last in
    the fallback, Adwaita and macOS; WinUI puts primary first). Return
    presses the primary button and Escape the secondary or close one. A

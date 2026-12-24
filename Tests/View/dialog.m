@@ -23,6 +23,19 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* Points per unit of a window's frame: at a scale factor GNUstep's
+   frames are device pixels (2 per point at -GSScaleFactor 2). */
+static CGFloat K(NSWindow *w)
+{
+#ifdef GNUSTEP
+  CGFloat k = [w userSpaceScaleFactor];
+  return k > 0 ? k : 1;
+#else
+  (void)w;
+  return 1;
+#endif
+}
+
 @interface Owner : NSObject
 @property (nonatomic, strong) TRDialog *sendBack;
 @property (nonatomic, strong) NSTextField *note;
@@ -149,7 +162,7 @@ int main(void)
       __block NSButton *got = nil;
       __block int calls = 0;
       [d beginForWindow: w completion: ^(NSButton *p) { got = p; calls++; }];
-      NSRect pr = [w contentRectForFrameRect: [w frame]], df = d.screenFrame;
+      NSRect pr = [w convertRectToScreen: [[w contentView] convertRect: [[w contentView] bounds] toView: nil]], df = d.screenFrame;
       Expect("shown over the window, centred across it", d.shown && [TRDialog shownDialogForWindow: w] == d
              && fabs(NSMidX(df) - NSMidX(pr)) < 1.5 && NSContainsRect(pr, df));
       [d.buttons[1] performClick: nil];
@@ -241,7 +254,7 @@ int main(void)
             NSButton *b0 = c.buttons[0], *b1 = c.buttons[1];
             NSRect r0 = TestRectIn(c.contentBox, b0), r1 = TestRectIn(c.contentBox, b1);
             Expect("...an alert 260pt wide, its two buttons side by side at one width",
-                   fabs(NSWidth(c.screenFrame) - 260) < 1 && fabs(NSWidth(r0) - NSWidth(r1)) < 1.5
+                   fabs(NSWidth(c.screenFrame) / K(w) - 260) < 1 && fabs(NSWidth(r0) - NSWidth(r1)) < 1.5
                    && fabs(NSMinY(r0) - NSMinY(r1)) < 0.5 && NSWidth(r0) > 100);
             printf("     alert %s, buttons %s %s\n", [NSStringFromRect(c.screenFrame) UTF8String],
                    [NSStringFromRect(r0) UTF8String], [NSStringFromRect(r1) UTF8String]);
@@ -387,7 +400,7 @@ int main(void)
         Expect("a shown dialog grows when its content does (replaceBox:), about its centre",
                nb != nil && NSHeight(after) > NSHeight(before) + 40 && fabs(NSMidY(after) - NSMidY(before)) < 1.5
                && fabs(NSMidX(after) - NSMidX(before)) < 1.5);
-        Expect("...its content fills it, Done inside", NSEqualSizes([g.contentBox frame].size, after.size)
+        Expect("...its content fills it, Done inside", fabs(NSWidth([g.contentBox frame]) * K(w) - NSWidth(after)) < 0.5 && fabs(NSHeight([g.contentBox frame]) * K(w) - NSHeight(after)) < 0.5
                && NSContainsRect([g.contentBox bounds], dr) && NSMinY(dr) >= 0);
         [g end];
         [tw close];

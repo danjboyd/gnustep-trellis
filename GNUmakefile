@@ -583,6 +583,8 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/dialog > obj/gui-tests/dialog.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/dialog.log; then echo "DIALOG FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/dialog.log | grep -E "^FAIL|DIALOG"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/dialog -GSScaleFactor 2 > obj/gui-tests/dialog-2x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/dialog-2x.log | grep -E "^FAIL|DIALOG" | sed 's/^/2x: /'; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/dialog-modal > obj/gui-tests/dialog-modal.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/dialog-modal.log; then echo "DIALOGMODAL FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/dialog-modal.log | grep -E "^FAIL|DIALOGMODAL"; \

@@ -88,7 +88,9 @@ int main(void)
       [w orderFront: nil];
       [t show];
       Turn(0.05);
-      NSRect pr = [w contentRectForFrameRect: [w frame]], tf = t.screenFrame;
+      /* The content on screen, in the window frame's units: GNUstep's
+         -contentRectForFrameRect: gives a size in points at a scale factor. */
+      NSRect pr = [w convertRectToScreen: [[w contentView] convertRect: [[w contentView] bounds] toView: nil]], tf = t.screenFrame;
       Expect("-show: over the window, bottom centre", t.shown && NSWidth(tf) > 20
              && fabs(NSMidX(tf) - NSMidX(pr)) < 1.5 && NSMinY(tf) >= NSMinY(pr) && NSMinY(tf) - NSMinY(pr) < 40);
 #ifdef GNUSTEP

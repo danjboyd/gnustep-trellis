@@ -22,6 +22,28 @@
 }
 @end
 static NSSize TRDialogNaturalSize(TRBoxView *content);
+/* A borderless panel's frame for content of a size in points. On GNUstep
+   at a scale factor window frames are device pixels (a 380pt dialog is
+   760 wide at -GSScaleFactor 2): sized in points, a dialog came up at
+   half its size. */
+static NSSize TRPanelFrameSize(NSWindow *w, NSSize points)
+{
+#ifdef GNUSTEP
+  CGFloat k = [w userSpaceScaleFactor];
+  if (k > 0 && k != 1) return NSMakeSize(points.width * k, points.height * k);
+#endif
+  (void)w;
+  return points;
+}
+
+/* A window's content on screen, in its frame's units (GNUstep's
+   -contentRectForFrameRect: gives a size in points at a scale factor). */
+static NSRect TRContentOnScreen(NSWindow *w)
+{
+  NSView *cv = [w contentView];
+  if (cv == nil) return [w frame];
+  return [w convertRectToScreen: [cv convertRect: [cv bounds] toView: nil]];
+}
 /* The shown, enabled button whose key equivalent is Return. */
 static NSButton *TRDefaultButtonIn(NSView *v)
 {
@@ -47,15 +69,16 @@ static NSButton *TRDefaultButtonIn(NSView *v)
   if (fitting || ![self isVisible]) return;
   NSSize size = TRDialogNaturalSize(box);
   NSRect f = [self frame];
-  if (size.width < 1 || size.height < 1 || NSEqualSizes(size, f.size)) return;
+  NSSize fs = TRPanelFrameSize(self, size);
+  if (size.width < 1 || size.height < 1 || NSEqualSizes(fs, f.size)) return;
   if (!NSEqualSizes(size, fitTarget))
     {
       fitTarget = size;
       fitTries = 0;
     }
   if (++fitTries > 2) return;
-  NSRect r = NSMakeRect(round(NSMidX(f) - size.width / 2), round(NSMidY(f) - size.height / 2),
-                        size.width, size.height);
+  NSRect r = NSMakeRect(round(NSMidX(f) - fs.width / 2), round(NSMidY(f) - fs.height / 2),
+                        fs.width, fs.height);
   NSRect vis = [[[self parentWindow] screen] ?: [self screen] visibleFrame];
   if (!NSIsEmptyRect(vis))
     {
@@ -373,12 +396,13 @@ static NSString *TRXMLEscape(NSString *s)
       [_panel setContentView: _content];
     }
   /* Centred across the window, a third of the way down. */
-  NSRect pr = [window contentRectForFrameRect: [window frame]];
-  CGFloat x = NSMidX(pr) - size.width / 2;
-  CGFloat y = NSMaxY(pr) - (NSHeight(pr) - size.height) / 3 - size.height;
+  NSRect pr = TRContentOnScreen(window);
+  NSSize fs = TRPanelFrameSize(_panel, size);
+  CGFloat x = NSMidX(pr) - fs.width / 2;
+  CGFloat y = NSMaxY(pr) - (NSHeight(pr) - fs.height) / 3 - fs.height;
   _panel->fitTarget = size;
   _panel->fitTries = 0;
-  [_panel setFrame: NSMakeRect(round(x), round(y), size.width, size.height) display: NO];
+  [_panel setFrame: NSMakeRect(round(x), round(y), fs.width, fs.height) display: NO];
   [_content setFrame: NSMakeRect(0, 0, size.width, size.height)];
   [_content layoutTrellis];
   [[NSNotificationCenter defaultCenter] postNotificationName: TRDialogWillShowNotification

@@ -292,7 +292,11 @@ typedef NS_ENUM(NSInteger, TRCanvasDragPhase) {
    when it ends. For slow machines with many children; off by default. */
 @property (nonatomic) BOOL snapshotsWhileMoving;
 
-/* Painted under the children (background-color on <canvas>); nil: none. */
+/* Painted under the children; nil: none. The element's CSS
+   background-color (var() too) sets it, for <canvas> and for a registered
+   element whose factory returns a canvas, and wins over a colour set in
+   code; it follows classes and styles set from code, and with no CSS
+   colour the code's comes back (0.14). */
 @property (nonatomic, copy, nullable) NSColor *backgroundColor;
 
 /* The view the children are in (world coordinates, flipped). */

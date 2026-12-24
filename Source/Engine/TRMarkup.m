@@ -503,6 +503,10 @@ static NSSet<NSString *> *gThemeTokenNames;
     @"--tr-accent-text": @"AccentColorText", @"--tr-link": @"LinkText", @"--tr-danger": @"-tr-error",
     @"--tr-error": @"-tr-error", @"--tr-success": @"-tr-success", @"--tr-success-text": @"-tr-success-text",
     @"--tr-sidebar": @"-tr-window-background",
+    /* Since 0.14: the main work area and a side panel beside it. Until a
+       theme sets them they are --tr-window and --tr-surface, so nothing
+       changes for an app that switches to them (aimanager-next). */
+    @"--tr-content": @"var(--tr-window)", @"--tr-inspector": @"var(--tr-surface)",
     @"--tr-warning": @"-tr-warning-background", @"--tr-warning-text": @"-tr-warning-text",
     @"--tr-warning-foreground": @"-tr-warning-foreground", @"--tr-success-tint": @"-tr-success-tint",
     @"--tr-error-tint": @"-tr-error-tint", @"--tr-error-border": @"-tr-error-border", @"--tr-warning-tint": @"-tr-warning-tint",

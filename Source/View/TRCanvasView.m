@@ -521,7 +521,47 @@ static NSColor *TRCanvasToken(NSString *token, NSColor *fallback)
 - (BOOL)isOpaque { return _backgroundColor != nil && [_backgroundColor alphaComponent] >= 1; }
 
 void TRRefreshVeils(NSView *v);   /* TRBoxView.m */
+/* background-color from the element's CSS (0.14), whoever made the
+   canvas: it wins over a colour set in code (a registered element's
+   factory) and follows classes and styles set from code; with none, the
+   code's colour comes back. */
+static char kTRCanvasCodeBackgroundKey, kTRCanvasCSSBackgroundKey;
+- (void)trellisApplyDeclarations:(NSDictionary<NSString *, NSString *> *)decls
+{
+  NSString *bg = decls[@"background-color"] ?: decls[@"background"];
+  NSColor *c = bg ? TRColorFromCSS(bg) : nil;
+  BOOL fromCSS = [objc_getAssociatedObject(self, &kTRCanvasCSSBackgroundKey) boolValue];
+  if (c != nil)
+    {
+      if (!fromCSS)
+        {
+          objc_setAssociatedObject(self, &kTRCanvasCodeBackgroundKey, _backgroundColor ?: (id)[NSNull null], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+          objc_setAssociatedObject(self, &kTRCanvasCSSBackgroundKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+      [self tr_setBackgroundColor: c];
+    }
+  else if (fromCSS)
+    {
+      id code = objc_getAssociatedObject(self, &kTRCanvasCodeBackgroundKey);
+      objc_setAssociatedObject(self, &kTRCanvasCSSBackgroundKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      objc_setAssociatedObject(self, &kTRCanvasCodeBackgroundKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      [self tr_setBackgroundColor: code == [NSNull null] ? nil : code];
+    }
+}
+
+/* Code setting the colour while CSS gives one: the code's colour is the
+   one to put back when the CSS goes; the CSS's stays shown. */
 - (void)setBackgroundColor:(NSColor *)c
+{
+  if ([objc_getAssociatedObject(self, &kTRCanvasCSSBackgroundKey) boolValue])
+    {
+      objc_setAssociatedObject(self, &kTRCanvasCodeBackgroundKey, c ?: (id)[NSNull null], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      return;
+    }
+  [self tr_setBackgroundColor: c];
+}
+
+- (void)tr_setBackgroundColor:(NSColor *)c
 {
   _backgroundColor = [c copy];
   TRRefreshVeils(self);   /* faded children fade toward the new colour */

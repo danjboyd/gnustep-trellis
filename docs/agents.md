@@ -317,7 +317,10 @@ font has one (nothing otherwise); in runs it slants if there is none.
     `-l` (12), `-xl` (20); `--tr-radius-s` (4), `--tr-radius` (6),
     `--tr-radius-l` (10);
   - colours (aliases of the system colours above): `--tr-text`,
-    `--tr-surface`, `--tr-window`, `--tr-muted`, `--tr-border`,
+    `--tr-surface`, `--tr-window`, `--tr-content` (the main work area;
+    `--tr-window` until a theme sets it; since 0.14), `--tr-inspector`
+    (a side panel beside the work; `--tr-surface` until a theme sets it;
+    since 0.14), `--tr-muted`, `--tr-border`,
     `--tr-accent`, `--tr-accent-text`, `--tr-link`, `--tr-danger`,
     `--tr-warning` / `--tr-warning-text`, `--tr-highlight` /
     `--tr-highlight-text`, `--tr-mark` (a marked range's background,

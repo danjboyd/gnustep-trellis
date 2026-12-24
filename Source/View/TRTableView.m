@@ -800,7 +800,10 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 {
   NSArray *cells = [_header subviews];
   CGFloat l = NSWidth([cells[(NSUInteger)i] frame]), r = NSWidth([cells[(NSUInteger)i + 1] frame]);
-  CGFloat x0 = [down locationInWindow].x;
+  /* In the header's own units: an event's window location is in device
+     pixels at a GNUstep scale factor, and a column moved twice as far as
+     the pointer at 2x. */
+  CGFloat x0 = [_header convertPoint: [down locationInWindow] fromView: nil].x;
   NSWindow *w = [self window];
   for (;;)
     {
@@ -809,7 +812,7 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 #else
       NSEvent *e = [w nextEventMatchingMask: NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp];
 #endif
-      [self tr_moveEdge: i by: [e locationInWindow].x - x0 startLeft: l startRight: r];
+      [self tr_moveEdge: i by: [_header convertPoint: [e locationInWindow] fromView: nil].x - x0 startLeft: l startRight: r];
       if ([e type] == NSEventTypeLeftMouseUp) break;
     }
   [self tr_autosave];

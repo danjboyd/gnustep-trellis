@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (HiDPI):** snapshots (`+[TRSnapshot bitmapForView:error:]`, `PNGForView:`, TrellisPreview `--snapshot` and File > Export PNG…) came out at the screen's backing scale (twice the size at `-GSScaleFactor 2`), against docs/building.md's promise of 1x whatever the screen. They're scaled to a pixel per point. **Added:** `+[TRSnapshot bitmapAtOnePixelPerPoint:size:]`.
 - **Fixed (Windows):** `TRLoader.m` included `<dlfcn.h>`, which MSYS2 CLANG64 doesn't have (password-manager's build stopped there). The one `dladdr` use (is the segmented cell's drawing gnustep-gui's own?) uses `GetModuleHandleEx` on Windows.
 - **Fixed (GNUstep, HiDPI):** at a scale factor, windows Trellis sizes itself came out at half size: a `<popover>` (and its offset), a `<preview>` panel, a `<split>`'s folded sidebar or inspector shown over the content (whose content was also laid out at twice the window), and the extra height a box's window grows by for a toolbar. GNUstep's window frames are device pixels at a scale factor; these were sized in points. The roles, preview and popover tests check sizes in points at any scale.
 - **Fixed (GNUstep, HiDPI):** at a scale factor, dragging a `<table>` column edge moved it twice as far as the pointer (at 2x): the drag measured in window units (device pixels). It now measures in the header's units. `Tests/View/table.m` drags 15pt at any scale.

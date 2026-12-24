@@ -712,6 +712,8 @@ static void TPSetSchemeDefault(NSString *appearance)
     [NSGraphicsContext restoreGraphicsState];
   }];
 #endif
+  /* 1x whatever the screen's scale (docs/building.md). */
+  rep = [TRSnapshot bitmapAtOnePixelPerPoint: rep size: b.size];
   return [rep representationUsingType: NSBitmapImageFileTypePNG properties: @{}];
 }
 

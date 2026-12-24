@@ -460,6 +460,7 @@ static NSError *TRSnapshotError(TRSnapshotErrorCode code, NSString *msg, NSError
   NSRect b = [view bounds];
   NSBitmapImageRep *rep = [view bitmapImageRepForCachingDisplayInRect: b];
   if (rep) [view cacheDisplayInRect: b toBitmapImageRep: rep];
+  if (rep) rep = [self bitmapAtOnePixelPerPoint: rep size: b.size];
   if (temp)
     {
       NSRect f = [view frame];
@@ -491,6 +492,30 @@ static NSError *TRSnapshotError(TRSnapshotErrorCode code, NSString *msg, NSError
 #endif
   [NSGraphicsContext restoreGraphicsState];
   return rep;
+}
+
++ (NSBitmapImageRep *)bitmapAtOnePixelPerPoint:(NSBitmapImageRep *)rep size:(NSSize)points
+{
+  NSInteger w = (NSInteger)ceil(points.width), h = (NSInteger)ceil(points.height);
+  if (rep == nil || w <= 0 || h <= 0 || ([rep pixelsWide] == w && [rep pixelsHigh] == h)) return rep;
+  NSBitmapImageRep *out = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: w pixelsHigh: h
+                                                               bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+#ifdef GNUSTEP
+                                                              colorSpaceName: NSCalibratedRGBColorSpace
+#else
+                                                              colorSpaceName: NSDeviceRGBColorSpace
+#endif
+                                                                 bytesPerRow: 0 bitsPerPixel: 0];
+  if (out == nil) return rep;
+  [out setSize: NSMakeSize(w, h)];
+  NSGraphicsContext *ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep: out];
+  if (ctx == nil) return rep;
+  [NSGraphicsContext saveGraphicsState];
+  [NSGraphicsContext setCurrentContext: ctx];
+  [ctx setImageInterpolation: NSImageInterpolationHigh];
+  [rep drawInRect: NSMakeRect(0, 0, w, h)];
+  [NSGraphicsContext restoreGraphicsState];
+  return out;
 }
 
 + (NSData *)PNGForView:(NSView *)view error:(NSError **)error

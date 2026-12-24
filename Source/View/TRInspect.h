@@ -89,6 +89,11 @@ TR_MAIN_THREAD
    borderless offscreen window, then taken out again. */
 + (nullable NSBitmapImageRep *)bitmapForView:(NSView *)view error:(NSError **)error;
 + (nullable NSData *)PNGForView:(NSView *)view error:(NSError **)error;
+/* rep at one pixel per point for a view of the given size, scaled down
+   (high-quality interpolation) when it was drawn at a backing scale
+   (-GSScaleFactor 2, a Retina screen); rep itself when it's already 1x.
+   Snapshots are 1x whatever the screen (docs/building.md). Since 0.14. */
++ (NSBitmapImageRep *)bitmapAtOnePixelPerPoint:(NSBitmapImageRep *)rep size:(NSSize)points;
 /* The document loaded fresh, laid out at the width (height: the
    options' or the content's), and drawn offscreen.
    Appearance: on macOS light and dark are forced on the screen alone.

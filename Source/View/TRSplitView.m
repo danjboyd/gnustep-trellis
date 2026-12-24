@@ -863,8 +863,44 @@ static NSColor *TRSplitGripColor(void)
   return (c ? TRColorFromCSS(c) : nil) ?: [NSColor disabledControlTextColor];
 }
 
+/* Whether a pane beside this divider draws a border on the edge facing
+   it: a side pane's kind in the built-in packs does (the sidebar's
+   border-right, the inspector's border-left, the bottom panel's
+   border-top), and the thin divider drew a second line beside it. */
+- (BOOL)tr_paneBordersDivider:(NSRect)rect
+{
+  BOOL vertical = [self isVertical];
+  for (NSView *v in [self subviews])
+    {
+      if (![v isKindOfClass: [TRBoxView class]] || [v isHidden]) continue;
+      TRNode *n = [(TRBoxView *)v node];
+      NSRect f = [v frame];
+      if (vertical)
+        {
+          if (fabs(NSMaxX(f) - NSMinX(rect)) < 0.5 && [n layoutBorderForEdge: TREdgeRight] > 0) return YES;
+          if (fabs(NSMinX(f) - NSMaxX(rect)) < 0.5 && [n layoutBorderForEdge: TREdgeLeft] > 0) return YES;
+        }
+      else
+        {
+          /* Stacked panes: the edge toward the divider depends on the
+             split's flip (rects are in its own coordinates). */
+          BOOL flipped = [self isFlipped];
+          TREdge beforeEdge = flipped ? TREdgeBottom : TREdgeTop, afterEdge = flipped ? TREdgeTop : TREdgeBottom;
+          if (fabs(NSMaxY(f) - NSMinY(rect)) < 0.5 && [n layoutBorderForEdge: beforeEdge] > 0) return YES;
+          if (fabs(NSMinY(f) - NSMaxY(rect)) < 0.5 && [n layoutBorderForEdge: afterEdge] > 0) return YES;
+        }
+    }
+  return NO;
+}
+
 - (void)drawDividerInRect:(NSRect)rect
 {
+  /* A thin divider is the line between two panes. Where a pane already
+     draws its border on that edge (a pack's side pane), that border is
+     the line: the divider adds none, or the seam showed two lines in two
+     greys (GTK and AppKit draw one). */
+  if ([self dividerStyle] == NSSplitViewDividerStyleThin && [self tr_paneBordersDivider: rect])
+    return;
   /* NSSplitView draws only its dimple image here (the default theme's
      dot, nothing under Adwaita): a pane divider shows the grip instead. */
   if ([self dividerStyle] != NSSplitViewDividerStylePaneSplitter)

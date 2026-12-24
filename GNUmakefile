@@ -364,6 +364,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/template-icon-cache.m -o obj/gui-tests/template-icon-cache $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-paste.m -o obj/gui-tests/textarea-paste $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-autosave.m -o obj/gui-tests/header-autosave $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-replace.m -o obj/gui-tests/header-replace $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-grip.m -o obj/gui-tests/split-grip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-edge-line.m -o obj/gui-tests/split-edge-line $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/preview.m -o obj/gui-tests/preview $(GUI_TEST_LIBS)
@@ -674,6 +675,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-border-adwaita.log | grep -E "^FAIL|SCROLLBORDER"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay > obj/gui-tests/scroll-overlay.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-replace -GSScaleFactor 2 > obj/gui-tests/header-replace.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-replace.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-edge-line > obj/gui-tests/split-edge-line.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/split-edge-line.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-quiet > obj/gui-tests/focus-ring-quiet.log 2>&1 || status=1; \

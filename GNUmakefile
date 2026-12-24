@@ -367,6 +367,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table.m -o obj/gui-tests/table $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-quiet.m -o obj/gui-tests/focus-ring-quiet $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyboard-sweep.m -o obj/gui-tests/keyboard-sweep $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-cache.m -o obj/gui-tests/label-cache $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-veil.m -o obj/gui-tests/canvas-veil $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
@@ -664,6 +665,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-quiet > obj/gui-tests/focus-ring-quiet.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-quiet.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/keyboard-sweep > obj/gui-tests/keyboard-sweep.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/keyboard-sweep.log | tail -1; \
 	  bash Tests/Scripts/have-theme.sh; have=$$?; \
 	  if [ $$have -eq 0 ]; then \
 	    timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay -GSTheme Adwaita > obj/gui-tests/scroll-overlay-adwaita.log 2>&1 || status=1; \

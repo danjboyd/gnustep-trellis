@@ -508,6 +508,32 @@ static NSError *TRSnapshotError(TRSnapshotErrorCode code, NSString *msg, NSError
                                                                  bytesPerRow: 0 bitsPerPixel: 0];
   if (out == nil) return rep;
   [out setSize: NSMakeSize(w, h)];
+  /* A whole scale (2x): each point is the mean of its k x k pixels. It
+     depends on nothing outside the point, so a render captured in tiles
+     (trellis-render) comes out the same bytes as a whole one. */
+  NSInteger k = [rep pixelsWide] / w, spp = [rep samplesPerPixel];
+  if (k >= 2 && [rep pixelsWide] == w * k && [rep pixelsHigh] == h * k && [rep bitsPerSample] == 8
+      && ![rep isPlanar] && (spp == 3 || spp == 4) && [rep bitsPerPixel] == spp * 8)
+    {
+      const unsigned char *src = [rep bitmapData];
+      unsigned char *dst = [out bitmapData];
+      NSInteger sbr = [rep bytesPerRow], dbr = [out bytesPerRow], n = k * k;
+      for (NSInteger y = 0; y < h; y++)
+        for (NSInteger x = 0; x < w; x++)
+          {
+            NSUInteger sum[4] = { 0, 0, 0, 0 };
+            for (NSInteger dy = 0; dy < k; dy++)
+              {
+                const unsigned char *p = src + (y * k + dy) * sbr + x * k * spp;
+                for (NSInteger dx = 0; dx < k; dx++, p += spp)
+                  for (NSInteger c = 0; c < spp; c++) sum[c] += p[c];
+              }
+            unsigned char *q = dst + y * dbr + x * 4;
+            for (NSInteger c = 0; c < 3; c++) q[c] = (unsigned char)((sum[c] + n / 2) / n);
+            q[3] = spp == 4 ? (unsigned char)((sum[3] + n / 2) / n) : 255;
+          }
+      return out;
+    }
   NSGraphicsContext *ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep: out];
   if (ctx == nil) return rep;
   [NSGraphicsContext saveGraphicsState];

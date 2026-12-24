@@ -155,6 +155,9 @@ static NSBitmapImageRep *TRStitchedBitmap(TRBoxView *box, CGFloat tileW, CGFloat
         NSBitmapImageRep *tile = [holder bitmapImageRepForCachingDisplayInRect: r];
         if (tile == nil) return nil;
         [holder cacheDisplayInRect: r toBitmapImageRep: tile];
+        /* A pixel per point, as the whole render (a backing scale draws
+           the tile at twice the pixels at -GSScaleFactor 2). */
+        tile = [TRSnapshot bitmapAtOnePixelPerPoint: tile size: r.size];
         if (out == nil)
           {
             bpp = [tile bitsPerPixel] / 8;
@@ -411,6 +414,9 @@ int main(int argc, const char **argv)
                go by the screen: anything bigger than it, less a margin for
                the window's metrics, is captured in tiles. */
             NSRect screen = [[NSScreen mainScreen] frame];
+            /* The screen in points: device pixels at a scale factor. */
+            CGFloat k = [win userSpaceScaleFactor];
+            if (k > 0 && k != 1) screen.size = NSMakeSize(NSWidth(screen) / k, NSHeight(screen) / k);
             CGFloat winH = NSHeight([[win contentView] frame]), winW = NSWidth([[win contentView] frame]);
             CGFloat limitH = winH, limitW = winW;
             if (NSHeight(screen) > 100) limitH = MIN(limitH, NSHeight(screen) - 40);

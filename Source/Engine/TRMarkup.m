@@ -511,21 +511,29 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
   BOOL topTemplate = NO;
   if (parent == nil && e != _root)
     for (NSString *k in _templates) if (_templates[k] == e) topTemplate = YES;
-  NSMutableDictionary *vars = [(parent ? [self customPropertiesForElement: parent]
-                                : (topTemplate && _root ? [self customPropertiesForElement: _root]
-                                   : [TRMarkupDocument builtinCustomProperties])) mutableCopy];
+  NSDictionary *inherited = parent ? [self customPropertiesForElement: parent]
+                           : (topTemplate && _root ? [self customPropertiesForElement: _root]
+                              : [[TRMarkupDocument builtinCustomProperties] copy]);
+  /* Copied only when the element declares one: one that declares none
+     shares its parent's (cromatic-theme: a copy per element was about
+     8 ms of a 122-token pack's parse). Cached dictionaries are never
+     changed, and a root's is a copy of the built-ins. */
+  NSMutableDictionary *vars = nil;
   for (TRMatchedDeclarations *m in [self rawDeclarationsForElement: e])
     {
       if (m->_condition != nil) continue;
+      if ([m->_declarations rangeOfString: @"--"].location == NSNotFound) continue;
       for (NSArray *pair in TRSplitDeclarations(m->_declarations))
         if ([pair count] > 1 && [pair[0] hasPrefix: @"--"])
           {
+            if (vars == nil) vars = [inherited mutableCopy];
             NSString *v = TRSubstituteVars(pair[1], vars, 0, NULL);
             if (v) vars[pair[0]] = v;
           }
     }
-  [_customCache setObject: vars forKey: e];
-  return vars;
+  NSDictionary *result = vars ? (NSDictionary *)vars : inherited;
+  [_customCache setObject: result forKey: e];
+  return result;
 }
 
 /* Declarations with custom properties removed and var() replaced. nil

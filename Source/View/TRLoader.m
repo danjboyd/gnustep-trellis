@@ -255,7 +255,12 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 {
   NSRect t = [super titleRectForBounds: r];
   NSRect img = [self imageRectForBounds: r];
-  CGFloat maxX = (NSWidth(img) > 0 && NSMinX(img) > NSMinX(t)) ? NSMinX(img) - 4 : NSMaxX(r) - 4;
+  /* Clear of the arrow image beside the title. With none (a theme that
+     draws its own chevron passes the title's own frame: Adwaita), the
+     title keeps its whole rect: 4px off the end cut a bold "System"
+     that fit to "Syst...". */
+  if (NSWidth(img) <= 0 || NSMinX(img) <= NSMinX(t)) return t;
+  CGFloat maxX = NSMinX(img) - 4;
   if (NSMaxX(t) > maxX) t.size.width = MAX(0, maxX - NSMinX(t));
   return t;
 }

@@ -271,8 +271,8 @@ TR_EXTERN void TRUpdateThemeTokens(void);
 @interface TRSegmentedControl : NSSegmentedControl <TRSizeForWidth>
 @property (nonatomic, copy) NSArray<NSString *> *selectedTitles;
 /* Since 0.14 the keyboard works it: Left and Right move a mark between
-   enabled segments, Home and End to the ends, Space presses the marked
-   one; other keys go on up the responder chain. The marked segment
+   enabled segments, Home and End to the ends, Space, Return and Enter
+   press the marked one; other keys go on up the responder chain. The marked segment
    while it's focused, else -1 (a theme draws focus on it); the focus
    ring's rect (bounds coordinates) is that segment's. */
 @property (nonatomic, readonly) NSInteger trellisFocusedSegment;

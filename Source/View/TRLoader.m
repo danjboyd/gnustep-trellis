@@ -2131,9 +2131,10 @@ void TRUpdateFocusRing(NSWindow *w);
 /* ---- The keyboard (0.14; mail-client: Tab reached an <action-bar>,
    then nothing could be pressed: gnustep-gui's segmented control has no
    keys). Left and Right move a mark between enabled segments (mirrored
-   right to left), Home and End go to the ends, Space presses the marked
-   one; any other key goes on up the responder chain (an app's list
-   keys, Return). Only the marked segment shows focus. */
+   right to left), Home and End go to the ends, Space, Return and Enter
+   press the marked one, as they press a focused button; any other key
+   goes on up the responder chain (an app's list keys). Only the marked
+   segment shows focus. */
 
 - (BOOL)acceptsFirstResponder { return [self isEnabled]; }
 
@@ -2215,6 +2216,12 @@ void TRUpdateFocusRing(NSWindow *w);
         }
       case NSHomeFunctionKey: [self tr_markSegment: [self tr_usableFrom: -1 step: 1]]; return;
       case NSEndFunctionKey: [self tr_markSegment: [self tr_usableFrom: n step: -1]]; return;
+      case '\r':
+      case 3:   /* Enter */
+        /* As a focused button takes them (password-manager); with no
+           segment marked, Return goes on up (a default button). */
+        if (![self tr_segmentUsable: cur]) break;
+        /* fall through */
       case ' ':
         if ([self tr_segmentUsable: cur])
           {

@@ -43,6 +43,33 @@ static NSUInteger gSurfaceCalls;
 @end
 #endif
 
+/* The view as drawn, one pixel per point. At -GSScaleFactor 2 the window
+   holds 2x2 device pixels per point; the checks below read points, so a
+   snapshot is brought down by taking one device pixel per point (no
+   blending, so colours stay exact). */
+static NSBitmapImageRep *Grab(NSView *v)
+{
+  NSRect b = [v bounds];
+  NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect: b];
+  [v cacheDisplayInRect: b toBitmapImageRep: rep];
+  NSInteger w = (NSInteger)ceil(NSWidth(b)), h = (NSInteger)ceil(NSHeight(b));
+  if ([rep pixelsWide] <= w || w <= 0 || h <= 0) return rep;
+  CGFloat sx = (CGFloat)[rep pixelsWide] / w, sy = (CGFloat)[rep pixelsHigh] / h;
+  NSBitmapImageRep *out = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: w pixelsHigh: h
+                                                               bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                                              colorSpaceName: NSCalibratedRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
+  NSUInteger px[5];
+  for (NSInteger y = 0; y < h; y++)
+    for (NSInteger x = 0; x < w; x++)
+      {
+        px[0] = px[1] = px[2] = 0; px[3] = 255;
+        [rep getPixel: px atX: (NSInteger)((x + 0.5) * sx) y: (NSInteger)((y + 0.5) * sy)];
+        if ([rep samplesPerPixel] < 4) px[3] = 255;
+        [out setPixel: px atX: x y: y];
+      }
+  return out;
+}
+
 static NSBitmapImageRep *Render(NSString *style)
 {
   TRBoxView *outer = [[TRBoxView alloc] initWithStyle: @"background-color: #ffffff; padding: 0"];
@@ -57,8 +84,7 @@ static NSBitmapImageRep *Render(NSString *style)
   [outer setFrame: NSMakeRect(0, 0, 120, 40)];
   [outer layoutTrellis];
   [outer display];
-  NSBitmapImageRep *rep = [outer bitmapImageRepForCachingDisplayInRect: [outer bounds]];
-  [outer cacheDisplayInRect: [outer bounds] toBitmapImageRep: rep];
+  NSBitmapImageRep *rep = Grab(outer);
   return rep;
 }
 
@@ -88,8 +114,7 @@ static NSInteger RedRun(NSBitmapImageRep *rep, NSInteger y, NSInteger *transitio
 static NSColor *PixelIn(TRBoxView *root, NSView *v, CGFloat dx, CGFloat dy)
 {
   [root display];
-  NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
-  [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+  NSBitmapImageRep *rep = Grab(root);
   CGFloat sc = [rep pixelsWide] / NSWidth([root bounds]);
   NSRect f = TestRectIn(root, v);
   CGFloat y = [root isFlipped] ? NSMinY(f) + dy : NSHeight([root bounds]) - NSMaxY(f) + dy;
@@ -200,8 +225,7 @@ int main(void)
         [outer setStyleDeclarations: @"border: 2px solid accentcolor" forSubview: row];
         [outer layoutTrellis];
         [outer display];
-        NSBitmapImageRep *rep = [outer bitmapImageRepForCachingDisplayInRect: [outer bounds]];
-        [outer cacheDisplayInRect: [outer bounds] toBitmapImageRep: rep];
+        NSBitmapImageRep *rep = Grab(outer);
         NSColor *c = [[rep colorAtX: [rep pixelsWide] / 2 y: 0] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
         printf("     accent border pixel: %.2f %.2f %.2f\n", [c redComponent], [c greenComponent], [c blueComponent]);
         Expect("border: 2px solid accentcolor set after layout paints a blue edge",
@@ -370,8 +394,7 @@ int main(void)
         Expect("a plain button keeps its bezel cell",
                ![[plain cell] isKindOfClass: [TRFlatButtonCell class]]);
         [broot display];
-        NSBitmapImageRep *rep = [broot bitmapImageRepForCachingDisplayInRect: [broot bounds]];
-        [broot cacheDisplayInRect: [broot bounds] toBitmapImageRep: rep];
+        NSBitmapImageRep *rep = Grab(broot);
         CGFloat sc = [rep pixelsWide] / 200.0;
         NSRect f = [go frame];
         /* Pixel rows count from the top; the box is flipped or not. */
@@ -384,7 +407,7 @@ int main(void)
         [(TRBoxView *)[go superview] setStyleDeclarations: @"background-color: #0000ff" forSubview: go];
         [broot layoutTrellis];
         [broot display];
-        [broot cacheDisplayInRect: [broot bounds] toBitmapImageRep: rep];
+        rep = Grab(broot);
         Expect("a new background-color repaints it", !IsRed(rep, (NSInteger)((NSMinX(f) + 3) * sc), midY));
         /* A new title keeps the style's colour and re-sizes the button. */
         [go setTitle: @"Ask a colleague"];
@@ -413,8 +436,7 @@ int main(void)
     [outer setFrame: NSMakeRect(0, 0, 120, 60)];
     [outer layoutTrellis];
     [outer display];
-    NSBitmapImageRep *rep = [outer bitmapImageRepForCachingDisplayInRect: [outer bounds]];
-    [outer cacheDisplayInRect: [outer bounds] toBitmapImageRep: rep];
+    NSBitmapImageRep *rep = Grab(outer);
     CGFloat sc = [rep pixelsHigh] / 60.0;
     NSInteger reds = 0, x = (NSInteger)(60 * sc);
     BOOL prev = NO;
@@ -429,8 +451,7 @@ int main(void)
     /* A translucent colour blends over the background (it isn't copied). */
     [list setStyleDeclarations: @"-tr-separators: 2px solid rgba(255, 0, 0, 0.6)"];
     [outer display];
-    NSBitmapImageRep *rep2 = [outer bitmapImageRepForCachingDisplayInRect: [outer bounds]];
-    [outer cacheDisplayInRect: [outer bounds] toBitmapImageRep: rep2];
+    NSBitmapImageRep *rep2 = Grab(outer);
     NSInteger tinted = 0;
     for (NSInteger y = 0; y < [rep2 pixelsHigh]; y++)
       {
@@ -457,8 +478,7 @@ int main(void)
       [outer3 setFrame: NSMakeRect(0, 0, 120, 60)];
       [outer3 layoutTrellis];
       [outer3 display];
-      NSBitmapImageRep *rep3 = [outer3 bitmapImageRepForCachingDisplayInRect: [outer3 bounds]];
-      [outer3 cacheDisplayInRect: [outer3 bounds] toBitmapImageRep: rep3];
+      NSBitmapImageRep *rep3 = Grab(outer3);
       NSInteger reds3 = 0;
       BOOL prev3 = NO;
       for (NSInteger y = 0; y < [rep3 pixelsHigh]; y++)
@@ -484,8 +504,7 @@ int main(void)
       [pw setContentView: pill];
       [pill setFrame: NSMakeRect(0, 0, 200, 40)];
       [pill display];
-      NSBitmapImageRep *pr = [pill bitmapImageRepForCachingDisplayInRect: [pill bounds]];
-      [pill cacheDisplayInRect: [pill bounds] toBitmapImageRep: pr];
+      NSBitmapImageRep *pr = Grab(pill);
       NSColor *mid = [[pr colorAtX: 30 y: 20] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
       NSColor *nearTop = [[pr colorAtX: 25 y: 6] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
       NSColor *corner = [[pr colorAtX: 1 y: 1] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
@@ -505,8 +524,7 @@ int main(void)
       [pw2 setContentView: pc];
       [pc setFrame: NSMakeRect(0, 0, 200, 40)];
       [pc display];
-      NSBitmapImageRep *pr2 = [pc bitmapImageRepForCachingDisplayInRect: [pc bounds]];
-      [pc cacheDisplayInRect: [pc bounds] toBitmapImageRep: pr2];
+      NSBitmapImageRep *pr2 = Grab(pc);
       BOOL (^Red)(NSInteger, NSInteger) = ^BOOL (NSInteger x, NSInteger y) {
         NSColor *c = [[pr2 colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
         return [c redComponent] > 0.9 && [c greenComponent] < 0.2 && [c alphaComponent] > 0.9;
@@ -524,8 +542,7 @@ int main(void)
       [kw setContentView: kc];
       [kc setFrame: NSMakeRect(0, 0, 100, 50)];
       [kc display];
-      NSBitmapImageRep *kr = [kc bitmapImageRepForCachingDisplayInRect: [kc bounds]];
-      [kc cacheDisplayInRect: [kc bounds] toBitmapImageRep: kr];
+      NSBitmapImageRep *kr = Grab(kc);
       NSColor *(^K)(NSInteger, NSInteger) = ^NSColor *(NSInteger x, NSInteger y) {
         return [[kr colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
       };
@@ -549,8 +566,7 @@ int main(void)
       [outer2 setFrame: NSMakeRect(0, 0, 160, 160)];
       [outer2 layoutTrellis];
       [outer2 display];
-      NSBitmapImageRep *sr = [outer2 bitmapImageRepForCachingDisplayInRect: [outer2 bounds]];
-      [outer2 cacheDisplayInRect: [outer2 bounds] toBitmapImageRep: sr];
+      NSBitmapImageRep *sr = Grab(outer2);
       NSColor *(^At)(NSInteger, NSInteger) = ^NSColor *(NSInteger x, NSInteger y) {
         return [[sr colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
       };
@@ -585,8 +601,7 @@ int main(void)
       [outer3 setFrame: NSMakeRect(0, 0, 300, 100)];
       [outer3 layoutTrellis];
       [outer3 display];
-      NSBitmapImageRep *cr = [outer3 bitmapImageRepForCachingDisplayInRect: [outer3 bounds]];
-      [outer3 cacheDisplayInRect: [outer3 bounds] toBitmapImageRep: cr];
+      NSBitmapImageRep *cr = Grab(outer3);
       NSRect a = [clamp frame], b = [roomy frame];
       /* Left, right, above and below each card, the same offsets. */
       CGFloat offs[4][2] = { { -3, 20 }, { 103, 20 }, { 50, -2 }, { 50, 44 } };
@@ -658,8 +673,7 @@ int main(void)
       [bo setFrame: NSMakeRect(0, 0, 120, 20)];
       [bo layoutTrellis];
       [bo display];
-      NSBitmapImageRep *br = [bo bitmapImageRepForCachingDisplayInRect: [bo bounds]];
-      [bo cacheDisplayInRect: [bo bounds] toBitmapImageRep: br];
+      NSBitmapImageRep *br = Grab(bo);
       NSInteger firstInk = -1, lastInk = -1;
       for (NSInteger x = 0; x < 90; x++)
         for (NSInteger y = 0; y < 20; y++)

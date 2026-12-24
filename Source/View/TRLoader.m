@@ -1151,6 +1151,14 @@ static NSRect TRIndicatorBox(NSButton *b)
 
 /* Where the ring goes, in v's superview: the box or circle of a check box
    or radio button with a 1px gap and the 2px ring outside it; else v. */
+/* A switch (NSSwitch; on Cocoa from 10.15) draws no focus of its own on
+   GNUstep: the keyboard sweep found a focused switch with no ring. */
+static BOOL TRIsSwitch(NSView *v)
+{
+  Class sw = NSClassFromString(@"NSSwitch");
+  return sw != Nil && [v isKindOfClass: sw];
+}
+
 static NSRect TRFocusRingFrame(NSView *v)
 {
   NSRect f = [v frame];
@@ -1162,6 +1170,7 @@ static NSRect TRFocusRingFrame(NSView *v)
       if ([v superview]) r = [v convertRect: r toView: [v superview]];
       return r;
     }
+  if (TRIsSwitch(v)) return NSInsetRect(f, -3, -3);   /* round the whole track */
   if (TRToggleKind(v) == 0) return f;
   NSRect ib = TRIndicatorBox((NSButton *)v);
   if (NSWidth(ib) <= 0 || NSHeight(ib) <= 0) return f;
@@ -1180,6 +1189,7 @@ static BOOL TRWantsFocusRing(NSView *v)
     }
   if ([v isKindOfClass: [NSSegmentedControl class]] || [v isKindOfClass: [NSSlider class]]) return YES;
   if ([v isKindOfClass: [TRTableView class]]) return YES;
+  if (TRIsSwitch(v)) return YES;
   if ([v isKindOfClass: [TRBoxView class]]) return [v acceptsFirstResponder];   /* an action row */
   return NO;
 }
@@ -1215,19 +1225,29 @@ void TRUpdateFocusRing(NSWindow *w)
       ring = [[TRFocusRingView alloc] initWithFrame: NSZeroRect];
       [gTRFocusRings setObject: ring forKey: w];
     }
+  /* The ring lies just outside the control: in a box no bigger than the
+     control (a switch-row's switch, alone in its slot) it was clipped to
+     the box, leaving only its corners. It goes in the nearest ancestor
+     with room for it, short of a scroll view's clip view or the window. */
   NSView *sup = [v superview];
+  NSRect rf = TRFocusRingFrame(v);
+  while (!NSContainsRect([sup bounds], rf) && [sup superview] != nil && ![sup isKindOfClass: [NSClipView class]]
+         && sup != [w contentView])
+    {
+      rf = [sup convertRect: rf toView: [sup superview]];
+      sup = [sup superview];
+    }
   if ([ring superview] != sup || [[sup subviews] lastObject] != ring)
     {
       if ([ring superview]) [[ring superview] setNeedsDisplayInRect: [ring frame]];
       [ring removeFromSuperview];
       [sup addSubview: ring positioned: NSWindowAbove relativeTo: nil];
     }
-  NSRect rf = TRFocusRingFrame(v);
   if (ring->target != v || !NSEqualRects([ring frame], rf))
     {
       [sup setNeedsDisplayInRect: [ring frame]];
       ring->target = v;
-      ring->round = TRToggleKind(v) == 2;
+      ring->round = TRToggleKind(v) == 2 || TRIsSwitch(v);   /* a radio's circle, a switch's pill */
       [ring setFrame: rf];
       [ring setNeedsDisplay: YES];
     }

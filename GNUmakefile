@@ -264,6 +264,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/size-for-width.m -o obj/gui-tests/size-for-width $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/preview-open-file.m -o obj/gui-tests/preview-open-file $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/key-view-loop.m -o obj/gui-tests/key-view-loop $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-tab.m -o obj/gui-tests/header-tab $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/accessibility.m -o obj/gui-tests/accessibility $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hot-reload.m -o obj/gui-tests/hot-reload $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/key-view-hang.m -o obj/gui-tests/key-view-hang $(GUI_TEST_LIBS)
@@ -365,6 +366,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/openfile.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/key-view-loop > obj/gui-tests/keyview.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/keyview.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-tab > obj/gui-tests/header-tab.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-tab.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/key-view-hang > obj/gui-tests/keyhang.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/keyhang.log; then echo "KEYHANG FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/keyhang.log | tail -1; \

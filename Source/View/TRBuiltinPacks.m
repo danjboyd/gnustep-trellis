@@ -503,7 +503,7 @@ static NSString *const kTRBuiltinPack_macOS =
   @"  .tr-list-row-meta { color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
   @"  .tr-list-row-detail { gap: var(--tr-space-xs); flex-wrap: wrap; padding-top: var(--tr-space-xs); }\n"
   @"  .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }\n"
-  @"  .tr-list-row-selected-yes { background-color: var(--tr-accent); }\n"
+  @"  .tr-list-row-selected-yes { background-color: var(--tr-accent); color: var(--tr-accent-text); }\n"
   @"  .tr-list-row-selected-yes .tr-list-row-title, .tr-list-row-selected-yes .tr-list-row-subtitle,\n"
   @"  .tr-list-row-selected-yes .tr-list-row-meta { color: var(--tr-accent-text); }\n"
   @"\n"

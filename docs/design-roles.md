@@ -311,6 +311,39 @@ placed at load time.
   the window or is released. A window holds at most one header. A second
   one is a load error.
 
+### State colours (`--tr-state-*`)
+
+Since 0.14. One kind list for the roles with a kind and for apps, so a
+theme styles every "warning" the same way:
+
+| token | what it is |
+|-------|------------|
+| `--tr-state-NAME` | a solid fill (a title band, a solid pill) |
+| `--tr-state-NAME-text` | text on the solid fill |
+| `--tr-state-NAME-tint` | a pale fill, translucent so it sits on any surface (a chip) |
+| `--tr-state-NAME-tint-text` | text on the tint, over the window or Canvas |
+
+NAME is `neutral`, `info`, `accent`, `success`, `warning`, `error`,
+`draft` or `attention` (a person must act; not the same as warning). The
+defaults are the colours `-tr-state-NAME` (and `-text`, `-tint`,
+`-tint-text`): libadwaita's hues per appearance; `accent` is the
+theme's accent, and `info` always blue. Every text reads at 4.5:1 on its
+fill, in light, dark and on GNUstep's mid-grey window (where a tint's
+text takes the same hue at half brightness); the exception is accent's
+solid pair, the theme's own AccentColor and AccentColorText
+(state-tokens.m checks them and reports that one). A pack sets its own
+in `<theme-tokens>`:
+
+```xml
+<theme-tokens>--tr-state-info-tint: #dbe7f9; --tr-state-info-tint-text: #1a5fb4;</theme-tokens>
+```
+
+The fallback `tag` reads them: `accent` the solid pair, `warning`,
+`success` and `error` the tint pair (`success` was drawn in the accent
+before; now it's green). Defining these names means a `var()` fallback
+an app wrote for them no longer applies; an app that wants its own
+colour sets the token.
+
 ### Per-theme styles
 
 ```css
@@ -320,6 +353,44 @@ placed at load time.
 This is parsed like a container query and evaluated against the active
 theme name. It's meant to be rare. Lint counts the blocks, and in roles
 mode it reports each one as an info finding.
+
+### An app's look below the theme's (`@layer defaults`)
+
+```css
+@layer defaults {
+  button.send { background-color: #1c71d8; color: #ffffff }
+  .count { color: var(--tr-muted) }
+}
+```
+
+Since 0.14. One app, several themes: the rules inside are the app's own
+look, and a theme's pack outranks them. The order, lowest first:
+
+1. Trellis's element defaults;
+2. the app's `@layer defaults`, by specificity then source order;
+3. the active theme's pack `kind=` declarations (an app-registered pack
+   is the active theme's first pack, so it beats the theme bundle's);
+4. the app's ordinary rules, by specificity then source order;
+5. `style=`.
+
+It's property by property: where the pack's kind sets a width but no
+colour, the layer's colour shows. Where the pack's kind hands the
+control's surface to the theme (`-tr-theme-style`), the theme draws it:
+the layer's `background*`, `border*` and `box-shadow` are dropped for
+that control, and its colour, font and metrics still apply. A kind the
+theme draws natively, with no pack CSS at all, can't be told apart from
+no kind; give it a `-tr-theme-style` in the pack if the theme should own
+it. Tokens go the same way: a `--tr-*` token set in the layer is
+skipped where the active pack's `<theme-tokens>` set that token, so the
+theme's value shows; the app's own names (`--my-ink`) and tokens the
+pack leaves alone keep the layer's value. Conditional rules (`@container`,
+`:hover`, `:active`) inside the layer sort before the ordinary
+conditional rules, as overlays over the base style. `defaults` is the
+only layer name; another name, a `@layer` statement without a block,
+or `@layer` inside `@container` or another `@layer` is a load error.
+Role parts are
+styled by their pack only, as before; the layer reaches what the
+document's own CSS reaches.
 
 ### A theme's surface on a box (`-tr-theme-style`)
 

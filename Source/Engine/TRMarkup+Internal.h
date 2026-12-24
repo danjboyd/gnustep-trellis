@@ -28,4 +28,27 @@ TR_ASSUME_NONNULL_BEGIN
                                              error:(NSError **)error;
 @end
 
+/* Classes set from code (0.14, -[TRBoxView setTrellisClass:...]). */
+@interface TRMarkupElement (TRInternalClasses)
+/* YES for an element copied from another (a role's body, a template's
+   instance): its rules are its pack's, shared with the other copies. */
+- (BOOL)tr_isCopy;
+/* Replaces the class attribute (nil removes it). The caller then asks
+   the document to forget what it worked out. */
+- (void)tr_setClassAttribute:(nullable NSString *)value;
+@end
+
+@interface TRMarkupDocument (TRInternalClasses)
+/* Forget the custom properties worked out per element, after an
+   element's classes changed. */
+- (void)tr_forgetCachedStyles;
+@end
+
+/* @layer defaults (0.14): YES when the active pack's kind for an
+   element hands its surface to the theme (-tr-theme-style), so the
+   layer's background, border, radius and shadow don't apply to it. Set
+   by the view layer (TRRoles.m) beside the kind declarations. */
+typedef BOOL (^TRKindThemeDrawnProvider)(NSString *element, NSString *kind);
+TR_EXTERN void TRSetKindThemeDrawnProvider(TRKindThemeDrawnProvider _Nullable provider);
+
 TR_ASSUME_NONNULL_END

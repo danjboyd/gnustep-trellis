@@ -46,6 +46,12 @@ void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider provider)
   gTRKindProvider = [provider copy];
 }
 
+static TRKindThemeDrawnProvider gTRKindThemeDrawn;
+void TRSetKindThemeDrawnProvider(TRKindThemeDrawnProvider provider)
+{
+  gTRKindThemeDrawn = [provider copy];
+}
+
 @implementation TRMarkupElement
 - (instancetype)init
 {
@@ -123,6 +129,7 @@ void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider provider)
   NSString *_declarations, *_condition;
   NSUInteger _line;
   BOOL _structural;
+  BOOL _defaultsLayer;   /* from @layer defaults: its --tr-* yield to the theme's */
 }
 @end
 @implementation TRMatchedDeclarations
@@ -182,6 +189,7 @@ typedef NS_ENUM(NSInteger, TRPseudoKind) {
   NSUInteger specificity, order, line;
   NSUInteger pos;       /* its selector's offset in the source */
   BOOL structural;      /* a compound has a structural pseudo-class */
+  BOOL defaults;        /* in @layer defaults: below the pack's kinds */
 }
 @end
 @implementation TRRule
@@ -286,6 +294,20 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   return NO;
 }
 
+@implementation TRMarkupElement (TRInternalClasses)
+- (BOOL)tr_isCopy { return _source != nil; }
+- (void)tr_setClassAttribute:(NSString *)value
+{
+  if (value) _attributes[@"class"] = [value copy];
+  else [_attributes removeObjectForKey: @"class"];
+  if (value && ![_attributeOrder containsObject: @"class"]) [_attributeOrder addObject: @"class"];
+  if (!value) [_attributeOrder removeObject: @"class"];
+  _classes = nil;
+  _classesSource = nil;
+  _cascades = nil;
+}
+@end
+
 /* ------------------------------------------------------------------ */
 #pragma mark Document
 
@@ -309,6 +331,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSMutableDictionary<NSString *, NSMutableArray *> *_rulesById, *_rulesByClass, *_rulesByType;
   NSMutableArray *_rulesAnywhere;
   NSUInteger _indexedRuleCount;
+  BOOL _parseDefaults;                 /* inside @layer defaults while parsing */
 }
 @end
 
@@ -435,6 +458,21 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
 /* The built-in tokens are process-wide: the AppKit layer sets them on
    the main thread while a document may be parsed on another. Readers get
    an immutable dictionary under the lock and keep it. */
+/* The --tr-* tokens the active theme's pack sets (<theme-tokens>): an
+   app's @layer defaults doesn't override these (0.14). Set before the
+   tokens, whose change drops the cached cascades. */
+static NSSet<NSString *> *gThemeTokenNames;
++ (void)setThemeTokenNames:(NSSet<NSString *> *)names
+{
+  NSSet *copy = [names copy];
+  @synchronized ([TRMarkupDocument class]) { gThemeTokenNames = copy; }
+}
+
++ (NSSet<NSString *> *)themeTokenNames
+{
+  @synchronized ([TRMarkupDocument class]) { return gThemeTokenNames ?: [NSSet set]; }
+}
+
 + (void)setBuiltinCustomProperties:(NSDictionary<NSString *, NSString *> *)properties
 {
   NSDictionary *copy = [properties copy];
@@ -470,6 +508,10 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     @"--tr-accent-text": @"AccentColorText", @"--tr-link": @"LinkText", @"--tr-danger": @"-tr-error",
     @"--tr-error": @"-tr-error", @"--tr-success": @"-tr-success", @"--tr-success-text": @"-tr-success-text",
     @"--tr-sidebar": @"-tr-window-background",
+    /* Since 0.14: the main work area and a side panel beside it. Until a
+       theme sets them they are --tr-window and --tr-surface, so nothing
+       changes for an app that switches to them (aimanager-next). */
+    @"--tr-content": @"var(--tr-window)", @"--tr-inspector": @"var(--tr-surface)",
     @"--tr-warning": @"-tr-warning-background", @"--tr-warning-text": @"-tr-warning-text",
     @"--tr-warning-foreground": @"-tr-warning-foreground", @"--tr-success-tint": @"-tr-success-tint",
     @"--tr-error-tint": @"-tr-error-tint", @"--tr-error-border": @"-tr-error-border", @"--tr-warning-tint": @"-tr-warning-tint",
@@ -481,6 +523,27 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     @"--tr-guide": @"#ff2d78", @"--tr-canvas-grid": @"-tr-separator",
     /* Hover and pressed state layers (0.14), for -tr-tint. */
     @"--tr-hover-fill": @"-tr-hover-fill", @"--tr-pressed-fill": @"-tr-pressed-fill", @"--tr-subtle-fill": @"-tr-subtle-fill",
+    /* States (0.14): one kind list for tag, card-heading, heading-kind
+       and apps. --tr-state-NAME is a solid fill and -text the text on it;
+       -tint a pale (translucent) fill and -tint-text the text on that.
+       The values are appearance-aware colours (TRBoxView.m); a theme's
+       pack sets its own in <theme-tokens>. */
+    @"--tr-state-neutral": @"-tr-state-neutral", @"--tr-state-neutral-text": @"-tr-state-neutral-text",
+    @"--tr-state-neutral-tint": @"-tr-state-neutral-tint", @"--tr-state-neutral-tint-text": @"-tr-state-neutral-tint-text",
+    @"--tr-state-info": @"-tr-state-info", @"--tr-state-info-text": @"-tr-state-info-text",
+    @"--tr-state-info-tint": @"-tr-state-info-tint", @"--tr-state-info-tint-text": @"-tr-state-info-tint-text",
+    @"--tr-state-accent": @"-tr-state-accent", @"--tr-state-accent-text": @"-tr-state-accent-text",
+    @"--tr-state-accent-tint": @"-tr-state-accent-tint", @"--tr-state-accent-tint-text": @"-tr-state-accent-tint-text",
+    @"--tr-state-success": @"-tr-state-success", @"--tr-state-success-text": @"-tr-state-success-text",
+    @"--tr-state-success-tint": @"-tr-state-success-tint", @"--tr-state-success-tint-text": @"-tr-state-success-tint-text",
+    @"--tr-state-warning": @"-tr-state-warning", @"--tr-state-warning-text": @"-tr-state-warning-text",
+    @"--tr-state-warning-tint": @"-tr-state-warning-tint", @"--tr-state-warning-tint-text": @"-tr-state-warning-tint-text",
+    @"--tr-state-error": @"-tr-state-error", @"--tr-state-error-text": @"-tr-state-error-text",
+    @"--tr-state-error-tint": @"-tr-state-error-tint", @"--tr-state-error-tint-text": @"-tr-state-error-tint-text",
+    @"--tr-state-draft": @"-tr-state-draft", @"--tr-state-draft-text": @"-tr-state-draft-text",
+    @"--tr-state-draft-tint": @"-tr-state-draft-tint", @"--tr-state-draft-tint-text": @"-tr-state-draft-tint-text",
+    @"--tr-state-attention": @"-tr-state-attention", @"--tr-state-attention-text": @"-tr-state-attention-text",
+    @"--tr-state-attention-tint": @"-tr-state-attention-tint", @"--tr-state-attention-tint-text": @"-tr-state-attention-tint-text",
     /* <avatar>'s 14 colours (libadwaita's count), each with its text colour. */
     @"--tr-avatar-1": @"#a63030", @"--tr-avatar-1-text": @"#ffffff",
     @"--tr-avatar-2": @"#a66630", @"--tr-avatar-2-text": @"#ffffff",
@@ -521,12 +584,16 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
   NSMutableDictionary *vars = [(parent ? [self customPropertiesForElement: parent]
                                 : (topTemplate && _root ? [self customPropertiesForElement: _root]
                                    : [TRMarkupDocument builtinCustomProperties])) mutableCopy];
+  NSSet *themeOwned = nil;
   for (TRMatchedDeclarations *m in [self rawDeclarationsForElement: e])
     {
       if (m->_condition != nil) continue;
+      if (m->_defaultsLayer && themeOwned == nil) themeOwned = [TRMarkupDocument themeTokenNames];
       for (NSArray *pair in TRSplitDeclarations(m->_declarations))
         if ([pair count] > 1 && [pair[0] hasPrefix: @"--"])
           {
+            /* @layer defaults sits below the theme's pack, tokens too. */
+            if (m->_defaultsLayer && [themeOwned containsObject: pair[0]]) continue;
             NSString *v = TRSubstituteVars(pair[1], vars, 0, NULL);
             if (v) vars[pair[0]] = v;
           }
@@ -1027,7 +1094,7 @@ static NSCache *gTRParsedCSS;
         {
           TRRule *r = _rules[k], *p = [TRRule new];
           p->compounds = r->compounds; p->declarations = r->declarations; p->condition = r->condition;
-          p->specificity = r->specificity; p->structural = r->structural;
+          p->specificity = r->specificity; p->structural = r->structural; p->defaults = r->defaults;
           p->pos = r->pos - offset;   /* relative to the stylesheet */
           [protos addObject: p];
         }
@@ -1038,7 +1105,7 @@ static NSCache *gTRParsedCSS;
     {
       TRRule *r = [TRRule new];
       r->compounds = p->compounds; r->declarations = p->declarations; r->condition = p->condition;
-      r->specificity = p->specificity; r->structural = p->structural;
+      r->specificity = p->specificity; r->structural = p->structural; r->defaults = p->defaults;
       r->order = [_rules count];
       r->pos = offset + p->pos;
       NSUInteger l, cc;
@@ -1102,6 +1169,26 @@ static NSCache *gTRParsedCSS;
             return [self failAt: offset + i message: @"@zoom takes (min-scale: N) or (max-scale: N), not %@", c];
           if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
         }
+      else if ([prelude hasPrefix: @"@layer"]
+               && ([prelude length] == 6 || [[NSCharacterSet whitespaceAndNewlineCharacterSet]
+                                               characterIsMember: [prelude characterAtIndex: 6]]))
+        {
+          /* @layer defaults { ... } (0.14): the app's own look, below the
+             active theme's pack. Its rules come after Trellis's element
+             defaults and before the pack's kind= declarations, so a theme
+             that styles a kind keeps it and these fill in the rest;
+             ordinary rules still beat the pack. The one layer name. */
+          NSString *name = [[prelude substringFromIndex: 6]
+            stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if (![name isEqualToString: @"defaults"])
+            return [self failAt: offset + i message: @"only @layer defaults is supported (the app's look, below the theme's pack), not '%@'", prelude];
+          if (cond != nil || _parseDefaults)
+            return [self failAt: offset + i message: @"@layer defaults must be at the top level of a stylesheet"];
+          _parseDefaults = YES;
+          BOOL ok = [self tr_parseCSS: body offset: bodyOffset condition: nil];
+          _parseDefaults = NO;
+          if (!ok) return NO;
+        }
       else if ([prelude hasPrefix: @"@"])
         return [self failAt: offset + i message: @"unsupported at-rule %@", prelude];
       else
@@ -1148,6 +1235,7 @@ static NSCache *gTRParsedCSS;
               r->compounds = compounds;
               r->declarations = decls;
               r->condition = ruleCond;
+              r->defaults = _parseDefaults;
               r->specificity = spec;
               r->order = [_rules count];
               r->pos = offset + i;
@@ -1186,12 +1274,13 @@ static NSString *TRElementDefaults(NSString *name)
 }
 
 /* Conditional rules sort after unconditional ones (they are overlays
-   applied after layout, on top of the base style); then specificity, then
-   source order. */
+   applied after layout, on top of the base style); then @layer defaults
+   before the rest; then specificity, then source order. */
 static NSInteger TRCompareRules(id x, id y, void *ctx)
 {
   TRRule *a = x, *b = y;
   if ((a->condition != nil) != (b->condition != nil)) return a->condition ? NSOrderedDescending : NSOrderedAscending;
+  if (a->defaults != b->defaults) return a->defaults ? NSOrderedAscending : NSOrderedDescending;
   if (a->specificity != b->specificity) return a->specificity < b->specificity ? NSOrderedAscending : NSOrderedDescending;
   return a->order < b->order ? NSOrderedAscending : (a->order > b->order ? NSOrderedDescending : NSOrderedSame);
 }
@@ -1287,6 +1376,57 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
       m->_declarations = def;
       [out addObject: m];
     }
+  if (_rulesAnywhere == nil || _indexedRuleCount != [_rules count]) [self indexRules];
+  NSMutableArray *candidates = [NSMutableArray array];
+  NSString *ident = e->_attributes[@"id"];
+  if (ident) [candidates addObjectsFromArray: _rulesById[ident] ?: @[]];
+  NSArray *classes = [e classes];
+  for (NSUInteger i = 0; i < [classes count]; i++)
+    if ([classes indexOfObject: classes[i]] == i)   /* "a a": the bucket once */
+      [candidates addObjectsFromArray: _rulesByClass[classes[i]] ?: @[]];
+  [candidates addObjectsFromArray: _rulesByType[e->_name] ?: @[]];
+  [candidates addObjectsFromArray: _rulesAnywhere];
+  NSMutableArray *matched = [NSMutableArray array];
+  for (TRRule *r in candidates)
+    if (TRMatchFrom(r->compounds, (NSInteger)[r->compounds count] - 1, e))
+      [matched addObject: r];
+  [matched sortUsingFunction: TRCompareRules context: NULL];
+  /* @layer defaults (0.14): after the element defaults, before the
+     pack's kind= declarations. Where the pack's kind hands the surface
+     to the theme (-tr-theme-style), the theme draws it: the layer's
+     background, border, radius and shadow are dropped for the element. */
+  NSString *layerKind = e->_attributes[@"kind"];
+  if ([e->_name isEqualToString: @"view-switcher"] && (layerKind == nil || [layerKind isEqualToString: @"view"]))
+    layerKind = @"default";
+  BOOL themeDrawn = NO, askedThemeDrawn = NO;
+  for (TRRule *r in matched)
+    if (r->defaults && r->condition == nil)
+      {
+        NSString *decls = r->declarations;
+        if (layerKind != nil && gTRKindThemeDrawn != nil)
+          {
+            if (!askedThemeDrawn) { themeDrawn = gTRKindThemeDrawn(e->_name, layerKind); askedThemeDrawn = YES; }
+            if (themeDrawn)
+              {
+                NSMutableArray *keep = [NSMutableArray array];
+                for (NSArray *pair in TRSplitDeclarations(decls))
+                  {
+                    NSString *prop = [pair[0] lowercaseString];
+                    if ([prop hasPrefix: @"background"] || [prop hasPrefix: @"border"] || [prop isEqualToString: @"box-shadow"])
+                      continue;
+                    [keep addObject: pair];
+                  }
+                decls = TRJoinDeclarations(keep);
+                if ([decls length] == 0) continue;
+              }
+          }
+        TRMatchedDeclarations *m = [TRMatchedDeclarations new];
+        m->_declarations = decls;
+        m->_line = r->line;
+        m->_structural = r->structural;
+        m->_defaultsLayer = YES;
+        [out addObject: m];
+      }
   NSString *kind = e->_attributes[@"kind"];
   /* A <view-switcher>'s kind says what it switches: view (the default:
      how the items are shown) is its pack's "default" kind (the macOS pack
@@ -1322,23 +1462,9 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
       m->_line = e->_line;
       [out addObject: m];
     }
-  if (_rulesAnywhere == nil || _indexedRuleCount != [_rules count]) [self indexRules];
-  NSMutableArray *candidates = [NSMutableArray array];
-  NSString *ident = e->_attributes[@"id"];
-  if (ident) [candidates addObjectsFromArray: _rulesById[ident] ?: @[]];
-  NSArray *classes = [e classes];
-  for (NSUInteger i = 0; i < [classes count]; i++)
-    if ([classes indexOfObject: classes[i]] == i)   /* "a a": the bucket once */
-      [candidates addObjectsFromArray: _rulesByClass[classes[i]] ?: @[]];
-  [candidates addObjectsFromArray: _rulesByType[e->_name] ?: @[]];
-  [candidates addObjectsFromArray: _rulesAnywhere];
-  NSMutableArray *matched = [NSMutableArray array];
-  for (TRRule *r in candidates)
-    if (TRMatchFrom(r->compounds, (NSInteger)[r->compounds count] - 1, e))
-      [matched addObject: r];
-  [matched sortUsingFunction: TRCompareRules context: NULL];
   for (TRRule *r in matched)
     {
+      if (r->defaults && r->condition == nil) continue;   /* emitted before the kind */
       TRMatchedDeclarations *m = [TRMatchedDeclarations new];
       m->_declarations = r->declarations;
       m->_condition = r->condition;
@@ -1437,4 +1563,11 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
   return d;
 }
 
+@end
+
+@implementation TRMarkupDocument (TRInternalClasses)
+- (void)tr_forgetCachedStyles
+{
+  [_customCache removeAllObjects];
+}
 @end

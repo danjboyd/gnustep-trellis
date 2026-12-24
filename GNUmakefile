@@ -277,6 +277,11 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-miss.m -o obj/gui-tests/icon-miss $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/speed-ids.m -o obj/gui-tests/speed-ids $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/first-page-tokens.m -o obj/gui-tests/first-page-tokens $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/layer-defaults.m -o obj/gui-tests/layer-defaults $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/state-tokens.m -o obj/gui-tests/state-tokens $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/trellis-class.m -o obj/gui-tests/trellis-class $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/token-colour.m -o obj/gui-tests/token-colour $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-css.m -o obj/gui-tests/canvas-css $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/runloop-timers.m -o obj/gui-tests/runloop-timers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rich-text.m -o obj/gui-tests/rich-text $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
@@ -402,6 +407,17 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/speed-ids.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/first-page-tokens > obj/gui-tests/first-page-tokens.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/first-page-tokens.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/layer-defaults > obj/gui-tests/layer-defaults.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/layer-defaults.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/state-tokens > obj/gui-tests/state-tokens.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/state-tokens.log | tail -1; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/trellis-class > obj/gui-tests/trellis-class.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/trellis-class.log; then echo "TRELLISCLASS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/trellis-class.log | tail -1; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/token-colour > obj/gui-tests/token-colour.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/token-colour.log | tail -1; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-css > obj/gui-tests/canvas-css.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/canvas-css.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/runloop-timers > obj/gui-tests/rltimers.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/rltimers.log; then echo "RUNLOOP-TIMERS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rltimers.log | tail -1; \

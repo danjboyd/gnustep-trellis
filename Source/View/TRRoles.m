@@ -7,6 +7,7 @@
 #import "TRRoles.h"
 #import <objc/runtime.h>
 #import "TRMarkup.h"
+#import "TRMarkup+Internal.h"
 #import "TRElementSchema.h"
 #import "TRLoader.h"
 #import "TRBoxView.h"
@@ -702,6 +703,9 @@ void TRRolesInstallKindProvider(void)
     if ([element isEqualToString: @"text"]) return TRKindCSS(@"label", kind);
     return TRKindCSS(element, kind);
   });
+  TRSetKindThemeDrawnProvider(^BOOL (NSString *element, NSString *kind) {
+    return [TRKindDirective(element, kind, @"theme-style") length] > 0;
+  });
 }
 
 NSTextField *TRRoleTextLabel(NSView *v)
@@ -1032,12 +1036,22 @@ static void TRCopyLook(NSView *old, NSView *fresh)
 {
   if (![old isKindOfClass: [TRBoxView class]] || ![fresh isKindOfClass: [TRBoxView class]]) return;
   NSArray *os = [old subviews], *ns = [fresh subviews];
-  if ([os count] != [ns count]) return;
   TRBoxView *ob = (TRBoxView *)old, *nb = (TRBoxView *)fresh;
-  for (NSUInteger i = 0; i < [os count]; i++)
+  /* Pair the role's own parts in order: same class and identifier. A
+     child the app added (Mail's absolute click-catcher on each row) has
+     no counterpart in the rebuilt role, and is skipped, not a reason to
+     leave the parts unstyled (mail-client). */
+  NSUInteger next = 0;
+  for (NSView *n in ns)
     {
-      NSView *o = os[i], *n = ns[i];
-      if ([o class] != [n class]) continue;
+      NSView *o = nil;
+      for (NSUInteger k = next; k < [os count]; k++)
+        {
+          NSView *c = os[k];
+          NSString *ci = [c identifier], *ni = [n identifier];
+          if ([c class] == [n class] && (ci == ni || [ci isEqualToString: ni])) { o = c; next = k + 1; break; }
+        }
+      if (o == nil) continue;
       /* A slot holds the app's children: left as it is. */
       if ([[o identifier] hasPrefix: @"trslot-"]) continue;
       TRNode *nn = [nb nodeForSubview: n];

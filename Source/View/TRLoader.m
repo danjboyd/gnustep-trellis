@@ -22,6 +22,7 @@
 #import "TRWrapButton.h"
 #import "TRToggleButton.h"
 #import "TRPopover+Internal.h"
+#import "TRMarkup+Internal.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
 #import "TRWindowHeader.h"
@@ -71,8 +72,10 @@ static NSError *TRLoadErrorOfKind(TRMarkupDocument *doc, TRMarkupElement *e, NSS
   return err;
 }
 
-/* The element each loaded view was built from (for file:line in lint). */
+/* The element each loaded view was built from (for file:line in lint),
+   and the document whose rules styled it. */
 static char kTRSourceElementKey;
+static char kTRSourceDocumentKey;
 NSUInteger TRSourceLineOfView(NSView *v)
 {
   TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
@@ -6253,6 +6256,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 + (BOOL)applyStylesOf:(TRMarkupElement *)e toView:(NSView *)v inBox:(TRBoxView *)box
              document:(TRMarkupDocument *)doc error:(NSError **)error
 {
+  /* For -setTrellisClass:enabled:forSubview: (the cascade runs again). */
+  objc_setAssociatedObject(v, &kTRSourceDocumentKey, doc, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   /* A component's root (a role in a template, say) carries its body's
      own style, which the compiled path doesn't know: the full path. */
   TRCompiledStyle *cs = (gTRCompilingTemplate && gTRCompileTemplateStyles && ![v isKindOfClass: [TRPopover class]]
@@ -6558,7 +6563,11 @@ void TRUpdateThemeTokens(void)
 #endif
   t[@"--tr-scroller-width"] = TRPxString(sw);
   /* The active theme's role packs may set token values (radius, spacing). */
-  [t addEntriesFromDictionary: [TRRolePack themeTokensForActiveTheme]];
+  NSDictionary *packTokens = [TRRolePack themeTokensForActiveTheme];
+  [t addEntriesFromDictionary: packTokens];
+  /* Before the tokens (whose change drops the cached cascades): @layer
+     defaults yields to the new pack's tokens. */
+  [TRMarkupDocument setThemeTokenNames: [NSSet setWithArray: [packTokens allKeys]]];
   [TRMarkupDocument setBuiltinCustomProperties: t];
 }
 
@@ -7542,6 +7551,77 @@ static NSView *TRFindView(NSString *identifier, NSView *root)
             [v setHidden: [d[@"hidden"] boolValue]];
         }
     }
+  return YES;
+}
+
+@end
+
+/* ---- Classes from code (0.14) ---- */
+
+@interface TRBoxView (TRResetStyleForward)
+- (void)trellisResetStyleForSubview:(nullable NSView *)view;
+@end
+
+/* The box a loaded view's style lives in: its superview's node for it,
+   or the view itself as a root box (nil box). NO when neither. */
+static BOOL TRStyleHome(NSView *v, TRBoxView **box)
+{
+  NSView *sup = [v superview];
+  if ([sup isKindOfClass: [TRBoxView class]] && [(TRBoxView *)sup nodeForSubview: v] != nil)
+    { *box = (TRBoxView *)sup; return YES; }
+  if ([v isKindOfClass: [TRBoxView class]]) { *box = nil; return YES; }
+  return NO;
+}
+
+/* Runs the cascade again for every view under (and including) v that
+   was loaded from doc. */
+static void TRRestyleTree(NSView *v, TRMarkupDocument *doc)
+{
+  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
+  TRBoxView *box = nil;
+  if (e != nil && objc_getAssociatedObject(v, &kTRSourceDocumentKey) == doc && TRStyleHome(v, &box))
+    {
+      objc_setAssociatedObject(e, &kTRCompiledStyleKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      if (box) [box trellisResetStyleForSubview: v];
+      else [(TRBoxView *)v trellisResetStyleForSubview: nil];
+      NSError *err = nil;
+      if (![TRLoader applyStylesOf: e toView: v inBox: box document: doc error: &err])
+        NSLog(@"Trellis: restyling after a class change: %@", [err localizedDescription]);
+      if ([v isKindOfClass: [NSControl class]] || [v isKindOfClass: [NSTextField class]]) [box invalidateSubview: v];
+      [v setNeedsDisplay: YES];
+    }
+  for (NSView *s in [[v subviews] copy]) TRRestyleTree(s, doc);
+}
+
+@implementation TRBoxView (TRTrellisClasses)
+
+- (NSArray<NSString *> *)trellisClassesForSubview:(NSView *)view
+{
+  if (view != self && ![view isDescendantOf: self]) return nil;
+  TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
+  return e ? [e classes] : nil;
+}
+
+- (BOOL)setTrellisClass:(NSString *)name enabled:(BOOL)enabled forSubview:(NSView *)view
+{
+  if (view == nil || [name length] == 0) return NO;
+  if (view != self && ![view isDescendantOf: self]) return NO;
+  NSCharacterSet *bad = [[NSCharacterSet characterSetWithCharactersInString:
+    @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"] invertedSet];
+  if ([name rangeOfCharacterFromSet: bad].location != NSNotFound) return NO;
+  TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
+  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
+  /* A role's parts are its pack's (a copy of its body): the document's
+     rules don't reach them, so a class there would do nothing. */
+  if (e == nil || doc == nil || [e tr_isCopy]) return NO;
+  NSMutableArray *classes = [[e classes] mutableCopy] ?: [NSMutableArray array];
+  BOOL has = [classes containsObject: name];
+  if (has == enabled) return YES;
+  if (enabled) [classes addObject: name];
+  else [classes removeObject: name];
+  [e tr_setClassAttribute: [classes count] ? [classes componentsJoinedByString: @" "] : nil];
+  [doc tr_forgetCachedStyles];
+  TRRestyleTree(view, doc);
   return YES;
 }
 

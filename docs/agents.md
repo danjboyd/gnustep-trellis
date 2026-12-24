@@ -329,6 +329,19 @@ font has one (nothing otherwise); in runs it slants if there is none.
   `@container (min-width: 560px) { ... }` and `(max-width: ...)`. The
   condition tests the nearest ancestor with
   `container-type: inline-size`. Put that on your root.
+- **Your look below the theme's (since 0.14):** `@layer defaults { ... }`
+  holds rules that sit below the active theme's role pack: after
+  Trellis's element defaults, before the pack's `kind=` declarations,
+  property by property. Put the colours and metrics you want when the
+  theme has nothing to say there; a theme whose pack styles that kind
+  keeps its own look; where its kind sets `-tr-theme-style`, your
+  layer's background, border and shadow are dropped for that control so
+  the theme draws it. Tokens follow the same order: a `--tr-*` token
+  you set in the layer gives way where the pack's `<theme-tokens>` set
+  it ("my state colours unless the theme has its own"). Your ordinary
+  rules still beat the pack, and `style=` beats everything. `defaults`
+  is the only layer name. It sits at the top level of a stylesheet, not
+  inside `@container` or another `@layer`.
 - **Custom properties and tokens:** declare `--name: value` on an element
   (usually the root) and use `var(--name)` or `var(--name, fallback)` in
   any value. They inherit down the tree, and a descendant can redefine
@@ -342,12 +355,25 @@ font has one (nothing otherwise); in runs it slants if there is none.
     `-l` (12), `-xl` (20); `--tr-radius-s` (4), `--tr-radius` (6),
     `--tr-radius-l` (10);
   - colours (aliases of the system colours above): `--tr-text`,
-    `--tr-surface`, `--tr-window`, `--tr-muted`, `--tr-border`,
+    `--tr-surface`, `--tr-window`, `--tr-content` (the main work area;
+    `--tr-window` until a theme sets it; since 0.14), `--tr-inspector`
+    (a side panel beside the work; `--tr-surface` until a theme sets it;
+    since 0.14), `--tr-muted`, `--tr-border`,
     `--tr-accent`, `--tr-accent-text`, `--tr-link`, `--tr-danger`,
     `--tr-warning` / `--tr-warning-text`, `--tr-highlight` /
     `--tr-highlight-text`, `--tr-mark` (a marked range's background,
     since 0.13); `--tr-icon-size` (a button icon's size; unset: the
-    title's font size; since 0.13).
+    title's font size; since 0.13);
+  - states (since 0.14): `--tr-state-NAME` (a solid fill) with
+    `--tr-state-NAME-text` (text on it), and `--tr-state-NAME-tint` (a
+    pale fill) with `--tr-state-NAME-tint-text` (text on the tint), for
+    `neutral`, `info`, `accent`, `success`, `warning`, `error`, `draft`
+    and `attention`. Use them for your own state colours, so a theme's
+    pack can restyle them with the roles. Each follows light and dark.
+    Since Trellis defines them, `var(--tr-state-info, #1c71d8)` takes
+    Trellis's (or the theme's) value, never your fallback: to keep a
+    colour of your own, set the token yourself, in your pack's
+    `<theme-tokens>` or on your root.
 
   ```css
   .app  { --gap: var(--tr-space-m); gap: var(--gap); padding: var(--tr-space-l); }
@@ -359,6 +385,19 @@ font has one (nothing otherwise); in runs it slants if there is none.
   custom property set inside `@container` applies only inside that block
   (write the `var()` uses there too, as above). `var()` works inside
   `calc()` and the other math functions: `calc(var(--gap) * 2)`.
+- **States from code (since 0.14):** to change how a loaded element
+  looks when its state changes, flip a class and let the stylesheet
+  (and the theme's pack) style it, rather than setting colours in code:
+  `[box setTrellisClass: @"unread" enabled: YES forSubview: row]`. The
+  cascade runs again for that element and everything inside it, so
+  `.unread .title { ... }` follows, and removing the class takes its
+  declarations away. Styles you set from code on those views are
+  dropped; set them again after. Parts inside a role refuse it (their
+  pack styles them). When you do set styles from code,
+  `setStyleDeclarations:` resolves `var(--tr-state-error)` and
+  `var(--x, fallback)` against the theme's tokens at the time of the
+  call; an unknown token without a fallback drops that declaration and
+  logs it.
 - **Unknown properties and bad values are errors,** with `file:line:col`.
 
 ## 4. Where Trellis is not the browser

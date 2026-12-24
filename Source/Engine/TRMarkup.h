@@ -136,6 +136,10 @@ TR_EXTERN void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider _Nullabl
 /* The built-in tokens, for every document. Set by libTrellis from the
    theme (names starting --tr-); defaults are typical desktop values. */
 + (void)setBuiltinCustomProperties:(NSDictionary<NSString *, NSString *> *)properties;
+/* The --tr-* names the active theme's pack sets; @layer defaults yields
+   to them. The AppKit layer sets this with the tokens. */
++ (void)setThemeTokenNames:(nullable NSSet<NSString *> *)names;
++ (NSSet<NSString *> *)themeTokenNames;
 + (NSDictionary<NSString *, NSString *> *)builtinCustomProperties;
 + (NSDictionary<NSString *, NSString *> *)defaultBuiltinCustomProperties;
 

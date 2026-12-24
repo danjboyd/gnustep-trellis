@@ -53,6 +53,10 @@
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static char kTRTabIndexKey, kTRA11yLabelKey, kTRA11yTitleKey, kTRA11yRoleKey, kTRA11yCollectionKey, kTRA11yPositionKey;
+/* What a text control looked like before a style first set its font or
+   text colour: a later style that names neither puts it back (a role's
+   row going from selected to not, unread to read; mail-client). */
+static char kTRBaseFontKey, kTRBaseTextColorKey;
 static char kTRLineHeightKey;   /* NSNumber: the CSS line-height in points, on a text control */
 static char kTRLetterSpacingKey;   /* NSNumber: the CSS letter-spacing in points */
 
@@ -289,8 +293,42 @@ static NSColor *TRPerAppearance(NSString *name, NSColor *light, NSColor *dark)
 #endif
 }
 
+/* var(--name[, fallback]) in a value replaced from the token table,
+   innermost first, so a fallback may hold another var(). On failure
+   *missing names the token (or "(unclosed var())") and the value comes
+   back as far as it got. */
+static NSString *TRResolveVarsInValue(NSString *piece, NSDictionary *vars, NSString **missing)
+{
+  NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  for (int pass = 0; pass < 8 && [piece rangeOfString: @"var("].location != NSNotFound; pass++)
+    {
+      NSRange r = [piece rangeOfString: @"var(" options: NSBackwardsSearch];   /* innermost first */
+      NSUInteger j = NSMaxRange(r), d = 1, m = [piece length];
+      while (j < m && d) { unichar c = [piece characterAtIndex: j++]; if (c == '(') d++; else if (c == ')') d--; }
+      if (d) { if (missing) *missing = @"(unclosed var())"; return piece; }
+      NSString *inner = [piece substringWithRange: NSMakeRange(NSMaxRange(r), j - 1 - NSMaxRange(r))];
+      NSRange comma = [inner rangeOfString: @","];
+      NSString *name = [(comma.location == NSNotFound ? inner : [inner substringToIndex: comma.location])
+                         stringByTrimmingCharactersInSet: ws];
+      NSString *fb = comma.location == NSNotFound ? nil : [[inner substringFromIndex: NSMaxRange(comma)] stringByTrimmingCharactersInSet: ws];
+      NSString *value = vars[name] ?: fb;
+      if (value == nil) { if (missing) *missing = name; return piece; }
+      piece = [piece stringByReplacingCharactersInRange: NSMakeRange(r.location, j - r.location) withString: value];
+    }
+  return piece;
+}
+
 NSColor *TRColorFromCSS(NSString *css)
 {
+  /* var(): the token's value now (the running theme's tokens, its pack's
+     included). A theme change doesn't redo it: ask again. */
+  if ([css rangeOfString: @"var("].location != NSNotFound)
+    {
+      NSString *missing = nil;
+      NSString *v = TRResolveVarsInValue(css, [TRMarkupDocument builtinCustomProperties], &missing);
+      if (missing != nil || [v rangeOfString: @"var("].location != NSNotFound) return nil;
+      return TRColorFromCSS(v);
+    }
   /* -tr-system(key[, fallback]): a colour from the System colour list by
      its key (case kept), where the theme defines it, else the fallback.
      Packs use it for colours that follow light, dark and high contrast. */
@@ -484,6 +522,84 @@ NSColor *TRColorFromCSS(NSString *css)
           }];
 #endif
         return TRSRGB(0x1A/255.0, 0x7F/255.0, 0x37/255.0, 1);
+      }
+    /* State colours (0.14), the defaults of the --tr-state-* tokens:
+       -tr-state-NAME (a solid fill), -text (text on it), -tint (a pale
+       fill, translucent so it sits on any surface) and -tint-text (text
+       on the tint over the window or Canvas). Fixed hues per appearance,
+       from libadwaita's palette (a tint's text darker on a mid-grey
+       window); every text reads at 4.5:1 or better on
+       its fill (state-tokens.m). accent follows the theme's accent;
+       info is always blue. A theme's pack replaces any of them in
+       <theme-tokens>. */
+    if ([c hasPrefix: @"-tr-state-"])
+      {
+        static NSDictionary *pal;
+        static dispatch_once_t once;
+        /* light, dark; 8 hex digits are RRGGBBAA */
+        dispatch_once(&once, ^{
+          pal = @{
+            @"neutral": @[ @"5e5c64", @"c0bfbc" ], @"neutral-text": @[ @"ffffff", @"241f31" ],
+            @"neutral-tint": @[ @"00000014", @"ffffff1a" ], @"neutral-tint-text": @[ @"3d3846", @"deddda" ],
+            @"info": @[ @"1c71d8", @"1c71d8" ], @"info-text": @[ @"ffffff", @"ffffff" ],
+            @"info-tint": @[ @"3584e426", @"3584e440" ], @"info-tint-text": @[ @"1a5fb4", @"99c1f1" ],
+            @"success": @[ @"1a7f37", @"1a7f37" ], @"success-text": @[ @"ffffff", @"ffffff" ],
+            @"success-tint": @[ @"2ec27e29", @"2ec27e38" ], @"success-tint-text": @[ @"146c2e", @"8ff0a4" ],
+            @"warning": @[ @"e5a50a", @"e5a50a" ], @"warning-text": @[ @"1e1e1e", @"1e1e1e" ],
+            @"warning-tint": @[ @"e5a50a2e", @"e5a50a38" ], @"warning-tint-text": @[ @"7a4a00", @"f8e45c" ],
+            @"error": @[ @"c01c28", @"c01c28" ], @"error-text": @[ @"ffffff", @"ffffff" ],
+            @"error-tint": @[ @"e01b2424", @"e01b2438" ], @"error-tint-text": @[ @"a51d2d", @"ff7b63" ],
+            @"draft": @[ @"6e6d71", @"9a9996" ], @"draft-text": @[ @"ffffff", @"000000" ],
+            @"draft-tint": @[ @"0000000d", @"ffffff0f" ], @"draft-tint-text": @[ @"5e5c64", @"c0bfbc" ],
+            @"attention": @[ @"813d9c", @"9141ac" ], @"attention-text": @[ @"ffffff", @"ffffff" ],
+            @"attention-tint": @[ @"9141ac24", @"9141ac3d" ], @"attention-tint-text": @[ @"613583", @"dc8add" ],
+          };
+        });
+        NSString *key = [c substringFromIndex: 10];
+        if ([key isEqualToString: @"accent"]) return TRColorFromCSS(@"AccentColor");
+        if ([key isEqualToString: @"accent-text"]) return TRColorFromCSS(@"AccentColorText");
+        if ([key isEqualToString: @"accent-tint-text"]) return TRColorFromCSS(@"CanvasText");
+        if ([key isEqualToString: @"accent-tint"])
+          {
+            NSColor *a = TRColorFromCSS(@"AccentColor");
+#ifdef GNUSTEP
+            a = [a colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+            return a ? [NSColor colorWithCalibratedRed: [a redComponent] green: [a greenComponent] blue: [a blueComponent]
+                                                 alpha: TRLuminance([NSColor textBackgroundColor]) < 0.2 ? 0.25 : 0.15] : nil;
+#else
+            if (@available(macOS 10.15, *))
+              return [NSColor colorWithName: @"TRStateAccentTint" dynamicProvider: ^NSColor *(NSAppearance *ap) {
+                BOOL d = [[ap bestMatchFromAppearancesWithNames: @[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]]
+                           isEqualToString: NSAppearanceNameDarkAqua];
+                return [[NSColor controlAccentColor] colorWithAlphaComponent: d ? 0.25 : 0.15];
+              }];
+            return [a colorWithAlphaComponent: 0.15];
+#endif
+          }
+        NSArray *pair = pal[key];
+        if (pair == nil) return nil;
+        NSColor *two[2];
+        for (int k = 0; k < 2; k++)
+          {
+            unsigned v = 0;
+            NSString *h = pair[k];
+            [[NSScanner scannerWithString: h] scanHexInt: &v];
+            CGFloat a = 1;
+            if ([h length] == 8) { a = (v & 0xff) / 255.0; v >>= 8; }
+            CGFloat f = 1;
+#ifdef GNUSTEP
+            /* A light theme with a mid-grey window (GNUstep's own,
+               #AAAAAA): a tint's text there takes the same hue at half
+               brightness, or it falls below 4.5:1 on the tint. */
+            if (k == 0 && [key hasSuffix: @"-tint-text"])
+              {
+                CGFloat wl = TRLuminance(TRColorFromCSS(@"-tr-window-background"));
+                if (wl > 0.2 && wl < 0.6) f = 0.5;
+              }
+#endif
+            two[k] = TRSRGB(f * ((v >> 16) & 0xff) / 255.0, f * ((v >> 8) & 0xff) / 255.0, f * (v & 0xff) / 255.0, a);
+          }
+        return TRPerAppearance([@"TRState-" stringByAppendingString: key], two[0], two[1]);
       }
     NSString *names = sys[c];
 #ifdef GNUSTEP
@@ -949,13 +1065,26 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
   /* --tr-font-family (a pack's theme token, since 0.13.3): the face for
      every control without a font-family of its own (NeXT: Helvetica). */
   NSString *themeFamily = decls[@"font-family"] ? nil : [TRMarkupDocument builtinCustomProperties][@"--tr-font-family"];
-  if ([decls count] == 0 && themeFamily == nil) return;
+  if ([decls count] == 0 && themeFamily == nil && objc_getAssociatedObject(view, &kTRBaseFontKey) == nil
+      && objc_getAssociatedObject(view, &kTRBaseTextColorKey) == nil) return;   /* nothing to set or put back */
   NSControl *ctl = (NSControl *)view;
   NSString *v;
-  NSFont *font = [ctl font];
-  if (font != nil && ((v = decls[@"font-size"]) != nil || decls[@"font-weight"] != nil
-                       || decls[@"font-style"] != nil || decls[@"font-family"] != nil || themeFamily != nil))
+  NSFont *base = objc_getAssociatedObject(ctl, &kTRBaseFontKey);
+  NSFont *font = base ?: [ctl font];
+  BOOL styledFont = decls[@"font-size"] != nil || decls[@"font-weight"] != nil
+                    || decls[@"font-style"] != nil || decls[@"font-family"] != nil || themeFamily != nil;
+  if (!styledFont && base != nil)
     {
+      /* The style no longer sets the font: the control's own again. */
+      objc_setAssociatedObject(ctl, &kTRBaseFontKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      [ctl setFont: base];
+    }
+  if (font != nil && styledFont)
+    {
+      if (base == nil) objc_setAssociatedObject(ctl, &kTRBaseFontKey, font, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      v = decls[@"font-size"];
+      /* Size and weight not named come from the control's own font, not
+         from what an earlier style made it (bold stays after unread). */
       CGFloat size = v ? [v doubleValue] : [font pointSize];
       NSString *w = decls[@"font-weight"], *fs = decls[@"font-style"];
       BOOL bold = w ? ([w isEqualToString: @"bold"] || [w integerValue] >= 600)
@@ -975,7 +1104,24 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
   if ((v = decls[@"color"]) != nil && [ctl respondsToSelector: @selector(setTextColor:)])
     {
       NSColor *col = TRColorFromCSS(v);
+      if (col && objc_getAssociatedObject(ctl, &kTRBaseTextColorKey) == nil)
+        {
+          /* Its own colour (this Trellis has no inherited colour). */
+          objc_setAssociatedObject(ctl, &kTRBaseTextColorKey, [(NSTextField *)ctl textColor] ?: (id)[NSNull null],
+                                   OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
       if (col) [(NSTextField *)ctl setTextColor: col];
+    }
+  else if (v == nil && [ctl respondsToSelector: @selector(setTextColor:)])
+    {
+      /* The style no longer sets a colour: the control's own again (an
+         inherited colour, if any, is applied after this). */
+      id was = objc_getAssociatedObject(ctl, &kTRBaseTextColorKey);
+      if (was != nil)
+        {
+          objc_setAssociatedObject(ctl, &kTRBaseTextColorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+          if (was != [NSNull null]) [(NSTextField *)ctl setTextColor: was];
+        }
     }
   else if (v != nil && [ctl isKindOfClass: [NSButton class]])
     {
@@ -2642,8 +2788,67 @@ static void TRNoteShadowSpills(TRBoxView *b);
   if (before == nil || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
 }
 
+/* var() in a style set from code (0.14): resolved now against the token
+   table (the running theme's tokens, its pack's included), with the
+   fallback where one is given and the token isn't defined. A declaration
+   whose var() resolves to nothing is dropped and logged once per token;
+   the rest apply. A theme change doesn't re-resolve it: set it again. */
+static NSString *TRResolveCodeVars(NSString *decls)
+{
+  if ([decls rangeOfString: @"var("].location == NSNotFound) return decls;
+  NSDictionary *vars = [TRMarkupDocument builtinCustomProperties];
+  static NSMutableSet *warned;
+  NSMutableArray *keep = [NSMutableArray array];
+  NSUInteger n = [decls length], start = 0;
+  int depth = 0;
+  for (NSUInteger i = 0; i <= n; i++)
+    {
+      unichar ch = i < n ? [decls characterAtIndex: i] : ';';
+      if (ch == '(') { depth++; continue; }
+      if (ch == ')') { if (depth > 0) depth--; continue; }
+      if (ch != ';' || depth != 0) continue;
+      NSString *piece = [decls substringWithRange: NSMakeRange(start, i - start)];
+      start = i + 1;
+      NSString *missing = nil;
+      piece = TRResolveVarsInValue(piece, vars, &missing);
+      if (missing != nil)
+        {
+          @synchronized ([TRBoxView class])
+            {
+              if (warned == nil) warned = [NSMutableSet set];
+              if (![warned containsObject: missing])
+                {
+                  [warned addObject: missing];
+                  NSLog(@"Trellis: var(%@) in a style set from code isn't a token here and has no fallback; "
+                        @"dropped \"%@\"", missing, [piece stringByTrimmingCharactersInSet:
+                                                      [NSCharacterSet whitespaceAndNewlineCharacterSet]]);
+                }
+            }
+          continue;
+        }
+      [keep addObject: piece];
+    }
+  return [keep componentsJoinedByString: @";"];
+}
+
+/* Classes set from code (0.14): a subview's style back to the default,
+   no conditions, before the loader runs its cascade again. nil: this
+   box's own. */
+- (void)trellisResetStyleForSubview:(NSView *)view
+{
+  TRNode *n = view ? [self nodeForSubview: view] : _node;
+  if (n == nil) return;
+  n->_conditions = nil;
+  n->_baseStyle = nil;
+  n->_matchedMask = 0;
+  n.style = [TRStyle new];
+  if (view) [_signatures removeObjectForKey: view];
+  [self scheduleLayout];
+}
+
 - (BOOL)setStyleDeclarations:(NSString *)declarations error:(NSError **)error
 {
+  declarations = TRResolveCodeVars(declarations);
   NSString *before = [self layoutPending] ? nil : TRLayoutText(_node.style);
   BOOL ok = TRNodeApplyDeclarations(_node, declarations, error);
   [self trellisStyleDidChange];
@@ -2819,6 +3024,7 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
 
 - (BOOL)setStyleDeclarations:(NSString *)declarations forSubview:(NSView *)view error:(NSError **)error
 {
+  declarations = TRResolveCodeVars(declarations);
   TRNode *n = [self nodeForSubview: view];
   if (n == nil)
     {
@@ -2899,7 +3105,7 @@ static void TRSyncScrollMeasure(TRNode *n, NSView *view)
 - (BOOL)addConditionalStyle:(NSString *)declarations when:(NSString *)condition
                       error:(NSError **)error
 {
-  BOOL ok = [_node addConditionalStyle: declarations when: condition error: error];
+  BOOL ok = [_node addConditionalStyle: TRResolveCodeVars(declarations) when: condition error: error];
   [self scheduleLayout];
   return ok;
 }
@@ -2914,7 +3120,7 @@ static void TRSyncScrollMeasure(TRNode *n, NSView *view)
                                           userInfo: @{NSLocalizedDescriptionKey: @"not a subview of this box"}];
       return NO;
     }
-  BOOL ok = [n addConditionalStyle: declarations when: condition error: error];
+  BOOL ok = [n addConditionalStyle: TRResolveCodeVars(declarations) when: condition error: error];
   [self scheduleLayout];
   return ok;
 }

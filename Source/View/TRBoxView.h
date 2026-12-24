@@ -298,7 +298,10 @@ TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleGrid;    /* set by TR
 /* CSS colours: #hex, rgb()/rgba()/hsl()/hsla(), names, CSS system colours
    (Canvas, AccentColor, ...), Trellis's -tr-* names, and (since 0.13)
    -tr-system(key[, fallback]): the System colour list's colour for key
-   where the theme defines it, else the fallback. */
+   where the theme defines it, else the fallback. Since 0.14, var(--token
+   [, fallback]) too, resolved now against the token table (the running
+   theme's pack included): for a colour set in code, such as a
+   TRCanvasView's backgroundColor. A theme change doesn't redo it. */
 TR_EXTERN NSColor *_Nullable TRColorFromCSS(NSString *css);
 
 TR_ASSUME_NONNULL_END

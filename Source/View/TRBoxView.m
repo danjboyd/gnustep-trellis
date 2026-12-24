@@ -288,8 +288,42 @@ static NSColor *TRPerAppearance(NSString *name, NSColor *light, NSColor *dark)
 #endif
 }
 
+/* var(--name[, fallback]) in a value replaced from the token table,
+   innermost first, so a fallback may hold another var(). On failure
+   *missing names the token (or "(unclosed var())") and the value comes
+   back as far as it got. */
+static NSString *TRResolveVarsInValue(NSString *piece, NSDictionary *vars, NSString **missing)
+{
+  NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  for (int pass = 0; pass < 8 && [piece rangeOfString: @"var("].location != NSNotFound; pass++)
+    {
+      NSRange r = [piece rangeOfString: @"var(" options: NSBackwardsSearch];   /* innermost first */
+      NSUInteger j = NSMaxRange(r), d = 1, m = [piece length];
+      while (j < m && d) { unichar c = [piece characterAtIndex: j++]; if (c == '(') d++; else if (c == ')') d--; }
+      if (d) { if (missing) *missing = @"(unclosed var())"; return piece; }
+      NSString *inner = [piece substringWithRange: NSMakeRange(NSMaxRange(r), j - 1 - NSMaxRange(r))];
+      NSRange comma = [inner rangeOfString: @","];
+      NSString *name = [(comma.location == NSNotFound ? inner : [inner substringToIndex: comma.location])
+                         stringByTrimmingCharactersInSet: ws];
+      NSString *fb = comma.location == NSNotFound ? nil : [[inner substringFromIndex: NSMaxRange(comma)] stringByTrimmingCharactersInSet: ws];
+      NSString *value = vars[name] ?: fb;
+      if (value == nil) { if (missing) *missing = name; return piece; }
+      piece = [piece stringByReplacingCharactersInRange: NSMakeRange(r.location, j - r.location) withString: value];
+    }
+  return piece;
+}
+
 NSColor *TRColorFromCSS(NSString *css)
 {
+  /* var(): the token's value now (the running theme's tokens, its pack's
+     included). A theme change doesn't redo it: ask again. */
+  if ([css rangeOfString: @"var("].location != NSNotFound)
+    {
+      NSString *missing = nil;
+      NSString *v = TRResolveVarsInValue(css, [TRMarkupDocument builtinCustomProperties], &missing);
+      if (missing != nil || [v rangeOfString: @"var("].location != NSNotFound) return nil;
+      return TRColorFromCSS(v);
+    }
   /* -tr-system(key[, fallback]): a colour from the System colour list by
      its key (case kept), where the theme defines it, else the fallback.
      Packs use it for colours that follow light, dark and high contrast. */
@@ -2761,22 +2795,7 @@ static NSString *TRResolveCodeVars(NSString *decls)
       NSString *piece = [decls substringWithRange: NSMakeRange(start, i - start)];
       start = i + 1;
       NSString *missing = nil;
-      for (int pass = 0; pass < 8 && missing == nil && [piece rangeOfString: @"var("].location != NSNotFound; pass++)
-        {
-          NSRange r = [piece rangeOfString: @"var(" options: NSBackwardsSearch];   /* innermost first */
-          NSUInteger j = NSMaxRange(r), d = 1, m = [piece length];
-          while (j < m && d) { unichar c = [piece characterAtIndex: j++]; if (c == '(') d++; else if (c == ')') d--; }
-          if (d) { missing = @"(unclosed var())"; break; }
-          NSString *inner = [piece substringWithRange: NSMakeRange(NSMaxRange(r), j - 1 - NSMaxRange(r))];
-          NSRange comma = [inner rangeOfString: @","];
-          NSString *name = [(comma.location == NSNotFound ? inner : [inner substringToIndex: comma.location])
-                             stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-          NSString *fb = comma.location == NSNotFound ? nil
-            : [[inner substringFromIndex: NSMaxRange(comma)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-          NSString *value = vars[name] ?: fb;
-          if (value == nil) { missing = name; break; }
-          piece = [piece stringByReplacingCharactersInRange: NSMakeRange(r.location, j - r.location) withString: value];
-        }
+      piece = TRResolveVarsInValue(piece, vars, &missing);
       if (missing != nil)
         {
           @synchronized ([TRBoxView class])

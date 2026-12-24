@@ -64,6 +64,12 @@ typedef TRFloat (^TRBaselineBlock)(TRSize size);
 
 @property (nonatomic, copy, nullable) TRMeasureBlock measureBlock;
 @property (nonatomic, copy, nullable) TRBaselineBlock baselineBlock;
+/* A measured node lands on the pixel grid as text does: its far edge
+   pushed out, so text is never cut. YES (since 0.14) for a measured node
+   that isn't text, a container sized by what it holds (a <split>): it's
+   rounded at both edges, as a box is, so it never overlaps the next item
+   by a pixel. Default NO. */
+@property (nonatomic) BOOL roundsAsBox;
 
 /* Invalidates cached measurements of this node and its ancestors. Call it
    when a leaf's content (and so its measure result) changes. */

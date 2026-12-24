@@ -1704,7 +1704,7 @@ void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat s
     node->_frame = r;
   else
     {
-      BOOL text = (node->_measure != nil);
+      BOOL text = (node->_measure != nil && !node->_roundsAsBox);
       BOOL fracW = fabs(fmod(r.width * scale, 1.0)) > 0.0001 && fabs(fmod(r.width * scale, 1.0) - 1.0) > 0.0001;
       BOOL fracH = fabs(fmod(r.height * scale, 1.0)) > 0.0001 && fabs(fmod(r.height * scale, 1.0) - 1.0) > 0.0001;
       TRRect f;

@@ -26,6 +26,7 @@ typedef struct {
   __weak TRNode *_parent;
   __weak TRNode *_cqParent;      /* containerQueryParent */
   TRMeasureBlock _measure;
+  BOOL _roundsAsBox;
   TRBaselineBlock _baselineFn;
   BOOL _dirty;
   BOOL _hidden;                  /* like display: none, independent of the style */

@@ -11,6 +11,8 @@
    - operable: Space presses a focused button (its action runs or its
      state changes); Right moves a segmented control's selection or
      keyboard mark and Space then picks it; Right changes a slider.
+   On macOS, controls other than text fields are expected only with Full
+   Keyboard Access on, as AppKit makes them Tab stops only then.
    Popups are reached but not opened (a menu would hold the run loop).
    KS_VERBOSE=1 lists every stop. Prints KEYBOARDSWEEP OK. */
 #import <AppKit/AppKit.h>
@@ -78,6 +80,11 @@ static BOOL Interactive(NSView *v)
   if (![v isKindOfClass: [NSControl class]] || ![(NSControl *)v isEnabled]) return NO;
   if ([v isKindOfClass: [NSTextField class]])
     return [(NSTextField *)v isEditable];
+#ifndef GNUSTEP
+  /* macOS: buttons and other controls are Tab stops only with Full
+     Keyboard Access on (System Settings, Keyboard navigation). */
+  if (![NSApp isFullKeyboardAccessEnabled]) return NO;
+#endif
   if ([v isKindOfClass: [NSButton class]] || [v isKindOfClass: [NSSegmentedControl class]]
       || [v isKindOfClass: [NSSlider class]] || [v isKindOfClass: [NSStepper class]])
     return YES;

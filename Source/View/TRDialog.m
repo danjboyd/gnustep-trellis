@@ -150,6 +150,29 @@ static TRShownDialog *TRShownDialogFor(NSWindow *window)
   return found;
 }
 
+/* Over the window's content while its dialog shows: the window's clicks
+   stop here (GTK's modal dialogs) and bring the dialog to the front. The
+   title bar, drawn by the window manager, still moves and closes the
+   window. */
+@interface TRDialogBlocker : NSView
+{
+@public
+  __weak NSWindow *panel;
+}
+@end
+@implementation TRDialogBlocker
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { (void)e; return YES; }
+- (BOOL)isOpaque { return NO; }
+- (void)tr_raise { NSWindow *p = panel; if ([p isVisible]) [p makeKeyAndOrderFront: nil]; }
+- (void)mouseDown:(NSEvent *)e { (void)e; [self tr_raise]; }
+- (void)rightMouseDown:(NSEvent *)e { (void)e; [self tr_raise]; }
+- (void)otherMouseDown:(NSEvent *)e { (void)e; [self tr_raise]; }
+- (void)mouseUp:(NSEvent *)e { (void)e; }
+- (void)mouseDragged:(NSEvent *)e { (void)e; }
+- (void)scrollWheel:(NSEvent *)e { (void)e; }
+- (NSMenu *)menuForEvent:(NSEvent *)e { (void)e; return nil; }
+@end
+
 NSString *const TRDialogWillShowNotification = @"TRDialogWillShowNotification";
 NSString *const TRDialogDidEndNotification = @"TRDialogDidEndNotification";
 NSString *const TRDialogPanelKey = @"TRDialogPanel";
@@ -164,6 +187,7 @@ NSString *const TRDialogPanelKey = @"TRDialogPanel";
   __weak NSWindow *_parent;
   TRDialogCompletion _completion;
   BOOL _keepOpen;
+  TRDialogBlocker *_blocker;
 }
 
 - (instancetype)initWithContent:(TRBoxView *)content buttons:(NSArray *)buttons kinds:(NSArray *)kinds
@@ -201,7 +225,43 @@ NSString *const TRDialogPanelKey = @"TRDialogPanel";
 
 - (void)dealloc
 {
+  [self tr_unblockParent];
   if (_panel != nil) [_panel orderOut: nil];
+}
+
+/* Modal to its window: the blocker takes the content's clicks, and the
+   window made key (a click on it, the window manager) gives it back. */
+- (void)tr_blockParent:(NSWindow *)window
+{
+  [self tr_unblockParent];
+  NSView *cv = [window contentView];
+  if (cv == nil) return;
+#ifdef GNUSTEP
+  /* Over the content view, in the window's frame view: the content view
+     is often a box whose subviews come from its markup. */
+  NSView *host = [cv superview] ?: cv;
+#else
+  NSView *host = cv;
+#endif
+  _blocker = [[TRDialogBlocker alloc] initWithFrame: host == cv ? [cv bounds] : [cv frame]];
+  _blocker->panel = _panel;
+  [_blocker setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
+  [host addSubview: _blocker positioned: NSWindowAbove relativeTo: host == cv ? nil : cv];
+  [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(tr_parentBecameKey:)
+                                               name: NSWindowDidBecomeKeyNotification object: window];
+}
+
+- (void)tr_unblockParent
+{
+  [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowDidBecomeKeyNotification object: nil];
+  [_blocker removeFromSuperview];
+  _blocker = nil;
+}
+
+- (void)tr_parentBecameKey:(NSNotification *)n
+{
+  (void)n;
+  if ([self isShown]) [_panel makeKeyAndOrderFront: nil];
 }
 
 - (TRBoxView *)contentBox { return _content; }
@@ -326,6 +386,7 @@ static NSString *TRXMLEscape(NSString *s)
                                                     userInfo: @{TRDialogPanelKey: _panel}];
   if (![_panel parentWindow]) [window addChildWindow: _panel ordered: NSWindowAbove];
   [_panel makeKeyAndOrderFront: nil];
+  [self tr_blockParent: window];
   if (gTRShownDialogs == nil) gTRShownDialogs = [NSMutableArray array];
   TRShownDialog *sd = TRShownDialogFor(window);
   if (sd == nil)
@@ -348,6 +409,7 @@ static NSString *TRXMLEscape(NSString *s)
 {
   if (_panel == nil || ![_panel isVisible]) return;
   NSWindow *parent = _parent;
+  [self tr_unblockParent];
   if (parent) [parent removeChildWindow: _panel];
   [_panel orderOut: nil];
   if (parent)

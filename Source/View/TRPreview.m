@@ -1,5 +1,6 @@
 /* TRPreview.m - <preview>: a quick look over the window. */
 
+#import "TRWindowUnits.h"
 #import "TRPreview.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -135,15 +136,18 @@ static NSTextField *TRPreviewLabel(NSString *s)
 - (void)tr_layoutInWindow:(NSWindow *)w
 {
   NSRect wf = [w frame];
-  CGFloat width = MIN(_preferredWidth, NSWidth(wf) - 48);
+  /* Laid out in points; the frame in its own units (device pixels at a
+     GNUstep scale factor). */
+  CGFloat k = TRWindowFrameScale(w);
+  CGFloat width = MIN(_preferredWidth, NSWidth(wf) / k - 48);
   [_contentBox.node layoutWithAvailableSize: TRSizeMake(width, NAN)];
   CGFloat contentH = ceil(_contentBox.node.layoutFrame.height);
   [_footer.node layoutWithAvailableSize: TRSizeMake(width, NAN)];
   CGFloat footerH = [_hint length] ? ceil(_footer.node.layoutFrame.height) : 0;
-  CGFloat height = MIN(contentH + footerH, NSHeight(wf) - 48);
+  CGFloat height = MIN(contentH + footerH, NSHeight(wf) / k - 48);
   [_contentBox setFrame: NSMakeRect(0, 0, width, contentH)];
   [_contentBox layoutTrellis];
-  NSRect frame = NSMakeRect(NSMidX(wf) - width / 2, NSMidY(wf) - height / 2, width, height);
+  NSRect frame = NSMakeRect(round(NSMidX(wf) - width * k / 2), round(NSMidY(wf) - height * k / 2), width * k, height * k);
   [_panel setFrame: frame display: NO];
   [_root setFrame: NSMakeRect(0, 0, width, height)];
   [_root layoutTrellis];

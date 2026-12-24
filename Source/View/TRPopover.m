@@ -4,6 +4,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRWindowUnits.h"
 #import "TRPopover.h"
 #import "TRPopover+Internal.h"
 #import "TRBoxView.h"
@@ -123,10 +124,12 @@ static char kTROriginalTextColorKey;
   CGFloat w = [self tr_width];
   CGFloat h = ceil([_contentBox heightForWidth: w]);
   NSRect ar = [pw convertRectToScreen: [a convertRect: [a bounds] toView: nil]];
+  /* Frame units: device pixels at a GNUstep scale factor. */
+  CGFloat k = TRWindowFrameScale(pw);
   NSRect f;
-  f.size = NSMakeSize(w, h);
-  f.origin.x = NSMinX(ar) + _offset.x;
-  f.origin.y = _placement == TRPopoverPlacementAbove ? NSMaxY(ar) + _offset.y : NSMinY(ar) - _offset.y - h;
+  f.size = NSMakeSize(w * k, h * k);
+  f.origin.x = NSMinX(ar) + _offset.x * k;
+  f.origin.y = _placement == TRPopoverPlacementAbove ? NSMaxY(ar) + _offset.y * k : NSMinY(ar) - (_offset.y + h) * k;
   [_panel setFrame: f display: NO];
   [_contentBox setFrame: NSMakeRect(0, 0, w, h)];
   [_contentBox layoutTrellis];

@@ -48,6 +48,19 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* Frame units per point: at a scale factor GNUstep's window frames are
+   device pixels (2 per point at -GSScaleFactor 2). */
+static CGFloat K(NSWindow *w)
+{
+#ifdef GNUSTEP
+  CGFloat k = [w userSpaceScaleFactor];
+  return k > 0 ? k : 1;
+#else
+  (void)w;
+  return 1;
+#endif
+}
+
 @interface Owner : NSObject
 @property (nonatomic, strong) NSTextField *toField;
 @property (nonatomic, copy) NSString *went;
@@ -2224,7 +2237,7 @@ int main(void)
         for (NSView *x in [[outer superview] subviews])
           if ([NSStringFromClass([x class]) isEqualToString: @"TRFoldDim"] && NSEqualRects([x frame], [outer frame])) dimmed = YES;
         BOOL over = [outer isFoldedPaneShown] && [side window] != nil && [side window] != kw
-                    && fabs(NSWidth([[side window] frame]) - 240) < 1 && dimmed;
+                    && fabs(NSWidth([[side window] frame]) / K([side window]) - 240) < 1 && dimmed;
         Expect("...its click shows the sidebar over the content at its own width, the content lightly dimmed", over);
         NSButton *pick = (NSButton *)[TRLoader viewWithIdentifier: @"tr-nav-item-title" inView: Find(kb, @"ni2")];
         if (![pick isKindOfClass: [NSButton class]])
@@ -2243,7 +2256,7 @@ int main(void)
         [fbi performClick: nil];
         NSView *insp = Find(kb, @"insp2");
         NSWindow *iw = [insp window];
-        BOOL instead = [inner isFoldedPaneShown] && iw != nil && iw != kw && fabs(NSWidth([iw frame]) - 380) < 1
+        BOOL instead = [inner isFoldedPaneShown] && iw != nil && iw != kw && fabs(NSWidth([iw frame]) / K(iw) - 380) < 1
                        && [TRLoader viewWithIdentifier: @"tr-fold-back" inView: [iw contentView]] != nil
                        && [[fbi tr_accessibilityLabel] isEqualToString: @"Show details"];
         Expect("...at 600 the inspector's button shows it over the content at its width, with a back button",
@@ -2254,7 +2267,7 @@ int main(void)
         [kb layoutTrellis];
         [fbi performClick: nil];
         Expect("...and at 450, wider than most of the split, instead of the content",
-               [inner isFoldedPaneShown] && fabs(NSWidth([[insp window] frame]) - 450) < 1);
+               [inner isFoldedPaneShown] && fabs(NSWidth([[insp window] frame]) / K([insp window]) - 450) < 1);
         [inner hideFoldedPane];
         [kw setContentSize: NSMakeSize(1200, 500)];
         [kb setFrame: NSMakeRect(0, 0, 1200, 500)];

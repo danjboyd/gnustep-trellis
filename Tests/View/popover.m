@@ -27,6 +27,19 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* Frame units per point: at a scale factor GNUstep's window frames are
+   device pixels (2 per point at -GSScaleFactor 2). */
+static CGFloat K(NSWindow *w)
+{
+#ifdef GNUSTEP
+  CGFloat k = [w userSpaceScaleFactor];
+  return k > 0 ? k : 1;
+#else
+  (void)w;
+  return 1;
+#endif
+}
+
 @interface FocusWindow : NSWindow
 @end
 @implementation FocusWindow
@@ -128,7 +141,7 @@ int main(void)
       NSRect pf = sug.screenFrame;
       Expect("shown in a child window", sug.shown && [[w childWindows] count] >= 1);
       Expect("under the anchor: left edges aligned, 4 below, 300 wide",
-             fabs(NSMinX(pf) - NSMinX(ar)) < 0.5 && fabs(NSMaxY(pf) - (NSMinY(ar) - 4)) < 0.5 && fabs(NSWidth(pf) - 300) < 0.5);
+             fabs(NSMinX(pf) - NSMinX(ar)) < 0.5 && fabs(NSMaxY(pf) - (NSMinY(ar) - 4 * K(w))) < 0.5 && fabs(NSWidth(pf) / K(w) - 300) < 0.5);
       Expect("rows from items= + template=: 3, built from the component",
              [sug.rows count] == 3 && [[FirstLabel(sug.rows[1]) stringValue] isEqual: @"Ben Sample"]);
       CGFloat h3 = NSHeight(pf);
@@ -178,7 +191,7 @@ int main(void)
       NSRect sr = [w convertRectToScreen: [after convertRect: [after bounds] toView: nil]];
       NSRect sf = st.screenFrame;
       Expect("placement=above offset=\"10 2\": 10 right of the anchor, 2 above it",
-             fabs(NSMinX(sf) - (NSMinX(sr) + 10)) < 0.5 && fabs(NSMinY(sf) - (NSMaxY(sr) + 2)) < 0.5);
+             fabs(NSMinX(sf) - (NSMinX(sr) + 10 * K(w))) < 0.5 && fabs(NSMinY(sf) - (NSMaxY(sr) + 2 * K(w))) < 0.5);
       Expect("static rows: the popover's children", [st.rows count] == 2);
       NSView *row1 = st.rows[1];
       NSWindow *panel = [row1 window];

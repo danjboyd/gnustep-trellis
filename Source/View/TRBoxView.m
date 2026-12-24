@@ -7,6 +7,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRWindowUnits.h"
 #import "TRBoxView.h"
 #import "TRPopover.h"
 #import "TRTransition.h"
@@ -4107,8 +4108,9 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   if (shortBy > 0.5)
     {
       NSRect f = [w frame];
-      f.size.height += ceil(shortBy);
-      f.origin.y -= ceil(shortBy);
+      CGFloat grow = ceil(shortBy * TRWindowFrameScale(w));   /* frame units */
+      f.size.height += grow;
+      f.origin.y -= grow;
       [w setFrame: f display: YES];
     }
 }

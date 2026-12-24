@@ -18,6 +18,19 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* Frame units per point: at a scale factor GNUstep's window frames are
+   device pixels (2 per point at -GSScaleFactor 2). */
+static CGFloat K(NSWindow *w)
+{
+#ifdef GNUSTEP
+  CGFloat k = [w userSpaceScaleFactor];
+  return k > 0 ? k : 1;
+#else
+  (void)w;
+  return 1;
+#endif
+}
+
 @interface KeyWindow : NSWindow
 @end
 @implementation KeyWindow
@@ -83,7 +96,7 @@ int main(void)
       [o.look showInWindow: w];
       NSWindow *p = [o.reply window];
       Expect("shown: its own panel over the window, 640 wide, the keyboard on the preview itself (nothing focused)",
-             o.look.shown && p != nil && p != w && [p isVisible] && fabs(NSWidth([p frame]) - 640) < 1 && Focused(p) == nil);
+             o.look.shown && p != nil && p != w && [p isVisible] && fabs(NSWidth([p frame]) / K(p) - 640) < 1 && Focused(p) == nil);
       Key(p, [NSString stringWithFormat: @"%C", (unichar)NSRightArrowFunctionKey]);
       Key(p, [NSString stringWithFormat: @"%C", (unichar)NSLeftArrowFunctionKey]);
       Key(p, @"\r");

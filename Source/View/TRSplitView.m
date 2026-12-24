@@ -4,6 +4,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRWindowUnits.h"
 #import "TRSplitView.h"
 #import "TRNode+Internal.h"
 #import "TRIcon.h"
@@ -1218,17 +1219,24 @@ NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChang
   BOOL row = (_direction == TRSplitDirectionRow);
   /* Its own size, or (an inspector wider than most of the split) the
      whole split, instead of the content, with a back button. */
-  NSRect sr = [self convertRect: [self bounds] toView: nil];
+  /* In points, the split's own; the overlay's frame in its units
+     (device pixels at a GNUstep scale factor). */
+  NSRect sr = [self bounds];
   CGFloat want = TRPaneWant(p);
   CGFloat full = row ? NSWidth(sr) : NSHeight(sr);
   BOOL instead = atEnd && (want <= 0 || want > full * 0.75);
   CGFloat len = instead ? full : MIN(want > 0 ? want : full * 0.8, full);
   NSRect r = sr;
   if (row) { r.size.width = len; if (atEnd) r.origin.x = NSMaxX(sr) - len; }
-  else { r.size.height = len; if (!atEnd) r.origin.y = NSMaxY(sr) - len; }
-  NSRect screen = r;
-  if ([w respondsToSelector: @selector(convertRectToScreen:)]) screen = [w convertRectToScreen: r];
-  else { NSPoint o = [w frame].origin; screen.origin.x += o.x; screen.origin.y += o.y; }
+  else
+    {
+      r.size.height = len;
+      /* The first pane at the top on screen, the last at the bottom,
+         whichever way the split flips. */
+      if (atEnd == [self isFlipped]) r.origin.y = NSMaxY(sr) - len;
+    }
+  NSRect screen = TRViewRectOnScreen(self, r);
+  NSSize contentSize = r.size;
 
   TRBoxView *content = [TRBoxView boxWithStyle: @"flex-direction: column; align-items: stretch"];
   if (atEnd)
@@ -1267,7 +1275,7 @@ NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChang
     }
   [_overlay setContentView: content];
   [_overlay setFrame: screen display: NO];
-  [content setFrame: NSMakeRect(0, 0, NSWidth(screen), NSHeight(screen))];
+  [content setFrame: NSMakeRect(0, 0, contentSize.width, contentSize.height)];
   [content layoutTrellis];
   NSView *sup = [self superview];
   if ([sup isKindOfClass: [TRBoxView class]] && _dim == nil)

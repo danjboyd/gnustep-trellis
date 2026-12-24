@@ -240,6 +240,25 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 - (TRNode *)tr_styleNode;
 @end
 
+#ifdef GNUSTEP
+/* libs-gui gives a popup's title its full width whatever the frame
+   (NSMenuItemCell -titleRectForBounds:), so a narrowed popup's title ran
+   under its arrow and was never cut: end the title before the arrow, and
+   NSCell's own truncation adds the ellipsis. */
+@interface TRPopUpButtonCell : NSPopUpButtonCell
+@end
+@implementation TRPopUpButtonCell
+- (NSRect)titleRectForBounds:(NSRect)r
+{
+  NSRect t = [super titleRectForBounds: r];
+  NSRect img = [self imageRectForBounds: r];
+  CGFloat maxX = (NSWidth(img) > 0 && NSMinX(img) > NSMinX(t)) ? NSMinX(img) - 4 : NSMaxX(r) - 4;
+  if (NSMaxX(t) > maxX) t.size.width = MAX(0, maxX - NSMinX(t));
+  return t;
+}
+@end
+#endif
+
 @implementation TRScrollChrome
 - (NSView *)hitTest:(NSPoint)p { return nil; }
 - (void)drawRect:(NSRect)dirty
@@ -4758,6 +4777,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   else if ([n isEqualToString: @"popup"])
     {
       NSPopUpButton *p = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10) pullsDown: NO];
+#ifdef GNUSTEP
+      [p setCell: [[TRPopUpButtonCell alloc] initTextCell: @"" pullsDown: NO]];
+#endif
+      /* One line: narrower than its longest item, the title is cut. */
+      [[p cell] setLineBreakMode: NSLineBreakByTruncatingTail];
       for (TRMarkupElement *c in e.children)
         {
           if (![c.name isEqualToString: @"item"])

@@ -197,8 +197,10 @@ static void PhaseThree(void)
     CGFloat before = NSWidth([cells[1] frame]);
     NSPoint edge = NSMakePoint((NSMaxX([cells[1] frame]) + NSMinX([cells[2] frame])) / 2, NSMidY([cells[1] frame]));
     NSPoint at = [t.headerView convertPoint: edge toView: nil];
+    /* Points to window units (device pixels at a scale factor). */
+    CGFloat k = [t.headerView convertSize: NSMakeSize(1, 1) toView: nil].width;
     NSEvent *(^mouse)(NSEventType, CGFloat) = ^NSEvent *(NSEventType type, CGFloat dx) {
-      return [NSEvent mouseEventWithType: type location: NSMakePoint(at.x + dx, at.y) modifierFlags: 0 timestamp: 0
+      return [NSEvent mouseEventWithType: type location: NSMakePoint(at.x + dx * k, at.y) modifierFlags: 0 timestamp: 0
                             windowNumber: [w windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
     };
     [NSApp postEvent: mouse(NSLeftMouseDragged, 8) atStart: NO];

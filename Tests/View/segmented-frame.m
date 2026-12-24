@@ -139,7 +139,10 @@ static void CheckScreens(void)
       [log appendFormat: @" %@:%@", (i % 2) ? @"Build" : @"Table", NSStringFromRect(f)];
       if (i == 0) first = f;
       else if (!NSEqualRects(f, first)) same = NO;
-      if (fabs(NSMidX(f) - NSWidth([[w contentView] bounds]) / 2) > 1) centred = NO;
+      /* In the content's own units (base coordinates are device pixels
+         at a scale factor). */
+      NSRect inContent = sc ? [sc convertRect: [sc bounds] toView: [w contentView]] : NSZeroRect;
+      if (fabs(NSMidX(inContent) - NSWidth([[w contentView] bounds]) / 2) > 1) centred = NO;
     }
   printf("     two screens:%s\n", [log UTF8String]);
   Expect("Table and Build screens: the switcher (justify-self: center) has one frame, centred on its row", same && centred);
@@ -242,11 +245,14 @@ static void CheckLabelCentre(void)
   NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
   [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
   BOOL ok = YES;
+  /* The rep is in device pixels (480 wide at 2x): scan in pixels, report
+     in points. */
+  double k = [rep pixelsWide] / NSWidth([root bounds]);
   for (int seg = 0; seg < 2; seg++)
     {
       int first = -1, last = -1;
-      for (int x = seg * 120 + 6; x < seg * 120 + 114; x++)
-        for (int y = 8; y <= 16; y++)
+      for (int x = (int)((seg * 120 + 6) * k); x < (int)((seg * 120 + 114) * k); x++)
+        for (int y = (int)(8 * k); y <= (int)(16 * k); y++)
           {
             NSColor *c = [[rep colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
             if (([c redComponent] + [c greenComponent] + [c blueComponent]) / 3 < 0.45)
@@ -256,7 +262,8 @@ static void CheckLabelCentre(void)
                 break;
               }
           }
-      double centre = (first + last) / 2.0, want = seg * 120 + 60;
+      double centre = (first + last + 1) / 2.0 / k - 0.5, want = seg * 120 + 60;
+      if (first >= 0) { first = (int)(first / k); last = (int)(last / k); }
       printf("     segment %d label ink %d-%d, centre %.1f (segment centre %.0f)\n", seg, first, last, centre, want);
       ok = ok && first >= 0 && fabs(centre - want) <= 2;
     }

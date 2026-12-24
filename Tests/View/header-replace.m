@@ -68,11 +68,11 @@ int main(void)
           NSSize c = [[w contentView] frame].size;
           NSRect f = [w frame];
           worstContent = MAX(worstContent, fabs(c.height - content0.height));
-          worstFrame = MAX(worstFrame, fabs(NSHeight(f) - NSHeight(frame0)));
+          worstFrame = MAX(worstFrame, MAX(fabs(NSHeight(f) - NSHeight(frame0)), fabs(NSMinY(f) - NSMinY(frame0))));
           printf("     replace %d: window %s, content %s\n", i, [NSStringFromRect(f) UTF8String], [NSStringFromSize(c) UTF8String]);
         }
       Expect("six replacements: the content keeps its height", worstContent < 0.25);
-      Expect("...and the window its frame", worstFrame < 0.5);
+      Expect("...and the window its height and place", worstFrame < 0.5);
       [w close];
       if (gFail == 0) printf("HEADERREPLACE OK\n");
     }

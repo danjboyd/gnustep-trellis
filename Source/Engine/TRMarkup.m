@@ -301,6 +301,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSString *_owner;
   NSError *_error;
   NSMapTable *_customCache;        /* element -> resolved custom properties */
+  NSDictionary *_customCacheTokens;   /* ...made under these built-in tokens */
   NSString *_cascadeKey;           /* a copy: its values in the attributes styles read (nil: not shared) */
   /* Rules by their rightmost compound's id, first class or type, so an
      element is only tested against rules that can match it (Blink and
@@ -503,7 +504,13 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
    declarations in cascade order, each resolved where it is defined. */
 - (NSDictionary<NSString *, NSString *> *)customPropertiesForElement:(TRMarkupElement *)e
 {
-  if (e == nil) return [TRMarkupDocument builtinCustomProperties];
+  NSDictionary *tokens = [TRMarkupDocument builtinCustomProperties];
+  if (e == nil) return tokens;
+  /* The cache is filled while parsing, often before the AppKit layer has
+     installed the theme's tokens (on the first load): a program's first
+     page saw only Trellis's defaults (password-manager under Cromatica).
+     New tokens, a new cache. */
+  if (_customCacheTokens != tokens) { _customCache = nil; _customCacheTokens = tokens; }
   if (_customCache == nil) _customCache = [NSMapTable strongToStrongObjectsMapTable];
   NSDictionary *cached = [_customCache objectForKey: e];
   if (cached) return cached;

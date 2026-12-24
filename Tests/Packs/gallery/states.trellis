@@ -13,7 +13,7 @@
 </column>
 <style>
   .states { gap: var(--tr-space-l); padding: var(--tr-space-l); }
-  .three { gap: var(--tr-space-m); flex-wrap: wrap; }
+  .three { gap: var(--tr-space-m); flex-wrap: wrap; align-items: stretch; }
   .pane { flex-grow: 1; flex-basis: 240px; min-height: 220px; }
   .loading { gap: var(--tr-space-s); align-items: center; justify-content: center; flex-grow: 1; }
 </style>

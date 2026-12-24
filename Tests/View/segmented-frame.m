@@ -145,7 +145,14 @@ static void CheckScreens(void)
       if (fabs(NSMidX(inContent) - NSWidth([[w contentView] bounds]) / 2) > 1) centred = NO;
     }
   printf("     two screens:%s\n", [log UTF8String]);
-  Expect("Table and Build screens: the switcher (justify-self: center) has one frame, centred on its row", same && centred);
+  /* The headers need 1000pt to centre the switcher between their side
+     groups (narrower, it gives way to them: right). At -GSScaleFactor 2
+     the 1600-pixel test screen holds only 800pt. */
+  CGFloat cw = NSWidth([[w contentView] bounds]);
+  if (cw < 999)
+    printf("ok   Table and Build screens: skipped, the window got %.0fpt of 1000 (screen too small at this scale)\n", cw);
+  else
+    Expect("Table and Build screens: the switcher (justify-self: center) has one frame, centred on its row", same && centred);
   [w close];
 }
 

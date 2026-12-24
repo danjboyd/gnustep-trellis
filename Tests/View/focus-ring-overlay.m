@@ -21,6 +21,31 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* A snapshot at one pixel per point (nearest), so the checks read the
+   same pixels at any scale factor (a 1pt ring is 2 pixels at 2x). */
+static NSBitmapImageRep *Grab(NSView *v)
+{
+  NSRect b = [v bounds];
+  NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect: b];
+  [v cacheDisplayInRect: b toBitmapImageRep: rep];
+  NSInteger w = (NSInteger)ceil(NSWidth(b)), h = (NSInteger)ceil(NSHeight(b));
+  if ([rep pixelsWide] <= w || w <= 0 || h <= 0) return rep;
+  CGFloat sx = (CGFloat)[rep pixelsWide] / w, sy = (CGFloat)[rep pixelsHigh] / h;
+  NSBitmapImageRep *out = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: w pixelsHigh: h
+                                                               bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                                              colorSpaceName: NSCalibratedRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
+  NSUInteger px[5];
+  for (NSInteger y = 0; y < h; y++)
+    for (NSInteger x = 0; x < w; x++)
+      {
+        px[0] = px[1] = px[2] = 0; px[3] = 255;
+        [rep getPixel: px atX: (NSInteger)((x + 0.5) * sx) y: (NSInteger)((y + 0.5) * sy)];
+        if ([rep samplesPerPixel] < 4) px[3] = 255;
+        [out setPixel: px atX: x y: y];
+      }
+  return out;
+}
+
 #ifdef GNUSTEP
 NSView *TRFocusRingTarget(NSWindow *w);
 void TRUpdateFocusRing(NSWindow *w);
@@ -94,8 +119,7 @@ int main(void)
           NSView *ring = nil;
           for (NSView *s in [[v superview] subviews]) if ([NSStringFromClass([s class]) isEqualToString: @"TRFocusRingView"]) ring = s;
           [root display];
-          NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
-          [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+          NSBitmapImageRep *rep = Grab(root);
           NSRect f = TestRectIn(root, v);
           BOOL drawn = AccentAt(rep, root, NSMakePoint(NSMinX(f) + 1, NSMidY(f)));
           char what[160];
@@ -119,8 +143,7 @@ int main(void)
           [w makeFirstResponder: nil];
           TRUpdateFocusRing(w);
           [root display];
-          NSBitmapImageRep *before = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
-          [root cacheDisplayInRect: [root bounds] toBitmapImageRep: before];
+          NSBitmapImageRep *before = Grab(root);
           NSRect f = TestRectIn(root, v);
           NSInteger top = (NSInteger)([root isFlipped] ? NSMinY(f) : NSHeight([root bounds]) - NSMaxY(f));
           NSInteger x0 = (NSInteger)NSMinX(f), h = (NSInteger)NSHeight(f);
@@ -146,8 +169,7 @@ int main(void)
           NSView *ring = nil;
           for (NSView *s in [[v superview] subviews]) if ([NSStringFromClass([s class]) isEqualToString: @"TRFocusRingView"]) ring = s;
           [root display];
-          NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
-          [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+          NSBitmapImageRep *rep = Grab(root);
           NSRect rr = ring ? TestRectIn(root, ring) : NSZeroRect;
           /* Centred on what was drawn, and 1px gap + 2px ring bigger on
              each side (6), give or take an antialiased edge the window's
@@ -182,8 +204,7 @@ int main(void)
         [w makeFirstResponder: btn];
         TRUpdateFocusRing(w);
         [root display];
-        NSBitmapImageRep *rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
-        [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+        NSBitmapImageRep *rep = Grab(root);
         NSRect f = TestRectIn(root, btn);
         BOOL accent = AccentAt(rep, root, NSMakePoint(NSMinX(f) + 1, NSMidY(f)));
         Expect("a theme with -drawTrellisFocusRingForView:inFrame:view: draws the ring: asked with the focused view, Trellis draws none",
@@ -196,16 +217,14 @@ int main(void)
         [w makeFirstResponder: flat];
         TRUpdateFocusRing(w);
         [root display];
-        rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
-        [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+        rep = Grab(root);
         f = TestRectIn(root, flat);
         accent = AccentAt(rep, root, NSMakePoint(NSMinX(f) + 1, NSMidY(f)));
         Expect("a flat button asks the theme too: it draws the ring, Trellis draws none",
                gThemeRingCalls > 0 && gThemeRingTarget == flat && !accent);
         gThemeRing = NO;
         [root display];
-        rep = [root bitmapImageRepForCachingDisplayInRect: [root bounds]];
-        [root cacheDisplayInRect: [root bounds] toBitmapImageRep: rep];
+        rep = Grab(root);
         Expect("a flat button without the theme's ring draws its own", AccentAt(rep, root, NSMakePoint(NSMinX(f) + 1, NSMidY(f))));
         [w makeFirstResponder: nil];
         TRUpdateFocusRing(w);

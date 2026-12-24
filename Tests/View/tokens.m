@@ -178,7 +178,7 @@ int main(void)
       [sug show];
       Turn();
       Expect("the popover anchors under the token field", sug.shown
-             && fabs(NSMaxY(sug.screenFrame) - (NSMinY([w convertRectToScreen: [to convertRect: [to bounds] toView: nil]]) - 4)) < 0.5);
+             && fabs(NSMaxY(sug.screenFrame) - (NSMinY([w convertRectToScreen: [to convertRect: [to bounds] toView: nil]]) - 4 * [to convertSize: NSMakeSize(1, 1) toView: nil].width)) < 0.5);   /* 4pt, in window units */
       Expect("the owner gets the editor's commands first (moveDown selects in the popover)",
              Command(to, @selector(moveDown:)) && sug.selectedIndex == 0);
       Command(to, @selector(insertNewline:));

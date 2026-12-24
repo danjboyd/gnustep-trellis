@@ -1480,11 +1480,16 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
   _spanCount = 0;
 }
 
+/* TRViewMeasure.m: one rule for what wraps (not a popup), and how
+   narrow a popup goes. */
+extern BOOL TRCellWrapsText(NSCell *cell);
+extern CGFloat TRPopUpMinWidth(NSPopUpButtonCell *cell, CGFloat natural);
+
 - (TRSize)sizeOfCell:(NSCell *)cell available:(TRSize)available widthMode:(TRMeasureMode)wm
 {
   id value = [cell objectValue];
   NSFont *font = [cell font];
-  BOOL wraps = [cell type] == NSTextCellType && [cell wraps];
+  BOOL wraps = TRCellWrapsText(cell);
   if (!_valid || value != _value || font != _font || wraps != _wraps)
     {
       _valid = YES;
@@ -1529,6 +1534,11 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
         }
       sz = _spans[hit].size;
     }
+  else if (wm != TRMeasureModeUndefined && !isnan(available.width) && available.width < _natural.width
+           && [cell isKindOfClass: [NSPopUpButtonCell class]])
+    /* A popup narrower than its longest item: the room it has, one line
+       (its title is cut with an ellipsis). */
+    sz.width = MAX(available.width, TRPopUpMinWidth((NSPopUpButtonCell *)cell, _natural.width));
   return TRSizeMake(ceil(sz.width), ceil(sz.height));
 }
 @end

@@ -15,9 +15,23 @@ static NSCell *TRCellOf(NSView *view)
   return nil;
 }
 
-static BOOL TRCellWraps(NSCell *cell)
+/* A popup's cell is a text cell that wraps, but a popup is one line
+   (aimanager-next: measured as wrapped text it was five times too tall). */
+BOOL TRCellWrapsText(NSCell *cell)
 {
-  return [cell type] == NSTextCellType && [cell wraps];
+  return [cell type] == NSTextCellType && [cell wraps] && ![cell isKindOfClass: [NSPopUpButtonCell class]];
+}
+
+/* The narrowest a popup goes: its arrow and insets (its natural width
+   less its longest item's title) and room for an ellipsis. */
+CGFloat TRPopUpMinWidth(NSPopUpButtonCell *cell, CGFloat natural)
+{
+  NSDictionary *attrs = [cell font] ? @{ NSFontAttributeName: [cell font] } : @{};
+  CGFloat longest = 0;
+  for (NSMenuItem *item in [cell itemArray])
+    longest = MAX(longest, ceil([[item title] sizeWithAttributes: attrs].width));
+  CGFloat inset = MAX(0, natural - longest);
+  return MIN(natural, inset + ceil([@"M\u2026" sizeWithAttributes: attrs].width));
 }
 
 /* The size wrapping text needs at a given cell width. We do not use
@@ -89,11 +103,16 @@ TRSize TRMeasureView(NSView *view, TRSize available, TRMeasureMode wm, TRMeasure
   if (cell != nil)
     {
       NSSize s = TRCellSize(cell);
-      if (TRCellWraps(cell) && wm != TRMeasureModeUndefined && available.width < s.width)
+      if (TRCellWrapsText(cell) && wm != TRMeasureModeUndefined && available.width < s.width)
         {
           NSSize ws = TRWrappedCellSize(cell, available.width);
           s = NSMakeSize(MIN(ws.width, s.width), ws.height);
         }
+      else if ([cell isKindOfClass: [NSPopUpButtonCell class]] && wm != TRMeasureModeUndefined
+               && !isnan(available.width) && available.width < s.width)
+        /* Narrower than its longest item: the room it has, one line; the
+           title is cut with an ellipsis. */
+        s.width = MAX(available.width, TRPopUpMinWidth((NSPopUpButtonCell *)cell, s.width));
       return TRSizeMake(ceil(s.width), ceil(s.height));
     }
   NSSize ic = [view intrinsicContentSize];
@@ -119,7 +138,7 @@ TRFloat TRBaselineOfView(NSView *view, TRSize size)
      for single-line cells. */
   CGFloat lineH = [font ascender] - [font descender];
   CGFloat top = [view isFlipped] ? NSMinY(title) : size.height - NSMaxY(title);
-  if (!TRCellWraps(cell)) top += MAX(0, (NSHeight(title) - lineH) / 2);
+  if (!TRCellWrapsText(cell)) top += MAX(0, (NSHeight(title) - lineH) / 2);
   return top + [font ascender];
 }
 
@@ -144,7 +163,7 @@ BOOL TRViewIsClipped(NSView *view, NSSize *needed)
   if (cell == nil) return NO;
   NSSize fs = [view frame].size;
   NSSize s;
-  if (TRCellWraps(cell))
+  if (TRCellWrapsText(cell))
     {
       s = TRWrappedCellSize(cell, fs.width);
       s.width = MIN(s.width, fs.width);   /* wrapped text is as wide as its box */

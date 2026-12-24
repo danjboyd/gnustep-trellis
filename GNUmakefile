@@ -341,6 +341,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-border.m -o obj/gui-tests/scroll-border $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/launch-focus.m -o obj/gui-tests/launch-focus $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-button.m -o obj/gui-tests/menu-button $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popup-narrow.m -o obj/gui-tests/popup-narrow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rect-in.m -o obj/gui-tests/rect-in $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/press-lost.m -o obj/gui-tests/press-lost $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-edge.m -o obj/gui-tests/menu-edge $(GUI_TEST_LIBS)
@@ -596,6 +597,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/preview.log | grep -E "^FAIL|PREVIEW"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/menu-button > obj/gui-tests/menu-button.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/menu-button.log | grep -E "^FAIL|MENUBUTTON"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/popup-narrow > obj/gui-tests/popup-narrow.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/popup-narrow.log | grep -E "^FAIL|POPUPNARROW"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/rect-in > obj/gui-tests/rect-in.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rect-in.log | grep -E "^FAIL|RECTIN"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/press-lost > obj/gui-tests/press-lost.log 2>&1 || status=1; \

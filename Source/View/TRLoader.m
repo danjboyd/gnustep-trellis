@@ -922,8 +922,15 @@ static BOOL TRThemeDrewFocusRing(NSView *target, NSRect frame)
   return drawn;
 }
 #endif
+static NSUInteger gTRRingsShown;   /* rings in a view tree (none: no work on each redraw) */
 @implementation TRFocusRingView
 - (NSView *)hitTest:(NSPoint)p { return nil; }
+- (void)viewWillMoveToSuperview:(NSView *)sup
+{
+  if ([self superview] == nil && sup != nil) gTRRingsShown++;
+  else if ([self superview] != nil && sup == nil && gTRRingsShown > 0) gTRRingsShown--;
+  [super viewWillMoveToSuperview: sup];
+}
 - (BOOL)isOpaque { return NO; }
 - (void)drawRect:(NSRect)r
 {
@@ -1162,7 +1169,25 @@ void TRFocusRingRedrawOver(NSView *v)
    thread) left the ring where it was, over whatever was there, until the
    next key or click (password-manager). So the ring follows
    -makeFirstResponder: and the hiding of the view it's on too. */
-static IMP gTRWindowMakeFirstResponder, gTRViewSetHidden;
+static IMP gTRWindowMakeFirstResponder, gTRViewSetHidden, gTRViewSetNeedsDisplayInRect;
+
+/* gnustep-gui redraws an opaque view alone, not the siblings over it: a
+   view inside the focused one that repainted itself (Mail's message
+   view, reaching the edge of a focused box) covered the ring there, the
+   ring being the target's sibling (mail-client). So what's marked under
+   the ring marks the ring too, which then draws after it. */
+static void TRViewSetNeedsDisplayInRect(id self, SEL _cmd, NSRect r)
+{
+  ((void (*)(id, SEL, NSRect))gTRViewSetNeedsDisplayInRect)(self, _cmd, r);
+  if (gTRRingsShown == 0 || NSIsEmptyRect(r) || ![NSThread isMainThread]) return;
+  NSWindow *w = [(NSView *)self window];
+  TRFocusRingView *ring = w ? [gTRFocusRings objectForKey: w] : nil;
+  NSView *t = ring ? ring->target : nil;
+  if (t == nil || self == ring || [ring superview] == nil || !(self == t || [(NSView *)self isDescendantOf: t])) return;
+  NSRect inRing = NSIntersectionRect([ring convertRect: r fromView: self], [ring bounds]);
+  if (!NSIsEmptyRect(inRing))
+    ((void (*)(id, SEL, NSRect))gTRViewSetNeedsDisplayInRect)(ring, _cmd, inRing);
+}
 static BOOL TRWindowMakeFirstResponder(id self, SEL _cmd, NSResponder *r)
 {
   BOOL ok = ((BOOL (*)(id, SEL, NSResponder *))gTRWindowMakeFirstResponder)(self, _cmd, r);
@@ -1190,6 +1215,9 @@ static void TRViewSetHidden(id self, SEL _cmd, BOOL hidden)
     gTRWindowMakeFirstResponder = method_setImplementation(mfr, (IMP)TRWindowMakeFirstResponder);
   Method sh = class_getInstanceMethod([NSView class], @selector(setHidden:));
   if (sh && gTRViewSetHidden == NULL) gTRViewSetHidden = method_setImplementation(sh, (IMP)TRViewSetHidden);
+  Method nd = class_getInstanceMethod([NSView class], @selector(setNeedsDisplayInRect:));
+  if (nd && gTRViewSetNeedsDisplayInRect == NULL)
+    gTRViewSetNeedsDisplayInRect = method_setImplementation(nd, (IMP)TRViewSetNeedsDisplayInRect);
 }
 @end
 #endif

@@ -134,6 +134,8 @@
 }
 
 - (TRMeasureBlock)measureBlock { return _measure; }
+- (BOOL)roundsAsBox { return _roundsAsBox; }
+- (void)setRoundsAsBox:(BOOL)yn { if (yn != _roundsAsBox) { _roundsAsBox = yn; [self markDirty]; } }
 - (void)setMeasureBlock:(TRMeasureBlock)b { _measure = [b copy]; [self markDirty]; }
 - (TRBaselineBlock)baselineBlock { return _baselineFn; }
 - (void)setBaselineBlock:(TRBaselineBlock)b { _baselineFn = [b copy]; [self markDirty]; }

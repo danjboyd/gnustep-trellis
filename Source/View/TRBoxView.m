@@ -2736,6 +2736,9 @@ static void TRNoteShadowSpills(TRBoxView *b);
     {
       n = reuse ?: [TRNode node];
       n.context = view;
+      /* A split is measured by its panes but isn't text: on the grid as a
+         box (aimanager-next: a pixel over the next item's border). */
+      n.roundsAsBox = [view isKindOfClass: [TRSplitView class]];
       /* Cell-based controls measure through a per-leaf cache, so live
          resize mostly does no text measuring (TRTextMeasureCache). The
          cache holds the view: measuring runs many times a pass, and a

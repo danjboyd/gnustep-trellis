@@ -1060,16 +1060,29 @@ static void TRCopyLook(NSView *old, NSView *fresh)
 
 - (BOOL)tr_setRoleValue:(NSString *)value forProp:(NSString *)prop
 {
+  if (prop == nil) return NO;
+  return [self tr_setRoleValues: @{ prop: value ?: (id)[NSNull null] }];
+}
+
+- (BOOL)tr_setRoleValues:(NSDictionary<NSString *, id> *)values
+{
   NSString *name = objc_getAssociatedObject(self, &kTRRoleNameKey);
   NSDictionary *props = objc_getAssociatedObject(self, &kTRRolePropsKey);
   /* In a box, or a root box of its own (a template's row before the app
      adds it to its list). */
   BOOL inBox = [[self superview] isKindOfClass: [TRBoxView class]];
-  if (name == nil || prop == nil || (!inBox && ![self isKindOfClass: [TRBoxView class]])) return NO;
-  if (TRRolePropsSchema().elements[name][prop] == nil && ![@[ @"icon" ] containsObject: prop]) return NO;
-  NSMutableDictionary *p = [props mutableCopy];
-  if (value) p[prop] = value; else [p removeObjectForKey: prop];
-  if ([p isEqualToDictionary: props]) return YES;
+  if (name == nil || values == nil || (!inBox && ![self isKindOfClass: [TRBoxView class]])) return NO;
+  NSMutableDictionary *p = [props mutableCopy] ?: [NSMutableDictionary dictionary];
+  for (NSString *prop in values)
+    {
+      id value = values[prop];
+      if (![prop isKindOfClass: [NSString class]]) return NO;
+      if (TRRolePropsSchema().elements[name][prop] == nil && ![@[ @"icon" ] containsObject: prop]) return NO;
+      if ([value isKindOfClass: [NSNull class]]) [p removeObjectForKey: prop];
+      else if ([value isKindOfClass: [NSString class]]) p[prop] = value;
+      else return NO;
+    }
+  if ([p isEqualToDictionary: props ?: @{}]) return YES;
   NSMutableString *src = [NSMutableString stringWithFormat: @"<row><%@ id=\"tr-role-rebuild\" no-outlet=\"yes\"", name];
   for (NSString *k in p) [src appendFormat: @" %@=\"%@\"", k, TRXMLAttr(p[k])];
   [src appendFormat: @"/></row>"];

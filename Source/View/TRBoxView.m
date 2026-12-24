@@ -2662,8 +2662,10 @@ static void TRNoteShadowSpills(TRBoxView *b);
   _pendingDeclarations = nil;
 }
 
+void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
 - (void)didAddSubview:(NSView *)view
 {
+  TRViewTreeChangedAt(self);
   [super didAddSubview: view];
   if ([view conformsToProtocol: @protocol(TRUnmanagedSubview)]) return;   /* a veil, a transition's overlay: not laid out */
   if ([self nodeForSubview: view] == nil)
@@ -2672,6 +2674,7 @@ static void TRNoteShadowSpills(TRBoxView *b);
 
 - (void)willRemoveSubview:(NSView *)view
 {
+  TRViewTreeChangedAt(self);
   /* A keyed child leaving: a newcomer with its data-key, in the next
      frame pass, moves from here (an app rebuilding its children). */
   NSString *key = [view tr_dataValueForName: @"key"];

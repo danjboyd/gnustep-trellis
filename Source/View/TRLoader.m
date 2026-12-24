@@ -856,6 +856,68 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
   else if ([c action]) [NSApp sendAction: [c action] to: [c target] from: keep];
 }
 
+/* Changes to any view tree, for the id index (viewWithIdentifier:inView:). */
+static NSUInteger gTRViewTreeGeneration = 1;
+static char kTRIdIndexKey, kTRIdIndexedAuxKey;
+void TRViewTreeChanged(void) { gTRViewTreeGeneration++; }
+/* A change at v (Trellis's containers report theirs) matters only to a
+   tree an index covers: one in a window, under a root holding an index,
+   or under an auxiliary view (a header item, a hidden pane, a dialog's
+   content) an index reached, which indexing marks. A scratch document (a
+   role rebuilt for a new prop, a template copy being filled) is none of
+   these, so building it doesn't throw the indexes away. NSView's own
+   methods aren't swizzled (that would touch every view in the app); what
+   Trellis containers don't report, the check on use and the walk on a
+   miss cover. */
+void TRViewTreeChangedAt(NSView *v)
+{
+  if (v == nil || [v window] != nil) { gTRViewTreeGeneration++; return; }
+  for (NSView *s = v; s != nil; s = [s superview])
+    if (objc_getAssociatedObject(s, &kTRIdIndexKey) != nil || objc_getAssociatedObject(s, &kTRIdIndexedAuxKey) != nil)
+      { gTRViewTreeGeneration++; return; }
+}
+
+@interface TRViewRef : NSObject { @public __weak NSView *view; }   /* weak: the index lives on the root and mustn't keep its tree alive */   /* strong: weak refs slow libobjc2 retains */
+@end
+@implementation TRViewRef
+@end
+
+@interface TRIdIndex : NSObject
+{
+@public
+  NSUInteger generation;
+  NSMutableDictionary<NSString *, TRViewRef *> *map;   /* nil: one plain walk so far */
+}
+@end
+@implementation TRIdIndex
+@end
+
+static void TRIndexViews(NSView *root, NSMutableDictionary *map)
+{
+  NSString *ident = [root identifier];
+  if ([ident length] && map[ident] == nil)
+    {
+      TRViewRef *r = [TRViewRef new];
+      r->view = root;
+      map[ident] = r;
+    }
+  NSArray *subs;
+  if ([root isKindOfClass: [TRVirtualBox class]]) subs = @[];
+  else if ([root isKindOfClass: [NSScrollView class]])
+    {
+      NSView *doc = [(NSScrollView *)root documentView];
+      subs = doc ? @[doc] : @[];
+    }
+  else if ([root respondsToSelector: @selector(trellisAuxiliaryViews)])
+    {
+      NSArray *aux = [(id<TRAuxiliaryViews>)root trellisAuxiliaryViews];
+      for (NSView *a in aux) objc_setAssociatedObject(a, &kTRIdIndexedAuxKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      subs = [[root subviews] arrayByAddingObjectsFromArray: aux];
+    }
+  else subs = [root subviews];
+  for (NSView *v in subs) TRIndexViews(v, map);
+}
+
 @implementation NSButton (TRFirstMouse)
 + (void)load
 {
@@ -7271,8 +7333,48 @@ static void TRWarnMissingIcon(NSString *name)
   return v;
 }
 
+/* ---- Finding views by id: an index per root ----
+   The walk visits every view, so a part after a long list cost a pass over
+   all of it (mail-client: 660 lookups opening ten messages). While no
+   Trellis container reports a change (TRViewTreeChangedAt), a root's
+   second lookup builds a map of first occurrences in one walk, and later
+   hits come from it, checked on use: the view still has the id and is
+   still under the root. A miss, or a hit that fails the check, walks as
+   before, so an answer is never wrong, only sometimes slow. */
 + (NSView *)viewWithIdentifier:(NSString *)identifier inView:(NSView *)root
 {
+  if (root == nil || [identifier length] == 0) return TRFindView(identifier, root);
+  TRIdIndex *ix = objc_getAssociatedObject(root, &kTRIdIndexKey);
+  if (ix == nil || ix->generation != gTRViewTreeGeneration)
+    {
+      /* The first lookup since the tree changed: a plain walk. */
+      if (ix == nil)
+        {
+          ix = [TRIdIndex new];
+          objc_setAssociatedObject(root, &kTRIdIndexKey, ix, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+      ix->generation = gTRViewTreeGeneration;
+      ix->map = nil;
+      return TRFindView(identifier, root);
+    }
+  if (ix->map == nil)
+    {
+      ix->map = [NSMutableDictionary dictionary];
+      TRIndexViews(root, ix->map);
+    }
+  TRViewRef *r = ix->map[identifier];
+  NSView *v = r ? r->view : nil;
+  if (v != nil && [[v identifier] isEqualToString: identifier])
+    {
+      NSView *up = v;
+      while (up != nil && up != root) up = [up superview];
+      if (up == root) return v;
+    }
+  /* A miss, a view reached only through an auxiliary view (a header
+     item), or one renamed in a way no Trellis container reported
+     (-setIdentifier: from code): the walk decides. A rename makes the
+     index be built again next time. */
+  if (v != nil && ![[v identifier] isEqualToString: identifier]) ix->map = nil;
   return TRFindView(identifier, root);
 }
 

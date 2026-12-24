@@ -114,6 +114,19 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* Frame units per point: window (base) coordinates are device pixels at
+   a GNUstep scale factor (2 per point at -GSScaleFactor 2). */
+static CGFloat K(NSWindow *w)
+{
+#ifdef GNUSTEP
+  CGFloat k = [w userSpaceScaleFactor];
+  return k > 0 ? k : 1;
+#else
+  (void)w;
+  return 1;
+#endif
+}
+
 static TRBoxView *Load(NSString *spec, NSError **err)
 {
   TRMarkupDocument *doc = [TRMarkupDocument documentWithString: spec name: @"split.trellis" error: err];
@@ -182,7 +195,7 @@ int main(void)
         [root display];
         CGFloat divX = NSMaxX([side frame]) + thick / 2;
         NSPoint at = [split convertPoint: NSMakePoint(divX, 200) toView: nil];
-        NSPoint to = NSMakePoint(at.x - 200, at.y);
+        NSPoint to = NSMakePoint(at.x - 200 * K(win), at.y);
         [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, win, to) atStart: NO];
         [NSApp postEvent: Mouse(NSEventTypeLeftMouseUp, win, to) atStart: NO];
         [split mouseDown: Mouse(NSEventTypeLeftMouseDown, win, at)];
@@ -526,8 +539,8 @@ int main(void)
             CGFloat before = [ts.dividerPositions[0] doubleValue];
             NSPoint at = [ts convertPoint: NSMakePoint(before + side * 2 + ([ts dividerThickness] / 2), 100) toView: nil];
             NSView *hit = [[tw contentView] hitTest: [[tw contentView] convertPoint: at fromView: nil]];
-            [NSApp postEvent: Mouse(NSLeftMouseDragged, tw, NSMakePoint(at.x + 40, at.y)) atStart: NO];
-            [NSApp postEvent: Mouse(NSLeftMouseUp, tw, NSMakePoint(at.x + 40, at.y)) atStart: NO];
+            [NSApp postEvent: Mouse(NSLeftMouseDragged, tw, NSMakePoint(at.x + 40 * K(tw), at.y)) atStart: NO];
+            [NSApp postEvent: Mouse(NSLeftMouseUp, tw, NSMakePoint(at.x + 40 * K(tw), at.y)) atStart: NO];
             [hit mouseDown: Mouse(NSLeftMouseDown, tw, at)];
             CGFloat after = [ts.dividerPositions[0] doubleValue];
             printf("     thin divider, %s side: hit %s, %.0f -> %.0f\n", side < 0 ? "first-pane" : "second-pane",

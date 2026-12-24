@@ -32,6 +32,19 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* Frame units per point: window (base) coordinates are device pixels at
+   a GNUstep scale factor (2 per point at -GSScaleFactor 2). */
+static CGFloat K(NSWindow *w)
+{
+#ifdef GNUSTEP
+  CGFloat k = [w userSpaceScaleFactor];
+  return k > 0 ? k : 1;
+#else
+  (void)w;
+  return 1;
+#endif
+}
+
 static int gLayouts;
 static IMP gLayout;
 static void CountingLayout(id self, SEL _cmd) { gLayouts++; ((void (*)(id, SEL))gLayout)(self, _cmd); }
@@ -163,9 +176,9 @@ int main(void)
       NSPoint wp = [cv convertPoint: NSMakePoint(400, 300) toView: nil];
       TRCanvasCamera c0 = cv.camera;
       [cv mouseDown: Mouse(NSEventTypeLeftMouseDown, w, wp)];
-      [cv mouseDragged: Mouse(NSEventTypeLeftMouseDragged, w, NSMakePoint(wp.x + 30, wp.y))];
-      [cv mouseDragged: Mouse(NSEventTypeLeftMouseDragged, w, NSMakePoint(wp.x + 60, wp.y))];
-      [cv mouseUp: Mouse(NSEventTypeLeftMouseUp, w, NSMakePoint(wp.x + 60, wp.y))];
+      [cv mouseDragged: Mouse(NSEventTypeLeftMouseDragged, w, NSMakePoint(wp.x + 30 * K(w), wp.y))];
+      [cv mouseDragged: Mouse(NSEventTypeLeftMouseDragged, w, NSMakePoint(wp.x + 60 * K(w), wp.y))];
+      [cv mouseUp: Mouse(NSEventTypeLeftMouseUp, w, NSMakePoint(wp.x + 60 * K(w), wp.y))];
       Expect("a background drag pans the camera by the drag", Near(cv.camera.offset.x, c0.offset.x - 60) && Near(cv.camera.offset.y, c0.offset.y));
       Expect("...and sends pan-action", owner.pans == 2);
 
@@ -173,10 +186,10 @@ int main(void)
       cv.snapshotsWhileMoving = YES;
       NSUInteger idle = [[cv subviews] count];
       [cv mouseDown: Mouse(NSEventTypeLeftMouseDown, w, wp)];
-      [cv mouseDragged: Mouse(NSEventTypeLeftMouseDragged, w, NSMakePoint(wp.x + 10, wp.y))];
+      [cv mouseDragged: Mouse(NSEventTypeLeftMouseDragged, w, NSMakePoint(wp.x + 10 * K(w), wp.y))];
       NSUInteger layers = [[cv subviews] count] - 1;
       BOOL swapped = [[cv worldView] isHidden];
-      [cv mouseUp: Mouse(NSEventTypeLeftMouseUp, w, NSMakePoint(wp.x + 10, wp.y))];
+      [cv mouseUp: Mouse(NSEventTypeLeftMouseUp, w, NSMakePoint(wp.x + 10 * K(w), wp.y))];
       Expect("camera-snapshot: a picture while dragging, the real views after",
              swapped && layers == idle && ![[cv worldView] isHidden] && [[cv subviews] count] == idle);
       cv.snapshotsWhileMoving = NO;

@@ -55,6 +55,19 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+/* Frame units per point: window (base) coordinates are device pixels at
+   a GNUstep scale factor (2 per point at -GSScaleFactor 2). */
+static CGFloat K(NSWindow *w)
+{
+#ifdef GNUSTEP
+  CGFloat k = [w userSpaceScaleFactor];
+  return k > 0 ? k : 1;
+#else
+  (void)w;
+  return 1;
+#endif
+}
+
 static void RunFor(double seconds)
 {
   NSDate *end = [NSDate dateWithTimeIntervalSinceNow: seconds];
@@ -168,18 +181,22 @@ int main(void)
       NSPoint onLabel = [V(root, @"l1") convertPoint: NSMakePoint(5, 5) toView: nil];
       NSView *hit = [[[win contentView] superview] ?: [win contentView] hitTest: onLabel];
       Expect("a label in the row is background for a drag (hit: the row)", hit == tl);
-      NSView *btnHit = [[win contentView] hitTest: [V(root, @"head1") convertPoint: NSMakePoint(5, 5) toView: nil]];
+      /* -hitTest: takes its superview's coordinates (points), not the
+         window's (device pixels at a scale factor). */
+      NSView *cvs = [[win contentView] superview];
+      NSPoint (^InCvs)(NSPoint) = ^NSPoint (NSPoint p) { return cvs ? [cvs convertPoint: p fromView: nil] : p; };
+      NSView *btnHit = [[win contentView] hitTest: InCvs([V(root, @"head1") convertPoint: NSMakePoint(5, 5) toView: nil])];
       Expect("a button in the row keeps its clicks", btnHit == V(root, @"head1"));
       Expect("a child box's background is the row's too (a rebuild mid-drag can't strand the drag)",
-             [[win contentView] hitTest: inB1] == tl);
+             [[win contentView] hitTest: InCvs(inB1)] == tl);
       [owner.gestures removeAllObjects];
       NSTimeInterval t0 = 100;
       [tl mouseDown: Mouse(NSEventTypeLeftMouseDown, win, onLabel, t0)];
-      [tl mouseDragged: Mouse(NSEventTypeLeftMouseDragged, win, NSMakePoint(onLabel.x + 2, onLabel.y), t0 + 0.01)];
+      [tl mouseDragged: Mouse(NSEventTypeLeftMouseDragged, win, NSMakePoint(onLabel.x + 2 * K(win), onLabel.y), t0 + 0.01)];
       Expect("a 2pt move is still a click (no pan yet)", [owner.gestures count] == 0);
-      [tl mouseDragged: Mouse(NSEventTypeLeftMouseDragged, win, NSMakePoint(onLabel.x + 20, onLabel.y + 1), t0 + 0.02)];
-      [tl mouseDragged: Mouse(NSEventTypeLeftMouseDragged, win, NSMakePoint(onLabel.x + 40, onLabel.y), t0 + 0.03)];
-      [tl mouseUp: Mouse(NSEventTypeLeftMouseUp, win, NSMakePoint(onLabel.x + 40, onLabel.y), t0 + 0.04)];
+      [tl mouseDragged: Mouse(NSEventTypeLeftMouseDragged, win, NSMakePoint(onLabel.x + 20 * K(win), onLabel.y + K(win)), t0 + 0.02)];
+      [tl mouseDragged: Mouse(NSEventTypeLeftMouseDragged, win, NSMakePoint(onLabel.x + 40 * K(win), onLabel.y), t0 + 0.03)];
+      [tl mouseUp: Mouse(NSEventTypeLeftMouseUp, win, NSMakePoint(onLabel.x + 40 * K(win), onLabel.y), t0 + 0.04)];
       CGFloat sum = 0;
       for (TRGesture *g in owner.gestures) sum += g.panDelta;
       TRGesture *first = [owner.gestures firstObject], *last = [owner.gestures lastObject];

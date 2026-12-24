@@ -169,6 +169,10 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/custom-properties.m \
 	  -o obj/custom-properties -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/custom-properties
+	@echo "== an element with no custom properties shares its parent's"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/custom-share.m \
+	  -o obj/custom-share -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/custom-share
 	@echo "== touch-target lint"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/lint-targets.m \
 	  -o obj/lint-targets -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)

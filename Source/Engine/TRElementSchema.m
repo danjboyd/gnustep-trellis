@@ -1137,6 +1137,19 @@ static NSString *const kTRFallbackRoles =
 
 NSString *TRFallbackRolesSource(void) { return kTRFallbackRoles; }
 
+/* Parsed once, for the roles' props here and for the fallback pack
+   (TRRolePack): it was parsed twice at launch (mail-client). */
+TRMarkupDocument *TRFallbackRolesDocument(void)
+{
+  static TRMarkupDocument *doc;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSError *err = nil;
+    doc = [TRMarkupDocument documentWithString: kTRFallbackRoles name: @"Trellis fallback roles" error: &err];
+  });
+  return doc;
+}
+
 NSArray<NSString *> *TRLabelKinds(void) { return @[ @"title", @"subtitle", @"body-strong", @"caption", @"caption-heading", @"dim" ]; }
 
 /* The roles' props, from the fallback pack's <component>s. */
@@ -1146,8 +1159,7 @@ TRElementSchema *TRRolePropsSchema(void)
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     TRElementSchema *s = [TRElementSchema new];
-    NSError *err = nil;
-    TRMarkupDocument *d = [TRMarkupDocument documentWithString: kTRFallbackRoles name: @"fallback roles" error: &err];
+    TRMarkupDocument *d = TRFallbackRolesDocument();
     for (TRMarkupElement *c in d.root.children)
       {
         if (![c.name isEqualToString: @"component"] || [c.attributes[@"name"] length] == 0) continue;

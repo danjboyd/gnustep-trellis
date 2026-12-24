@@ -146,6 +146,10 @@ TR_EXTERN NSArray<NSDictionary<NSString *, id> *> *TRRolesFindings(TRMarkupDocum
    checking role props without AppKit; TRLabelKinds() the label type ramp. */
 TR_EXTERN NSString *TRFallbackRolesSource(void);
 TR_EXTERN TRElementSchema *TRRolePropsSchema(void);
+/* The fallback pack's source, parsed once (since 0.14): its props here,
+   its components in TRRolePack. Read-only. */
+@class TRMarkupDocument;
+TR_EXTERN TRMarkupDocument *TRFallbackRolesDocument(void);
 TR_EXTERN NSArray<NSString *> *TRLabelKinds(void);
 /* A component library's <prop> element as a TRProp JSON object (nil and
    *why when it's malformed). */

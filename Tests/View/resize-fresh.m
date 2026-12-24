@@ -145,8 +145,12 @@ int main(int argc, const char **argv)
   @autoreleasepool
     {
       [NSApplication sharedApplication];
-      for (int i = 1; i < argc; i++)
+      for (int i = 1; i < argc; i++) @autoreleasepool
         {
+          /* A pool per screen: closed windows, their views and backing
+             stores go before the next screen. In one pool for the whole
+             run they piled up (1.6 GB at -GSScaleFactor 2, past
+             check-gui's memory cap). */
           NSString *p = [NSString stringWithUTF8String: argv[i]];
           TRMarkupDocument *d = [TRMarkupDocument documentWithContentsOfFile: p error: NULL];
           if (d == nil) continue;

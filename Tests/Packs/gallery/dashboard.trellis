@@ -30,7 +30,7 @@
 </column>
 <style>
   .dash { gap: var(--tr-space-m); padding: var(--tr-space-l); }
-  .stats, .callouts { gap: var(--tr-space-m); flex-wrap: wrap; }
+  .stats, .callouts { gap: var(--tr-space-m); flex-wrap: wrap; align-items: stretch; }
   .stat { flex-grow: 1; flex-basis: 160px; gap: var(--tr-space-xs); }
   .callouts card { flex-grow: 1; flex-basis: 180px; }
 </style>

@@ -311,6 +311,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tokens.m -o obj/gui-tests/tokens $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/outlets.m -o obj/gui-tests/outlets $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/roles.m -o obj/gui-tests/roles $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tag-narrow.m -o obj/gui-tests/tag-narrow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/roles-parse-once.m -o obj/gui-tests/roles-parse-once $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas.m -o obj/gui-tests/canvas $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-drag.m -o obj/gui-tests/canvas-drag $(GUI_TEST_LIBS)
@@ -560,6 +561,8 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/disabled > obj/gui-tests/disabled.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/disabled.log; then echo "DISABLED FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/disabled.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/tag-narrow > obj/gui-tests/tag-narrow.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/tag-narrow.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/roles-parse-once > obj/gui-tests/roles-parse-once.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/roles-parse-once.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/direction > obj/gui-tests/direction.log 2>&1 || status=1; \

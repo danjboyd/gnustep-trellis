@@ -6,7 +6,8 @@
      fields) is in the Tab loop, which goes round to where it started;
    - the ring: on GNUstep, Trellis's focus ring is on the focused control
      after each Tab, unless it shows its own focus (a flat button's ring,
-     a split view's divider, a text view's caret);
+     a split view's divider, a text view's caret), and not clipped by
+     the box around the control;
    - operable: Space presses a focused button (its action runs or its
      state changes); Right moves a segmented control's selection or
      keyboard mark and Space then picks it; Right changes a slider.
@@ -113,6 +114,16 @@ static BOOL DrawsOwnFocus(NSView *v)
 }
 #endif
 
+#ifdef GNUSTEP
+/* Trellis's ring view, if shown, and whether its superview clips it. */
+static NSView *FindRing(NSView *v)
+{
+  if ([NSStringFromClass([v class]) isEqualToString: @"TRFocusRingView"]) return v;
+  for (NSView *s in [v subviews]) { NSView *r = FindRing(s); if (r) return r; }
+  return nil;
+}
+#endif
+
 static NSEvent *Key(NSWindow *w, NSString *chars, unsigned short code, NSEventType type)
 {
   return [NSEvent keyEventWithType: type location: NSZeroPoint modifierFlags: 0 timestamp: 0
@@ -174,7 +185,10 @@ static void Sweep(NSString *path)
       if (!DrawsOwnFocus(f) && ![[w firstResponder] isKindOfClass: [NSTextView class]])
         {
           NSView *t = TRFocusRingTarget(w);
+          NSView *ringView = FindRing([w contentView]);
           if (!(t == f || [f isDescendantOf: t] || [t isDescendantOf: f])) [ringMissing addObject: Name(f)];
+          else if (ringView && !NSContainsRect([[ringView superview] bounds], [ringView frame]))
+            [ringMissing addObject: [Name(f) stringByAppendingString: @" (clipped by its box)"]];
         }
 #endif
       if (getenv("KS_VERBOSE")) printf("     %s stop %d: %s\n", [name UTF8String], i, [Name(f) UTF8String]);

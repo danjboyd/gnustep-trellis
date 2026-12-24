@@ -115,16 +115,8 @@ static BOOL TRThemeDrawsPopoverPanels(void)
 @end
 
 #ifdef GNUSTEP
-/* The window's frame just before a header's toolbar came down, kept for
-   the rest of this turn of the run loop: a document swap takes the old
-   header's toolbar down and puts the new one's up. */
-static char kTRToolbarDownFrameKey;
-@interface TRToolbarSwapClear : NSObject
-+ (void)clear:(NSWindow *)w;
-@end
-@implementation TRToolbarSwapClear
-+ (void)clear:(NSWindow *)w { objc_setAssociatedObject(w, &kTRToolbarDownFrameKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-@end
+/* How much putting this window's toolbar up grew its frame. */
+static char kTRToolbarGrowthKey;
 #endif
 
 /* Puts a toolbar up or takes it down, keeping the window's autosaved
@@ -136,37 +128,31 @@ static char kTRToolbarDownFrameKey;
    frame libs-gui means to keep (the frame less any toolbar now up).
 
    At a scale factor the toolbar is a fraction of a point tall (44.03pt
-   at 2x) and the window's frame whole device pixels: taking it down
-   shrank the window by 89 pixels and putting one up grew it by 88, so
-   every document swap left the window a pixel shorter (a view switcher
-   in the header crept up the window). A toolbar put up in the same turn
-   as one came down, landing within a pixel and a half of the frame
-   before, gets that frame's height and place back. */
+   at 2x) and the window's frame whole device pixels, and libs-gui
+   rounds the two ways differently: putting it up grew the window by 88
+   pixels and taking it down shrank it by 89. Each document swap left
+   the window a pixel shorter and lower (a view switcher in the header
+   crept up the window), and an autosaved window came back a pixel
+   shorter at every launch. Taking a toolbar down now takes off what
+   putting it up added, its top edge kept. */
 static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
 {
 #ifdef GNUSTEP
-  NSRect frameBefore = [w frame];
-  BOOL down = (toolbar == nil && [w toolbar] != nil);
+  NSRect before = [w frame];
+  BOOL wasUp = [w toolbar] != nil;
 #endif
   [w setToolbar: toolbar];
 #ifdef GNUSTEP
-  if (down)
+  NSRect after = [w frame];
+  if (toolbar != nil && !wasUp)
+    objc_setAssociatedObject(w, &kTRToolbarGrowthKey, @(NSHeight(after) - NSHeight(before)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  else if (toolbar == nil && wasUp)
     {
-      objc_setAssociatedObject(w, &kTRToolbarDownFrameKey, [NSValue valueWithRect: frameBefore], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-      [TRToolbarSwapClear performSelector: @selector(clear:) withObject: w afterDelay: 0];
-    }
-  else if (toolbar != nil)
-    {
-      NSValue *kept = objc_getAssociatedObject(w, &kTRToolbarDownFrameKey);
-      [TRToolbarSwapClear clear: w];
-      NSRect now = [w frame];
-      if (kept != nil)
-        {
-          NSRect then = [kept rectValue];
-          CGFloat dh = NSHeight(then) - NSHeight(now);
-          if (dh != 0 && fabs(dh) <= 1.5 && fabs(NSWidth(then) - NSWidth(now)) <= 1.5)
-            [w setFrame: NSMakeRect(NSMinX(now), NSMinY(then), NSWidth(now), NSHeight(then)) display: NO];
-        }
+      NSNumber *grew = objc_getAssociatedObject(w, &kTRToolbarGrowthKey);
+      objc_setAssociatedObject(w, &kTRToolbarGrowthKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      CGFloat want = NSHeight(before) - [grew doubleValue];
+      if (grew != nil && NSHeight(after) != want && fabs(NSHeight(after) - want) <= 1.5)
+        [w setFrame: NSMakeRect(NSMinX(after), NSMaxY(after) - want, NSWidth(after), want) display: NO];
     }
   NSString *name = [w frameAutosaveName];
   if ([name length]) [w saveFrameUsingName: name];

@@ -221,12 +221,17 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
       else if (target && TRLintHidden(byId[target]) && !TRLintHidden(e))
         TRReport(where, @"warning", @"label-for", [NSString stringWithFormat:
           @"label-for=\"%@\": that element is hidden but this label isn't; hide them together (wrap both in one box and hide it)", target]);
-      /* A segment without a title has no name to read or click. */
-      if ([e.name isEqualToString: @"segmented"])
+      /* A segment without a title has no name to read or click. A view
+         switcher's items too: a pack may draw an item as its icon alone,
+         but the title is still its name and its tooltip (a header's
+         icon-only view switcher). */
+      BOOL switcher = [e.name isEqualToString: @"view-switcher"];
+      if ([e.name isEqualToString: @"segmented"] || switcher)
         {
+          NSString *itemName = switcher ? @"view-item" : @"item";
           NSUInteger blank = 0;
           for (TRMarkupElement *c in e.children)
-            if ([c.name isEqualToString: @"item"]
+            if ([c.name isEqualToString: itemName]
                 && [[(c.attributes[@"title"] ?: c.text ?: @"") stringByTrimmingCharactersInSet:
                        [NSCharacterSet whitespaceAndNewlineCharacterSet]] length] == 0)
               blank++;
@@ -235,7 +240,7 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
               if ([[t stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] length] == 0) blank++;
           if (blank)
             TRReport(where, @"warning", @"unlabeled", [NSString stringWithFormat:
-              @"<segmented> has %lu item(s) with no title: every segment needs text", (unsigned long)blank]);
+              @"<%@> has %lu item(s) with no title: every segment needs text", e.name, (unsigned long)blank]);
         }
       /* items="A, B" is comma-separated; "A|B" or "A; B" makes one item. */
       if (([e.name isEqualToString: @"segmented"] || [e.name isEqualToString: @"popup"]) && a[@"items"]

@@ -1063,6 +1063,11 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
     }
   if ([view isKindOfClass: [NSTextField class]]) TRApplyFieldChrome((NSTextField *)view, decls);
   if (![view isKindOfClass: [NSControl class]]) return;
+  /* With no text-align a label or field in rtl text starts at the right
+     (CSS's initial "start"; GNUstep draws natural as left). */
+  if (decls[@"text-align"] == nil && [view isKindOfClass: [NSTextField class]] && [view tr_isRightToLeft]
+      && ([(NSControl *)view alignment] == NSTextAlignmentLeft || [(NSControl *)view alignment] == NSTextAlignmentNatural))
+    [(NSControl *)view setAlignment: NSTextAlignmentRight];
   /* --tr-font-family (a pack's theme token, since 0.13.3): the face for
      every control without a font-family of its own (NeXT: Helvetica). */
   NSString *themeFamily = decls[@"font-family"] ? nil : [TRMarkupDocument builtinCustomProperties][@"--tr-font-family"];
@@ -1169,13 +1174,18 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       [cell setBorderColor: visible && bc ? TRColorFromCSS(bc) : nil];
       [ctl setNeedsDisplay: YES];
     }
+  /* start and end follow the direction. */
+  BOOL rtlText = [ctl tr_isRightToLeft];
   if ((v = decls[@"text-align"]) != nil)
     {
-      NSTextAlignment a = NSTextAlignmentLeft;
+      NSTextAlignment a = rtlText ? NSTextAlignmentRight : NSTextAlignmentLeft;
       if ([v isEqualToString: @"center"]) a = NSTextAlignmentCenter;
-      else if ([v isEqualToString: @"right"] || [v isEqualToString: @"end"]) a = NSTextAlignmentRight;
+      else if ([v isEqualToString: @"left"]) a = NSTextAlignmentLeft;
+      else if ([v isEqualToString: @"right"]) a = NSTextAlignmentRight;
+      else if ([v isEqualToString: @"end"]) a = rtlText ? NSTextAlignmentLeft : NSTextAlignmentRight;
       [ctl setAlignment: a];
     }
+
   if ((v = decls[@"white-space"]) != nil)
     {
       BOOL wrap = ![v isEqualToString: @"nowrap"] && ![v isEqualToString: @"pre"];
@@ -4933,7 +4943,22 @@ TRAccessibilityRoleName const TRAccessibilityRoleNone = @"none";
 TRAccessibilityRoleName const TRAccessibilityRoleList = @"list";
 TRAccessibilityRoleName const TRAccessibilityRoleGrid = @"grid";
 
+static char kTRRightToLeftKey;
+
 @implementation NSView (Trellis)
+- (BOOL)tr_isRightToLeft
+{
+  NSNumber *n = objc_getAssociatedObject(self, &kTRRightToLeftKey);
+  if (n) return [n boolValue];
+  return [self userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionRightToLeft;
+}
+- (void)tr_setRightToLeft:(BOOL)rtl
+{
+  objc_setAssociatedObject(self, &kTRRightToLeftKey, @(rtl), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+#ifndef GNUSTEP
+  [self setUserInterfaceLayoutDirection: rtl ? NSUserInterfaceLayoutDirectionRightToLeft : NSUserInterfaceLayoutDirectionLeftToRight];
+#endif
+}
 - (NSInteger)tr_tabIndex { return TRTabIndexImpl(self); }
 - (void)tr_setTabIndex:(NSInteger)index { TRSetTabIndexImpl(self, index); }
 - (NSString *)tr_accessibilityLabel { return TRAccessibilityLabelImpl(self); }

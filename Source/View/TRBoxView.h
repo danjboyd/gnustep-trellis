@@ -276,6 +276,11 @@ TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleList;    /* set by TR
 TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleGrid;    /* set by TRVirtualBox */
 
 @interface NSView (Trellis)
+/* Whether the view lays out right to left: set from dir= by markup (also
+   on GNUstep, whose -setUserInterfaceLayoutDirection: does nothing); unset,
+   the view's -userInterfaceLayoutDirection (the app's on Cocoa). */
+@property (nonatomic, getter=tr_isRightToLeft, setter=tr_setRightToLeft:) BOOL tr_rightToLeft
+    TR_SWIFT_NAME(trellisRightToLeft);
 /* The tab index; 0 when unset, -1 leaves the view out of the key loop. */
 @property (nonatomic, setter=tr_setTabIndex:) NSInteger tr_tabIndex TR_SWIFT_NAME(trellisTabIndex);
 /* Setting gives an explicit label; reading gives it, else the text of

@@ -423,8 +423,30 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
     if (![placed containsIndex: i])
       [ids addObject: [self tr_identifierForItem: i]];
   while ([[ids lastObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [ids removeLastObject];
-  if ([ids count] == 0) return ids;
+  /* Right to left: the bar reads from the right, so the back button and
+     the title lead there and the primary ends on the left (GNOME HIG and
+     WinUI mirror the header bar). */
+  if ([self tr_mirrorsToolbar])
+    {
+      NSArray *rev = [[ids reverseObjectEnumerator] allObjects];
+      [ids setArray: rev];
+      while ([[ids firstObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [ids removeObjectAtIndex: 0];
+    }
   return ids;
+}
+
+/* GNUstep's toolbar never mirrors; Cocoa's does in an rtl app, so there
+   only a header whose direction differs from the app's is turned round. */
+- (BOOL)tr_mirrorsToolbar
+{
+  BOOL barRTL = NO;
+  SEL uild = NSSelectorFromString(@"userInterfaceLayoutDirection");
+  if ([NSApp respondsToSelector: uild])
+    {
+      NSInteger (*get)(id, SEL) = (NSInteger (*)(id, SEL))[NSApp methodForSelector: uild];
+      barRTL = get(NSApp, uild) == 1;
+    }
+  return _rightToLeft != barRTL;
 }
 
 /* TRHeader.<kind>.<header>.<index>: a theme reads the kind to draw the

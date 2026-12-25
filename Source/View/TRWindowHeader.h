@@ -67,6 +67,10 @@ NS_ASSUME_NONNULL_BEGIN
 /* Presses the native toolbar item (header-items="native") whose button
    has this key equivalent; the document's root box asks. */
 - (BOOL)tr_performNativeKeyEquivalent:(NSEvent *)event;
+/* Right to left (dir="rtl" on the header or an ancestor, or an rtl
+   language): the bar is mirrored, its leading items on the right and the
+   primary on the left. Set before the header goes up. */
+@property (nonatomic) BOOL rightToLeft;
 @end
 
 NS_ASSUME_NONNULL_END

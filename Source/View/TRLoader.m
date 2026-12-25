@@ -36,6 +36,8 @@
 #import <objc/runtime.h>
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
+static BOOL TRIconRightToLeft(TRMarkupElement *e);
+static int TRExplicitDirection(TRMarkupElement *e);
 #ifndef _WIN32
 #include <dlfcn.h>
 #endif   /* on Windows, GNUstep's headers bring in <windows.h> */
@@ -2358,7 +2360,13 @@ void TRUpdateFocusRing(NSWindow *w);
   NSUInteger mods = [event modifierFlags] & (NSCommandKeyMask | NSControlKeyMask | NSAlternateKeyMask);
   unichar c = [k length] == 1 ? [k characterAtIndex: 0] : 0;
   NSInteger cur = [self trellisFocusedSegment], n = [self segmentCount];
-  BOOL rtl = [self userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionRightToLeft;
+  /* Segment indexes run right to left only where the control mirrors
+     itself (Cocoa); on GNUstep they run left to right on screen. */
+#ifdef GNUSTEP
+  BOOL rtl = NO;
+#else
+  BOOL rtl = [self tr_isRightToLeft];
+#endif
   if (mods == 0 && n > 0)
     switch (c)
       {
@@ -2555,7 +2563,7 @@ NSArray<NSString *> *TRActionBarTones(void)
   __weak id _owner;
   NSArray<NSNumber *> *_shown, *_hidden;   /* item indexes */
   NSMenu *_menu;
-  BOOL _applied;
+  BOOL _applied, _laidRTL;
   NSString *_moreTone;
   NSPopUpButtonCell *_morePopUp;   /* More opened from the keyboard (GNUstep) */
 }
@@ -2648,23 +2656,39 @@ static NSFont *TRActionBarBold(NSFont *f)
   return used;
 }
 
+/* Right to left the commands read from the right: the first at the
+   right end, More at the left. A segment's place in reading order. */
+- (NSInteger)tr_readingIndexOfSegment:(NSInteger)segment
+{
+  return _laidRTL ? [self segmentCount] - 1 - segment : segment;
+}
+
 - (void)tr_fitWidth:(CGFloat)width
 {
   NSArray *shown = nil, *hidden = nil;
   [self tr_arrangeForWidth: width shown: &shown hidden: &hidden];
-  if (_applied && [shown isEqual: _shown] && [hidden isEqual: _hidden]) return;
+  /* GNUstep's segmented control never mirrors: the bar reverses its
+     segments itself. Cocoa's mirrors a right-to-left control. */
+#ifdef GNUSTEP
+  BOOL rtl = [self tr_isRightToLeft];
+#else
+  BOOL rtl = NO;
+#endif
+  if (_applied && [shown isEqual: _shown] && [hidden isEqual: _hidden] && rtl == _laidRTL) return;
   _shown = shown;
   _hidden = hidden;
   _applied = YES;
+  _laidRTL = rtl;
   BOOL more = [hidden count] > 0;
   NSInteger count = (NSInteger)[shown count] + (more ? 1 : 0);
   CGFloat seam = TRActionBarToken(@"--tr-action-bar-seam", 0);
   [self setSegmentCount: count];
   id cell = [self cell];
   BOOL tips = [cell respondsToSelector: @selector(setToolTip:forSegment:)];
-  for (NSInteger s = 0; s < (NSInteger)[shown count]; s++)
+  for (NSInteger r = 0; r < (NSInteger)[shown count]; r++)
     {
-      NSDictionary *it = _items[[shown[(NSUInteger)s] unsignedIntegerValue]];
+      NSInteger s = rtl ? count - 1 - r : r;
+      NSDictionary *it = _items[[shown[(NSUInteger)r] unsignedIntegerValue]];
       NSString *title = it[@"title"] ?: @"";
       [self setLabel: title forSegment: s];
       /* A titled command shows its title; its icon is for More's menu
@@ -2678,10 +2702,10 @@ static NSFont *TRActionBarBold(NSFont *f)
   _menu = nil;
   if (more)
     {
-      NSInteger s = count - 1;
+      NSInteger s = rtl ? 0 : count - 1;
       [self setLabel: @"More" forSegment: s];
       [self setImage: nil forSegment: s];
-      [self setWidth: [self tr_moreWidth] forSegment: s];
+      [self setWidth: [self tr_moreWidth] + (s < count - 1 ? seam : 0) forSegment: s];
       [self setEnabled: YES forSegment: s];
       if (tips) [cell setToolTip: @"More" forSegment: s];
       _menu = [[NSMenu alloc] initWithTitle: @"More"];
@@ -2728,7 +2752,7 @@ static NSFont *TRActionBarBold(NSFont *f)
 - (void)setFrame:(NSRect)frame
 {
   CGFloat w = [self tr_clampedWidth: NSWidth(frame)];
-  if ([self userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionRightToLeft) frame.origin.x += NSWidth(frame) - w;
+  if ([self tr_isRightToLeft]) frame.origin.x += NSWidth(frame) - w;
   frame.size.width = w;
   [super setFrame: frame];
   if (_items) [self tr_fitWidth: w];
@@ -2739,6 +2763,7 @@ static NSFont *TRActionBarBold(NSFont *f)
 - (NSString *)trellisToneForSegment:(NSInteger)segment
 {
   if (segment < 0) return nil;
+  segment = [self tr_readingIndexOfSegment: segment];
   if ((NSUInteger)segment < [_shown count]) return _items[[_shown[(NSUInteger)segment] unsignedIntegerValue]][@"tone"];
   return (_menu && segment == [self segmentCount] - 1) ? _moreTone : nil;
 }
@@ -2746,7 +2771,7 @@ static NSFont *TRActionBarBold(NSFont *f)
 - (NSInteger)trellisPrimarySegment
 {
   for (NSUInteger s = 0; s < [_shown count]; s++)
-    if ([_items[[_shown[s] unsignedIntegerValue]][@"primary"] boolValue]) return (NSInteger)s;
+    if ([_items[[_shown[s] unsignedIntegerValue]][@"primary"] boolValue]) return [self tr_readingIndexOfSegment: (NSInteger)s];
   return -1;
 }
 
@@ -2922,16 +2947,17 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
     if ([self isSelectedForSegment: s]) [self setSelected: NO forSegment: s];
   [self setNeedsDisplay: YES];
   if (segment < 0) return;
-  if ((NSUInteger)segment < [_shown count])
+  NSInteger reading = [self tr_readingIndexOfSegment: segment];
+  if ((NSUInteger)reading < [_shown count])
     {
-      NSDictionary *it = _items[[_shown[(NSUInteger)segment] unsignedIntegerValue]];
+      NSDictionary *it = _items[[_shown[(NSUInteger)reading] unsignedIntegerValue]];
       if (![it[@"enabled"] boolValue] || [it[@"action"] length] == 0) return;
       TRSetActionArgument(self, it[@"arg"]);
       [NSApp sendAction: NSSelectorFromString(it[@"action"]) to: _owner from: self];
       TRSetActionArgument(self, nil);
       return;
     }
-  if (_menu == nil || segment != [self segmentCount] - 1) return;
+  if (_menu == nil || reading != [self segmentCount] - 1) return;
 #ifdef GNUSTEP
   /* From the keyboard: a pull-down under More that the bar drives, as
      TRMenuButton's (gnustep-gui's -popUpMenuPositioningItem:… only places
@@ -6083,6 +6109,19 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
      (fun-themes' trace). TRBoxView's -dealloc also clears them. */
   if (ident) [v setIdentifier: [NSString stringWithString: ident]];
   if (a[@"tabindex"]) [v tr_setTabIndex: [a[@"tabindex"] integerValue]];
+  /* dir= on it or an ancestor: the control's own direction too (a segmented
+     control's start, arrow keys, a theme drawing it). Without dir= a view
+     keeps the app's. */
+  {
+    int d = TRExplicitDirection(e);
+    if (d != 0) [v tr_setRightToLeft: d > 0];
+    /* A check box or radio button reads from the right: its box there. */
+    if (d > 0 && [v isKindOfClass: [NSButton class]] && [(NSButton *)v imagePosition] == NSImageLeft)
+      {
+        [(NSButton *)v setImagePosition: NSImageRight];
+        [(NSButton *)v setAlignment: NSTextAlignmentRight];
+      }
+  }
 
   /* Accessibility. label-for is resolved once the whole tree exists. */
   if (a[@"a11y-label"]) [v tr_setAccessibilityLabel: a[@"a11y-label"]];
@@ -6736,6 +6775,12 @@ void TRUpdateThemeTokens(void)
       return nil;
     }
   TRWindowHeader *h = [[TRWindowHeader alloc] initWithFrame: NSZeroRect];
+  /* As the boxes lay out: dir= on it or an ancestor, else the app's. */
+  {
+    int d = TRExplicitDirection(e);
+    h.rightToLeft = d ? d > 0 : [NSApp respondsToSelector: @selector(userInterfaceLayoutDirection)]
+                                && [(id)NSApp userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionRightToLeft;
+  }
   if ([[TRRolePack headerTitlePlacementForActiveTheme] isEqualToString: @"header"])
     {
       /* The title and subtitle in the header's own row (WinUI: the page
@@ -7351,6 +7396,19 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
 
 /* icon=: right to left if the element or an ancestor says dir="rtl", or,
    with no dir= at all, if the application lays out right to left. */
+/* 1 if the element or its nearest ancestor with dir= says rtl, -1 if
+   ltr, 0 with no dir= at all. */
+static int TRExplicitDirection(TRMarkupElement *e)
+{
+  for (TRMarkupElement *p = e; p != nil; p = p.parent)
+    {
+      NSString *d = p.attributes[@"dir"];
+      if ([d isEqualToString: @"rtl"]) return 1;
+      if ([d isEqualToString: @"ltr"]) return -1;
+    }
+  return 0;
+}
+
 static BOOL TRIconRightToLeft(TRMarkupElement *e)
 {
   for (TRMarkupElement *p = e; p != nil; p = p.parent)

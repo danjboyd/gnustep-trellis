@@ -343,6 +343,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog.m -o obj/gui-tests/dialog $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog-modal.m -o obj/gui-tests/dialog-modal $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented-frame.m -o obj/gui-tests/segmented-frame $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented-height.m -o obj/gui-tests/segmented-height $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/action-bar.m -o obj/gui-tests/action-bar $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/word-keys.m -o obj/gui-tests/word-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-dealloc.m -o obj/gui-tests/textarea-dealloc $(GUI_TEST_LIBS)
@@ -702,6 +703,12 @@ check-gui:: all
 	    timeout 60 scripts/run-headless.sh obj/gui-tests/segmented-frame -GSTheme Gumdrop > obj/gui-tests/segmented-frame-gumdrop.log 2>&1 || status=1; \
 	    grep -v _NET_WORKAREA obj/gui-tests/segmented-frame-gumdrop.log | grep -E "^FAIL|SEGFRAME"; \
 	  else echo "SEGFRAME OK (Gumdrop run skipped: Gumdrop theme not installed)"; fi; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/segmented-height 2>&1 | head -c 20000 > obj/gui-tests/segmented-height.log; \
+	  grep -q "SEGHEIGHT OK" obj/gui-tests/segmented-height.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/segmented-height.log | grep -E "^FAIL|SEGHEIGHT"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/segmented-height -GSTheme Adwaita 2>&1 | head -c 20000 > obj/gui-tests/segmented-height-adwaita.log; \
+	  grep -q "SEGHEIGHT OK" obj/gui-tests/segmented-height-adwaita.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/segmented-height-adwaita.log | grep -E "^FAIL|SEGHEIGHT"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/word-keys > obj/gui-tests/word-keys.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/word-keys.log | grep -E "^FAIL|WORDKEYS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-dealloc > obj/gui-tests/textarea-dealloc.log 2>&1 || status=1; \

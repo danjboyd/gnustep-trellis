@@ -2186,6 +2186,26 @@ static NSColor *TRPrimarySegmentTextColor(NSSegmentedCell *cell, NSInteger seg)
   return [cell isEnabledForSegment: seg] ? c : [c colorWithAlphaComponent: 0.5];
 }
 @implementation TRSegmentedCell
+/* Segments are buttons in every HIG: libadwaita's linked buttons and
+   toggle groups, WinUI's segmented control and Aqua's are as tall as a
+   push button. gnustep-gui sizes a segmented cell from its font alone
+   (26pt under Adwaita, where a button is 34), so it is at least as tall
+   as a bezelled push button of the same font in the current theme. */
+- (NSSize)cellSize
+{
+  NSSize s = [super cellSize];
+  static NSButtonCell *probe;
+  if (probe == nil)
+    {
+      probe = [[NSButtonCell alloc] initTextCell: @"M"];
+      [probe setBezelStyle: NSRoundedBezelStyle];
+      [probe setBordered: YES];
+    }
+  [probe setFont: [self font]];
+  [probe setControlSize: [self controlSize]];
+  s.height = MAX(s.height, ceil([probe cellSize].height));
+  return s;
+}
 /* Right to left (dir="rtl"): gnustep-gui lays segments out from the left
    and a theme rounds and separates them by index (Adwaita), so the cell
    draws with its segments in reverse order: the first at the right, the

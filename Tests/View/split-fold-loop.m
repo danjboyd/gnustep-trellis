@@ -46,6 +46,16 @@ static void CountingLayout(id self, SEL _cmd)
   gDepth--;
 }
 
+/* The box W points wide, without the window: what's checked is the
+   split's own hysteresis. At a scale factor gnustep-gui's window resizes
+   went 4-8pt past the size asked for, then back (with -setContentSize:
+   or -setFrame:), and the split rightly folded or unfolded on the way. */
+static void SetContentWidth(NSWindow *w, CGFloat W)
+{
+  NSView *box = [w contentView];
+  [box setFrameSize: NSMakeSize(W, NSHeight([box frame]))];
+}
+
 static void Turn(double s)
 {
   NSDate *until = [NSDate dateWithTimeIntervalSinceNow: s];
@@ -104,15 +114,18 @@ int main(void)
       CGFloat foldAt = 0;
       for (CGFloat W = 800; W >= 300; W -= 4)
         {
-          [w setContentSize: NSMakeSize(W, 400)];
+          SetContentWidth(w, W);
+          Turn(0.02);
           [box layoutTrellis];
           if ([side isHiddenOrHasHiddenAncestor] || [side superview] == nil) { foldAt = W; break; }
         }
       Expect("the sidebar folds when the window gets narrow", foldAt > 0);
-      [w setContentSize: NSMakeSize(foldAt + 8, 400)];
+      SetContentWidth(w, foldAt + 8);
+      Turn(0.05);
       [box layoutTrellis];
       BOOL stillFolded = [side isHiddenOrHasHiddenAncestor] || [side superview] == nil;
-      [w setContentSize: NSMakeSize(foldAt + 40, 400)];
+      SetContentWidth(w, foldAt + 40);
+      Turn(0.05);
       [box layoutTrellis];
       BOOL back = !([side isHiddenOrHasHiddenAncestor] || [side superview] == nil);
       Expect("folded, 8pt wider than where it folded: still folded (no flip at one width)", stillFolded);

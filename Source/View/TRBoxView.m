@@ -1025,6 +1025,45 @@ static void TRApplyFieldChrome(NSTextField *f, NSDictionary *decls)
   [f setNeedsDisplay: YES];
 }
 
+/* A label's or field's start: with no text-align (CSS's initial "start")
+   or text-align start or end, its alignment follows the direction its
+   node laid out in. Here, at layout, because a role's labels are styled
+   before their box is in the tree, when their direction isn't known. */
+static void TRApplyDirectionalAlignment(NSTextField *f, TRNode *node, TRStyle *st)
+{
+  NSString *ta = st.otherDeclarations[@"text-align"];
+  BOOL rtl = node.layoutDirection == TRDirectionRTL;
+  NSTextAlignment cur = [f alignment], want;
+  if (ta == nil)
+    {
+      if (!rtl || (cur != NSTextAlignmentLeft && cur != NSTextAlignmentNatural)) return;
+      want = NSTextAlignmentRight;
+    }
+  else if ([ta isEqualToString: @"start"]) want = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+  else if ([ta isEqualToString: @"end"]) want = rtl ? NSTextAlignmentLeft : NSTextAlignmentRight;
+  else return;
+  if (cur != want) [f setAlignment: want];
+}
+
+/* A button's icon= in the direction its node laid out in: a directional
+   icon (back, a chevron) drawn for it, and beside a title, on the
+   leading side (the right, right to left). At layout, as above: a role's
+   buttons get their icons before their box is in the tree. */
+static void TRApplyDirectionalIcon(NSButton *b, TRNode *node)
+{
+  BOOL mirrored = NO;
+  NSString *icon = TRButtonIconName(b, &mirrored);
+  if (icon == nil || [b image] == nil) return;
+  BOOL rtl = node.layoutDirection == TRDirectionRTL;
+  if (rtl && [b imagePosition] == NSImageLeft && [[b title] length]) [b setImagePosition: NSImageRight];
+  if (mirrored != rtl)
+    {
+      NSImage *img = TRIconImage(icon, [[b image] size].height, rtl);
+      TRSetButtonIconName(b, icon, rtl);
+      if (img) [b setImage: img];
+    }
+}
+
 static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 {
   /* opacity on a leaf (since 0.13): an icon draws itself dimmed (GNUstep
@@ -3892,6 +3931,8 @@ static NSUInteger gTRAppliedStamp = 0;
                 }
             }
           [v setFrame: nf];
+          if ([v isKindOfClass: [NSTextField class]]) TRApplyDirectionalAlignment((NSTextField *)v, c, st);
+          else if ([v isKindOfClass: [NSButton class]]) TRApplyDirectionalIcon((NSButton *)v, c);
           /* A textarea insets its text by its CSS padding (its frame,
              like any leaf's, includes it). */
           if ([v isKindOfClass: [TRTextArea class]])

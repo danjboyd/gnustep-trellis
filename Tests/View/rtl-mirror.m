@@ -3,13 +3,15 @@
    <action-bar> (at the right end, its first command drawn rightmost, More
    at the left), a <segmented> and a <view-switcher> (the first item drawn
    and hit at the right; indexes stay in markup order), label and field text
-   (right aligned; text-align: start and end follow the direction), and a
-   check box's box (on the right). The same document ltr is unchanged.
+   (right aligned; text-align: start and end follow the direction; a list
+   row's title too), a check box's box (on the right) and a disclosure's
+   chevron (pointing left, after its title). The same document ltr is unchanged.
    Prints RTLMIRROR OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRWindowHeader.h"
+#import "TRIcon.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -95,6 +97,9 @@ int main(void)
             @"<label id=\"en\" no-outlet=\"yes\" style=\"width: 300px; text-align: end\">End</label>"
             @"<field id=\"tf\" no-outlet=\"yes\" style=\"width: 300px\" placeholder=\"Type\"/>"
             @"<checkbox id=\"cb\" no-outlet=\"yes\">Check</checkbox>"
+            @"<disclosure title=\"More options\"><label>Inside</label></disclosure>"
+            @"<button id=\"ib\" no-outlet=\"yes\" icon=\"back\">Back</button>"
+            @"<row-list heading=\"Rows\"><list-row title=\"Row title\" meta=\"Mon\"/></row-list>"
             @"<segmented id=\"sg\" no-outlet=\"yes\" style=\"width: 300px\"><item>A</item><item>B</item><item>C</item></segmented>"
             @"<view-switcher id=\"vs\" no-outlet=\"yes\"><view-item title=\"One\" selected=\"yes\"/><view-item title=\"Two\"/><view-item title=\"Three\"/></view-switcher>"
             @"</column>", dir];
@@ -184,6 +189,35 @@ int main(void)
           NSButton *cb = (NSButton *)[TRLoader viewWithIdentifier: @"cb" inView: b];
           Expect(rtl ? "check box: its box on the right" : "check box: its box on the left",
                  [cb imagePosition] == (rtl ? NSImageRight : NSImageLeft));
+          /* A role's parts are styled before their box is in the tree: a
+             list row's title, a disclosure's chevron (layout sets them). */
+          NSView *rowTitle = nil, *toggle = nil;
+          NSMutableArray *walk = [NSMutableArray arrayWithObject: b];
+          while ([walk count])
+            {
+              NSView *x = [walk lastObject];
+              [walk removeLastObject];
+              [walk addObjectsFromArray: [x subviews]];
+              if ([x isKindOfClass: [NSTextField class]] && [[(NSTextField *)x stringValue] isEqualToString: @"Row title"]) rowTitle = x;
+              if ([x isKindOfClass: [NSButton class]] && [[(NSButton *)x title] isEqualToString: @"More options"]) toggle = x;
+            }
+          Expect("a list row's title at the leading edge",
+                 rowTitle != nil && [(NSTextField *)rowTitle alignment] == (rtl ? NSTextAlignmentRight : NSTextAlignmentLeft));
+          BOOL mir = NO;
+          NSString *icon = toggle ? TRButtonIconName((NSButton *)toggle, &mir) : nil;
+          printf("     disclosure toggle: icon %s mirrored %d position %d\n", [icon UTF8String], (int)mir, (int)[(NSButton *)toggle imagePosition]);
+          Expect(rtl ? "a disclosure's chevron points left, after its title" : "a disclosure's chevron points right, before its title",
+                 toggle != nil && mir == rtl && [(NSButton *)toggle imagePosition] == (rtl ? NSImageRight : NSImageLeft));
+          [(NSButton *)toggle performClick: nil];
+          Turn();
+          icon = TRButtonIconName((NSButton *)toggle, &mir);
+          Expect("...opened, it points down", [icon isEqualToString: @"chevron-down"]);
+          [(NSButton *)toggle performClick: nil];
+          Turn();
+          icon = TRButtonIconName((NSButton *)toggle, &mir);
+          Expect("...closed again, the reading end once more", [icon isEqualToString: @"chevron-right"] && mir == rtl);
+          NSButton *ib = (NSButton *)[TRLoader viewWithIdentifier: @"ib" inView: b];
+          Expect("an icon button's title keeps its centre", [ib alignment] != NSTextAlignmentRight || !rtl);
           [w close];
         }
       if (gFail == 0) printf("RTLMIRROR OK\n");

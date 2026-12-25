@@ -1700,14 +1700,19 @@ static BOOL TRPressShownAbove(NSView *v)
       cut = YES;
     }
   CGFloat total = is.width + gap + s.width;
-  NSTextAlignment align = cut ? NSTextAlignmentLeft : [self alignment];
+  /* The image after the title (right to left: the leading side is the
+     right; a cut title then starts there too). */
+  BOOL imageAfter = [self imagePosition] == NSImageRight;
+  NSTextAlignment align = cut ? (imageAfter ? NSTextAlignmentRight : NSTextAlignmentLeft) : [self alignment];
   CGFloat x = align == NSTextAlignmentLeft || align == NSTextAlignmentNatural ? NSMinX(frame)
             : align == NSTextAlignmentRight ? NSMaxX(frame) - total
             : NSMidX(frame) - total / 2;
   if (!cut && (align == NSTextAlignmentNatural || align == NSTextAlignmentJustified)) x = NSMidX(frame) - total / 2;
+  CGFloat textX = imageAfter ? x : x + (is.width > 0 ? is.width + gap : 0);
   if (is.width > 0)
     {
-      NSRect ir = [view centerScanRect: NSMakeRect(x, NSMidY(frame) - is.height / 2, is.width, is.height)];
+      CGFloat imageX = imageAfter ? x + s.width + gap : x;
+      NSRect ir = [view centerScanRect: NSMakeRect(imageX, NSMidY(frame) - is.height / 2, is.width, is.height)];
 #ifdef GNUSTEP
       /* The icon in the title's colour: a template is tinted with the
          current colour, which was whatever the last draw left (black, so
@@ -1724,11 +1729,10 @@ static BOOL TRPressShownAbove(NSView *v)
       [[self image] drawInRect: ir fromRect: NSZeroRect operation: NSCompositingOperationSourceOver
 #endif
                       fraction: dim ? 0.5 : 1.0 respectFlipped: YES hints: nil];
-      x += is.width + gap;
     }
   if ([t length])
     {
-      NSRect r = NSMakeRect(x, NSMidY(frame) - s.height / 2, s.width, s.height);
+      NSRect r = NSMakeRect(textX, NSMidY(frame) - s.height / 2, s.width, s.height);
       /* drawAtPoint: never wraps; drawInRect: with the text's exact width
          can wrap the last word onto a clipped second line after rounding. */
       [t drawAtPoint: [view centerScanRect: r].origin];
@@ -3473,10 +3477,12 @@ static void TRApplyFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStrin
     {
       /* The chevron points at what opens: down when open, toward the
          reading end when closed. */
-      BOOL rtl = [root inheritedLayoutDirection] == TRDirectionRTL;
+      BOOL rtl = [toggle tr_isRightToLeft];
       CGFloat sz = [[toggle font] pointSize];
-      NSImage *img = TRIconImage(open ? @"chevron-down" : @"chevron-right", sz, rtl);
+      NSString *icon = open ? @"chevron-down" : @"chevron-right";
+      NSImage *img = TRIconImage(icon, sz, rtl);
       if (img) [toggle setImage: img];
+      TRSetButtonIconName(toggle, icon, rtl);   /* layout redraws it for the direction it finds */
 #ifndef GNUSTEP
       if ([toggle respondsToSelector: @selector(setAccessibilityExpanded:)]) [toggle setAccessibilityExpanded: open];
 #endif
@@ -6171,8 +6177,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   {
     int d = TRExplicitDirection(e);
     if (d != 0) [v tr_setRightToLeft: d > 0];
-    /* A check box or radio button reads from the right: its box there. */
-    if (d > 0 && [v isKindOfClass: [NSButton class]] && [(NSButton *)v imagePosition] == NSImageLeft)
+    /* A check box or radio button reads from the right: its box there,
+       its title beside it. (An icon beside a title moves at layout.) */
+    if (d > 0 && ([n isEqualToString: @"checkbox"] || [n isEqualToString: @"radio"])
+        && [v isKindOfClass: [NSButton class]] && [(NSButton *)v imagePosition] == NSImageLeft)
       {
         [(NSButton *)v setImagePosition: NSImageRight];
         [(NSButton *)v setAlignment: NSTextAlignmentRight];

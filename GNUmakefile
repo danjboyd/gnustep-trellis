@@ -375,6 +375,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/editable-label.m -o obj/gui-tests/editable-label $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/slider-marks.m -o obj/gui-tests/slider-marks $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-keys.m -o obj/gui-tests/virtual-keys $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-scroller-width.m -o obj/gui-tests/virtual-scroller-width $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table.m -o obj/gui-tests/table $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-quiet.m -o obj/gui-tests/focus-ring-quiet $(GUI_TEST_LIBS)
@@ -686,6 +687,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-border-adwaita.log | grep -E "^FAIL|SCROLLBORDER"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-overlay > obj/gui-tests/scroll-overlay.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/virtual-scroller-width > obj/gui-tests/virtual-scroller-width.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/virtual-scroller-width.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-rtl > obj/gui-tests/split-rtl.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/split-rtl.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-replace -GSScaleFactor 2 > obj/gui-tests/header-replace.log 2>&1 || status=1; \

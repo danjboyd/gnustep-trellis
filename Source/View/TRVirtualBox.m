@@ -79,6 +79,7 @@
 @implementation TRVirtualBox
 {
   BOOL _inSetFrame;             /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
+  int _widthPasses;             /* nested updates after the scroller came or went */
   /* -performBatchUpdates: nesting, and the one anchored update it owes. */
   NSInteger _batchDepth;
   BOOL _batchChanged, _batchUse;
@@ -710,6 +711,19 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
     {
       [[self contentView] scrollToPoint: NSMakePoint(0, offset)];
       [self reflectScrolledClipView: [self contentView]];
+    }
+  /* Placing the items can show or hide an auto-hiding vertical scroller,
+     which changes the content width: lay the items out again at the new
+     width (password-manager: rows stayed too wide, a horizontal scroller
+     appeared and the right edge was cut). */
+  [self reflectScrolledClipView: [self contentView]];
+  if (fabs([self contentSize].width - cs.width) >= 0.5 && _widthPasses < 2)
+    {
+      _widthPasses++;
+      TRVirtualAnchor a = [_layout anchorForOffset: [[self contentView] bounds].origin.y];
+      [self updateItemsWithAnchor: a use: [[self contentView] bounds].origin.y > 0.5];
+      _widthPasses--;
+      return;
     }
   _updating = NO;
   if (_keyLoopDirty || !NSEqualRanges(_visible, _loopVisible))

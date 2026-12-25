@@ -53,6 +53,14 @@ static void Click(NSControl *c, NSPoint inControl)
   [c mouseDown: down];
 }
 
+static NSEvent *Key(NSWindow *w, unichar c)
+{
+  NSString *chars = [NSString stringWithCharacters: &c length: 1];
+  return [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                      windowNumber: [w windowNumber] context: nil characters: chars charactersIgnoringModifiers: chars
+                         isARepeat: NO keyCode: 0];
+}
+
 static NSRect InRoot(NSView *v, NSView *r) { return [v convertRect: [v bounds] toView: r]; }
 
 @interface TRSegmentedControl (RTLTest)
@@ -99,6 +107,7 @@ int main(void)
             @"<checkbox id=\"cb\" no-outlet=\"yes\">Check</checkbox>"
             @"<disclosure title=\"More options\"><label>Inside</label></disclosure>"
             @"<button id=\"ib\" no-outlet=\"yes\" icon=\"back\">Back</button>"
+            @"<row><button id=\"k1\" no-outlet=\"yes\">K1</button><button id=\"k2\" no-outlet=\"yes\">K2</button><button id=\"k3\" no-outlet=\"yes\">K3</button></row>"
             @"<row-list heading=\"Rows\"><list-row title=\"Row title\" meta=\"Mon\"/></row-list>"
             @"<segmented id=\"sg\" no-outlet=\"yes\" style=\"width: 300px\"><item>A</item><item>B</item><item>C</item></segmented>"
             @"<view-switcher id=\"vs\" no-outlet=\"yes\"><view-item title=\"One\" selected=\"yes\"/><view-item title=\"Two\"/><view-item title=\"Three\"/></view-switcher>"
@@ -166,6 +175,34 @@ int main(void)
             [vs2 display];
             Expect("...after a draw the items keep their order and selection",
                    [[vs2 labelForSegment: 0] isEqualToString: @"One"] && [vs2 selectedSegment] == 0 && [vs2 isSelectedForSegment: 0]);
+          }
+          {
+            /* The keyboard: the arrow toward the reading end moves the mark
+               to the next item, and the focus ring is drawn round it. */
+            TRSegmentedControl *sg = (TRSegmentedControl *)[TRLoader viewWithIdentifier: @"sg" inView: b];
+            [sg setSelectedSegment: 0];
+            [w makeKeyAndOrderFront: nil];
+            BOOL took = [w makeFirstResponder: sg];
+            NSInteger m0 = [sg trellisFocusedSegment];
+            [sg keyDown: Key(w, rtl ? NSLeftArrowFunctionKey : NSRightArrowFunctionKey)];
+            NSInteger m1 = [sg trellisFocusedSegment];
+            NSRect ring = [sg trellisFocusRingRect], s1 = [sg tr_rectForSegment: 1], s0 = [sg tr_rectForSegment: 0];
+            printf("     keyboard: took %d, mark %ld then %ld, ring %s\n", (int)took, (long)m0, (long)m1, [NSStringFromRect(ring) UTF8String]);
+            Expect(rtl ? "Left moves the mark to the next item (B), drawn left of A" : "Right moves the mark to the next item (B), drawn right of A",
+                   took && m0 == 0 && m1 == 1 && (rtl ? NSMinX(s1) < NSMinX(s0) : NSMinX(s1) > NSMinX(s0)));
+            Expect("...and the focus ring is round it", NSEqualRects(ring, s1));
+            [w makeFirstResponder: nil];
+          }
+          {
+            /* Tab follows reading order: right to left, K1 is rightmost and
+               K2 follows it. */
+            NSView *k1 = [TRLoader viewWithIdentifier: @"k1" inView: b], *k2 = [TRLoader viewWithIdentifier: @"k2" inView: b];
+            [w makeFirstResponder: k1];
+            [w selectNextKeyView: nil];
+            NSRect r1 = InRoot(k1, b), r2 = InRoot(k2, b);
+            Expect(rtl ? "Tab: K1 (rightmost) then K2, to its left" : "Tab: K1 (leftmost) then K2, to its right",
+                   [w firstResponder] == k2 && (rtl ? NSMinX(r1) > NSMinX(r2) : NSMinX(r1) < NSMinX(r2)));
+            [w makeFirstResponder: nil];
           }
           /* The view switcher's selected item (the first) is drawn lighter. */
           TRSegmentedControl *vs = (TRSegmentedControl *)[TRLoader viewWithIdentifier: @"vs" inView: b];

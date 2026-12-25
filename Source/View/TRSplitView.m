@@ -110,6 +110,25 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   TRSplitPane *_overlaid;  /* ...that pane */
 }
 
+/* Right to left (dir="rtl"), side-by-side panes run from the right: the
+   first pane at the right edge (libadwaita's and WinUI's sidebars swap
+   sides). Sizes and divider positions stay in reading order; only the
+   frames, the divider rects and the pointer are mirrored. gnustep-gui
+   doesn't mirror NSSplitView itself (macOS: AppKit does). */
+- (BOOL)tr_mirrorsPanes
+{
+#ifdef GNUSTEP
+  return _direction == TRSplitDirectionRow && [self tr_isRightToLeft];
+#else
+  return NO;
+#endif
+}
+/* A position along the split in reading order (from the right, mirrored). */
+- (CGFloat)tr_readingX:(CGFloat)x
+{
+  return [self tr_mirrorsPanes] ? NSWidth([self bounds]) - x : x;
+}
+
 - (instancetype)initWithDirection:(TRSplitDirection)direction
 {
   if ((self = [super initWithFrame: NSMakeRect(0, 0, 100, 100)]) != nil)
@@ -635,13 +654,14 @@ static void TRReadPaneSizing(TRSplitPane *p, TRStyle *st, BOOL row)
     if ([p->view isKindOfClass: [TRBoxView class]]) ((TRBoxView *)p->view).node.containerQueryParent = cq;
   NSSize s = [self bounds].size;
   CGFloat pos = 0, thick = [self dividerThickness];
+  BOOL mirror = [self tr_mirrorsPanes];
   _applying = YES;
   for (NSUInteger i = 0; i < n; i++)
     {
       TRSplitPane *p = shown[i];
       CGFloat sz = MAX(0, round(p->size));   /* never negative (gnustep-trellis #3) */
       if (i == n - 1) sz = MAX(0, [self length] - pos);   /* absorb rounding */
-      NSRect f = _direction == TRSplitDirectionRow ? NSMakeRect(pos, 0, sz, s.height)
+      NSRect f = _direction == TRSplitDirectionRow ? NSMakeRect(mirror ? s.width - pos - sz : pos, 0, sz, s.height)
                                                    : NSMakeRect(0, pos, s.width, sz);
       if (!NSEqualRects([p->view frame], f)) [p->view setFrame: f];
       else if ([p->view isKindOfClass: [TRBoxView class]] && !_syncing
@@ -948,7 +968,10 @@ static NSColor *TRSplitGripColor(void)
   BOOL row = (_direction == TRSplitDirectionRow);
   NSPoint p = [self convertPoint: [down locationInWindow] fromView: nil];
   NSRect r = [self rectOfDivider: k];
-  CGFloat offset = row ? p.x - NSMinX(r) : p.y - NSMinY(r);
+  (void)r;
+  NSArray *start = [self dividerPositions];
+  if (k >= (NSInteger)[start count]) return;
+  CGFloat offset = (row ? [self tr_readingX: p.x] : p.y) - [start[k] doubleValue];
   for (;;)
     {
       NSEvent *e = [NSApp nextEventMatchingMask: NSLeftMouseDraggedMask | NSLeftMouseUpMask
@@ -971,7 +994,7 @@ static NSColor *TRSplitGripColor(void)
       NSMutableArray *a = [[self dividerPositions] mutableCopy];
       if (k < (NSInteger)[a count])
         {
-          a[k] = @((row ? q.x : q.y) - offset);
+          a[k] = @((row ? [self tr_readingX: q.x] : q.y) - offset);
           [self setDividerPositions: a];
           [self displayIfNeeded];
         }
@@ -1063,13 +1086,19 @@ static NSColor *TRSplitGripColor(void)
   if (i < 0 || i + 1 >= (NSInteger)[shown count]) return NSZeroRect;
   NSRect f = [shown[i]->view frame], b = [self bounds];
   CGFloat t = [self dividerThickness];
+  if ([self tr_mirrorsPanes]) return NSMakeRect(NSMinX(f) - t, 0, t, NSHeight(b));
   return _direction == TRSplitDirectionRow ? NSMakeRect(NSMaxX(f), 0, t, NSHeight(b))
                                            : NSMakeRect(0, NSMaxY(f), NSWidth(b), t);
 }
 
 - (void)drawRect:(NSRect)dirty
 {
-  [super drawRect: dirty];
+  /* gnustep-gui draws each divider after its subview's right edge. */
+  if ([self tr_mirrorsPanes])
+    for (NSInteger i = 0; i + 1 < (NSInteger)[[self shown] count]; i++)
+      [self drawDividerInRect: [self rectOfDivider: i]];
+  else
+    [super drawRect: dirty];
   if ([[self window] firstResponder] != self) return;
   NSInteger n = (NSInteger)[[self shown] count] - 1;
   if (n <= 0) return;
@@ -1108,6 +1137,9 @@ static NSColor *TRSplitGripColor(void)
   BOOL row = (_direction == TRSplitDirectionRow);
   CGFloat step = ([event modifierFlags] & NSEventModifierFlagOption) ? 1 : 10;
   CGFloat at = [pos[_keyDivider] doubleValue];
+  /* Mirrored, the arrows still move the divider the way they point. */
+  if ([self tr_mirrorsPanes] && (c == NSLeftArrowFunctionKey || c == NSRightArrowFunctionKey))
+    c = (c == NSLeftArrowFunctionKey) ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey;
   if ((row && c == NSLeftArrowFunctionKey) || (!row && c == NSUpArrowFunctionKey))
     [self moveKeyDividerTo: at - step];
   else if ((row && c == NSRightArrowFunctionKey) || (!row && c == NSDownArrowFunctionKey))
@@ -1227,7 +1259,7 @@ NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChang
   BOOL instead = atEnd && (want <= 0 || want > full * 0.75);
   CGFloat len = instead ? full : MIN(want > 0 ? want : full * 0.8, full);
   NSRect r = sr;
-  if (row) { r.size.width = len; if (atEnd) r.origin.x = NSMaxX(sr) - len; }
+  if (row) { r.size.width = len; if (atEnd != [self tr_mirrorsPanes]) r.origin.x = NSMaxX(sr) - len; }
   else
     {
       r.size.height = len;

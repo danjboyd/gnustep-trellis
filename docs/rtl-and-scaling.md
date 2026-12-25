@@ -1,0 +1,59 @@
+# Right-to-left layout, scale factors and large text
+
+## Right to left
+
+Put `dir="rtl"` on any element; its subtree lays out from the right.
+`dir="ltr"` inside turns a part back (a phone number, code).
+
+What Trellis mirrors (GNUstep and macOS alike unless noted):
+
+- rows and the order of children; margins, padding and borders given with
+  logical names (`margin-inline-start`, `padding-inline-end`);
+- `text-align: start` and `end`, and labels and fields with no
+  `text-align`, which go to the right;
+- the window header's toolbar items (leading items at the right);
+- `<segmented>`, `<view-switcher>` and `<action-bar>`: the first segment
+  at the right, rounded on the outside, with the keyboard mark and Tab
+  order following;
+- check boxes and radio buttons (the box on the right), a button's icon
+  beside its title, directional icons (back, chevrons);
+- side-by-side `<split>` panes (GNUstep): the first pane at the right
+  edge, a folded start pane sliding in from the right, the arrow keys
+  moving the divider the way they point. Sizes and `dividerPositions`
+  stay in reading order.
+
+In code, read the direction with `-[NSView tr_isRightToLeft]`
+(`trellisRightToLeft` in Swift), never `userInterfaceLayoutDirection`:
+GNUstep's always says left to right.
+
+Write `start` and `end`, not `left` and `right`: `text-align: left`
+stays on the left in right-to-left text. trellis-lint warns about it
+(`physical-align`).
+
+**Not mirrored yet:**
+- gnustep-gui draws each run of Hebrew or Arabic correctly, but lays the
+  runs of a mixed line out left to right (it ignores the paragraph's base
+  direction);
+- the vertical scroller stays on the theme's side.
+
+## Scale factors
+
+Trellis lays out in points, and the frames follow GNUstep's
+`GSScaleFactor`. check-gui passes at 1x and 2x.
+
+At 1.5x, five checks still miss by about one point or a few pixels: scroll
+position after a resize, popover placement, repaint and tiled-render pixel
+comparisons, and one icon button. The cause is snapping to device pixels at
+a fractional scale. See ~/trellis-evidence/scale-1225/FINDINGS.md on the
+development host. To test a layout at a scale, give the app
+`-GSScaleFactor 1.5`, or set it in the GNUSTEP_HOME used by
+scripts/run-headless.sh.
+
+## Large text
+
+Controls and labels size to their fonts; nothing in Trellis assumes 12pt.
+check-gui lays out every dogfood and example screen at an 18pt system
+font as well (`-NSFontSize 18`). Fixed track sizes in your own markup,
+such as `minmax(150px, 1fr)` holding a single-line label, can still cut
+text at large sizes. Run `trellis-render Screen.trellis --lint -NSFontSize 18`
+to find them.

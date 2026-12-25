@@ -395,6 +395,21 @@ static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
     }
 }
 
+/* text-align: left and right stay put in right-to-left text (dir="rtl");
+   start and end follow the direction, as the layout does. */
+static void TRLintPhysicalAlign(TRMarkupDocument *doc, NSString *path)
+{
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSString *v = [[TRAllDecls(doc, e)[@"text-align"] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+      if (![v isEqualToString: @"left"] && ![v isEqualToString: @"right"]) continue;
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      TRReport(where, @"warning", @"physical-align", [NSString stringWithFormat:
+        @"<%@> text-align: %@ stays on the %@ in right-to-left text; use %@, which follows the direction",
+        e.name, v, v, [v isEqualToString: @"left"] ? @"start" : @"end"]);
+    }
+}
+
 /* A structural pseudo-class (:nth-child(odd) ...) matched inside a
    <template>: it is resolved once, against the template, so every copy
    (every <virtual> row) gets the same answer, not one per row index. */
@@ -701,6 +716,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintAccessibility(doc, path);
   TRLintBlockChildren(doc, path);
   TRLintLeafBoxStyles(doc, path);
+  TRLintPhysicalAlign(doc, path);
   TRLintUnsupported(doc, path);
   TRLintElements(doc, path);
   TRLintTemplateStructural(doc, path);

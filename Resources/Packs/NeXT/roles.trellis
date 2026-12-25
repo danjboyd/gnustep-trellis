@@ -154,7 +154,7 @@
   .tr-nav-item-badge-kind-error { font-weight: bold; color: var(--tr-next-light); background-color: var(--tr-next-black); padding: 0 3px; }
   .tr-nav-item-key { font-family: var(--tr-next-font); color: var(--tr-muted); font-size: var(--tr-small-font-size); }
   .tr-entry-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }
-  .tr-entry-row-label { font-family: var(--tr-next-font); color: var(--tr-next-black); flex-shrink: 0; text-align: right; }
+  .tr-entry-row-label { font-family: var(--tr-next-font); color: var(--tr-next-black); flex-shrink: 0; text-align: end; }
   .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }
   .tr-entry-row-end { align-items: center; gap: var(--tr-space-xs); }
   .tr-switch-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }

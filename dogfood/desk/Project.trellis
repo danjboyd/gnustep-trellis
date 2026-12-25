@@ -210,7 +210,7 @@
 
   .notebox   { padding: 12px 24px 0 24px; }
   .actions   { flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 24px; }
-  .hint      { font-size: 12px; color: GrayText; flex: 1 1 200px; text-align: right; }
+  .hint      { font-size: 12px; color: GrayText; flex: 1 1 200px; text-align: end; }
 
   .reply     { gap: 10px; padding: 16px 24px; }
   .reply .actions { padding: 0; background-color: transparent; }
@@ -228,13 +228,13 @@
   /* @extra-style */
   .hotfix-tag { background-color: #f6c08a; border-radius: 4px; padding: 1px 6px; }
   .expander  { flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 6px 0; }
-  .exp-note  { flex: 0 1 auto; min-width: 0; text-align: right; }
+  .exp-note  { flex: 0 1 auto; min-width: 0; text-align: end; }
   .tint      { background-color: -tr-warning-background; border-radius: 6px; }
   .tint text, .tint label { color: -tr-warning-text; }
   .strong    { font-weight: bold; }
   .more      { color: GrayText; font-size: 12px; padding: 0 8px; }
   .progress-head { flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
-  .progress-note { text-align: right; }
+  .progress-note { text-align: end; }
   .segments  { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
   .seg       { height: 8px; border-radius: 2px; }
   .done      { background-color: CanvasText; }
@@ -256,7 +256,7 @@
     .wi      { grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1fr);
                grid-template-areas: "st it it" ". ag dp"; }
     .wi-head .wi-ag, .wi-head .wi-dp { display: none; }
-    .progress-note { text-align: left; }
+    .progress-note { text-align: start; }
   }
 
   /* Narrow: the rail goes behind ☰; the top bar keeps Mine and the hotfix chip. */
@@ -271,7 +271,7 @@
     .actions     { padding: 10px 16px; }
     .reply       { padding: 12px 16px; }
     .checks      { grid-template-columns: minmax(0, 1fr); }
-    .hint        { text-align: left; }
+    .hint        { text-align: start; }
     /* The undo text gets the full width; the button goes under it. */
     .undo        { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
     .undo-text   { flex: 1 1 100%; }

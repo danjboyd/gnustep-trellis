@@ -1,0 +1,2 @@
+<!-- expect: <label> text-align: right stays on the right in right-to-left text; use end -->
+<column><label style="text-align: right">Total</label></column>

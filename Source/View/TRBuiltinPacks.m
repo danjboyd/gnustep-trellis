@@ -162,7 +162,7 @@ static NSString *const kTRBuiltinPack_NeXT =
   @"  .tr-nav-item-badge-kind-error { font-weight: bold; color: var(--tr-next-light); background-color: var(--tr-next-black); padding: 0 3px; }\n"
   @"  .tr-nav-item-key { font-family: var(--tr-next-font); color: var(--tr-muted); font-size: var(--tr-small-font-size); }\n"
   @"  .tr-entry-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }\n"
-  @"  .tr-entry-row-label { font-family: var(--tr-next-font); color: var(--tr-next-black); flex-shrink: 0; text-align: right; }\n"
+  @"  .tr-entry-row-label { font-family: var(--tr-next-font); color: var(--tr-next-black); flex-shrink: 0; text-align: end; }\n"
   @"  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
   @"  .tr-entry-row-end { align-items: center; gap: var(--tr-space-xs); }\n"
   @"  .tr-switch-row { align-items: center; gap: var(--tr-space-s); padding: var(--tr-space-s) var(--tr-space-m); }\n"

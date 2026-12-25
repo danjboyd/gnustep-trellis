@@ -37,6 +37,9 @@ obj/trellis-lint Screen.trellis --owner ScreenController.h
      which draws nothing. Only boxes draw them: wrap it in a `<row>`.
      (A `<button>` draws its own `background` and `border-radius`.)
    - `items`: `items="A|B"` is one item. Separate items with commas.
+   - `physical-align`: `text-align: left` or `right` stays put in
+     right-to-left text (`dir="rtl"`). Use `start` or `end`, which follow
+     the direction (in left-to-right text they look the same).
    - `element`: an element Trellis doesn't have (the screen won't load).
 4. **Check at least three widths:** narrow (about 340), medium (about 520)
    and wide (800 or more).

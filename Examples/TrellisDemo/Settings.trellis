@@ -38,7 +38,7 @@
 
   @container (min-width: 480px) {
     .field-row   { flex-direction: row; align-items: baseline; gap: 12px; }
-    .field-label { flex: 0 0 120px; text-align: right; }
+    .field-label { flex: 0 0 120px; text-align: end; }
     .control     { flex: 1; }
   }
 </style>

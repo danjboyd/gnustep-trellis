@@ -462,6 +462,10 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 300 scripts/run-headless.sh obj/gui-tests/resize-fresh Tests/View/split-drawer.trellis Tests/Markup/good/app-starter-form.trellis Tests/Markup/good/roles.trellis $$(find dogfood Examples -name "*.trellis" | sort) > obj/gui-tests/resizefresh.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/resizefresh.log; then echo "RESIZEFRESH FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -E "^FAIL|RESIZEFRESH" obj/gui-tests/resizefresh.log; \
+	  echo "== large text: the same screens at an 18pt system font (1.5x)"; \
+	  timeout 300 scripts/run-headless.sh obj/gui-tests/resize-fresh Tests/View/split-drawer.trellis Tests/Markup/good/app-starter-form.trellis Tests/Markup/good/roles.trellis $$(find dogfood Examples -name "*.trellis" | sort) -NSFontSize 18 2>&1 | head -c 200000 > obj/gui-tests/resizefresh-large.log; \
+	  grep -q "RESIZEFRESH OK" obj/gui-tests/resizefresh-large.log || status=1; \
+	  grep -E "^FAIL|RESIZEFRESH" obj/gui-tests/resizefresh-large.log; \
 	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/template-compile > obj/gui-tests/templatecompile.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/templatecompile.log; then echo "TEMPLATECOMPILE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/templatecompile.log | tail -1; \

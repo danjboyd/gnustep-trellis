@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Tests:** check-gui runs resize-fresh a second time at an 18pt system font (1.5x large text) over every dogfood and example screen. A large-text lint sweep (12 vs 18pt) found no new Trellis clipping: the new findings are in the deliberately bad before-* screens and the fixed 150px grid tracks of the demo's Dashboard and the desk dogfood.
 - **Fixed (GNUstep, right to left):** a side-by-side `<split>` in `dir="rtl"` runs from the right: the first pane (the sidebar) at the right edge, its divider at its left, a folded start pane sliding in from the right, and the arrow keys moving the divider the way they point. Sizes and `dividerPositions` stay in reading order. Test split-rtl. (gnustep-gui still draws mixed-direction runs in a label left to right; each run reads correctly.)
 - **Fixed (GNUstep):** a `<segmented>` or `<view-switcher>` is as tall as a push button in the current theme, as libadwaita's linked buttons, WinUI's and Aqua's segmented controls are (under Adwaita 34pt, not gnustep-gui's 26). Test segmented-height (default theme and Adwaita).
 - **Changed (lint):** trellis-lint warns `physical-align` on `text-align: left` or `right`, which stays put in right-to-left text; `start` and `end` follow the direction. The NeXT pack's entry-row label, the desk dogfood and the demo's Settings now use `end`/`start` (no change in left-to-right text).

@@ -1339,11 +1339,6 @@ NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChang
     [self performSelector: @selector(hideFoldedPane) withObject: nil afterDelay: 0];
 }
 
-- (BOOL)tr_isRightToLeft
-{
-  NSView *v = [self superview];
-  return [v isKindOfClass: [TRBoxView class]] && [(TRBoxView *)v inheritedLayoutDirection] == TRDirectionRTL;
-}
 @end
 
 /* <fold-button split="id">: shown only while that split has a pane

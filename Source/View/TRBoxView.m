@@ -4950,6 +4950,19 @@ static char kTRRightToLeftKey;
 {
   NSNumber *n = objc_getAssociatedObject(self, &kTRRightToLeftKey);
   if (n) return [n boolValue];
+  /* In a box: the direction its node and their ancestors set, else the
+     box's own inherited one. */
+  NSView *sv = [self superview];
+  if ([sv isKindOfClass: [TRBoxView class]])
+    {
+      TRBoxView *box = (TRBoxView *)sv;
+      for (TRNode *node = [box nodeForSubview: self]; node != nil; node = node.parent)
+        {
+          TRDirection d = node.style.direction;
+          if (d != TRDirectionInherit) return d == TRDirectionRTL;
+        }
+      return [box inheritedLayoutDirection] == TRDirectionRTL;
+    }
   return [self userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionRightToLeft;
 }
 - (void)tr_setRightToLeft:(BOOL)rtl

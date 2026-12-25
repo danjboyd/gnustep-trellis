@@ -83,7 +83,6 @@ TR_EXTERN NSString *const TRSplitViewFoldDidChangeNotification;
 - (void)toggleFoldedPane:(nullable id)sender;
 /* YES when the folded pane is the last (an inspector, not a sidebar). */
 - (BOOL)foldedPaneIsAtEnd;
-- (BOOL)tr_isRightToLeft;
 /* collapsed="overlay" (since 0.14): -setHidden:NO on a pane folded away by
    collapse-below shows it over the content (-showFoldedPane) instead of
    doing nothing until there's room, so the content's frame doesn't change

@@ -1,7 +1,8 @@
 /* dir="rtl" mirrors what GNUstep doesn't (headless): the window header's
    toolbar (back and title on the right, the primary on the left), an
-   <action-bar> (at the right end, its first command rightmost, a press on
-   a segment still runs that segment's command), label and field text
+   <action-bar> (at the right end, its first command drawn rightmost, More
+   at the left), a <segmented> and a <view-switcher> (the first item drawn
+   and hit at the right; indexes stay in markup order), label and field text
    (right aligned; text-align: start and end follow the direction), and a
    check box's box (on the right). The same document ltr is unchanged.
    Prints RTLMIRROR OK. */
@@ -34,7 +35,46 @@ static void Turn(void)
 - (void)go:(id)s { (void)s; self.ran = @"go"; }
 @end
 
+/* A press and release at a point in the control, the release queued
+   after the press: AppKit's own tracking (gnustep-gui hits the segments'
+   frames as drawn). */
+static void Click(NSControl *c, NSPoint inControl)
+{
+  NSWindow *w = [c window];
+  NSPoint p = [c convertPoint: inControl toView: nil];
+  NSTimeInterval ts = [[NSProcessInfo processInfo] systemUptime];
+  NSEvent *down = [NSEvent mouseEventWithType: NSLeftMouseDown location: p modifierFlags: 0 timestamp: ts
+                                 windowNumber: [w windowNumber] context: nil eventNumber: 1 clickCount: 1 pressure: 1];
+  NSEvent *up = [NSEvent mouseEventWithType: NSLeftMouseUp location: p modifierFlags: 0 timestamp: ts + 0.05
+                               windowNumber: [w windowNumber] context: nil eventNumber: 2 clickCount: 1 pressure: 0];
+  [NSApp postEvent: up atStart: NO];
+  [c mouseDown: down];
+}
+
 static NSRect InRoot(NSView *v, NSView *r) { return [v convertRect: [v bounds] toView: r]; }
+
+@interface TRSegmentedControl (RTLTest)
+- (NSRect)tr_rectForSegment:(NSInteger)seg;
+- (NSInteger)tr_segmentAtPoint:(NSPoint)p;
+@end
+
+/* The control's pixels, one per point; the mean x (points, from the
+   left) of the pixels that pass. */
+static CGFloat MeanX(NSView *v, BOOL (^pass)(CGFloat r, CGFloat g, CGFloat b))
+{
+  NSRect b = [v bounds];
+  NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect: b];
+  [v cacheDisplayInRect: b toBitmapImageRep: rep];
+  CGFloat k = [rep pixelsWide] / NSWidth(b);
+  double sum = 0; long n = 0;
+  for (NSInteger y = 0; y < [rep pixelsHigh]; y++)
+    for (NSInteger x = 0; x < [rep pixelsWide]; x++)
+      {
+        NSColor *c = [[rep colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        if (c && pass([c redComponent], [c greenComponent], [c blueComponent])) { sum += x / k; n++; }
+      }
+  return n ? sum / n : -1;
+}
 
 int main(void)
 {
@@ -55,6 +95,8 @@ int main(void)
             @"<label id=\"en\" no-outlet=\"yes\" style=\"width: 300px; text-align: end\">End</label>"
             @"<field id=\"tf\" no-outlet=\"yes\" style=\"width: 300px\" placeholder=\"Type\"/>"
             @"<checkbox id=\"cb\" no-outlet=\"yes\">Check</checkbox>"
+            @"<segmented id=\"sg\" no-outlet=\"yes\" style=\"width: 300px\"><item>A</item><item>B</item><item>C</item></segmented>"
+            @"<view-switcher id=\"vs\" no-outlet=\"yes\"><view-item title=\"One\" selected=\"yes\"/><view-item title=\"Two\"/><view-item title=\"Three\"/></view-switcher>"
             @"</column>", dir];
           NSError *e = nil;
           Owner *o = [Owner new];
@@ -77,21 +119,55 @@ int main(void)
 
           TRActionBar *ab = (TRActionBar *)[TRLoader viewWithIdentifier: @"ab" inView: b];
           NSRect abr = InRoot(ab, b);
-          NSMutableArray *labels = [NSMutableArray array];
-          for (NSInteger s = 0; s < [ab segmentCount]; s++) [labels addObject: [ab labelForSegment: s] ?: @""];
-          printf("     action bar %s: %s\n", [NSStringFromRect(abr) UTF8String], [[labels componentsJoinedByString: @" "] UTF8String]);
+          printf("     action bar %s\n", [NSStringFromRect(abr) UTF8String]);
           Expect(rtl ? "action bar at the right end" : "action bar at the left end",
                  rtl ? fabs(NSMaxX(abr) - (W - 8)) < 1 : fabs(NSMinX(abr) - 8) < 1);
-          Expect(rtl ? "...its commands from the right: Go Two One" : "...its commands from the left: One Two Go",
-                 [[labels componentsJoinedByString: @" "] isEqualToString: rtl ? @"Go Two One" : @"One Two Go"]);
+          NSRect r0 = [ab tr_rectForSegment: 0], r2 = [ab tr_rectForSegment: 2];
+          Expect(rtl ? "...One drawn rightmost, Go leftmost" : "...One drawn leftmost, Go rightmost",
+                 rtl ? NSMinX(r0) > NSMinX(r2) : NSMinX(r0) < NSMinX(r2));
+          Expect("...a press at One's place hits One", [ab tr_segmentAtPoint: NSMakePoint(NSMidX(r0), NSMidY(r0))] == 0);
+          /* The accent fill (Go, the primary) is where Go is drawn. */
+          CGFloat accent = MeanX(ab, ^BOOL(CGFloat r, CGFloat g, CGFloat bl) { return bl > 0.6 && bl - r > 0.3; });
+          printf("     accent at %.1f, Go's segment %s\n", accent, [NSStringFromRect(r2) UTF8String]);
+          Expect("...the accent fill is drawn under Go", accent >= NSMinX(r2) && accent <= NSMaxX(r2));
           [ab trellisActivateSegment: 0];
-          Expect(rtl ? "...the leftmost segment runs Go" : "...the leftmost segment runs One",
-                 [o.ran isEqualToString: rtl ? @"go" : @"one"]);
-          NSInteger ps = [ab trellisPrimarySegment];
-          Expect("...the primary segment is Go's", ps >= 0 && [[ab labelForSegment: ps] isEqualToString: @"Go"]);
-          o.ran = nil;
-          [ab trellisActivateSegment: rtl ? 2 : 0];
-          Expect("...One's segment runs One", [o.ran isEqualToString: @"one"]);
+          Expect("...segment 0 still runs One", [o.ran isEqualToString: @"one"]);
+
+          for (NSString *ident in @[ @"sg", @"vs" ])
+            {
+              TRSegmentedControl *sc = (TRSegmentedControl *)[TRLoader viewWithIdentifier: ident inView: b];
+              NSRect f0 = [sc tr_rectForSegment: 0], fl = [sc tr_rectForSegment: [sc segmentCount] - 1];
+              BOOL ok = rtl ? NSMinX(f0) > NSMinX(fl) : NSMinX(f0) < NSMinX(fl);
+              ok = ok && [sc tr_segmentAtPoint: NSMakePoint(NSMidX(f0), NSMidY(f0))] == 0;
+              printf("     %s: first %s, last %s\n", [ident UTF8String], [NSStringFromRect(f0) UTF8String], [NSStringFromRect(fl) UTF8String]);
+              Expect([[NSString stringWithFormat: @"<%@>: the first item %@ and hit there", [ident isEqualToString: @"sg"] ? @"segmented" : @"view-switcher",
+                       rtl ? @"at the right" : @"at the left"] UTF8String], ok);
+            }
+          {
+            TRSegmentedControl *sg = (TRSegmentedControl *)[TRLoader viewWithIdentifier: @"sg" inView: b];
+            [sg setSelectedSegment: 1];
+            NSRect sb = [sg bounds];
+            Click(sg, NSMakePoint(rtl ? NSMaxX(sb) - 10 : NSMinX(sb) + 10, NSMidY(sb)));
+            printf("     click near the %s end of <segmented>: segment %ld\n", rtl ? "right" : "left", (long)[sg selectedSegment]);
+            Expect(rtl ? "a click at the right end of <segmented> selects the first item" : "a click at the left end of <segmented> selects the first item",
+                   [sg selectedSegment] == 0);
+            Click(sg, NSMakePoint(rtl ? NSMinX(sb) + 10 : NSMaxX(sb) - 10, NSMidY(sb)));
+            Expect("...and at the other end the last", [sg selectedSegment] == 2);
+          }
+          {
+            /* Drawing right to left reverses the segments for the theme and
+               puts them back: the order and selection after a draw. */
+            TRSegmentedControl *vs2 = (TRSegmentedControl *)[TRLoader viewWithIdentifier: @"vs" inView: b];
+            [vs2 display];
+            Expect("...after a draw the items keep their order and selection",
+                   [[vs2 labelForSegment: 0] isEqualToString: @"One"] && [vs2 selectedSegment] == 0 && [vs2 isSelectedForSegment: 0]);
+          }
+          /* The view switcher's selected item (the first) is drawn lighter. */
+          TRSegmentedControl *vs = (TRSegmentedControl *)[TRLoader viewWithIdentifier: @"vs" inView: b];
+          NSRect v0 = [vs tr_rectForSegment: 0];
+          CGFloat light = MeanX(vs, ^BOOL(CGFloat r, CGFloat g, CGFloat bl) { return r > 0.95 && g > 0.95 && bl > 0.95; });
+          printf("     selected drawn at %.1f, segment 0 %s\n", light, [NSStringFromRect(v0) UTF8String]);
+          Expect("...the selected first item is drawn at its place", light < 0 || (light >= NSMinX(v0) && light <= NSMaxX(v0)));
 
           NSControl *lb = (NSControl *)[TRLoader viewWithIdentifier: @"lb" inView: b];
           NSControl *st = (NSControl *)[TRLoader viewWithIdentifier: @"st" inView: b];

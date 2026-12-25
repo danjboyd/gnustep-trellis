@@ -2134,6 +2134,18 @@ static NSColor *gTRSegmentLabelColor;
    its neighbours (square inner edges, rounded outer ends), unless a
    pack's -tr-theme-style hands the look to the theme. */
 static NSFont *TRActionBarBold(NSFont *f);
+/* While a right-to-left segmented control draws on GNUstep: the control,
+   and the index of its last segment. Its cell draws with its segments in
+   reverse order (see TRSegmentedCell), so a segment index the drawing
+   hands out is a place from the left; the control's own questions (its
+   primary, a segment's tone) map it back. */
+static __unsafe_unretained NSView *gTRMirroredSegments;
+static NSInteger gTRMirroredLast;
+static NSInteger TRSegmentIndexForDrawing(NSView *view, NSInteger seg)
+{
+  return (view != nil && view == gTRMirroredSegments && seg >= 0) ? gTRMirroredLast - seg : seg;
+}
+
 static BOOL TRIsPrimarySegment(NSView *view, NSInteger seg)
 {
   if (![view isKindOfClass: [TRActionBar class]] || seg != [(TRActionBar *)view trellisPrimarySegment]) return NO;
@@ -2170,19 +2182,70 @@ static NSColor *TRPrimarySegmentTextColor(NSSegmentedCell *cell, NSInteger seg)
   return [cell isEnabledForSegment: seg] ? c : [c colorWithAlphaComponent: 0.5];
 }
 @implementation TRSegmentedCell
+/* Right to left (dir="rtl"): gnustep-gui lays segments out from the left
+   and a theme rounds and separates them by index (Adwaita), so the cell
+   draws with its segments in reverse order: the first at the right, the
+   ends rounded on the outside. Each segment keeps the frame it was drawn
+   in, which gnustep-gui's tracking hits; the order and the selection are
+   put back after. Any room the segments don't fill is at the left. */
+- (void)drawInteriorWithFrame:(NSRect)cellFrame inView:(NSView *)view
+{
+  static Ivar itemsIvar, selIvar;
+  if (itemsIvar == NULL) itemsIvar = class_getInstanceVariable([NSSegmentedCell class], "_items");
+  if (selIvar == NULL) selIvar = class_getInstanceVariable([NSSegmentedCell class], "_selected_segment");
+  NSView *cv = [self controlView] ?: view;
+  NSMutableArray *items = itemsIvar ? object_getIvar(self, itemsIvar) : nil;
+  if (![cv tr_isRightToLeft] || selIvar == NULL || ![items isKindOfClass: [NSMutableArray class]] || [items count] < 2
+      || gTRMirroredSegments != nil)
+    {
+      [super drawInteriorWithFrame: cellFrame inView: view];
+      return;
+    }
+  NSInteger n = (NSInteger)[items count];
+  CGFloat fixed = 0;
+  BOOL anyFree = NO;
+  for (NSInteger i = 0; i < n; i++)
+    {
+      CGFloat w = [self widthForSegment: i];
+      if (w > 0) fixed += w; else anyFree = YES;
+    }
+  NSRect f = cellFrame;
+  if (!anyFree && fixed < NSWidth(f))
+    f.origin.x += NSWidth(f) - fixed;   /* gnustep-gui stops at the width, not the right edge */
+  NSInteger *sel = (NSInteger *)(void *)((char *)(__bridge void *)self + ivar_getOffset(selIvar));
+  NSInteger saved = *sel;
+  NSArray *order = [items copy];
+  [items setArray: [[order reverseObjectEnumerator] allObjects]];
+  if (saved >= 0 && saved < n) *sel = n - 1 - saved;
+  gTRMirroredSegments = cv;
+  gTRMirroredLast = n - 1;
+  @try
+    {
+      [super drawInteriorWithFrame: f inView: view];
+    }
+  @finally
+    {
+      gTRMirroredSegments = nil;
+      [items setArray: order];
+      *sel = saved;
+    }
+}
+
 - (void)drawSegment:(NSInteger)seg inFrame:(NSRect)frame withView:(NSView *)view
 {
   static Ivar items;
   if (items == NULL) items = class_getInstanceVariable([NSSegmentedCell class], "_items");
   NSArray *all = items ? object_getIvar(self, items) : nil;
   BOOL primary = TRIsPrimarySegment([self controlView] ?: view, seg);
+  NSInteger last = [self segmentCount] - 1;
+  BOOL atLeft = seg == 0, atRight = seg == last;
   if (!TRStockSegmentDrawing() || ![all isKindOfClass: [NSArray class]] || seg < 0 || (NSUInteger)seg >= [all count])
     {
       [super drawSegment: seg inFrame: frame withView: view];
       if (primary)
         {
           /* A theme's own segment drawing: the fill and label over it. */
-          TRFillPrimarySegment(frame, seg == 0, seg == [self segmentCount] - 1, view, 5);
+          TRFillPrimarySegment(frame, atLeft, atRight, view, 5);
           NSString *l = [self labelForSegment: seg];
           if ([l length])
             {
@@ -2208,9 +2271,9 @@ static NSColor *TRPrimarySegmentTextColor(NSSegmentedCell *cell, NSInteger seg)
                                         inView: [self controlView]
                                          style: [self segmentStyle]
                                          state: [self isSelectedForSegment: seg] ? GSThemeSelectedState : GSThemeNormalState
-                                   roundedLeft: seg == 0
-                                  roundedRight: (NSUInteger)seg == [all count] - 1];
-  if (primary) TRFillPrimarySegment(frame, seg == 0, (NSUInteger)seg == [all count] - 1, view, 1.5);   /* the stock bezel is square */
+                                   roundedLeft: atLeft
+                                  roundedRight: atRight];
+  if (primary) TRFillPrimarySegment(frame, atLeft, atRight, view, 1.5);   /* the stock bezel is square */
   /* The whole segment: -_drawText:inFrame: places the label by the
      cell's alignment (centred) and shortens it to fit. gnustep-gui also
      centred it here first, which put every label right of centre
@@ -2360,13 +2423,7 @@ void TRUpdateFocusRing(NSWindow *w);
   NSUInteger mods = [event modifierFlags] & (NSCommandKeyMask | NSControlKeyMask | NSAlternateKeyMask);
   unichar c = [k length] == 1 ? [k characterAtIndex: 0] : 0;
   NSInteger cur = [self trellisFocusedSegment], n = [self segmentCount];
-  /* Segment indexes run right to left only where the control mirrors
-     itself (Cocoa); on GNUstep they run left to right on screen. */
-#ifdef GNUSTEP
-  BOOL rtl = NO;
-#else
   BOOL rtl = [self tr_isRightToLeft];
-#endif
   if (mods == 0 && n > 0)
     switch (c)
       {
@@ -2416,10 +2473,26 @@ void TRUpdateFocusRing(NSWindow *w);
     {
       CGFloat w = [self widthForSegment: i];
       if (w <= 0) w = share;
-      if (i == seg) return NSMakeRect(x, NSMinY([self bounds]), w, NSHeight([self bounds]));
+      if (i == seg)
+        {
+          NSRect r = NSMakeRect(x, NSMinY([self bounds]), w, NSHeight([self bounds]));
+          if ([self tr_mirrorsSegments]) r.origin.x = NSMinX([self bounds]) + NSMaxX([self bounds]) - NSMaxX(r);
+          return r;
+        }
       x += w;
     }
   return [self bounds];
+}
+
+/* GNUstep's segmented control never mirrors: right to left, TRSegmentedCell
+   draws each segment at its mirror image (Cocoa's mirrors itself). */
+- (BOOL)tr_mirrorsSegments
+{
+#ifdef GNUSTEP
+  return [self tr_isRightToLeft];
+#else
+  return NO;
+#endif
 }
 
 /* The focus ring: round the marked segment, else the control. */
@@ -2470,6 +2543,7 @@ void TRUpdateFocusRing(NSWindow *w);
 {
   NSInteger n = [self segmentCount];
   if (n <= 0 || !NSPointInRect(p, [self bounds])) return -1;
+  if ([self tr_mirrorsSegments]) p.x = NSMinX([self bounds]) + NSMaxX([self bounds]) - p.x;
   CGFloat fixed = 0;
   NSInteger free = 0;
   for (NSInteger i = 0; i < n; i++)
@@ -2563,7 +2637,7 @@ NSArray<NSString *> *TRActionBarTones(void)
   __weak id _owner;
   NSArray<NSNumber *> *_shown, *_hidden;   /* item indexes */
   NSMenu *_menu;
-  BOOL _applied, _laidRTL;
+  BOOL _applied;
   NSString *_moreTone;
   NSPopUpButtonCell *_morePopUp;   /* More opened from the keyboard (GNUstep) */
 }
@@ -2656,39 +2730,23 @@ static NSFont *TRActionBarBold(NSFont *f)
   return used;
 }
 
-/* Right to left the commands read from the right: the first at the
-   right end, More at the left. A segment's place in reading order. */
-- (NSInteger)tr_readingIndexOfSegment:(NSInteger)segment
-{
-  return _laidRTL ? [self segmentCount] - 1 - segment : segment;
-}
-
 - (void)tr_fitWidth:(CGFloat)width
 {
   NSArray *shown = nil, *hidden = nil;
   [self tr_arrangeForWidth: width shown: &shown hidden: &hidden];
-  /* GNUstep's segmented control never mirrors: the bar reverses its
-     segments itself. Cocoa's mirrors a right-to-left control. */
-#ifdef GNUSTEP
-  BOOL rtl = [self tr_isRightToLeft];
-#else
-  BOOL rtl = NO;
-#endif
-  if (_applied && [shown isEqual: _shown] && [hidden isEqual: _hidden] && rtl == _laidRTL) return;
+  if (_applied && [shown isEqual: _shown] && [hidden isEqual: _hidden]) return;
   _shown = shown;
   _hidden = hidden;
   _applied = YES;
-  _laidRTL = rtl;
   BOOL more = [hidden count] > 0;
   NSInteger count = (NSInteger)[shown count] + (more ? 1 : 0);
   CGFloat seam = TRActionBarToken(@"--tr-action-bar-seam", 0);
   [self setSegmentCount: count];
   id cell = [self cell];
   BOOL tips = [cell respondsToSelector: @selector(setToolTip:forSegment:)];
-  for (NSInteger r = 0; r < (NSInteger)[shown count]; r++)
+  for (NSInteger s = 0; s < (NSInteger)[shown count]; s++)
     {
-      NSInteger s = rtl ? count - 1 - r : r;
-      NSDictionary *it = _items[[shown[(NSUInteger)r] unsignedIntegerValue]];
+      NSDictionary *it = _items[[shown[(NSUInteger)s] unsignedIntegerValue]];
       NSString *title = it[@"title"] ?: @"";
       [self setLabel: title forSegment: s];
       /* A titled command shows its title; its icon is for More's menu
@@ -2702,10 +2760,10 @@ static NSFont *TRActionBarBold(NSFont *f)
   _menu = nil;
   if (more)
     {
-      NSInteger s = rtl ? 0 : count - 1;
+      NSInteger s = count - 1;
       [self setLabel: @"More" forSegment: s];
       [self setImage: nil forSegment: s];
-      [self setWidth: [self tr_moreWidth] + (s < count - 1 ? seam : 0) forSegment: s];
+      [self setWidth: [self tr_moreWidth] forSegment: s];
       [self setEnabled: YES forSegment: s];
       if (tips) [cell setToolTip: @"More" forSegment: s];
       _menu = [[NSMenu alloc] initWithTitle: @"More"];
@@ -2762,8 +2820,8 @@ static NSFont *TRActionBarBold(NSFont *f)
    one of the state names); More's is the bar's more-tone=. Nil: none. */
 - (NSString *)trellisToneForSegment:(NSInteger)segment
 {
+  segment = TRSegmentIndexForDrawing(self, segment);
   if (segment < 0) return nil;
-  segment = [self tr_readingIndexOfSegment: segment];
   if ((NSUInteger)segment < [_shown count]) return _items[[_shown[(NSUInteger)segment] unsignedIntegerValue]][@"tone"];
   return (_menu && segment == [self segmentCount] - 1) ? _moreTone : nil;
 }
@@ -2771,7 +2829,7 @@ static NSFont *TRActionBarBold(NSFont *f)
 - (NSInteger)trellisPrimarySegment
 {
   for (NSUInteger s = 0; s < [_shown count]; s++)
-    if ([_items[[_shown[s] unsignedIntegerValue]][@"primary"] boolValue]) return [self tr_readingIndexOfSegment: (NSInteger)s];
+    if ([_items[[_shown[s] unsignedIntegerValue]][@"primary"] boolValue]) return TRSegmentIndexForDrawing(self, (NSInteger)s);
   return -1;
 }
 
@@ -2947,17 +3005,16 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
     if ([self isSelectedForSegment: s]) [self setSelected: NO forSegment: s];
   [self setNeedsDisplay: YES];
   if (segment < 0) return;
-  NSInteger reading = [self tr_readingIndexOfSegment: segment];
-  if ((NSUInteger)reading < [_shown count])
+  if ((NSUInteger)segment < [_shown count])
     {
-      NSDictionary *it = _items[[_shown[(NSUInteger)reading] unsignedIntegerValue]];
+      NSDictionary *it = _items[[_shown[(NSUInteger)segment] unsignedIntegerValue]];
       if (![it[@"enabled"] boolValue] || [it[@"action"] length] == 0) return;
       TRSetActionArgument(self, it[@"arg"]);
       [NSApp sendAction: NSSelectorFromString(it[@"action"]) to: _owner from: self];
       TRSetActionArgument(self, nil);
       return;
     }
-  if (_menu == nil || reading != [self segmentCount] - 1) return;
+  if (_menu == nil || segment != [self segmentCount] - 1) return;
 #ifdef GNUSTEP
   /* From the keyboard: a pull-down under More that the bar drives, as
      TRMenuButton's (gnustep-gui's -popUpMenuPositioningItem:… only places
@@ -2975,8 +3032,7 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
     [NSMenu popUpContextMenu: _menu withEvent: ev forView: self];
   else
     {
-      CGFloat x = 1;
-      for (NSInteger s = 0; s < segment; s++) x += [self widthForSegment: s];
+      CGFloat x = NSMinX([self tr_rectForSegment: segment]) + 1;
       [_menu popUpMenuPositioningItem: nil atLocation: NSMakePoint(x, [self isFlipped] ? NSHeight([self bounds]) : 0) inView: self];
     }
 }

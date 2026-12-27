@@ -3936,6 +3936,8 @@ static BOOL TRScreenFontsNow(void)
 }
 
 - (void)tr_invalidateText { _trValid = NO; _trTitleValid = NO; }
+/* The text last laid out for drawing (tests). */
+- (NSString *)trellisDrawnString { return _trValid ? [[_trStorage string] copy] : nil; }
 - (void)setStringValue:(NSString *)s { [super setStringValue: s]; [self tr_invalidateText]; }
 - (void)setObjectValue:(id)o { [super setObjectValue: o]; [self tr_invalidateText]; }
 - (void)setAttributedStringValue:(NSAttributedString *)a { [super setAttributedStringValue: a]; [self tr_invalidateText]; }
@@ -3948,6 +3950,58 @@ static BOOL TRScreenFontsNow(void)
 - (void)setBezeled:(BOOL)b { [super setBezeled: b]; [self tr_invalidateText]; }
 - (void)setBordered:(BOOL)b { [super setBordered: b]; [self tr_invalidateText]; }
 - (void)setPlaceholderString:(NSString *)p { [super setPlaceholderString: p]; [self tr_invalidateText]; }
+
+/* The width of s as one line, laid out here. */
+- (CGFloat)tr_lineWidthOf:(NSAttributedString *)s
+{
+  [_trStorage replaceCharactersInRange: NSMakeRange(0, [_trStorage length]) withAttributedString: s];
+  [_trLayout glyphRangeForTextContainer: _trContainer];
+  return NSWidth([_trLayout usedRectForTextContainer: _trContainer]);
+}
+
+/* A single-line label cut at its tail ends with an ellipsis. Trellis puts
+   it in itself: libs-gui before 0.33 lays a truncating line out as
+   clipped, so this path cut the text mid-letter with no ellipsis
+   (password-manager), where the stock cell drawing shortens with "...".
+   The longest prefix (whole characters, trailing spaces dropped) that
+   fits with "\u2026" after it, measured by this layout so a newer
+   typesetter sees a line that fits and leaves it alone. */
+- (NSAttributedString *)tr_tailTruncated:(NSAttributedString *)as toWidth:(CGFloat)w height:(CGFloat)h
+{
+  NSString *s = [as string];
+  NSUInteger n = [s length];
+  if ([self wraps] || [self lineBreakMode] != NSLineBreakByTruncatingTail || n < 2 || w <= 0
+      || [s rangeOfCharacterFromSet: [NSCharacterSet newlineCharacterSet]].location != NSNotFound)
+    return as;
+  /* Plainly short (font advances, no layout; a margin for kerning): as
+     it was, with no second layout for every label that fits. */
+  NSFont *f = [as attribute: NSFontAttributeName atIndex: 0 effectiveRange: NULL];
+  if (f && [f widthOfString: s] < w * 0.9 - 2) return as;
+  [_trContainer setContainerSize: NSMakeSize(1e7, h)];
+  if ([self tr_lineWidthOf: as] <= w) return as;
+  NSMutableArray *ends = [NSMutableArray array];
+  for (NSUInteger i = 0; i < n; )
+    {
+      i = NSMaxRange([s rangeOfComposedCharacterSequenceAtIndex: i]);
+      if (i < n) [ends addObject: @(i)];
+    }
+  NSDictionary *at = [as attributesAtIndex: n - 1 effectiveRange: NULL];
+  NSAttributedString *dots = [[NSAttributedString alloc] initWithString: @"\u2026" attributes: at];
+  NSCharacterSet *space = [NSCharacterSet whitespaceCharacterSet];
+  NSAttributedString *best = dots;
+  NSInteger lo = 0, hi = (NSInteger)[ends count] - 1;
+  while (lo <= hi)
+    {
+      NSInteger mid = (lo + hi) / 2;
+      NSUInteger k = [ends[mid] unsignedIntegerValue];
+      while (k > 0 && [space characterIsMember: [s characterAtIndex: k - 1]]) k--;
+      NSMutableAttributedString *c = [[as attributedSubstringFromRange: NSMakeRange(0, k)] mutableCopy];
+      [c appendAttributedString: dots];
+      if ([self tr_lineWidthOf: c] <= w) { best = c; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+  return best;
+}
 
 - (void)drawInteriorWithFrame:(NSRect)cellFrame inView:(NSView *)controlView
 {
@@ -3985,9 +4039,10 @@ static BOOL TRScreenFontsNow(void)
           [_trContainer setLineFragmentPadding: 0];
           [_trLayout addTextContainer: _trContainer];
         }
+      [_trLayout setUsesScreenFonts: screen];
+      as = [self tr_tailTruncated: as toWidth: rect.size.width height: rect.size.height];
       [_trStorage replaceCharactersInRange: NSMakeRange(0, [_trStorage length]) withAttributedString: as];
       [_trContainer setContainerSize: rect.size];
-      [_trLayout setUsesScreenFonts: screen];
       [_trLayout glyphRangeForTextContainer: _trContainer];
       _trUsed = [_trLayout usedRectForTextContainer: _trContainer];
       _trString = str; _trFont = font; _trColor = color; _trAlign = [self alignment];

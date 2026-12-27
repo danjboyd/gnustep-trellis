@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (GNUstep):** a single-line label narrower than its text ends with an ellipsis on any libs-gui. Before 0.33 libs-gui lays a truncating line out as clipped, so labels were cut mid-letter (password-manager); Trellis now shortens the text itself. Test label-ellipsis.
 - **Fixed:** a click on a segment of a focused `<segmented>` or `<action-bar>` moves the keyboard mark (focus ring) there. The click that focused the control used to mark the segment selected before it (password-manager). Test segment-click-focus.
 - **Fixed (GNUstep):** a shown `<toast>` stays on top when the window content under it redraws by itself (a list refreshing after a bulk delete covered the toast's top half, mail-client). Before each window display, if anything under the toast will redraw, Trellis draws it and then the toast's area in stacking order. Only while a toast is shown; nothing redraws when idle. Test toast-overpaint.
 - **Fixed:** a `<virtual>` list whose vertical scroller auto-hides lays its rows out again when the scroller comes or goes, so rows match the new content width (they stayed at the old width: a horizontal scroller and a cut right edge, password-manager). Test virtual-scroller-width.

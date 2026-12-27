@@ -33,8 +33,13 @@ stays on the left in right-to-left text. trellis-lint warns about it
 **Not mirrored yet:**
 - gnustep-gui draws each run of Hebrew or Arabic correctly, but lays the
   runs of a mixed line out left to right (it ignores the paragraph's base
-  direction);
-- the vertical scroller stays on the theme's side.
+  direction).
+
+A `<scroll>` or virtual list in right-to-left text has its vertical
+scroller on the left (gnustep-gui's own layout keeps the theme's side;
+Trellis mirrors it). Left to right it stays on the theme's side: the right
+in Adwaita and WinUI (the Windows 95 interface style), the left in
+gnustep-gui's default NeXT style.
 
 ## Scale factors
 

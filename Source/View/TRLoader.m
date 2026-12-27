@@ -8,6 +8,7 @@
 #define _GNU_SOURCE 1   /* dladdr's Dl_info (TRStockSegmentDrawing) */
 #endif
 #import "TRLoader.h"
+#import "TRScrollMirror+Internal.h"
 #include "TRTrace.h"
 #import "TRSplitView.h"
 #import "TRVirtualBox.h"
@@ -350,6 +351,7 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
 - (void)tile
 {
   [super tile];
+  TRMirrorScrollPartsIfRightToLeft(self);
   /* The chrome under everything, over the whole view, when the style
      has a border or a radius to draw. */
   TRNode *sn = [self tr_styleNode];

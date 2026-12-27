@@ -5011,6 +5011,10 @@ static char kTRRightToLeftKey;
   objc_setAssociatedObject(self, &kTRRightToLeftKey, @(rtl), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 #ifndef GNUSTEP
   [self setUserInterfaceLayoutDirection: rtl ? NSUserInterfaceLayoutDirectionRightToLeft : NSUserInterfaceLayoutDirectionLeftToRight];
+#else
+  /* A scroll view's vertical scroller changes side (TRScrollBox and
+     TRVirtualBox mirror it in -tile). */
+  if ([self isKindOfClass: [NSScrollView class]]) [(NSScrollView *)self tile];
 #endif
 }
 - (NSInteger)tr_tabIndex { return TRTabIndexImpl(self); }

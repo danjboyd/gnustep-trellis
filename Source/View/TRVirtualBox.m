@@ -10,6 +10,7 @@
 #import "TRStyle+Internal.h"   /* grid placement text (Trellis-internal) */
 #import "TRLoader.h"
 #import "TRViewMeasure.h"
+#import "TRScrollMirror+Internal.h"
 #import "TRStyle.h"
 
 /* The document view: flipped, so offsets read top-down as in the engine. */
@@ -140,6 +141,13 @@
       [self updateAccessibility];
     }
   return self;
+}
+
+/* dir="rtl": the vertical scroller on the left (GNUstep). */
+- (void)tile
+{
+  [super tile];
+  TRMirrorScrollPartsIfRightToLeft(self);
 }
 
 - (instancetype)initWithFrame:(NSRect)frame

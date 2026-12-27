@@ -2605,6 +2605,20 @@ void TRUpdateFocusRing(NSWindow *w);
    that activates the app: the tracking loop would wait for a release
    that already went. As TRButtonMouseDown does for buttons: the click is
    over, so act on it now. Otherwise AppKit tracks as usual. */
+/* After a click, the keyboard mark goes where the click went
+   (password-manager: the click that focused the control marked the
+   segment selected before it, so the ring sat on the old one until an
+   arrow key). A control that picks one marks its selection; others (any,
+   momentary, an action bar) the clicked segment. Only while focused. */
+- (void)tr_markAfterClickAt:(NSInteger)clicked
+{
+  if ([[self window] firstResponder] != self) return;
+  NSInteger i = clicked;
+  if ([[self cell] trackingMode] == NSSegmentSwitchTrackingSelectOne && [self tr_segmentUsable: [self selectedSegment]])
+    i = [self selectedSegment];
+  if ([self tr_segmentUsable: i]) [self tr_markSegment: i];
+}
+
 - (void)mouseDown:(NSEvent *)event
 {
   BOOL released = TRPressAlreadyReleased(event);
@@ -2623,10 +2637,14 @@ void TRUpdateFocusRing(NSWindow *w);
                                       inMode: NSEventTrackingRunLoopMode dequeue: YES];
           if (e) p = [self convertPoint: [e locationInWindow] fromView: nil];
         }
-      [self tr_clickSegment: [self tr_segmentAtPoint: p]];
+      NSInteger i = [self tr_segmentAtPoint: p];
+      [self tr_clickSegment: i];
+      [self tr_markAfterClickAt: i];
       return;
     }
+  NSInteger down = [self tr_segmentAtPoint: [self convertPoint: [event locationInWindow] fromView: nil]];
   [super mouseDown: event];
+  [self tr_markAfterClickAt: down];
 }
 
 - (NSArray<NSString *> *)selectedTitles

@@ -303,6 +303,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split.m -o obj/gui-tests/split $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-round.m -o obj/gui-tests/split-round $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented.m -o obj/gui-tests/segmented $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segment-click-focus.m -o obj/gui-tests/segment-click-focus $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/inspect.m -o obj/gui-tests/inspect $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/inspect-dump.m -o obj/gui-tests/inspect-dump $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/registry.m -o obj/gui-tests/registry $(GUI_TEST_LIBS)
@@ -482,6 +483,8 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/segmented > obj/gui-tests/segmented.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/segmented.log; then echo "SEGMENTED FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/segmented.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/segment-click-focus > obj/gui-tests/segment-click-focus.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/segment-click-focus.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/action-bar > obj/gui-tests/action-bar.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/action-bar.log; then echo "ACTIONBAR FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/action-bar.log | tail -1; \

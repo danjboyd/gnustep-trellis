@@ -9,7 +9,7 @@
      a split view's divider, a text view's caret), and not clipped by
      the box around the control;
    - operable: Space presses a focused button (its action runs or its
-     state changes); Right moves a segmented control's selection or
+     state changes); Right (Left right to left) moves a segmented control's selection or
      keyboard mark and Space then picks it; Right changes a slider.
    On macOS, controls other than text fields are expected only with Full
    Keyboard Access on, as AppKit makes them Tab stops only then.
@@ -148,6 +148,7 @@ static void Press(NSWindow *w, NSString *chars, unsigned short code)
     [w sendEvent: e];
 }
 static NSString *Space(void) { return @" "; }
+static NSString *Left(void) { unichar c = NSLeftArrowFunctionKey; return [NSString stringWithCharacters: &c length: 1]; }
 static NSString *Right(void) { unichar c = NSRightArrowFunctionKey; return [NSString stringWithCharacters: &c length: 1]; }
 
 static void Sweep(NSString *path)
@@ -234,7 +235,9 @@ static void Sweep(NSString *path)
         {
           NSSegmentedControl *sc = (NSSegmentedControl *)v;
           NSInteger sel = [sc selectedSegment];
-          Press(w, Right(), 114);
+          /* Forward: Right, or Left right to left (Right moves to the
+             start there, and the first item is often the selected one). */
+          Press(w, [sc tr_isRightToLeft] ? Left() : Right(), [sc tr_isRightToLeft] ? 113 : 114);
           Press(w, Space(), 65);
           Turn();
           if ([sc selectedSegment] == sel && o->actions == before && [sc segmentCount] > 1)

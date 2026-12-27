@@ -322,6 +322,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/roles.m -o obj/gui-tests/roles $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tag-narrow.m -o obj/gui-tests/tag-narrow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-ellipsis.m -o obj/gui-tests/label-ellipsis $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/png-near.m -o obj/gui-tests/png-near $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/roles-parse-once.m -o obj/gui-tests/roles-parse-once $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas.m -o obj/gui-tests/canvas $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-drag.m -o obj/gui-tests/canvas-drag $(GUI_TEST_LIBS)
@@ -356,6 +357,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/direction.m -o obj/gui-tests/direction $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rtl-mirror.m -o obj/gui-tests/rtl-mirror $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rtl-scroller.m -o obj/gui-tests/rtl-scroller $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-pixel-grid.m -o obj/gui-tests/scroll-pixel-grid $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-border.m -o obj/gui-tests/scroll-border $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/launch-focus.m -o obj/gui-tests/launch-focus $(GUI_TEST_LIBS)
@@ -588,7 +590,7 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/flat-press > obj/gui-tests/flat-press.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/flat-press.log; then echo "FLATPRESS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/flat-press.log | grep -E "^FAIL|FLATPRESS"; \
-	  LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render bash Tests/View/render-tiles.sh || status=1; \
+	  LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render PNGNEAR=obj/gui-tests/png-near bash Tests/View/render-tiles.sh || status=1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/header > obj/gui-tests/header.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/header.log; then echo "HEADER FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header.log | grep -E "^FAIL|HEADER"; \
@@ -629,6 +631,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/rtl-mirror.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/rtl-scroller > obj/gui-tests/rtl-scroller.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rtl-scroller.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-pixel-grid > obj/gui-tests/scroll-pixel-grid.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/scroll-pixel-grid.log | tail -1; \
 	  timeout 300 scripts/run-headless.sh obj/gui-tests/virtual-bench > obj/gui-tests/vbench.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/vbench.log | tail -3; \
 	  Tests/View/appearance.sh || status=1; \

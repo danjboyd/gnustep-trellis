@@ -534,6 +534,49 @@ static NSError *TRSnapshotError(TRSnapshotErrorCode code, NSString *msg, NSError
           }
       return out;
     }
+  /* A fractional scale (1.5x): each point is the mean of the pixels under
+     it, weighted by how much of each it covers. Again nothing outside the
+     point counts, so tiles that start on whole pixels (500 points at 1.5x)
+     give the same bytes as a whole render; interpolated drawing read the
+     pixels around each tile's edge, which a tile doesn't have
+     (RENDERTILES at 1.5x). */
+  CGFloat sx = (CGFloat)[rep pixelsWide] / w, sy = (CGFloat)[rep pixelsHigh] / h;
+  if (sx > 1 && sy > 1 && [rep bitsPerSample] == 8 && ![rep isPlanar] && (spp == 3 || spp == 4)
+      && [rep bitsPerPixel] == spp * 8)
+    {
+      const unsigned char *src = [rep bitmapData];
+      unsigned char *dst = [out bitmapData];
+      NSInteger sbr = [rep bytesPerRow], dbr = [out bytesPerRow];
+      NSInteger pw = [rep pixelsWide], ph = [rep pixelsHigh];
+      for (NSInteger y = 0; y < h; y++)
+        {
+          CGFloat y0 = y * sy, y1 = MIN((y + 1) * sy, (CGFloat)ph);
+          for (NSInteger x = 0; x < w; x++)
+            {
+              CGFloat x0 = x * sx, x1 = MIN((x + 1) * sx, (CGFloat)pw);
+              double sum[4] = { 0, 0, 0, 0 }, total = 0;
+              for (NSInteger j = (NSInteger)floor(y0); j < (NSInteger)ceil(y1) && j < ph; j++)
+                {
+                  double wy = MIN(y1, (CGFloat)(j + 1)) - MAX(y0, (CGFloat)j);
+                  if (wy <= 0) continue;
+                  const unsigned char *row = src + j * sbr;
+                  for (NSInteger i = (NSInteger)floor(x0); i < (NSInteger)ceil(x1) && i < pw; i++)
+                    {
+                      double wx = MIN(x1, (CGFloat)(i + 1)) - MAX(x0, (CGFloat)i);
+                      if (wx <= 0) continue;
+                      const unsigned char *p = row + i * spp;
+                      double a = wx * wy;
+                      for (NSInteger c = 0; c < spp; c++) sum[c] += p[c] * a;
+                      total += a;
+                    }
+                }
+              unsigned char *q = dst + y * dbr + x * 4;
+              for (NSInteger c = 0; c < 3; c++) q[c] = total > 0 ? (unsigned char)MIN(255L, lround(sum[c] / total)) : 0;
+              q[3] = spp == 4 ? (total > 0 ? (unsigned char)MIN(255L, lround(sum[3] / total)) : 0) : 255;
+            }
+        }
+      return out;
+    }
   NSGraphicsContext *ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep: out];
   if (ctx == nil) return rep;
   [NSGraphicsContext saveGraphicsState];

@@ -44,13 +44,19 @@ gnustep-gui's default NeXT style.
 ## Scale factors
 
 Trellis lays out in points, and the frames follow GNUstep's
-`GSScaleFactor`. check-gui passes at 1x and 2x.
+`GSScaleFactor`. check-gui passes at 1x, 1.5x and 2x.
 
-At 1.5x, five checks still miss by about one point or a few pixels: scroll
-position after a resize, popover placement, repaint and tiled-render pixel
-comparisons, and one icon button. The cause is snapping to device pixels at
-a fractional scale. See ~/trellis-evidence/scale-1225/FINDINGS.md on the
-development host. To test a layout at a scale, give the app
+At 1.5x a scroll view's clip view and scrollers
+sit on whole device pixels, and its scroll position stays on them, so
+text in it is sharp and a scroll to 400 stays at 400 (gnustep-gui's own
+19 pt scroller is 28.5 pixels there, and it rounded each scroll again).
+Two checks allow for what a fractional scale can't avoid: a window starts
+on a whole pixel, so a popover can sit up to one device pixel off its
+anchor; and a tiled trellis-render capture may differ from a whole one in
+a few anti-aliased pixels (by 16 levels in 255 at most). At 1x and 2x both
+are exact.
+
+To test a layout at a scale, give the app
 `-GSScaleFactor 1.5`, or set it in the GNUSTEP_HOME used by
 scripts/run-headless.sh.
 

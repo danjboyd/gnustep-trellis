@@ -131,6 +131,9 @@
       [self setHasHorizontalScroller: NO];
       [self setBorderType: NSNoBorder];
       [self setDrawsBackground: NO];
+#ifdef GNUSTEP
+      TRUsePixelClipView(self);
+#endif
       [self setDocumentView: _doc];
       _needsReload = YES;
       __weak TRVirtualBox *weakSelf = self;
@@ -143,11 +146,13 @@
   return self;
 }
 
-/* dir="rtl": the vertical scroller on the left (GNUstep). */
+/* dir="rtl": the vertical scroller on the left; the clip view on whole
+   device pixels (GNUstep). */
 - (void)tile
 {
   [super tile];
   TRMirrorScrollPartsIfRightToLeft(self);
+  TRSnapClipViewToDevicePixels(self);
 }
 
 - (instancetype)initWithFrame:(NSRect)frame

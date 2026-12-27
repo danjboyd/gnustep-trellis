@@ -140,8 +140,11 @@ int main(void)
       NSRect ar = [w convertRectToScreen: [to convertRect: [to bounds] toView: nil]];
       NSRect pf = sug.screenFrame;
       Expect("shown in a child window", sug.shown && [[w childWindows] count] >= 1);
+      /* A window starts on a whole device pixel; at a fractional scale the
+         anchor need not (1.5x: anchor at x 164.5, panel at 164), so the
+         left edges agree to within one device pixel. */
       Expect("under the anchor: left edges aligned, 4 below, 300 wide",
-             fabs(NSMinX(pf) - NSMinX(ar)) < 0.5 && fabs(NSMaxY(pf) - (NSMinY(ar) - 4 * K(w))) < 0.5 && fabs(NSWidth(pf) / K(w) - 300) < 0.5);
+             fabs(NSMinX(pf) - NSMinX(ar)) < 1.0 && fabs(NSMaxY(pf) - (NSMinY(ar) - 4 * K(w))) < 0.5 && fabs(NSWidth(pf) / K(w) - 300) < 0.5);
       Expect("rows from items= + template=: 3, built from the component",
              [sug.rows count] == 3 && [[FirstLabel(sug.rows[1]) stringValue] isEqual: @"Ben Sample"]);
       CGFloat h3 = NSHeight(pf);

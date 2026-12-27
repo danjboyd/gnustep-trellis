@@ -303,6 +303,36 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 }
 @end
 
+#ifdef GNUSTEP
+@implementation TRClipView
+- (NSPoint)constrainScrollPoint:(NSPoint)p
+{
+  NSView *doc = [self documentView];
+  if (doc == nil) return [super constrainScrollPoint: p];
+  NSRect df = [doc frame], b = [self bounds];
+  if (NSWidth(df) <= NSWidth(b)) p.x = NSMinX(df);
+  else p.x = MAX(NSMinX(df), MIN(p.x, NSMaxX(df) - NSWidth(b)));
+  if (NSHeight(df) <= NSHeight(b)) p.y = NSMinY(df);
+  else p.y = MAX(NSMinY(df), MIN(p.y, NSMaxY(df) - NSHeight(b)));
+  NSSize k = [self convertSize: NSMakeSize(1, 1) toView: nil];
+  CGFloat kx = fabs(k.width) > 0 ? fabs(k.width) : 1, ky = fabs(k.height) > 0 ? fabs(k.height) : 1;
+  p.x = NSMinX(df) + round((p.x - NSMinX(df)) * kx) / kx;
+  p.y = NSMinY(df) + round((p.y - NSMinY(df)) * ky) / ky;
+  return p;
+}
+@end
+
+@implementation TRScroller
+- (BOOL)isOpaque
+{
+  NSSize k = [self convertSize: NSMakeSize(1, 1) toView: nil];
+  if (fabs(fabs(k.width) - round(fabs(k.width))) > 0.001 || fabs(fabs(k.height) - round(fabs(k.height))) > 0.001)
+    return NO;
+  return [super isOpaque];
+}
+@end
+#endif
+
 @implementation TRScrollBox
 {
   TRBoxView *_box;
@@ -349,6 +379,12 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
    the far half by the far one (a scroller keeps its width). -contentSize
    is the clip view's size, so the content is laid out to fit inside. */
 - (void)tile
+{
+  [self tr_tileParts];
+  TRSnapClipViewToDevicePixels(self);
+}
+
+- (void)tr_tileParts
 {
   [super tile];
   TRMirrorScrollPartsIfRightToLeft(self);
@@ -443,6 +479,9 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
       [self setHasHorizontalScroller: NO];
       [self setBorderType: NSNoBorder];
       [self setDrawsBackground: NO];
+#ifdef GNUSTEP
+      TRUsePixelClipView(self);
+#endif
       [self setDocumentView: _box];
 #ifdef GNUSTEP
       /* -[NSScrollView setFrame:] autoresizes the clip view and scrollers

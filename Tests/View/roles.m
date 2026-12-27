@@ -1390,10 +1390,14 @@ int main(void)
           NSBitmapImageRep *pr = [pb bitmapImageRepForCachingDisplayInRect: [pb bounds]];
           [pb cacheDisplayInRect: [pb bounds] toBitmapImageRep: pr];
           NSRect rf = TestRectIn(pb, rm);
+          /* The bitmap is in device pixels (1.5 or 2 per point at a scale
+             factor): read the button's own pixels. */
+          CGFloat pk = NSWidth([pb bounds]) > 0 ? [pr pixelsWide] / NSWidth([pb bounds]) : 1;
           int dark = 0;
-          for (NSInteger yy = (NSInteger)NSMinY(rf); yy < (NSInteger)NSMaxY(rf); yy++)
-            for (NSInteger xx = (NSInteger)NSMinX(rf); xx < (NSInteger)NSMaxX(rf); xx++)
+          for (NSInteger yy = (NSInteger)floor(NSMinY(rf) * pk); yy < (NSInteger)ceil(NSMaxY(rf) * pk); yy++)
+            for (NSInteger xx = (NSInteger)floor(NSMinX(rf) * pk); xx < (NSInteger)ceil(NSMaxX(rf) * pk); xx++)
               if ([[[pr colorAtX: xx y: yy] colorUsingColorSpaceName: NSCalibratedRGBColorSpace] redComponent] < 0.5) dark++;
+          printf("     remove button: %.0fx%.0f pt, %d dark device pixels\n", NSWidth(rf), NSHeight(rf), dark);
           Expect("a flat icon-only button (a person's remove) measures and draws its icon", NSWidth(rf) >= 12 && dark > 4);
           [pw close];
         }

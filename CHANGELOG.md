@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (GNUstep, fractional scale factors):** at 1.5x a `<scroll>`'s or virtual list's clip view and scrollers sit on whole device pixels and the scroll origin stays on them (sharp text; a scroll to 400 no longer drifted to 401 over a few layouts; an unscrolled view sits exactly at 0); the scroller no longer darkens its edges as parts of it redraw; trellis-render's 1.5x captures downsample by area, so tiled and whole renders agree. check-gui passes at 1.5x (popover placement allows one device pixel; render-tiles a few anti-aliased pixels, only at fractional scales; the roles icon check reads device pixels). Test scroll-pixel-grid.
 - **Fixed (GNUstep):** in right-to-left text a `<scroll>` and a virtual list put their vertical scroller on the left, the clip view beside it, inside any border and padding; `-tr_setRightToLeft:` on a scroll view re-tiles it. Left to right nothing changes. Test rtl-scroller.
 - **Fixed (GNUstep):** a single-line label narrower than its text ends with an ellipsis on any libs-gui. Before 0.33 libs-gui lays a truncating line out as clipped, so labels were cut mid-letter (password-manager); Trellis now shortens the text itself. Test label-ellipsis.
 - **Fixed:** a click on a segment of a focused `<segmented>` or `<action-bar>` moves the keyboard mark (focus ring) there. The click that focused the control used to mark the segment selected before it (password-manager). Test segment-click-focus.

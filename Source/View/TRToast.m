@@ -29,6 +29,17 @@
 @implementation TRToastRelay
 @end
 
+#ifdef GNUSTEP
+/* A view's own invalid rect (GNUstep keeps it in a protected ivar). */
+@interface NSView (TRToastInvalid)
+- (NSRect)tr_ownInvalidRect;
+@end
+@implementation NSView (TRToastInvalid)
+- (NSRect)tr_ownInvalidRect { return _invalidRect; }
+@end
+
+#endif
+
 @implementation TRToast
 {
   TRBoxView *_content;
@@ -37,6 +48,7 @@
   TRToastPanel *_panel;
   NSMutableArray<TRToastRelay *> *_relays;
   __weak NSView *_overlayHost;   /* GNUstep: shown inside the window, over its content */
+  BOOL _guarding;                /* GNUstep: the pre-display check is scheduled */
 }
 
 - (instancetype)initWithContent:(TRBoxView *)content
@@ -150,6 +162,7 @@
       [_content layoutTrellis];
       [_content setNeedsDisplay: YES];
       _overlayHost = host;
+      [self tr_scheduleGuard];
       [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(hide) object: nil];
       if (_timeout > 0) [self performSelector: @selector(hide) withObject: nil afterDelay: _timeout];
       return;
@@ -182,6 +195,68 @@
   [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(hide) object: nil];
   if (_timeout > 0) [self performSelector: @selector(hide) withObject: nil afterDelay: _timeout];
 }
+
+#ifdef GNUSTEP
+/* gnustep-gui redraws only the views marked dirty: when something in the
+   window's content redraws by itself (a list refreshing), it paints over
+   the toast, a sibling above the content that nobody marked
+   (mail-client: the top half of the toast went under the list). Just
+   before each window display (GNUstep's autodisplay runs at order
+   600000), if anything under the toast is dirty, draw it now, then redraw
+   the toast's whole area in stacking order: content, then the toast.
+   Redrawing the area, not the toast alone, keeps its translucent edges
+   from building up. Scheduled only while the toast is shown. */
+/* Whether anything in v's tree will redraw within r (v's coordinates).
+   Only rects that will really be drawn count: a zero-size view keeps its
+   needs-display flag for ever (it never draws), and must not keep the
+   toast redrawing. */
+static BOOL TRDirtyUnder(NSView *v, NSRect r)
+{
+  if (![v needsDisplay] || [v isHidden]) return NO;
+  if (!NSIsEmptyRect(NSIntersectionRect([v tr_ownInvalidRect], r))) return YES;
+  for (NSView *sv in [v subviews])
+    {
+      if (![sv needsDisplay]) continue;
+      NSRect sr = NSIntersectionRect([sv convertRect: r fromView: v], [sv bounds]);
+      if (!NSIsEmptyRect(sr) && TRDirtyUnder(sv, sr)) return YES;
+    }
+  return NO;
+}
+
+- (void)tr_scheduleGuard
+{
+  if (_guarding) return;
+  _guarding = YES;
+  [[NSRunLoop currentRunLoop] performSelector: @selector(tr_guardOverlay:) target: self argument: nil order: 599999
+                                        modes: @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode, NSEventTrackingRunLoopMode ]];
+}
+
+- (void)tr_guardOverlay:(id)unused
+{
+  (void)unused;
+  _guarding = NO;
+  NSView *host = _overlayHost;
+  if (host == nil || [_content superview] != host) return;   /* hidden: stop */
+  NSRect tr = [_content frame];
+  NSArray *subs = [host subviews];
+  NSUInteger mine = [subs indexOfObjectIdenticalTo: _content];
+  BOOL dirty = NO;
+  for (NSUInteger i = 0; i < mine && !dirty; i++)
+    {
+      NSView *below = subs[i];
+      NSRect r = NSIntersectionRect([below convertRect: tr fromView: host], [below bounds]);
+      if (!NSIsEmptyRect(r) && TRDirtyUnder(below, r)) dirty = YES;
+    }
+  if (dirty)
+    {
+      for (NSUInteger i = 0; i < mine; i++) [subs[i] displayIfNeeded];
+      [host displayRectIgnoringOpacity: tr];
+    }
+  [self tr_scheduleGuard];
+}
+#else
+- (void)tr_scheduleGuard {}
+#endif
 
 - (void)tr_takeDown
 {

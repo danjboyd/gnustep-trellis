@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (GNUstep):** a shown `<toast>` stays on top when the window content under it redraws by itself (a list refreshing after a bulk delete covered the toast's top half, mail-client). Before each window display, if anything under the toast will redraw, Trellis draws it and then the toast's area in stacking order. Only while a toast is shown; nothing redraws when idle. Test toast-overpaint.
 - **Fixed:** a `<virtual>` list whose vertical scroller auto-hides lays its rows out again when the scroller comes or goes, so rows match the new content width (they stayed at the old width: a horizontal scroller and a cut right edge, password-manager). Test virtual-scroller-width.
 - **Tests:** check-gui runs resize-fresh a second time at an 18pt system font (1.5x large text) over every dogfood and example screen. A large-text lint sweep (12 vs 18pt) found no new Trellis clipping: the new findings are in the deliberately bad before-* screens and the fixed 150px grid tracks of the demo's Dashboard and the desk dogfood.
 - **Fixed (GNUstep, right to left):** a side-by-side `<split>` in `dir="rtl"` runs from the right: the first pane (the sidebar) at the right edge, its divider at its left, a folded start pane sliding in from the right, and the arrow keys moving the divider the way they point. Sizes and `dividerPositions` stay in reading order. Test split-rtl. (gnustep-gui still draws mixed-direction runs in a label left to right; each run reads correctly.)

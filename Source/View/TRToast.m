@@ -250,7 +250,14 @@ static BOOL TRDirtyUnder(NSView *v, NSRect r)
   if (dirty)
     {
       for (NSUInteger i = 0; i < mine; i++) [subs[i] displayIfNeeded];
-      [host displayRectIgnoringOpacity: tr];
+      /* Out to whole device pixels: at 1.5x the toast's edges fall
+         inside pixels, which the content had just drawn over; redrawn
+         only in part, they blended again each time. */
+      NSRect d = [host convertRect: tr toView: nil];
+      d = NSMakeRect(floor(NSMinX(d)), floor(NSMinY(d)), 0, 0);
+      NSRect e = [host convertRect: tr toView: nil];
+      d.size = NSMakeSize(ceil(NSMaxX(e)) - NSMinX(d), ceil(NSMaxY(e)) - NSMinY(d));
+      [host displayRectIgnoringOpacity: NSIntersectionRect([host convertRect: d fromView: nil], [host bounds])];
     }
   [self tr_scheduleGuard];
 }

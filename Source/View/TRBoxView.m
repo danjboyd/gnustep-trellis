@@ -2037,6 +2037,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
 #endif
   /* Layout transitions (on the root). */
   BOOL _animateNextLayout;
+  double _stateTransition;   /* one layout's transition for a state change (a disclosure opening), 0: none */
   NSMutableArray<TRFrameAnimation *> *_animations;
   TRRearmTimer *_animationTimer;   /* armed while a layout animates */
   TRAnimationTicker *_animationTicker;
@@ -2610,6 +2611,17 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
   TRBoxView *root = [self rootBox];
   root->_animateNextLayout = YES;
   [root layoutTrellis];
+}
+
+/* The next layout of this tree (the one a state change schedules) moves
+   the views that shift for it over `seconds`, as if the root's style said
+   -tr-layout-transition, unless a box says none. Off under reduced motion.
+   For a change the user made (a disclosure or folding list opening), so
+   what's below slides instead of jumping (GNOME's expander, WinUI's). */
+- (void)tr_animateNextLayoutFor:(NSTimeInterval)seconds
+{
+  TRBoxView *root = [self rootBox];
+  root->_stateTransition = MAX(0, seconds);
 }
 
 - (void)finishLayoutAnimation
@@ -3417,6 +3429,8 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   BOOL animate = _animateNextLayout && ![[self class] reducesMotion] && [self window] != nil
                  && ![self inLiveResize];
   _animateNextLayout = NO;
+  double stateTransition = animate && _stateTransition > 0 ? _stateTransition : -1;
+  _stateTransition = 0;
   [self refreshSignatures];
   /* A window sized by its content (a shown <dialog>) gets to fit it
      first: content that grew or shrank resizes the window, and this
@@ -3463,7 +3477,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
     }
   {
     TR_TRACE_BEGIN("Apply", applyTrace);
-    [self applyFramesInheriting: -1 easing: 0];
+    [self applyFramesInheriting: stateTransition easing: 0];
     TR_TRACE_END("Apply", applyTrace);
   }
   gTRCollecting = nil;

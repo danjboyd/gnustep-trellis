@@ -276,6 +276,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-box.m -o obj/gui-tests/virtual-box $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-bench.m -o obj/gui-tests/virtual-bench $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/layout-transition.m -o obj/gui-tests/layout-transition $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disclosure-motion.m -o obj/gui-tests/disclosure-motion $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/gestures.m -o obj/gui-tests/gestures $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/negative-sizes.m -o obj/gui-tests/negative-sizes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-miss.m -o obj/gui-tests/icon-miss $(GUI_TEST_LIBS)
@@ -416,6 +417,8 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/layout-transition > obj/gui-tests/transition.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/transition.log; then echo "TRANSITION FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/transition.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/disclosure-motion > obj/gui-tests/disclosure-motion.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/disclosure-motion.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/gestures > obj/gui-tests/gestures.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/gestures.log; then echo "GESTURES FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/gestures.log | tail -1; \

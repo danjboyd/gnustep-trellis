@@ -3621,6 +3621,14 @@ static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
 - (void)toggle:(id)sender;
 @end
 
+/* A state change the user makes (a disclosure opening): 200 ms, ease-out,
+   about libadwaita's and WinUI's expander. */
+static const NSTimeInterval TRStateChangeDuration = 0.2;
+
+@interface TRBoxView (TRStateMotion)
+- (void)tr_animateNextLayoutFor:(NSTimeInterval)seconds;
+@end
+
 @implementation TRFoldTarget
 - (void)toggle:(id)sender
 {
@@ -3630,6 +3638,9 @@ static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
   /* Saved first: re-rendering the role for its new prop value reads it. */
   NSString *key = TRFoldDefaultsKey(autosave);
   if (key) [[NSUserDefaults standardUserDefaults] setBool: !open forKey: key];
+  /* What's below slides to its new place (GNOME and WinUI animate an
+     expander); reduced motion makes it jump. */
+  [r tr_animateNextLayoutFor: TRStateChangeDuration];
   TRApplyFold(r, toggle, body, prop, openWhenYes, !open);
   if (action) [NSApp sendAction: action to: owner from: r];
 }

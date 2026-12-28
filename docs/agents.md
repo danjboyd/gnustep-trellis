@@ -280,6 +280,10 @@ font has one (nothing otherwise); in runs it slants if there is none.
   resizes never animate, and nothing animates when the user asks for
   reduced motion. Use it on the root of a screen with expanders or
   dismissable banners; keep it at 150-250 ms.
+  A `<disclosure>` or foldable `<row-list>` the user opens or closes does
+  this by itself (200 ms, since 0.14): what's below it slides instead of
+  jumping, with or without the property, unless a box on the way says
+  `none`; reduced motion makes it jump.
   When the app rebuilds a box's children (new views), a child with the
   same `data-key="..."` as one it replaced glides from where that one was
   (since 0.13); others just appear.

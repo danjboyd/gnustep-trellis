@@ -25,6 +25,98 @@
 @protocol TRThemeWindowHooks
 - (void)setGSThemeSubtitle:(NSString *)subtitle;
 - (BOOL)setGSThemeTitlebarAccessoryView:(NSView *)view;   /* YES: the theme took it */
+- (BOOL)setGSThemeTitlebarHeaderView:(NSView *)view;      /* the whole header; YES: taken */
+@end
+
+/* The whole header as one view, for a theme that puts it in its title
+   bar (-setGSThemeTitlebarHeaderView:): the start group at the left
+   edge, the center group centred in the bar (moved aside rather than
+   overlap), the end group at the right edge, each vertically centred.
+   Built already in visual order (mirrored for right to left). Its frame
+   starts at its natural size; the theme sets the frame it has room for.
+   With no center group the middle is free for the theme's title. */
+@interface TRHeaderBarView : NSView
+{
+@public
+  NSArray<NSView *> *_groups[3];
+}
+- (BOOL)hasCenterItems;
+@end
+
+@implementation TRHeaderBarView
+static const CGFloat kTRHeaderBarSpacing = 6;
+
+static CGFloat TRGroupWidth(NSArray<NSView *> *g)
+{
+  CGFloat w = 0;
+  for (NSView *v in g) w += NSWidth([v frame]);
+  return [g count] ? w + kTRHeaderBarSpacing * ([g count] - 1) : 0;
+}
+
+- (instancetype)initWithGroups:(NSArray<NSArray<NSView *> *> *)groups
+{
+  if ((self = [super initWithFrame: NSZeroRect]) != nil)
+    {
+      CGFloat w = 0, h = 0;
+      int n = 0;
+      for (int i = 0; i < 3; i++)
+        {
+          _groups[i] = [groups[i] copy];
+          for (NSView *v in _groups[i])
+            {
+              [v removeFromSuperview];
+              [self addSubview: v];
+              h = MAX(h, NSHeight([v frame]));
+            }
+          if ([_groups[i] count]) { w += TRGroupWidth(_groups[i]); n++; }
+        }
+      [self setFrame: NSMakeRect(0, 0, ceil(w + (n > 1 ? 2 * kTRHeaderBarSpacing * (n - 1) : 0)), ceil(h))];
+      [self tr_layout];
+    }
+  return self;
+}
+
+- (BOOL)hasCenterItems { return [_groups[1] count] > 0; }
+- (BOOL)mouseDownCanMoveWindow { return YES; }
+- (BOOL)isOpaque { return NO; }
+
+- (void)tr_place:(NSArray<NSView *> *)g at:(CGFloat)x
+{
+  CGFloat H = NSHeight([self bounds]);
+  for (NSView *v in g)
+    {
+      NSSize sz = [v frame].size;
+      [v setFrameOrigin: NSMakePoint(round(x), round((H - sz.height) / 2))];
+      x += sz.width + kTRHeaderBarSpacing;
+    }
+}
+
+- (void)tr_layout
+{
+  CGFloat W = NSWidth([self bounds]);
+  CGFloat lw = TRGroupWidth(_groups[0]), cw = TRGroupWidth(_groups[1]), rw = TRGroupWidth(_groups[2]);
+  [self tr_place: _groups[0] at: 0];
+  [self tr_place: _groups[2] at: W - rw];
+  CGFloat lo = lw > 0 ? lw + 2 * kTRHeaderBarSpacing : 0;
+  CGFloat hi = rw > 0 ? W - rw - 2 * kTRHeaderBarSpacing : W;
+  CGFloat x = W / 2 - cw / 2;
+  if (x + cw > hi) x = hi - cw;
+  if (x < lo) x = lo;
+  [self tr_place: _groups[1] at: x];
+}
+
+/* GNUstep's -setFrame: doesn't go through -setFrameSize:. */
+- (void)setFrame:(NSRect)frame
+{
+  [super setFrame: frame];
+  [self tr_layout];
+}
+
+- (void)setFrameSize:(NSSize)size
+{
+  [super setFrameSize: size];
+  [self tr_layout];
+}
 @end
 
 static void TRSetWindowSubtitle(NSWindow *w, NSString *subtitle)
@@ -169,6 +261,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   NSArray<NSString *> *_order;     /* toolbar item identifiers, placed */
   NSString *_prefix;               /* this header's item identifiers */
   NSView *_titlebarItem;           /* the search, when the window hosts it in its title bar */
+  TRHeaderBarView *_headerBar;     /* the whole header, when the window hosts it in its title bar */
   NSString *_title, *_subtitle;
   TRHeaderSearchPanel *_searchPanel;
   __weak NSView *_searchButton;
@@ -383,6 +476,13 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
    order, flexible spaces between, kinds the order doesn't name last. */
 - (NSArray *)tr_placedIdentifiers
 {
+  return [self tr_identifiersMirrored: [self tr_mirrorsToolbar]];
+}
+
+- (BOOL)tr_isCenterItem:(NSUInteger)i { return [_slots[i] isEqualToString: @"center"]; }
+
+- (NSArray *)tr_identifiersMirrored:(BOOL)mirrored
+{
   NSArray *order = [TRRolePack headerOrderForActiveTheme];
   /* The title item (header-title-placement="header") leads. */
   if (![order containsObject: @"title"]) order = [@[ @"title" ] arrayByAddingObjectsFromArray: order];
@@ -410,7 +510,8 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
           continue;
         }
       for (NSUInteger i = 0; i < [_items count]; i++)
-        if ([slot isEqualToString: @"end"] ? [_slots[i] isEqualToString: @"end"]
+        if ([self tr_isCenterItem: i]) continue;
+        else if ([slot isEqualToString: @"end"] ? [_slots[i] isEqualToString: @"end"]
                                            : (![_slots[i] isEqualToString: @"end"]
                                               && ([_kinds[i] isEqualToString: slot]
                                                   || ([slot isEqualToString: @"search"] && [_kinds[i] isEqualToString: @"search-button"]))))
@@ -420,17 +521,34 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
           }
     }
   for (NSUInteger i = 0; i < [_items count]; i++)
-    if (![placed containsIndex: i])
+    if (![placed containsIndex: i] && ![self tr_isCenterItem: i])
       [ids addObject: [self tr_identifierForItem: i]];
   while ([[ids lastObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [ids removeLastObject];
+  /* slot="center": between flexible spaces, after the start group (the
+     items before the order's first flexible space); both spaces kept, so
+     it sits midway between whatever is on either side. */
+  NSMutableArray *center = [NSMutableArray array];
+  for (NSUInteger i = 0; i < [_items count]; i++)
+    if ([self tr_isCenterItem: i]) [center addObject: [self tr_identifierForItem: i]];
+  if ([center count])
+    {
+      NSString *flex = NSToolbarFlexibleSpaceItemIdentifier;
+      NSUInteger at = [ids indexOfObject: flex];
+      NSMutableArray *group = [NSMutableArray arrayWithObject: flex];
+      [group addObjectsFromArray: center];
+      [group addObject: flex];
+      if (at == NSNotFound) [ids addObjectsFromArray: group];
+      else [ids replaceObjectsInRange: NSMakeRange(at, 1) withObjectsFromArray: group];
+    }
   /* Right to left: the bar reads from the right, so the back button and
      the title lead there and the primary ends on the left (GNOME HIG and
      WinUI mirror the header bar). */
-  if ([self tr_mirrorsToolbar])
+  if (mirrored)
     {
       NSArray *rev = [[ids reverseObjectEnumerator] allObjects];
       [ids setArray: rev];
-      while ([[ids firstObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [ids removeObjectAtIndex: 0];
+      if (![center count])
+        while ([[ids firstObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [ids removeObjectAtIndex: 0];
     }
   return ids;
 }
@@ -489,6 +607,24 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       [wrap setStyleDeclarations: @"align-items: stretch"];
       [wrap setFrame: NSMakeRect(0, 0, NSWidth([wrap frame]), tallest)];
       [wrap layoutTrellis];
+    }
+  /* A theme that puts the whole header in its title bar (a header bar,
+     an extended title bar) takes it as one view; NO keeps the toolbar. */
+  if ([w respondsToSelector: @selector(setGSThemeTitlebarHeaderView:)] && [_items count] > 0)
+    {
+      TRHeaderBarView *bar = [self tr_makeHeaderBar];
+      if ([(id<TRThemeWindowHooks>)w setGSThemeTitlebarHeaderView: bar])
+        {
+          _headerBar = bar;
+          [self tr_setItemsManageKeyLoops: NO];
+          [[self tr_rootBox] performSelector: @selector(recalculateTrellisKeyViewLoop) withObject: nil afterDelay: 0];
+          if (_title && !_titleItem) [w setTitle: _title];
+          [self tr_claimWindowSubtitle: w];
+          _installed = w;
+          return;
+        }
+      for (int g = 0; g < 3; g++)
+        for (NSView *v in bar->_groups[g]) [v removeFromSuperview];
     }
   /* A theme that hosts a view in its title bar may take the search (it
      says NO when it can't: no caption to host it); otherwise the search
@@ -550,6 +686,32 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
                            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+/* The groups in visual order: start (before the first flexible space),
+   center (slot="center"), end; reversed for right to left. */
+- (TRHeaderBarView *)tr_makeHeaderBar
+{
+  NSArray *ids = [self tr_identifiersMirrored: _rightToLeft];
+  NSMutableDictionary *byId = [NSMutableDictionary dictionary];
+  NSMutableSet *centerIds = [NSMutableSet set];
+  for (NSUInteger i = 0; i < [_items count]; i++)
+    {
+      NSString *ident = [self tr_identifierForItem: i];
+      byId[ident] = _items[i];
+      if ([self tr_isCenterItem: i]) [centerIds addObject: ident];
+    }
+  NSMutableArray *start = [NSMutableArray array], *center = [NSMutableArray array], *end = [NSMutableArray array];
+  BOOL pastFlex = NO;
+  for (NSString *ident in ids)
+    {
+      if ([ident isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) { pastFlex = YES; continue; }
+      NSView *v = byId[ident];
+      if (v == nil) continue;
+      if ([centerIds containsObject: ident]) [center addObject: v];
+      else [pastFlex ? end : start addObject: v];
+    }
+  return [[TRHeaderBarView alloc] initWithGroups: @[ start, center, end ]];
+}
+
 - (void)tr_uninstall
 {
   if (_searchPanel != nil) [_searchPanel tr_close];
@@ -567,6 +729,14 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   if (w != nil && _titlebarItem != nil && [w respondsToSelector: @selector(setGSThemeTitlebarAccessoryView:)])
     [(id<TRThemeWindowHooks>)w setGSThemeTitlebarAccessoryView: nil];
   _titlebarItem = nil;
+  if (_headerBar != nil)
+    {
+      if (w != nil && [w respondsToSelector: @selector(setGSThemeTitlebarHeaderView:)])
+        [(id<TRThemeWindowHooks>)w setGSThemeTitlebarHeaderView: nil];
+      for (int g = 0; g < 3; g++)
+        for (NSView *v in _headerBar->_groups[g]) [v removeFromSuperview];
+      _headerBar = nil;
+    }
   _relays = nil;
   [self tr_setItemsManageKeyLoops: YES];
   [_toolbar setDelegate: nil];

@@ -42,6 +42,7 @@ On v0.13.6: fixes only, for apps' reports. No new API.
 
 On v0.13.5: fixes its empty-`<popup/>` regression, and adds a chat's scrolling for AIManager Next's Card Table.
 
+- `<window-header>` items take `slot="center"` (a centred view switcher or title), and a theme can take the whole header into its title bar as one view: a window answering `-setGSThemeTitlebarHeaderView:` gets the items laid out start, centre and end (mirrored right to left), which move the window when dragged on empty space; a theme that says NO keeps the toolbar (Daniel, via deployment).
 - `icon="pencil"` (edit): a built-in icon, the theme's `document-edit-symbolic` when it has one, else Trellis's vector pencil. Card Table's Draw button used U+270E, which Windows' UI font lacks (aimanager-next).
 - **Fixed (GNUstep, aimanager-next; a v0.13.5 regression):** a document with an empty `<popup/>` (one an app fills from code) failed to load: the title-colour reset asked the pop-up for its attributed title, which GNUstep raises on with no items.
 - **Added (aimanager-next, Daniel #13537/#13542):** `<scroll follow="end">` (`followsEnd`, `atEnd`, `-scrollToEnd`, `TRScrollBoxFollowingDidChangeNotification` on `TRScrollBox`): a chat's scrolling. It opens at its end and stays there after every layout (new messages, content swapped, a message growing later, the scroll resized) while it follows; only a scroll that isn't Trellis's own layout (the user's, or the app's `-scrollPoint:`) stops following, more than about a line from the end, and starts it again at the end.

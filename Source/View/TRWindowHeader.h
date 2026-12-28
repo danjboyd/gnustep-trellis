@@ -15,6 +15,17 @@
    Themes can read and host it:
      - toolbar item identifiers are TRHeader.<kind>.<header>.<index>, so a
        theme can draw each kind its own way;
+     - unreleased: a window answering -(BOOL)setGSThemeTitlebarHeaderView:
+       is offered the whole header as one view for its title bar (a
+       header bar, an extended title bar): start group at the left edge,
+       slot="center" items centred, end group at the right edge, mirrored
+       right to left; the view lays itself out whenever the theme sets
+       its frame, starts at its natural size, says -mouseDownCanMoveWindow
+       YES and -hasCenterItems (NO: the middle is free for the theme's
+       title). YES: no toolbar and no separate search offer; NO: as
+       below. nil when the header leaves;
+     - slot="center" (unreleased) in the toolbar: between flexible spaces
+       after the start group; slot="end": the trailing group;
      - a window answering -(BOOL)setGSThemeTitlebarAccessoryView: is
        offered the search field for its title bar; YES means it took it
        (the search leaves the toolbar), NO keeps it in the toolbar; nil

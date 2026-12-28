@@ -3,7 +3,9 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## Unreleased
+## 0.13.6 (2026-12-28)
+
+On v0.13.5: fixes its empty-`<popup/>` regression, and adds a chat's scrolling for AIManager Next's Card Table.
 
 - **Fixed (GNUstep, aimanager-next; a v0.13.5 regression):** a document with an empty `<popup/>` (one an app fills from code) failed to load: the title-colour reset asked the pop-up for its attributed title, which GNUstep raises on with no items.
 - **Added (aimanager-next, Daniel #13537/#13542):** `<scroll follow="end">` (`followsEnd`, `atEnd`, `-scrollToEnd`, `TRScrollBoxFollowingDidChangeNotification` on `TRScrollBox`): a chat's scrolling. It opens at its end and stays there after every layout (new messages, content swapped, a message growing later, the scroll resized) while it follows; only a scroll that isn't Trellis's own layout (the user's, or the app's `-scrollPoint:`) stops following, more than about a line from the end, and starts it again at the end.

@@ -4055,6 +4055,47 @@ static BOOL TRScreenFontsNow(void)
   return best;
 }
 
+/* Wrapped text taller than the cell (-tr-max-lines: a card's title)
+   ends its last whole line with an ellipsis: the longest prefix that,
+   with "\u2026" after it, still lays out within the height. Only the
+   drawn copy changes; the label's value stays whole. */
+- (CGFloat)tr_wrappedHeightOf:(NSAttributedString *)s width:(CGFloat)w
+{
+  [_trStorage replaceCharactersInRange: NSMakeRange(0, [_trStorage length]) withAttributedString: s];
+  [_trContainer setContainerSize: NSMakeSize(w, 1e7)];
+  [_trLayout glyphRangeForTextContainer: _trContainer];
+  return NSMaxY([_trLayout usedRectForTextContainer: _trContainer]);
+}
+
+- (NSAttributedString *)tr_wrappedTruncated:(NSAttributedString *)as size:(NSSize)size
+{
+  NSString *s = [as string];
+  NSUInteger n = [s length];
+  if (n < 2) return as;
+  NSMutableArray *ends = [NSMutableArray array];
+  for (NSUInteger i = 0; i < n; )
+    {
+      i = NSMaxRange([s rangeOfComposedCharacterSequenceAtIndex: i]);
+      if (i < n) [ends addObject: @(i)];
+    }
+  NSDictionary *at = [as attributesAtIndex: n - 1 effectiveRange: NULL];
+  NSAttributedString *dots = [[NSAttributedString alloc] initWithString: @"\u2026" attributes: at];
+  NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  NSAttributedString *best = dots;
+  NSInteger lo = 0, hi = (NSInteger)[ends count] - 1;
+  while (lo <= hi)
+    {
+      NSInteger mid = (lo + hi) / 2;
+      NSUInteger k = [ends[mid] unsignedIntegerValue];
+      while (k > 0 && [space characterIsMember: [s characterAtIndex: k - 1]]) k--;
+      NSMutableAttributedString *c = [[as attributedSubstringFromRange: NSMakeRange(0, k)] mutableCopy];
+      [c appendAttributedString: dots];
+      if ([self tr_wrappedHeightOf: c width: size.width] <= size.height + 0.5) { best = c; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+  return best;
+}
+
 - (void)drawInteriorWithFrame:(NSRect)cellFrame inView:(NSView *)controlView
 {
   id value = [self objectValue];
@@ -4095,8 +4136,18 @@ static BOOL TRScreenFontsNow(void)
       as = [self tr_tailTruncated: as toWidth: rect.size.width height: rect.size.height];
       [_trStorage replaceCharactersInRange: NSMakeRange(0, [_trStorage length]) withAttributedString: as];
       [_trContainer setContainerSize: rect.size];
-      [_trLayout glyphRangeForTextContainer: _trContainer];
+      NSRange laid = [_trLayout glyphRangeForTextContainer: _trContainer];
       _trUsed = [_trLayout usedRectForTextContainer: _trContainer];
+      /* Lines past the container's height aren't laid out at all: not
+         every glyph placed means it overflows. */
+      if ([self wraps] && (NSMaxRange(laid) < [_trLayout numberOfGlyphs] || NSMaxY(_trUsed) > rect.size.height + 0.5))
+        {
+          as = [self tr_wrappedTruncated: as size: rect.size];
+          [_trStorage replaceCharactersInRange: NSMakeRange(0, [_trStorage length]) withAttributedString: as];
+          [_trContainer setContainerSize: rect.size];
+          [_trLayout glyphRangeForTextContainer: _trContainer];
+          _trUsed = [_trLayout usedRectForTextContainer: _trContainer];
+        }
       _trString = str; _trFont = font; _trColor = color; _trAlign = [self alignment];
       _trBreak = [self lineBreakMode]; _trEnabled = enabled; _trScreenFonts = screen; _trSize = rect.size;
       _trValid = YES;

@@ -428,6 +428,38 @@ and tags hung off a card's edge are the canvas's overlay views
 card parts; `tag` and `badge` take `surface="overlay"` for a ring in the
 surface colour that keeps them readable on a card or a picture.
 
+#### A sheet over one pane (`TRPaneSheet`)
+
+An open card shown over the pane it lives in (the table), not the whole
+window: the header and side panels stay usable.
+
+```objc
+TRPaneSheet *sheet = [[TRPaneSheet alloc] initWithContent: largeCardView];
+sheet.delegate = self;   /* paneSheetShouldClose:, paneSheetDidClose:, paneSheetViewToCloseTo: */
+[sheet showOverView: table fromView: [TRViewTransition viewWithDataKey: @"card-12" inView: table] animated: YES];
+[sheet replaceContent: nextCardView forward: YES animated: YES];   /* previous/next */
+```
+
+- The pane behind stays drawn and up to date, dimmed (`--tr-sheet-dim`,
+  0.32), and takes no clicks, scrolling or keys; focus that lands in it
+  goes to the sheet.
+- The content is inset by `--tr-sheet-inset` (24px) and fills a pane
+  narrower than `--tr-sheet-fill-below` (640px); `contentFrame` says where.
+  It follows the pane as the window resizes.
+- It opens from a view (morph, 240 ms) and closes back to where that view
+  is by then (190 ms), or without a morph when it's gone or off screen;
+  sideways replacement slides (260 ms). Under reduced motion, or with
+  `animated: NO` (restoring), it swaps at once.
+- Escape, a click on the dimmed part and `-requestClose` ask the delegate,
+  which may refuse (unsaved text).
+
+#### Pattern stripes
+
+`pattern="paused"` draws `-tr-hatch` in the tone's tint text (or `-text`
+on a strong fill) at 35%, so the stripes show on light and dark fills.
+`-tr-hatch: <colour> [spacing] [width] [opacity%]`; a pack sets its own
+with a `.tr-pattern-paused` (or per-tone) rule.
+
 ### Per-theme styles
 
 ```css

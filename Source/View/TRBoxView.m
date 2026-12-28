@@ -3067,11 +3067,17 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
         NSString *ml = st.otherDeclarations[@"-tr-max-lines"];
         if (ml != nil && [cell wraps] && [ml integerValue] >= 1)
           {
-            NSFont *f = [cell font] ?: [NSFont systemFontOfSize: 0];
-            NSLayoutManager *lm = [NSLayoutManager new];
-            CGFloat line = ceil([lm defaultLineHeightForFont: f]);
-            CGFloat one = [cell cellSize].height;   /* one line, with the cell's insets */
-            CGFloat cap = one + ([ml integerValue] - 1) * line;
+            /* N lines as this cell lays them out, insets included: a plain
+               cell like it holding N short lines, measured the same way. */
+            NSTextFieldCell *probe = [[NSTextFieldCell alloc] initTextCell: @""];
+            [probe setFont: [cell font]];
+            [probe setWraps: YES];
+            [probe setBezeled: [cell isBezeled]];
+            [probe setBordered: [cell isBordered]];
+            NSMutableArray *lines = [NSMutableArray array];
+            for (NSInteger i = 0; i < MIN([ml integerValue], 50); i++) [lines addObject: @"Xg"];
+            [probe setStringValue: [lines componentsJoinedByString: @"\n"]];
+            CGFloat cap = ceil([probe cellSize].height);
             if (sz.height > cap) sz.height = cap;
           }
         return sz;
@@ -4644,7 +4650,7 @@ static NSColor *TRPaintColor(NSString *css)
   return c;
 }
 
-/* -tr-hatch: <colour> [spacing] [width] (since 0.14): diagonal stripes
+/* -tr-hatch: <colour> [spacing] [width] [opacity%] (since 0.14): diagonal stripes
    over the background, under the children, inside the corners ("On
    hold" in Card Table). Spacing 8px and width 2px by default. */
 - (void)tr_drawHatch
@@ -4655,13 +4661,21 @@ static NSColor *TRPaintColor(NSString *css)
   for (NSString *w in [v componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]) if ([w length]) [words addObject: w];
   if ([words count] == 0) return;
   /* The colour may have spaces (rgba(...)): lengths are the trailing px words. */
-  CGFloat spacing = 8, width = 2;
+  CGFloat spacing = 8, width = 2, opacity = 1;
+  /* A trailing percentage is the stripes' opacity: the tone's text, made
+     faint, shows on light and dark fills alike (aimanager-next). */
+  if ([words count] > 1 && [[words lastObject] hasSuffix: @"%"])
+    {
+      opacity = MIN(1, MAX(0, [[words lastObject] doubleValue] / 100.0));
+      [words removeLastObject];
+    }
   NSMutableArray *lens = [NSMutableArray array];
   while ([words count] > 1 && [[words lastObject] hasSuffix: @"px"]) { [lens insertObject: [words lastObject] atIndex: 0]; [words removeLastObject]; }
   if ([lens count] >= 1) spacing = MAX(2, [lens[0] doubleValue]);
   if ([lens count] >= 2) width = MAX(0.5, [lens[1] doubleValue]);
   NSColor *c = TRPaintColor([words componentsJoinedByString: @" "]);
   if (c == nil) return;
+  if (opacity < 1) c = [c colorWithAlphaComponent: [c alphaComponent] * opacity];
   NSRect b = [self bounds];
   CGFloat r = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
   [NSGraphicsContext saveGraphicsState];

@@ -273,6 +273,16 @@ int main(void)
         }
         Expect("sidebar-show is a Trellis icon", TRIconVectorImage(@"sidebar-show", 16, NO) != nil
                && [TRIconNames() containsObject: @"sidebar-show"]);
+        /* pencil (edit; aimanager-next: Card Table's Draw used U+270E, which
+           Windows' UI font lacks). */
+        {
+          NSError *pe = nil;
+          TRBoxView *pb = Load(@"<row><button id=\"d\" no-outlet=\"yes\" icon=\"pencil\">Draw</button></row>", &pe);
+          NSButton *d = (NSButton *)Find(pb, @"d");
+          Expect("pencil is a Trellis icon (vector, document-edit-symbolic), and <button icon=\"pencil\"> shows it",
+                 TRIconVectorImage(@"pencil", 16, NO) != nil && [TRIconNames() containsObject: @"pencil"]
+                 && [TRIconSymbolicName(@"pencil") isEqual: @"document-edit-symbolic"] && [d image] != nil);
+        }
       }
 
       /* 5. Errors. */

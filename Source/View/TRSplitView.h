@@ -73,6 +73,8 @@ TR_MAIN_THREAD
    click back in the window, the back button, picking a <nav-item> in it,
    or room to show it again puts it back. <fold-button split="id"> is the
    header button for this: shown only while a pane is folded.
+   Side by side it slides in from its edge (200 ms; at once under reduced
+   motion; since 0.14).
    TRSplitViewFoldDidChangeNotification (object: the split) comes when a
    pane folds or unfolds, and when the overlay opens or closes. */
 TR_EXTERN NSString *const TRSplitViewFoldDidChangeNotification;

@@ -1563,6 +1563,8 @@ static NSTimeInterval TRAnimationNow(void)
   return gTRAnimationTimeOverride ? [gTRAnimationTimeOverride doubleValue]
                                   : [NSDate timeIntervalSinceReferenceDate];
 }
+/* The same clock for Trellis's other motion (a sidebar sliding over). */
+NSTimeInterval TRAnimationClock(void) { return TRAnimationNow(); }
 
 /* -tr-layout-transition: <time> [easing] | none. Returns the duration in
    seconds (0 = none), or -1 when the style doesn't say. */

@@ -91,6 +91,8 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
 }
 
 
+NSTimeInterval TRAnimationClock(void);   /* TRBoxView.m */
+
 @implementation TRSplitView
 {
   TRSplitDirection _direction;
@@ -108,6 +110,10 @@ static CGFloat TRClampPane(TRSplitPane *p, CGFloat s)
   NSPanel *_overlay;       /* a folded pane shown over the content */
   NSView *_dim;            /* ...and the light shade over the content behind it */
   TRSplitPane *_overlaid;  /* ...that pane */
+  NSView *_slideView;      /* the overlay's content while it slides in */
+  CGFloat _slideFrom;      /* ...its starting x offset (it ends at 0) */
+  NSTimeInterval _slideStart;
+  NSTimer *_slideTimer;
 }
 
 /* Right to left (dir="rtl"), side-by-side panes run from the right: the
@@ -1305,10 +1311,33 @@ NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChang
       [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(tr_navActivated:)
                                                    name: @"TRNavItemDidActivateNotification" object: nil];
     }
-  [_overlay setContentView: content];
+  [self tr_stopFoldSlide];
+  /* Side by side, it slides in from its edge inside the overlay (libadwaita's
+     overlay sidebar, WinUI's NavigationView pane), 200 ms ease-out; under
+     reduced motion it's just there. */
+  BOOL slide = row && ![TRBoxView reducesMotion];
+  NSView *holder = content;
+  if (slide)
+    {
+      holder = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, contentSize.width, contentSize.height)];
+      [holder addSubview: content];
+    }
+  [_overlay setContentView: holder];
   [_overlay setFrame: screen display: NO];
   [content setFrame: NSMakeRect(0, 0, contentSize.width, contentSize.height)];
   [content layoutTrellis];
+  if (slide)
+    {
+      BOOL fromRight = (atEnd != [self tr_mirrorsPanes]);
+      _slideView = content;
+      _slideFrom = fromRight ? contentSize.width : -contentSize.width;
+      _slideStart = TRAnimationClock();
+      [content setFrameOrigin: NSMakePoint(_slideFrom, 0)];
+      _slideTimer = [NSTimer timerWithTimeInterval: 1.0 / 60 target: self selector: @selector(tr_stepFoldSlide)
+                                          userInfo: nil repeats: YES];
+      [[NSRunLoop currentRunLoop] addTimer: _slideTimer forMode: NSDefaultRunLoopMode];
+      [[NSRunLoop currentRunLoop] addTimer: _slideTimer forMode: NSModalPanelRunLoopMode];
+    }
   NSView *sup = [self superview];
   if ([sup isKindOfClass: [TRBoxView class]] && _dim == nil)
     {
@@ -1328,9 +1357,32 @@ NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChang
   [[NSNotificationCenter defaultCenter] postNotificationName: TRSplitViewFoldDidChangeNotification object: self];
 }
 
+/* One frame of the slide-in, at the animation clock (tests step it). */
+- (void)tr_stepFoldSlide
+{
+  NSView *v = _slideView;
+  if (v == nil) { [self tr_stopFoldSlide]; return; }
+  double t = (TRAnimationClock() - _slideStart) / 0.2;
+  if (t >= 1 || t < 0) { [v setFrameOrigin: NSZeroPoint]; [[v superview] setNeedsDisplay: YES]; [self tr_stopFoldSlide]; return; }
+  double k = 1 - pow(1 - t, 3);
+  [v setFrameOrigin: NSMakePoint(round(_slideFrom * (1 - k)), 0)];
+  [[v superview] setNeedsDisplay: YES];
+}
+
+- (BOOL)tr_isSlidingFoldedPane { return _slideTimer != nil; }
+
+- (void)tr_stopFoldSlide
+{
+  [_slideTimer invalidate];
+  _slideTimer = nil;
+  if (_slideView) [_slideView setFrameOrigin: NSZeroPoint];
+  _slideView = nil;
+}
+
 - (void)hideFoldedPane
 {
   if (_overlay == nil) return;
+  [self tr_stopFoldSlide];
   TRSplitPane *p = _overlaid;
   _overlaid = nil;
   NSWindow *parent = [_overlay parentWindow];

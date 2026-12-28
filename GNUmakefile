@@ -323,6 +323,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/roles.m -o obj/gui-tests/roles $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tag-narrow.m -o obj/gui-tests/tag-narrow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-ellipsis.m -o obj/gui-tests/label-ellipsis $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-colour-change.m -o obj/gui-tests/icon-colour-change $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/png-near.m -o obj/gui-tests/png-near $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/roles-parse-once.m -o obj/gui-tests/roles-parse-once $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas.m -o obj/gui-tests/canvas $(GUI_TEST_LIBS)
@@ -628,6 +629,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/tag-narrow.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/label-ellipsis > obj/gui-tests/label-ellipsis.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/label-ellipsis.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/icon-colour-change > obj/gui-tests/icon-colour-change.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/icon-colour-change.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/roles-parse-once > obj/gui-tests/roles-parse-once.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/roles-parse-once.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/direction > obj/gui-tests/direction.log 2>&1 || status=1; \

@@ -1076,9 +1076,15 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       if ([view isKindOfClass: [TRIconImageView class]]) ((TRIconImageView *)view).iconOpacity = o;
       else [view setAlphaValue: o];
     }
-  /* A symbolic icon takes the label's colour. */
+  /* A symbolic icon takes the label's colour, and that's all of the text
+     style it takes: it has no text, and -setFont: on an image cell makes it
+     a text cell, which drops the image (a theme's --tr-font-family blanked
+     every icon at the next system-colour refresh, password-manager). */
   if ([view isKindOfClass: [TRIconImageView class]])
-    ((TRIconImageView *)view).iconColor = decls[@"color"] ? TRColorFromCSS(decls[@"color"]) : nil;
+    {
+      ((TRIconImageView *)view).iconColor = decls[@"color"] ? TRColorFromCSS(decls[@"color"]) : nil;
+      return;
+    }
   /* Views that style themselves (<textarea>). */
   if ([view respondsToSelector: @selector(trellisApplyDeclarations:)])
     {

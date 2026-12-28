@@ -13,6 +13,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRWindowHeader.h"
+#import "TRRoles.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -43,6 +44,7 @@ static void Expect(const char *what, BOOL ok)
 - (BOOL)isControlAtPoint:(NSPoint)p;
 - (NSSize)naturalSize;
 - (CGFloat)centerItemsWidth;
+- (NSSize)minimumSize;
 @end
 
 static NSString *ItemId(NSView *wrap)
@@ -249,6 +251,67 @@ int main(void)
         NSView *back = FindIn(bar, @"backB"), *nw = FindIn(bar, @"newB");
         NSRect b = [back convertRect: [back bounds] toView: bar], n = [nw convertRect: [nw bounds] toView: bar];
         Expect("dir=rtl: back at the right edge, the primary at the left", bar && NSMaxX(b) > 888 && NSMinX(n) < 12);
+        [w close];
+      }
+
+      /* 3b. Narrow (header-search="auto", adwaita): the centred search
+         becomes the search button below its room, then the primary goes
+         icon-only; nothing is dropped; wide again, all back. */
+      {
+        [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"narrow"} forName: NSArgumentDomain];
+        NSError *pe = nil;
+        TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
+          @"<components roles-version=\"%ld\" header-search=\"auto\"></components>", (long)TRRolesVersion] name: @"narrow" error: &pe];
+        if (pk == nil) printf("     pack: %s\n", [[pe localizedDescription] UTF8String]);
+        [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
+        BarWindow *w = [[BarWindow alloc] initWithContentRect: NSMakeRect(0, 0, 900, 200) styleMask: NSWindowStyleMaskTitled
+                                                      backing: NSBackingStoreBuffered defer: NO];
+        [w setReleasedWhenClosed: NO];
+        [w setContentView: Load(@"<column><window-header title=\"Agents\">"
+                                @"<button id=\"menuB\" no-outlet=\"yes\" kind=\"menu\" slot=\"title\">Hearing data pipeline<item>Rename</item></button>"
+                                @"<field id=\"goF\" no-outlet=\"yes\" kind=\"search\" slot=\"center\" placeholder=\"Go to a card or agent\" style=\"width: 280px\"/>"
+                                @"<button id=\"newB\" no-outlet=\"yes\" kind=\"primary\" icon=\"plus\">New card</button>"
+                                @"</window-header></column>")];
+        NSView *bar = w.headerView;
+        NSView *frameView = [[w contentView] superview];
+        if (bar) [frameView addSubview: bar];
+        NSView *field = FindIn(bar, @"goF"), *sbtn = FindIn(bar, @"tr-header-search-button");
+        NSButton *nb = (NSButton *)FindIn(bar, @"newB");
+        BOOL (^shown)(NSView *) = ^BOOL(NSView *v) {
+          for (NSView *a = v; a != nil && a != bar; a = [a superview]) if ([a isHidden]) return NO;
+          return v != nil && [v isDescendantOf: bar];
+        };
+        CGFloat natural = [bar naturalSize].width;
+        [bar setFrame: NSMakeRect(0, 0, natural + 40, 40)];
+        Expect("auto, wide: the field shows, no search button, the primary with its label",
+               bar && shown(field) && sbtn != nil && !shown(sbtn) && [nb imagePosition] != NSImageOnly);
+        [bar setFrame: NSMakeRect(0, 0, natural - 60, 40)];
+        Expect("narrower than the field needs: the search button in its place, the primary still labelled",
+               !shown(field) && shown(sbtn) && [nb imagePosition] != NSImageOnly);
+        CGFloat minW = [bar minimumSize].width;
+        Expect("measuring the minimum leaves the primary's label and width as they were (the measure cache is invalidated)",
+               [nb imagePosition] != NSImageOnly && NSWidth([[nb superview] frame]) > 60);
+        [bar setFrame: NSMakeRect(0, 0, minW + 2, 40)];
+        Expect("narrower still: the primary icon-only, its title kept as the tooltip",
+               shown(sbtn) && [nb imagePosition] == NSImageOnly && [[nb toolTip] isEqual: @"New card"] && [[nb title] isEqual: @"New card"]);
+        BOOL fits = YES;
+        for (NSValue *r in [bar controlRects]) fits = fits && NSMaxX([r rectValue]) <= minW + 2.5 && NSMinX([r rectValue]) >= -0.5;
+        Expect("...and everything still fits: nothing off the end", fits && shown(FindIn(bar, @"menuB")));
+        [bar setFrame: NSMakeRect(0, 0, natural + 40, 40)];
+        Expect("wide again: the field back, the button gone, the label back",
+               shown(field) && !shown(sbtn) && [nb imagePosition] != NSImageOnly);
+        Expect("minimumSize is narrower than naturalSize", minW < natural - 60);
+        /* The toolbar (a theme without the hook) keeps the field. */
+        NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 900, 200) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [tw setReleasedWhenClosed: NO];
+        [tw setContentView: Load(@"<column><window-header title=\"T\"><field id=\"goT\" no-outlet=\"yes\" kind=\"search\" slot=\"center\"/>"
+                                 @"<button id=\"newT\" no-outlet=\"yes\" kind=\"primary\">New</button></window-header></column>")];
+        NSArray *o = ToolbarOrder(tw);
+        Expect("auto in the toolbar: the field, no search button", [o containsObject: @"goT"] && ![o containsObject: @"tr-header-search-button"]);
+        if (![o containsObject: @"goT"]) printf("     order: %s\n", [[o componentsJoinedByString: @" "] UTF8String]);
+        [tw close];
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
         [w close];
       }
 

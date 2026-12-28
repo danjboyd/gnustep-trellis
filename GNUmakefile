@@ -333,6 +333,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/card-parts.m -o obj/gui-tests/card-parts $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/pane-sheet.m -o obj/gui-tests/pane-sheet $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/reparent-colours.m -o obj/gui-tests/reparent-colours $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/button-colour-reset.m -o obj/gui-tests/button-colour-reset $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/png-near.m -o obj/gui-tests/png-near $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/roles-parse-once.m -o obj/gui-tests/roles-parse-once $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas.m -o obj/gui-tests/canvas $(GUI_TEST_LIBS)
@@ -656,6 +657,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/pane-sheet.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/reparent-colours > obj/gui-tests/reparent-colours.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/reparent-colours.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/button-colour-reset > obj/gui-tests/button-colour-reset.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/button-colour-reset.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/roles-parse-once > obj/gui-tests/roles-parse-once.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/roles-parse-once.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/direction > obj/gui-tests/direction.log 2>&1 || status=1; \

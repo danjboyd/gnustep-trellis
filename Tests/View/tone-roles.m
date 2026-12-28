@@ -89,6 +89,24 @@ static int PixelsNear(NSView *v, NSString *hex)
   return n;
 }
 
+/* Pixels darker than the fill (#dddddd) by more than `by`. */
+static int DarkerThan(NSView *v, CGFloat by)
+{
+  [gW display];
+  NSRect r = [v convertRect: [v bounds] toView: gRoot];
+  NSBitmapImageRep *rep = [gRoot bitmapImageRepForCachingDisplayInRect: r];
+  [gRoot cacheDisplayInRect: r toBitmapImageRep: rep];
+  int n = 0;
+  for (NSInteger y = 0; y < [rep pixelsHigh]; y++)
+    for (NSInteger x = 0; x < [rep pixelsWide]; x++)
+      {
+        NSColor *c = [[rep colorAtX: x y: y] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        CGFloat l = ([c redComponent] + [c greenComponent] + [c blueComponent]) / 3;
+        if (l < 0xdd / 255.0 - by && l > 0x40 / 255.0) n++;   /* not the label's text */
+      }
+  return n;
+}
+
 static void RunChecks(NSString *packName)
 {
   @autoreleasepool
@@ -154,7 +172,11 @@ static void RunChecks(NSString *packName)
       Expect("badge tone=attention", [Decl(RoleBox(@"b-att"), @"background-color") isEqualToString: @"#f0ccf0"]
              && [TextColour(@"b-att") isEqualToString: @"#550855"]);
       Expect("...a badge without tone unchanged", ![Decl(RoleBox(@"b-plain"), @"background-color") isEqualToString: @"#f0ccf0"]);
-      Expect("pattern=paused hatches", RoleBox(@"t-paused").node.style.otherDeclarations[@"-tr-hatch"] != nil);
+      NSString *hatch = RoleBox(@"t-paused").node.style.otherDeclarations[@"-tr-hatch"];
+      int dark = DarkerThan(Find(gRoot, @"t-paused"), 0x55 / 255.0);
+      printf("     paused hatch '%s': %d px darker than the fill\n", [hatch ?: @"-" UTF8String], dark);
+      Expect("pattern=paused hatches in the tone's text, faint", [hatch hasPrefix: @"#222222"] && [hatch hasSuffix: @"%"]);
+      Expect("...and the stripes show on a light fill", dark > 20);
       Expect("banner tone=error: tint fill, tint text", [Decl(RoleBox(@"bn"), @"background-color") isEqualToString: @"#f6cccc"]
              && [TextColour(@"bn") isEqualToString: @"#6a0808"]);
       Expect("card tone=error: the tone's border", [Border(RoleBox(@"c")) isEqualToString: @"#cc1111"]);

@@ -186,6 +186,13 @@ static void RunChecks(NSString *packName)
       printf("     long title %.1f high (line %.1f), status at %s in the card %s\n", NSHeight([lt frame]), line,
              [NSStringFromRect(stIn) UTF8String], [NSStringFromRect([Find(gRoot, @"c-long") bounds]) UTF8String]);
       Expect("a long title stops at two lines", NSHeight([lt frame]) <= 2 * line + 4);
+      [gW display];
+      NSString *drawn = [[lt cell] respondsToSelector: @selector(trellisDrawnString)] ? [[lt cell] performSelector: @selector(trellisDrawnString)] : nil;
+      printf("     long title drawn as '%s'\n", [drawn ?: @"(no TRLabelCell)" UTF8String]);
+#ifdef GNUSTEP
+      Expect("...ending its last line with an ellipsis, the value whole", [drawn hasSuffix: @"\u2026"] && [drawn length] < [[lt stringValue] length]
+             && [[lt stringValue] hasSuffix: @"narrow card"]);
+#endif
       Expect("...and the status stays on the card", Shown(lst) && NSContainsRect([Find(gRoot, @"c-long") bounds], stIn));
       CGFloat large = [[(NSTextField *)part(@"c-large", @"tr-card-title") font] pointSize], normal = [[(NSTextField *)part(@"c-normal", @"tr-card-title") font] pointSize];
       printf("     title size: large %.1f, normal %.1f\n", large, normal);

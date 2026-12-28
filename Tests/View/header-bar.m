@@ -24,12 +24,25 @@ static void Expect(const char *what, BOOL ok)
 @interface BarWindow : NSWindow
 @property (nonatomic, strong) NSView *headerView;
 @property (nonatomic, strong) NSView *accessoryView;
-@property (nonatomic) int headerCalls, accessoryCalls;
+@property (nonatomic) int headerCalls, accessoryCalls, relayouts;
 @property (nonatomic) BOOL refuse;
 @end
 @implementation BarWindow
 - (BOOL)setGSThemeTitlebarHeaderView:(NSView *)v { self.headerCalls++; if (self.refuse && v) return NO; self.headerView = v; return YES; }
+- (void)headerViewNeedsLayout:(NSView *)v { (void)v; self.relayouts++; }
 - (BOOL)setGSThemeTitlebarAccessoryView:(NSView *)v { self.accessoryCalls++; self.accessoryView = v; return YES; }
+@end
+
+/* The header bar's methods a theme calls (TRWindowHeader.m). */
+@interface NSView (HeaderBarTheme)
+- (BOOL)hasCenterItems;
+- (NSArray<NSView *> *)items;
+- (NSArray<NSString *> *)itemKinds;
+- (NSArray<NSString *> *)itemSlots;
+- (NSArray<NSValue *> *)controlRects;
+- (BOOL)isControlAtPoint:(NSPoint)p;
+- (NSSize)naturalSize;
+- (CGFloat)centerItemsWidth;
 @end
 
 static NSString *ItemId(NSView *wrap)
@@ -107,6 +120,26 @@ int main(void)
         [w close];
       }
 
+      /* 1b. slot="start": first, in markup order, before the pack's order. */
+      {
+        NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 700, 200) styleMask: NSWindowStyleMaskTitled
+                                                    backing: NSBackingStoreBuffered defer: NO];
+        [w setReleasedWhenClosed: NO];
+        [w setContentView: Load(@"<column><window-header title=\"T\">"
+                                @"<button id=\"newB\" no-outlet=\"yes\" kind=\"primary\">New</button>"
+                                @"<button id=\"menuB\" no-outlet=\"yes\" kind=\"menu\" slot=\"start\">Agent<item>One</item></button>"
+                                @"<button id=\"titleB\" no-outlet=\"yes\" kind=\"menu\" slot=\"title\">Pipeline<item>Rename</item></button>"
+                                @"<view-switcher id=\"tabsS\" no-outlet=\"yes\" slot=\"start\"><view-item>Table</view-item><view-item>Build</view-item></view-switcher>"
+                                @"<field id=\"goF\" no-outlet=\"yes\" kind=\"search\" slot=\"center\" placeholder=\"Go to\"/>"
+                                @"</window-header></column>")];
+        NSArray *o = ToolbarOrder(w);
+        BOOL ok = [o count] >= 5 && [o[0] isEqual: @"titleB"] && [o[1] isEqual: @"menuB"] && [o[2] isEqual: @"tabsS"]
+                  && [o indexOfObject: @"goF"] > 1 && [o indexOfObject: @"newB"] > [o indexOfObject: @"goF"];
+        Expect("slot=title leads, then slot=start in markup order (menu, switcher), then center, then the rest", ok);
+        if (!ok) printf("     order: %s\n", [[o componentsJoinedByString: @" "] UTF8String]);
+        [w close];
+      }
+
       /* 2. The whole header to the theme. */
       {
         BarWindow *w = [[BarWindow alloc] initWithContentRect: NSMakeRect(0, 0, 700, 200) styleMask: NSWindowStyleMaskTitled
@@ -134,7 +167,72 @@ int main(void)
         b = [back convertRect: [back bounds] toView: bar]; v = [view convertRect: [view bounds] toView: bar];
         f = [find convertRect: [find bounds] toView: bar];
         Expect("narrow: the center item moves aside rather than overlap", NSMinX(v) >= NSMaxX(b) && NSMaxX(v) <= NSMinX(f));
+        {
+          /* Adwaita: the center group's width, and a callback when the natural size changes. */
+          id hb = bar;
+          CGFloat (*cw)(id, SEL) = (CGFloat (*)(id, SEL))[hb methodForSelector: @selector(centerItemsWidth)];
+          NSSize (*ns)(id, SEL) = (NSSize (*)(id, SEL))[hb methodForSelector: @selector(naturalSize)];
+          NSView *nwWrap = [nw superview];
+          while (nwWrap != nil && [nwWrap superview] != bar) nwWrap = [nwWrap superview];
+          NSView *vWrap = [view superview];
+          while (vWrap != nil && [vWrap superview] != bar) vWrap = [vWrap superview];
+          BOOL widthOK = cw != NULL && vWrap != nil && fabs(cw(hb, @selector(centerItemsWidth)) - NSWidth([vWrap frame])) < 0.5;
+          Expect("-centerItemsWidth is the center group's width", widthOK);
+          /* In the window, as a theme puts it (its frame view). */
+          NSView *frameView = [[w contentView] superview];
+          [frameView addSubview: bar];
+          [bar setFrame: NSMakeRect(0, 0, 900, 40)];
+          CGFloat before = ns ? ns(hb, @selector(naturalSize)).width : 0;
+          int calls = w.relayouts;
+          [nwWrap setFrameSize: NSMakeSize(NSWidth([nwWrap frame]) + 30, NSHeight([nwWrap frame]))];
+          CGFloat after = ns ? ns(hb, @selector(naturalSize)).width : 0;
+          NSRect n2 = [nwWrap frame];
+          Expect("an item growing: -naturalSize grows with it, the window hears -headerViewNeedsLayout:, the bar lays out again",
+                 fabs(after - before - 30) < 0.5 && w.relayouts == calls + 1 && NSMaxX(n2) > 888);
+          Expect("items stay vertically centred in a taller bar (Adwaita's 47 px)",
+                 ([bar setFrame: NSMakeRect(0, 0, 900, 47)], fabs(NSMidY([nwWrap frame]) - 23.5) <= 1));
+          [bar setFrame: NSMakeRect(0, 0, 900, 40)];
+        }
+        {
+          /* A5: kinds and slots in step with the items. */
+          id hb = bar;
+          NSArray *items = [hb items], *kinds = [hb itemKinds], *slots = [hb itemSlots];
+          NSUInteger vi = NSNotFound;
+          for (NSUInteger i = 0; i < [items count]; i++) if (FindIn(items[i], @"viewS") || [ItemId(items[i]) isEqual: @"viewS"]) vi = i;
+          Expect("-items/-itemKinds/-itemSlots in step: the switcher is a center view-switcher, the last item the primary",
+                 [items count] == 4 && [kinds count] == 4 && vi != NSNotFound && [kinds[vi] isEqual: @"view-switcher"]
+                 && [slots[vi] isEqual: @"center"] && [[kinds lastObject] isEqual: @"primary"]);
+        }
+        {
+          /* A1: in a window, centred on the window, not the bar. */
+          NSWindow *ww = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 1000, 200) styleMask: NSWindowStyleMaskTitled
+                                                       backing: NSBackingStoreBuffered defer: NO];
+          [ww setReleasedWhenClosed: NO];
+          NSView *cv = [ww contentView];
+          NSView *holder = [bar superview];
+          [cv addSubview: bar];
+          [bar setFrame: NSMakeRect(200, 100, 700, 40)];
+          NSRect vw = [view convertRect: [view bounds] toView: cv];
+          CGFloat winMid = [cv convertPoint: NSMakePoint(NSWidth([ww frame]) / 2, 0) fromView: nil].x;
+          Expect("in a window: the center group is centred on the window, not on the bar", fabs(NSMidX(vw) - winMid) <= 1);
+          if (fabs(NSMidX(vw) - winMid) > 1) printf("     center %.1f, window middle %.1f\n", NSMidX(vw), winMid);
+          [bar removeFromSuperview];
+          if (holder) [holder addSubview: bar];
+          [bar setFrame: NSMakeRect(0, 0, 900, 40)];
+          [ww close];
+        }
         Expect("empty bar space moves the window", [bar mouseDownCanMoveWindow]);
+        {
+          /* A theme's hit test (WinUI's WM_NCHITTEST): controls vs caption. */
+          id hb = bar;
+          NSArray *rects = [hb respondsToSelector: @selector(controlRects)] ? [hb controlRects] : nil;
+          BOOL (*isCtl)(id, SEL, NSPoint) = (BOOL (*)(id, SEL, NSPoint))[hb methodForSelector: @selector(isControlAtPoint:)];
+          NSRect nb = [nw convertRect: [nw bounds] toView: bar];
+          Expect("-controlRects: one per item, -isControlAtPoint: YES on the primary, NO on empty space",
+                 [rects count] == 4 && isCtl != NULL
+                 && isCtl(hb, @selector(isControlAtPoint:), NSMakePoint(NSMidX(nb), NSMidY(nb)))
+                 && !isCtl(hb, @selector(isControlAtPoint:), NSMakePoint((NSMaxX(b) + NSMinX(v)) / 2, 20)));
+        }
         [w setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
         Expect("leaving the window hands the view back (nil)", w.headerView == nil && w.headerCalls == 2);
         [w close];

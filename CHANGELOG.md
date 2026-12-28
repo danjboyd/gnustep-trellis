@@ -3,7 +3,9 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## Unreleased
+## 0.13.4 (2026-12-28)
+
+On the line apps pin today (d3c581d3, Mail's 44ab34e4): the multi-theme work AIManager Next needs for Cromatica (`@layer defaults` with tokens, `--tr-state-*` tokens, classes and `var()` from code, restyling that puts back what the new style doesn't name, `--tr-content`/`--tr-inspector`, canvas `background-color` from CSS), plus the fixes below. Not the 0.14 line (draft/0.13-agent-screens).
 
 - **Fixed:** a Trellis tree that is out of every window during a light/dark (or high-contrast) change shows the new colours when it is put back in one, or first shown: a view the app removed and adds back later, a page built ahead of time, a reused view. Its text colours were only refreshed for trees in windows when the change came. Test dynamic-colours (which also checks pack tokens, nested `--tr-muted` overrides, override removal and today's `var()` error texts through light, dark and light).
 - **Fixed (GNUstep):** a `<label icon=…>` keeps its icon when the system colours change (light/dark, high contrast) under a theme whose pack sets `--tr-font-family`. The colour refresh styled the icon view's font, and `-setFont:` on an image cell drops its image (password-manager). An icon takes only `color` and `opacity` from its style. Test icon-colour-change.

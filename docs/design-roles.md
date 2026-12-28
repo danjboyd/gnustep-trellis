@@ -344,6 +344,39 @@ before; now it's green). Defining these names means a `var()` fallback
 an app wrote for them no longer applies; an app that wants its own
 colour sets the token.
 
+#### `tone=`, `emphasis=` and `pattern=` on roles
+
+`tag`, `badge`, `banner`, `list-row` and `card` take three props, so an
+app says what state a thing is in and the pack decides how it looks
+(aimanager-next, Daniel #13430: one plain file for every theme):
+
+| Prop | Values | Default |
+|---|---|---|
+| `tone` | `none` and the eight NAMEs above | `none`: the role's own look |
+| `emphasis` | `normal`, `strong`, `quiet`, `outline` | `normal` |
+| `pattern` | `none`, `paused` | `none` |
+
+```xml
+<tag tone="success" emphasis="strong" text="Ready to merge"/>
+<badge tone="attention" count="1"/>
+<card tone="error"> ... </card>
+```
+
+The role's root gets the classes `tr-tone-NAME`, `tr-emphasis-VALUE` and
+`tr-pattern-VALUE`, and `.tr-tone-NAME` sets `--tr-tone`, `--tr-tone-text`,
+`--tr-tone-tint` and `--tr-tone-tint-text` to that NAME's pairs, so a pack
+can style every role alike with one rule. The built-in packs (fallback,
+NeXT, macOS) draw: a tint fill with the tint text (tag, badge, banner,
+list-row); the tone's border (card); `strong` the solid pair (a card's
+border 2px); `quiet` no fill, the tint text; `outline` no fill and a
+1.5px ring in the tone (outline carries meaning, so a pack keeps it or
+shows the word); `paused` hatches (`-tr-hatch`). A theme pack whose own
+templates draw these roles adds the three classes to each root and its
+own rules; until it does, `tone=` loads and draws nothing there.
+`tr_setRoleValue:forProp:` changes a tone on the same views (roles
+without slots; a card's comes with its parts). Never colour alone: the
+role's text or `a11y-label` says the state.
+
 ### Per-theme styles
 
 ```css

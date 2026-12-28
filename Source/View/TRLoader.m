@@ -4438,6 +4438,24 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if ([[gone superview] isKindOfClass: [TRBoxView class]]) [(TRBoxView *)[gone superview] setHidden: YES forSubview: gone];
           if ([rp[@"name"] length] && [v tr_accessibilityLabel] == nil) [v tr_setAccessibilityLabel: rp[@"name"]];
         }
+      if ([n isEqualToString: @"card"])
+        {
+          /* Card parts: the head shows with a title or a title-end, the
+             status with a word; a plain card is as it was. One name for
+             the card: "Parser, Building". */
+          NSView *head = [TRLoader viewWithIdentifier: @"tr-card-head" inView: v];
+          NSView *end = [TRLoader viewWithIdentifier: @"trslot-title-end" inView: v];
+          BOOL hasEnd = end != nil && [[end subviews] count] > 0;
+          if ([[head superview] isKindOfClass: [TRBoxView class]] && [rp[@"title"] length] == 0 && !hasEnd)
+            [(TRBoxView *)[head superview] setHidden: YES forSubview: head];
+          NSView *status = [TRLoader viewWithIdentifier: @"tr-card-status" inView: v];
+          if ([[status superview] isKindOfClass: [TRBoxView class]] && [rp[@"status"] length] == 0)
+            [(TRBoxView *)[status superview] setHidden: YES forSubview: status];
+          NSMutableArray *words = [NSMutableArray array];
+          if ([rp[@"title"] length]) [words addObject: rp[@"title"]];
+          if ([rp[@"status"] length]) [words addObject: rp[@"status"]];
+          if ([words count] && [v tr_accessibilityLabel] == nil) [v tr_setAccessibilityLabel: [words componentsJoinedByString: @", "]];
+        }
       /* bind= on a role with text binds that text (its pack's label). */
       if (a[@"bind"] && TRRoleTextLabel(v) != nil)
         {

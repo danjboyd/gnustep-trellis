@@ -3061,7 +3061,20 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
           }
         NSCell *cell = cache->_cellBased ? [(NSControl *)v cell] : nil;
         if (cell == nil) return TRMeasureView(v, avail, wm, hm);
-        return [cache sizeOfCell: cell available: avail widthMode: wm];
+        TRSize sz = [cache sizeOfCell: cell available: avail widthMode: wm];
+        /* -tr-max-lines: N (since 0.14): a wrapping label shows N lines
+           at most; the rest is clipped (a card's title, aimanager-next). */
+        NSString *ml = st.otherDeclarations[@"-tr-max-lines"];
+        if (ml != nil && [cell wraps] && [ml integerValue] >= 1)
+          {
+            NSFont *f = [cell font] ?: [NSFont systemFontOfSize: 0];
+            NSLayoutManager *lm = [NSLayoutManager new];
+            CGFloat line = ceil([lm defaultLineHeightForFont: f]);
+            CGFloat one = [cell cellSize].height;   /* one line, with the cell's insets */
+            CGFloat cap = one + ([ml integerValue] - 1) * line;
+            if (sz.height > cap) sz.height = cap;
+          }
+        return sz;
       };
       n.baselineBlock = ^TRFloat(TRSize size) {
         return TRBaselineOfView(cache->_view, size);

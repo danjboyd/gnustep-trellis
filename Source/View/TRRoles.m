@@ -1057,7 +1057,11 @@ static void TRCopyLook(NSView *old, NSView *fresh)
       /* A slot holds the app's children: left as it is. */
       if ([[o identifier] hasPrefix: @"trslot-"]) continue;
       TRNode *nn = [nb nodeForSubview: n];
-      if (nn && [ob nodeForSubview: o] && !TRHoldsSlot(o)) [ob trellisSetParsedStyle: nn.style forSubview: o];
+      /* A named part holding a slot (a card's head around title-end)
+         still takes the template's look; an unnamed one keeps what its
+         children gave it (a selected list-row's detail text). */
+      if (nn && [ob nodeForSubview: o] && (!TRHoldsSlot(o) || [[o identifier] hasPrefix: @"tr-"]))
+        [ob trellisSetParsedStyle: nn.style forSubview: o];
       /* Shown or hidden follows the new props for template parts (an
          empty badge); a box holding a slot keeps what its children gave it. */
       if (!TRHoldsSlot(o)) [ob setHidden: [nb isSubviewHidden: n] forSubview: o];

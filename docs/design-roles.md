@@ -397,6 +397,37 @@ in a root with `tr-status-mark-FORM tr-tone-NAME tr-emphasis-VALUE`.
 A pack draws its own shape (Cromatica's swept mark, WinUI's round
 InfoBadge icon) by styling or replacing those.
 
+#### Card parts
+
+`<card>` takes parts, all optional; a card without them is as before:
+
+```xml
+<card tone="info" title="Parser" status="Building" size="compact" style="width: 160px; height: 213px">
+  <label>Turns scraped hearing dockets into rows.</label>
+  <label slot="footer" kind="caption">4 of 7 closed</label>
+  <button slot="title-end" icon="window-close">Close</button>
+</card>
+```
+
+| Prop / slot | What it is |
+|---|---|
+| `title` | the head (`#tr-card-head`, `#tr-card-title`): two lines at most, never pushing the status off |
+| `status` | a word with a dot in the tone (`#tr-card-status`, `#tr-card-status-text`) |
+| `slot="footer"`, `slot="title-end"` | the app's views under the body and at the head's end |
+| `size` | `normal`, `compact` (less padding), `large` (a title-size title) |
+| `surface` | `normal`, `overlay` (over a picture: no fill, a solid head) |
+| `highlighted`, `draft`, `dimmed`, `stale` | a ring inside the edge; dashed and faded; faded; dotted |
+
+The tone tints the head (solid for `strong`) and colours the status dot.
+Every state draws inside the frame the app sets: width and height are
+the app's (a place on a canvas). The card's accessible name is
+"title, status". `tr_setRoleValue:`/`tr_setRoleValues:` change tone,
+status and states on the same views, keeping the app's children. Badges
+and tags hung off a card's edge are the canvas's overlay views
+(`addOverlayView:forKey:anchorKey:at:offset:scalesWithCanvas:`), not
+card parts; `tag` and `badge` take `surface="overlay"` for a ring in the
+surface colour that keeps them readable on a card or a picture.
+
 ### Per-theme styles
 
 ```css

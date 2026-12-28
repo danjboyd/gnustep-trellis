@@ -42,6 +42,13 @@
   NSArray<NSView *> *_groups[3];
   BOOL _laying;
   NSArray<NSString *> *_kinds, *_slots;   /* for -items, in visual order */
+@public
+  /* Narrow (header-search="auto"): the field and its button, and the
+     primaries that can go icon-only. */
+  NSView *_autoField, *_autoButton;
+  NSArray<NSView *> *_primaries;
+  int _state;                               /* 0 wide, 1 search button, 2 icon-only primaries */
+  NSMapTable *_saved;                       /* primary button -> @[ imagePosition, tooltip ] */
 }
 - (BOOL)hasCenterItems;
 /* Its items in visual order, and each one's kind (primary, menu,
@@ -59,6 +66,9 @@
    item's frame changes, the bar lays out again and the window is sent
    -headerViewNeedsLayout: (if it answers it) to fit the bar again. */
 - (NSSize)naturalSize;
+/* The width with everything collapsed that can be (the search as its
+   button, icon-only primaries): below it, items overlap. */
+- (NSSize)minimumSize;
 /* The center group's width (0 without one), for a theme that packs the
    start and end groups against it as it would against its title. */
 - (CGFloat)centerItemsWidth;
@@ -104,6 +114,99 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 }
 
 - (NSSize)naturalSize
+{
+  if (_autoField == nil && [_primaries count] == 0) return [self tr_sizeNow];
+  BOOL was = _laying;
+  int st = _state;
+  _laying = YES;
+  [self tr_setState: 0];
+  NSSize n = [self tr_sizeNow];
+  [self tr_setState: st];
+  _laying = was;
+  return n;
+}
+
+- (NSSize)minimumSize
+{
+  BOOL was = _laying;
+  int st = _state;
+  _laying = YES;
+  [self tr_setState: 2];
+  NSSize n = [self tr_sizeNow];
+  [self tr_setState: st];
+  _laying = was;
+  return n;
+}
+
+static void TRRefitWrap(NSView *wrap, NSView *inner)
+{
+  if (![wrap isKindOfClass: [TRBoxView class]]) return;
+  TRBoxView *b = (TRBoxView *)wrap;
+  [b invalidateSubview: inner];
+  [b.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+  TRRect f = b.node.layoutFrame;
+  [b setFrameSize: NSMakeSize(ceil(f.width), MAX(NSHeight([b frame]), ceil(f.height)))];
+  [b layoutTrellis];
+}
+
+/* 0: the field, labelled primaries; 1: the search button instead of the
+   field; 2: and the primaries icon-only (their titles as tooltips). */
+- (void)tr_setState:(int)st
+{
+  if (_autoField != nil)
+    {
+      if (st == 0 && [_autoField superview] != self)
+        {
+          /* Back from the search panel (it held the field while open). */
+          id panel = [_autoField window];
+          if ([panel respondsToSelector: @selector(tr_close)]) [panel performSelector: @selector(tr_close)];
+          [_autoField removeFromSuperview];
+          [self addSubview: _autoField];
+        }
+      [_autoField setHidden: st >= 1];
+      [_autoButton setHidden: st == 0];
+    }
+  if (_saved == nil) _saved = [NSMapTable strongToStrongObjectsMapTable];
+  for (NSView *wrap in _primaries)
+    {
+      NSButton *b = (NSButton *)[[wrap subviews] firstObject];
+      if (![b isKindOfClass: [NSButton class]] || [b image] == nil) continue;
+      BOOL iconOnly = [b imagePosition] == NSImageOnly;
+      if (st >= 2 && !iconOnly && [_saved objectForKey: b] == nil)
+        {
+          [_saved setObject: @[ @([b imagePosition]), [b toolTip] ?: @"" ] forKey: b];
+          if ([[b toolTip] length] == 0) [b setToolTip: [b title]];
+          [b setImagePosition: NSImageOnly];
+          TRRefitWrap(wrap, b);
+        }
+      else if (st < 2 && [_saved objectForKey: b] != nil)
+        {
+          NSArray *o = [_saved objectForKey: b];
+          [b setImagePosition: (NSCellImagePosition)[o[0] integerValue]];
+          [b setToolTip: [o[1] length] ? o[1] : nil];
+          [_saved removeObjectForKey: b];
+          TRRefitWrap(wrap, b);
+        }
+    }
+  _state = st;
+}
+
+/* The fewest steps that fit the width. */
+- (void)tr_fit
+{
+  if (_autoField == nil && [_primaries count] == 0) return;
+  CGFloat W = NSWidth([self bounds]);
+  [self tr_setState: 0];
+  if (W <= 0 || [self tr_sizeNow].width <= W + 0.5) return;
+  if (_autoField != nil)
+    {
+      [self tr_setState: 1];
+      if ([self tr_sizeNow].width <= W + 0.5) return;
+    }
+  [self tr_setState: 2];
+}
+
+- (NSSize)tr_sizeNow
 {
   CGFloat w = 0, h = 0;
   int n = 0;
@@ -175,9 +278,11 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 
 - (void)tr_layout
 {
+  BOOL was = _laying;
   _laying = YES;
+  [self tr_fit];
   [self tr_layoutGroups];
-  _laying = NO;
+  _laying = was;
 }
 
 - (void)tr_layoutGroups
@@ -369,6 +474,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   NSString *_prefix;               /* this header's item identifiers */
   NSView *_titlebarItem;           /* the search, when the window hosts it in its title bar */
   TRHeaderBarView *_headerBar;     /* the whole header, when the window hosts it in its title bar */
+  BOOL _forBar;                    /* placing for the header bar: header-search="auto"'s button too */
   NSString *_title, *_subtitle;
   TRHeaderSearchPanel *_searchPanel;
   __weak NSView *_searchButton;
@@ -653,13 +759,19 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   for (NSUInteger i = 0; i < [_items count]; i++)
     if (![placed containsIndex: i] && ![self tr_isCenterItem: i])
       [ids addObject: [self tr_identifierForItem: i]];
+  /* header-search="auto": the toolbar shows the field, not its button. */
+  if (_searchAuto && !_forBar)
+    for (NSUInteger i = 0; i < [_items count]; i++)
+      if ([_kinds[i] isEqualToString: @"search-button"])
+        [ids removeObject: [self tr_identifierForItem: i]];
   while ([[ids lastObject] isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) [ids removeLastObject];
   /* slot="center": between flexible spaces, after the start group (the
      items before the order's first flexible space); both spaces kept, so
      it sits midway between whatever is on either side. */
   NSMutableArray *center = [NSMutableArray array];
   for (NSUInteger i = 0; i < [_items count]; i++)
-    if ([self tr_isCenterItem: i]) [center addObject: [self tr_identifierForItem: i]];
+    if ([self tr_isCenterItem: i] && !(_searchAuto && !_forBar && [_kinds[i] isEqualToString: @"search-button"]))
+      [center addObject: [self tr_identifierForItem: i]];
   if ([center count])
     {
       NSString *flex = NSToolbarFlexibleSpaceItemIdentifier;
@@ -820,7 +932,9 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
    center (slot="center"), end; reversed for right to left. */
 - (TRHeaderBarView *)tr_makeHeaderBar
 {
+  _forBar = YES;
   NSArray *ids = [self tr_identifiersMirrored: _rightToLeft];
+  _forBar = NO;
   NSMutableDictionary *byId = [NSMutableDictionary dictionary];
   NSMutableSet *centerIds = [NSMutableSet set];
   for (NSUInteger i = 0; i < [_items count]; i++)
@@ -849,6 +963,18 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
     }
   bar->_kinds = kinds;
   bar->_slots = slots;
+  NSMutableArray *prim = [NSMutableArray array];
+  for (NSUInteger i = 0; i < [kinds count]; i++)
+    {
+      NSView *v = [bar items][i];
+      if ([kinds[i] isEqualToString: @"primary"]) [prim addObject: v];
+      if (_searchAuto && [kinds[i] isEqualToString: @"search"]) bar->_autoField = v;
+      if (_searchAuto && [kinds[i] isEqualToString: @"search-button"]) bar->_autoButton = v;
+    }
+  if (bar->_autoField == nil || bar->_autoButton == nil) bar->_autoField = bar->_autoButton = nil;
+  bar->_primaries = prim;
+  NSSize n = [bar naturalSize];
+  [bar setFrame: NSMakeRect(0, 0, n.width, n.height)];
   return bar;
 }
 

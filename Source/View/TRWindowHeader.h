@@ -70,6 +70,10 @@ NS_ASSUME_NONNULL_BEGIN
 /* header-search="button": the search field's box, shown in a panel under
    the search button instead of in the header. */
 @property (nonatomic, strong, nullable) NSView *searchFieldItem;
+/* header-search="auto" on a slot="center" search (unreleased): both the
+   field and the search button are items; the toolbar shows the field,
+   a theme's header bar the field while it fits, else the button. */
+@property (nonatomic) BOOL searchAuto;
 /* Opens the search panel (header-search="button"), the field focused; a
    no-op otherwise beyond focusing the field. For a Ctrl+K menu item. */
 - (IBAction)showSearch:(nullable id)sender;

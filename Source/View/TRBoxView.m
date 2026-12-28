@@ -3308,6 +3308,9 @@ static void TRSyncScrollMeasure(TRNode *n, NSView *view)
 {
   [[self nodeForSubview: view] markDirty];
   [_signatures removeObjectForKey: view];
+  /* The leaf's measure cache too: it keys on value and font only, so a
+     change it can't see (an image position, a bezel) measured as before. */
+  [(TRTextMeasureCache *)[_textCaches objectForKey: view] invalidate];
   [self scheduleLayout];
 }
 

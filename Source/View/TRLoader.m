@@ -7280,7 +7280,9 @@ void TRUpdateThemeTokens(void)
       [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
       [wrap addSubview: cv];
       if (![self applyStylesOf: c toView: cv inBox: wrap document: doc error: error]) return nil;
-      if (isSearch && [[TRRolePack headerSearchForActiveTheme] isEqualToString: @"button"])
+      NSString *hsMode = isSearch ? [TRRolePack headerSearchForActiveTheme] : nil;
+      BOOL hsAuto = [hsMode isEqualToString: @"auto"] && [c.attributes[@"slot"] isEqualToString: @"center"];
+      if (isSearch && ([hsMode isEqualToString: @"button"] || hsAuto))
         {
           /* A search button in the field's place; the field (still the
              app's outlet, same action and bindings) opens under it. */
@@ -7300,6 +7302,10 @@ void TRUpdateThemeTokens(void)
           [bw addSubview: sb];
           if ([hcss length]) [bw setStyleDeclarations: TRResolveVars(hcss, doc, c) forSubview: sb];
           [h addItem: bw kind: @"search-button" slot: c.attributes[@"slot"]];
+          if (!hsAuto) continue;
+          /* auto: the field is an item too; the header bar shows whichever fits. */
+          h.searchAuto = YES;
+          [h addItem: wrap kind: @"search" slot: c.attributes[@"slot"]];
           continue;
         }
       if ([cv isKindOfClass: [NSButton class]])

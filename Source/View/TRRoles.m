@@ -293,11 +293,11 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
     }
   if (ra[@"header-search"])
     {
-      if (![@[ @"field", @"button" ] containsObject: ra[@"header-search"]])
+      if (![@[ @"field", @"button", @"auto" ] containsObject: ra[@"header-search"]])
         {
           if (error)
             *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
-              NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@: <components header-search=\"%@\">: use field or button",
+              NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@: <components header-search=\"%@\">: use field, button or auto",
                                            name, ra[@"header-search"]]}];
           return nil;
         }

@@ -2698,8 +2698,21 @@ void TRUpdateFocusRing(NSWindow *w);
 
 - (void)setSelectedTitles:(NSArray<NSString *> *)titles
 {
-  for (NSInteger i = 0; i < [self segmentCount]; i++)
-    [self setSelected: [titles containsObject: [self labelForSegment: i] ?: @""] forSegment: i];
+  /* Clear first, then pick: on a pick-one control, a NO for a later
+     segment cleared the one just picked (mail-client). Pick-one takes
+     the first segment named, as the selected segment themes draw. */
+  NSInteger n = [self segmentCount], first = -1;
+  for (NSInteger i = 0; i < n; i++)
+    if (first < 0 && [titles containsObject: [self labelForSegment: i] ?: @""]) first = i;
+  for (NSInteger i = 0; i < n; i++)
+    if ([self isSelectedForSegment: i] && ![titles containsObject: [self labelForSegment: i] ?: @""]) [self setSelected: NO forSegment: i];
+  if ([[self cell] trackingMode] == NSSegmentSwitchTrackingSelectOne)
+    {
+      if (first >= 0) [self setSelectedSegment: first];
+      return;
+    }
+  for (NSInteger i = 0; i < n; i++)
+    if ([titles containsObject: [self labelForSegment: i] ?: @""]) [self setSelected: YES forSegment: i];
 }
 
 @end

@@ -1075,6 +1075,9 @@ static BOOL TRHasStyledTitle(NSView *view)
   if (![view isKindOfClass: [NSButton class]]) return NO;
   NSButton *b = (NSButton *)view;
   if ([[b cell] isKindOfClass: [TRFlatButtonCell class]] && ((TRFlatButtonCell *)[b cell]).titleColor != nil) return YES;
+  /* A pop-up with no items has no title, and GNUstep raises on its
+     attributed title (aimanager-next: an empty <popup/> didn't load). */
+  if ([b title] == nil) return NO;
   NSAttributedString *t = [b attributedTitle];
   return [t length] && [t attribute: TRStyledTitleAttribute atIndex: 0 effectiveRange: NULL] != nil;
 }
@@ -1199,7 +1202,7 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       NSButton *b = (NSButton *)ctl;
       if ([[b cell] isKindOfClass: [TRFlatButtonCell class]])
         ((TRFlatButtonCell *)[b cell]).titleColor = col;
-      if (col)
+      if (col && [b title] != nil)   /* no title: an empty pop-up; nothing to colour */
         {
           NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
           /* A wrapping checkbox or radio title is a paragraph beside the
@@ -1219,7 +1222,7 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       NSButton *b = (NSButton *)ctl;
       if ([[b cell] isKindOfClass: [TRFlatButtonCell class]])
         ((TRFlatButtonCell *)[b cell]).titleColor = nil;
-      NSAttributedString *t = [b attributedTitle];
+      NSAttributedString *t = [b title] != nil ? [b attributedTitle] : nil;
       if ([t length] && [t attribute: TRStyledTitleAttribute atIndex: 0 effectiveRange: NULL] != nil)
         [b setTitle: [t string]];
     }

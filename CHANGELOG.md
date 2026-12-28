@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Fixed (GNUstep, aimanager-next; a v0.13.5 regression):** a document with an empty `<popup/>` (one an app fills from code) failed to load: the title-colour reset asked the pop-up for its attributed title, which GNUstep raises on with no items.
 - **Added (aimanager-next, Daniel #13537/#13542):** `<scroll follow="end">` (`followsEnd`, `atEnd`, `-scrollToEnd`, `TRScrollBoxFollowingDidChangeNotification` on `TRScrollBox`): a chat's scrolling. It opens at its end and stays there after every layout (new messages, content swapped, a message growing later, the scroll resized) while it follows; only a scroll that isn't Trellis's own layout (the user's, or the app's `-scrollPoint:`) stops following, more than about a line from the end, and starts it again at the end.
 
 ## 0.13.5 (2026-12-28)

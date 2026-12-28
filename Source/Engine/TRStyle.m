@@ -1298,6 +1298,14 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
       /* font-size is read with -doubleValue too: calc(var(--tr-font-size) * 0.82)
          becomes px here (a pack scaling its small size with the body; adwaita). */
       if ([p isEqualToString: @"font-size"]) v = TRPaintLengthToken(v);
+      /* initial (or unset): as if never set, so the view's own colour,
+         font or fill comes back (color: initial was kept as a value no
+         colour parses from, and the override stayed). */
+      if ([[v lowercaseString] isEqualToString: @"initial"] || [[v lowercaseString] isEqualToString: @"unset"])
+        {
+          [_other removeObjectForKey: p];
+          return YES;
+        }
       _other[p] = v;
       return YES;
     }

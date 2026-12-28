@@ -1161,6 +1161,13 @@ static NSString *const kTRFallbackRoles =
   @"<kind element=\"label\" name=\"dim\">color: var(--tr-muted)</kind>\n"
   /* A focused action row (keyboard): an inset ring, so nothing moves. */
   @"<kind element=\"list-row\" name=\"focus\">outline: 2px solid var(--tr-accent); outline-offset: -2px</kind>\n"
+  /* A chat drawn as one text view reads these from code (TRSurfaceStyle;
+     aimanager-next): mine tinted, the other side plain, events small. */
+  @"<kind element=\"message\" name=\"me\">background-color: var(--tr-state-accent-tint); padding: var(--tr-space-s) var(--tr-space-m); border-radius: var(--tr-radius-l)</kind>\n"
+  @"<kind element=\"message\" name=\"other\">padding: var(--tr-space-s) 0</kind>\n"
+  @"<kind element=\"message\" name=\"event\">font-size: var(--tr-small-font-size); color: var(--tr-muted)</kind>\n"
+  @"<kind element=\"message\" name=\"code\">font-family: monospace; background-color: var(--tr-state-neutral-tint); padding: var(--tr-space-s) var(--tr-space-m); border-radius: var(--tr-radius-s)</kind>\n"
+  @"<kind element=\"message\" name=\"code-inline\">font-family: monospace; background-color: var(--tr-state-neutral-tint); padding: 0 2px; border-radius: var(--tr-radius-s)</kind>\n"
 
   @"<component name=\"tag\" description=\"A short status label on a row\">\n"
   @"  <prop name=\"surface\" type=\"enum\" values=\"normal, overlay\" default=\"normal\"/>\n"

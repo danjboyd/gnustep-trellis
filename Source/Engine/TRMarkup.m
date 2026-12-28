@@ -516,6 +516,9 @@ static NSSet<NSString *> *gThemeTokenNames;
     @"--tr-warning-foreground": @"-tr-warning-foreground", @"--tr-success-tint": @"-tr-success-tint",
     @"--tr-error-tint": @"-tr-error-tint", @"--tr-error-border": @"-tr-error-border", @"--tr-warning-tint": @"-tr-warning-tint",
     @"--tr-highlight": @"Highlight", @"--tr-highlight-text": @"HighlightText",
+    /* A sidebar's selected item (unreleased; winuitheme, aimanager-next):
+       the selection's colours until a theme gives a quieter one. */
+    @"--tr-sidebar-selected": @"var(--tr-highlight)", @"--tr-sidebar-selected-text": @"var(--tr-highlight-text)",
     @"--tr-mark": @"Mark",
     /* <canvas> (0.14): selection rings, a drop target, alignment guides,
        the snap grid while dragging. */

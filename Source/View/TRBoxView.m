@@ -784,6 +784,17 @@ NSFont *TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weigh
   return nil;
 }
 
+/* For code reading a pack's kind (TRSurfaceStyle): the font CSS names,
+   else the system font at that size and weight. */
+NSFont *TRFontForCSS(NSString *family, CGFloat size, NSString *weight);
+NSFont *TRFontForCSS(NSString *family, CGFloat size, NSString *weight)
+{
+  NSInteger w = TRFontManagerWeightForCSS(weight);
+  BOOL bold = w >= 7;
+  NSFont *f = TRFontForFamily(family, size, bold, w);
+  return f ?: (bold ? [NSFont boldSystemFontOfSize: size] : [NSFont systemFontOfSize: size]);
+}
+
 /* A leaf style changes the control's own look: what it names becomes
    what a later box style puts back when it names neither, and what it
    doesn't name stays as it is (a colour alone keeps a class's font size;

@@ -26,6 +26,7 @@
 - (void)setGSThemeSubtitle:(NSString *)subtitle;
 - (BOOL)setGSThemeTitlebarAccessoryView:(NSView *)view;   /* YES: the theme took it */
 - (BOOL)setGSThemeTitlebarHeaderView:(NSView *)view;      /* the whole header; YES: taken */
+- (void)headerViewNeedsLayout:(NSView *)view;             /* its natural size changed */
 @end
 
 /* The whole header as one view, for a theme that puts it in its title
@@ -39,8 +40,28 @@
 {
 @public
   NSArray<NSView *> *_groups[3];
+  BOOL _laying;
+  NSArray<NSString *> *_kinds, *_slots;   /* for -items, in visual order */
 }
 - (BOOL)hasCenterItems;
+/* Its items in visual order, and each one's kind (primary, menu,
+   search, view-switcher, ...) and slot (title, start, center, end, or
+   ""), so a theme can draw one its own way: slot="title" is the window's
+   title item (Cromatica's title plane). */
+- (NSArray<NSView *> *)items;
+- (NSArray<NSString *> *)itemKinds;
+- (NSArray<NSString *> *)itemSlots;
+/* The interactive items' frames, in the view's coordinates; any other
+   point in the view is caption (a theme's hit test: drag, double-click). */
+- (NSArray<NSValue *> *)controlRects;
+- (BOOL)isControlAtPoint:(NSPoint)point;
+/* The width all its visible items need, and its tallest item. When an
+   item's frame changes, the bar lays out again and the window is sent
+   -headerViewNeedsLayout: (if it answers it) to fit the bar again. */
+- (NSSize)naturalSize;
+/* The center group's width (0 without one), for a theme that packs the
+   start and end groups against it as it would against its title. */
+- (CGFloat)centerItemsWidth;
 @end
 
 @implementation TRHeaderBarView
@@ -49,16 +70,16 @@ static const CGFloat kTRHeaderBarSpacing = 6;
 static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 {
   CGFloat w = 0;
-  for (NSView *v in g) w += NSWidth([v frame]);
-  return [g count] ? w + kTRHeaderBarSpacing * ([g count] - 1) : 0;
+  NSUInteger n = 0;
+  for (NSView *v in g)
+    if (![v isHidden]) { w += NSWidth([v frame]); n++; }
+  return n ? w + kTRHeaderBarSpacing * (n - 1) : 0;
 }
 
 - (instancetype)initWithGroups:(NSArray<NSArray<NSView *> *> *)groups
 {
   if ((self = [super initWithFrame: NSZeroRect]) != nil)
     {
-      CGFloat w = 0, h = 0;
-      int n = 0;
       for (int i = 0; i < 3; i++)
         {
           _groups[i] = [groups[i] copy];
@@ -66,17 +87,77 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
             {
               [v removeFromSuperview];
               [self addSubview: v];
-              h = MAX(h, NSHeight([v frame]));
+              [v setPostsFrameChangedNotifications: YES];
+              [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(tr_itemChanged:)
+                                                           name: NSViewFrameDidChangeNotification object: v];
             }
-          if ([_groups[i] count]) { w += TRGroupWidth(_groups[i]); n++; }
         }
-      [self setFrame: NSMakeRect(0, 0, ceil(w + (n > 1 ? 2 * kTRHeaderBarSpacing * (n - 1) : 0)), ceil(h))];
-      [self tr_layout];
+      NSSize n = [self naturalSize];
+      [self setFrame: NSMakeRect(0, 0, n.width, n.height)];
     }
   return self;
 }
 
+- (void)dealloc
+{
+  [[NSNotificationCenter defaultCenter] removeObserver: self];
+}
+
+- (NSSize)naturalSize
+{
+  CGFloat w = 0, h = 0;
+  int n = 0;
+  for (int i = 0; i < 3; i++)
+    {
+      CGFloat gw = TRGroupWidth(_groups[i]);
+      if (gw > 0) { w += gw; n++; }
+      for (NSView *v in _groups[i])
+        if (![v isHidden]) h = MAX(h, NSHeight([v frame]));
+    }
+  return NSMakeSize(ceil(w + (n > 1 ? 2 * kTRHeaderBarSpacing * (n - 1) : 0)), ceil(h));
+}
+
+- (CGFloat)centerItemsWidth { return TRGroupWidth(_groups[1]); }
+
+/* An item's frame changed: lay out again, and tell the window its
+   natural size may have changed. */
+- (void)tr_itemsChanged
+{
+  if (_laying) return;
+  [self tr_layout];
+  NSWindow *w = [self window];
+  if ([w respondsToSelector: @selector(headerViewNeedsLayout:)])
+    [(id<TRThemeWindowHooks>)w headerViewNeedsLayout: self];
+}
+
+- (void)tr_itemChanged:(NSNotification *)n { (void)n; [self tr_itemsChanged]; }
+
 - (BOOL)hasCenterItems { return [_groups[1] count] > 0; }
+
+- (NSArray<NSView *> *)items
+{
+  NSMutableArray *a = [NSMutableArray array];
+  for (int g = 0; g < 3; g++) [a addObjectsFromArray: _groups[g]];
+  return a;
+}
+- (NSArray<NSString *> *)itemKinds { return _kinds; }
+- (NSArray<NSString *> *)itemSlots { return _slots; }
+
+- (NSArray<NSValue *> *)controlRects
+{
+  NSMutableArray *r = [NSMutableArray array];
+  for (int g = 0; g < 3; g++)
+    for (NSView *v in _groups[g])
+      if (![v isHidden]) [r addObject: [NSValue valueWithRect: [v frame]]];
+  return r;
+}
+
+- (BOOL)isControlAtPoint:(NSPoint)point
+{
+  for (NSValue *v in [self controlRects])
+    if (NSPointInRect(point, [v rectValue])) return YES;
+  return NO;
+}
 - (BOOL)mouseDownCanMoveWindow { return YES; }
 - (BOOL)isOpaque { return NO; }
 
@@ -85,6 +166,7 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
   CGFloat H = NSHeight([self bounds]);
   for (NSView *v in g)
     {
+      if ([v isHidden]) continue;
       NSSize sz = [v frame].size;
       [v setFrameOrigin: NSMakePoint(round(x), round((H - sz.height) / 2))];
       x += sz.width + kTRHeaderBarSpacing;
@@ -93,16 +175,41 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 
 - (void)tr_layout
 {
+  _laying = YES;
+  [self tr_layoutGroups];
+  _laying = NO;
+}
+
+- (void)tr_layoutGroups
+{
   CGFloat W = NSWidth([self bounds]);
   CGFloat lw = TRGroupWidth(_groups[0]), cw = TRGroupWidth(_groups[1]), rw = TRGroupWidth(_groups[2]);
   [self tr_place: _groups[0] at: 0];
   [self tr_place: _groups[2] at: W - rw];
   CGFloat lo = lw > 0 ? lw + 2 * kTRHeaderBarSpacing : 0;
   CGFloat hi = rw > 0 ? W - rw - 2 * kTRHeaderBarSpacing : W;
-  CGFloat x = W / 2 - cw / 2;
+  /* Centred on the window, not on the space left over (the theme's
+     buttons and title take unequal room at the two ends). */
+  CGFloat mid = W / 2;
+  NSWindow *win = [self window];
+  if (win != nil)
+    mid = [self convertPoint: NSMakePoint(NSWidth([win frame]) / 2, 0) fromView: nil].x;
+  CGFloat x = mid - cw / 2;
   if (x + cw > hi) x = hi - cw;
   if (x < lo) x = lo;
   [self tr_place: _groups[1] at: x];
+}
+
+- (void)setFrameOrigin:(NSPoint)origin
+{
+  [super setFrameOrigin: origin];
+  [self tr_layout];
+}
+
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  [self tr_layout];
 }
 
 /* GNUstep's -setFrame: doesn't go through -setFrameSize:. */
@@ -499,6 +606,29 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
     }
   NSMutableArray *ids = [NSMutableArray array];
   NSMutableIndexSet *placed = [NSMutableIndexSet indexSet];
+  /* slot="start": first, in markup order, before the pack's order (the
+     title item still leads). */
+  if ([order containsObject: @"title"])
+    for (NSUInteger i = 0; i < [_items count]; i++)
+      if ([_kinds[i] isEqualToString: @"title"] && ![_slots[i] length])
+        {
+          [ids addObject: [self tr_identifierForItem: i]];
+          [placed addIndex: i];
+        }
+  /* slot="title" (one item: the window's title menu, a theme's title
+     plane) leads the start group; then slot="start". */
+  for (NSUInteger i = 0; i < [_items count]; i++)
+    if ([_slots[i] isEqualToString: @"title"])
+      {
+        [ids addObject: [self tr_identifierForItem: i]];
+        [placed addIndex: i];
+      }
+  for (NSUInteger i = 0; i < [_items count]; i++)
+    if ([_slots[i] isEqualToString: @"start"])
+      {
+        [ids addObject: [self tr_identifierForItem: i]];
+        [placed addIndex: i];
+      }
   for (NSString *slot in order)
     {
       if ([slot isEqualToString: @"flexible-space"])
@@ -510,7 +640,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
           continue;
         }
       for (NSUInteger i = 0; i < [_items count]; i++)
-        if ([self tr_isCenterItem: i]) continue;
+        if ([self tr_isCenterItem: i] || [placed containsIndex: i]) continue;
         else if ([slot isEqualToString: @"end"] ? [_slots[i] isEqualToString: @"end"]
                                            : (![_slots[i] isEqualToString: @"end"]
                                               && ([_kinds[i] isEqualToString: slot]
@@ -709,7 +839,17 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       if ([centerIds containsObject: ident]) [center addObject: v];
       else [pastFlex ? end : start addObject: v];
     }
-  return [[TRHeaderBarView alloc] initWithGroups: @[ start, center, end ]];
+  TRHeaderBarView *bar = [[TRHeaderBarView alloc] initWithGroups: @[ start, center, end ]];
+  NSMutableArray *kinds = [NSMutableArray array], *slots = [NSMutableArray array];
+  for (NSView *v in [bar items])
+    {
+      NSUInteger i = [_items indexOfObjectIdenticalTo: v];
+      [kinds addObject: i == NSNotFound ? @"" : _kinds[i]];
+      [slots addObject: i == NSNotFound ? @"" : _slots[i]];
+    }
+  bar->_kinds = kinds;
+  bar->_slots = slots;
+  return bar;
 }
 
 - (void)tr_uninstall

@@ -72,12 +72,13 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRSlider.m \
 	Source/View/TRTableView.m \
 	Source/View/TRSwitch.m \
+	Source/View/TRSurfaceStyle.m \
 	Source/View/TRWrapButton.m \
 	Source/View/TRToggleButton.m \
 	Source/View/TRTabView.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRSurfaceStyle.h TRWrapButton.h TRGesture.h TRTabView.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -411,6 +412,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-bench.m -o obj/gui-tests/canvas-bench $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header.m -o obj/gui-tests/header $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-bar.m -o obj/gui-tests/header-bar $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/surface-style.m -o obj/gui-tests/surface-style $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast.m -o obj/gui-tests/toast $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast-overpaint.m -o obj/gui-tests/toast-overpaint $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog.m -o obj/gui-tests/dialog $(GUI_TEST_LIBS)
@@ -731,6 +733,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/disabled.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-bar > obj/gui-tests/header-bar.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-bar.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/surface-style > obj/gui-tests/surface-style.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/surface-style.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/fold-slide > obj/gui-tests/fold-slide.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/fold-slide.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/dialog-transient > obj/gui-tests/dialog-transient.log 2>&1 || status=1; \

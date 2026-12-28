@@ -7326,9 +7326,9 @@ void TRUpdateThemeTokens(void)
           if ([hcss length]) [wrap setStyleDeclarations: TRResolveVars(hcss, doc, c) forSubview: cv];
         }
       NSString *slot = c.attributes[@"slot"];
-      if (slot && ![slot isEqualToString: @"end"] && ![slot isEqualToString: @"center"])
+      if (slot && ![@[ @"title", @"start", @"center", @"end" ] containsObject: slot])
         {
-          if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"slot=\"%@\" in <window-header>: use end or center", slot);
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"slot=\"%@\" in <window-header>: use title, start, center or end", slot);
           return nil;
         }
       [h addItem: wrap kind: isSearch ? @"search" : isSwitcher ? @"view-switcher" : (c.attributes[@"kind"] ?: @"secondary") slot: slot];

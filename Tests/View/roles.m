@@ -164,7 +164,7 @@ int main(void)
       Expect("the active theme has a name", [theme length] > 0);
       TRRolePack *fb = [TRRolePack fallbackPack];
       NSSet *want = [NSSet setWithObjects: @"tag", @"badge", @"card", @"group", @"empty-state", @"banner",
-                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", @"avatar", @"avatar-group", @"disclosure", nil];
+                                           @"row-list", @"list-row", @"entry-row", @"toast", @"dialog", @"nav-sidebar", @"nav-item", @"kbd", @"switch-row", @"page", @"form-actions", @"person", @"avatar", @"avatar-group", @"disclosure", @"status-mark", nil];
       Expect("the fallback pack has the in-flow roles, toast, dialog and nav, at roles-version 1",
              [fb.roleNames isEqualToSet: want] && fb.rolesVersion == TRRolesVersion);
 

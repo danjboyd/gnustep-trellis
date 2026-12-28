@@ -1,6 +1,6 @@
 /* <status-mark tone= emphasis= form= label=>: a small shape and its word
    (aimanager-next spec 1, Daniel #13430), under the fallback pack and
-   with NeXT active (it doesn't draw this role: the fallback's look). The
+   under NeXT (its own template: a square mark). The
    text form shows the tone's dot beside the word; pill a tinted pill
    (solid for strong); mark the shape only, the word staying the
    accessible name; outline a ring. Neutral without a tone. Not a

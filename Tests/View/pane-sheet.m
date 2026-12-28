@@ -11,6 +11,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRPaneSheet.h"
+#import "TRRoles.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -75,6 +76,12 @@ int main(void)
     {
       [NSApplication sharedApplication];
       NSError *err = nil;
+      /* The fill width from the pack (a token), so the wide and narrow
+         cases don't depend on the screen's size or scale. */
+      TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
+        @"<components roles-version=\"%ld\"><theme-tokens>--tr-sheet-fill-below: 400px;</theme-tokens></components>", (long)TRRolesVersion]
+                                                    name: @"sheet" error: &err];
+      [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
       TRMarkupDocument *d = [TRMarkupDocument documentWithString:
         @"<row style=\"width: 100%; height: 100%\">"
         @"<column id=\"side\" style=\"width: 180px; background-color: #e0e0e0; padding: 8px\"><button id=\"side-button\" no-outlet=\"yes\">Side</button></column>"
@@ -108,7 +115,8 @@ int main(void)
              [NSStringFromRect(sheetInRoot) UTF8String], [NSStringFromRect(cf) UTF8String]);
       Expect("shown over the pane, and only the pane", sheet.isShown && NSEqualRects(NSIntegralRect(sheetInRoot), NSIntegralRect(paneInRoot))
              && [TRPaneSheet sheetOverView: pane] == sheet);
-      Expect("the content is inset 24px in a wide pane", fabs(NSMinX(cf) - 24) < 0.5 && fabs(NSWidth(cf) - (NSWidth(paneInRoot) - 48)) < 0.5);
+      printf("     pane width %.0f (fill below 400 from the pack)\n", NSWidth(paneInRoot));
+      Expect("the content is inset 24px in a wide pane (the pack's fill width)", fabs(NSMinX(cf) - 24) < 0.5 && fabs(NSWidth(cf) - (NSWidth(paneInRoot) - 48)) < 0.5);
 
       CGFloat dim = Brightness(w, probe);
       printf("     brightness in the pane: %.3f before, %.3f under the sheet\n", before, dim);
@@ -176,7 +184,7 @@ int main(void)
              && del->closed == 1 && [TRPaneSheet sheetOverView: pane] == nil && ![card isHidden]);
 
       /* Animated open, and a narrow pane filled. */
-      [w setContentSize: NSMakeSize(700, 500)];
+      [w setContentSize: NSMakeSize(540, 500)];
       [root layoutTrellis];
       Turn(0.1);
       TRPaneSheet *s2 = [[TRPaneSheet alloc] initWithContent: Content(@"Narrow")];
@@ -185,7 +193,7 @@ int main(void)
       NSRect cf2 = s2.contentFrame;
       printf("     narrow pane %.0f wide: content %s; shown %d hidden %d\n", NSWidth([pane bounds]), [NSStringFromRect(cf2) UTF8String],
              s2.isShown, [s2.content isHidden]);
-      Expect("a pane narrower than 640px is filled", NSEqualRects(cf2, [pane bounds]));
+      Expect("a pane narrower than the pack's fill width is filled", NSEqualRects(cf2, [pane bounds]));
       Expect("opened animated from the card, the content shown at the end", s2.isShown && ![s2.content isHidden] && ![card isHidden]);
       [s2 closeAnimated: NO];
       Expect("closed without animation at once", !s2.isShown && [s2 superview] == nil);

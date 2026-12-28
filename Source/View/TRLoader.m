@@ -3974,8 +3974,12 @@ static void TRAlignEntryRowLabels(NSView *group)
 - (id)copyWithZone:(NSZone *)zone
 {
   TRLabelCell *c = [super copyWithZone: zone];
-  c->_trStorage = nil; c->_trLayout = nil; c->_trContainer = nil;
-  c->_trString = nil; c->_trFont = nil; c->_trColor = nil;
+  /* GNUstep copies cells bit for bit (NSCopyObject): the copy holds the
+     original's pointers without having retained them. Clear them without
+     a release (assigning nil would release the original's objects). */
+  *(void **)(void *)&c->_trStorage = NULL; *(void **)(void *)&c->_trLayout = NULL;
+  *(void **)(void *)&c->_trContainer = NULL; *(void **)(void *)&c->_trString = NULL;
+  *(void **)(void *)&c->_trFont = NULL; *(void **)(void *)&c->_trColor = NULL;
   c->_trValid = NO; c->_trTitleValid = NO;
   return c;
 }

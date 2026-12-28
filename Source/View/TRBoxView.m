@@ -1064,6 +1064,21 @@ static void TRApplyDirectionalIcon(NSButton *b, TRNode *node)
     }
 }
 
+/* Marks a button title Trellis coloured, so a style without a colour
+   can take it back off (and leave an app's own attributed title). */
+static NSString *const TRStyledTitleAttribute = @"TRStyledTitle";
+
+/* A button whose title a style coloured: a flat cell's titleColor, or
+   a title carrying the mark. */
+static BOOL TRHasStyledTitle(NSView *view)
+{
+  if (![view isKindOfClass: [NSButton class]]) return NO;
+  NSButton *b = (NSButton *)view;
+  if ([[b cell] isKindOfClass: [TRFlatButtonCell class]] && ((TRFlatButtonCell *)[b cell]).titleColor != nil) return YES;
+  NSAttributedString *t = [b attributedTitle];
+  return [t length] && [t attribute: TRStyledTitleAttribute atIndex: 0 effectiveRange: NULL] != nil;
+}
+
 static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
 {
   /* opacity on a leaf (since 0.13): an icon draws itself dimmed (GNUstep
@@ -1117,7 +1132,7 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
      every control without a font-family of its own (NeXT: Helvetica). */
   NSString *themeFamily = decls[@"font-family"] ? nil : [TRMarkupDocument builtinCustomProperties][@"--tr-font-family"];
   if ([decls count] == 0 && themeFamily == nil && objc_getAssociatedObject(view, &kTRBaseFontKey) == nil
-      && objc_getAssociatedObject(view, &kTRBaseTextColorKey) == nil) return;   /* nothing to set or put back */
+      && objc_getAssociatedObject(view, &kTRBaseTextColorKey) == nil && !TRHasStyledTitle(view)) return;   /* nothing to set or put back */
   NSControl *ctl = (NSControl *)view;
   NSString *v;
   NSFont *base = objc_getAssociatedObject(ctl, &kTRBaseFontKey);
@@ -1192,9 +1207,21 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
           [ps setAlignment: [b isKindOfClass: [TRWrapButton class]] ? NSTextAlignmentNatural : NSTextAlignmentCenter];
           NSDictionary *attrs = @{ NSForegroundColorAttributeName: col,
                                    NSFontAttributeName: [b font] ?: [NSFont systemFontOfSize: 0],
-                                   NSParagraphStyleAttributeName: ps };
+                                   NSParagraphStyleAttributeName: ps,
+                                   TRStyledTitleAttribute: @YES };
           [b setAttributedTitle: [[NSAttributedString alloc] initWithString: [b title] attributes: attrs]];
         }
+    }
+  else if (v == nil && [ctl isKindOfClass: [NSButton class]])
+    {
+      /* The style no longer colours the title: the button's own again.
+         Only a title Trellis coloured (marked), not one the app set. */
+      NSButton *b = (NSButton *)ctl;
+      if ([[b cell] isKindOfClass: [TRFlatButtonCell class]])
+        ((TRFlatButtonCell *)[b cell]).titleColor = nil;
+      NSAttributedString *t = [b attributedTitle];
+      if ([t length] && [t attribute: TRStyledTitleAttribute atIndex: 0 effectiveRange: NULL] != nil)
+        [b setTitle: [t string]];
     }
   /* A styled button's fill and corners (TRFlatButtonCell). */
   TRFlatButtonCell *cell = (TRFlatButtonCell *)[ctl cell];

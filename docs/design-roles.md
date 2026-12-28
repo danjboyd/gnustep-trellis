@@ -377,6 +377,26 @@ own rules; until it does, `tone=` loads and draws nothing there.
 without slots; a card's comes with its parts). Never colour alone: the
 role's text or `a11y-label` says the state.
 
+#### `<status-mark>`
+
+A small shape and its word, never a control (no focus, no action):
+
+```xml
+<status-mark tone="success" emphasis="strong" form="pill" label="Ready to merge"/>
+<status-mark tone="error" form="mark" label="Broken"/>
+```
+
+`label` is the word and the accessible name in every form. `tone`
+(default `neutral`) and `emphasis` as above. `form`: `auto` (the pack
+chooses; the fallback draws `text`), `text` (the shape beside the
+word), `pill` (a tinted pill, solid for `strong`), `mark` (the shape
+only; the word stays the accessible name). The fallback's shape is an
+8px dot in `--tr-state-NAME`, a ring for `outline`; its parts are
+`.tr-status-mark-dot` and `.tr-status-mark-label` (`#tr-status-mark-text`)
+in a root with `tr-status-mark-FORM tr-tone-NAME tr-emphasis-VALUE`.
+A pack draws its own shape (Cromatica's swept mark, WinUI's round
+InfoBadge icon) by styling or replacing those.
+
 ### Per-theme styles
 
 ```css

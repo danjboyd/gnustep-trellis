@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased
 
+- **Added (aimanager-next, Daniel #13430):** `<status-mark label= tone= emphasis= form=>`, a small state shape and its word: `text` (shape beside the word), `pill`, `mark` (shape only; the word stays the accessible name). Not a control. docs/design-roles.md. Test status-mark.
 - **Added (aimanager-next, Daniel #13430):** `tone=`, `emphasis=` and `pattern=` on `tag`, `badge`, `banner`, `list-row` and `card`: the state colours (`--tr-state-*`) on any of them, solid for `emphasis="strong"`, text only for `quiet`, a ring for `outline`, hatching for `pattern="paused"`. The role root gets `tr-tone-NAME`, `tr-emphasis-VALUE` and `tr-pattern-VALUE`, and `.tr-tone-NAME` sets `--tr-tone`, `-text`, `-tint` and `-tint-text` for packs. Drawn by the fallback, NeXT and macOS packs; theme packs with their own templates add the classes. docs/design-roles.md. Test tone-roles.
 
 ## 0.13.4 (2026-12-28)

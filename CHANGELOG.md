@@ -3,7 +3,9 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## Unreleased
+## 0.13.5 (2026-12-28)
+
+On v0.13.4: the roles for one plain app file in every theme (aimanager-next, Daniel #13430): tones, `<status-mark>`, card parts and a sheet over one pane, which the built-in packs draw and theme packs adopt by class; and fixes apps reported.
 
 - **Added (aimanager-next, Daniel #13430):** `TRPaneSheet`, a sheet over one pane: the pane behind dimmed and inert, the pack's insets, opening from a card and closing back to it, sideways replacement, Escape and outside clicks asking the delegate. docs/design-roles.md. Test pane-sheet.
 - **Changed (aimanager-next):** paused stripes are drawn in the tone's text at 35% (`-tr-hatch` takes an opacity), so they show on light fills; a wrapped label cut by `-tr-max-lines` ends its last line with "…" (GNUstep), and the clamp measures real lines.

@@ -333,6 +333,8 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 @end
 #endif
 
+NSString *const TRScrollBoxFollowingDidChangeNotification = @"TRScrollBoxFollowingDidChangeNotification";
+
 @implementation TRScrollBox
 {
   TRBoxView *_box;
@@ -343,6 +345,9 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   BOOL _boxAsked;          /* -layoutContent called for the content box's own layout */
   BOOL _autohide;          /* GNUstep: -autohidesScrollers, which Trellis does itself */
   TRScrollChrome *_chrome; /* its border and background, when styled */
+  BOOL _follows;           /* followsEnd */
+  BOOL _following;         /* at the end and staying there (only scrolls not ours change it) */
+  BOOL _ownScroll;         /* a scroll Trellis makes, or a resize: not the user's */
   CGFloat _fitHeight;      /* content height last measured for a fitting scroll (-1 none) */
 }
 
@@ -523,7 +528,70 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
 {
   _layingOut = YES;
   [self layoutContentNow];
+  [self tr_keepEnd];
   _layingOut = NO;
+}
+
+/* Follow the end: how far the visible part is from it, and back to it. */
+- (CGFloat)tr_distanceFromEnd
+{
+  NSView *doc = [self documentView];
+  NSRect vis = [self documentVisibleRect];
+  return [doc isFlipped] ? NSHeight([doc frame]) - NSMaxY(vis) : NSMinY(vis);
+}
+
+- (void)tr_keepEnd
+{
+  if (!_follows || !_following) return;
+  NSClipView *cv = [self contentView];
+  NSView *doc = [self documentView];
+  if (cv == nil || doc == nil) return;
+  NSPoint p = [cv bounds].origin;
+  p.y = [doc isFlipped] ? MAX(0, NSHeight([doc frame]) - NSHeight([cv bounds])) : 0;
+  if (fabs(p.y - [cv bounds].origin.y) < 0.25) return;
+  BOOL was = _ownScroll;
+  _ownScroll = YES;
+  [cv scrollToPoint: p];   /* p.y is already in range: 0 to content less viewport */
+  [self reflectScrolledClipView: cv];
+  _ownScroll = was;
+}
+
+- (void)tr_setFollowing:(BOOL)on
+{
+  if (on == _following) return;
+  _following = on;
+  if (_follows)
+    [[NSNotificationCenter defaultCenter] postNotificationName: TRScrollBoxFollowingDidChangeNotification object: self];
+}
+
+/* Every scroll of the clip view comes here: the ones Trellis makes
+   (layout, the clamp when content shrinks, a resize) leave following as
+   it is; any other (the user, the app) sets it from where it ends up. */
+- (void)reflectScrolledClipView:(NSClipView *)cv
+{
+  [super reflectScrolledClipView: cv];
+  if (!_follows || _ownScroll || _layingOut || _inSetFrame || cv != [self contentView]) return;
+  [self tr_setFollowing: [self tr_distanceFromEnd] <= 24];
+}
+
+- (BOOL)followsEnd { return _follows; }
+- (void)setFollowsEnd:(BOOL)on
+{
+  if (on == _follows) return;
+  _follows = on;
+  _following = on;
+  if (on) [self tr_keepEnd];
+}
+
+- (BOOL)atEnd { return _follows ? _following : [self tr_distanceFromEnd] <= 24; }
+
+- (void)scrollToEnd
+{
+  if (_follows) [self tr_setFollowing: YES];
+  BOOL f = _follows, was = _following;
+  _follows = YES; _following = YES;
+  [self tr_keepEnd];
+  _follows = f; _following = f ? YES : was;
 }
 
 - (void)layoutContentNow
@@ -648,7 +716,10 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
    Cocoa it does, and the outer -setFrame: lays out once. */
 - (void)setFrameSize:(NSSize)size
 {
+  BOOL was = _ownScroll;
+  _ownScroll = YES;   /* the clip view resized and clamped: not a scroll of the user's */
   [super setFrameSize: size];
+  _ownScroll = was;
   if (!_inSetFrame) [self layoutContent];
 }
 
@@ -4998,6 +5069,13 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
          only while the content doesn't fit, as a <page> has. Overlay
          scrollers come and go anyway. */
       if ([bar isEqualToString: @"auto"]) [(TRScrollBox *)v setAutohidesScrollers: YES];
+      NSString *follow = a[@"follow"];
+      if (follow && ![follow isEqualToString: @"end"] && ![follow isEqualToString: @"none"])
+        {
+          if (error) *error = TRLoadError(doc, e, @"<scroll follow=\"%@\">: use end or none", follow);
+          return nil;
+        }
+      if ([follow isEqualToString: @"end"]) [(TRScrollBox *)v setFollowsEnd: YES];
     }
   else if ([n isEqualToString: @"virtual"])
     {

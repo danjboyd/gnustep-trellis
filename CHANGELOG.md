@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased
+
+- **Added (aimanager-next, Daniel #13537/#13542):** `<scroll follow="end">` (`followsEnd`, `atEnd`, `-scrollToEnd`, `TRScrollBoxFollowingDidChangeNotification` on `TRScrollBox`): a chat's scrolling. It opens at its end and stays there after every layout (new messages, content swapped, a message growing later, the scroll resized) while it follows; only a scroll that isn't Trellis's own layout (the user's, or the app's `-scrollPoint:`) stops following, more than about a line from the end, and starts it again at the end.
+
 ## 0.13.5 (2026-12-28)
 
 On v0.13.4: the roles for one plain app file in every theme (aimanager-next, Daniel #13430): tones, `<status-mark>`, card parts and a sheet over one pane, which the built-in packs draw and theme packs adopt by class; and fixes apps reported.

@@ -334,7 +334,22 @@ TR_EXTERN NSArray<NSString *> *TRActionBarTones(void);
 @interface TRScrollBox : NSScrollView
 @property (nonatomic, readonly) TRBoxView *contentBox;
 @property (nonatomic) BOOL scrollsHorizontally;
+/* A chat's scrolling (<scroll follow="end">; unreleased): it opens at its
+   end and, while it follows, is back at the end after every layout (new
+   content, content swapped, something growing later, the scroll resized).
+   Any scroll that isn't Trellis's own layout (the user's wheel, scroller
+   or keys, or the app's -scrollPoint:) stops following when it leaves the
+   end (more than about a line up) and starts it again when it reaches the
+   end. Set from code at any time; turning it off leaves the position. */
+@property (nonatomic) BOOL followsEnd;
+/* While followsEnd: following. Otherwise: at the end now. */
+@property (nonatomic, readonly) BOOL atEnd;
+/* To the end now (no animation), following again when followsEnd. */
+- (void)scrollToEnd;
 @end
+/* Posted by a TRScrollBox (the object) when atEnd changes while it
+   follows. */
+TR_EXTERN NSString *const TRScrollBoxFollowingDidChangeNotification;
 
 /* Classes from code (since 0.14). An element loaded from markup gains or
    loses a class, and the cascade runs again for it and everything inside

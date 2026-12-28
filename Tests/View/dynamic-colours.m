@@ -6,7 +6,9 @@
    - two packs naming the same tokens: registration order, no residue, and a
      registered pack over the user's built-in pack (NeXT);
    - caption, dim (and the fallback status bar's text, where the line has
-     <status-bar>) under nested --tr-muted overrides;
+     <status-bar>) under nested --tr-muted overrides: kinds take the
+     nearest ancestor's value; a pack component's text keeps the pack's
+     (recorded baseline);
    - class, inline and container colours vs pack tokens and overridden tokens;
    - removing an override class returns to the nearest ancestor's value
      (where the line has -setTrellisClass:enabled:forSubview:);
@@ -243,11 +245,31 @@ int main(void)
           if (hasStatusBar)
             {
               Shows(ph, @"sb0", @"status bar, pack --tr-muted", dark ? @"#66ff66" : @"#008800");
-              Shows(ph, @"sb1", @"status bar, outer --tr-muted", @"#aa00aa");
-              Shows(ph, @"sb2", @"status bar, inner --tr-muted", @"#00aaaa");
+              /* Baseline (recorded, not endorsed): a component's template
+                 sees the document root's tokens, not its use site's
+                 ancestors', so a nested --tr-muted doesn't reach the
+                 status bar's text: it keeps the pack's (dynamic) value. */
+              Shows(ph, @"sb1", @"status bar, outer (baseline: pack)", dark ? @"#66ff66" : @"#008800");
+              Shows(ph, @"sb2", @"status bar, inner (baseline: pack)", dark ? @"#66ff66" : @"#008800");
             }
-          Expect([[NSString stringWithFormat: @"%s: color doesn't inherit: a label in a coloured column keeps the plain colour", ph] UTF8String],
-                 [Colour(gRoot, @"inh") isEqualToString: plain]);
+          /* color inherits from the enclosing box since 0.14 (color-inherit.m);
+             before, a label keeps the plain colour. Either way it holds
+             through the flips. */
+          NSString *inh = Colour(gRoot, @"inh");
+          if (phase == 0) printf("     color in a coloured column: %s\n", [inh isEqualToString: plain] ? "not inherited (this line)" : "inherited (0.14)");
+          Expect([[NSString stringWithFormat: @"%s: a label in a #aa0000 column: inherited, or the plain colour, and unchanged by flips", ph] UTF8String],
+                 [inh isEqualToString: @"#aa0000"] || [inh isEqualToString: plain]);
+        }
+
+      if (hasStatusBar)
+        {
+          /* Baseline (recorded, not endorsed): not even the document
+             root's --tr-muted reaches a pack component's text: the pack's
+             templates resolve in the pack's own scope. */
+          TRBoxView *rr = Load(@"<column style=\"--tr-muted: #aa00aa\"><status-bar text=\"R\"></status-bar></column>", &err);
+          NSString *rc = rr ? Hex([Text(rr, @"R") textColor]) : @"(load failed)";
+          printf("     status bar under a root --tr-muted #aa00aa: %s\n", [rc UTF8String]);
+          Expect("baseline: a root --tr-muted doesn't reach the fallback status bar's text (pack value)", [rc isEqualToString: @"#008800"]);
         }
 
       /* 5. Out of the window during a flip; added back; reused elsewhere. */

@@ -2080,17 +2080,23 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   CGFloat _dragVelocity;
   /* Keyed children removed since the last frame pass: data-key -> frame. */
   NSMutableDictionary<NSString *, NSValue *> *_departedKeyedFrames;
+  /* The system-colour change its text colours were last set for. */
+  NSUInteger _colourGeneration;
 }
 
 /* A light/dark flip (or a palette reload) without a theme switch: box
    fills and borders resolve their colours at every draw, but text colours
    were set once on the controls. On NSSystemColorsDidChangeNotification,
-   every Trellis tree re-applies its controls' text styles and redraws. */
+   every Trellis tree re-applies its controls' text styles and redraws.
+   A tree out of every window then misses it: it catches up when it's put
+   back in one (-viewDidMoveToWindow). */
+static NSUInteger gTRColourGeneration = 1;
 static void TRRefreshColours(NSView *v)
 {
   if ([v isKindOfClass: [TRBoxView class]])
     {
       TRBoxView *b = (TRBoxView *)v;
+      b->_colourGeneration = gTRColourGeneration;
       for (NSView *s in [b subviews])
         {
           TRNode *n = [b nodeForSubview: s];
@@ -2104,6 +2110,7 @@ static void TRRefreshColours(NSView *v)
 + (void)tr_systemColoursChanged:(NSNotification *)note
 {
   (void)note;
+  gTRColourGeneration++;
   for (NSWindow *w in [NSApp windows])
     {
       NSView *root = [[w contentView] superview] ?: [w contentView];
@@ -2682,6 +2689,7 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
     {
       _node = [TRNode node];
       _node.context = self;
+      _colourGeneration = gTRColourGeneration;
       _signatures = [NSMapTable weakToStrongObjectsMapTable];
       _textCaches = [NSMapTable weakToStrongObjectsMapTable];
       _placed = [NSHashTable weakObjectsHashTable];
@@ -3744,6 +3752,8 @@ void TRRefreshVeils(NSView *v)
 - (void)viewDidMoveToWindow
 {
   [super viewDidMoveToWindow];
+  /* Out of every window during a light/dark change: catch up. */
+  if ([self window] != nil && _colourGeneration != gTRColourGeneration) TRRefreshColours(self);
   if ([self window] != nil) TRRefreshVeils(self);
   if ([self window] != nil) [self tr_syncDefaultButton];
 #ifdef GNUSTEP

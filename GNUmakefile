@@ -415,6 +415,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-kinds.m -o obj/gui-tests/header-kinds $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-overflow.m -o obj/gui-tests/header-overflow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-narrow.m -o obj/gui-tests/header-narrow $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-keep-primaries.m -o obj/gui-tests/header-keep-primaries $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-scroll.m -o obj/gui-tests/focus-scroll $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/surface-style.m -o obj/gui-tests/surface-style $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast.m -o obj/gui-tests/toast $(GUI_TEST_LIBS)
@@ -743,6 +744,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/header-overflow.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-narrow > obj/gui-tests/header-narrow.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-narrow.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-keep-primaries > obj/gui-tests/header-keep-primaries.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-keep-primaries.log | grep -E "^FAIL|HEADERKEEP"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-scroll > obj/gui-tests/focus-scroll.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/focus-scroll.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/surface-style > obj/gui-tests/surface-style.log 2>&1 || status=1; \

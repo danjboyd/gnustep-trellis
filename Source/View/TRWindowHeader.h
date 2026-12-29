@@ -40,7 +40,10 @@
        at the top of its menu, then a separator. Only the title item and
        center items never leave. -minimumSize is the width with all of
        that done; -compactSize (unreleased) the width after the first two
-       steps only, for a theme that caps a title it draws itself. A
+       steps only, for a theme that caps a title it draws itself;
+       -minimumSizeKeepingPrimaries (0.14) the width with all of it
+       done except the primaries, which stay in the bar icon-only (a
+       theme's minimum window width that keeps the main actions). A
        kind="menu" icon="more" outside the start and title slots is the
        window's main menu and goes outermost, after the primary;
      - slot="center" (unreleased) in the toolbar: between flexible spaces

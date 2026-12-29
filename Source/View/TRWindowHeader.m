@@ -72,7 +72,9 @@
      kept until an item changes (cromatic-theme asks them while drawing and
      from inside our own layout, where re-running the steps is unsafe).
      Keyed on which items the app or theme has hidden. */
-  NSSize _mNatural, _mCompact, _mMinimum;
+  NSSize _mNatural, _mCompact, _mMinimum, _mKeepPrimaries;
+  /* How many of _overflowable are primaries (its tail). */
+  NSUInteger _overflowPrimaries;
   BOOL _mValid;
   NSString *_mKey;
 }
@@ -98,6 +100,10 @@
 /* Between the two: the search as its button and primaries icon-only,
    nothing overflowed, the title item whole. */
 - (NSSize)compactSize;
+/* As -minimumSize, but the primaries stay in the bar, icon-only (with
+   the more button holding everything else): the narrowest width at
+   which the window's main actions are still buttons. */
+- (NSSize)minimumSizeKeepingPrimaries;
 /* The center group's width (0 without one), for a theme that packs the
    start and end groups against it as it would against its title. */
 - (CGFloat)centerItemsWidth;
@@ -181,6 +187,7 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
   _mNatural = [self tr_measureNaturalSize];
   _mCompact = [self tr_measureCompactSize];
   _mMinimum = [self tr_measureMinimumSize];
+  _mKeepPrimaries = [self tr_measureMinimumSizeKeepingPrimaries];
   _mKey = key;
   _mValid = YES;
 }
@@ -188,6 +195,7 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 - (NSSize)naturalSize { [self tr_updateMeasures]; return _mNatural; }
 - (NSSize)compactSize { [self tr_updateMeasures]; return _mCompact; }
 - (NSSize)minimumSize { [self tr_updateMeasures]; return _mMinimum; }
+- (NSSize)minimumSizeKeepingPrimaries { [self tr_updateMeasures]; return _mKeepPrimaries; }
 
 - (BOOL)tr_hasSteps { return _autoField != nil || [_primaries count] > 0 || [_overflowable count] > 0 || _titleWrap != nil; }
 
@@ -278,6 +286,30 @@ static const CGFloat kTRHeaderTitleMin = 90;
   [self tr_setState: 2];
   [self tr_setTitleCap: kTRHeaderTitleMin];
   [self tr_setOverflow: [_overflowable count]];
+  NSSize n = [self tr_sizeNow];
+  [self tr_setOverflow: ov];
+  [self tr_setTitleCap: cap];
+  [self tr_setState: st];
+  _laying = was;
+  return n;
+}
+
+/* As -minimumSize, but the primaries stay in the bar (icon-only): every
+   other overflowable item is in the more menu, the title item at 90 pt
+   (cromatic-theme #8789861: a window clamped to -minimumSize kept its
+   primaries only in the menu). Measured with the same steps, so the
+   widths are the real ones; the state is put back. */
+- (NSSize)tr_measureMinimumSizeKeepingPrimaries
+{
+  BOOL was = _laying;
+  int st = _state;
+  NSUInteger ov = _overflowed;
+  CGFloat cap = _titleCap;
+  _laying = YES;
+  [self tr_setState: 2];
+  [self tr_setTitleCap: kTRHeaderTitleMin];
+  NSUInteger total = [_overflowable count];
+  [self tr_setOverflow: total > _overflowPrimaries ? total - _overflowPrimaries : 0];
   NSSize n = [self tr_sizeNow];
   [self tr_setOverflow: ov];
   [self tr_setTitleCap: cap];
@@ -455,6 +487,7 @@ static const CGFloat kTRHeaderTitleMin = 90;
   [order addObjectsFromArray: searchB];
   [order addObjectsFromArray: [[prims reverseObjectEnumerator] allObjects]];
   _overflowable = order;
+  _overflowPrimaries = [prims count];
   if (_overflowHost != nil) return;   /* the app's more menu hosts it */
   NSButton *mb = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 32, 28)];
   [mb setTitle: @"More"];

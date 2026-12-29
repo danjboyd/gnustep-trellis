@@ -21,6 +21,10 @@
       server: the dialog keeps the offset it was moved to.
    C5 resized about its top-left: the dialog stays; resized so its
       top-left moves: the dialog moves with the top-left.
+   Windows are 420x300 pt, made centred on the visible frame; every
+   move and resize goes toward measured room for the window and its
+   panel (C6 apart), at least 30-60 pt, and is checked to have happened
+   as asked, else UNSUPPORTED: nothing is shortened to fit.
    C6 moved by the server so the dialog's offset would take it past the
       visible frame (the window partly on screen): it's kept on screen;
       moved back: the dialog is back at its own offset.
@@ -221,14 +225,78 @@ static BOOL Settle(NSWindow *moved, XS from, int dx, int dy, NSPoint skew, CGFlo
 @end
 static Catch *gC;
 
-static NSWindow *NewWindow(CGFloat x, CGFloat y)
+/* Geometry from the screen: frames are in frame units (device pixels at
+   a scale factor on GNUstep), gS of them to a point. Two windows made
+   and never shown give the frame size and how a content origin maps to a
+   frame origin, so a window can be made centred on the visible frame
+   without moving it (its first move is a case of its own). */
+static CGFloat gS = 1;
+static NSPoint gMapM = {1, 1}, gMapC;
+static NSSize gFrameSize;
+static void Calibrate(void)
 {
-  NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(x, y, 700, 500) styleMask: NSWindowStyleMaskTitled
+  NSWindow *a = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 420, 300) styleMask: NSWindowStyleMaskTitled
+                                              backing: NSBackingStoreBuffered defer: YES];
+  NSWindow *b = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 420, 300) styleMask: NSWindowStyleMaskTitled
+                                              backing: NSBackingStoreBuffered defer: YES];
+  [a setReleasedWhenClosed: NO];
+  [b setReleasedWhenClosed: NO];
+  NSRect fa = [a frame], fb = [b frame];
+  gFrameSize = fa.size;
+  gMapC = fa.origin;
+  gMapM = NSMakePoint((NSMinX(fb) - NSMinX(fa)) / 100, (NSMinY(fb) - NSMinY(fa)) / 100);
+  gS = [a userSpaceScaleFactor] > 0 ? [a userSpaceScaleFactor] : 1;
+  [a close];
+  [b close];
+  NSRect vis = [[NSScreen mainScreen] visibleFrame];
+  printf("     geometry: %.0f frame units to a point; a 420x300 pt window's frame %.0fx%.0f; content origin maps x%.2f + %.1f, y%.2f + %.1f; visible frame {%.0f, %.0f, %.0f, %.0f}\n",
+         gS, gFrameSize.width, gFrameSize.height, gMapM.x, gMapC.x, gMapM.y, gMapC.y, NSMinX(vis), NSMinY(vis), NSWidth(vis), NSHeight(vis));
+}
+static NSWindow *NewWindow(void)
+{
+  NSRect vis = [[NSScreen mainScreen] visibleFrame];
+  NSPoint want = NSMakePoint(round(NSMidX(vis) - gFrameSize.width / 2), round(NSMidY(vis) - gFrameSize.height / 2));
+  NSPoint content = NSMakePoint((want.x - gMapC.x) / (gMapM.x ?: 1), (want.y - gMapC.y) / (gMapM.y ?: 1));
+  NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(content.x, content.y, 420, 300) styleMask: NSWindowStyleMaskTitled
                                               backing: NSBackingStoreBuffered defer: NO];
   [w setReleasedWhenClosed: NO];
   [w makeKeyAndOrderFront: nil];
   Pump(0.3);
   return w;
+}
+/* Room on the visible frame around a window and its panel together. */
+typedef struct { CGFloat left, right, up, down; } Room;
+static Room RoomFor(NSWindow *w, NSWindow *p)
+{
+  NSRect vis = [[w screen] ?: [NSScreen mainScreen] visibleFrame];
+  NSRect r = p ? NSUnionRect([w frame], [p frame]) : [w frame];
+  return (Room){ NSMinX(r) - NSMinX(vis), NSMaxX(vis) - NSMaxX(r), NSMaxY(vis) - NSMaxY(r), NSMinY(r) - NSMinY(vis) };
+}
+/* A move of mag frame units on each axis, toward whichever side has the
+   room for the window and its panel; NO (UNSUPPORTED) when neither has. */
+static BOOL PickMove(const char *tag, NSWindow *w, NSWindow *p, CGFloat mag, CGFloat *ax, CGFloat *ay)
+{
+  Room r = RoomFor(w, p);
+  *ax = r.right >= mag + 2 ? mag : r.left >= mag + 2 ? -mag : NAN;
+  *ay = r.down >= mag + 2 ? -mag : r.up >= mag + 2 ? mag : NAN;
+  if (isnan(*ax) || isnan(*ay))
+    {
+      printf("     %s: room left %.0f right %.0f up %.0f down %.0f, for %.0f\n", tag, r.left, r.right, r.up, r.down, mag);
+      Unsupported([NSString stringWithFormat: @"%s: no room on the visible frame for the move", tag]);
+      return NO;
+    }
+  return YES;
+}
+/* A plain move in code where only the window's own arrival is checked. */
+static BOOL MovedTo(const char *tag, NSWindow *w, CGFloat ax, CGFloat ay)
+{
+  NSPoint o = [w frame].origin;
+  [w setFrameOrigin: NSMakePoint(o.x + ax, o.y + ay)];
+  Pump(0.4);
+  NSPoint n = [w frame].origin;
+  BOOL ok = Near(n.x, o.x + ax, 1) && Near(n.y, o.y + ay, 1);
+  if (!ok) Unsupported([NSString stringWithFormat: @"%s: the window went to (%.0f, %.0f), not (%.0f, %.0f)", tag, n.x, n.y, o.x + ax, o.y + ay]);
+  return ok;
 }
 static NSWindow *Show(TRDialog *d, NSWindow *w)
 {
@@ -239,7 +307,7 @@ static NSWindow *Show(TRDialog *d, NSWindow *w)
 }
 
 typedef enum { ByCode, ByServer } How;
-/* Moves w by (ax, ay) points; YES once settled; the X deltas out. */
+/* Moves w by (ax, ay) frame units; YES once settled; the X deltas out. */
 static BOOL Move(const char *tag, NSWindow *w, NSWindow *p, CGFloat ax, CGFloat ay, How how, int *wdx, int *wdy, int *pdx, int *pdy)
 {
   CGFloat k = K(w);
@@ -258,7 +326,7 @@ static BOOL Move(const char *tag, NSWindow *w, NSWindow *p, CGFloat ax, CGFloat 
   BOOL ok = Settle(w, w0, dx, dy, skew, k, p, &took);
   XS w1 = XState(w), p1 = XState(p);
   *wdx = w1.x - w0.x; *wdy = w1.y - w0.y; *pdx = p1.x - p0.x; *pdy = p1.y - p0.y;
-  printf("     %s: %s by (%.0f, %.0f) pt, settled %d in %.2f s: window X (%d, %d) -> (%d, %d), panel X (%d, %d) -> (%d, %d); "
+  printf("     %s: %s by (%.0f, %.0f), settled %d in %.2f s: window X (%d, %d) -> (%d, %d), panel X (%d, %d) -> (%d, %d); "
          "notices (record): window move %d resize %d, panel move %d resize %d\n", tag, how == ByServer ? "server move" : "code move", ax, ay,
          ok, took, w0.x, w0.y, w1.x, w1.y, p0.x, p0.y, p1.x, p1.y, gC.moves, gC.resizes, gC.panelMoves, gC.panelResizes);
   fflush(stdout);
@@ -284,17 +352,20 @@ int main(void)
       [nc addObserver: gC selector: @selector(note:) name: NSWindowDidMoveNotification object: nil];
       [nc addObserver: gC selector: @selector(note:) name: NSWindowDidResizeNotification object: nil];
       int wdx, wdy, pdx, pdy;
+      CGFloat ax, ay;
+      Calibrate();
 
       /* C0: control (recorded). */
       {
-        NSWindow *w = NewWindow(100, 300);
-        NSPanel *p = [[NSPanel alloc] initWithContentRect: NSMakeRect(250, 450, 200, 100) styleMask: NSWindowStyleMaskBorderless
+        NSWindow *w = NewWindow();
+        NSPanel *p = [[NSPanel alloc] initWithContentRect: NSMakeRect(0, 0, 200, 100) styleMask: NSWindowStyleMaskBorderless
                                                   backing: NSBackingStoreBuffered defer: NO];
         [p setReleasedWhenClosed: NO];
+        [p setFrameOrigin: NSMakePoint(NSMinX([w frame]) + 60 * gS, NSMinY([w frame]) + 60 * gS)];
         [w addChildWindow: p ordered: NSWindowAbove];
         [p orderFront: nil];
         Pump(0.3);
-        if (Move("C0 (recorded)", w, p, 120, -80, ByCode, &wdx, &wdy, &pdx, &pdy))
+        if (PickMove("C0 (recorded)", w, p, 60 * gS, &ax, &ay) && Move("C0 (recorded)", w, p, ax, ay, ByCode, &wdx, &wdy, &pdx, &pdy))
           printf("     C0 (recorded): a plain child %s on a first code move\n", Followed(w, wdx, wdy, pdx, pdy) ? "followed" : "stayed put");
         [w removeChildWindow: p];
         [p close];
@@ -304,18 +375,18 @@ int main(void)
 
       /* C1-C3 on one window. */
       {
-        NSWindow *w = NewWindow(100, 300);
+        NSWindow *w = NewWindow();
         TRDialog *d = [TRDialog confirmationWithText: @"Create a new agent?" actionTitle: @"Create" destructive: NO];
         NSWindow *p = Show(d, w);
         Expect(@"SETUP: the dialog is shown, with its panel", p != nil && [d isShown]);
         if (p)
           {
             Log("C1 before", w, p);
-            if (Move("C1", w, p, 120, -80, ByCode, &wdx, &wdy, &pdx, &pdy))
+            if (PickMove("C1", w, p, 60 * gS, &ax, &ay) && Move("C1", w, p, ax, ay, ByCode, &wdx, &wdy, &pdx, &pdy))
               Expect(@"C1: a window's first move in code: the dialog moves with it", Followed(w, wdx, wdy, pdx, pdy));
-            if (Move("C2", w, p, -50, 30, ByCode, &wdx, &wdy, &pdx, &pdy))
+            if (PickMove("C2", w, p, 40 * gS, &ax, &ay) && Move("C2", w, p, ax, ay, ByCode, &wdx, &wdy, &pdx, &pdy))
               Expect(@"C2: its second move in code: the dialog moves with it, once", Followed(w, wdx, wdy, pdx, pdy));
-            if (Move("C3", w, p, -90, 60, ByServer, &wdx, &wdy, &pdx, &pdy))
+            if (PickMove("C3", w, p, 50 * gS, &ax, &ay) && Move("C3", w, p, ax, ay, ByServer, &wdx, &wdy, &pdx, &pdy))
               Expect(@"C3: moved by the server: the dialog moves with it, once", Followed(w, wdx, wdy, pdx, pdy));
             Window xw = XId(w), xp = XId(p), r, par, wpar = 0, ppar = 0, *kids = NULL;
             unsigned int n = 0;
@@ -345,7 +416,7 @@ int main(void)
 
       /* C4: an offset of the user's own. */
       {
-        NSWindow *w = NewWindow(100, 300);
+        NSWindow *w = NewWindow();
         TRDialog *d = [TRDialog confirmationWithText: @"Create a new agent?" actionTitle: @"Create" destructive: NO];
         NSWindow *p = Show(d, w);
         if (p)
@@ -353,46 +424,73 @@ int main(void)
             CGFloat kp = K(p);
             NSPoint pskew = Skew(p, kp);
             XS p0 = XState(p);
-            [p setFrameOrigin: NSMakePoint(NSMinX([p frame]) + 30, NSMinY([p frame]) + 20)];
+            BOOL moved = NO;
             double took = 0;
-            BOOL moved = Settle(p, p0, (int)lround(30 * kp), (int)lround(-20 * kp), pskew, kp, w, &took);
+            if (PickMove("C4 dialog", p, nil, 30 * gS, &ax, &ay))
+              {
+                [p setFrameOrigin: NSMakePoint(NSMinX([p frame]) + ax, NSMinY([p frame]) + ay)];
+                moved = Settle(p, p0, (int)lround(ax * kp), (int)lround(-ay * kp), pskew, kp, w, &took);
+              }
             XS p1 = XState(p);
-            printf("     C4: the dialog moved in code by (30, 20) pt: settled %d in %.2f s, panel X (%d, %d) -> (%d, %d)\n", moved, took, p0.x, p0.y, p1.x, p1.y);
+            printf("     C4: the dialog moved in code by (%.0f, %.0f): settled %d in %.2f s, panel X (%d, %d) -> (%d, %d)\n", ax, ay, moved, took, p0.x, p0.y, p1.x, p1.y);
             if (!moved) Unsupported(@"C4: the dialog's own move didn't settle");
             else
               {
-                if (Move("C4 code", w, p, 60, -40, ByCode, &wdx, &wdy, &pdx, &pdy))
+                if (PickMove("C4 code", w, p, 50 * gS, &ax, &ay) && Move("C4 code", w, p, ax, ay, ByCode, &wdx, &wdy, &pdx, &pdy))
                   Expect(@"C4: after the dialog was moved, a code move keeps that offset", Followed(w, wdx, wdy, pdx, pdy));
-                if (Move("C4 server", w, p, -40, 20, ByServer, &wdx, &wdy, &pdx, &pdy))
+                if (PickMove("C4 server", w, p, 40 * gS, &ax, &ay) && Move("C4 server", w, p, ax, ay, ByServer, &wdx, &wdy, &pdx, &pdy))
                   Expect(@"C4: and a server move keeps it", Followed(w, wdx, wdy, pdx, pdy));
               }
           }
         else Expect(@"C4 SETUP: the dialog is shown", NO);
 
-        /* C5: resizes. */
+        /* C5: resizes, into measured room only; each checked to have
+           happened as asked (X size and top-left) before the dialog is. */
         if (p)
           {
-            XS w0 = XState(w), p0 = XState(p);
-            NSRect f = [w frame];
-            gC.window = w; gC.panel = p; gC.resizes = gC.moves = 0;
-            [w setFrame: NSMakeRect(NSMinX(f), NSMinY(f) - 100, NSWidth(f) + 200, NSHeight(f) + 100) display: YES];
-            Pump(0.5);
-            XS w1 = XState(w), p1 = XState(p);
-            printf("     C5: resized by (+200, +100) about its top-left: window X (%d, %d) %dx%d -> (%d, %d) %dx%d, panel X (%d, %d) -> (%d, %d); "
-                   "notices (record): resize %d move %d\n", w0.x, w0.y, w0.w, w0.h, w1.x, w1.y, w1.w, w1.h, p0.x, p0.y, p1.x, p1.y, gC.resizes, gC.moves);
-            if (w1.w == w0.w || w1.x != w0.x || w1.y != w0.y) Unsupported(@"C5: the resize about the top-left didn't happen as asked");
-            else Expect(@"C5: resized about its top-left: the dialog stays", p1.x == p0.x && p1.y == p0.y);
-            f = [w frame];
-            w0 = w1; p0 = p1;
-            gC.resizes = gC.moves = 0;
-            [w setFrame: NSMakeRect(NSMinX(f) - 50, NSMinY(f), NSWidth(f) + 50, NSHeight(f) + 50) display: YES];
-            Pump(0.5);
-            w1 = XState(w); p1 = XState(p);
-            printf("     C5: resized by (+50, +50) from its top-left corner: window X (%d, %d) -> (%d, %d), panel X (%d, %d) -> (%d, %d); "
-                   "notices (record): resize %d move %d\n", w0.x, w0.y, w1.x, w1.y, p0.x, p0.y, p1.x, p1.y, gC.resizes, gC.moves);
-            if (w1.x == w0.x && w1.y == w0.y) Unsupported(@"C5: the top-left didn't move");
-            else Expect(@"C5: resized so its top-left moves: the dialog moves with the top-left",
-                        Followed(w, w1.x - w0.x, w1.y - w0.y, p1.x - p0.x, p1.y - p0.y));
+            CGFloat k = K(w), tol = k + 1, gw = 150 * gS, gh = 80 * gS;
+            Room r = RoomFor(w, nil);
+            if (r.right < gw + 2 || r.down < gh + 2)
+              {
+                printf("     C5: room right %.0f down %.0f, for %.0f x %.0f\n", r.right, r.down, gw, gh);
+                Unsupported(@"C5: no room to grow about the top-left");
+              }
+            else
+              {
+                XS w0 = XState(w), p0 = XState(p);
+                NSRect f = [w frame];
+                gC.window = w; gC.panel = p; gC.resizes = gC.moves = 0;
+                [w setFrame: NSMakeRect(NSMinX(f), NSMinY(f) - gh, NSWidth(f) + gw, NSHeight(f) + gh) display: YES];
+                Pump(0.5);
+                XS w1 = XState(w), p1 = XState(p);
+                printf("     C5: grown by (%.0f, %.0f) about its top-left: window X (%d, %d) %dx%d -> (%d, %d) %dx%d, panel X (%d, %d) -> (%d, %d); "
+                       "notices (record): resize %d move %d\n", gw, gh, w0.x, w0.y, w0.w, w0.h, w1.x, w1.y, w1.w, w1.h, p0.x, p0.y, p1.x, p1.y, gC.resizes, gC.moves);
+                if (!Near(w1.w, w0.w + gw * k, tol) || !Near(w1.h, w0.h + gh * k, tol) || !Near(w1.x, w0.x, tol) || !Near(w1.y, w0.y, tol))
+                  Unsupported(@"C5: the resize about the top-left didn't happen as asked");
+                else Expect(@"C5: resized about its top-left: the dialog stays", p1.x == p0.x && p1.y == p0.y);
+              }
+            CGFloat gx = 40 * gS;
+            r = RoomFor(w, p);
+            if (r.left < gx + 2 || r.up < gx + 2)
+              {
+                printf("     C5: room left %.0f up %.0f, for %.0f\n", r.left, r.up, gx);
+                Unsupported(@"C5: no room to grow from the top-left corner");
+              }
+            else
+              {
+                XS w0 = XState(w), p0 = XState(p);
+                NSRect f = [w frame];
+                gC.resizes = gC.moves = 0;
+                [w setFrame: NSMakeRect(NSMinX(f) - gx, NSMinY(f), NSWidth(f) + gx, NSHeight(f) + gx) display: YES];
+                Pump(0.5);
+                XS w1 = XState(w), p1 = XState(p);
+                printf("     C5: grown by (%.0f, %.0f) from its top-left corner: window X (%d, %d) -> (%d, %d), panel X (%d, %d) -> (%d, %d); "
+                       "notices (record): resize %d move %d\n", gx, gx, w0.x, w0.y, w1.x, w1.y, p0.x, p0.y, p1.x, p1.y, gC.resizes, gC.moves);
+                if (!Near(w1.x, w0.x - gx * k, tol) || !Near(w1.y, w0.y - gx * k, tol))
+                  Unsupported(@"C5: the top-left didn't move as asked");
+                else Expect(@"C5: resized so its top-left moves: the dialog moves with the top-left",
+                            Followed(w, w1.x - w0.x, w1.y - w0.y, p1.x - p0.x, p1.y - p0.y));
+              }
           }
         [d end];
         Pump(0.2);
@@ -402,7 +500,7 @@ int main(void)
 
       /* C6: kept on screen, then back. */
       {
-        NSWindow *w = NewWindow(100, 300);
+        NSWindow *w = NewWindow();
         TRDialog *d = [TRDialog confirmationWithText: @"Create a new agent?" actionTitle: @"Create" destructive: NO];
         NSWindow *p = Show(d, w);
         if (p)
@@ -444,37 +542,38 @@ int main(void)
             [d end];
             Pump(0.2);
             NSRect before = [p frame];
-            [w setFrameOrigin: NSMakePoint(NSMinX([w frame]) + 70, NSMinY([w frame]) - 30)];
-            Pump(0.4);
-            printf("     C7: after end, panel frame {%.1f, %.1f} -> {%.1f, %.1f}, shown %d\n", NSMinX(before), NSMinY(before), NSMinX([p frame]),
-                   NSMinY([p frame]), [d isShown]);
-            Expect(@"C7: ended, the panel doesn't move with the window", NSEqualPoints(before.origin, [p frame].origin) && ![d isShown]);
+            if (PickMove("C7", w, nil, 50 * gS, &ax, &ay) && MovedTo("C7", w, ax, ay))
+              {
+                printf("     C7: after end, the window moved by (%.0f, %.0f); panel frame {%.1f, %.1f} -> {%.1f, %.1f}, shown %d\n", ax, ay, NSMinX(before),
+                       NSMinY(before), NSMinX([p frame]), NSMinY([p frame]), [d isShown]);
+                Expect(@"C7: ended, the panel doesn't move with the window", NSEqualPoints(before.origin, [p frame].origin) && ![d isShown]);
+              }
 
             /* C8: shown again over another window. */
-            NSWindow *b = NewWindow(300, 200);
+            NSWindow *b = NewWindow();
             NSWindow *p2 = Show(d, b);
             Expect(@"C8 SETUP: shown again", p2 != nil && [d isShown]);
             if (p2)
               {
                 NSRect pb = [p2 frame];
-                [w setFrameOrigin: NSMakePoint(NSMinX([w frame]) - 70, NSMinY([w frame]) + 30)];
-                Pump(0.4);
-                Expect(@"C8: the first window moving doesn't move it", NSEqualPoints(pb.origin, [p2 frame].origin));
-                if (Move("C8", b, p2, 50, 40, ByCode, &wdx, &wdy, &pdx, &pdy))
+                if (PickMove("C8 first", w, nil, 50 * gS, &ax, &ay) && MovedTo("C8 first", w, ax, ay))
+                  Expect(@"C8: the first window moving doesn't move it", NSEqualPoints(pb.origin, [p2 frame].origin));
+                if (PickMove("C8", b, p2, 50 * gS, &ax, &ay) && Move("C8", b, p2, ax, ay, ByCode, &wdx, &wdy, &pdx, &pdy))
                   Expect(@"C8: it follows the window it's shown over now", Followed(b, wdx, wdy, pdx, pdy));
 
                 /* C9: its window closed while it's shown. */
                 NSRect pc = [p2 frame];
-                BOOL raised = NO;
+                BOOL raised = NO, movedA = NO;
                 @try
                   {
                     [b close];
                     Pump(0.3);
-                    [w setFrameOrigin: NSMakePoint(NSMinX([w frame]) + 40, NSMinY([w frame]))];
+                    if (PickMove("C9", w, nil, 40 * gS, &ax, &ay)) movedA = MovedTo("C9", w, ax, ay);
                     Pump(0.3);
                   }
                 @catch (NSException *e) { raised = YES; printf("     C9: raised %s\n", [[e reason] UTF8String]); }
-                Expect(@"C9: its window closed while shown: nothing raises and nothing moves it", !raised && NSEqualPoints(pc.origin, [p2 frame].origin));
+                if (movedA || raised)
+                  Expect(@"C9: its window closed while shown: nothing raises and nothing moves it", !raised && NSEqualPoints(pc.origin, [p2 frame].origin));
               }
             [d end];
             Pump(0.2);

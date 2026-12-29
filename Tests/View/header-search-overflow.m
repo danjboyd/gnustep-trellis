@@ -23,6 +23,8 @@
       with the panel open;
    7. a window off the screen's right, then left edge: the panel held at
       that edge of the screen's visible frame.
+   9. the toolbar path (header-search="button"): the panel opened three
+      times, its size steady;
    8. the visible search button, without and with the opt-in: open,
       close, open again, widen with it open.
    In every open: the panel under the visible more control (not the
@@ -68,6 +70,7 @@ static void Expect(NSString *what, BOOL ok)
 - (NSSize)minimumSizeKeepingPrimaries;
 - (NSMenu *)trellisOverflowMenu;
 - (NSArray<NSView *> *)items;
+- (NSArray *)trellisAuxiliaryViews;   /* TRWindowHeader's, not in a public header */
 @end
 
 static NSView *FindIn(NSView *root, NSString *ident)
@@ -96,6 +99,7 @@ static void Turn(void)
 static NSDictionary *gArgs;
 static NSMutableArray *gWindows;
 
+static NSString *gSearchMode = @"auto";
 static void UsePack(NSString *kinds)
 {
   NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
@@ -107,7 +111,7 @@ static void UsePack(NSString *kinds)
   [ud setVolatileDomain: vol forName: NSArgumentDomain];
   NSError *pe = nil;
   TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
-    @"<components roles-version=\"%ld\" header-search=\"auto\">%@</components>", (long)TRRolesVersion, kinds] name: @"searchmenu" error: &pe];
+    @"<components roles-version=\"%ld\" header-search=\"%@\">%@</components>", (long)TRRolesVersion, gSearchMode, kinds] name: @"searchmenu" error: &pe];
   if (pk == nil) printf("     pack: %s\n", [[pe localizedDescription] UTF8String]);
   [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
 }
@@ -350,6 +354,7 @@ int main(void)
          hidden panel, Search again at the same width. */
       {
         NSView *bar = Bar(Doc(YES, NO));
+        NSSize inBar = [[FindIn(bar, @"goF") superview] frame].size;   /* at the natural width, shown */
         CGFloat W = MenuWidth(bar);
         NSWindow *p = W > 0 ? Open(@"5", bar, [bar trellisOverflowMenu], NO, @"") : nil;
         [(id)p cancelOperation: nil];
@@ -358,7 +363,10 @@ int main(void)
         Expect(@"5: closed: the field still in the (hidden) panel, not shown in the bar", p != nil && ![p isVisible] && field != nil && !Shown(field, bar));
         NSView *wrap = [field superview];
         NSSize panel0 = [p frame].size, wrap0 = [wrap frame].size, editor0 = NSZeroSize;
-        printf("     5: first open: panel %s, wrap %s\n", [NSStringFromSize(panel0) UTF8String], [NSStringFromSize(wrap0) UTF8String]);
+        printf("     5: first open: panel %s, wrap %s; the wrap in the bar %s\n", [NSStringFromSize(panel0) UTF8String],
+               [NSStringFromSize(wrap0) UTF8String], [NSStringFromSize(inBar) UTF8String]);
+        Expect(@"5: first open: the field's wrap in the panel is its size in the bar (at least 200 wide)",
+               fabs(wrap0.width - MAX(200, inBar.width)) < 0.5 && fabs(wrap0.height - inBar.height) < 0.5);
         for (int cycle = 1; cycle <= 3; cycle++)
           {
             NSString *tag = [NSString stringWithFormat: @"5 reopened %d", cycle];
@@ -408,6 +416,16 @@ int main(void)
           printf("       item %p %s%s\n", (__bridge void *)v, [NSStringFromClass([v class]) UTF8String], v == wrap ? " (the field's wrap)" : "");
         Expect(@"6: reinstalled: the new bar shows the field's own wrap, the same item count",
                bar2 != nil && [[bar2 items] containsObject: wrap] && [[bar2 items] count] == nItems && [wrap superview] == bar2);
+        /* The old bar, still held here (as a theme might), resized and measured. */
+        BOOL hiddenBefore = [wrap isHidden];
+        [bar setFrame: NSMakeRect(0, 0, 300, 40)];
+        [bar setFrame: NSMakeRect(0, 0, 1200, 40)];
+        (void)[bar naturalSize];
+        Turn();
+        printf("     6: the old bar after a resize and a measure: items %lu, the wrap's superview %p\n",
+               (unsigned long)[[bar items] count], (__bridge void *)[wrap superview]);
+        Expect(@"6: the retained old bar, resized and measured, has no items and leaves the wrap (and its hidden state) to the new bar",
+               [[bar items] count] == 0 && [wrap superview] == bar2 && [wrap isHidden] == hiddenBefore);
         NSWindow *p2 = MenuWidth(bar2) > 0 ? Open(@"6 reinstalled", bar2, [bar2 trellisOverflowMenu], NO, gText) : nil;
         Expect(@"6: reinstalled: Search opens a panel of the new window holding the field",
                p2 != nil && [[gLast childWindows] containsObject: p2] && [field window] == p2);
@@ -473,6 +491,66 @@ int main(void)
           [(id)p cancelOperation: nil];
           Turn();
         }
+
+      /* 9. The toolbar path (header-search="button", no theme bar): the
+         search button's panel, opened three times. */
+      {
+        gSearchMode = @"button";
+        UsePack(@"");
+        NSError *e = nil;
+        NSView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString: Doc(YES, NO) name: @"searchmenu.trellis" error: NULL]
+                                        owner: nil options: nil error: &e];
+        NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 1000, 300) styleMask: NSWindowStyleMaskTitled
+                                                    backing: NSBackingStoreBuffered defer: NO];
+        [w setReleasedWhenClosed: NO];
+        [w setContentView: root];
+        [w makeKeyAndOrderFront: nil];
+        Turn();
+        [gWindows addObject: w];
+        id header = nil;
+        NSMutableArray *todo = [NSMutableArray arrayWithObject: root];
+        while ([todo count] && header == nil)
+          {
+            NSView *v = [todo lastObject];
+            [todo removeLastObject];
+            if ([NSStringFromClass([v class]) isEqual: @"TRWindowHeader"]) header = v;
+            [todo addObjectsFromArray: [v subviews]];
+          }
+        NSButton *sb = nil;
+        for (NSView *item in [header trellisAuxiliaryViews])
+          {
+            NSView *f = [[item identifier] isEqual: @"tr-header-search-button"] ? item : FindIn(item, @"tr-header-search-button");
+            if ([f isKindOfClass: [NSButton class]]) sb = (NSButton *)f;
+          }
+        printf("     9: toolbar %p, header %p, search button %p in a window %d\n", (__bridge void *)[w toolbar], (__bridge void *)header,
+               (__bridge void *)sb, [sb window] != nil);
+        Expect(@"9: the toolbar header has its search button", header != nil && sb != nil);
+        NSSize panel0 = NSZeroSize, wrap0 = NSZeroSize;
+        NSWindow *p0 = nil;
+        for (int cycle = 0; cycle < 3 && sb != nil; cycle++)
+          {
+            [sb performClick: nil];
+            Turn();
+            NSWindow *p = nil;
+            for (NSWindow *c in [w childWindows]) if ([NSStringFromClass([c class]) isEqual: @"TRHeaderSearchPanel"]) p = c;
+            NSTextField *field = (NSTextField *)FindIn([p contentView], @"goF");
+            NSSize ps = [p frame].size, ws = [[field superview] frame].size;
+            id fr = [p firstResponder];
+            printf("     9 open %d: panel %s %s, wrap %s, first responder %s\n", cycle + 1, [NSStringFromRect([p frame]) UTF8String],
+                   [p isVisible] ? "visible" : "hidden", [NSStringFromSize(ws) UTF8String], fr ? [NSStringFromClass([fr class]) UTF8String] : "nil");
+            if (cycle == 0) { panel0 = ps; wrap0 = ws; p0 = p; }
+            Expect([NSString stringWithFormat: @"9 open %d: (dispatch) the panel is open holding the field, its editor first responder", cycle + 1],
+                   p != nil && [p isVisible] && field != nil && [fr isKindOfClass: [NSText class]] && [(NSText *)fr delegate] == (id)field);
+            Expect([NSString stringWithFormat: @"9 open %d: the same panel, panel and wrap the size of the first open", cycle + 1],
+                   p == p0 && fabs(ps.width - panel0.width) < 0.5 && fabs(ps.height - panel0.height) < 0.5
+                   && fabs(ws.width - wrap0.width) < 0.5 && fabs(ws.height - wrap0.height) < 0.5);
+            Expect([NSString stringWithFormat: @"9 open %d: on the screen", cycle + 1],
+                   p != nil && NSContainsRect(NSInsetRect([[NSScreen mainScreen] visibleFrame], -0.5, -0.5), [p frame]));
+            [(id)p cancelOperation: nil];
+            Turn();
+          }
+        gSearchMode = @"auto";
+      }
 
       for (NSWindow *w in gWindows) [w close];
       UsePack(nil);

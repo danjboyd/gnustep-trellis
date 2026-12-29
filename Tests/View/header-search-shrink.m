@@ -67,6 +67,7 @@ static void Expect(NSString *what, BOOL ok)
 - (NSSize)minimumSize;
 - (NSSize)compactSize;
 - (NSSize)minimumSizeKeepingPrimaries;
+- (NSMenu *)trellisOverflowMenu;
 @end
 
 static NSView *FindIn(NSView *root, NSString *ident)
@@ -329,7 +330,48 @@ int main(void)
       printf("     search button boundary %.0f: %s\n     %.0f: %s\n", wsb, [Describe(b0) UTF8String], wsb - 1, [Describe(b1) UTF8String]);
       Expect(@"search button: at the boundary it's in the menu, the title whole, the primary in the bar",
              wsb > 0 && !b0.field && !b0.sbtn && !b0.title && b0.primary && b0.fits);
-      Expect(@"search button: 1 pt narrower the title is truncated, the primary still in the bar", b1.title && b1.primary && b1.fits);
+      Expect(@"search button: 1 pt narrower the title is truncated by at most 1.5 pt, the button still in the menu, the primary in the bar",
+             b1.title && b0.titleW - b1.titleW <= 1.5 && !b1.field && !b1.sbtn && b1.primary && b1.fits);
+      /* Across the boundary, 1 pt at a time, narrowing then widening: the
+         title never grows as the bar narrows and loses at most 1 pt (plus
+         rounding) per pt; the button stays in the menu once there, and the
+         menu offers the search; the primary stays in the bar. */
+      {
+        BOOL cont = YES, access = YES, prim = YES, back = YES;
+        NSMutableDictionary *seen = [NSMutableDictionary dictionary];
+        CGFloat hi = wsb + 40, lo = MAX(keep, wsb - 60), lastT = -1;
+        BOOL sbtnGone = NO;
+        for (CGFloat W = hi; W >= lo; W -= 1)
+          {
+            [bar setFrame: NSMakeRect(0, 0, W, 40)];
+            State d = Read(bar, W, titleNatural);
+            seen[@(W)] = [NSValue valueWithBytes: &d objCType: @encode(State)];
+            if (lastT >= 0 && (d.titleW > lastT + 0.5 || lastT - d.titleW > 1.5))
+              { cont = NO; printf("     boundary sweep: %.0f: title %.0f after %.0f\n", W, d.titleW, lastT); }
+            lastT = d.titleW;
+            if (!d.field && !d.sbtn) sbtnGone = YES;
+            if (sbtnGone && d.sbtn) { cont = NO; printf("     boundary sweep: %.0f: the search button came back\n", W); }
+            if (!d.field && !d.sbtn)
+              {
+                BOOL found = NO;
+                for (NSMenuItem *it in [[bar trellisOverflowMenu] itemArray]) found |= [[it title] isEqual: @"Search"];
+                if (!found) { access = NO; printf("     boundary sweep: %.0f: no Search in the menu\n", W); }
+              }
+            if (!d.primary) { prim = NO; printf("     boundary sweep: %.0f: primary gone\n", W); }
+          }
+        for (CGFloat W = lo; W <= hi; W += 1)
+          {
+            [bar setFrame: NSMakeRect(0, 0, W, 40)];
+            State u = Read(bar, W, titleNatural), d;
+            [seen[@(W)] getValue: &d];
+            if (!SameState(u, d)) { back = NO; printf("     boundary sweep: %.0f: up %s / down %s\n", W, [Describe(u) UTF8String], [Describe(d) UTF8String]); }
+          }
+        printf("     boundary sweep %.0f..%.0f, 1 pt steps\n", hi, lo);
+        Expect(@"boundary sweep: the title loses at most 1 pt per pt and never grows; the button stays in the menu", cont);
+        Expect(@"boundary sweep: the menu offers Search while the button is in it", access);
+        Expect(@"boundary sweep: the primary stays in the bar", prim);
+        Expect(@"boundary sweep: widening 1 pt at a time gives the same bar", back);
+      }
       [bar setFrame: NSMakeRect(0, 0, natural, 40)];
       State r = Read(bar, natural, titleNatural);
       Expect(@"restored: wide again, the field 280 and shown, the search button hidden, the title whole, the primary labelled",

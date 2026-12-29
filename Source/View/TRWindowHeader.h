@@ -50,8 +50,8 @@
        it is), then the start- and end-group buttons and switchers go
        into the overflow, then the primaries go icon-only, then a center
        search folds to its button, then its button goes into the
-       overflow if that keeps the title whole, and only then does the
-       title truncate; the primaries still go last. The value is a
+       overflow, and only then does the title truncate; the primaries
+       still go last. The value is a
        positive number, bare or in px; anything else is ignored, and a
        field whose min-width isn't in px keeps today's order. A
        kind="menu" icon="more" outside the start and title slots is the

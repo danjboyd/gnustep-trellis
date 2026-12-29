@@ -710,9 +710,8 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
 /* WIN-03's order (the pack's -tr-shrink-to): the search shrinks; the
    tools go into the overflow (end group last first, the start group,
    start/end switchers); the primaries go icon-only; a center search folds
-   to its button; the search button goes into the menu if that keeps the
-   title whole; else the title truncates (down to 90 pt); last the search
-   button and the primaries go in too. Room left over goes back to the
+   to its button; that button goes into the menu; the title truncates
+   (down to 90 pt); last the primaries go in too. Room left over goes back to the
    title, then the search. */
 - (void)tr_fitSearchFirst:(CGFloat)W
 {
@@ -728,20 +727,23 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
     }
   if (!done) { [self tr_setState: 3]; done = fits(); }
   if (!done && _autoField != nil) { [self tr_setState: 2]; done = fits(); }
-  /* The search button into the menu before the title truncates, when
-     that keeps the title whole. */
-  if (!done && _titleWrap != nil && _autoButton != nil && tools < total && _overflowable[tools] == _autoButton)
+  /* The folded search's button goes into the menu before the title
+     truncates, and stays there as the bar narrows further: the title
+     then loses at most what the width does (no jump where the button
+     would come back). */
+  NSUInteger next = tools;
+  if (!done && _autoButton != nil && tools < total && _overflowable[tools] == _autoButton)
     {
-      [self tr_setOverflow: tools + 1];
+      next = tools + 1;
+      [self tr_setOverflow: next];
       done = fits();
-      if (!done) [self tr_setOverflow: tools];
     }
   if (!done && _titleWrap != nil)
     {
       [self tr_setTitleCap: MAX(kTRHeaderTitleMin, _titleNatural - ([self tr_sizeNow].width - W))];
       done = fits();
     }
-  for (n = tools + 1; n <= total && !done; n++)
+  for (n = next + 1; n <= total && !done; n++)
     {
       [self tr_setOverflow: n];
       done = fits();

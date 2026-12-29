@@ -466,6 +466,10 @@ int main(void)
   @autoreleasepool
     {
       [NSApplication sharedApplication];
+      /* Once, before any window: libs-gui registers the observers that
+         keep -[NSApp keyWindow] (which the X backend needs to deliver a
+         key) in -finishLaunching, as a running app has. */
+      [NSApp finishLaunching];
       gArgs = [[NSUserDefaults standardUserDefaults] volatileDomainForName: NSArgumentDomain];
       gWindows = [NSMutableArray array];
       Class pc = NSClassFromString(@"TRHeaderSearchPanel");

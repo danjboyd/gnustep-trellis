@@ -1402,6 +1402,62 @@ void TRFocusRingRedrawOver(NSView *v)
    -makeFirstResponder: and the hiding of the view it's on too. */
 static IMP gTRWindowMakeFirstResponder, gTRViewSetHidden, gTRViewSetNeedsDisplayInRect;
 
+/* Keyboard focus follows into view (aimanager-next-windows: Tab went to a
+   card's run buttons scrolled out of sight, and nothing moved). Set while
+   the window moves along the key-view loop (Tab, Shift-Tab): only then
+   does a new first responder scroll into view; a click or the app's own
+   -makeFirstResponder: scrolls nothing. */
+static int gTRKeyViewMove;
+static IMP gTRSelectNext, gTRSelectPrevious, gTRSelectFollowing, gTRSelectPreceding;
+static void TRSelectNext(id self, SEL _cmd, id sender)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, id))gTRSelectNext)(self, _cmd, sender); gTRKeyViewMove--; }
+static void TRSelectPrevious(id self, SEL _cmd, id sender)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, id))gTRSelectPrevious)(self, _cmd, sender); gTRKeyViewMove--; }
+static void TRSelectFollowing(id self, SEL _cmd, NSView *v)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, NSView *))gTRSelectFollowing)(self, _cmd, v); gTRKeyViewMove--; }
+static void TRSelectPreceding(id self, SEL _cmd, NSView *v)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, NSView *))gTRSelectPreceding)(self, _cmd, v); gTRKeyViewMove--; }
+
+/* The control and its ring, with 8pt round them, into view in every scroll
+   it's in, innermost first, each only as far as needed. A scroll made
+   here isn't Trellis's own, so a follow="end" scroll stops following. */
+static void TRScrollFocusIntoView(NSView *v)
+{
+  if (v == nil || [v window] == nil) return;
+  NSRect r = [v bounds];
+  if ([v superview]) r = NSUnionRect(r, [v convertRect: TRFocusRingFrame(v) fromView: [v superview]]);
+  r = NSInsetRect(r, -8, -8);
+  for (NSView *a = [v superview]; a != nil; a = [a superview])
+    {
+      if (![a isKindOfClass: [NSClipView class]]) continue;
+      NSClipView *cv = (NSClipView *)a;
+      NSView *doc = [cv documentView];
+      if (doc == nil || !(v == doc || [v isDescendantOf: doc])) continue;
+      /* A virtual box brings its focused item in itself, item by item;
+         scrolling further realizes others under its Tab walk. */
+      static Class virt;
+      if (virt == Nil) virt = NSClassFromString(@"TRVirtualBox");
+      if (virt != Nil && [[cv superview] isKindOfClass: virt]) continue;
+      NSRect b = [cv bounds], want = [cv convertRect: r fromView: v], df = [doc frame];
+      NSPoint p = b.origin;
+      /* The near edge wins when it can't all fit. */
+      if (NSMaxX(want) > NSMaxX(b)) p.x += NSMaxX(want) - NSMaxX(b);
+      if (NSMinX(want) < p.x) p.x = NSMinX(want);
+      if (NSMaxY(want) > p.y + NSHeight(b)) p.y = NSMaxY(want) - NSHeight(b);
+      if (NSMinY(want) < p.y) p.y = NSMinY(want);
+      /* In range: the content's start to its end less the viewport. */
+      p.x = MAX(NSMinX(df), MIN(p.x, NSMaxX(df) - NSWidth(b)));
+      p.y = MAX(NSMinY(df), MIN(p.y, NSMaxY(df) - NSHeight(b)));
+      /* Less than a point is rounding (a fractional scale), not out of view. */
+      if (fabs(p.x - b.origin.x) < 1) p.x = b.origin.x;
+      if (fabs(p.y - b.origin.y) < 1) p.y = b.origin.y;
+      if (NSEqualPoints(p, b.origin)) continue;
+      [cv scrollToPoint: p];
+      if ([[cv superview] isKindOfClass: [NSScrollView class]])
+        [(NSScrollView *)[cv superview] reflectScrolledClipView: cv];
+    }
+}
+
 /* gnustep-gui redraws an opaque view alone, not the siblings over it: a
    view inside the focused one that repainted itself (Mail's message
    view, reaching the edge of a focused box) covered the ring there, the
@@ -1422,6 +1478,11 @@ static void TRViewSetNeedsDisplayInRect(id self, SEL _cmd, NSRect r)
 static BOOL TRWindowMakeFirstResponder(id self, SEL _cmd, NSResponder *r)
 {
   BOOL ok = ((BOOL (*)(id, SEL, NSResponder *))gTRWindowMakeFirstResponder)(self, _cmd, r);
+  /* Not the field editor a text field puts in (that would scroll the
+     field's own text): the field itself comes through here first. */
+  if (ok && gTRKeyViewMove > 0 && [r isKindOfClass: [NSView class]]
+      && !([r isKindOfClass: [NSText class]] && [(NSText *)r isFieldEditor]))
+    TRScrollFocusIntoView((NSView *)r);
   if ([gTRFocusRings objectForKey: self] != nil || [self isKeyWindow]) TRUpdateFocusRing(self);
   return ok;
 }
@@ -1444,6 +1505,17 @@ static void TRViewSetHidden(id self, SEL _cmd, BOOL hidden)
   Method mfr = class_getInstanceMethod([NSWindow class], @selector(makeFirstResponder:));
   if (mfr && gTRWindowMakeFirstResponder == NULL)
     gTRWindowMakeFirstResponder = method_setImplementation(mfr, (IMP)TRWindowMakeFirstResponder);
+  struct { SEL sel; IMP *orig; IMP repl; } km[] = {
+    { @selector(selectNextKeyView:), &gTRSelectNext, (IMP)TRSelectNext },
+    { @selector(selectPreviousKeyView:), &gTRSelectPrevious, (IMP)TRSelectPrevious },
+    { @selector(selectKeyViewFollowingView:), &gTRSelectFollowing, (IMP)TRSelectFollowing },
+    { @selector(selectKeyViewPrecedingView:), &gTRSelectPreceding, (IMP)TRSelectPreceding },
+  };
+  for (size_t i = 0; i < sizeof km / sizeof km[0]; i++)
+    {
+      Method m = class_getInstanceMethod([NSWindow class], km[i].sel);
+      if (m && *km[i].orig == NULL) *km[i].orig = method_setImplementation(m, km[i].repl);
+    }
   Method sh = class_getInstanceMethod([NSView class], @selector(setHidden:));
   if (sh && gTRViewSetHidden == NULL) gTRViewSetHidden = method_setImplementation(sh, (IMP)TRViewSetHidden);
   Method nd = class_getInstanceMethod([NSView class], @selector(setNeedsDisplayInRect:));

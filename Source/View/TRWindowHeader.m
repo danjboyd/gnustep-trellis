@@ -95,6 +95,7 @@
      out of the open panel; only a settled layout that shows the field
      does (-tr_takeBackSearchField). */
   NSView *_lentField, *_standIn;
+  BOOL _retired;                            /* uninstalled: the items belong to the next bar */
 }
 - (BOOL)hasCenterItems;
 /* Its items in visual order, and each one's kind (primary, menu,
@@ -634,7 +635,8 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
   BOOL fold = st == 1 || st == 2, icons = st == 2 || st == 3;
   if (_autoField != nil)
     {
-      if (!fold && [_autoField superview] != self)
+      if (!fold && [_autoField superview] != self
+          && ([_autoField superview] == nil || [[_autoField window] respondsToSelector: @selector(tr_close)]))
         {
           /* Back from the search panel (it held the field while open). */
           id panel = [_autoField window];
@@ -798,7 +800,7 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
    natural size may have changed. */
 - (void)tr_itemsChanged
 {
-  if (_laying) return;
+  if (_laying || _retired) return;
   [self tr_invalidateMeasures];
   [self tr_layout];
   NSWindow *w = [self window];
@@ -857,6 +859,7 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
 
 - (void)tr_layout
 {
+  if (_retired) return;
   BOOL was = _laying;
   _laying = YES;
   [self tr_fit];
@@ -914,6 +917,34 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
   [f setFrame: [s frame]];
   if ([f isKindOfClass: [TRBoxView class]]) [(TRBoxView *)f layoutTrellis];
   [s removeFromSuperview];
+}
+
+/* The header is uninstalled: stop watching the items first (a theme may
+   keep this bar, and the next bar's layout changes the same views), take
+   back a field the search panel holds, let the items go, and forget them,
+   so nothing this bar is later asked (a layout, a measure) touches views
+   another bar now shows. */
+- (void)tr_retire
+{
+  if (_retired) return;
+  _retired = YES;
+  NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+  for (int g = 0; g < 3; g++)
+    for (NSView *v in _groups[g])
+      [nc removeObserver: self name: NSViewFrameDidChangeNotification object: v];
+  if (_lentField != nil) [nc removeObserver: self name: NSViewFrameDidChangeNotification object: _lentField];
+  [self tr_takeBackSearchField];
+  for (int g = 0; g < 3; g++)
+    {
+      for (NSView *v in _groups[g]) [v removeFromSuperview];
+      _groups[g] = @[];
+    }
+  _kinds = _slots = @[];
+  _autoField = _autoButton = _overflowWrap = _titleWrap = _searchWrap = nil;
+  _primaries = _overflowable = @[];
+  _overflowHost = nil;
+  _saved = nil;
+  [_overflowHidden removeAllObjects];
 }
 
 - (void)tr_layoutGroups
@@ -1690,14 +1721,12 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   _titlebarItem = nil;
   if (_headerBar != nil)
     {
+      /* The bar stops watching its items before anything here moves them,
+         takes back a field the search panel still holds, and lets them go;
+         then the theme lets the bar go. */
+      [_headerBar tr_retire];
       if (w != nil && [w respondsToSelector: @selector(setGSThemeTitlebarHeaderView:)])
         [(id<TRThemeWindowHooks>)w setGSThemeTitlebarHeaderView: nil];
-      /* A field the search panel still holds (opened, perhaps closed again,
-         not yet shown in the bar) comes back first, so it leaves with the
-         rest and the stand-in goes. */
-      [_headerBar tr_takeBackSearchField];
-      for (int g = 0; g < 3; g++)
-        for (NSView *v in _headerBar->_groups[g]) [v removeFromSuperview];
       _headerBar = nil;
     }
   _relays = nil;

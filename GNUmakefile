@@ -402,6 +402,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-keys.m -o obj/gui-tests/virtual-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-scroller-width.m -o obj/gui-tests/virtual-scroller-width $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-autohide-fit.m -o obj/gui-tests/virtual-autohide-fit $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-scroller-explicit.m -o obj/gui-tests/virtual-scroller-explicit $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table.m -o obj/gui-tests/table $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-quiet.m -o obj/gui-tests/focus-ring-quiet $(GUI_TEST_LIBS)
@@ -764,6 +765,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-scroller-width.log | tail -1; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-autohide-fit > obj/gui-tests/virtual-autohide-fit.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit.log | grep -E "^FAIL|VAUTOHIDE"; \
+	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-scroller-explicit > obj/gui-tests/virtual-scroller-explicit.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/virtual-scroller-explicit.log | grep -E "^FAIL|VSCROLLEXPLICIT"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-autohide-fit -GSScaleFactor 1.25 > obj/gui-tests/virtual-autohide-fit-125x.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit-125x.log | grep -E "^FAIL|VAUTOHIDE"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-autohide-fit -GSScaleFactor 1.5 > obj/gui-tests/virtual-autohide-fit-15x.log 2>&1 || status=1; \

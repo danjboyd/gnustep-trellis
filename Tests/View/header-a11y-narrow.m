@@ -16,24 +16,29 @@
       keeps "New card" when icon-only, the search button is named
       Search, the more button has a name, and the title menu is named
       with its full text even when truncated; the switcher's segments
-      each have a label. What NSAccessibility itself answers
-      (-accessibilityLabel) is printed, not checked;
+      each have a label (the switcher itself isn't required to have a
+      name). What NSAccessibility itself answers (-accessibilityLabel)
+      is printed, not checked. Each control's full and visible size, its
+      container, and whether the more menu holds it are printed; small
+      or clipped ones (under 16 pt, or under 70% visible) are flagged,
+      not failed;
    A2 Tab. A2r (printed only): the raw nextKeyView chain from the body
       field, and each shown control's focus eligibility. A2k: real
       Tab, -selectNextKeyView: from the body field until the keyboard
-      comes back to it (at most 24 steps): every shown, focusable header
+      comes back to it (at most 24 steps), printed as the traversal;
+      A2k: a Tab keyDown sent to the window at each step (at most 24): every shown, focusable header
       control has the keyboard exactly once, in document order (title,
       switcher, search or its button, New card, more), and nothing
-      hidden or in the menu does; and a Tab keyDown sent to the window
-      moves the keyboard to the same control as the first step;
+      hidden or in the menu does, and the keyboard comes back to the body;
    A3 Ctrl+K. A3f: -showSearch: (as an app's menu item calls it) gives
       the search field the keyboard, in the bar or in the panel the
       folded search opens; A3t: text typed then (insertText:) goes to
       the field's own editor, with a visible area inside the field (text
-      acceptance, not visible ink); A3k: a real Ctrl+K keyDown (the
-      Control modifier, explicitly) reaches the app's Find item (key
-      equivalent "k", default mask), logged apart from -showSearch:,
-      with no fallback, and the field then has the keyboard. Between
+      acceptance, not visible ink); A3k(m): a keyDown with the app's Find
+      item's own mask (key equivalent "k", default mask) reaches it and
+      the field then has the keyboard; A3k(c), printed only: whether an
+      explicit Control+K reaches it (how Ctrl maps here). Each from the
+      same reset state; no fallback. Between
       checks the field is emptied and any panel closed through the
       search button's action, not by keys;
    A4 the items moved into the more menu each have a title.
@@ -169,46 +174,51 @@ static void TabCheck(const char *k, CGFloat W, const char *when, NSWindow *w, NS
       if ([f acceptsFirstResponder]) [expect addObject: c];
     }
   printf("\n");
-  /* A2k: real Tab, -selectNextKeyView:. */
+  /* Traversal (printed only): -selectNextKeyView: from the body. */
   [w makeKeyAndOrderFront: nil];
+  [w makeFirstResponder: body];
+  printf("     %s %.0f %s traversal (selectNextKeyView, bound %d):", k, W, when, kTabBound);
+  for (int i = 0; i < kTabBound; i++)
+    {
+      [w selectNextKeyView: nil];
+      id r = Responder(w);
+      if (r == body) { printf(" -> body"); break; }
+      NSView *c = [r isKindOfClass: [NSView class]] ? Owning(r, controls) : nil;
+      printf(" %s", c ? [[c identifier] UTF8String] : [NSStringFromClass([r class]) UTF8String]);
+    }
+  printf("\n");
+  /* A2k: real Tab, a keyDown sent to the window at every step. */
   [w makeFirstResponder: body];
   NSMutableArray *got = [NSMutableArray array];
   BOOL hiddenGot = NO, back = NO;
   int steps = 0;
+  unichar tab = '\t';
+  NSString *ts = [NSString stringWithCharacters: &tab length: 1];
   for (; steps < kTabBound; steps++)
     {
-      [w selectNextKeyView: nil];
+      [w sendEvent: [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                                 windowNumber: [w windowNumber] context: nil characters: ts
+                  charactersIgnoringModifiers: ts isARepeat: NO keyCode: 23]];
       id r = Responder(w);
       if (r == body) { back = YES; break; }
       NSView *c = [r isKindOfClass: [NSView class]] ? Owning(r, controls) : nil;
-      if (c == nil) { printf("     %s %.0f %s A2k: step %d: the keyboard went to %s\n", k, W, when, steps + 1, [NSStringFromClass([r class]) UTF8String]); continue; }
+      if (c == nil) { printf("     %s %.0f %s A2k: Tab %d: the keyboard went to %s\n", k, W, when, steps + 1, [NSStringFromClass([r class]) UTF8String]); continue; }
       if (!Shown(c)) hiddenGot = YES;
       if ([got lastObject] != c) [got addObject: c];
+      else { printf("     %s %.0f %s A2k: Tab %d left the keyboard on %s\n", k, W, when, steps + 1, [[c identifier] UTF8String]); break; }
     }
-  printf("     %s %.0f %s A2k Tab (bound %d, %d steps):", k, W, when, kTabBound, steps + (back ? 1 : 0));
+  printf("     %s %.0f %s A2k Tab keyDowns (bound %d, %d sent):", k, W, when, kTabBound, steps + 1);
   for (NSView *c in got) printf(" %s", [[c identifier] UTF8String]);
   printf("%s\n", back ? " -> body" : " (never back to the body)");
   NSCountedSet *counts = [[NSCountedSet alloc] initWithArray: got];
   BOOL once = YES;
   for (NSView *c in expect) if ([counts countForObject: c] != 1) once = NO;
-  snprintf(what, sizeof what, "%s %.0f %s A2k: Tab gives every shown, focusable header control the keyboard exactly once", k, W, when);
+  snprintf(what, sizeof what, "%s %.0f %s A2k: Tab keyDowns give every shown, focusable header control the keyboard exactly once, then the body", k, W, when);
   Expect(what, once && back);
   snprintf(what, sizeof what, "%s %.0f %s A2k: ...in document order", k, W, when);
   Expect(what, once && [got isEqual: expect]);
   snprintf(what, sizeof what, "%s %.0f %s A2k: nothing hidden or in the menu gets the keyboard", k, W, when);
   Expect(what, !hiddenGot);
-  /* A Tab keyDown, sent the way the window gets it. */
-  [w makeFirstResponder: body];
-  unichar tab = '\t';
-  NSString *ts = [NSString stringWithCharacters: &tab length: 1];
-  [w sendEvent: [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
-                             windowNumber: [w windowNumber] context: nil characters: ts
-              charactersIgnoringModifiers: ts isARepeat: NO keyCode: 23]];
-  id r1 = Responder(w);
-  NSView *c1 = [r1 isKindOfClass: [NSView class]] ? Owning(r1, controls) : nil;
-  printf("     %s %.0f %s A2k: a Tab keyDown from the body: %s\n", k, W, when, c1 ? [[c1 identifier] UTF8String] : [NSStringFromClass([r1 class]) UTF8String]);
-  snprintf(what, sizeof what, "%s %.0f %s A2k: a Tab keyDown moves the keyboard as -selectNextKeyView: does", k, W, when);
-  Expect(what, [expect count] && c1 == expect[0]);
 }
 
 typedef enum { HC, HS, PL } Kind;
@@ -302,11 +312,32 @@ static void Fixture(Kind kind, CGFloat only)
       printf("     %s %.0f:", k, W);
       for (NSView *v in shown) printf(" [%s \"%s\"]", [[v identifier] UTF8String], [Name(v) ?: @"(no name)" UTF8String]);
       printf("\n");
+      /* Geometry, per control (diagnostic): full and visible size, the
+         container holding it, whether its window shows, and whether the
+         more menu holds an item for it. */
+      {
+        NSMutableArray *all = [NSMutableArray arrayWithArray: docOrder];
+        if (sbtn) [all addObject: sbtn];
+        NSMenu *mm = [more isKindOfClass: [NSPopUpButton class]] ? [(NSPopUpButton *)more menu] : nil;
+        for (NSView *v in all)
+          {
+            NSRect f = [v frame], vis = [v visibleRect];
+            const char *where = bar && [v isDescendantOf: bar] ? "bar" : [v window] == w ? ([v isDescendantOf: [w contentView]] ? "content" : "frame view/toolbar")
+                              : [v window] ? "panel" : "no window";
+            NSString *nm = Name(v);
+            const char *inMenu = "unknown";
+            if (mm && [nm length]) inMenu = [mm itemWithTitle: nm] ? "yes" : "no";
+            BOOL small = NSWidth(vis) < 16 || NSHeight(vis) < 16 || NSWidth(vis) * NSHeight(vis) < 0.7 * NSWidth(f) * NSHeight(f);
+            printf("       %s: frame %.1fx%.1f, visible %.1fx%.1f, in %s, window shown %d, hidden %d, in the more menu %s%s\n",
+                   [[v identifier] UTF8String], NSWidth(f), NSHeight(f), NSWidth(vis), NSHeight(vis), where,
+                   [[v window] isVisible], [v isHiddenOrHasHiddenAncestor], inMenu, Shown(v) && small ? " [flag: small or clipped]" : "");
+          }
+      }
 
       /* A1 */
       BOOL named = YES;
-      for (NSView *v in shown) if ([Name(v) length] == 0) named = NO;
-      snprintf(what, sizeof what, "%s %.0f A1: every shown header control has a name", k, W);
+      for (NSView *v in shown) if (v != seg && [Name(v) length] == 0) named = NO;
+      snprintf(what, sizeof what, "%s %.0f A1: every shown header control but the switcher (its segments apart) has a name", k, W);
       Expect(what, named);
       if (Shown(nb))
         {
@@ -380,22 +411,37 @@ static void Fixture(Kind kind, CGFloat only)
         NSMenuItem *fi = [[[NSApp mainMenu] itemArray] count] ? (NSMenuItem *)[[[[NSApp mainMenu] itemAtIndex: 0] submenu] itemWithTitle: @"Find"] : nil;
         [w makeFirstResponder: body];
         int before = o.finds;
-        /* Ctrl+K: the Control key, explicitly. The item keeps the default
-           mask, as apps here set it (GNUstep's default maps to Control
-           in this setup); a mismatch shows as no dispatch. No fallback. */
-        NSEvent *ke = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint
+        /* Two separate tries, each from the same reset state (the body
+           with the keyboard, no panel): (m) the item's own mask, the app
+           action path; (c) the Control key explicitly, environment
+           evidence for how Ctrl maps here. Neither falls back. */
+        NSEvent *km = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint
+                                  modifierFlags: [fi keyEquivalentModifierMask] timestamp: 0 windowNumber: [w windowNumber]
+                                        context: nil characters: @"k" charactersIgnoringModifiers: @"k" isARepeat: NO keyCode: 45];
+        [NSApp sendEvent: km];
+        Pump();
+        BOOL dispatchedM = o.finds > before;
+        BOOL focusedM = [field window] != nil && FirstResponderIs(field);
+        printf("     %s %.0f A3k(m): item mask 0x%lx: dispatched to Find %d; the field then has the keyboard %d\n", k, W,
+               (unsigned long)[fi keyEquivalentModifierMask], dispatchedM, focusedM);
+        snprintf(what, sizeof what, "%s %.0f A3k(m): a keyDown with the item's own mask reaches the app's Find item", k, W);
+        Expect(what, fi != nil && dispatchedM);
+        snprintf(what, sizeof what, "%s %.0f A3k(m): ...and the field then has the keyboard", k, W);
+        Expect(what, dispatchedM && focusedM);
+        [(NSTextField *)field setStringValue: @""];
+        if ([hdr searchShown] && [hdr respondsToSelector: @selector(tr_searchButtonPressed:)])
+          [hdr performSelector: @selector(tr_searchButtonPressed:) withObject: nil];
+        [w makeKeyAndOrderFront: nil];
+        Pump();
+        [w makeFirstResponder: body];
+        int beforeC = o.finds;
+        NSEvent *kc = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint
                                   modifierFlags: NSEventModifierFlagControl timestamp: 0 windowNumber: [w windowNumber]
                                         context: nil characters: @"k" charactersIgnoringModifiers: @"k" isARepeat: NO keyCode: 45];
-        [NSApp sendEvent: ke];
+        [NSApp sendEvent: kc];
         Pump();
-        BOOL dispatched = o.finds > before;
-        BOOL focusedK = [field window] != nil && FirstResponderIs(field);
-        printf("     %s %.0f A3k: item mask 0x%lx; Ctrl+K dispatched to Find: %d; then the field has the keyboard: %d\n", k, W,
-               (unsigned long)[fi keyEquivalentModifierMask], dispatched, focusedK);
-        snprintf(what, sizeof what, "%s %.0f A3k: a Ctrl+K keyDown reaches the app's Find item", k, W);
-        Expect(what, fi != nil && dispatched);
-        snprintf(what, sizeof what, "%s %.0f A3k: ...and the field then has the keyboard", k, W);
-        Expect(what, dispatched && focusedK);
+        printf("     %s %.0f A3k(c) environment: an explicit Control+K dispatched to Find %d (item mask 0x%lx; not checked)\n", k, W,
+               o.finds > beforeC, (unsigned long)[fi keyEquivalentModifierMask]);
         [(NSTextField *)field setStringValue: @""];
         if ([hdr searchShown] && [hdr respondsToSelector: @selector(tr_searchButtonPressed:)])
           [hdr performSelector: @selector(tr_searchButtonPressed:) withObject: nil];

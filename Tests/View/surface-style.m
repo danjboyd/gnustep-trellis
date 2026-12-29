@@ -43,6 +43,68 @@ static BOOL Near(NSColor *c, CGFloat r, CGFloat g, CGFloat b)
   return x && fabs([x redComponent] - r) < 0.02 && fabs([x greenComponent] - g) < 0.02 && fabs([x blueComponent] - b) < 0.02;
 }
 
+#ifndef GNUSTEP
+/* A pixel's sRGB components read from the bitmap's own samples. On macOS
+   -colorAtX:y: of a cached bitmap whose profile is sRGB returned an
+   NSColor labelled calibrated (Generic RGB) holding the sRGB numbers
+   (trellis-conformance's 14417 round 2: profile "sRGB IEC61966-2.1",
+   sample "NSCalibratedRGBColorSpace 0.909804 0.752941 0.313725" for
+   #e8c050), so converting that colour moved it. Here the bitmap must be
+   sRGB (the same colour space object, or a profile named sRGB) with
+   integer, interleaved 8- or 16-bit RGB samples and an optional alpha
+   first or last; anything else is refused with the reason, never
+   guessed. Premultiplied samples are divided by their alpha. */
+static NSString *TRSRGBBitmapRefusal(NSBitmapImageRep *rep)
+{
+  if (rep == nil || [rep pixelsWide] <= 0 || [rep pixelsHigh] <= 0) return @"no bitmap";
+  NSColorSpace *cs = [rep colorSpace];
+  NSString *name = [cs localizedName] ?: @"";
+  if (!([cs isEqual: [NSColorSpace sRGBColorSpace]] || [name isEqualToString: @"sRGB IEC61966-2.1"]))
+    return [NSString stringWithFormat: @"bitmap profile isn't sRGB (%@)", [name length] ? name : @"(no profile name)"];
+  if ([cs colorSpaceModel] != NSColorSpaceModelRGB || [cs numberOfColorComponents] != 3) return @"bitmap isn't 3-component RGB";
+  NSBitmapFormat f = [rep bitmapFormat];
+  if (f & NSBitmapFormatFloatingPointSamples) return @"floating-point samples";
+  if ([rep isPlanar]) return @"planar samples";
+  if ([rep bitsPerSample] != 8 && [rep bitsPerSample] != 16) return [NSString stringWithFormat: @"%ld bits per sample", (long)[rep bitsPerSample]];
+  if ([rep samplesPerPixel] != 3 + ([rep hasAlpha] ? 1 : 0)) return [NSString stringWithFormat: @"%ld samples per pixel", (long)[rep samplesPerPixel]];
+  return nil;
+}
+static void TRSRGBSample(NSBitmapImageRep *rep, NSInteger x, NSInteger y, CGFloat out[3])
+{
+  NSUInteger p[4] = { 0, 0, 0, 0 };
+  [rep getPixel: p atX: x y: y];
+  CGFloat max = [rep bitsPerSample] == 16 ? 65535.0 : 255.0;
+  BOOL alpha = [rep hasAlpha], first = alpha && ([rep bitmapFormat] & NSBitmapFormatAlphaFirst);
+  NSUInteger c0 = first ? 1 : 0;
+  CGFloat a = alpha ? p[first ? 0 : 3] / max : 1;
+  BOOL premultiplied = alpha && !([rep bitmapFormat] & NSBitmapFormatAlphaNonpremultiplied);
+  for (int i = 0; i < 3; i++)
+    {
+      CGFloat v = p[c0 + i] / max;
+      out[i] = premultiplied && a > 0 ? MIN(v / a, 1.0) : v;
+    }
+}
+#endif
+
+/* A drawn pixel against CSS components: GNUstep reads -colorAtX:y: in
+   generic RGB, as before; Cocoa reads the bitmap's sRGB samples, refusing
+   (FAIL, with the reason) a bitmap it can't read that way. */
+static BOOL PixelNearCSS(NSBitmapImageRep *rep, NSInteger x, NSInteger y, CGFloat r, CGFloat g, CGFloat b)
+{
+#ifdef GNUSTEP
+  return Near([rep colorAtX: x y: y], r, g, b);
+#else
+  NSString *refusal = TRSRGBBitmapRefusal(rep);
+  if (refusal != nil) { printf("     can't read the bitmap's sRGB samples: %s\n", [refusal UTF8String]); return NO; }
+  if (x < 0 || y < 0 || x >= [rep pixelsWide] || y >= [rep pixelsHigh]) return NO;
+  CGFloat px[3];
+  TRSRGBSample(rep, x, y, px);
+  BOOL ok = fabs(px[0] - r) < 0.02 && fabs(px[1] - g) < 0.02 && fabs(px[2] - b) < 0.02;
+  if (!ok) printf("     pixel %ld,%ld sRGB %.3f %.3f %.3f, want %.3f %.3f %.3f\n", (long)x, (long)y, px[0], px[1], px[2], r, g, b);
+  return ok;
+#endif
+}
+
 @interface Pad : NSView
 @property (nonatomic, strong) TRSurfaceStyle *style;
 @end
@@ -107,10 +169,11 @@ int main(void)
       NSColor *mid = [rep colorAtX: (NSInteger)(50 * s) y: (NSInteger)(30 * s)];
       NSColor *corner = [rep colorAtX: (NSInteger)(11 * s) y: (NSInteger)(11 * s)];
       NSColor *edge = [rep colorAtX: (NSInteger)(50 * s) y: (NSInteger)(10.5 * s)];
-      Expect("drawn: the background inside", NearCSS(mid, 0.2, 0.4, 0.8));
-      if (!NearCSS(mid, 0.2, 0.4, 0.8)) printf("     mid %s corner %s edge %s (scale %.2f)\n", [[mid description] UTF8String], [[corner description] UTF8String], [[edge description] UTF8String], s);
+      BOOL midOK = PixelNearCSS(rep, (NSInteger)(50 * s), (NSInteger)(30 * s), 0.2, 0.4, 0.8);
+      Expect("drawn: the background inside", midOK);
+      if (!midOK) printf("     mid %s corner %s edge %s (scale %.2f)\n", [[mid description] UTF8String], [[corner description] UTF8String], [[edge description] UTF8String], s);
       Expect("...not in the rounded corner", Near(corner, 1, 1, 1));
-      Expect("...the border on the edge", NearCSS(edge, 0x10/255.0, 0x20/255.0, 0x40/255.0));
+      Expect("...the border on the edge", PixelNearCSS(rep, (NSInteger)(50 * s), (NSInteger)(10.5 * s), 0x10/255.0, 0x20/255.0, 0x40/255.0));
       [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       [w close];
     }

@@ -10,20 +10,36 @@
    - PL: a plain window (no hosting: the header falls back to the
      toolbar); the window is resized to each width.
    At each width:
-   A1 every control shown in the header has a name an assistive app can
-      read (its a11y label, else its title, else the search placeholder,
-      else its tooltip): New card keeps "New card" when icon-only, the
-      search button is named Search, the more button has a name, and the
-      title menu is named with its full text even when truncated;
-   A2 Tab: the window's key loop holds every shown, focusable header
-      control exactly once, in document order (title, switcher, search,
-      New card, more), and no control that's hidden or in the menu;
-   A3 Ctrl+K (-showSearch:, as an app's menu item calls it): the search
-      field has the keyboard afterwards, at every width, in the bar or in
-      the panel the folded search opens (closed again afterwards through
-      the search button's action, not by keys);
-   A4 the items moved into the more menu each have a title, and the
-      header's own more button is named.
+   A1 fallback text: every control shown in the header has text an
+      assistive app could use as its name (its a11y label, else its
+      title, else the search placeholder, else its tooltip): New card
+      keeps "New card" when icon-only, the search button is named
+      Search, the more button has a name, and the title menu is named
+      with its full text even when truncated; the switcher's segments
+      each have a label. What NSAccessibility itself answers
+      (-accessibilityLabel) is printed, not checked;
+   A2 Tab. A2r (printed only): the raw nextKeyView chain from the body
+      field, and each shown control's focus eligibility. A2k: real
+      Tab, -selectNextKeyView: from the body field until the keyboard
+      comes back to it (at most 24 steps): every shown, focusable header
+      control has the keyboard exactly once, in document order (title,
+      switcher, search or its button, New card, more), and nothing
+      hidden or in the menu does; and a Tab keyDown sent to the window
+      moves the keyboard to the same control as the first step;
+   A3 Ctrl+K. A3f: -showSearch: (as an app's menu item calls it) gives
+      the search field the keyboard, in the bar or in the panel the
+      folded search opens; A3t: text typed then (insertText:) goes to
+      the field's own editor, with a visible area inside the field (text
+      acceptance, not visible ink); A3k: a real Ctrl+K keyDown (the
+      Control modifier, explicitly) reaches the app's Find item (key
+      equivalent "k", default mask), logged apart from -showSearch:,
+      with no fallback, and the field then has the keyboard. Between
+      checks the field is emptied and any panel closed through the
+      search button's action, not by keys;
+   A4 the items moved into the more menu each have a title.
+   A2 runs twice at each width: before and after the search panel has
+   opened and closed. Fixtures HCf, HSf and PLf repeat a fresh window at
+   480, 420 and 360 pt, laid out at that width first (no resize history).
    Prints HEADERA11Y OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -48,8 +64,11 @@ static void Expect(const char *what, BOOL ok)
 @end
 
 @interface Owner : NSObject
+@property (nonatomic, weak) TRWindowHeader *header;
+@property (nonatomic) int finds;
 @end
 @implementation Owner
+- (void)find:(id)s { (void)s; self.finds++; [self.header showSearch: nil]; }
 - (void)switchView:(id)s { (void)s; }
 - (void)rename:(id)s { (void)s; }
 - (void)openSettings:(id)s { (void)s; }
@@ -75,10 +94,15 @@ static NSView *FindIn(NSView *root, NSString *ident)
     }
   return nil;
 }
+/* Shown: in a visible window, no hidden ancestor, and not clipped away
+   (some of it inside every ancestor up to the window's content or the
+   header bar or panel holding it). */
 static BOOL Shown(NSView *v)
 {
-  if (v == nil || [v window] == nil) return NO;
-  return ![v isHiddenOrHasHiddenAncestor];
+  if (v == nil || [v window] == nil || ![[v window] isVisible]) return NO;
+  if ([v isHiddenOrHasHiddenAncestor]) return NO;
+  NSRect vis = [v visibleRect];
+  return NSWidth(vis) >= 1 && NSHeight(vis) >= 1;
 }
 static NSString *Name(NSView *v)
 {
@@ -103,6 +127,12 @@ static NSView *Owning(NSView *v, NSArray *controls)
     if ([controls containsObject: a]) return a;
   return nil;
 }
+static id Responder(NSWindow *w)
+{
+  id fr = [w firstResponder];
+  if ([fr isKindOfClass: [NSText class]] && [(NSText *)fr isFieldEditor]) fr = [(NSText *)fr delegate];
+  return fr;
+}
 static BOOL FirstResponderIs(NSView *field)
 {
   NSWindow *w = [field window];
@@ -111,11 +141,81 @@ static BOOL FirstResponderIs(NSView *field)
   return fr == field && ([w isKeyWindow] || [w isVisible]);
 }
 
+
+enum { kTabBound = 24 };
+/* A2r and A2k (see the top), labelled with when they ran. */
+static void TabCheck(const char *k, CGFloat W, const char *when, NSWindow *w, NSView *body, NSArray *controls, NSArray *shown)
+{
+  char what[300];
+  /* A2r: the raw chain, printed only. */
+  printf("     %s %.0f %s A2r raw chain (bound 64):", k, W, when);
+  NSView *v = [body nextKeyView];
+  int n = 0;
+  for (; n < 64 && v != nil && v != body; n++, v = [v nextKeyView])
+    {
+      NSView *c = Owning(v, controls);
+      if (c) printf(" %s%s%s", [[c identifier] UTF8String], Shown(c) ? "" : "(not shown)", [v window] == w ? "" : "(other window)");
+    }
+  printf("%s\n", v == nil ? " -> nil" : v == body ? " -> body" : " -> bound reached");
+  /* Focus eligibility of what's shown. */
+  NSMutableArray *expect = [NSMutableArray array];
+  printf("     %s %.0f %s eligibility:", k, W, when);
+  for (NSView *c in shown)
+    {
+      NSView *f = c;
+      if (![c acceptsFirstResponder])
+        for (NSView *s2 in [c subviews]) if ([s2 acceptsFirstResponder]) { f = s2; break; }
+      printf(" %s accepts %d canBecomeKey %d;", [[c identifier] UTF8String], [f acceptsFirstResponder], [f canBecomeKeyView]);
+      if ([f acceptsFirstResponder]) [expect addObject: c];
+    }
+  printf("\n");
+  /* A2k: real Tab, -selectNextKeyView:. */
+  [w makeKeyAndOrderFront: nil];
+  [w makeFirstResponder: body];
+  NSMutableArray *got = [NSMutableArray array];
+  BOOL hiddenGot = NO, back = NO;
+  int steps = 0;
+  for (; steps < kTabBound; steps++)
+    {
+      [w selectNextKeyView: nil];
+      id r = Responder(w);
+      if (r == body) { back = YES; break; }
+      NSView *c = [r isKindOfClass: [NSView class]] ? Owning(r, controls) : nil;
+      if (c == nil) { printf("     %s %.0f %s A2k: step %d: the keyboard went to %s\n", k, W, when, steps + 1, [NSStringFromClass([r class]) UTF8String]); continue; }
+      if (!Shown(c)) hiddenGot = YES;
+      if ([got lastObject] != c) [got addObject: c];
+    }
+  printf("     %s %.0f %s A2k Tab (bound %d, %d steps):", k, W, when, kTabBound, steps + (back ? 1 : 0));
+  for (NSView *c in got) printf(" %s", [[c identifier] UTF8String]);
+  printf("%s\n", back ? " -> body" : " (never back to the body)");
+  NSCountedSet *counts = [[NSCountedSet alloc] initWithArray: got];
+  BOOL once = YES;
+  for (NSView *c in expect) if ([counts countForObject: c] != 1) once = NO;
+  snprintf(what, sizeof what, "%s %.0f %s A2k: Tab gives every shown, focusable header control the keyboard exactly once", k, W, when);
+  Expect(what, once && back);
+  snprintf(what, sizeof what, "%s %.0f %s A2k: ...in document order", k, W, when);
+  Expect(what, once && [got isEqual: expect]);
+  snprintf(what, sizeof what, "%s %.0f %s A2k: nothing hidden or in the menu gets the keyboard", k, W, when);
+  Expect(what, !hiddenGot);
+  /* A Tab keyDown, sent the way the window gets it. */
+  [w makeFirstResponder: body];
+  unichar tab = '\t';
+  NSString *ts = [NSString stringWithCharacters: &tab length: 1];
+  [w sendEvent: [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                             windowNumber: [w windowNumber] context: nil characters: ts
+              charactersIgnoringModifiers: ts isARepeat: NO keyCode: 23]];
+  id r1 = Responder(w);
+  NSView *c1 = [r1 isKindOfClass: [NSView class]] ? Owning(r1, controls) : nil;
+  printf("     %s %.0f %s A2k: a Tab keyDown from the body: %s\n", k, W, when, c1 ? [[c1 identifier] UTF8String] : [NSStringFromClass([r1 class]) UTF8String]);
+  snprintf(what, sizeof what, "%s %.0f %s A2k: a Tab keyDown moves the keyboard as -selectNextKeyView: does", k, W, when);
+  Expect(what, [expect count] && c1 == expect[0]);
+}
+
 typedef enum { HC, HS, PL } Kind;
 
-static void Fixture(Kind kind)
+static void Fixture(Kind kind, CGFloat only)
 {
-  const char *k = kind == HC ? "HC" : kind == HS ? "HS" : "PL";
+  const char *k = only > 0 ? (kind == HC ? "HCf" : kind == HS ? "HSf" : "PLf") : (kind == HC ? "HC" : kind == HS ? "HS" : "PL");
   char what[300];
   Owner *o = [Owner new];
   NSString *longName = @"Hearing data pipeline for the quarterly review";
@@ -145,6 +245,17 @@ static void Fixture(Kind kind)
       if (bar == nil) { snprintf(what, sizeof what, "%s: the hosting window got no header bar", k); Expect(what, NO); [w close]; return; }
       [[[w contentView] superview] addSubview: bar];
     }
+  {
+    NSMenu *mm = [[NSMenu alloc] initWithTitle: @"App"];
+    NSMenuItem *top = [[NSMenuItem alloc] initWithTitle: @"Edit" action: NULL keyEquivalent: @""];
+    NSMenu *sub = [[NSMenu alloc] initWithTitle: @"Edit"];
+    NSMenuItem *fi = [[NSMenuItem alloc] initWithTitle: @"Find" action: @selector(find:) keyEquivalent: @"k"];
+    [fi setTarget: o];
+    [sub addItem: fi];
+    [top setSubmenu: sub];
+    [mm addItem: top];
+    [NSApp setMainMenu: mm];
+  }
   [w makeKeyAndOrderFront: nil];
   Pump();
   TRWindowHeader *hdr = nil;
@@ -156,6 +267,7 @@ static void Fixture(Kind kind)
       for (NSToolbarItem *it in [[w toolbar] items]) if ([it view] && (f = FindIn([it view], ident))) break;
     return f;
   };
+  o.header = hdr;
   NSView *title = find(@"titleM"), *seg = find(@"viewS"), *field = find(@"goF"), *nb = find(@"newB"), *more = find(@"moreM");
   NSView *body = FindIn(root, @"body");
   printf("     %s: header %s, bar %s, title %d seg %d field %d new %d more %d\n", k, hdr ? "yes" : "no", bar ? "yes" : "no",
@@ -170,7 +282,9 @@ static void Fixture(Kind kind)
   NSArray *docOrder = @[title, seg, field, nb, more];
 
   CGFloat widths[] = { 760, 720, 480, 420, 360 };
-  for (int wi = 0; wi < 5; wi++)
+  int nw = 5;
+  if (only > 0) { widths[0] = only; nw = 1; }
+  for (int wi = 0; wi < nw; wi++)
     {
       CGFloat W = widths[wi];
       if (kind == PL)
@@ -210,54 +324,87 @@ static void Fixture(Kind kind)
           Expect(what, [Name(title) isEqual: longName]);
         }
 
-      /* A2 */
-      {
-        NSMutableArray *controls = [NSMutableArray arrayWithArray: docOrder];
-        if (sbtn) [controls addObject: sbtn];
-        NSMutableArray *loop = [NSMutableArray array];
-        BOOL hiddenIn = NO;
-        NSView *start = body, *v = body;
-        for (int i = 0; i < 128 && v != nil; i++)
-          {
-            NSView *c = Owning(v, controls);
-            if (c != nil && [v acceptsFirstResponder])
-              {
-                if (!Shown(c)) hiddenIn = YES;
-                else if ([loop lastObject] != c) [loop addObject: c];
-              }
-            v = [v nextKeyView];
-            if (v == start) break;
-          }
-        printf("     %s %.0f A2 loop:", k, W);
-        for (NSView *c in loop) printf(" %s", [[c identifier] UTF8String]);
-        printf("\n");
-        NSMutableArray *expect = [NSMutableArray array];
-        for (NSView *c in shown) if ([c acceptsFirstResponder] || [[c subviews] count]) [expect addObject: c];
-        NSCountedSet *counts = [[NSCountedSet alloc] initWithArray: loop];
-        BOOL once = YES;
-        for (NSView *c in expect) if ([counts countForObject: c] != 1) once = NO;
-        snprintf(what, sizeof what, "%s %.0f A2: Tab reaches every shown header control exactly once", k, W);
-        Expect(what, once);
-        snprintf(what, sizeof what, "%s %.0f A2: ...in document order", k, W);
-        Expect(what, once && [loop isEqual: expect]);
-        snprintf(what, sizeof what, "%s %.0f A2: no hidden or menu-held control is in the loop", k, W);
-        Expect(what, !hiddenIn);
-      }
+      if (Shown(seg) && [seg isKindOfClass: [NSSegmentedControl class]])
+        {
+          NSSegmentedControl *sc = (NSSegmentedControl *)seg;
+          BOOL labelled = YES;
+          for (NSInteger i = 0; i < [sc segmentCount]; i++) if ([[sc labelForSegment: i] length] == 0) labelled = NO;
+          snprintf(what, sizeof what, "%s %.0f A1: each of the switcher's segments has a label", k, W);
+          Expect(what, labelled);
+        }
+      printf("     %s %.0f A1 NSAccessibility labels:", k, W);
+      for (NSView *v in shown)
+        {
+          NSString *ax = [v respondsToSelector: @selector(accessibilityLabel)] ? [(id)v accessibilityLabel] : nil;
+          printf(" %s=\"%s\"", [[v identifier] UTF8String], [ax length] ? [ax UTF8String] : "");
+        }
+      printf("\n");
 
-      /* A3 */
+      /* A2: before any search panel at this width. */
+      NSMutableArray *controls = [NSMutableArray arrayWithArray: docOrder];
+      if (sbtn) [controls addObject: sbtn];
+      TabCheck(k, W, "before", w, body, controls, shown);
+
+      /* A3f, A3t: -showSearch:. */
+      [w makeKeyAndOrderFront: nil];
       [w makeFirstResponder: body];
       [hdr showSearch: nil];
       Pump();
       NSWindow *fw = [field window];
       printf("     %s %.0f A3: field in %s, first responder %s\n", k, W, fw == w ? "the window" : fw ? "a panel" : "no window",
-             [NSStringFromClass([[fw firstResponder] class]) UTF8String]);
-      snprintf(what, sizeof what, "%s %.0f A3: Ctrl+K (-showSearch:) gives the search field the keyboard", k, W);
-      Expect(what, fw != nil && FirstResponderIs(field));
-      if ([hdr respondsToSelector: @selector(searchShown)] && [(id)hdr searchShown]
-          && [hdr respondsToSelector: @selector(tr_searchButtonPressed:)])
+             [NSStringFromClass([Responder(fw) class]) UTF8String]);
+      snprintf(what, sizeof what, "%s %.0f A3f: -showSearch: gives the search field the keyboard", k, W);
+      BOOL focused = fw != nil && FirstResponderIs(field);
+      Expect(what, focused);
+      if (focused)
+        {
+          NSText *ed = (NSText *)[fw firstResponder];
+          [ed insertText: @"q"];
+          NSRect edVis = [ed visibleRect];
+          NSRect inField = [field convertRect: [ed bounds] fromView: ed];
+          BOOL owned = [ed isFieldEditor] && [ed delegate] == field && [ed isDescendantOf: field];
+          BOOL area = NSWidth(edVis) >= 1 && NSHeight(edVis) >= 1 && NSIntersectsRect(inField, [field bounds]);
+          printf("     %s %.0f A3t: editor owned by the field %d, its visible area %.1fx%.1f, in the field %d, text \"%s\"\n", k, W,
+                 owned, NSWidth(edVis), NSHeight(edVis), NSIntersectsRect(inField, [field bounds]), [[ed string] UTF8String]);
+          snprintf(what, sizeof what, "%s %.0f A3t: typed text is accepted by the field's own editor, which has a visible area in the field (not visible ink)", k, W);
+          Expect(what, owned && area && [[ed string] isEqual: @"q"]);
+        }
+      [(NSTextField *)field setStringValue: @""];
+      if ([hdr searchShown] && [hdr respondsToSelector: @selector(tr_searchButtonPressed:)])
         [hdr performSelector: @selector(tr_searchButtonPressed:) withObject: nil];
       [w makeKeyAndOrderFront: nil];
       Pump();
+
+      /* A3k: a real keyDown for the app's Find item. */
+      {
+        NSMenuItem *fi = [[[NSApp mainMenu] itemArray] count] ? (NSMenuItem *)[[[[NSApp mainMenu] itemAtIndex: 0] submenu] itemWithTitle: @"Find"] : nil;
+        [w makeFirstResponder: body];
+        int before = o.finds;
+        /* Ctrl+K: the Control key, explicitly. The item keeps the default
+           mask, as apps here set it (GNUstep's default maps to Control
+           in this setup); a mismatch shows as no dispatch. No fallback. */
+        NSEvent *ke = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint
+                                  modifierFlags: NSEventModifierFlagControl timestamp: 0 windowNumber: [w windowNumber]
+                                        context: nil characters: @"k" charactersIgnoringModifiers: @"k" isARepeat: NO keyCode: 45];
+        [NSApp sendEvent: ke];
+        Pump();
+        BOOL dispatched = o.finds > before;
+        BOOL focusedK = [field window] != nil && FirstResponderIs(field);
+        printf("     %s %.0f A3k: item mask 0x%lx; Ctrl+K dispatched to Find: %d; then the field has the keyboard: %d\n", k, W,
+               (unsigned long)[fi keyEquivalentModifierMask], dispatched, focusedK);
+        snprintf(what, sizeof what, "%s %.0f A3k: a Ctrl+K keyDown reaches the app's Find item", k, W);
+        Expect(what, fi != nil && dispatched);
+        snprintf(what, sizeof what, "%s %.0f A3k: ...and the field then has the keyboard", k, W);
+        Expect(what, dispatched && focusedK);
+        [(NSTextField *)field setStringValue: @""];
+        if ([hdr searchShown] && [hdr respondsToSelector: @selector(tr_searchButtonPressed:)])
+          [hdr performSelector: @selector(tr_searchButtonPressed:) withObject: nil];
+        [w makeKeyAndOrderFront: nil];
+        Pump();
+      }
+
+      /* A2 again, after the search panel has opened and closed. */
+      TabCheck(k, W, "after", w, body, controls, shown);
 
       /* A4 */
       if (Shown(more) && [more isKindOfClass: [NSPopUpButton class]])
@@ -288,9 +435,12 @@ int main(void)
       TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
         @"<components roles-version=\"%ld\" header-search=\"auto\"></components>", (long)TRRolesVersion] name: @"a11y" error: &pe];
       [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
-      Fixture(HC);
-      Fixture(HS);
-      Fixture(PL);
+      Fixture(HC, 0);
+      Fixture(HS, 0);
+      Fixture(PL, 0);
+      /* Fresh windows at the narrower widths: no resize history. */
+      CGFloat fresh[] = { 480, 420, 360 };
+      for (int i = 0; i < 3; i++) { Fixture(HC, fresh[i]); Fixture(HS, fresh[i]); Fixture(PL, fresh[i]); }
       [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       printf("%s\n", gFail ? "HEADERA11Y FAIL" : "HEADERA11Y OK");
     }

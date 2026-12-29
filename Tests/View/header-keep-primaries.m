@@ -107,7 +107,7 @@ static NSString *const kSwitch = @"<view-switcher id=\"viewS\" no-outlet=\"yes\"
 static NSString *const kSearch = @"<field id=\"goF\" no-outlet=\"yes\" kind=\"search\" slot=\"center\" placeholder=\"Go to a card or agent\" style=\"width: 280px\"/>";
 static NSString *const kEndB = @"<button id=\"needB\" no-outlet=\"yes\" slot=\"end\">Needs you</button>";
 static NSString *const kPrim1 = @"<button id=\"newB\" no-outlet=\"yes\" kind=\"primary\" icon=\"plus\">New card</button>";
-static NSString *const kPrim2 = @"<button id=\"runB\" no-outlet=\"yes\" kind=\"primary\" icon=\"media-playback-start\">Run all</button>";
+static NSString *const kPrim2 = @"<button id=\"runB\" no-outlet=\"yes\" kind=\"primary\" icon=\"pencil\">Run all</button>";
 static NSString *const kHost = @"<button id=\"moreM\" no-outlet=\"yes\" kind=\"menu\" icon=\"more\" slot=\"end\"><item>Settings</item></button>";
 
 static void Sizes(NSView *bar, NSString *tag)
@@ -172,8 +172,9 @@ int main(void)
         Sizes(bar, @"2");
         CGFloat keep = [bar minimumSizeKeepingPrimaries].width;
         [bar setFrame: NSMakeRect(0, 0, keep, 40)];
-        Expect(@"2: at keep both primaries are in the bar, icon-only, nothing overlaps",
-               Shown(FindIn(bar, @"newB"), bar) && Shown(FindIn(bar, @"runB"), bar) && IconOnly(bar, @"newB") && IconOnly(bar, @"runB") && Fits(bar, keep));
+        Expect(@"2: at keep both primaries are in the bar", Shown(FindIn(bar, @"newB"), bar) && Shown(FindIn(bar, @"runB"), bar));
+        Expect(@"2: ...both icon-only", IconOnly(bar, @"newB") && IconOnly(bar, @"runB"));
+        Expect(@"2: ...nothing overlaps", Fits(bar, keep));
         [bar setFrame: NSMakeRect(0, 0, keep - 1, 40)];
         int shown = Shown(FindIn(bar, @"newB"), bar) + Shown(FindIn(bar, @"runB"), bar);
         Expect(@"2: 1 pt narrower one primary has gone into the menu", shown == 1);

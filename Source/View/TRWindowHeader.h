@@ -23,7 +23,16 @@
        its frame, starts at its natural size, says -mouseDownCanMoveWindow
        YES and -hasCenterItems (NO: the middle is free for the theme's
        title). YES: no toolbar and no separate search offer; NO: as
-       below. nil when the header leaves;
+       below. nil when the header leaves. The view also answers -items,
+       -itemKinds and -itemSlots (visual order), -controlRects and
+       -isControlAtPoint: (hit testing), -naturalSize, -minimumSize,
+       -centerItemsWidth and -trellisOverflowMenu, and tells the window
+       -headerViewNeedsLayout: when its natural size changes. Narrower
+       than it needs, it collapses in steps: a header-search="auto" search
+       becomes its button, primaries go icon-only, then start- and
+       end-group buttons (last first) go into a more button at the end
+       (id tr-header-overflow, item kind "overflow"), whose menu clicks
+       them; -minimumSize is the width with all of that done;
      - slot="center" (unreleased) in the toolbar: between flexible spaces
        after the start group; slot="end": the trailing group;
      - a window answering -(BOOL)setGSThemeTitlebarAccessoryView: is

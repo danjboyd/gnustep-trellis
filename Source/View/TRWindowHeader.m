@@ -6,6 +6,7 @@
 */
 
 #import "TRWindowHeader.h"
+#import "TRAppKitCompat.h"
 #import <objc/runtime.h>
 #import "TRLoader.h"
 #import "TRBoxView.h"
@@ -49,6 +50,14 @@
   NSArray<NSView *> *_primaries;
   int _state;                               /* 0 wide, 1 search button, 2 icon-only primaries */
   NSMapTable *_saved;                       /* primary button -> @[ imagePosition, tooltip ] */
+  /* Overflow (below the icon-only step): the buttons that can go into
+     the more menu, in the order they go (end group last first, then the
+     start group), the more button's wrap, how many are in, and which
+     ones the overflow hid. */
+  NSArray<NSView *> *_overflowable;
+  NSView *_overflowWrap;
+  NSUInteger _overflowed;
+  NSHashTable *_overflowHidden;
 }
 - (BOOL)hasCenterItems;
 /* Its items in visual order, and each one's kind (primary, menu,
@@ -77,6 +86,7 @@
 @implementation TRHeaderBarView
 static const CGFloat kTRHeaderBarSpacing = 6;
 
+static void TRRefitWrap(NSView *wrap, NSView *inner);
 static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 {
   CGFloat w = 0;
@@ -113,14 +123,19 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
   [[NSNotificationCenter defaultCenter] removeObserver: self];
 }
 
+- (BOOL)tr_hasSteps { return _autoField != nil || [_primaries count] > 0 || [_overflowable count] > 0; }
+
 - (NSSize)naturalSize
 {
-  if (_autoField == nil && [_primaries count] == 0) return [self tr_sizeNow];
+  if (![self tr_hasSteps]) return [self tr_sizeNow];
   BOOL was = _laying;
   int st = _state;
+  NSUInteger ov = _overflowed;
   _laying = YES;
   [self tr_setState: 0];
+  [self tr_setOverflow: 0];
   NSSize n = [self tr_sizeNow];
+  [self tr_setOverflow: ov];
   [self tr_setState: st];
   _laying = was;
   return n;
@@ -130,12 +145,108 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 {
   BOOL was = _laying;
   int st = _state;
+  NSUInteger ov = _overflowed;
   _laying = YES;
   [self tr_setState: 2];
+  [self tr_setOverflow: [_overflowable count]];
   NSSize n = [self tr_sizeNow];
+  [self tr_setOverflow: ov];
   [self tr_setState: st];
   _laying = was;
   return n;
+}
+
+/* The first n of _overflowable hidden and in the more menu; the more
+   button shown while any are. */
+- (void)tr_setOverflow:(NSUInteger)n
+{
+  if (_overflowWrap == nil) return;
+  if (_overflowHidden == nil) _overflowHidden = [NSHashTable weakObjectsHashTable];
+  n = MIN(n, [_overflowable count]);
+  for (NSUInteger i = 0; i < [_overflowable count]; i++)
+    {
+      NSView *v = _overflowable[i];
+      if (i < n && ![v isHidden]) { [v setHidden: YES]; [_overflowHidden addObject: v]; }
+      else if (i >= n && [_overflowHidden containsObject: v]) { [v setHidden: NO]; [_overflowHidden removeObject: v]; }
+    }
+  [_overflowWrap setHidden: n == 0];
+  _overflowed = n;
+}
+
+/* The more menu, built from the buttons in it now, in bar order: each
+   item clicks its button (the same action, target and arg). */
+- (NSMenu *)trellisOverflowMenu
+{
+  NSMenu *m = [[NSMenu alloc] initWithTitle: @"More"];
+  [m setAutoenablesItems: NO];
+  for (NSView *v in [self items])
+    {
+      if (![_overflowHidden containsObject: v]) continue;
+      NSButton *b = (NSButton *)[[v subviews] firstObject];
+      if (![b isKindOfClass: [NSButton class]]) continue;
+      NSString *t = [[b title] length] ? [b title] : ([b toolTip] ?: @"");
+      NSMenuItem *it = [[NSMenuItem alloc] initWithTitle: t action: @selector(performClick:) keyEquivalent: @""];
+      [it setTarget: b];
+      [it setEnabled: [b isEnabled]];
+      [m addItem: it];
+    }
+  return m;
+}
+
+- (void)tr_showOverflow:(NSButton *)sender
+{
+  NSMenu *m = [self trellisOverflowMenu];
+  NSEvent *ev = [NSApp currentEvent];
+  /* libs-gui's -popUpMenuPositioningItem: returned at once from a button
+     in a title bar (cromatic-theme): the context-menu path shows it. */
+  if (ev != nil) [NSMenu popUpContextMenu: m withEvent: ev forView: sender];
+}
+
+/* Called once the groups, kinds and slots are set. */
+- (void)tr_installOverflow
+{
+  static NSSet *stay;
+  if (stay == nil) stay = [NSSet setWithObjects: @"primary", @"title", @"search", @"search-button", @"close", @"view-switcher", @"overflow", @"menu", nil];
+  NSMutableArray *startC = [NSMutableArray array], *endC = [NSMutableArray array];
+  NSArray *items = [self items];
+  for (NSUInteger i = 0; i < [items count]; i++)
+    {
+      NSView *v = items[i];
+      NSString *k = _kinds[i], *sl = _slots[i];
+      if ([stay containsObject: k] || [sl isEqualToString: @"title"] || [sl isEqualToString: @"center"]) continue;
+      NSView *inner = [[v subviews] firstObject];
+      if (![inner isKindOfClass: [NSButton class]] || [inner isKindOfClass: [NSPopUpButton class]]) continue;
+      if ([_groups[0] indexOfObjectIdenticalTo: v] != NSNotFound) [startC addObject: v];
+      else if ([_groups[2] indexOfObjectIdenticalTo: v] != NSNotFound) [endC addObject: v];
+    }
+  if ([startC count] + [endC count] == 0) return;
+  NSMutableArray *order = [NSMutableArray array];
+  [order addObjectsFromArray: [[endC reverseObjectEnumerator] allObjects]];
+  [order addObjectsFromArray: [[startC reverseObjectEnumerator] allObjects]];
+  _overflowable = order;
+  NSButton *mb = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 32, 28)];
+  [mb setTitle: @"More"];
+  NSImage *img = TRIconImage(@"more", 16, NO);
+  if (img) { [mb setImage: img]; [mb setImagePosition: NSImageOnly]; }
+  [mb setToolTip: @"More"];
+  [mb setBezelStyle: NSBezelStyleRounded];
+  [mb setIdentifier: @"tr-header-overflow"];
+  [mb setTarget: self];
+  [mb setAction: @selector(tr_showOverflow:)];
+  NSString *hbord = TRKindDirective(@"header-button", @"secondary", @"bordered");
+  if (hbord && ([hbord isEqualToString: @"no"] || [hbord isEqualToString: @"false"])) [mb setBordered: NO];
+  TRBoxView *wrap = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 40, 30)];
+  [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
+  [wrap addSubview: mb];
+  NSString *hcss = TRKindCSS(@"header-button", @"secondary");
+  if ([hcss length]) [wrap setStyleDeclarations: hcss forSubview: mb];
+  TRRefitWrap(wrap, mb);
+  [wrap setHidden: YES];
+  [self addSubview: wrap];
+  _overflowWrap = wrap;
+  _groups[2] = [_groups[2] arrayByAddingObject: wrap];
+  _kinds = [_kinds arrayByAddingObject: @"overflow"];
+  _slots = [_slots arrayByAddingObject: @"end"];
 }
 
 static void TRRefitWrap(NSView *wrap, NSView *inner)
@@ -191,12 +302,14 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
   _state = st;
 }
 
-/* The fewest steps that fit the width. */
+/* The fewest steps that fit the width: the search as its button, the
+   primaries icon-only, then buttons into the more menu one by one. */
 - (void)tr_fit
 {
-  if (_autoField == nil && [_primaries count] == 0) return;
+  if (![self tr_hasSteps]) return;
   CGFloat W = NSWidth([self bounds]);
   [self tr_setState: 0];
+  [self tr_setOverflow: 0];
   if (W <= 0 || [self tr_sizeNow].width <= W + 0.5) return;
   if (_autoField != nil)
     {
@@ -204,6 +317,12 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
       if ([self tr_sizeNow].width <= W + 0.5) return;
     }
   [self tr_setState: 2];
+  if ([self tr_sizeNow].width <= W + 0.5) return;
+  for (NSUInteger n = 1; n <= [_overflowable count]; n++)
+    {
+      [self tr_setOverflow: n];
+      if ([self tr_sizeNow].width <= W + 0.5) return;
+    }
 }
 
 - (NSSize)tr_sizeNow
@@ -973,6 +1092,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
     }
   if (bar->_autoField == nil || bar->_autoButton == nil) bar->_autoField = bar->_autoButton = nil;
   bar->_primaries = prim;
+  [bar tr_installOverflow];
   NSSize n = [bar naturalSize];
   [bar setFrame: NSMakeRect(0, 0, n.width, n.height)];
   return bar;

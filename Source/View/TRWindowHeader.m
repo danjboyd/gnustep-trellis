@@ -1108,6 +1108,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   BOOL _forBar;                    /* placing for the header bar: header-search="auto"'s button too */
   NSString *_title, *_subtitle;
   TRHeaderSearchPanel *_searchPanel;
+  NSSize _searchBoxSize;           /* the field's size in the panel: measured where it lives (bar, toolbar), kept while the panel holds it */
   __weak NSView *_searchButton;
   NSMutableDictionary<NSString *, TRHeaderItemRelay *> *_relays;   /* header-items="native" */
   BOOL _native, _nativeShown;
@@ -1219,15 +1220,23 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       /* In a theme's header bar the field is one of the bar's items: it
          leaves a stand-in, so the bar's refits keep it in the panel. */
       if (_headerBar != nil && [box superview] == _headerBar) [_headerBar tr_lendSearchField];
-      if ([box isKindOfClass: [TRBoxView class]])
+      /* The field's size: measured while it's still where it lives (and
+         after an uninstall, which forgets it); while the panel holds it,
+         the size it was given, not its last layout in the panel. */
+      BOOL inPanel = _searchPanel != nil && [box superview] == [_searchPanel contentView];
+      if (!inPanel || _searchBoxSize.width <= 0)
         {
-          TRBoxView *b = (TRBoxView *)box;
-          [b.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
-          TRRect f = b.node.layoutFrame;
-          [b setFrame: NSMakeRect(0, 0, MAX(200, ceil(f.width)), ceil(f.height))];
-          [b layoutTrellis];
+          if ([box isKindOfClass: [TRBoxView class]])
+            {
+              TRBoxView *b = (TRBoxView *)box;
+              [b.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+              TRRect f = b.node.layoutFrame;
+              [b setFrame: NSMakeRect(0, 0, MAX(200, ceil(f.width)), ceil(f.height))];
+              [b layoutTrellis];
+            }
+          _searchBoxSize = [box frame].size;
         }
-      NSSize sz = [box frame].size;
+      NSSize sz = _searchBoxSize;
       if (_searchPanel == nil)
         {
           _searchPanel = [[TRHeaderSearchPanel alloc] initWithContentRect: NSMakeRect(0, 0, sz.width + 16, sz.height + 16)
@@ -1247,9 +1256,22 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
         }
       TRBoxView *pad = (TRBoxView *)[_searchPanel contentView];
       if ([box superview] != pad) { [box removeFromSuperview]; [pad addSubview: box]; }
-      [_searchPanel setContentSize: NSMakeSize(sz.width + 16, sz.height + 16)];
-      [pad setFrame: NSMakeRect(0, 0, sz.width + 16, sz.height + 16)];
-      [pad layoutTrellis];
+      /* The pad's insets as laid out (its padding, and a border when the
+         theme doesn't draw the panel; at any scale): lay out, see what
+         the field got, and grow the panel by the difference, so the field
+         is exactly sz. 16 is the first guess (padding alone). */
+      NSSize content = NSMakeSize(sz.width + 16, sz.height + 16);
+      for (int pass = 0; pass < 3; pass++)
+        {
+          [_searchPanel setContentSize: content];
+          [pad setFrame: NSMakeRect(0, 0, content.width, content.height)];
+          [pad layoutTrellis];
+          NSSize got = [box frame].size;
+          CGFloat dw = sz.width - got.width, dh = sz.height - got.height;
+          if (fabs(dw) < 0.5 && fabs(dh) < 0.5) break;
+          content.width += dw;
+          content.height += dh;
+        }
       /* Under the search button when it's shown; when the button is in
          the header bar's more menu, under the more control (the bar's, or
          the app's kind="menu" icon="more" hosting it); else under the
@@ -1269,13 +1291,13 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
           NSRect wf = [w frame];
           anchor = NSMakeRect(NSMaxX(wf) - sz.width - 24, NSMaxY(wf) - 40, sz.width, 0);
         }
-      NSPoint origin = NSMakePoint(MIN(NSMinX(anchor), NSMaxX([w frame]) - sz.width - 16), NSMinY(anchor) - sz.height - 16 - 4);
+      NSPoint origin = NSMakePoint(MIN(NSMinX(anchor), NSMaxX([w frame]) - content.width), NSMinY(anchor) - content.height - 4);
       NSScreen *screen = [w screen] ?: [NSScreen mainScreen];
       if (screen != nil)
         {
           NSRect vis = [screen visibleFrame];
-          origin.x = MAX(NSMinX(vis), MIN(origin.x, NSMaxX(vis) - (sz.width + 16)));
-          origin.y = MAX(NSMinY(vis), MIN(origin.y, NSMaxY(vis) - (sz.height + 16)));
+          origin.x = MAX(NSMinX(vis), MIN(origin.x, NSMaxX(vis) - content.width));
+          origin.y = MAX(NSMinY(vis), MIN(origin.y, NSMaxY(vis) - content.height));
         }
       [_searchPanel setFrameOrigin: origin];
       [w addChildWindow: _searchPanel ordered: NSWindowAbove];
@@ -1651,6 +1673,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
 - (void)tr_uninstall
 {
   if (_searchPanel != nil) [_searchPanel tr_close];
+  _searchBoxSize = NSZeroSize;   /* a theme or scale may change before it's next shown */
   NSWindow *w = _installed;
   if (w != nil && [objc_getAssociatedObject(w, &kTRSubtitleOwnerKey) pointerValue] == (__bridge void *)self)
     {

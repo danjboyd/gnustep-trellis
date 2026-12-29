@@ -332,7 +332,7 @@ static CGFloat TRPaneWant(TRSplitPane *p)
       /* collapsed="overlay": a folded pane opens over the content. */
       if (!hidden)
         {
-          if (p->userHidden) { p->userHidden = NO; [self save]; }
+          p->userHidden = NO;
           if (![self isFoldedPaneShown]) [self showFoldedPane];
           return;
         }
@@ -346,7 +346,12 @@ static CGFloat TRPaneWant(TRSplitPane *p)
       [self park: p hidden: eff];
       [self applySizes];
     }
-  [self save];
+  /* Not saved: hiding or showing a pane isn't a size the user chose.
+     Saving here wrote whatever sizes the panes had at that moment over
+     the saved ones: the starting sizes before the first layout, or sizes
+     a small window had squeezed them to (aimanager-next: 971, 616 became
+     320, 380 on switching tables). Only a drag, the keyboard and
+     -setDividerPositions: save. */
   /* The parent box remeasures the split and rebuilds the key-view loop. */
   NSView *sv = [self superview];
   if ([sv isKindOfClass: [TRBoxView class]]) [(TRBoxView *)sv invalidateSubview: self];
@@ -699,6 +704,8 @@ static void TRReadPaneSizing(TRSplitPane *p, TRStyle *st, BOOL row)
     }
 }
 
+/* Saves the pane sizes: called only for sizes the user or the app chose
+   (a drag, the keyboard, -setDividerPositions:). */
 - (void)save
 {
   if (![_autosave length]) return;

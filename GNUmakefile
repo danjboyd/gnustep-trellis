@@ -412,6 +412,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-bench.m -o obj/gui-tests/canvas-bench $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header.m -o obj/gui-tests/header $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-bar.m -o obj/gui-tests/header-bar $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-overflow.m -o obj/gui-tests/header-overflow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/surface-style.m -o obj/gui-tests/surface-style $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast.m -o obj/gui-tests/toast $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast-overpaint.m -o obj/gui-tests/toast-overpaint $(GUI_TEST_LIBS)
@@ -733,6 +734,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/disabled.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-bar > obj/gui-tests/header-bar.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-bar.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-overflow > obj/gui-tests/header-overflow.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-overflow.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/surface-style > obj/gui-tests/surface-style.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/surface-style.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/fold-slide > obj/gui-tests/fold-slide.log 2>&1 || status=1; \

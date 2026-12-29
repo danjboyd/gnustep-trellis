@@ -18,6 +18,24 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail = 1;
 }
 
+/* A colour object against CSS (sRGB) components: on macOS Generic RGB
+   isn't sRGB (gamma 1.8), so a style's #3366cc read there missed
+   (trellis-conformance's 14417 run). Pixels read back from a cached
+   bitmap carry the drawn components as they are; they keep the generic
+   reading, which passed there. */
+static BOOL NearIn(NSColor *c, NSColorSpace *space, CGFloat r, CGFloat g, CGFloat b)
+{
+  NSColor *x = [c colorUsingColorSpace: space];
+  return x && fabs([x redComponent] - r) < 0.02 && fabs([x greenComponent] - g) < 0.02 && fabs([x blueComponent] - b) < 0.02;
+}
+static BOOL NearCSS(NSColor *c, CGFloat r, CGFloat g, CGFloat b)
+{
+#ifdef GNUSTEP
+  return NearIn(c, [NSColorSpace genericRGBColorSpace], r, g, b);
+#else
+  return NearIn(c, [NSColorSpace sRGBColorSpace], r, g, b);
+#endif
+}
 static BOOL Near(NSColor *c, CGFloat r, CGFloat g, CGFloat b)
 {
   NSColor *x = [c colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]];
@@ -65,11 +83,11 @@ int main(void)
       [TRRolePack registerPack: p forTheme: [TRRolePack activeThemeName]];
       me = [TRSurfaceStyle styleForElement: @"message" kind: @"me"];
       Expect("a theme's pack: its background (var() resolved) and text colour",
-             Near(me.backgroundColor, 0.2, 0.4, 0.8) && Near(me.textColor, 1, 1, 1));
+             NearCSS(me.backgroundColor, 0.2, 0.4, 0.8) && NearCSS(me.textColor, 1, 1, 1));
       Expect("...padding 6 12, corners 14 with the bottom-right 4",
              me.padding.top == 6 && me.padding.left == 12 && me.padding.right == 12 && [me cornerRadiusAtIndex: 0] == 14
              && [me cornerRadiusAtIndex: 2] == 4);
-      Expect("...its border, and -tr-theme-style", me.borderWidth == 2 && Near(me.borderColor, 0x10/255.0, 0x20/255.0, 0x40/255.0)
+      Expect("...its border, and -tr-theme-style", me.borderWidth == 2 && NearCSS(me.borderColor, 0x10/255.0, 0x20/255.0, 0x40/255.0)
              && [me.themeStyle isEqual: @"bubble"]);
       Expect("...kinds it doesn't set still come from the fallback", [TRSurfaceStyle styleForElement: @"message" kind: @"code"] != nil);
 

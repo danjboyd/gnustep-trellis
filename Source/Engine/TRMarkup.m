@@ -1468,6 +1468,33 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
           [out addObject: m];
         }
     }
+  /* Header-only kinds (0.14, cromatic-theme #13925): a search field or a
+     view-switcher written directly in a <window-header> also takes the
+     pack's header-field / header-view-switcher kind of the same name
+     (search; default or scope, scope falling back to default). After the
+     element's own kind, so it wins over it; before the author's rules and
+     style=, which still win. A pack without one changes nothing. */
+  TRMarkupElement *hp = e->_parent;
+  if (gTRKindProvider != nil && hp != nil && [hp->_name isEqualToString: @"window-header"])
+    {
+      NSString *he = nil, *hk = nil;
+      if ([e->_name isEqualToString: @"field"] && [e->_attributes[@"kind"] isEqualToString: @"search"])
+        { he = @"header-field"; hk = @"search"; }
+      else if ([e->_name isEqualToString: @"view-switcher"])
+        { he = @"header-view-switcher"; hk = kind; }   /* default or scope (set above) */
+      if (he != nil && hk != nil)
+        {
+          NSString *hd = gTRKindProvider(he, hk);
+          if ([hd length] == 0 && [he isEqualToString: @"header-view-switcher"] && ![hk isEqualToString: @"default"])
+            hd = gTRKindProvider(he, @"default");
+          if ([hd length])
+            {
+              TRMatchedDeclarations *m = [TRMatchedDeclarations new];
+              m->_declarations = hd;
+              [out addObject: m];
+            }
+        }
+    }
   /* dir="rtl" (HTML): direction for the element and, by inheritance, its
      content; style rules and inline styles still override it. */
   NSString *dirAttr = e->_attributes[@"dir"];

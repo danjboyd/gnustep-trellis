@@ -412,6 +412,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-bench.m -o obj/gui-tests/canvas-bench $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header.m -o obj/gui-tests/header $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-bar.m -o obj/gui-tests/header-bar $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-kinds.m -o obj/gui-tests/header-kinds $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-overflow.m -o obj/gui-tests/header-overflow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-narrow.m -o obj/gui-tests/header-narrow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-scroll.m -o obj/gui-tests/focus-scroll $(GUI_TEST_LIBS)
@@ -736,6 +737,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/disabled.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-bar > obj/gui-tests/header-bar.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-bar.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-kinds > obj/gui-tests/header-kinds.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-kinds.log | grep -E "^FAIL|HEADERKINDS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-overflow > obj/gui-tests/header-overflow.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-overflow.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-narrow > obj/gui-tests/header-narrow.log 2>&1 || status=1; \

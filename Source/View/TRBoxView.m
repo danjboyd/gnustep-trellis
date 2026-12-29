@@ -3704,7 +3704,9 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
      or the title bar, in its place. */
   if ([v respondsToSelector: @selector(trellisInstalledKeyViewItems)])
     {
-      for (NSView *item in [(id<TRInstalledKeyViewItems>)v trellisInstalledKeyViewItems]) TRCollectKeyViews(item, out);
+      NSArray *items = [v respondsToSelector: @selector(trellisKeyViewItemsForLoop)]
+        ? [v performSelector: @selector(trellisKeyViewItemsForLoop)] : [(id<TRInstalledKeyViewItems>)v trellisInstalledKeyViewItems];
+      for (NSView *item in items) TRCollectKeyViews(item, out);
       return;
     }
   if ([v isHidden]) return;

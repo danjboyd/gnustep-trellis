@@ -4382,6 +4382,14 @@ static BOOL TRScreenFontsNow(void)
 @end
 #endif
 
+/* The name of an icon-only More menu that has none of its own: the
+   string the action bar's More segment uses, looked up in Trellis's
+   Localizable.strings when an app or bundle supplies one. */
+static NSString *TRHeaderMoreName(void)
+{
+  return [[NSBundle bundleForClass: [TRWindowHeader class]] localizedStringForKey: @"More" value: @"More" table: nil];
+}
+
 @implementation TRLoader
 
 /* The element's white-space, as its unconditional rules and style set it
@@ -7410,6 +7418,17 @@ void TRUpdateThemeTokens(void)
         {
           if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"slot=\"%@\" in <window-header>: use title, start, center or end", slot);
           return nil;
+        }
+      /* An icon-only More menu with no name of the author's (title,
+         a11y-label, tooltip): "More", its accessible name and tooltip,
+         as the action bar's own More segment. */
+      if ([c.attributes[@"icon"] isEqualToString: @"more"] && [cv isKindOfClass: [NSPopUpButton class]]
+          && [[cv tr_accessibilityLabel] length] == 0 && [[cv toolTip] length] == 0 && [c.attributes[@"title"] length] == 0
+          && ([(NSPopUpButton *)cv numberOfItems] == 0 || [[[(NSPopUpButton *)cv itemAtIndex: 0] title] length] == 0))
+        {
+          NSString *more = TRHeaderMoreName();
+          [cv tr_setAccessibilityLabel: more];
+          [cv setToolTip: more];
         }
       [h addItem: wrap kind: isSearch ? @"search" : isSwitcher ? @"view-switcher" : (c.attributes[@"kind"] ?: @"secondary") slot: slot];
     }

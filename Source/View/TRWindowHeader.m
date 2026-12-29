@@ -1066,6 +1066,10 @@ static BOOL TRThemeDrawsPopoverPanels(void)
 }
 
 @interface TRHeaderSearchPanel : NSPanel <GSThemePopoverPanel>
+{
+@public
+  __weak id tr_owner;   /* the header whose field it holds: told when it closes */
+}
 @end
 @implementation TRHeaderSearchPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
@@ -1101,6 +1105,7 @@ static BOOL TRThemeDrawsPopoverPanels(void)
   if (![self isVisible]) return;
   [[self parentWindow] removeChildWindow: self];
   [self orderOut: nil];
+  [tr_owner performSelector: @selector(tr_searchPanelDidClose)];
 }
 @end
 
@@ -1165,6 +1170,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   TRHeaderSearchPanel *_searchPanel;
   NSSize _searchBoxSize;           /* the field's size in the panel: measured where it lives (bar, toolbar), kept while the panel holds it */
   __weak NSView *_searchButton;
+  NSPointerArray *_keyItems;       /* the items the window's key loop last held (weak) */
   NSMutableDictionary<NSString *, TRHeaderItemRelay *> *_relays;   /* header-items="native" */
   BOOL _native, _nativeShown;
   /* Presentation (-placement, -searchPresentation): the search as the
@@ -1258,7 +1264,30 @@ NSString * const TRWindowHeaderPresentationDidChangeNotification = @"TRWindowHea
   [self tr_searchField: &field button: &button];
   _settledSearch = (field == nil && button == nil) ? TRHeaderSearchAbsent : [self tr_searchInBar: bar field: field button: button];
   [self tr_queuePresentationCheck];
+  [self tr_keyItemsMayHaveChanged];
 }
+
+/* The window's key loop holds the header's items it shows (in a header
+   bar or toolbar). Which those are changes without the document's own
+   layout: the bar folds the search to its button or back, the panel
+   borrows the field and closes. The loop is rebuilt at the end of the
+   turn when the set differs from the one it was last built with, so Tab
+   reaches the button standing in for the field and doesn't stop at a
+   field in a closed panel. */
+- (void)tr_keyItemsMayHaveChanged
+{
+  NSArray *now = [self trellisInstalledKeyViewItems];
+  BOOL same = _keyItems != nil && [_keyItems count] == [now count];
+  for (NSUInteger i = 0; same && i < [now count]; i++)
+    if ([_keyItems pointerAtIndex: i] != (__bridge void *)now[i]) same = NO;
+  if (same) return;
+  TRBoxView *root = [self tr_rootBox];
+  if (root == nil) return;
+  [NSObject cancelPreviousPerformRequestsWithTarget: root selector: @selector(recalculateTrellisKeyViewLoop) object: nil];
+  [root performSelector: @selector(recalculateTrellisKeyViewLoop) withObject: nil afterDelay: 0];
+}
+
+- (void)tr_searchPanelDidClose { [self tr_keyItemsMayHaveChanged]; }
 
 /* One check at the end of the turn, whatever changed how often in it:
    a notice only if the final state differs from the last one posted
@@ -1363,7 +1392,19 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
 - (IBAction)showSearch:(id)sender
 {
   NSView *box = _searchFieldItem;
-  if (box == nil) return;
+  if (box == nil)
+    {
+      /* No search button: the field shown inline (bar, toolbar or title
+         bar) takes the keyboard, if it shows. */
+      NSView *inline_ = nil, *button = nil;
+      [self tr_searchField: &inline_ button: &button];
+      NSView *f = [[inline_ subviews] firstObject] ?: inline_;
+      NSWindow *iw = [f window];
+      if (f == nil || iw == nil || [f isHiddenOrHasHiddenAncestor] || ![f acceptsFirstResponder]) return;
+      [iw makeKeyAndOrderFront: nil];
+      [iw makeFirstResponder: f];
+      return;
+    }
   NSView *field = [[box subviews] firstObject];
   if (!_searchPanel || ![self searchShown])
     {
@@ -1395,6 +1436,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
                                                                 styleMask: NSWindowStyleMaskBorderless
                                                                   backing: NSBackingStoreBuffered defer: NO];
           [_searchPanel setReleasedWhenClosed: NO];
+          _searchPanel->tr_owner = self;
           [_searchPanel setHidesOnDeactivate: YES];
           BOOL themed = TRThemeDrawsPopoverPanels();
           if (themed)
@@ -1477,6 +1519,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       [_searchPanel makeKeyAndOrderFront: nil];
     }
   [_searchPanel makeFirstResponder: field];
+  [self tr_keyItemsMayHaveChanged];   /* the field left the window's loop */
 }
 - (NSToolbar *)toolbar { return _toolbar; }
 
@@ -1496,6 +1539,15 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   NSMutableArray *out = [NSMutableArray array];
   for (NSView *item in _items)
     if ([item window] == w && ![item isHiddenOrHasHiddenAncestor]) [out addObject: item];
+  return out;
+}
+
+/* TRBoxView's loop builder: the items it now holds. */
+- (NSArray<NSView *> *)trellisKeyViewItemsForLoop
+{
+  NSArray *out = [self trellisInstalledKeyViewItems];
+  _keyItems = [NSPointerArray weakObjectsPointerArray];
+  for (NSView *v in out) [_keyItems addPointer: (__bridge void *)v];
   return out;
 }
 

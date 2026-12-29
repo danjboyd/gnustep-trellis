@@ -141,8 +141,11 @@ extern NSString * const TRWindowHeaderPresentationDidChangeNotification;
    field and the search button are items; the toolbar shows the field,
    a theme's header bar the field while it fits, else the button. */
 @property (nonatomic) BOOL searchAuto;
-/* Opens the search panel (header-search="button"), the field focused; a
-   no-op otherwise beyond focusing the field. For a Ctrl+K menu item. */
+/* Gives the search field the keyboard, for a Ctrl+K menu item: with a
+   search button (header-search="button", or "auto" folded), opens the
+   search panel with the field focused; otherwise focuses the field where
+   it shows (header bar, toolbar or title bar). Does nothing when the
+   field isn't shown (in the toolbar's own overflow, say). */
 - (IBAction)showSearch:(nullable id)sender;
 /* Whether the search panel is open. */
 @property (nonatomic, readonly) BOOL searchShown;

@@ -1,46 +1,48 @@
 /* Validation follow-up to header-search-overflow (Cromatica's run of
-   7b684664): Escape from the focused editor, the panel's placement at the
-   run's scale (run it with -GSScaleFactor 2 and 1.5 as well as 1), and
-   the folded bar at 420 points. Headless, isolated: a theme header bar in
-   a private Xvfb, no desktop input. Opens are action dispatch, as in
-   header-search-overflow; the keys are events:
-   - IN-PROCESS: an NSEvent keyDown (and keyUp) posted with
-     -[NSApp sendEvent:], so it goes the event path (window -sendEvent:,
-     the field editor's -keyDown:, key bindings);
-   - XSENDEVENT: an X KeyPress/KeyRelease sent with XSendEvent to the
-     panel's X window on the test's own Xvfb. X marks it send_event=True;
-     it is NOT XTEST (no xdotool or libXtst here), so it shows the X
-     backend's path, not a real keyboard's.
-   Each key's delivery is confirmed first (hooks count Escape reaching
-   the panel's -sendEvent: and the text view's -keyDown:, and log the
-   command the key binding ran); a key that never reached the panel is
-   reported UNDELIVERED, a setup failure, not a miss. After each Escape
-   the key window, the panel's visibility and the bar window's first
-   responder are logged; focus is not asserted.
-   Cases:
-   K1. the more-menu route: unmodified Escape (in-process) closes the panel;
-   K2. Option+Escape (in-process) is left to the editor: delivered to it,
-       the panel stays open;
-   K3. Escape while the editor has marked text (composition): the panel
-       stays open;
-   K4. the more-menu route, unmodified Escape by XSendEvent: closes it;
-   K5. the visible search-button route: in-process, then XSendEvent;
-   P1/P2. placement after each open (menu, button), in screen units: the
-       panel's top not above its anchor's bottom and within 12 points of
-       it; the gap from the bar's bottom printed; inside the window
-       across and the screen's visible frame; the field's wrap inside the
-       panel's content bounds at the size it had in the bar;
+   7b684664): the panel's placement at the run's scale (run it with
+   -GSScaleFactor 2 and 1.5 as well as 1), the folded bar at 420 and 300
+   points, and Escape from the focused editor. Headless, isolated: a
+   theme header bar in a private Xvfb, no desktop input. Opens are action
+   dispatch, as in header-search-overflow. Three sections, each in its
+   own fixtures, so one can't mask another:
+   GEOMETRY (no keys):
+   P1/P2. placement after a menu open and a button open, in screen units:
+       the panel's top not above its anchor's bottom and within 12
+       points of it; inside the window across and the screen's visible
+       frame; the field's wrap inside the panel's content bounds at its
+       size in the bar. A panel top above the bar's bottom is reported
+       as OVERLAP (counted, printed in points), even when the anchor
+       checks pass.
    P3. the fallback (header-search="button", the toolbar hidden, so the
        search button isn't in a window; -showSearch: as a Ctrl+K item
        would): inside the window across, its top within 80 points under
-       the window's top; reported NOT EXERCISED if the button stays in a
-       window;
-   O1/O2. a 420-point-wide window (title, then no title), the bar as wide
-       as the frame view's bounds: the more control shown inside the
-       bar, New card in the bar or the more menu, the title truncated,
-       every shown item inside the bar; the window frame, content and
-       bar widths printed (frame versus bounds).
-   Prints HEADERSEARCHKEYS OK. */
+       the window's top; NOT EXERCISED (unsupported) if the button
+       stays in a window.
+   O1/O2. a 420-point window (title, then no title), the bar as wide as
+       the frame view's bounds: the more control shown, New card in the
+       bar or the more menu, every shown item inside the bar and no two
+       overlapping; the window frame, content and bar widths printed.
+   O3. a 300-point window with the title, checked to need truncation
+       (the title's natural width plus the more control's exceeds the
+       bar): the same checks, and the title truncated.
+   X KEYS (before any in-process key; a fresh window each):
+   X1 (menu route), X2 (button route): Escape sent with XSendEvent to the
+       panel's X window on the test's own Xvfb. X marks it
+       send_event=True; it is NOT XTEST (no xdotool or libXtst here).
+   IN-PROCESS KEYS (an NSEvent keyDown/keyUp through -[NSApp sendEvent:]):
+   K1 (menu), K5 (button): Escape closes the panel;
+   K2. Option+Escape is left to the editor, the panel stays open;
+   K3. Escape while the editor composes (a one-character marked range,
+       verified before and after): the panel stays open.
+   For every key: the key window and the X input focus are logged on
+   open, after settling, and just before and after the key; hooks count
+   Escape reaching the panel's -sendEvent: and the editor's -keyDown:
+   and log the command the key binding ran. Outcomes: no key window
+   before the key = UNSUPPORTED (counted, never a pass); a key that
+   didn't reach the panel = FAIL (undelivered); reached but the panel
+   still open = FAIL (delivered, unhandled). Focus is logged, not
+   asserted. Prints HEADERSEARCHKEYS OK, or INCOMPLETE (rc 2) when
+   something was unsupported and nothing failed. */
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
 #import <dlfcn.h>
@@ -242,13 +244,63 @@ static NSWindow *Open(NSString *tag, NSView *bar, BOOL menu)
   return ok ? p : nil;
 }
 
-static void Focus(NSString *tag, NSWindow *p, NSView *bar)
+
+static int gUnsup = 0, gOverlap = 0;
+static void Unsupported(NSString *what)
+{
+  printf("UNSUP %s\n", [what UTF8String]);
+  fflush(stdout);
+  gUnsup++;
+}
+
+/* ---- X: a separate connection to the test's own Xvfb (dlopen'd) ---- */
+typedef struct {
+  int type; unsigned long serial; int send_event; void *display;
+  unsigned long window, root, subwindow, time;
+  int x, y, x_root, y_root; unsigned int state, keycode; int same_screen;
+} TKeyEvent;
+typedef union { TKeyEvent key; long pad[24]; } TEvent;
+static void *gDpy;
+static int (*xSend)(void *, unsigned long, int, long, TEvent *);
+static int (*xFlush)(void *);
+static unsigned char (*xCode)(void *, unsigned long);
+static unsigned long (*xRoot)(void *);
+static int (*xFocus)(void *, unsigned long *, int *);
+static BOOL XInit(void)
+{
+  if (gDpy) return YES;
+  void *x = dlopen("libX11.so.6", RTLD_NOW);
+  if (x == NULL) return NO;
+  void *(*xopen)(const char *) = (void *(*)(const char *))dlsym(x, "XOpenDisplay");
+  xSend = (int (*)(void *, unsigned long, int, long, TEvent *))dlsym(x, "XSendEvent");
+  xFlush = (int (*)(void *))dlsym(x, "XFlush");
+  xCode = (unsigned char (*)(void *, unsigned long))dlsym(x, "XKeysymToKeycode");
+  xRoot = (unsigned long (*)(void *))dlsym(x, "XDefaultRootWindow");
+  xFocus = (int (*)(void *, unsigned long *, int *))dlsym(x, "XGetInputFocus");
+  if (xopen && xSend && xFlush && xCode && xRoot && xFocus) gDpy = xopen(NULL);
+  return gDpy != NULL;
+}
+static unsigned long XWin(NSWindow *w)
+{
+#ifdef GNUSTEP
+  if (w != nil) return (unsigned long)[GSCurrentServer() windowDevice: (int)[w windowNumber]];
+#endif
+  return 0;
+}
+
+/* The key window and the X input focus, named against the panel and
+   the bar window. */
+static void Focus(NSString *tag, NSString *when, NSWindow *p, NSView *bar)
 {
   NSWindow *k = [NSApp keyWindow];
-  id bfr = [[bar window] firstResponder];
-  printf("     %s: after: key window %s%s, panel visible %d, bar window key %d, its first responder %s\n", [tag UTF8String],
-         k ? [NSStringFromClass([k class]) UTF8String] : "nil", k == p ? " (the panel)" : (k == [bar window] ? " (the bar window)" : ""),
-         [p isVisible], [[bar window] isKeyWindow], bfr ? [NSStringFromClass([bfr class]) UTF8String] : "nil");
+  unsigned long xf = 0;
+  int rv = 0;
+  if (XInit()) xFocus(gDpy, &xf, &rv);
+  unsigned long xp = XWin(p), xb = XWin([bar window]);
+  printf("     %s %s: key window %s%s; X focus 0x%lx%s; panel visible %d (X 0x%lx), bar window X 0x%lx\n", [tag UTF8String], [when UTF8String],
+         k ? [NSStringFromClass([k class]) UTF8String] : "nil", k == nil ? "" : (k == p ? " (the panel)" : (k == [bar window] ? " (the bar window)" : " (another)")),
+         xf, xf == 0 ? " (none)" : (xf == 1 ? " (PointerRoot)" : (xf == xp ? " (the panel)" : (xf == xb ? " (the bar window)" : " (another)"))),
+         [p isVisible], xp, xb);
 }
 
 static void Arm(void) { gPanelEsc = gEditorEsc = gCancel = 0; gLastCmd = nil; }
@@ -258,7 +310,14 @@ static void Report(NSString *tag)
          [tag UTF8String], gPanelEsc, gEditorEsc, gLastCmd ? [gLastCmd UTF8String] : "(none)", gCancel);
 }
 
-/* An in-process key: keyDown and keyUp through -[NSApp sendEvent:]. */
+/* Settles after an open, logging focus on open and after. */
+static void Settle(NSString *tag, NSWindow *p, NSView *bar)
+{
+  Focus(tag, @"on open", p, bar);
+  for (int i = 0; i < 6; i++) Turn();
+  Focus(tag, @"settled", p, bar);
+}
+
 static void PostKey(NSWindow *p, NSUInteger mods)
 {
   for (int up = 0; up < 2; up++)
@@ -270,68 +329,48 @@ static void PostKey(NSWindow *p, NSUInteger mods)
     }
   Turn();
 }
-
-/* ---- XSendEvent (not XTEST) to the panel's X window ---- */
-typedef struct {
-  int type; unsigned long serial; int send_event; void *display;
-  unsigned long window, root, subwindow, time;
-  int x, y, x_root, y_root; unsigned int state, keycode; int same_screen;
-} TKeyEvent;
-typedef union { TKeyEvent key; long pad[24]; } TEvent;
 static BOOL XKey(NSString *tag, NSWindow *p)
 {
-  static void *(*xopen)(const char *); static int (*send)(void *, unsigned long, int, long, TEvent *);
-  static int (*flush)(void *); static unsigned char (*code)(void *, unsigned long); static unsigned long (*rootw)(void *);
-  static void *dpy;
-  if (dpy == NULL)
-    {
-      void *x = dlopen("libX11.so.6", RTLD_NOW);
-      if (x)
-        {
-          xopen = (void *(*)(const char *))dlsym(x, "XOpenDisplay");
-          send = (int (*)(void *, unsigned long, int, long, TEvent *))dlsym(x, "XSendEvent");
-          flush = (int (*)(void *))dlsym(x, "XFlush");
-          code = (unsigned char (*)(void *, unsigned long))dlsym(x, "XKeysymToKeycode");
-          rootw = (unsigned long (*)(void *))dlsym(x, "XDefaultRootWindow");
-        }
-      if (xopen && send && flush && code && rootw) dpy = xopen(NULL);
-    }
-  unsigned long xw = 0;
-#ifdef GNUSTEP
-  xw = (unsigned long)[GSCurrentServer() windowDevice: (int)[p windowNumber]];
-#endif
-  printf("     %s: XSendEvent (send_event=True, not XTEST): display %p, panel X window 0x%lx\n", [tag UTF8String], dpy, xw);
-  if (dpy == NULL || xw == 0) { printf("     %s: UNDELIVERED (no X connection or window)\n", [tag UTF8String]); return NO; }
+  unsigned long xw = XWin(p);
+  printf("     %s: XSendEvent (send_event=True, not XTEST): display %p, panel X window 0x%lx\n", [tag UTF8String], gDpy, xw);
+  if (!XInit() || xw == 0) return NO;
   for (int up = 0; up < 2; up++)
     {
       TEvent ev;
       memset(&ev, 0, sizeof ev);
       ev.key.type = up ? 3 : 2;   /* KeyRelease : KeyPress */
-      ev.key.display = dpy;
+      ev.key.display = gDpy;
       ev.key.window = xw;
-      ev.key.root = rootw(dpy);
+      ev.key.root = xRoot(gDpy);
       ev.key.x = ev.key.y = ev.key.x_root = ev.key.y_root = 1;
-      ev.key.keycode = code(dpy, 0xff1b);   /* XK_Escape */
+      ev.key.keycode = xCode(gDpy, 0xff1b);   /* XK_Escape */
       ev.key.same_screen = 1;
-      send(dpy, xw, 1, up ? (1L << 1) : (1L << 0), &ev);
+      xSend(gDpy, xw, 1, up ? (1L << 1) : (1L << 0), &ev);
     }
-  flush(dpy);
+  xFlush(gDpy);
   for (int i = 0; i < 6; i++) Turn();
   return YES;
 }
 
-/* Classifies an Escape that should close the panel. */
-static void ExpectClosed(NSString *tag, NSWindow *p, NSView *bar)
+/* One Escape that should close the panel: x=YES by XSendEvent. */
+static void EscapeCloses(NSString *tag, NSWindow *p, NSView *bar, BOOL x)
 {
-  Report(tag);
-  Focus(tag, p, bar);
-  if (gPanelEsc == 0)
+  Focus(tag, @"before the key", p, bar);
+  if ([NSApp keyWindow] == nil)
     {
-      printf("     %s: UNDELIVERED: Escape never reached the panel (a setup failure, not a miss)\n", [tag UTF8String]);
-      Expect([NSString stringWithFormat: @"%@: the Escape was delivered to the panel", tag], NO);
+      Unsupported([NSString stringWithFormat: @"%@: no key window before the key (the X backend drops keys then); not sent", tag]);
       return;
     }
-  Expect([NSString stringWithFormat: @"%@: delivered; Escape closes the panel", tag], ![p isVisible]);
+  Arm();
+  BOOL sent = x ? XKey(tag, p) : (PostKey(p, 0), YES);
+  Focus(tag, @"after the key", p, bar);
+  Report(tag);
+  if (!sent) { Unsupported([NSString stringWithFormat: @"%@: no X connection or panel X window", tag]); return; }
+  if (gPanelEsc == 0)
+    Expect([NSString stringWithFormat: @"%@: UNDELIVERED: the Escape never reached the panel", tag], NO);
+  else
+    Expect([NSString stringWithFormat: @"%@: delivered; %@", tag, [p isVisible] ? @"UNHANDLED: the panel is still open" : @"the panel closed"],
+           ![p isVisible]);
 }
 
 static void Placement(NSString *tag, NSWindow *p, NSView *bar, NSView *anchor, NSSize wrapInBar)
@@ -347,6 +386,11 @@ static void Placement(NSString *tag, NSWindow *p, NSView *bar, NSView *anchor, N
   printf("     %s: gap under the anchor %.1f (%.1f pt), under the bar's bottom %.1f (%.1f pt); content bounds %s, wrap %s (in the bar %s)\n",
          [tag UTF8String], ga, ga / s, gb, gb / s, [NSStringFromRect(cb) UTF8String], [NSStringFromRect(wr) UTF8String],
          [NSStringFromSize(wrapInBar) UTF8String]);
+  if (gb < -0.5)
+    {
+      printf("OVERLAP %s: the panel's top is %.1f pt above the bar's bottom\n", [tag UTF8String], -gb / s);
+      gOverlap++;
+    }
   Expect([NSString stringWithFormat: @"%@: the panel's top not above its anchor's bottom", tag], anchor != nil && ga >= -0.5);
   Expect([NSString stringWithFormat: @"%@: ...and within 12 points under it", tag], anchor != nil && ga <= 12 * s + 0.5);
   Expect([NSString stringWithFormat: @"%@: inside the window across", tag], NSMinX(pf) >= NSMinX(wf) - 0.5 && NSMaxX(pf) <= NSMaxX(wf) + 0.5);
@@ -358,9 +402,23 @@ static void Placement(NSString *tag, NSWindow *p, NSView *bar, NSView *anchor, N
 
 static void Close(NSWindow *p) { if ([p isVisible]) { [(id)p cancelOperation: nil]; Turn(); } }
 
-static void Overflow(NSString *tag, BOOL title)
+/* A bar folded to the menu (menu=YES) or the search button, measured
+   wide first: returns the bar, wrapInBar set; nil if no such width. */
+static NSView *Folded(NSString *tag, BOOL menu, NSSize *wrapInBar)
 {
-  NSView *bar = Bar(Doc(title), 420);
+  NSView *bar = Bar(Doc(YES), 1000);
+  SetBarWidth(bar, [bar naturalSize].width);
+  Turn();
+  *wrapInBar = [[FindIn(bar, @"goF") superview] frame].size;
+  CGFloat W = FoldWidth(bar, menu);
+  printf("     %s: natural %.0f, folded (%s) from %.0f\n", [tag UTF8String], [bar naturalSize].width, menu ? "into the menu" : "to the button", W);
+  Expect([NSString stringWithFormat: @"%@: a width with the search %@", tag, menu ? @"button in the menu" : @"button shown"], W > 0);
+  return W > 0 ? bar : nil;
+}
+
+static void Overflow(NSString *tag, BOOL title, CGFloat width, BOOL truncation)
+{
+  NSView *bar = Bar(Doc(title), width);
   NSWindow *w = [bar window];
   CGFloat W = NSWidth([[bar superview] bounds]);
   SetBarWidth(bar, W);
@@ -372,23 +430,33 @@ static void Overflow(NSString *tag, BOOL title)
   printf("     %s: scale %.2f; window frame width %.1f, content bounds width %.1f, frame view bounds width %.1f, bar frame width %.1f, bounds width %.1f; natural %.1f, keeping primaries %.1f\n",
          [tag UTF8String], Scale(w), NSWidth([w frame]), NSWidth([[w contentView] bounds]), W, NSWidth([bar frame]), NSWidth([bar bounds]),
          [bar naturalSize].width, [bar minimumSizeKeepingPrimaries].width);
-  BOOL inside = YES;
+  NSMutableArray *rects = [NSMutableArray array];
+  BOOL inside = YES, apart = YES;
   for (NSView *item in [bar items])
     if (Shown(item, bar))
       {
         NSRect r = [item convertRect: [item bounds] toView: bar];
         printf("     %s: shown %s %s\n", [tag UTF8String], [[item identifier] ?: NSStringFromClass([item class]) UTF8String], [NSStringFromRect(r) UTF8String]);
-        if (NSMinX(r) < -0.5 || NSMaxX(r) > NSWidth([bar bounds]) + 0.5) inside = NO;
+        if (NSMinX(r) < -0.5 || NSMaxX(r) > NSWidth([bar bounds]) + 0.5 || NSMinY(r) < -0.5 || NSMaxY(r) > NSHeight([bar bounds]) + 0.5) inside = NO;
+        for (NSValue *v in rects) if (NSIntersectsRect(NSInsetRect(r, 0.5, 0.5), NSInsetRect([v rectValue], 0.5, 0.5))) apart = NO;
+        [rects addObject: [NSValue valueWithRect: r]];
       }
+  NSRect mr = more ? [more convertRect: [more bounds] toView: bar] : NSZeroRect;
+  printf("     %s: more control %s, New card %s\n", [tag UTF8String], [NSStringFromRect(mr) UTF8String],
+         Shown(plus, bar) ? "in the bar" : (plusInMenu ? "in the more menu" : "missing"));
   Expect([NSString stringWithFormat: @"%@: the more control shown inside the bar", tag],
-         Shown(more, bar) && NSContainsRect(NSInsetRect([bar bounds], -0.5, -0.5), [more convertRect: [more bounds] toView: bar]));
+         Shown(more, bar) && NSContainsRect(NSInsetRect([bar bounds], -0.5, -0.5), mr));
   Expect([NSString stringWithFormat: @"%@: New card in the bar or the more menu", tag], Shown(plus, bar) || plusInMenu);
   Expect([NSString stringWithFormat: @"%@: every shown item inside the bar", tag], inside);
-  if (title)
+  Expect([NSString stringWithFormat: @"%@: no two shown items overlap", tag], apart);
+  if (truncation)
     {
       CGFloat nat = [[(NSControl *)tm cell] cellSize].width;
-      printf("     %s: title %.1f wide, natural %.1f\n", [tag UTF8String], NSWidth([tm frame]), nat);
-      Expect([NSString stringWithFormat: @"%@: the title shown and truncated", tag], Shown(tm, bar) && NSWidth([tm frame]) < nat - 0.5);
+      BOOL needs = nat + NSWidth(mr) > NSWidth([bar bounds]);
+      printf("     %s: title %.1f wide, natural %.1f; natural + more control %.1f against the bar's %.1f\n", [tag UTF8String],
+             NSWidth([tm frame]), nat, nat + NSWidth(mr), NSWidth([bar bounds]));
+      if (!needs) Unsupported([NSString stringWithFormat: @"%@: NOT EXERCISED: the title fits without truncation", tag]);
+      else Expect([NSString stringWithFormat: @"%@: the title shown and truncated", tag], Shown(tm, bar) && NSWidth([tm frame]) < nat - 0.5);
     }
 }
 
@@ -405,87 +473,23 @@ int main(void)
                     && Hook([NSTextView class], @selector(doCommandBySelector:), (IMP)HookEditorCommand, &gEditorCommand)
                     && Hook(pc, @selector(cancelOperation:), (IMP)HookPanelCancel, &gPanelCancel);
       Expect(@"the delivery hooks are in place", hooked);
+      printf("     X connection for focus and XSendEvent: %s\n", XInit() ? "yes" : "no");
       UsePack(@"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: 130px</kind>");
+      NSSize wrapInBar;
+      NSView *bar;
+      NSWindow *p;
 
-      /* K1-K4, P1: the more-menu route. */
-      {
-        NSView *bar = Bar(Doc(YES), 1000);
-        SetBarWidth(bar, [bar naturalSize].width);
-        Turn();
-        NSSize wrapInBar = [[FindIn(bar, @"goF") superview] frame].size;
-        CGFloat W = FoldWidth(bar, YES);
-        printf("     menu route: natural %.0f, folded into the menu from %.0f\n", [bar naturalSize].width, W);
-        Expect(@"menu route: a width with the search button in the menu", W > 0);
-        NSWindow *p = W > 0 ? Open(@"K1", bar, YES) : nil;
-        if (p)
-          {
-            Placement(@"P1", p, bar, FindIn(bar, @"tr-header-overflow"), wrapInBar);
-            Arm(); PostKey(p, 0);
-            ExpectClosed(@"K1 (in-process Escape)", p, bar);
-            Close(p);
-          }
-        p = W > 0 ? Open(@"K2", bar, YES) : nil;
-        if (p)
-          {
-            Arm(); PostKey(p, NSAlternateKeyMask);
-            Report(@"K2 (in-process Option+Escape)");
-            Focus(@"K2", p, bar);
-            Expect(@"K2: Option+Escape delivered to the editor, the panel still open", gPanelEsc > 0 && gEditorEsc > 0 && [p isVisible]);
-            Close(p);
-          }
-        p = W > 0 ? Open(@"K3", bar, YES) : nil;
-        if (p)
-          {
-            NSTextView *tv = (NSTextView *)[p firstResponder];
-            [tv setMarkedText: @"k" selectedRange: NSMakeRange([[tv string] length], 0)];
-            BOOL marked = [tv hasMarkedText];
-            Arm(); PostKey(p, 0);
-            Report(@"K3 (in-process Escape, composing)");
-            Focus(@"K3", p, bar);
-            printf("     K3: marked text before the key %d, after %d\n", marked, [tv hasMarkedText]);
-            Expect(@"K3: the editor had marked text", marked);
-            Expect(@"K3: Escape while composing delivered, the panel still open", gPanelEsc > 0 && [p isVisible]);
-            if ([tv hasMarkedText]) [tv unmarkText];
-            Close(p);
-          }
-        p = W > 0 ? Open(@"K4", bar, YES) : nil;
-        if (p)
-          {
-            Arm();
-            if (XKey(@"K4", p)) ExpectClosed(@"K4 (XSendEvent Escape)", p, bar);
-            else Expect(@"K4: the XSendEvent Escape was delivered to the panel", NO);
-            Close(p);
-          }
-      }
-
-      /* K5, P2: the visible search-button route. */
-      {
-        NSView *bar = Bar(Doc(YES), 1000);
-        SetBarWidth(bar, [bar naturalSize].width);
-        Turn();
-        NSSize wrapInBar = [[FindIn(bar, @"goF") superview] frame].size;
-        CGFloat W = FoldWidth(bar, NO);
-        printf("     button route: the search button shown from %.0f\n", W);
-        Expect(@"button route: a width with the search button shown", W > 0);
-        NSWindow *p = W > 0 ? Open(@"K5", bar, NO) : nil;
-        if (p)
-          {
-            Placement(@"P2", p, bar, FindIn(bar, @"tr-header-search-button"), wrapInBar);
-            Arm(); PostKey(p, 0);
-            ExpectClosed(@"K5 (in-process Escape)", p, bar);
-            Close(p);
-          }
-        p = W > 0 ? Open(@"K5 X", bar, NO) : nil;
-        if (p)
-          {
-            Arm();
-            if (XKey(@"K5 X", p)) ExpectClosed(@"K5 X (XSendEvent Escape)", p, bar);
-            else Expect(@"K5 X: the XSendEvent Escape was delivered to the panel", NO);
-            Close(p);
-          }
-      }
-
-      /* P3: the fallback, no anchor. */
+      printf("---- GEOMETRY\n");
+      if ((bar = Folded(@"P1", YES, &wrapInBar)) && (p = Open(@"P1", bar, YES)))
+        {
+          Placement(@"P1", p, bar, FindIn(bar, @"tr-header-overflow"), wrapInBar);
+          Close(p);
+        }
+      if ((bar = Folded(@"P2", NO, &wrapInBar)) && (p = Open(@"P2", bar, NO)))
+        {
+          Placement(@"P2", p, bar, FindIn(bar, @"tr-header-search-button"), wrapInBar);
+          Close(p);
+        }
       {
         gSearchMode = @"button";
         UsePack(@"");
@@ -516,15 +520,14 @@ int main(void)
           }
         [[w toolbar] setVisible: NO];
         Turn();
-        BOOL exercised = header != nil && (sb == nil || [sb window] == nil || [sb isHiddenOrHasHiddenAncestor]);
         printf("     P3: toolbar %p hidden, search button %p in a window %d\n", (__bridge void *)[w toolbar], (__bridge void *)sb, [sb window] != nil);
-        if (!exercised)
-          printf("     P3: NOT EXERCISED (the search button stays in a window)\n");
+        if (header == nil || (sb != nil && [sb window] != nil && ![sb isHiddenOrHasHiddenAncestor]))
+          Unsupported(@"P3: NOT EXERCISED: the search button stays in a window");
         else
           {
             [header showSearch: nil];
             Turn();
-            NSWindow *p = Panel(w);
+            p = Panel(w);
             CGFloat s = Scale(w);
             NSRect pf = [p frame], wf = [w frame];
             printf("     P3: scale %.2f; panel %s, window %s; under the window's top by %.1f (%.1f pt), left of its right by %.1f\n", s,
@@ -538,14 +541,82 @@ int main(void)
         gSearchMode = @"auto";
         UsePack(@"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: 130px</kind>");
       }
+      Overflow(@"O1 (title, 420)", YES, 420, NO);
+      Overflow(@"O2 (no title, 420)", NO, 420, NO);
+      Overflow(@"O3 (title, 300)", YES, 300, YES);
 
-      /* O1, O2: 420 points wide. */
-      Overflow(@"O1 (title, 420)", YES);
-      Overflow(@"O2 (no title, 420)", NO);
+      printf("---- X KEYS\n");
+      if ((bar = Folded(@"X1", YES, &wrapInBar)) && (p = Open(@"X1", bar, YES)))
+        {
+          Settle(@"X1", p, bar);
+          EscapeCloses(@"X1 (XSendEvent Escape, menu route)", p, bar, YES);
+          Close(p);
+        }
+      if ((bar = Folded(@"X2", NO, &wrapInBar)) && (p = Open(@"X2", bar, NO)))
+        {
+          Settle(@"X2", p, bar);
+          EscapeCloses(@"X2 (XSendEvent Escape, button route)", p, bar, YES);
+          Close(p);
+        }
+
+      printf("---- IN-PROCESS KEYS\n");
+      if ((bar = Folded(@"K1", YES, &wrapInBar)) && (p = Open(@"K1", bar, YES)))
+        {
+          Settle(@"K1", p, bar);
+          EscapeCloses(@"K1 (in-process Escape, menu route)", p, bar, NO);
+          Close(p);
+        }
+      if ((bar = Folded(@"K5", NO, &wrapInBar)) && (p = Open(@"K5", bar, NO)))
+        {
+          Settle(@"K5", p, bar);
+          EscapeCloses(@"K5 (in-process Escape, button route)", p, bar, NO);
+          Close(p);
+        }
+      if ((bar = Folded(@"K2", YES, &wrapInBar)) && (p = Open(@"K2", bar, YES)))
+        {
+          Settle(@"K2", p, bar);
+          Focus(@"K2", @"before the key", p, bar);
+          if ([NSApp keyWindow] == nil) Unsupported(@"K2: no key window before the key; not sent");
+          else
+            {
+              Arm(); PostKey(p, NSAlternateKeyMask);
+              Focus(@"K2", @"after the key", p, bar);
+              Report(@"K2 (in-process Option+Escape)");
+              Expect(@"K2: Option+Escape delivered to the editor, the panel still open", gPanelEsc > 0 && gEditorEsc > 0 && [p isVisible]);
+            }
+          Close(p);
+        }
+      if ((bar = Folded(@"K3", YES, &wrapInBar)) && (p = Open(@"K3", bar, YES)))
+        {
+          Settle(@"K3", p, bar);
+          NSTextView *tv = (NSTextView *)[p firstResponder];
+          NSUInteger len = [[tv string] length];
+          [tv insertText: @"k"];
+          [tv setMarkedText: @"k" selectedRange: NSMakeRange(len, 1)];
+          NSRange mk = [tv markedRange];
+          BOOL marked = [tv hasMarkedText] && mk.location == len && mk.length == 1 && [[tv string] hasSuffix: @"k"];
+          printf("     K3: string \"%s\", marked range {%lu, %lu}\n", [[tv string] UTF8String], (unsigned long)mk.location, (unsigned long)mk.length);
+          Expect(@"K3: the editor composes: a one-character marked range at the end", marked);
+          Focus(@"K3", @"before the key", p, bar);
+          if ([NSApp keyWindow] == nil) Unsupported(@"K3: no key window before the key; not sent");
+          else if (marked)
+            {
+              Arm(); PostKey(p, 0);
+              Focus(@"K3", @"after the key", p, bar);
+              Report(@"K3 (in-process Escape, composing)");
+              NSRange after = [tv markedRange];
+              printf("     K3: after: string \"%s\", marked %d {%lu, %lu}\n", [[tv string] UTF8String], [tv hasMarkedText],
+                     (unsigned long)after.location, (unsigned long)after.length);
+              Expect(@"K3: Escape while composing delivered, the panel still open", gPanelEsc > 0 && [p isVisible]);
+            }
+          if ([tv hasMarkedText]) [tv unmarkText];
+          Close(p);
+        }
 
       for (NSWindow *w in gWindows) [w close];
       UsePack(nil);
     }
-  printf(gFail ? "HEADERSEARCHKEYS FAIL\n" : "HEADERSEARCHKEYS OK\n");
-  return gFail ? 1 : 0;
+  printf("     unsupported %d, overlap %d, failures %d\n", gUnsup, gOverlap, gFail);
+  printf(gFail ? "HEADERSEARCHKEYS FAIL\n" : (gUnsup ? "HEADERSEARCHKEYS INCOMPLETE\n" : "HEADERSEARCHKEYS OK\n"));
+  return gFail ? 1 : (gUnsup ? 2 : 0);
 }

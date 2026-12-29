@@ -68,6 +68,13 @@
   NSView *_titleWrap;
   CGFloat _titleNatural, _titleCap;
   NSString *_titleTip;
+  /* -naturalSize, -compactSize and -minimumSize, worked out together and
+     kept until an item changes (cromatic-theme asks them while drawing and
+     from inside our own layout, where re-running the steps is unsafe).
+     Keyed on which items the app or theme has hidden. */
+  NSSize _mNatural, _mCompact, _mMinimum;
+  BOOL _mValid;
+  NSString *_mKey;
 }
 - (BOOL)hasCenterItems;
 /* Its items in visual order, and each one's kind (primary, menu,
@@ -147,6 +154,41 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
   [[NSNotificationCenter defaultCenter] removeObserver: self];
 }
 
+/* Which items are hidden by someone else (not the steps): a theme hiding
+   the title item it draws itself changes every measure. */
+- (NSString *)tr_measureKey
+{
+  NSMutableString *k = [NSMutableString string];
+  for (int g = 0; g < 3; g++)
+    for (NSView *v in _groups[g])
+      {
+        if (v == _autoField || v == _autoButton || v == _overflowWrap
+            || [_overflowable indexOfObjectIdenticalTo: v] != NSNotFound) continue;
+        [k appendString: [v isHidden] ? @"1" : @"0"];
+      }
+  return k;
+}
+
+- (void)tr_invalidateMeasures { _mValid = NO; }
+
+- (void)tr_updateMeasures
+{
+  NSString *key = [self tr_measureKey];
+  if (_mValid && [key isEqualToString: _mKey]) return;
+  /* Inside our own layout the steps are half done: keep the last values
+     rather than run them again under it. */
+  if (_laying && _mKey != nil) return;
+  _mNatural = [self tr_measureNaturalSize];
+  _mCompact = [self tr_measureCompactSize];
+  _mMinimum = [self tr_measureMinimumSize];
+  _mKey = key;
+  _mValid = YES;
+}
+
+- (NSSize)naturalSize { [self tr_updateMeasures]; return _mNatural; }
+- (NSSize)compactSize { [self tr_updateMeasures]; return _mCompact; }
+- (NSSize)minimumSize { [self tr_updateMeasures]; return _mMinimum; }
+
 - (BOOL)tr_hasSteps { return _autoField != nil || [_primaries count] > 0 || [_overflowable count] > 0 || _titleWrap != nil; }
 
 static const CGFloat kTRHeaderTitleMin = 90;
@@ -185,7 +227,7 @@ static const CGFloat kTRHeaderTitleMin = 90;
     }
   _titleCap = cap;
 }
-- (NSSize)naturalSize
+- (NSSize)tr_measureNaturalSize
 {
   if (![self tr_hasSteps]) return [self tr_sizeNow];
   BOOL was = _laying;
@@ -208,7 +250,7 @@ static const CGFloat kTRHeaderTitleMin = 90;
    only): nothing overflowed, the title item whole. A theme that draws
    the title itself caps it against this (cromatic-theme). Like
    -minimumSize, it doesn't depend on the current width. */
-- (NSSize)compactSize
+- (NSSize)tr_measureCompactSize
 {
   int st = _state;
   NSUInteger ov = _overflowed;
@@ -226,7 +268,7 @@ static const CGFloat kTRHeaderTitleMin = 90;
   return n;
 }
 
-- (NSSize)minimumSize
+- (NSSize)tr_measureMinimumSize
 {
   BOOL was = _laying;
   int st = _state;
@@ -362,6 +404,7 @@ static const CGFloat kTRHeaderTitleMin = 90;
 /* Called once the groups, kinds and slots are set. */
 - (void)tr_installOverflow
 {
+  [self tr_invalidateMeasures];
   static NSSet *stay;
   if (stay == nil) stay = [NSSet setWithObjects: @"primary", @"title", @"search", @"search-button", @"close", @"view-switcher", @"overflow", @"menu", nil];
   NSMutableArray *startC = [NSMutableArray array], *endC = [NSMutableArray array], *switchers = [NSMutableArray array];
@@ -500,6 +543,8 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
   [self tr_setOverflow: 0];
   [self tr_setTitleCap: 0];
   [self tr_setState: 0];
+  /* The title's text can change (aimanager-next: the agent's name). */
+  if (_titleWrap != nil) _titleNatural = NSWidth([_titleWrap frame]);
   if (W <= 0 || [self tr_sizeNow].width <= W + 0.5) return;
   if (_autoField != nil)
     {
@@ -553,6 +598,7 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
 - (void)tr_itemsChanged
 {
   if (_laying) return;
+  [self tr_invalidateMeasures];
   [self tr_layout];
   NSWindow *w = [self window];
   if ([w respondsToSelector: @selector(headerViewNeedsLayout:)])

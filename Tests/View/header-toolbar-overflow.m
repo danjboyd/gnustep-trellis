@@ -1,0 +1,253 @@
+/* A header in the toolbar (a plain window: no theme hosts it) keeps Tab
+   on what the toolbar shows as the window narrows and widens, and its
+   search field comes back to the toolbar when the search panel closes
+   (headless). The header is AIManager Next's (a long title menu, a
+   view-switcher, a 280 pt search field in slot="center" with
+   header-search="auto", a "New card" primary, an icon-only more menu).
+   Steps: W1 1200 pt (all fit), N1 760 pt (the search, New card and more
+   go to the toolbar's own overflow), the panel opened with -showSearch:
+   and closed, W2 1200 pt, N2 760 pt with the panel opened and closed
+   again, W3 1200 pt.
+   At each width (after the resize settles):
+   T1 a Tab keyDown sent to the window at each step from the body field
+      (at most 24) gives the keyboard only to controls the user can see
+      (some area showing, and in -[NSToolbar visibleItems]);
+   T2 ...and to every shown, focusable control, once, before the body
+      has it again;
+   T3 a control that had the keyboard and still shows keeps it across
+      the resize (the title menu, focused before each resize);
+   W  at 1200: -showSearch: focuses the field in the toolbar, no panel.
+   After each panel close:
+   P1 the field is back in the window, in the toolbar's search item, at
+      the size it had there;
+   P2 the panel's close didn't give the field the keyboard;
+   P3 the panel reopens and its field takes the keyboard.
+   Whether GNUstep's own overflow menu reaches a view item is not
+   tested (unknown). Prints HEADERTOOLBAR OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRRoles.h"
+#import "TRWindowHeader.h"
+
+static int gFail = 0;
+static void Expect(const char *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+@interface Owner : NSObject
+@end
+@implementation Owner
+- (void)switchView:(id)s { (void)s; }
+- (void)rename:(id)s { (void)s; }
+- (void)openSettings:(id)s { (void)s; }
+- (void)newCard:(id)s { (void)s; }
+@end
+
+static void Pump(void)
+{
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 0.05];
+  NSEvent *e;
+  while ((e = [NSApp nextEventMatchingMask: NSAnyEventMask untilDate: until inMode: NSDefaultRunLoopMode dequeue: YES]))
+    [NSApp sendEvent: e];
+  [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.01]];
+}
+static void Settle(void) { for (int i = 0; i < 6; i++) Pump(); }
+
+static NSView *FindIn(NSView *root, NSString *ident)
+{
+  if ([[root identifier] isEqual: ident]) return root;
+  for (NSView *s in [root subviews])
+    {
+      NSView *f = FindIn(s, ident);
+      if (f) return f;
+    }
+  return nil;
+}
+static id Responder(NSWindow *w)
+{
+  id fr = [w firstResponder];
+  if ([fr isKindOfClass: [NSText class]] && [(NSText *)fr isFieldEditor]) fr = [(NSText *)fr delegate];
+  return fr;
+}
+static NSView *Owning(id r, NSArray *controls)
+{
+  if (![r isKindOfClass: [NSView class]]) return nil;
+  for (NSView *a = r; a != nil; a = [a superview])
+    if ([controls containsObject: a]) return a;
+  return nil;
+}
+
+static NSWindow *gW;
+static NSToolbar *TB(void) { return [gW toolbar]; }
+/* The toolbar item holding a control (its view is the control's wrap). */
+static NSToolbarItem *ItemOf(NSView *c)
+{
+  for (NSToolbarItem *it in [TB() items])
+    if ([it view] && [c isDescendantOf: [it view]]) return it;
+  return nil;
+}
+static BOOL ToolbarShows(NSView *c)
+{
+  NSToolbarItem *it = ItemOf(c);
+  return it != nil && [[TB() visibleItems] containsObject: it];
+}
+static BOOL Shown(NSView *c)
+{
+  if (c == nil || [c window] != gW || ![gW isVisible] || [c isHiddenOrHasHiddenAncestor]) return NO;
+  NSRect v = [c visibleRect];
+  return NSWidth(v) >= 1 && NSHeight(v) >= 1 && ToolbarShows(c);
+}
+
+static void Width(CGFloat W)
+{
+  NSRect f = [gW frame];
+  f.size.width = W;
+  [gW setFrame: f display: YES];
+  Settle();
+}
+
+static void TabWalk(const char *step, CGFloat W, NSView *body, NSArray *controls)
+{
+  char what[200];
+  [gW makeKeyAndOrderFront: nil];
+  [gW makeFirstResponder: body];
+  unichar tab = '\t';
+  NSString *ts = [NSString stringWithCharacters: &tab length: 1];
+  NSMutableArray *got = [NSMutableArray array];
+  BOOL unseen = NO, back = NO;
+  printf("     %s %.0f Tab:", step, W);
+  for (int i = 0; i < 24; i++)
+    {
+      [gW sendEvent: [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                                  windowNumber: [gW windowNumber] context: nil characters: ts
+                   charactersIgnoringModifiers: ts isARepeat: NO keyCode: 23]];
+      id r = Responder(gW);
+      if (r == body) { back = YES; break; }
+      NSView *c = Owning(r, controls);
+      printf(" %s%s", c ? [[c identifier] UTF8String] : [NSStringFromClass([r class]) UTF8String], c && !Shown(c) ? "(unseen)" : "");
+      if (c == nil) continue;
+      if (!Shown(c)) unseen = YES;
+      if ([got lastObject] == c) break;
+      [got addObject: c];
+    }
+  printf("%s\n", back ? " -> body" : " (never back)");
+  snprintf(what, sizeof what, "%s %.0f T1: Tab gives the keyboard only to controls the toolbar shows", step, W);
+  Expect(what, !unseen);
+  NSMutableArray *want = [NSMutableArray array];
+  for (NSView *c in controls) if (Shown(c) && [c acceptsFirstResponder]) [want addObject: c];
+  snprintf(what, sizeof what, "%s %.0f T2: ...to each shown control once, then the body", step, W);
+  Expect(what, back && [got isEqualToArray: want]);
+}
+
+static void ResizeKeepsFocus(const char *step, CGFloat W, NSView *title)
+{
+  char what[200];
+  [gW makeFirstResponder: title];
+  Width(W);
+  snprintf(what, sizeof what, "%s %.0f T3: the title menu, still shown, keeps the keyboard across the resize", step, W);
+  Expect(what, !Shown(title) || Responder(gW) == title);
+}
+
+static void PanelRound(const char *step, TRWindowHeader *hdr, NSView *field, NSView *body)
+{
+  char what[200];
+  NSToolbarItem *home = ItemOf(field);
+  NSSize before = [[home view] frame].size;
+  [gW makeFirstResponder: body];
+  [hdr showSearch: nil];
+  Settle();
+  snprintf(what, sizeof what, "%s P3: the panel opens and its field takes the keyboard", step);
+  Expect(what, [hdr searchShown] && [field window] != gW && Responder([field window]) == field);
+  [hdr performSelector: @selector(tr_searchButtonPressed:) withObject: nil];   /* the button's toggle: closes */
+  Settle();
+  NSToolbarItem *now = ItemOf(field);
+  printf("     %s: after close, field window %s, toolbar item %s, size %.1fx%.1f (was %.1fx%.1f)\n", step,
+         [field window] == gW ? "main" : [field window] ? "other" : "none", now ? [[now itemIdentifier] UTF8String] : "-",
+         NSWidth([[now view] frame]), NSHeight([[now view] frame]), before.width, before.height);
+  snprintf(what, sizeof what, "%s P1: closed, the field is back in the toolbar's search item at its size", step);
+  Expect(what, ![hdr searchShown] && [field window] == gW && now != nil && now == home
+               && fabs(NSWidth([[now view] frame]) - before.width) < 1);
+  snprintf(what, sizeof what, "%s P2: the close didn't give the field the keyboard", step);
+  Expect(what, Responder(gW) != field);
+}
+
+int main(void)
+{
+  @autoreleasepool
+    {
+      [NSApplication sharedApplication];
+      [NSApp finishLaunching];
+      NSError *pe = nil;
+      [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"tbo"} forName: NSArgumentDomain];
+      TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
+        @"<components roles-version=\"%ld\" header-search=\"auto\"></components>", (long)TRRolesVersion] name: @"tbo" error: &pe];
+      [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
+      Owner *o = [Owner new];
+      NSError *e = nil;
+      NSView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+        @"<column><window-header title=\"Agents\">"
+        @"<button id=\"titleM\" no-outlet=\"yes\" kind=\"menu\" slot=\"title\">Hearing data pipeline for the quarterly review<item action=\"rename:\">Rename</item></button>"
+        @"<view-switcher id=\"viewS\" no-outlet=\"yes\" slot=\"start\" action=\"switchView:\"><view-item>Table</view-item><view-item>Build</view-item></view-switcher>"
+        @"<field id=\"goF\" no-outlet=\"yes\" kind=\"search\" slot=\"center\" placeholder=\"Go to a card or agent\" style=\"width: 280px\"/>"
+        @"<button id=\"newB\" no-outlet=\"yes\" kind=\"primary\" icon=\"plus\" action=\"newCard:\">New card</button>"
+        @"<button id=\"moreM\" no-outlet=\"yes\" kind=\"menu\" icon=\"more\" slot=\"end\"><item action=\"openSettings:\">Settings</item></button>"
+        @"</window-header><field id=\"body\" no-outlet=\"yes\" placeholder=\"Body\"/></column>"
+                                                                             name: @"tbo.trellis" error: NULL]
+                                      owner: o options: nil error: &e];
+      if (root == nil) { printf("     load: %s\n", [[e localizedDescription] UTF8String]); Expect("the document loads", NO); return 1; }
+      gW = [[NSWindow alloc] initWithContentRect: NSMakeRect(40, 80, 1200, 240) styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                          backing: NSBackingStoreBuffered defer: NO];
+      [gW setReleasedWhenClosed: NO];
+      [gW setContentView: root];
+      [gW makeKeyAndOrderFront: nil];
+      Settle();
+      TRWindowHeader *hdr = nil;
+      for (NSView *v in [root subviews]) if ([v isKindOfClass: [TRWindowHeader class]]) hdr = (TRWindowHeader *)v;
+      NSView *(^find)(NSString *) = ^NSView *(NSString *ident) {
+        for (NSToolbarItem *it in [TB() items]) { NSView *f = [it view] ? FindIn([it view], ident) : nil; if (f) return f; }
+        return (NSView *)nil;
+      };
+      NSView *title = find(@"titleM"), *seg = find(@"viewS"), *field = find(@"goF"), *nb = find(@"newB"), *more = find(@"moreM");
+      NSView *body = FindIn(root, @"body");
+      BOOL all = hdr && TB() && title && seg && field && nb && more && body;
+      Expect("the header is in the toolbar with every control", all);
+      if (!all) return 1;
+      NSArray *controls = @[ title, seg, field, nb, more ];
+      printf("     scale: window frame %.1f for 1200 requested\n", NSWidth([gW frame]));
+
+      TabWalk("W1", 1200, body, controls);
+      Expect("W1 1200: the search field shows in the toolbar", Shown(field));
+      [gW makeFirstResponder: body];
+      [hdr showSearch: nil];
+      Settle();
+      Expect("W1 1200 W: -showSearch: focuses the field in the toolbar, no panel", ![hdr searchShown] && Responder(gW) == field);
+
+      ResizeKeepsFocus("N1", 760, title);
+      TabWalk("N1", 760, body, controls);
+      PanelRound("N1", hdr, field, body);
+      TabWalk("N1 after the panel", 760, body, controls);
+
+      ResizeKeepsFocus("W2", 1200, title);
+      TabWalk("W2", 1200, body, controls);
+      [gW makeFirstResponder: body];
+      [hdr showSearch: nil];
+      Settle();
+      Expect("W2 1200 W: -showSearch: focuses the field in the toolbar, no panel", ![hdr searchShown] && Responder(gW) == field);
+
+      ResizeKeepsFocus("N2", 760, title);
+      PanelRound("N2", hdr, field, body);
+      TabWalk("N2 after the panel", 760, body, controls);
+      ResizeKeepsFocus("W3", 1200, title);
+      TabWalk("W3", 1200, body, controls);
+
+      [gW setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
+      [gW close];
+      [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+      printf("%s\n", gFail ? "HEADERTOOLBAR FAIL" : "HEADERTOOLBAR OK");
+    }
+  return gFail ? 1 : 0;
+}

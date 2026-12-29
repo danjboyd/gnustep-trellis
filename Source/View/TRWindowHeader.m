@@ -1287,7 +1287,28 @@ NSString * const TRWindowHeaderPresentationDidChangeNotification = @"TRWindowHea
   [root performSelector: @selector(recalculateTrellisKeyViewLoop) withObject: nil afterDelay: 0];
 }
 
-- (void)tr_searchPanelDidClose { [self tr_keyItemsMayHaveChanged]; }
+/* The panel closed. In the toolbar placement, a field the toolbar holds
+   an item for goes back to that item, at the size it had there; focus
+   isn't moved (the panel's ordering out already gave it back). */
+- (void)tr_searchPanelDidClose
+{
+  NSView *box = _searchFieldItem;
+  NSUInteger i = box ? [_items indexOfObjectIdenticalTo: box] : NSNotFound;
+  if (_headerBar == nil && _toolbar != nil && i != NSNotFound && [box superview] == [_searchPanel contentView]
+      && [_order containsObject: [self tr_identifierForItem: i]])
+    {
+      NSString *ident = [self tr_identifierForItem: i];
+      for (NSToolbarItem *it in [_toolbar items])
+        if ([[it itemIdentifier] isEqualToString: ident])
+          {
+            [box removeFromSuperview];
+            if (_searchBoxSize.width > 0) [box setFrameSize: _searchBoxSize];
+            [it setView: box];
+            break;
+          }
+    }
+  [self tr_keyItemsMayHaveChanged];
+}
 
 /* One check at the end of the turn, whatever changed how often in it:
    a notice only if the final state differs from the last one posted
@@ -1400,12 +1421,20 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       [self tr_searchField: &inline_ button: &button];
       NSView *f = [[inline_ subviews] firstObject] ?: inline_;
       NSWindow *iw = [f window];
-      if (f == nil || iw == nil || [f isHiddenOrHasHiddenAncestor] || ![f acceptsFirstResponder]) return;
+      if (![self tr_itemShowsField: inline_ field: f] || ![f acceptsFirstResponder]) return;
       [iw makeKeyAndOrderFront: nil];
       [iw makeFirstResponder: f];
       return;
     }
   NSView *field = [[box subviews] firstObject];
+  /* The toolbar shows the field itself (header-search="auto"): it takes
+     the keyboard there; the panel is for a field it can't show. */
+  if (_headerBar == nil && [box window] == _installed && [self tr_itemShowsField: box field: field] && [field acceptsFirstResponder])
+    {
+      [_installed makeKeyAndOrderFront: nil];
+      [_installed makeFirstResponder: field];
+      return;
+    }
   if (!_searchPanel || ![self searchShown])
     {
       NSWindow *w = _installed ?: [self window];
@@ -1538,7 +1567,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   if (w == nil) return @[];
   NSMutableArray *out = [NSMutableArray array];
   for (NSView *item in _items)
-    if ([item window] == w && ![item isHiddenOrHasHiddenAncestor]) [out addObject: item];
+    if ([item window] == w && ![item isHiddenOrHasHiddenAncestor] && [self tr_toolbarShowsItem: item]) [out addObject: item];
   return out;
 }
 
@@ -1831,6 +1860,43 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   if (_title && !_titleItem) [w setTitle: _title];
   [self tr_claimWindowSubtitle: w];
   _installed = w;
+  /* The toolbar moves items into its own overflow and back as the window
+     narrows and widens: the key loop follows. */
+  [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(tr_toolbarWindowDidResize:)
+                                               name: NSWindowDidResizeNotification object: w];
+}
+
+- (void)tr_toolbarWindowDidResize:(NSNotification *)n
+{
+  (void)n;
+  [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(tr_keyItemsMayHaveChanged) object: nil];
+  [self performSelector: @selector(tr_keyItemsMayHaveChanged) withObject: nil afterDelay: 0];
+}
+
+/* In the toolbar placement, whether the toolbar shows this item (not
+   in its own overflow); YES for an item it doesn't hold. */
+- (BOOL)tr_toolbarShowsItem:(NSView *)item
+{
+  if (_toolbar == nil || _headerBar != nil || [_installed toolbar] != _toolbar) return YES;
+  NSUInteger i = [_items indexOfObjectIdenticalTo: item];
+  if (i == NSNotFound) return YES;
+  NSString *ident = [self tr_identifierForItem: i];
+  if (![_order containsObject: ident]) return YES;
+  if (![_toolbar respondsToSelector: @selector(visibleItems)]) return YES;
+  for (NSToolbarItem *it in [_toolbar visibleItems])
+    if ([[it itemIdentifier] isEqualToString: ident]) return YES;
+  return NO;
+}
+
+/* A view the user can see and type in now: in a shown window, not
+   hidden, with some area showing, and not in the toolbar's overflow. */
+- (BOOL)tr_itemShowsField:(NSView *)item field:(NSView *)f
+{
+  NSWindow *w = [f window];
+  if (f == nil || w == nil || ![w isVisible] || [f isHiddenOrHasHiddenAncestor]) return NO;
+  NSRect v = [f visibleRect];
+  if (NSWidth(v) < 1 || NSHeight(v) < 1) return NO;
+  return [self tr_toolbarShowsItem: item];
 }
 
 /* The window shows this header's subtitle, or none: a header without one
@@ -1899,6 +1965,9 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
 
 - (void)tr_uninstall
 {
+  if (_installed != nil)
+    [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowDidResizeNotification object: _installed];
+  [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(tr_keyItemsMayHaveChanged) object: nil];
   if (_searchPanel != nil) [_searchPanel tr_close];
   _searchBoxSize = NSZeroSize;   /* a theme or scale may change before it's next shown */
   NSWindow *w = _installed;

@@ -81,6 +81,11 @@
 {
   BOOL _inSetFrame;             /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
   int _widthPasses;             /* nested updates after the scroller came or went */
+#ifdef GNUSTEP
+  /* -autohidesScrollers, which Trellis does itself, and whether the
+     size, the count or a height changed since it last decided. */
+  BOOL _autohide, _autohideDirty;
+#endif
   /* -performBatchUpdates: nesting, and the one anchored update it owes. */
   NSInteger _batchDepth;
   BOOL _batchChanged, _batchUse;
@@ -302,6 +307,9 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   NSInteger n = _dataSource ? [_dataSource numberOfItemsInVirtualBox: self] : 0;
   _layout.itemCount = MAX(n, 0);
   _needsReload = NO;
+#ifdef GNUSTEP
+  _autohideDirty = YES;
+#endif
 }
 
 - (void)recycleView:(NSView *)v
@@ -669,6 +677,9 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
             }
         }
       if (!changed) break;
+#ifdef GNUSTEP
+      _autohideDirty = YES;
+#endif
       if (!use)
         {
           /* Sizes above the viewport changed: keep its top item still. */
@@ -730,6 +741,14 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
      width (password-manager: rows stayed too wide, a horizontal scroller
      appeared and the right edge was cut). */
   [self reflectScrolledClipView: [self contentView]];
+#ifdef GNUSTEP
+  if (_autohide && _autohideDirty && _widthPasses < 2)
+    {
+      _autohideDirty = NO;
+      BOOL show = [self tr_needsVerticalScroller: cs.height];
+      if (show != [self hasVerticalScroller]) [self setHasVerticalScroller: show];
+    }
+#endif
   if (fabs([self contentSize].width - cs.width) >= 0.5 && _widthPasses < 2)
     {
       _widthPasses++;
@@ -978,6 +997,51 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
     }
 }
 
+#ifdef GNUSTEP
+/* Trellis shows and hides the scroller itself (after placing the items),
+   as TRScrollBox does, so gnustep-gui's own autohiding stays off. With
+   the content at the fit line, the kit's -reflectScrolledClipView:
+   showed or hid it, which tiled, which (snapping the clip view to device
+   pixels, or in the kit itself) reflected again, until the stack
+   overflowed (password-manager's Vault at 1.25x and 1.5x). */
+- (void)setAutohidesScrollers:(BOOL)flag
+{
+  [super setAutohidesScrollers: NO];
+  if (flag == _autohide) return;
+  _autohide = flag;
+  _autohideDirty = YES;
+  if (!flag) [self setHasVerticalScroller: YES];
+  [self updateVirtualContent];
+}
+
+- (BOOL)autohidesScrollers { return _autohide; }
+
+/* A scroller only when the content doesn't fit the viewport (vh) at the
+   width it would have without one. Items lay out taller when narrower,
+   never shorter: with the scroller hidden, or the content fitting
+   beside it, the heights known say. Otherwise the items on screen are
+   measured at the full width (the rest keep their heights as
+   estimates), and then again at the current one. */
+- (BOOL)tr_needsVerticalScroller:(CGFloat)vh
+{
+  if (_layout.contentHeight <= vh + 0.25) return NO;
+  if (![self hasVerticalScroller]) return YES;
+  CGFloat narrow = _layout.width;
+  CGFloat full = [NSScrollView contentSizeForFrameSize: [self frame].size hasHorizontalScroller: NO
+                                   hasVerticalScroller: NO borderType: [self borderType]].width;
+  if (full <= narrow + 0.5) return YES;
+  _layout.width = MAX(0, full);
+  for (NSNumber *k in _realized) [self measureView: _realized[k] atIndex: [k integerValue]];
+  BOOL fits = _layout.contentHeight <= vh + 0.25;
+  if (!fits)
+    {
+      _layout.width = narrow;
+      for (NSNumber *k in _realized) [self measureView: _realized[k] atIndex: [k integerValue]];
+    }
+  return !fits;
+}
+#endif
+
 - (void)reflectScrolledClipView:(NSClipView *)clip
 {
   [super reflectScrolledClipView: clip];
@@ -988,6 +1052,9 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
    anchor is taken before the size changes). */
 - (void)resizeWith:(void (^)(void))change
 {
+#ifdef GNUSTEP
+  _autohideDirty = YES;
+#endif
   CGFloat offset = [[self contentView] bounds].origin.y;
   BOOL anchored = !_updating && offset > 0.5 && _layout.itemCount > 0;
   TRVirtualAnchor a = anchored ? [_layout anchorForOffset: offset] : (TRVirtualAnchor){ NSNotFound, 0 };

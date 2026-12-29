@@ -363,6 +363,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog.m -o obj/gui-tests/dialog $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog-transient.m -o obj/gui-tests/dialog-transient $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog-modal.m -o obj/gui-tests/dialog-modal $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog-follow.m -o obj/gui-tests/dialog-follow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented-frame.m -o obj/gui-tests/segmented-frame $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented-height.m -o obj/gui-tests/segmented-height $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/action-bar.m -o obj/gui-tests/action-bar $(GUI_TEST_LIBS)
@@ -634,6 +635,11 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/dialog-modal > obj/gui-tests/dialog-modal.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/dialog-modal.log; then echo "DIALOGMODAL FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/dialog-modal.log | grep -E "^FAIL|DIALOGMODAL"; \
+	  NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/dialog-follow > obj/gui-tests/dialog-follow.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/dialog-follow.log; then echo "DIALOGFOLLOW FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/dialog-follow.log | grep -E "^FAIL|^UNSUPPORTED|DIALOGFOLLOW"; \
+	  timeout 90 scripts/run-headless.sh obj/gui-tests/dialog-follow -GSScaleFactor 2 > obj/gui-tests/dialog-follow-2x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/dialog-follow-2x.log | grep -E "^FAIL|^UNSUPPORTED|DIALOGFOLLOW" | sed 's/^/2x: /'; \
 	  $(LINT) obj/gui-tests/tokens-bad.trellis --tokens-only > obj/gui-tests/linttokens.log 2>&1; \
 	  if [ "$$(grep -c "error \[token\]" obj/gui-tests/linttokens.log)" = 3 ]; then echo "LINTTOKENS OK"; \
 	  else echo "LINTTOKENS FAIL"; cat obj/gui-tests/linttokens.log; status=1; fi; \

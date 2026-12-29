@@ -211,6 +211,12 @@ NSString *const TRDialogPanelKey = @"TRDialogPanel";
   TRDialogCompletion _completion;
   BOOL _keepOpen;
   TRDialogBlocker *_blocker;
+#ifdef GNUSTEP
+  /* Following the window (tr_follow*): the panel's top-left less the
+     window's, the window's top-left when last followed. */
+  NSPoint _offset, _lastParentTL;
+  BOOL _following, _correcting, _followQueued;
+#endif
 }
 
 - (instancetype)initWithContent:(TRBoxView *)content buttons:(NSArray *)buttons kinds:(NSArray *)kinds
@@ -248,6 +254,7 @@ NSString *const TRDialogPanelKey = @"TRDialogPanel";
 
 - (void)dealloc
 {
+  [self tr_stopFollowing];
   [self tr_unblockParent];
   if (_panel != nil) [_panel orderOut: nil];
 }
@@ -286,6 +293,116 @@ NSString *const TRDialogPanelKey = @"TRDialogPanel";
   (void)n;
   if ([self isShown]) [_panel makeKeyAndOrderFront: nil];
 }
+
+/* The panel stays where it is on its window when the window moves.
+   On macOS AppKit moves child windows with their parent. On GNUstep
+   libs-gui 0.32.0 never does; later libs-gui moves them only when the
+   backend reports a move (a window manager's move), not on every move
+   made in code (a window's first -setFrameOrigin: reaches it as a
+   resize). So the panel keeps its own offset from the window's top-left
+   and puts itself back after the window's frame changes, once per turn,
+   only if it's off: where libs-gui already moved it, nothing happens.
+   The user moving the dialog (or it resizing about its centre) moves the
+   offset with it; the window moving doesn't. Kept on screen; the offset
+   isn't clamped, so a dialog pushed in at a screen edge goes back once
+   the window moves away from it. Not polled: it follows the window's
+   notices (a move in code always posts WillMove; a move by the window
+   manager DidMove), so a frame change with neither isn't seen. */
+- (void)tr_startFollowing
+{
+#ifdef GNUSTEP
+  [self tr_stopFollowing];
+  NSWindow *parent = _parent;
+  if (parent == nil || _panel == nil) return;
+  NSRect pf = [parent frame], df = [_panel frame];
+  _lastParentTL = NSMakePoint(NSMinX(pf), NSMaxY(pf));
+  _offset = NSMakePoint(NSMinX(df) - _lastParentTL.x, NSMaxY(df) - _lastParentTL.y);
+  NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+  for (NSString *name in @[ NSWindowWillMoveNotification, NSWindowDidMoveNotification, NSWindowDidResizeNotification,
+                            NSWindowDidChangeScreenNotification ])
+    [nc addObserver: self selector: @selector(tr_parentFrameChanged:) name: name object: parent];
+  [nc addObserver: self selector: @selector(tr_followedWindowWillClose:) name: NSWindowWillCloseNotification object: parent];
+  [nc addObserver: self selector: @selector(tr_panelFrameChanged:) name: NSWindowDidMoveNotification object: _panel];
+  [nc addObserver: self selector: @selector(tr_panelFrameChanged:) name: NSWindowDidResizeNotification object: _panel];
+  [nc addObserver: self selector: @selector(tr_followedWindowWillClose:) name: NSWindowWillCloseNotification object: _panel];
+  _following = YES;
+#endif
+}
+
+- (void)tr_stopFollowing
+{
+#ifdef GNUSTEP
+  if (!_following && !_followQueued) return;
+  NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+  for (NSString *name in @[ NSWindowWillMoveNotification, NSWindowDidMoveNotification, NSWindowDidResizeNotification,
+                            NSWindowDidChangeScreenNotification, NSWindowWillCloseNotification ])
+    [nc removeObserver: self name: name object: nil];
+  [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(tr_follow) object: nil];
+  _following = _followQueued = _correcting = NO;
+#endif
+}
+
+#ifdef GNUSTEP
+- (void)tr_parentFrameChanged:(NSNotification *)n
+{
+  (void)n;
+  /* WillMove comes before the frame changes: look once it has, after
+     this turn, and only once however many notices come. */
+  if (!_following || _followQueued) return;
+  _followQueued = YES;
+  [self performSelector: @selector(tr_follow) withObject: nil afterDelay: 0
+                inModes: @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode ]];
+}
+
+- (void)tr_panelFrameChanged:(NSNotification *)n
+{
+  (void)n;
+  if (!_following || _correcting) return;
+  NSWindow *parent = _parent;
+  if (parent == nil) return;
+  NSRect pf = [parent frame], df = [_panel frame];
+  NSPoint tl = NSMakePoint(NSMinX(pf), NSMaxY(pf));
+  /* The window moved since it was last followed: libs-gui moving its
+     child, not the user moving the dialog. Leave the offset; check. */
+  if (fabs(tl.x - _lastParentTL.x) > 0.5 || fabs(tl.y - _lastParentTL.y) > 0.5)
+    {
+      [self tr_parentFrameChanged: nil];
+      return;
+    }
+  _offset = NSMakePoint(NSMinX(df) - tl.x, NSMaxY(df) - tl.y);
+}
+
+- (void)tr_followedWindowWillClose:(NSNotification *)n
+{
+  (void)n;
+  [self tr_stopFollowing];
+}
+
+- (void)tr_follow
+{
+  _followQueued = NO;
+  NSWindow *parent = _parent;
+  if (!_following || parent == nil || ![self isShown]) return;
+  NSRect pf = [parent frame], df = [_panel frame];
+  NSPoint tl = NSMakePoint(NSMinX(pf), NSMaxY(pf));
+  _lastParentTL = tl;
+  NSRect want = NSMakeRect(tl.x + _offset.x, tl.y + _offset.y - NSHeight(df), NSWidth(df), NSHeight(df));
+  NSRect vis = [[parent screen] ?: [_panel screen] visibleFrame];
+  if (!NSIsEmptyRect(vis))
+    {
+      if (NSMaxX(want) > NSMaxX(vis)) want.origin.x = NSMaxX(vis) - NSWidth(want);
+      if (NSMinX(want) < NSMinX(vis)) want.origin.x = NSMinX(vis);
+      if (NSMaxY(want) > NSMaxY(vis)) want.origin.y = NSMaxY(vis) - NSHeight(want);
+      if (NSMinY(want) < NSMinY(vis)) want.origin.y = NSMinY(vis);
+    }
+  want.origin.x = round(want.origin.x);
+  want.origin.y = round(want.origin.y);
+  if (fabs(NSMinX(want) - NSMinX(df)) <= 0.5 && fabs(NSMinY(want) - NSMinY(df)) <= 0.5) return;
+  _correcting = YES;
+  [_panel setFrameOrigin: want.origin];
+  _correcting = NO;
+}
+#endif
 
 - (TRBoxView *)contentBox { return _content; }
 
@@ -411,6 +528,7 @@ static NSString *TRXMLEscape(NSString *s)
   if (![_panel parentWindow]) [window addChildWindow: _panel ordered: NSWindowAbove];
   [_panel makeKeyAndOrderFront: nil];
   [self tr_blockParent: window];
+  [self tr_startFollowing];
   if (gTRShownDialogs == nil) gTRShownDialogs = [NSMutableArray array];
   TRShownDialog *sd = TRShownDialogFor(window);
   if (sd == nil)
@@ -433,6 +551,7 @@ static NSString *TRXMLEscape(NSString *s)
 {
   if (_panel == nil || ![_panel isVisible]) return;
   NSWindow *parent = _parent;
+  [self tr_stopFollowing];
   [self tr_unblockParent];
   if (parent) [parent removeChildWindow: _panel];
   [_panel orderOut: nil];

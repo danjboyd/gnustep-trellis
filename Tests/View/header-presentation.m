@@ -27,24 +27,12 @@
        app's own tool row. Exactly one of each control, in one place, no
        second toolbar, nothing left of the first header; the controls
        work (an action, the search field takes the keyboard).
-   T7F. Diagnostic for T7's first focus (test only; no responder is
-       resigned or cleared by the test): fresh windows, refused host.
-       B reduced document only, no swap; C swapped, Search focused first,
-       before any click; D swapped, the first focus a turn later; E
-       swapped, a failed first focus retried in the same turn. Passive
-       hooks log -makeFirstResponder: and every -becomeFirstResponder /
-       -resignFirstResponder with its result; snapshots before the swap,
-       after it, after show, and before and after the first focus: the
-       first responder (class, identifier, field editor's delegate),
-       which document's tree it's in, the key window, the field's flags.
-       Recorded, not counted.
    T8. SIMULATED theme activation (GSThemeDidActivateNotification posted
        and the fixture's answer flipped; no GSTheme is switched): the
        choice made at load holds both ways, the same single set still
        works, no notice. A real theme switch isn't exercised here.
    Prints HEADERPRESENTATION OK. */
 #import <AppKit/AppKit.h>
-#import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
@@ -342,25 +330,18 @@ static void T2(void)
         seen[now]++;
         if (now != last) { changes++; [trail appendFormat: @" -> %@ (%.0f)", SP(now), W]; last = now; }
       }
+  /* The upward sweep's 4 pt grid stops short of the natural width
+     (the field shows only from there): back to it, the field again. */
+  SetBarWidth(bar, hi);
+  Turn();
+  BOOL backInline = h.searchPresentation == TRHeaderSearchInline;
+  if (h.searchPresentation != last) { changes++; [trail appendFormat: @" -> %@ (%.0f)", SP(h.searchPresentation), hi]; last = h.searchPresentation; }
   printf("     T2: widths %.0f..%.0f and back: %s; %d changes, %lu notices, %d inside a frame change\n", hi, lo, [trail UTF8String], changes,
          (unsigned long)[gNotices count], gNoticesInFrame);
+  Expect(@"T2: back at the natural width, Inline", backInline);
   Expect(@"T2: the sweep passes through Inline, Button and Overflow", seen[TRHeaderSearchInline] && seen[TRHeaderSearchButton] && seen[TRHeaderSearchOverflow]);
   Expect(@"T2: one notice per change, none between", (NSUInteger)changes == NoticesFor(h) && [gNotices count] == (NSUInteger)changes);
   Expect(@"T2: no notice while a frame is being set", gNoticesInFrame == 0);
-  {
-    CGFloat lastW = lo;
-    while (lastW + 4 <= hi) lastW += 4;
-    CGFloat inlineAt = 0;
-    for (CGFloat W = hi; W >= hi - 12; W -= 0.5)
-      {
-        SetBarWidth(bar, W);
-        if (h.searchPresentation != TRHeaderSearchInline) { inlineAt = W + 0.5; break; }
-      }
-    printf("     T2: the upward sweep's last width %.1f (natural %.2f); the field shows down to %.1f, the button below it\n",
-           lastW, [bar naturalSize].width, inlineAt);
-    SetBarWidth(bar, hi);
-    Turn();
-  }
   /* A change and its reversal in one turn. */
   SetBarWidth(bar, hi);
   Turn();
@@ -495,10 +476,12 @@ static BOOL Works(NSWindow *w, Owner *o, NSString *tag)
   [Btn(Anywhere(w, @"shareB")) performClick: nil];
   NSTextField *f = Field(Anywhere(w, @"goF"));
   /* Already editing (the window's first key view on show): its field
-     editor is the first responder, and the field itself then says
+     editor (this window's, the field's current editor) is the first
+     responder, and the field itself then says
      -acceptsFirstResponder NO. That's the keyboard in the field too. */
   id fr = [w firstResponder];
-  BOOL editing = f != nil && [fr isKindOfClass: [NSTextView class]] && [(NSTextView *)fr isFieldEditor] && [(NSTextView *)fr delegate] == f;
+  BOOL editing = f != nil && [fr isKindOfClass: [NSTextView class]] && [(NSTextView *)fr isFieldEditor]
+                 && [(NSTextView *)fr delegate] == f && [f currentEditor] == fr && [(NSTextView *)fr window] == w && [f window] == w;
   BOOL key = f != nil && (editing || [w makeFirstResponder: f]);
   if (editing) printf("     %s: the search field is already being edited (its field editor is first responder)\n", [tag UTF8String]);
   printf("     %s: New card %d, Share %d, the search field takes the keyboard %d\n", [tag UTF8String], o.newCards - was, o.shares - wasS, key);
@@ -556,135 +539,6 @@ static void T7(const char *name, int kind, BOOL accepts)
   Expect([NSString stringWithFormat: @"%@: the controls still work", t8], Works(w, o, t8));
 }
 
-/* ---- T7F: passive focus diagnostics ---- */
-static BOOL gWatchFocus;
-static NSView *gOldRoot, *gNewRoot;
-static NSString *Tree(id r, NSWindow *w)
-{
-  if (![r isKindOfClass: [NSView class]]) return r == w ? @"the window" : @"-";
-  NSView *v = r;
-  if (gOldRoot && [v isDescendantOf: gOldRoot]) return [v window] == w ? @"old doc (in window)" : @"old doc (detached)";
-  if (gNewRoot && [v isDescendantOf: gNewRoot]) return [v window] == w ? @"new doc (in window)" : @"new doc (detached)";
-  return [v window] == w ? @"window, other tree" : ([v window] ? @"another window" : @"no window");
-}
-static NSString *Desc(id r, NSWindow *w)
-{
-  if (r == nil) return @"nil";
-  NSMutableString *m = [NSMutableString stringWithFormat: @"%@", NSStringFromClass([r class])];
-  if ([r isKindOfClass: [NSView class]] && [(NSView *)r identifier]) [m appendFormat: @" #%@", [(NSView *)r identifier]];
-  [m appendFormat: @" [%@]", Tree(r, w)];
-  if ([r isKindOfClass: [NSTextView class]] && [(NSTextView *)r isFieldEditor])
-    {
-      id d = [(NSTextView *)r delegate];
-      NSView *a = d;
-      while (a && ![a identifier] && [a isKindOfClass: [NSView class]]) a = [a superview];
-      [m appendFormat: @", field editor of %@ (%@) [%@]", d ? NSStringFromClass([d class]) : @"nil",
-                       [a isKindOfClass: [NSView class]] ? [a identifier] : @"-", Tree(d, w)];
-    }
-  return m;
-}
-static NSTextField *Field(NSView *wrap);
-static NSView *Anywhere(NSWindow *w, NSString *ident);
-static void Snap(NSString *tag, NSWindow *w)
-{
-  NSTextField *f = Field(Anywhere(w, @"goF"));
-  printf("     %s: first responder %s; key window %s; field %s accepts %d editable %d selectable %d enabled %d hidden-in-tree %d\n",
-         [tag UTF8String], [Desc([w firstResponder], w) UTF8String],
-         [NSApp keyWindow] == w ? "this" : ([NSApp keyWindow] ? [NSStringFromClass([[NSApp keyWindow] class]) UTF8String] : "nil"),
-         f ? [Tree(f, w) UTF8String] : "(none)", [f acceptsFirstResponder], [f isEditable], [f isSelectable], [f isEnabled],
-         [f isHiddenOrHasHiddenAncestor]);
-}
-static IMP gMakeFR;
-static BOOL HookMakeFR(NSWindow *w, SEL s, NSResponder *r)
-{
-  id before = [w firstResponder];
-  BOOL ok = ((BOOL (*)(id, SEL, id))gMakeFR)(w, s, r);
-  if (gWatchFocus)
-    printf("       -makeFirstResponder: %s -> %d; was %s; now %s\n", [Desc(r, w) UTF8String], ok, [Desc(before, w) UTF8String],
-           [Desc([w firstResponder], w) UTF8String]);
-  return ok;
-}
-/* Each class's own -becomeFirstResponder / -resignFirstResponder (only
-   those a class implements itself), logged with its result. One block
-   per class holds that class's original, so a call to super reaches the
-   superclass's own. */
-static void HookFocus(void)
-{
-  Method m = class_getInstanceMethod([NSWindow class], @selector(makeFirstResponder:));
-  gMakeFR = method_setImplementation(m, (IMP)HookMakeFR);
-  NSArray *classes = @[ [NSResponder class], [NSView class], [NSControl class], [NSTextField class], [NSText class], [NSTextView class] ];
-  for (Class c in classes)
-    for (int k = 0; k < 2; k++)
-      {
-        SEL sel = k ? @selector(resignFirstResponder) : @selector(becomeFirstResponder);
-        unsigned n = 0;
-        Method *ms = class_copyMethodList(c, &n);
-        for (unsigned i = 0; i < n; i++)
-          if (sel_isEqual(method_getName(ms[i]), sel))
-            {
-              IMP orig = method_getImplementation(ms[i]);
-              const char *cname = class_getName(c), *sname = sel_getName(sel);
-              IMP hook = imp_implementationWithBlock(^BOOL(id self_) {
-                BOOL ok = ((BOOL (*)(id, SEL))orig)(self_, sel);
-                if (gWatchFocus)
-                  printf("         -[%s %s] on %s -> %d\n", cname, sname,
-                         [Desc(self_, [self_ respondsToSelector: @selector(window)] ? [self_ window] : nil) UTF8String], ok);
-                return ok;
-              });
-              method_setImplementation(ms[i], hook);
-            }
-        free(ms);
-      }
-}
-/* mode: 'B' reduced only; 'C' swapped, Search first; 'D' swapped, the
-   first focus a turn later; 'E' swapped, retried in the same turn. */
-static void T7F(char mode)
-{
-  NSString *tag = [NSString stringWithFormat: @"T7F-%c", mode];
-  Owner *o = [Owner new];
-  NSWindow *w = MakeWindow(0, NO);
-  gOldRoot = gNewRoot = nil;
-  gWatchFocus = YES;
-  printf("     %s: %s\n", [tag UTF8String], mode == 'B' ? "reduced document only, no swap" : mode == 'C' ? "swapped; Search focused first"
-         : mode == 'D' ? "swapped; first focus one turn later" : "swapped; failed first focus retried in the same turn");
-  if (mode == 'B')
-    {
-      gNewRoot = Load(kReduced, o);
-      Snap([tag stringByAppendingString: @" before attach"], w);
-      [w setContentView: gNewRoot];
-      Snap([tag stringByAppendingString: @" after attach"], w);
-    }
-  else
-    {
-      gOldRoot = Load(kFull, o);
-      [w setContentView: gOldRoot];
-      Snap([tag stringByAppendingString: @" before swap"], w);
-      gNewRoot = Load(kReduced, o);
-      [w setContentView: gNewRoot];
-      Snap([tag stringByAppendingString: @" after swap"], w);
-    }
-  [w makeKeyAndOrderFront: nil];
-  Turn();
-  Snap([tag stringByAppendingString: @" after show"], w);
-  if (mode == 'D') { Turn(); Snap([tag stringByAppendingString: @" a turn later"], w); }
-  NSTextField *f = Field(Anywhere(w, @"goF"));
-  Snap([tag stringByAppendingString: @" before the first focus"], w);
-  BOOL first = f != nil && [w makeFirstResponder: f];
-  Snap([tag stringByAppendingString: @" after the first focus"], w);
-  BOOL second = first;
-  if (mode == 'E' && !first) { second = [w makeFirstResponder: f]; Snap([tag stringByAppendingString: @" after the retry"], w); }
-  if (mode == 'C')
-    {
-      int was = o.newCards;
-      [Btn(Anywhere(w, @"newB")) performClick: nil];
-      printf("     %s: New card after the focus: %d\n", [tag UTF8String], o.newCards - was);
-    }
-  gWatchFocus = NO;
-  printf("     %s RESULT: first focus %d%s (recorded, not counted)\n", [tag UTF8String], first,
-         mode == 'E' ? [[NSString stringWithFormat: @", retry %d", second] UTF8String] : "");
-  gOldRoot = gNewRoot = nil;
-}
-
 int main(void)
 {
   @autoreleasepool
@@ -706,11 +560,6 @@ int main(void)
       T7("hosted", 0, YES);
       T7("refused", 0, NO);
       T7("plain", 1, NO);
-      HookFocus();
-      T7F('B');
-      T7F('C');
-      T7F('D');
-      T7F('E');
       printf("     not exercised: a real GSTheme switch (T8 posts the notification only)\n");
       for (NSWindow *w in gWindows) [w close];
       UsePack(nil, nil);

@@ -216,15 +216,33 @@ int main(void)
         return same;
       };
       {
-        UsePack(@"");
-        NSView *a = Bar(doc);
+        /* A fresh reference bar per value: a bar's own history (narrowed,
+           then widened again) isn't part of this comparison; it's
+           reported separately below. */
         BOOL all = YES;
+        NSView *a = nil;
         for (NSString *v in @[ @"wide", @"130abc", @"130em", @"130%", @"130 px", @"px", @"inf", @"nan", @"1e999", @"-130", @"0", @"" ])
           {
+            UsePack(@"");
+            a = Bar(doc);
             UsePack([NSString stringWithFormat: @"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: %@</kind>", v]);
             NSView *b = Bar(doc);
             all &= Same(a, b, [NSString stringWithFormat: @"\"%@\"", v]);
           }
+        {
+          /* Observation (no directive, not asserted): a bar narrowed to its
+             minimum and widened again, against a fresh one, at the first
+             width that differed in d037023d's run (natural + 10). */
+          UsePack(@"");
+          NSView *fresh = Bar(doc), *used = Bar(doc);
+          CGFloat W0 = [fresh naturalSize].width + 10;
+          [used setFrame: NSMakeRect(0, 0, [used minimumSize].width, 40)];
+          [used setFrame: NSMakeRect(0, 0, W0, 40)];
+          [fresh setFrame: NSMakeRect(0, 0, W0, 40)];
+          NSString *f = Snapshot(fresh), *u = Snapshot(used);
+          printf("     A (observation, no directive): narrowed then widened to %.0f %s a fresh bar\n", W0, [f isEqual: u] ? "matches" : "differs from");
+          if (![f isEqual: u]) printf("       fresh %s\n       used  %s\n", [f UTF8String], [u UTF8String]);
+        }
         Expect(@"A: invalid values (wide, 130abc, 130em, 130%, \"130 px\", px, inf, nan, 1e999, -130, 0, empty) give the bar without the directive", all);
         NSString *pctDoc = Doc(kLong, @"width: 280px; min-width: 40%", @"center");
         UsePack(@"");

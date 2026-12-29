@@ -38,9 +38,11 @@
    Built already in visual order (mirrored for right to left). Its frame
    starts at its natural size; the theme sets the frame it has room for.
    With no center group the middle is free for the theme's title. */
+@class TRWindowHeader;
 @interface TRHeaderBarView : NSView
 {
 @public
+  __weak TRWindowHeader *_owner;           /* told when a layout settles (presentation) */
   NSArray<NSView *> *_groups[3];
   BOOL _laying;
   NSArray<NSString *> *_kinds, *_slots;   /* for -items, in visual order */
@@ -866,6 +868,7 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
   if (_standIn != nil && ![_standIn isHidden]) [self tr_takeBackSearchField];
   [self tr_layoutGroups];
   _laying = was;
+  if (!was) [(id)_owner performSelector: @selector(tr_barDidLayout:) withObject: self];
 }
 
 /* The search panel is about to take the folded field: a stand-in of its
@@ -928,6 +931,7 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
 {
   if (_retired) return;
   _retired = YES;
+  _owner = nil;
   NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
   for (int g = 0; g < 3; g++)
     for (NSView *v in _groups[g])
@@ -1163,6 +1167,13 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   __weak NSView *_searchButton;
   NSMutableDictionary<NSString *, TRHeaderItemRelay *> *_relays;   /* header-items="native" */
   BOOL _native, _nativeShown;
+  /* Presentation (-placement, -searchPresentation): the search as the
+     header bar last settled it (read while it lays out), what was last
+     posted, and whether a check is queued for the end of the turn. */
+  TRHeaderSearchPresentation _settledSearch;
+  TRHeaderPlacement _postedPlacement;
+  TRHeaderSearchPresentation _postedSearch;
+  BOOL _presentationQueued;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -1179,7 +1190,97 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
 
 - (void)dealloc
 {
+  /* A queued check holds the header until it runs; nothing is left for
+     one to reach once the header goes. */
+  [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(tr_postPresentationIfChanged) object: nil];
   [self tr_uninstall];
+}
+
+NSString * const TRWindowHeaderPresentationDidChangeNotification = @"TRWindowHeaderPresentationDidChangeNotification";
+
+- (TRHeaderPlacement)placement
+{
+  if (_installed == nil) return TRHeaderPlacementNone;
+  if (_headerBar != nil) return TRHeaderPlacementTitlebar;
+  if (_toolbar != nil) return TRHeaderPlacementToolbar;
+  return TRHeaderPlacementTitleOnly;
+}
+
+/* In a header bar: the field shown in it, else the search button shown
+   (Button) or in the more menu (Overflow). The field the search panel
+   holds isn't in the bar. */
+- (TRHeaderSearchPresentation)tr_searchInBar:(TRHeaderBarView *)bar field:(NSView *)field button:(NSView *)button
+{
+  if (field != nil && [field isDescendantOf: bar])
+    {
+      BOOL shown = YES;
+      for (NSView *a = field; a != nil && a != bar; a = [a superview]) if ([a isHidden]) shown = NO;
+      if (shown) return TRHeaderSearchInline;
+    }
+  if (button != nil && [button isDescendantOf: bar])
+    {
+      if ([bar->_overflowHidden containsObject: button]) return TRHeaderSearchOverflow;
+      if (![button isHidden]) return TRHeaderSearchButton;
+    }
+  return TRHeaderSearchAbsent;
+}
+
+- (void)tr_searchField:(NSView **)field button:(NSView **)button
+{
+  *field = *button = nil;
+  for (NSUInteger i = 0; i < [_items count]; i++)
+    {
+      if ([_kinds[i] isEqualToString: @"search"]) *field = _items[i];
+      else if ([_kinds[i] isEqualToString: @"search-button"]) *button = _items[i];
+    }
+}
+
+- (TRHeaderSearchPresentation)searchPresentation
+{
+  if (_installed == nil) return TRHeaderSearchAbsent;
+  NSView *field, *button;
+  [self tr_searchField: &field button: &button];
+  if (field == nil && button == nil) return TRHeaderSearchAbsent;
+  if (_headerBar != nil)
+    return _headerBar->_laying ? _settledSearch : [self tr_searchInBar: _headerBar field: field button: button];
+  if (field != nil && _titlebarItem == field) return TRHeaderSearchInline;
+  for (NSUInteger i = 0; i < [_items count]; i++)
+    if (_items[i] == field && [_order containsObject: [self tr_identifierForItem: i]]) return TRHeaderSearchInline;
+  for (NSUInteger i = 0; i < [_items count]; i++)
+    if (_items[i] == button && [_order containsObject: [self tr_identifierForItem: i]]) return TRHeaderSearchButton;
+  return TRHeaderSearchAbsent;
+}
+
+/* A header bar's layout settled: its search as now shown, and a check. */
+- (void)tr_barDidLayout:(TRHeaderBarView *)bar
+{
+  NSView *field, *button;
+  [self tr_searchField: &field button: &button];
+  _settledSearch = (field == nil && button == nil) ? TRHeaderSearchAbsent : [self tr_searchInBar: bar field: field button: button];
+  [self tr_queuePresentationCheck];
+}
+
+/* One check at the end of the turn, whatever changed how often in it:
+   a notice only if the final state differs from the last one posted
+   (reading the properties doesn't count as posting). Never from inside
+   a layout, an install or an uninstall. */
+- (void)tr_queuePresentationCheck
+{
+  if (_presentationQueued) return;
+  _presentationQueued = YES;
+  [self performSelector: @selector(tr_postPresentationIfChanged) withObject: nil afterDelay: 0
+                inModes: @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode ]];
+}
+
+- (void)tr_postPresentationIfChanged
+{
+  _presentationQueued = NO;
+  TRHeaderPlacement p = [self placement];
+  TRHeaderSearchPresentation sp = [self searchPresentation];
+  if (p == _postedPlacement && sp == _postedSearch) return;
+  _postedPlacement = p;
+  _postedSearch = sp;
+  [[NSNotificationCenter defaultCenter] postNotificationName: TRWindowHeaderPresentationDidChangeNotification object: self];
 }
 
 - (void)addItem:(NSView *)item kind:(NSString *)kind
@@ -1426,6 +1527,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   NSWindow *w = [self window];
   if (_installed != nil && w != _installed) [self tr_uninstall];
   if (w != nil && w != _installed) [self tr_install];
+  [self tr_queuePresentationCheck];
 }
 
 /* The identifiers in the pack's order: items of each kind in markup
@@ -1717,6 +1819,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       else [pastFlex ? end : start addObject: v];
     }
   TRHeaderBarView *bar = [[TRHeaderBarView alloc] initWithGroups: @[ start, center, end ]];
+  bar->_owner = self;
   NSMutableArray *kinds = [NSMutableArray array], *slots = [NSMutableArray array];
   for (NSView *v in [bar items])
     {

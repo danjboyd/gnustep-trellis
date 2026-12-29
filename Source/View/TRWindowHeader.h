@@ -67,6 +67,14 @@
        only and -tr-bordered: no set up the button (WinUI's AppBarButton:
        icon over label), and its CSS styles it;
      - the subtitle goes to -setSubtitle:, else -setGSThemeSubtitle:.
+   Where it went (unreleased): -placement and -searchPresentation say
+   what Trellis did with this header, not what an app should do; they
+   name no theme. TRWindowHeaderPresentationDidChangeNotification
+   follows a change (below). The choice between header bar and toolbar
+   is made when the header joins a window and holds until it leaves (a
+   live theme change doesn't move it); the search's presentation follows
+   the bar's width. Which items a theme's bar takes, or folds, can depend
+   on the items themselves: read the state, don't assume it.
    It takes the toolbar away again when the view leaves the window, so a
    swap in place (+replaceBox:...) puts the new document's header up.
    Items keep their outlets, actions, bindings and styles; they're found
@@ -79,6 +87,33 @@
 #import <AppKit/AppKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
+
+/* Where the header is (unreleased). */
+typedef NS_ENUM(NSInteger, TRHeaderPlacement) {
+  TRHeaderPlacementNone = 0,      /* not in a window */
+  TRHeaderPlacementToolbar,       /* in the toolbar it gave the window */
+  TRHeaderPlacementTitlebar,      /* the window's theme took it whole (-setGSThemeTitlebarHeaderView: YES) */
+  TRHeaderPlacementTitleOnly      /* in a window with no command row: no items, or none left (a
+                                     search the title bar's accessory took counts as none left) */
+};
+
+/* How its search is shown (unreleased). */
+typedef NS_ENUM(NSInteger, TRHeaderSearchPresentation) {
+  TRHeaderSearchAbsent = 0,       /* no search shown: none in the header, or the header isn't in a window */
+  TRHeaderSearchInline,           /* the field, in the bar, the toolbar or the title bar's accessory */
+  TRHeaderSearchButton,           /* its button, shown (the field opens in a panel under it) */
+  TRHeaderSearchOverflow          /* its button, in the bar's more menu */
+};
+
+/* Posted (object: the header, no userInfo) once at the end of a run-loop
+   turn in which -placement or -searchPresentation ended up different from
+   what the last notice reported (the first: from None and Absent). Not
+   for states passed through within the turn (a detach and re-attach in
+   one turn that ends where it began posts nothing), never from inside a
+   layout, an install or an uninstall; reading the properties doesn't
+   change what's reported. An observer may read the properties and change
+   the window; a change it makes is reported at the next turn. */
+extern NSString * const TRWindowHeaderPresentationDidChangeNotification;
 
 @interface TRWindowHeader : NSView
 /* Setting them while the header is up changes the window's (an app that
@@ -111,6 +146,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (IBAction)showSearch:(nullable id)sender;
 /* Whether the search panel is open. */
 @property (nonatomic, readonly) BOOL searchShown;
+/* Where the header is, and how its search is shown (unreleased): right
+   as soon as the header is in a window, before it's first shown; the
+   settled state, never a step of a layout. */
+@property (nonatomic, readonly) TRHeaderPlacement placement;
+@property (nonatomic, readonly) TRHeaderSearchPresentation searchPresentation;
 /* Presses the native toolbar item (header-items="native") whose button
    has this key equivalent; the document's root box asks. */
 - (BOOL)tr_performNativeKeyEquivalent:(NSEvent *)event;

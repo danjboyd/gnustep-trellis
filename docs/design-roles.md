@@ -311,6 +311,19 @@ placed at load time.
 - **Leaving a window:** the placement is removed when the root leaves
   the window or is released. A window holds at most one header. A second
   one is a load error.
+- **Reading where the header went (unreleased):** `-[TRWindowHeader
+  placement]` is None, Toolbar, Titlebar (the theme took the whole header)
+  or TitleOnly; `-searchPresentation` is Absent, Inline, Button or
+  Overflow. Both are right as soon as the header is in a window, before
+  the window is first shown, and they report what Trellis did, not
+  policy. `TRWindowHeaderPresentationDidChangeNotification` comes once at
+  the end of a turn whose final state differs from the last one posted.
+  The bar-or-toolbar choice holds until the header leaves the window: a
+  live theme change doesn't move it. An app that keeps a reduced header
+  when the theme won't host its tools (AIManager Next) decides once
+  before first show: load, read `placement`, and swap the document if it
+  isn't Titlebar. Where a theme puts a given set of items can depend on
+  the items, so read the state rather than assume it.
 
 ### State colours (`--tr-state-*`)
 

@@ -32,8 +32,9 @@
    IN-PROCESS KEYS (an NSEvent keyDown/keyUp through -[NSApp sendEvent:]):
    K1 (menu), K5 (button): Escape closes the panel;
    K2. Option+Escape is left to the editor, the panel stays open;
-   K3. Escape while the editor composes (a one-character marked range,
-       verified before and after): the panel stays open.
+   K3. Escape while the editor composes (setMarkedText: "k" with the
+       selection {0, 1} inside it; a one-character marked "k" verified
+       before, logged after): the panel stays open.
    For every key: the key window and the X input focus are logged on
    open, after settling, and just before and after the key; hooks count
    Escape reaching the panel's -sendEvent: and the editor's -keyDown:
@@ -590,13 +591,22 @@ int main(void)
         {
           Settle(@"K3", p, bar);
           NSTextView *tv = (NSTextView *)[p firstResponder];
-          NSUInteger len = [[tv string] length];
+          /* setMarkedText:selectedRange: takes the selection relative to
+             the marked string; {0, 1} fits the one-character "k" (the
+             whole of it). libs-gui 0.32 instead uses the range as a
+             document range (it replaces it and makes it the marked
+             range), so the field is first made "k": both readings then
+             leave a one-character marked "k". Checked by the document's
+             markedRange and the text in it, not by where it lies. */
+          BOOL empty = [[tv string] length] == 0;
           [tv insertText: @"k"];
-          [tv setMarkedText: @"k" selectedRange: NSMakeRange(len, 1)];
+          [tv setMarkedText: @"k" selectedRange: NSMakeRange(0, 1)];
           NSRange mk = [tv markedRange];
-          BOOL marked = [tv hasMarkedText] && mk.location == len && mk.length == 1 && [[tv string] hasSuffix: @"k"];
-          printf("     K3: string \"%s\", marked range {%lu, %lu}\n", [[tv string] UTF8String], (unsigned long)mk.location, (unsigned long)mk.length);
-          Expect(@"K3: the editor composes: a one-character marked range at the end", marked);
+          BOOL marked = empty && [tv hasMarkedText] && mk.location != NSNotFound && mk.length == 1
+                        && NSMaxRange(mk) <= [[tv string] length] && [[[tv string] substringWithRange: mk] isEqual: @"k"];
+          printf("     K3: field empty before %d; string \"%s\", marked range {%lu, %lu}\n", empty, [[tv string] UTF8String],
+                 (unsigned long)mk.location, (unsigned long)mk.length);
+          Expect(@"K3: the editor composes: a one-character marked range holding \"k\"", marked);
           Focus(@"K3", @"before the key", p, bar);
           if ([NSApp keyWindow] == nil) Unsupported(@"K3: no key window before the key; not sent");
           else if (marked)

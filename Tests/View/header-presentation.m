@@ -344,6 +344,9 @@ static void T2(void)
       }
   printf("     T2: widths %.0f..%.0f and back: %s; %d changes, %lu notices, %d inside a frame change\n", hi, lo, [trail UTF8String], changes,
          (unsigned long)[gNotices count], gNoticesInFrame);
+  Expect(@"T2: the sweep passes through Inline, Button and Overflow", seen[TRHeaderSearchInline] && seen[TRHeaderSearchButton] && seen[TRHeaderSearchOverflow]);
+  Expect(@"T2: one notice per change, none between", (NSUInteger)changes == NoticesFor(h) && [gNotices count] == (NSUInteger)changes);
+  Expect(@"T2: no notice while a frame is being set", gNoticesInFrame == 0);
   {
     CGFloat lastW = lo;
     while (lastW + 4 <= hi) lastW += 4;
@@ -358,9 +361,6 @@ static void T2(void)
     SetBarWidth(bar, hi);
     Turn();
   }
-  Expect(@"T2: the sweep passes through Inline, Button and Overflow", seen[TRHeaderSearchInline] && seen[TRHeaderSearchButton] && seen[TRHeaderSearchOverflow]);
-  Expect(@"T2: one notice per change, none between", (NSUInteger)changes == NoticesFor(h) && [gNotices count] == (NSUInteger)changes);
-  Expect(@"T2: no notice while a frame is being set", gNoticesInFrame == 0);
   /* A change and its reversal in one turn. */
   SetBarWidth(bar, hi);
   Turn();
@@ -494,7 +494,13 @@ static BOOL Works(NSWindow *w, Owner *o, NSString *tag)
   [Btn(Anywhere(w, @"newB")) performClick: nil];
   [Btn(Anywhere(w, @"shareB")) performClick: nil];
   NSTextField *f = Field(Anywhere(w, @"goF"));
-  BOOL key = f != nil && [w makeFirstResponder: f];
+  /* Already editing (the window's first key view on show): its field
+     editor is the first responder, and the field itself then says
+     -acceptsFirstResponder NO. That's the keyboard in the field too. */
+  id fr = [w firstResponder];
+  BOOL editing = f != nil && [fr isKindOfClass: [NSTextView class]] && [(NSTextView *)fr isFieldEditor] && [(NSTextView *)fr delegate] == f;
+  BOOL key = f != nil && (editing || [w makeFirstResponder: f]);
+  if (editing) printf("     %s: the search field is already being edited (its field editor is first responder)\n", [tag UTF8String]);
   printf("     %s: New card %d, Share %d, the search field takes the keyboard %d\n", [tag UTF8String], o.newCards - was, o.shares - wasS, key);
   [w makeFirstResponder: nil];
   return o.newCards == was + 1 && o.shares == wasS + 1 && key;

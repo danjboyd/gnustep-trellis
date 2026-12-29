@@ -768,6 +768,12 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit-125x.log | grep -E "^FAIL|VAUTOHIDE"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-autohide-fit -GSScaleFactor 1.5 > obj/gui-tests/virtual-autohide-fit-15x.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit-15x.log | grep -E "^FAIL|VAUTOHIDE"; \
+	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-autohide-fit -GSScaleFactor 1.1 > obj/gui-tests/virtual-autohide-fit-11x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit-11x.log | grep -E "^FAIL|VAUTOHIDE"; \
+	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-autohide-fit -GSScaleFactor 1.33 > obj/gui-tests/virtual-autohide-fit-133x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit-133x.log | grep -E "^FAIL|VAUTOHIDE"; \
+	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-autohide-fit -GSScaleFactor 1.75 > obj/gui-tests/virtual-autohide-fit-175x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit-175x.log | grep -E "^FAIL|VAUTOHIDE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-rtl > obj/gui-tests/split-rtl.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/split-rtl.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-replace -GSScaleFactor 2 > obj/gui-tests/header-replace.log 2>&1 || status=1; \

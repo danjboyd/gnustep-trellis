@@ -15,7 +15,9 @@
      rows may be: narrowed, everything fits; widened, it overflows) keep
      the scroller, steadily, over repeated reloads and resizes, and the
      last row stays reachable.
-   Run it at 1.25x and 1.5x as well. Prints VAUTOHIDE OK. */
+   Run it at 1.1x, 1.25x, 1.33x, 1.5x and 1.75x as well (Vault crashed
+   at each of those but 1.5x on plain 0.13.4, by password-manager's
+   later report; 1.25x and 1.5x by the first). Prints VAUTOHIDE OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRVirtualBox.h"

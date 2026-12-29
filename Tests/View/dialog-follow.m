@@ -21,8 +21,9 @@
       server: the dialog keeps the offset it was moved to.
    C5 resized about its top-left: the dialog stays; resized so its
       top-left moves: the dialog moves with the top-left.
-   C6 moved so the dialog would leave the screen: it's kept on screen;
-      moved back: the dialog is back at its offset.
+   C6 moved by the server so the dialog's offset would take it past the
+      visible frame (the window partly on screen): it's kept on screen;
+      moved back: the dialog is back at its own offset.
    C7 ended, then the window moved: the panel doesn't move.
    C8 the same dialog shown again over another window: it follows that
       one and not the first.
@@ -31,14 +32,21 @@
    Not covered: a window manager's own drag (none on Xvfb), a screen
    change, Mutter/Xwayland. Prints DIALOGFOLLOW OK. */
 #import <AppKit/AppKit.h>
+#if !defined(GNUSTEP) || defined(_WIN32)
+/* GNUstep on X11 only: macOS moves child windows itself, and Windows has
+   no X server to read positions from. */
+int main(void)
+{
+  printf("DIALOGFOLLOW SKIP (GNUstep/X11 only)\n");
+  return 0;
+}
+#else
 #import <dlfcn.h>
 #include <X11/Xlib.h>
+#import <GNUstepGUI/GSDisplayServer.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRDialog.h"
-#ifdef GNUSTEP
-#import <GNUstepGUI/GSDisplayServer.h>
-#endif
 
 static int gFail = 0, gUnsup = 0;
 static void Expect(NSString *what, BOOL ok)
@@ -399,20 +407,32 @@ int main(void)
         NSWindow *p = Show(d, w);
         if (p)
           {
+            /* By the server (as a window manager may): -setFrameOrigin: on a
+               titled window keeps it on screen, and the dialog with it.
+               The window ends partly on screen, the dialog's own offset
+               taking its right half past the visible frame. */
             CGFloat k = K(w);
             XS w0 = XState(w), p0 = XState(p);
             int offx = p0.x - w0.x, offy = p0.y - w0.y;
-            CGFloat ax = (gRootW - w0.x - offx - p0.w / 2.0) / k;   /* the dialog's right half past the edge */
-            if (Move("C6 out", w, p, ax, 0, ByCode, &wdx, &wdy, &pdx, &pdy))
+            NSRect vis = [[w screen] visibleFrame];
+            int visR = (int)lround(NSMaxX(vis) * k);
+            int dest = (int)lround(visR - offx - p0.w / 2.0);
+            CGFloat ax = (dest - w0.x) / k;
+            printf("     C6: screen X %dx%d, visible frame {%.1f, %.1f, %.1f, %.1f} (right edge X %d); offset (%d, %d); window to X %d\n", gRootW, gRootH,
+                   NSMinX(vis), NSMinY(vis), NSWidth(vis), NSHeight(vis), visR, offx, offy, dest);
+            if (Move("C6 out", w, p, ax, 0, ByServer, &wdx, &wdy, &pdx, &pdy))
               {
                 XS p1 = XState(p), w1 = XState(w);
-                printf("     C6: screen %dx%d; window X (%d, %d); panel X (%d, %d) %dx%d; the offset would put it at %d\n", gRootW, gRootH, w1.x, w1.y,
-                       p1.x, p1.y, p1.w, p1.h, w1.x + offx);
-                Expect(@"C6: the dialog is kept on screen", p1.x >= 0 && p1.x + p1.w <= gRootW + k + 1 && w1.x + offx + p1.w > gRootW);
-                if (Move("C6 back", w, p, -ax, 0, ByCode, &wdx, &wdy, &pdx, &pdy))
+                printf("     C6: window X (%d, %d); panel X (%d, %d) %dx%d, right edge %d; its offset would put the right edge at %d\n", w1.x, w1.y,
+                       p1.x, p1.y, p1.w, p1.h, p1.x + p1.w, w1.x + offx + p1.w);
+                Expect(@"C6: the window is partly on screen and the dialog's offset would take it past the edge",
+                       w1.x < visR && w1.x + offx + p1.w > visR + k + 1);
+                Expect(@"C6: the dialog is kept on screen, at the edge", Near(p1.x + p1.w, visR, k + 1) && Near(p1.y - w1.y, offy, k + 1));
+                if (Move("C6 back", w, p, -ax, 0, ByServer, &wdx, &wdy, &pdx, &pdy))
                   {
                     XS p2 = XState(p), w2 = XState(w);
-                    Expect(@"C6: moved back, the dialog is at its offset again", Near(p2.x - w2.x, offx, k + 1) && Near(p2.y - w2.y, offy, k + 1));
+                    printf("     C6: back: window X (%d, %d), panel X (%d, %d): offset (%d, %d)\n", w2.x, w2.y, p2.x, p2.y, p2.x - w2.x, p2.y - w2.y);
+                    Expect(@"C6: moved back, the dialog is at its own offset again", Near(p2.x - w2.x, offx, k + 1) && Near(p2.y - w2.y, offy, k + 1));
                   }
               }
           }
@@ -468,3 +488,4 @@ int main(void)
   printf(gFail || gUnsup ? "DIALOGFOLLOW FAIL\n" : "DIALOGFOLLOW OK\n");
   return gFail || gUnsup ? 1 : 0;
 }
+#endif

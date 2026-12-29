@@ -149,6 +149,45 @@ static BOOL FirstResponderIs(NSView *field)
 
 enum { kTabBound = 24 };
 /* A2r and A2k (see the top), labelled with when they ran. */
+/* PL only (diagnostic, nothing checked): where the toolbar puts the
+   header's controls. The toolbar's items in order, which of them the
+   toolbar itself reports visible (its own overflow is the rest), and for
+   each control its frame in window coordinates, its visibleRect, and its
+   ancestors up to the window's frame view with their frames, visibleRects
+   and hidden flags. Unknown where an API doesn't answer. */
+static void ToolbarDiag(const char *k, CGFloat W, const char *phase, NSWindow *w, NSArray *controls)
+{
+  NSToolbar *tb = [w toolbar];
+  NSRect wf = [w frame], cf = [[w contentView] frame];
+  NSView *fv = [[w contentView] superview];
+  printf("     %s %.0f PL %s: window frame %.1fx%.1f, content view %.1fx%.1f at y %.1f, frame view %.1fx%.1f; toolbar %s, visible %s\n",
+         k, W, phase, NSWidth(wf), NSHeight(wf), NSWidth(cf), NSHeight(cf), NSMinY(cf), NSWidth([fv bounds]), NSHeight([fv bounds]),
+         tb ? "yes" : "no", tb ? ([tb isVisible] ? "1" : "0") : "-");
+  if (tb == nil) return;
+  NSArray *vis = [tb respondsToSelector: @selector(visibleItems)] ? [tb visibleItems] : nil;
+  printf("     %s %.0f PL %s items:", k, W, phase);
+  for (NSToolbarItem *it in [tb items])
+    printf(" [%s view %s, toolbar-visible %s]", [[it itemIdentifier] UTF8String], [it view] ? [NSStringFromClass([[it view] class]) UTF8String] : "-",
+           vis ? ([vis containsObject: it] ? "yes" : "no") : "unknown");
+  printf("\n");
+  for (NSView *c in controls)
+    {
+      NSRect inW = [c convertRect: [c bounds] toView: nil], v = [c visibleRect];
+      printf("       %s: in window {%.1f, %.1f, %.1f, %.1f}, visible %.1fx%.1f, window %s; ancestors:", [[c identifier] UTF8String],
+             NSMinX(inW), NSMinY(inW), NSWidth(inW), NSHeight(inW), NSWidth(v), NSHeight(v), [c window] == w ? "this" : [c window] ? "other" : "none");
+      int n = 0;
+      for (NSView *a = [c superview]; a && n < 8; a = [a superview], n++)
+        {
+          NSRect af = [a frame], av = [a visibleRect];
+          printf(" %s{%.1f,%.1f,%.1f,%.1f vis %.1fx%.1f%s}", [NSStringFromClass([a class]) UTF8String], NSMinX(af), NSMinY(af), NSWidth(af), NSHeight(af),
+                 NSWidth(av), NSHeight(av), [a isHidden] ? " hidden" : "");
+          if (a == fv) break;
+        }
+      printf("\n");
+    }
+  fflush(stdout);
+}
+
 static void TabCheck(const char *k, CGFloat W, const char *when, NSWindow *w, NSView *body, NSArray *controls, NSArray *shown)
 {
   char what[300];
@@ -204,6 +243,12 @@ static void TabCheck(const char *k, CGFloat W, const char *when, NSWindow *w, NS
       NSView *c = [r isKindOfClass: [NSView class]] ? Owning(r, controls) : nil;
       if (c == nil) { printf("     %s %.0f %s A2k: Tab %d: the keyboard went to %s\n", k, W, when, steps + 1, [NSStringFromClass([r class]) UTF8String]); continue; }
       if (!Shown(c)) hiddenGot = YES;
+      if (k[0] == 'P')
+        {
+          NSRect inW = [c convertRect: [c bounds] toView: nil];
+          printf("     %s %.0f %s A2k: Tab %d to %s, in window {%.1f, %.1f, %.1f, %.1f}, visible %.1fx%.1f\n", k, W, when, steps + 1,
+                 [[c identifier] UTF8String], NSMinX(inW), NSMinY(inW), NSWidth(inW), NSHeight(inW), NSWidth([c visibleRect]), NSHeight([c visibleRect]));
+        }
       if ([got lastObject] != c) [got addObject: c];
       else { printf("     %s %.0f %s A2k: Tab %d left the keyboard on %s\n", k, W, when, steps + 1, [[c identifier] UTF8String]); break; }
     }
@@ -302,9 +347,15 @@ static void Fixture(Kind kind, CGFloat only)
           NSRect f = [w frame];
           f.size.width = W;
           [w setFrame: f display: YES];
+          ToolbarDiag(k, W, "immediate", w, docOrder);
         }
       else [bar setFrame: NSMakeRect(0, 0, W, 40)];
       Pump();
+      if (kind == PL)
+        {
+          for (int t = 0; t < 5; t++) Pump();
+          ToolbarDiag(k, W, "settled", w, docOrder);
+        }
       NSView *sbtn = find(@"tr-header-search-button");
       NSMutableArray *shown = [NSMutableArray array];
       for (NSView *v in docOrder) if (Shown(v)) [shown addObject: v];

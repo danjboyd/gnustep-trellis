@@ -1067,6 +1067,26 @@ static BOOL TRThemeDrawsPopoverPanels(void)
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)canBecomeMainWindow { return NO; }
 - (void)cancelOperation:(id)sender { [self tr_close]; }
+/* Escape closes the panel. GNUstep's key bindings send Escape to the
+   field editor as complete:, so -cancelOperation: never came; a plain
+   Escape is taken here, before the editor. With a modifier, or while
+   the editor composes (marked text, an input method's), it goes on to
+   the editor. Focus is left to the window's own ordering out. */
+- (void)sendEvent:(NSEvent *)event
+{
+  if ([event type] == NSEventTypeKeyDown && [[event charactersIgnoringModifiers] isEqualToString: @"\x1b"]
+      && ([event modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagControl
+                                   | NSEventModifierFlagOption | NSEventModifierFlagCommand)) == 0)
+    {
+      id fr = [self firstResponder];
+      if (!([fr respondsToSelector: @selector(hasMarkedText)] && [fr hasMarkedText]))
+        {
+          [self tr_close];
+          return;
+        }
+    }
+  [super sendEvent: event];
+}
 - (void)resignKeyWindow
 {
   [super resignKeyWindow];
@@ -1305,9 +1325,19 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
         }
       /* Under the search button when it's shown; when the button is in
          the header bar's more menu, under the more control (the bar's, or
-         the app's kind="menu" icon="more" hosting it); else under the
-         window's top edge, at its right. Kept on the screen. */
-      NSRect anchor = NSZeroRect;
+         the app's kind="menu" icon="more" hosting it); else at the right
+         of the window's content top (under a header bar). Never over the
+         header bar: its top goes under the lower of the anchor's and the
+         bar's bottoms. In screen units throughout: on GNUstep at a scale
+         factor window frames are device pixels, so the frame is the
+         content size times the scale, and the gap scales too. Kept in
+         the window across, then on the screen. */
+      CGFloat k = 1;
+#ifdef GNUSTEP
+      if ([_searchPanel userSpaceScaleFactor] > 0) k = [_searchPanel userSpaceScaleFactor];
+#endif
+      NSSize fs = NSMakeSize(content.width * k, content.height * k);
+      CGFloat gap = 4 * k;
       NSView *btn = _searchButton;
       if (btn == nil || [btn window] == nil || [btn isHiddenOrHasHiddenAncestor])
         {
@@ -1315,20 +1345,31 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
           NSView *more = _headerBar != nil ? (_headerBar->_overflowHost ?: _headerBar->_overflowWrap) : nil;
           if (more != nil && [more window] != nil && ![more isHiddenOrHasHiddenAncestor]) btn = more;
         }
+      NSView *barView = (_headerBar != nil && [_headerBar window] == w && ![_headerBar isHiddenOrHasHiddenAncestor]) ? _headerBar : nil;
+      NSRect bar = barView ? [w convertRectToScreen: [barView convertRect: [barView bounds] toView: nil]] : NSZeroRect;
+      NSRect win = [w frame];
+      NSPoint origin;
       if (btn != nil)
-        anchor = [[btn window] convertRectToScreen: [btn convertRect: [btn bounds] toView: nil]];
+        {
+          NSRect anchor = [[btn window] convertRectToScreen: [btn convertRect: [btn bounds] toView: nil]];
+          CGFloat top = NSMinY(anchor);
+          if (barView) top = MIN(top, NSMinY(bar));
+          origin = NSMakePoint(NSMinX(anchor), top - gap - fs.height);
+        }
       else
         {
-          NSRect wf = [w frame];
-          anchor = NSMakeRect(NSMaxX(wf) - sz.width - 24, NSMaxY(wf) - 40, sz.width, 0);
+          NSView *cv = [w contentView];
+          NSRect c = cv ? [w convertRectToScreen: [cv convertRect: [cv bounds] toView: nil]] : win;
+          CGFloat top = barView ? MIN(NSMaxY(c), NSMinY(bar)) : NSMaxY(c);
+          origin = NSMakePoint(NSMaxX(c) - fs.width - gap, top - gap - fs.height);
         }
-      NSPoint origin = NSMakePoint(MIN(NSMinX(anchor), NSMaxX([w frame]) - content.width), NSMinY(anchor) - content.height - 4);
+      origin.x = MAX(NSMinX(win), MIN(origin.x, NSMaxX(win) - fs.width));
       NSScreen *screen = [w screen] ?: [NSScreen mainScreen];
       if (screen != nil)
         {
           NSRect vis = [screen visibleFrame];
-          origin.x = MAX(NSMinX(vis), MIN(origin.x, NSMaxX(vis) - content.width));
-          origin.y = MAX(NSMinY(vis), MIN(origin.y, NSMaxY(vis) - content.height));
+          origin.x = MAX(NSMinX(vis), MIN(origin.x, NSMaxX(vis) - fs.width));
+          origin.y = MAX(NSMinY(vis), MIN(origin.y, NSMaxY(vis) - fs.height));
         }
       [_searchPanel setFrameOrigin: origin];
       [w addChildWindow: _searchPanel ordered: NSWindowAbove];

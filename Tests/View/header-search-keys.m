@@ -8,7 +8,7 @@
    GEOMETRY (no keys):
    P1/P2. placement after a menu open and a button open, in screen units:
        the panel's top not above its anchor's bottom and within 12
-       points of it; inside the window across and the screen's visible
+       points under the lower of its and the bar's bottoms; inside the window across and the screen's visible
        frame; the field's wrap inside the panel's content bounds at its
        size in the bar. A panel top above the bar's bottom is reported
        as OVERLAP (counted, printed in points), even when the anchor
@@ -25,7 +25,8 @@
    O3. a 300-point window with the title, checked to need truncation
        (the title's natural width plus the more control's exceeds the
        bar): the same checks, and the title truncated.
-   X KEYS (before any in-process key; a fresh window each):
+   X KEYS (optional, only with -TrellisXSendEventProbe YES; before any
+   in-process key; a fresh window each):
    X1 (menu route), X2 (button route): Escape sent with XSendEvent to the
        panel's X window on the test's own Xvfb. X marks it
        send_event=True; it is NOT XTEST (no xdotool or libXtst here).
@@ -425,7 +426,8 @@ static void Placement(NSString *tag, NSWindow *p, NSView *bar, NSView *anchor, N
     }
   Expect([NSString stringWithFormat: @"%@: the panel doesn't overlap the bar (its top not above the bar's bottom)", tag], gb >= -0.5);
   Expect([NSString stringWithFormat: @"%@: the panel's top not above its anchor's bottom", tag], anchor != nil && ga >= -0.5);
-  Expect([NSString stringWithFormat: @"%@: ...and within 12 points under it", tag], anchor != nil && ga <= 12 * s + 0.5);
+  Expect([NSString stringWithFormat: @"%@: ...and within 12 points under the lower of its and the bar's bottoms", tag],
+         anchor != nil && MIN(ga, gb) <= 12 * s + 0.5);
   Expect([NSString stringWithFormat: @"%@: inside the window across", tag], NSMinX(pf) >= NSMinX(wf) - 0.5 && NSMaxX(pf) <= NSMaxX(wf) + 0.5);
   Expect([NSString stringWithFormat: @"%@: inside the screen's visible frame", tag], NSContainsRect(NSInsetRect(vis, -0.5, -0.5), pf));
   Expect([NSString stringWithFormat: @"%@: the field's wrap inside the content bounds, at its size in the bar", tag],
@@ -582,6 +584,10 @@ int main(void)
       Overflow(@"O2 (no title, 420)", NO, 420, NO);
       Overflow(@"O3 (title, 300)", YES, 300, YES);
 
+      if (![gArgs[@"TrellisXSendEventProbe"] boolValue])
+        printf("---- X KEYS: not run (an optional diagnostic: -TrellisXSendEventProbe YES; a real keyboard's path needs XTEST, at Cromatica)\n");
+      else
+        {
       printf("---- X KEYS\n");
       if ((bar = Folded(@"X1", YES, &wrapInBar)) && (p = Open(@"X1", bar, YES)))
         {
@@ -594,6 +600,7 @@ int main(void)
           Settle(@"X2", p, bar);
           EscapeCloses(@"X2 (XSendEvent Escape, button route)", p, bar, YES);
           Close(p);
+        }
         }
 
       printf("---- IN-PROCESS KEYS\n");

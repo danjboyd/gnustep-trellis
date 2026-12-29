@@ -8,6 +8,7 @@
 #import "TRWindowHeader.h"
 #import "TRAppKitCompat.h"
 #import <objc/runtime.h>
+#include <math.h>
 #import "TRLoader.h"
 #import "TRBoxView.h"
 #import "TRRoles.h"
@@ -477,6 +478,23 @@ static const CGFloat kTRHeaderTitleMin = 90;
 }
 
 /* Called once the groups, kinds and slots are set. */
+/* -tr-shrink-to's value: a whole finite positive number, bare or in px
+   ("130", "130px"); anything else (trailing text, other units, inf, nan,
+   0, negative) is 0, off. */
+static CGFloat TRHeaderShrinkLength(NSString *v)
+{
+  NSString *t = [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if ([t length] == 0) return 0;
+  NSScanner *sc = [NSScanner scannerWithString: t];
+  [sc setCharactersToBeSkipped: nil];
+  double d = 0;
+  if (![sc scanDouble: &d]) return 0;
+  NSString *rest = [t substringFromIndex: [sc scanLocation]];
+  if ([rest length] && ![rest isEqualToString: @"px"]) return 0;
+  if (!isfinite(d) || d <= 0) return 0;
+  return (CGFloat)d;
+}
+
 - (void)tr_installOverflow
 {
   [self tr_invalidateMeasures];
@@ -486,10 +504,11 @@ static const CGFloat kTRHeaderTitleMin = 90;
   NSMutableArray *searchB = [NSMutableArray array], *prims = [NSMutableArray array];
   NSArray *items = [self items];
   /* WIN-03: the pack's -tr-shrink-to on its header-field search kind
-     (absent, or not a positive length: off). Never wider than the field
-     is, never under the field's own min-width. */
-  NSString *shrink = TRKindDirective(@"header-field", @"search", @"shrink-to");
-  CGFloat floorW = [shrink length] ? [shrink floatValue] : 0;
+     (absent, or not a positive length in px: off). Never wider than the
+     field is, never under the field's own min-width; a min-width that
+     isn't in px (a percentage, calc()) can't be compared, so that field
+     keeps today's behaviour. */
+  CGFloat floorW = TRHeaderShrinkLength(TRKindDirective(@"header-field", @"search", @"shrink-to"));
   if (floorW > 0)
     for (NSUInteger i = 0; i < [items count]; i++)
       {
@@ -500,6 +519,7 @@ static const CGFloat kTRHeaderTitleMin = 90;
         if (node == nil) break;
         TRValue mw = node.style.minWidth;
         if (mw.unit == TRUnitPoint) floorW = MAX(floorW, mw.value);
+        else if (mw.unit != TRUnitUndefined && mw.unit != TRUnitAuto) break;
         CGFloat natural = NSWidth([wrap frame]);
         if (floorW < natural - 0.5)
           {
@@ -690,7 +710,8 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
 /* WIN-03's order (the pack's -tr-shrink-to): the search shrinks; the
    tools go into the overflow (end group last first, the start group,
    start/end switchers); the primaries go icon-only; a center search folds
-   to its button; the title truncates (down to 90 pt); last the search
+   to its button; the search button goes into the menu if that keeps the
+   title whole; else the title truncates (down to 90 pt); last the search
    button and the primaries go in too. Room left over goes back to the
    title, then the search. */
 - (void)tr_fitSearchFirst:(CGFloat)W
@@ -707,6 +728,14 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
     }
   if (!done) { [self tr_setState: 3]; done = fits(); }
   if (!done && _autoField != nil) { [self tr_setState: 2]; done = fits(); }
+  /* The search button into the menu before the title truncates, when
+     that keeps the title whole. */
+  if (!done && _titleWrap != nil && _autoButton != nil && tools < total && _overflowable[tools] == _autoButton)
+    {
+      [self tr_setOverflow: tools + 1];
+      done = fits();
+      if (!done) [self tr_setOverflow: tools];
+    }
   if (!done && _titleWrap != nil)
     {
       [self tr_setTitleCap: MAX(kTRHeaderTitleMin, _titleNatural - ([self tr_sizeNow].width - W))];

@@ -26,6 +26,12 @@
       primary; the title truncated only after the rest;
    F. the field's own min-width (180) is kept; a field narrower than 130
       (110) is never widened or shrunk;
+   A also: invalid values (trailing text, other units, inf, nan, 0,
+      negative, empty) and a field whose min-width is 40% give the bar
+      without the directive; a 1 pt title cap counts as truncated;
+   search button: it goes into the menu before the title truncates where
+      that keeps the title whole (exact boundary), and wide again the bar
+      is restored;
    G. an end-slot search (which doesn't fold): -compactSize and
       -minimumSize count it at 130, 90 pt less than without the directive
       for a 220 pt field; at the bar's measured width vs the window's,
@@ -141,7 +147,7 @@ static NSView *Bar(NSString *doc)
   return bar;
 }
 
-typedef struct { BOOL field, needB, switcher, icon, title, primary, fits; CGFloat fieldW, titleW; } State;
+typedef struct { BOOL field, sbtn, needB, switcher, icon, title, primary, fits; CGFloat fieldW, titleW; } State;
 
 static NSView *FieldWrap(NSView *bar) { return [FindIn(bar, @"goF") superview]; }
 
@@ -150,6 +156,7 @@ static State Read(NSView *bar, CGFloat W, CGFloat titleNatural)
   State s;
   NSView *f = FindIn(bar, @"goF");
   s.field = Shown(f, bar);
+  s.sbtn = Shown(FindIn(bar, @"tr-header-search-button"), bar);
   s.fieldW = NSWidth([FieldWrap(bar) frame]);
   s.needB = Shown(FindIn(bar, @"needB"), bar);
   s.switcher = Shown(FindIn(bar, @"viewS"), bar);
@@ -157,19 +164,21 @@ static State Read(NSView *bar, CGFloat W, CGFloat titleNatural)
   s.icon = [nb imagePosition] == NSImageOnly;
   s.primary = Shown(nb, bar);
   s.titleW = NSWidth([[FindIn(bar, @"titleM") superview] frame]);
-  s.title = s.titleW < titleNatural - 1;
+  /* Truncated: any cap at all (a 1 pt cap counts). */
+  s.title = s.titleW < titleNatural - 0.5;
   s.fits = Fits(bar, W);
   return s;
 }
 static NSString *Describe(State s)
 {
-  return [NSString stringWithFormat: @"field %@ %.0f, needs-you %d, switcher %d, primary %d%@, title %.0f%@, fits %d",
-          s.field ? @"shown" : @"folded", s.fieldW, s.needB, s.switcher, s.primary, s.icon ? @" icon-only" : @"", s.titleW, s.title ? @" (truncated)" : @"", s.fits];
+  return [NSString stringWithFormat: @"field %@ %.0f, search button %@, needs-you %d, switcher %d, primary %d%@, title %.0f%@, fits %d",
+          s.field ? @"shown" : @"folded", s.fieldW, s.field ? @"-" : (s.sbtn ? @"in bar" : @"in menu"), s.needB, s.switcher, s.primary,
+          s.icon ? @" icon-only" : @"", s.titleW, s.title ? @" (truncated)" : @"", s.fits];
 }
 static BOOL SameState(State a, State b)
 {
   return a.field == b.field && a.needB == b.needB && a.switcher == b.switcher && a.icon == b.icon && a.primary == b.primary
-         && a.title == b.title && (!a.field || fabs(a.fieldW - b.fieldW) < 0.5) && fabs(a.titleW - b.titleW) < 0.5;
+         && a.title == b.title && a.sbtn == b.sbtn && (!a.field || fabs(a.fieldW - b.fieldW) < 0.5) && fabs(a.titleW - b.titleW) < 0.5;
 }
 
 static NSString *Snapshot(NSView *bar)
@@ -190,23 +199,42 @@ int main(void)
       NSString *kOn = @"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: 130px</kind>";
       NSString *doc = Doc(kLong, @"width: 280px", @"center");
 
-      /* A. Compatibility. */
-      {
-        UsePack(@"");
-        NSView *a = Bar(doc);
-        UsePack(@"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: wide</kind>");
-        NSView *b = Bar(doc);
+      /* A. Compatibility: no directive; invalid values; a field whose
+         min-width isn't in px. Each against the bar without the directive. */
+      BOOL (^Same)(NSView *, NSView *, NSString *) = ^BOOL(NSView *a, NSView *b, NSString *what) {
         CGFloat na = [a naturalSize].width, ma = [a minimumSize].width;
         BOOL same = fabs(na - [b naturalSize].width) < 0.5 && fabs(ma - [b minimumSize].width) < 0.5
-                    && fabs([a compactSize].width - [b compactSize].width) < 0.5;
-        for (CGFloat W = na + 10; W >= ma; W -= 7)
+                    && fabs([a compactSize].width - [b compactSize].width) < 0.5
+                    && fabs([a minimumSizeKeepingPrimaries].width - [b minimumSizeKeepingPrimaries].width) < 0.5;
+        if (!same) printf("     A: %s: measures differ\n", [what UTF8String]);
+        for (CGFloat W = na + 10; same && W >= ma; W -= 7)
           {
             [a setFrame: NSMakeRect(0, 0, W, 40)];
             [b setFrame: NSMakeRect(0, 0, W, 40)];
-            if (![Snapshot(a) isEqual: Snapshot(b)]) { same = NO; printf("     A: differ at %.0f\n", W); break; }
+            if (![Snapshot(a) isEqual: Snapshot(b)]) { same = NO; printf("     A: %s: differ at %.0f\n", [what UTF8String], W); }
           }
-        Expect(@"A: no directive and an invalid one give the same bar and measures at every width", same);
+        return same;
+      };
+      {
+        UsePack(@"");
+        NSView *a = Bar(doc);
+        BOOL all = YES;
+        for (NSString *v in @[ @"wide", @"130abc", @"130em", @"130%", @"130 px", @"px", @"inf", @"nan", @"1e999", @"-130", @"0", @"" ])
+          {
+            UsePack([NSString stringWithFormat: @"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: %@</kind>", v]);
+            NSView *b = Bar(doc);
+            all &= Same(a, b, [NSString stringWithFormat: @"\"%@\"", v]);
+          }
+        Expect(@"A: invalid values (wide, 130abc, 130em, 130%, \"130 px\", px, inf, nan, 1e999, -130, 0, empty) give the bar without the directive", all);
+        NSString *pctDoc = Doc(kLong, @"width: 280px; min-width: 40%", @"center");
+        UsePack(@"");
+        NSView *pa = Bar(pctDoc);
+        UsePack(kOn);
+        NSView *pb = Bar(pctDoc);
+        Expect(@"A: a field with min-width: 40% keeps today's behaviour under the directive", Same(pa, pb, @"min-width 40%"));
+        UsePack(@"");
         /* Today's order without it: at the compact width the field has folded and the primary is icon-only, every tool in the bar. */
+        [a setFrame: NSMakeRect(0, 0, [a naturalSize].width + 20, 40)];
         CGFloat c = [a compactSize].width;
         [a setFrame: NSMakeRect(0, 0, c + 1, 40)];
         State s = Read(a, c + 1, 10000);
@@ -256,6 +284,38 @@ int main(void)
           if (!SameState(s, d)) { same = NO; printf("     C: %.0f: up %s / down %s\n", W, [Describe(s) UTF8String], [Describe(d) UTF8String]); }
         }
       Expect(@"C: widening gives the same bar as narrowing at every width", same);
+
+      /* The search button goes into the menu before the title truncates,
+         where that keeps the title whole: the narrowest width with the
+         title whole and the button in the menu; 1 pt narrower the title
+         is truncated. */
+      CGFloat wsb = 0;
+      for (CGFloat W = natural; W >= keep; W -= 2)
+        {
+          State d; [down[@(W)] getValue: &d];
+          if (!d.field && !d.sbtn && !d.title) wsb = W;
+        }
+      if (wsb > 0)
+        {
+          for (CGFloat W = wsb - 1; W >= wsb - 2; W -= 1)
+            {
+              [bar setFrame: NSMakeRect(0, 0, W, 40)];
+              State d = Read(bar, W, titleNatural);
+              if (!d.title && !d.field && !d.sbtn) wsb = W;
+            }
+        }
+      [bar setFrame: NSMakeRect(0, 0, wsb, 40)];
+      State b0 = Read(bar, wsb, titleNatural);
+      [bar setFrame: NSMakeRect(0, 0, wsb - 1, 40)];
+      State b1 = Read(bar, wsb - 1, titleNatural);
+      printf("     search button boundary %.0f: %s\n     %.0f: %s\n", wsb, [Describe(b0) UTF8String], wsb - 1, [Describe(b1) UTF8String]);
+      Expect(@"search button: at the boundary it's in the menu, the title whole, the primary in the bar",
+             wsb > 0 && !b0.field && !b0.sbtn && !b0.title && b0.primary && b0.fits);
+      Expect(@"search button: 1 pt narrower the title is truncated, the primary still in the bar", b1.title && b1.primary && b1.fits);
+      [bar setFrame: NSMakeRect(0, 0, natural, 40)];
+      State r = Read(bar, natural, titleNatural);
+      Expect(@"restored: wide again, the field 280 and shown, the search button hidden, the title whole, the primary labelled",
+             r.field && fabs(r.fieldW - fieldNatural) < 0.5 && !r.sbtn && !r.title && !r.icon && r.needB && r.switcher);
 
       /* D. Exact boundaries. */
       [bar setFrame: NSMakeRect(0, 0, natural, 40)];
@@ -321,8 +381,10 @@ int main(void)
         printf("     G: compact %.0f -> %.0f, minimum %.0f -> %.0f\n", [off compactSize].width, [on compactSize].width, [off minimumSize].width, [on minimumSize].width);
         Expect(@"G: an end-slot field counts at 130 in compact and minimum (90 less for 220)", fabs(dc - 90) < 1 && fabs(dm - 90) < 1);
         NSWindow *win = [on window];
+        [on setFrame: NSMakeRect(0, 0, [on naturalSize].width + 20, 40)];
+        CGFloat tn = NSWidth([[FindIn(on, @"titleM") superview] frame]);
         [on setFrame: NSMakeRect(0, 0, 760, 40)];
-        State s = Read(on, 760, 10000);
+        State s = Read(on, 760, tn);
         printf("     G: window %.0f, bar %.0f: %s\n", NSWidth([win frame]), NSWidth([on frame]), [Describe(s) UTF8String]);
         Expect(@"G: at 760 the end-slot bar fits its own width", s.fits);
       }

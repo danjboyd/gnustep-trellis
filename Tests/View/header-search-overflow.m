@@ -62,6 +62,7 @@ static void Expect(NSString *what, BOOL ok)
 - (NSSize)naturalSize;
 - (NSSize)minimumSizeKeepingPrimaries;
 - (NSMenu *)trellisOverflowMenu;
+- (NSArray<NSView *> *)items;
 @end
 
 static NSView *FindIn(NSView *root, NSString *ident)

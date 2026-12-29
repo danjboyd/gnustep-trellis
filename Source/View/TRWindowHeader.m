@@ -88,6 +88,13 @@
   NSUInteger _overflowPrimaries;
   BOOL _mValid;
   NSString *_mKey;
+  /* While the search panel holds the folded field (header-search="auto"):
+     the field, and the plain view standing in for it in the bar. The
+     steps and measures run on the stand-in (in _groups, _autoField and,
+     if it was, _searchWrap), so their trials can't take the field back
+     out of the open panel; only a settled layout that shows the field
+     does (-tr_takeBackSearchField). */
+  NSView *_lentField, *_standIn;
 }
 - (BOOL)hasCenterItems;
 /* Its items in visual order, and each one's kind (primary, menu,
@@ -219,6 +226,12 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
   if (cap >= _searchNatural - 0.5) cap = 0;
   if (cap > 0) cap = MAX(cap, _searchFloor);
   if (fabs(cap - _searchCap) < 0.5) return;
+  if (_searchWrap == _standIn)
+    {
+      [_standIn setFrameSize: NSMakeSize(cap > 0 ? round(cap) : _searchNatural, NSHeight([_standIn frame]))];
+      _searchCap = cap;
+      return;
+    }
   NSView *inner = [[_searchWrap subviews] firstObject];
   if (![_searchWrap isKindOfClass: [TRBoxView class]] || inner == nil) return;
   if (cap > 0)
@@ -793,7 +806,11 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
     [(id<TRThemeWindowHooks>)w headerViewNeedsLayout: self];
 }
 
-- (void)tr_itemChanged:(NSNotification *)n { (void)n; [self tr_itemsChanged]; }
+- (void)tr_itemChanged:(NSNotification *)n
+{
+  if ([n object] == _lentField) return;   /* in the search panel, laid out there */
+  [self tr_itemsChanged];
+}
 
 - (BOOL)hasCenterItems { return [_groups[1] count] > 0; }
 
@@ -841,8 +858,60 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
   BOOL was = _laying;
   _laying = YES;
   [self tr_fit];
+  if (_standIn != nil && ![_standIn isHidden]) [self tr_takeBackSearchField];
   [self tr_layoutGroups];
   _laying = was;
+}
+
+/* The search panel is about to take the folded field: a stand-in of its
+   size takes its place in the bar. */
+- (void)tr_lendSearchField
+{
+  if (_autoField == nil || _standIn != nil || [_autoField superview] != self) return;
+  NSView *f = _autoField;
+  NSView *s = [[NSView alloc] initWithFrame: [f frame]];
+  [s setHidden: [f isHidden]];
+  for (int g = 0; g < 3; g++)
+    {
+      NSUInteger i = [_groups[g] indexOfObjectIdenticalTo: f];
+      if (i == NSNotFound) continue;
+      NSMutableArray *a = [_groups[g] mutableCopy];
+      a[i] = s;
+      _groups[g] = [a copy];
+    }
+  [self addSubview: s];
+  _lentField = f;
+  _standIn = s;
+  _autoField = s;
+  if (_searchWrap == f) _searchWrap = s;
+  [f setHidden: NO];
+}
+
+/* A layout shows the field again: it leaves the panel (closing it) for
+   the stand-in's place, at the stand-in's size. */
+- (void)tr_takeBackSearchField
+{
+  NSView *f = _lentField, *s = _standIn;
+  if (f == nil || s == nil) return;
+  for (int g = 0; g < 3; g++)
+    {
+      NSUInteger i = [_groups[g] indexOfObjectIdenticalTo: s];
+      if (i == NSNotFound) continue;
+      NSMutableArray *a = [_groups[g] mutableCopy];
+      a[i] = f;
+      _groups[g] = [a copy];
+    }
+  _autoField = f;
+  if (_searchWrap == s) _searchWrap = f;
+  _lentField = _standIn = nil;
+  id panel = [f window];
+  if ([panel respondsToSelector: @selector(tr_close)]) [panel performSelector: @selector(tr_close)];
+  [f removeFromSuperview];
+  [self addSubview: f];
+  [f setHidden: [s isHidden]];
+  [f setFrame: [s frame]];
+  if ([f isKindOfClass: [TRBoxView class]]) [(TRBoxView *)f layoutTrellis];
+  [s removeFromSuperview];
 }
 
 - (void)tr_layoutGroups
@@ -1145,6 +1214,9 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
     {
       NSWindow *w = _installed ?: [self window];
       if (w == nil) return;
+      /* In a theme's header bar the field is one of the bar's items: it
+         leaves a stand-in, so the bar's refits keep it in the panel. */
+      if (_headerBar != nil && [box superview] == _headerBar) [_headerBar tr_lendSearchField];
       if ([box isKindOfClass: [TRBoxView class]])
         {
           TRBoxView *b = (TRBoxView *)box;

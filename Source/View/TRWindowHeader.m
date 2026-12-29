@@ -88,6 +88,9 @@
 /* The width with everything collapsed that can be (the search as its
    button, icon-only primaries): below it, items overlap. */
 - (NSSize)minimumSize;
+/* Between the two: the search as its button and primaries icon-only,
+   nothing overflowed, the title item whole. */
+- (NSSize)compactSize;
 /* The center group's width (0 without one), for a theme that packs the
    start and end groups against it as it would against its title. */
 - (CGFloat)centerItemsWidth;
@@ -197,6 +200,28 @@ static const CGFloat kTRHeaderTitleMin = 90;
   [self tr_setTitleCap: cap];
   [self tr_setOverflow: ov];
   [self tr_setState: st];
+  _laying = was;
+  return n;
+}
+
+/* After the cheap steps only (the search as its button, primaries icon
+   only): nothing overflowed, the title item whole. A theme that draws
+   the title itself caps it against this (cromatic-theme). Like
+   -minimumSize, it doesn't depend on the current width. */
+- (NSSize)compactSize
+{
+  int st = _state;
+  NSUInteger ov = _overflowed;
+  CGFloat cap = _titleCap;
+  BOOL was = _laying;
+  _laying = YES;
+  [self tr_setOverflow: 0];
+  [self tr_setTitleCap: 0];
+  [self tr_setState: 2];
+  NSSize n = [self tr_sizeNow];
+  [self tr_setState: st];
+  [self tr_setTitleCap: cap];
+  [self tr_setOverflow: ov];
   _laying = was;
   return n;
 }
@@ -995,6 +1020,19 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
 
 - (BOOL)tr_isCenterItem:(NSUInteger)i { return [_slots[i] isEqualToString: @"center"]; }
 
+/* The window's main menu: a kind="menu" with icon="more", not in the start
+   or title slot. GNOME's main menu and WinUI's More sit outermost, after
+   the primary (aimanager-next's ⋯; cromatic-theme). */
+- (BOOL)tr_isMainMenuItem:(NSUInteger)i
+{
+  if (![_kinds[i] isEqualToString: @"menu"]) return NO;
+  if ([_slots[i] isEqualToString: @"start"] || [_slots[i] isEqualToString: @"title"] || [_slots[i] isEqualToString: @"center"]) return NO;
+  NSView *v = _items[i];
+  NSView *inner = [v isKindOfClass: [NSPopUpButton class]] ? v : [[v subviews] firstObject];
+  if (![inner isKindOfClass: [NSPopUpButton class]] || [(NSPopUpButton *)inner numberOfItems] == 0) return NO;
+  return [[[(NSPopUpButton *)inner itemAtIndex: 0] representedObject] isEqual: @"tr-icon:more"];
+}
+
 - (NSArray *)tr_identifiersMirrored:(BOOL)mirrored
 {
   NSArray *order = [TRRolePack headerOrderForActiveTheme];
@@ -1060,6 +1098,13 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   for (NSUInteger i = 0; i < [_items count]; i++)
     if (![placed containsIndex: i] && ![self tr_isCenterItem: i])
       [ids addObject: [self tr_identifierForItem: i]];
+  /* The main menu last of all. */
+  for (NSUInteger i = 0; i < [_items count]; i++)
+    if ([self tr_isMainMenuItem: i])
+      {
+        NSString *ident = [self tr_identifierForItem: i];
+        if ([ids containsObject: ident]) { [ids removeObject: ident]; [ids addObject: ident]; }
+      }
   /* header-search="auto": the toolbar shows the field, not its button. */
   if (_searchAuto && !_forBar)
     for (NSUInteger i = 0; i < [_items count]; i++)

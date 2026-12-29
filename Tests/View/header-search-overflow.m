@@ -23,6 +23,8 @@
       with the panel open;
    7. a window off the screen's right, then left edge: the panel held at
       that edge of the screen's visible frame.
+   8. the visible search button, without and with the opt-in: open,
+      close, open again, widen with it open.
    In every open: the panel under the visible more control (not the
    hidden search button's last spot), and -items keeping the real
    field's wrap (a TRBoxView) at the same count.
@@ -190,10 +192,19 @@ static NSInteger IndexOf(NSMenu *m, NSString *title)
 static NSWindow *Open(NSString *tag, NSView *bar, NSMenu *m, BOOL edge)
 {
   NSUInteger itemsBefore = [[bar items] count];
-  NSInteger i = IndexOf(m, @"Search");
-  Expect([NSString stringWithFormat: @"%@: the menu has Search", tag], i >= 0);
-  if (i < 0) return nil;
-  [m performActionForItemAtIndex: i];
+  NSButton *sbtn = (NSButton *)FindIn(bar, @"tr-header-search-button");
+  if (m == nil)   /* the visible search button */
+    {
+      Expect([NSString stringWithFormat: @"%@: the search button is shown", tag], Shown(sbtn, bar));
+      [sbtn performClick: nil];
+    }
+  else
+    {
+      NSInteger i = IndexOf(m, @"Search");
+      Expect([NSString stringWithFormat: @"%@: the menu has Search", tag], i >= 0);
+      if (i < 0) return nil;
+      [m performActionForItemAtIndex: i];
+    }
   Turn();
   NSWindow *p = Panel([bar window]);
   NSTextField *field = (NSTextField *)FindIn([p contentView], @"goF");
@@ -201,7 +212,7 @@ static NSWindow *Open(NSString *tag, NSView *bar, NSMenu *m, BOOL edge)
   NSRect pf = [p frame], wf = [[bar window] frame];
   NSScreen *scr = [[bar window] screen] ?: [NSScreen mainScreen];
   NSRect vis = [scr visibleFrame];
-  NSView *more = FindIn(bar, @"tr-header-overflow") ?: FindIn(bar, @"moreM");
+  NSView *more = m == nil ? sbtn : (FindIn(bar, @"tr-header-overflow") ?: FindIn(bar, @"moreM"));
   printf("     %s: panel %s (child of the window %d, visible %d, key %d), window %s (key %d), screen visible %s\n", [tag UTF8String],
          [NSStringFromRect(pf) UTF8String], p != nil && [[[bar window] childWindows] containsObject: p], [p isVisible], [p isKeyWindow],
          [NSStringFromRect(wf) UTF8String], [[bar window] isKeyWindow], [NSStringFromRect(vis) UTF8String]);
@@ -217,7 +228,8 @@ static NSWindow *Open(NSString *tag, NSView *bar, NSMenu *m, BOOL edge)
       Expect([NSString stringWithFormat: @"%@: ...inside the window's horizontal extent and below the bar's top", tag],
              p != nil && NSMinX(pf) >= NSMinX(wf) - 0.5 && NSMaxX(pf) <= NSMaxX(wf) + 0.5 && NSMaxY(pf) <= NSMaxY(OnScreen(bar)) + 0.5);
       NSRect mr = OnScreen(more);
-      Expect([NSString stringWithFormat: @"%@: ...under the visible more control (overlapping it across, its top below the control's bottom)", tag],
+      Expect([NSString stringWithFormat: m == nil ? @"%@: ...under the search button (overlapping it across, its top below the button's bottom)"
+                                                  : @"%@: ...under the visible more control (overlapping it across, its top below the control's bottom)", tag],
              p != nil && more != nil && NSMinX(pf) <= NSMaxX(mr) + 0.5 && NSMaxX(pf) >= NSMinX(mr) - 0.5 && NSMaxY(pf) <= NSMinY(mr) + 0.5);
     }
   /* The public item list while the panel holds the field: the same
@@ -360,6 +372,34 @@ int main(void)
         Turn();
         Expect(@"6: uninstalled with the panel open: it closes and the field's wrap leaves it", p2 != nil && ![p2 isVisible] && [wrap window] != p2);
       }
+
+      /* 8. The visible search button (no menu), without and with the
+         opt-in: open, close, open again, widen. */
+      for (int opt = 0; opt < 2; opt++)
+        {
+          UsePack(opt ? @"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: 130px</kind>" : @"");
+          NSView *bar = Bar(Doc(YES, NO));
+          NSView *field = FindIn(bar, @"goF"), *sb = FindIn(bar, @"tr-header-search-button");
+          CGFloat natural = [bar naturalSize].width, W = 0;
+          for (CGFloat x = natural; x >= [bar minimumSizeKeepingPrimaries].width && W == 0; x -= 2)
+            {
+              [bar setFrame: NSMakeRect(0, NSHeight([[bar superview] bounds]) - 40, x, 40)];
+              if (!Shown(field, bar) && Shown(sb, bar)) W = x;
+            }
+          NSString *tag = opt ? @"8 button, opt-in" : @"8 button";
+          printf("     %s: natural %.0f, the search button shown from %.0f\n", [tag UTF8String], natural, W);
+          Expect([NSString stringWithFormat: @"%@: a width with the search button shown", tag], W > 0);
+          NSWindow *p = W > 0 ? Open(tag, bar, nil, NO) : nil;
+          [(id)p cancelOperation: nil];
+          Turn();
+          Expect([NSString stringWithFormat: @"%@: (dispatch) -cancelOperation: closes the panel", tag], p != nil && ![p isVisible]);
+          NSWindow *p2 = W > 0 ? Open([tag stringByAppendingString: @" again"], bar, nil, NO) : nil;
+          [bar setFrame: NSMakeRect(0, NSHeight([[bar superview] bounds]) - 40, natural, 40)];
+          Turn();
+          Expect([NSString stringWithFormat: @"%@: widened with it open: closed, the field back in the bar", tag],
+                 p2 != nil && ![p2 isVisible] && Shown(FindIn(bar, @"goF"), bar));
+        }
+      UsePack(@"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: 130px</kind>");
 
       /* 7. A window running off the screen's right, then left edge: the
          panel stays on the screen. */

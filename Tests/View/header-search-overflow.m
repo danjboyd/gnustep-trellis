@@ -1,0 +1,265 @@
+/* WIN-03 follow-up: Search chosen from the more menu once the folded
+   search's button is in it (cromatic-theme's opt-in, -tr-shrink-to:
+   130px). Headless, isolated: a theme header bar in a private Xvfb, no
+   desktop input. Every activation here is ACTION DISPATCH only: the menu
+   item's action is performed (-performActionForItemAtIndex:), text is
+   inserted into the field editor (-insertText:) and Escape is the
+   panel's -cancelOperation:. No mouse or key events are synthesized, so
+   nothing here shows that a real click or key press reaches these
+   paths. Cases, each printing the panel's and the window's frames:
+   1. the built-in more menu, title and primary present: Search opens the
+      panel; it's visible, inside the screen's visible frame, and its
+      first responder is the field's editor (typing reaches the field);
+      the primary stays in the bar; -cancelOperation: closes it;
+      widening to the natural width puts the field back in the bar,
+      its text kept, the search button hidden;
+   2. widening while the panel is open closes it and puts the field back;
+   3. an end-group kind="menu" icon="more" hosts the overflow: its menu's
+      Search opens the panel the same way;
+   4. no slot="title" item: the same, from the built-in more menu.
+   Also printed (not asserted): where the panel is anchored. The search
+   button is hidden in the menu but still in the window, so the anchor is
+   its last frame. Prints HEADERSEARCHMENU OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRRoles.h"
+#import "TRWindowHeader.h"
+
+static int gFail = 0;
+static void Expect(NSString *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", [what UTF8String]);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+@interface BarWindow : NSWindow
+@property (nonatomic, strong) NSView *headerView;
+@end
+@implementation BarWindow
+- (BOOL)setGSThemeTitlebarHeaderView:(NSView *)v { self.headerView = v; return YES; }
+- (void)headerViewNeedsLayout:(NSView *)v { (void)v; }
+- (BOOL)canBecomeKeyWindow { return YES; }
+@end
+
+@interface NSView (HeaderBarTheme)
+- (NSSize)naturalSize;
+- (NSSize)minimumSizeKeepingPrimaries;
+- (NSMenu *)trellisOverflowMenu;
+@end
+
+static NSView *FindIn(NSView *root, NSString *ident)
+{
+  for (NSView *s in [root subviews])
+    {
+      if ([[s identifier] isEqual: ident]) return s;
+      NSView *f = FindIn(s, ident);
+      if (f) return f;
+    }
+  return nil;
+}
+static BOOL Shown(NSView *v, NSView *bar)
+{
+  if (v == nil || ![v isDescendantOf: bar]) return NO;
+  for (NSView *a = v; a != nil && a != bar; a = [a superview]) if ([a isHidden]) return NO;
+  return YES;
+}
+
+static void Turn(void)
+{
+  NSDate *u = [NSDate dateWithTimeIntervalSinceNow: 0.05];
+  while ([u timeIntervalSinceNow] > 0) [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: u];
+}
+
+static NSDictionary *gArgs;
+static NSMutableArray *gWindows;
+
+static void UsePack(NSString *kinds)
+{
+  NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary *vol = [gArgs mutableCopy] ?: [NSMutableDictionary dictionary];
+  [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+  [ud removeVolatileDomainForName: NSArgumentDomain];
+  if (kinds == nil) { [ud setVolatileDomain: vol forName: NSArgumentDomain]; return; }
+  vol[@"TrellisRolePack"] = @"searchmenu";
+  [ud setVolatileDomain: vol forName: NSArgumentDomain];
+  NSError *pe = nil;
+  TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
+    @"<components roles-version=\"%ld\" header-search=\"auto\">%@</components>", (long)TRRolesVersion, kinds] name: @"searchmenu" error: &pe];
+  if (pk == nil) printf("     pack: %s\n", [[pe localizedDescription] UTF8String]);
+  [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
+}
+
+static NSString *Doc(BOOL title, BOOL host)
+{
+  return [NSString stringWithFormat:
+    @"<column><window-header title=\"Agents\">%@"
+    @"<view-switcher id=\"viewS\" no-outlet=\"yes\" slot=\"start\"><view-item>Table</view-item><view-item>Build</view-item></view-switcher>"
+    @"<field id=\"goF\" no-outlet=\"yes\" kind=\"search\" slot=\"center\" placeholder=\"Go to a card or agent\" style=\"width: 280px\"/>"
+    @"<button id=\"needB\" no-outlet=\"yes\" slot=\"end\">Needs you</button>"
+    @"<button id=\"newB\" no-outlet=\"yes\" kind=\"primary\" icon=\"plus\">New card</button>%@"
+    @"</window-header></column>",
+    title ? @"<button id=\"titleM\" no-outlet=\"yes\" kind=\"menu\" slot=\"title\">Hearing data pipeline for the quarterly review<item>Rename</item></button>" : @"",
+    host ? @"<button id=\"moreM\" no-outlet=\"yes\" kind=\"menu\" icon=\"more\" slot=\"end\"><item>Settings</item></button>" : @""];
+}
+
+static BarWindow *gLast;
+static NSView *Bar(NSString *doc)
+{
+  NSError *e = nil;
+  NSView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString: doc name: @"searchmenu.trellis" error: NULL]
+                                  owner: nil options: nil error: &e];
+  if (root == nil) { printf("     load: %s\n", [[e localizedDescription] UTF8String]); return nil; }
+  BarWindow *w = [[BarWindow alloc] initWithContentRect: NSMakeRect(100, 100, 1000, 300) styleMask: NSWindowStyleMaskTitled
+                                                backing: NSBackingStoreBuffered defer: NO];
+  [w setReleasedWhenClosed: NO];
+  [w setContentView: root];
+  NSView *bar = w.headerView;
+  if (bar) [[[w contentView] superview] addSubview: bar];
+  [w makeKeyAndOrderFront: nil];
+  Turn();
+  [gWindows addObject: w];
+  gLast = w;
+  return bar;
+}
+
+/* The widest width at which the field has folded and its button is in the menu. */
+static CGFloat MenuWidth(NSView *bar)
+{
+  NSView *field = FindIn(bar, @"goF"), *sbtn = FindIn(bar, @"tr-header-search-button");
+  for (CGFloat W = [bar naturalSize].width; W >= [bar minimumSizeKeepingPrimaries].width; W -= 2)
+    {
+      [bar setFrame: NSMakeRect(0, 0, W, 40)];
+      if (!Shown(field, bar) && !Shown(sbtn, bar)) return W;
+    }
+  return 0;
+}
+
+static NSWindow *Panel(void)
+{
+  for (NSWindow *w in [NSApp windows])
+    if ([NSStringFromClass([w class]) isEqual: @"TRHeaderSearchPanel"]) return w;
+  return nil;
+}
+
+static NSInteger IndexOf(NSMenu *m, NSString *title)
+{
+  for (NSInteger i = 0; i < [m numberOfItems]; i++)
+    if ([[[m itemAtIndex: i] title] isEqual: title]) return i;
+  return -1;
+}
+
+/* Opens Search from menu m and checks the panel; returns the panel. */
+static NSWindow *Open(NSString *tag, NSView *bar, NSMenu *m)
+{
+  NSInteger i = IndexOf(m, @"Search");
+  Expect([NSString stringWithFormat: @"%@: the menu has Search", tag], i >= 0);
+  if (i < 0) return nil;
+  [m performActionForItemAtIndex: i];
+  Turn();
+  NSWindow *p = Panel();
+  NSTextField *field = (NSTextField *)FindIn([p contentView], @"goF");
+  NSRect pf = [p frame], wf = [[bar window] frame];
+  NSScreen *scr = [[bar window] screen] ?: [NSScreen mainScreen];
+  NSRect vis = [scr visibleFrame];
+  NSView *sbtn = FindIn(bar, @"tr-header-search-button");
+  NSRect anchor = [[sbtn window] convertRectToScreen: [sbtn convertRect: [sbtn bounds] toView: nil]];
+  printf("     %s: panel %s, window %s, screen visible %s; hidden search button at %s\n", [tag UTF8String],
+         [NSStringFromRect(pf) UTF8String], [NSStringFromRect(wf) UTF8String], [NSStringFromRect(vis) UTF8String], [NSStringFromRect(anchor) UTF8String]);
+  Expect([NSString stringWithFormat: @"%@: (dispatch) Search opens the panel, visible, holding the field", tag], p != nil && [p isVisible] && field != nil);
+  Expect([NSString stringWithFormat: @"%@: ...inside the screen's visible frame", tag], p != nil && NSContainsRect(NSInsetRect(vis, -0.5, -0.5), pf));
+  id fr = [p firstResponder];
+  BOOL editor = [fr isKindOfClass: [NSText class]] && [(NSText *)fr delegate] == (id)field;
+  Expect([NSString stringWithFormat: @"%@: ...its first responder is the field's editor", tag], editor);
+  if (editor)
+    {
+      [(NSText *)fr insertText: @"card"];
+      Turn();
+    }
+  Expect([NSString stringWithFormat: @"%@: ...(dispatch) text inserted in the editor reaches the field", tag], editor && [[field stringValue] isEqual: @"card"]);
+  Expect([NSString stringWithFormat: @"%@: ...the primary stays in the bar", tag], Shown(FindIn(bar, @"newB"), bar));
+  return p;
+}
+
+int main(void)
+{
+  @autoreleasepool
+    {
+      [NSApplication sharedApplication];
+      gArgs = [[NSUserDefaults standardUserDefaults] volatileDomainForName: NSArgumentDomain];
+      gWindows = [NSMutableArray array];
+      UsePack(@"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: 130px</kind>");
+
+      /* 1. Built-in menu, title and primary. */
+      {
+        NSView *bar = Bar(Doc(YES, NO));
+        CGFloat natural = [bar naturalSize].width, W = MenuWidth(bar);
+        printf("     1: natural %.0f, search button in the menu from %.0f\n", natural, W);
+        Expect(@"1: a width with the search button in the menu", W > 0);
+        NSWindow *p = W > 0 ? Open(@"1", bar, [bar trellisOverflowMenu]) : nil;
+        [(id)p cancelOperation: nil];
+        Turn();
+        Expect(@"1: (dispatch) -cancelOperation: closes the panel", p != nil && ![p isVisible]);
+        [bar setFrame: NSMakeRect(0, 0, natural, 40)];
+        Turn();
+        NSTextField *field = (NSTextField *)FindIn(bar, @"goF");
+        Expect(@"1: widened: the field back in the bar, its text kept, the search button hidden",
+               Shown(field, bar) && [[field stringValue] isEqual: @"card"] && !Shown(FindIn(bar, @"tr-header-search-button"), bar));
+        /* Again after the round trip. */
+        if (MenuWidth(bar) > 0)
+          {
+            NSWindow *p2 = Open(@"1 again", bar, [bar trellisOverflowMenu]);
+            [(id)p2 cancelOperation: nil];
+            Turn();
+          }
+        [bar setFrame: NSMakeRect(0, 0, natural, 40)];
+      }
+
+      /* 2. Widening while the panel is open. */
+      {
+        NSView *bar = Bar(Doc(YES, NO));
+        CGFloat natural = [bar naturalSize].width;
+        NSWindow *p = MenuWidth(bar) > 0 ? Open(@"2", bar, [bar trellisOverflowMenu]) : nil;
+        [bar setFrame: NSMakeRect(0, 0, natural, 40)];
+        Turn();
+        Expect(@"2: widening with the panel open closes it and puts the field back in the bar",
+               p != nil && ![p isVisible] && Shown(FindIn(bar, @"goF"), bar));
+      }
+
+      /* 3. The app's more menu hosts the overflow. */
+      {
+        NSView *bar = Bar(Doc(YES, YES));
+        CGFloat natural = [bar naturalSize].width, W = MenuWidth(bar);
+        NSPopUpButton *host = (NSPopUpButton *)FindIn(bar, @"moreM");
+        printf("     3: natural %.0f, search button in the menu from %.0f\n", natural, W);
+        Expect(@"3: no built-in more button", FindIn(bar, @"tr-header-overflow") == nil);
+        NSWindow *p = W > 0 ? Open(@"3", bar, [host menu]) : nil;
+        [(id)p cancelOperation: nil];
+        Turn();
+        Expect(@"3: (dispatch) -cancelOperation: closes the panel", p != nil && ![p isVisible]);
+        [bar setFrame: NSMakeRect(0, 0, natural, 40)];
+        Turn();
+        Expect(@"3: widened: the field back in the bar", Shown(FindIn(bar, @"goF"), bar));
+      }
+
+      /* 4. No title item. */
+      {
+        NSView *bar = Bar(Doc(NO, NO));
+        CGFloat natural = [bar naturalSize].width, W = MenuWidth(bar);
+        printf("     4: natural %.0f, search button in the menu from %.0f\n", natural, W);
+        Expect(@"4: a width with the search button in the menu", W > 0);
+        NSWindow *p = W > 0 ? Open(@"4", bar, [bar trellisOverflowMenu]) : nil;
+        [(id)p cancelOperation: nil];
+        Turn();
+        [bar setFrame: NSMakeRect(0, 0, natural, 40)];
+        Turn();
+        Expect(@"4: closed, then widened: the field back in the bar", p != nil && ![p isVisible] && Shown(FindIn(bar, @"goF"), bar));
+      }
+
+      for (NSWindow *w in gWindows) [w close];
+      UsePack(nil);
+    }
+  printf(gFail ? "HEADERSEARCHMENU FAIL\n" : "HEADERSEARCHMENU OK\n");
+  return gFail ? 1 : 0;
+}

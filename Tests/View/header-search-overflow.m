@@ -17,6 +17,15 @@
    3. an end-group kind="menu" icon="more" hosts the overflow: its menu's
       Search opens the panel the same way;
    4. no slot="title" item: the same, from the built-in more menu.
+   5. reopened without widening (the field still in the closed panel);
+   6. teardown while lent: the content moved out of its window with the
+      panel closed, put in another window, Search there, then taken out
+      with the panel open;
+   7. a window off the screen's right, then left edge: the panel held at
+      that edge of the screen's visible frame.
+   In every open: the panel under the visible more control (not the
+   hidden search button's last spot), and -items keeping the real
+   field's wrap (a TRBoxView) at the same count.
    The bar sits at the window frame view's top edge, as a theme's title
    bar puts it. The panel is looked up among the bar window's child
    windows. Printed for each: the panel's, window's, bar's, more
@@ -109,13 +118,19 @@ static NSString *Doc(BOOL title, BOOL host)
 }
 
 static BarWindow *gLast;
+static NSView *Place(NSView *root, NSRect content);
 static NSView *Bar(NSString *doc)
 {
   NSError *e = nil;
   NSView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString: doc name: @"searchmenu.trellis" error: NULL]
                                   owner: nil options: nil error: &e];
   if (root == nil) { printf("     load: %s\n", [[e localizedDescription] UTF8String]); return nil; }
-  BarWindow *w = [[BarWindow alloc] initWithContentRect: NSMakeRect(100, 100, 1000, 300) styleMask: NSWindowStyleMaskTitled
+  return Place(root, NSMakeRect(100, 100, 1000, 300));
+}
+/* root as the content of a new theme-bar window at content rect r. */
+static NSView *Place(NSView *root, NSRect r)
+{
+  BarWindow *w = [[BarWindow alloc] initWithContentRect: r styleMask: NSWindowStyleMaskTitled
                                                 backing: NSBackingStoreBuffered defer: NO];
   [w setReleasedWhenClosed: NO];
   [w setContentView: root];
@@ -168,9 +183,13 @@ static NSInteger IndexOf(NSMenu *m, NSString *title)
   return -1;
 }
 
-/* Opens Search from menu m and checks the panel; returns the panel. */
-static NSWindow *Open(NSString *tag, NSView *bar, NSMenu *m)
+/* Opens Search from menu m and checks the panel; returns the panel.
+   edge: the window runs off the screen (the caller checks where the
+   panel went), so the window-extent and under-the-more-control checks
+   are left out. */
+static NSWindow *Open(NSString *tag, NSView *bar, NSMenu *m, BOOL edge)
 {
+  NSUInteger itemsBefore = [[bar items] count];
   NSInteger i = IndexOf(m, @"Search");
   Expect([NSString stringWithFormat: @"%@: the menu has Search", tag], i >= 0);
   if (i < 0) return nil;
@@ -193,8 +212,20 @@ static NSWindow *Open(NSString *tag, NSView *bar, NSMenu *m)
   Expect([NSString stringWithFormat: @"%@: (dispatch) Search opens this window's panel", tag], p != nil && [[[bar window] childWindows] containsObject: p]);
   Expect([NSString stringWithFormat: @"%@: ...visible", tag], p != nil && [p isVisible]);
   Expect([NSString stringWithFormat: @"%@: ...holding the field", tag], field != nil);
-  Expect([NSString stringWithFormat: @"%@: ...inside the window's horizontal extent and below the bar's top", tag],
-         p != nil && NSMinX(pf) >= NSMinX(wf) - 0.5 && NSMaxX(pf) <= NSMaxX(wf) + 0.5 && NSMaxY(pf) <= NSMaxY(OnScreen(bar)) + 0.5);
+  if (!edge)
+    {
+      Expect([NSString stringWithFormat: @"%@: ...inside the window's horizontal extent and below the bar's top", tag],
+             p != nil && NSMinX(pf) >= NSMinX(wf) - 0.5 && NSMaxX(pf) <= NSMaxX(wf) + 0.5 && NSMaxY(pf) <= NSMaxY(OnScreen(bar)) + 0.5);
+      NSRect mr = OnScreen(more);
+      Expect([NSString stringWithFormat: @"%@: ...under the visible more control (overlapping it across, its top below the control's bottom)", tag],
+             p != nil && more != nil && NSMinX(pf) <= NSMaxX(mr) + 0.5 && NSMaxX(pf) >= NSMinX(mr) - 0.5 && NSMaxY(pf) <= NSMinY(mr) + 0.5);
+    }
+  /* The public item list while the panel holds the field: the same
+     count, the real field's wrap at its place (a TRBoxView, for a
+     theme's focus ring). */
+  NSView *wrap = [field superview];
+  Expect([NSString stringWithFormat: @"%@: ...-items: the same count, holding the field's own wrap (a TRBoxView)", tag],
+         [[bar items] count] == itemsBefore && wrap != nil && [[bar items] containsObject: wrap] && [wrap isKindOfClass: [TRBoxView class]]);
   Expect([NSString stringWithFormat: @"%@: ...inside the screen's visible frame", tag], p != nil && NSContainsRect(NSInsetRect(vis, -0.5, -0.5), pf));
   id fr = [p firstResponder];
   BOOL editor = [fr isKindOfClass: [NSText class]] && [(NSText *)fr delegate] == (id)field;
@@ -224,7 +255,7 @@ int main(void)
         CGFloat natural = [bar naturalSize].width, W = MenuWidth(bar);
         printf("     1: natural %.0f, search button in the menu from %.0f\n", natural, W);
         Expect(@"1: a width with the search button in the menu", W > 0);
-        NSWindow *p = W > 0 ? Open(@"1", bar, [bar trellisOverflowMenu]) : nil;
+        NSWindow *p = W > 0 ? Open(@"1", bar, [bar trellisOverflowMenu], NO) : nil;
         [(id)p cancelOperation: nil];
         Turn();
         Expect(@"1: (dispatch) -cancelOperation: closes the panel", p != nil && ![p isVisible]);
@@ -236,7 +267,7 @@ int main(void)
         /* Again after the round trip. */
         if (MenuWidth(bar) > 0)
           {
-            NSWindow *p2 = Open(@"1 again", bar, [bar trellisOverflowMenu]);
+            NSWindow *p2 = Open(@"1 again", bar, [bar trellisOverflowMenu], NO);
             [(id)p2 cancelOperation: nil];
             Turn();
           }
@@ -247,7 +278,7 @@ int main(void)
       {
         NSView *bar = Bar(Doc(YES, NO));
         CGFloat natural = [bar naturalSize].width;
-        NSWindow *p = MenuWidth(bar) > 0 ? Open(@"2", bar, [bar trellisOverflowMenu]) : nil;
+        NSWindow *p = MenuWidth(bar) > 0 ? Open(@"2", bar, [bar trellisOverflowMenu], NO) : nil;
         [bar setFrame: NSMakeRect(0, NSHeight([[bar superview] bounds]) - 40, natural, 40)];
         Turn();
         Expect(@"2: widening with the panel open closes it and puts the field back in the bar",
@@ -261,7 +292,7 @@ int main(void)
         NSPopUpButton *host = (NSPopUpButton *)FindIn(bar, @"moreM");
         printf("     3: natural %.0f, search button in the menu from %.0f\n", natural, W);
         Expect(@"3: no built-in more button", FindIn(bar, @"tr-header-overflow") == nil);
-        NSWindow *p = W > 0 ? Open(@"3", bar, [host menu]) : nil;
+        NSWindow *p = W > 0 ? Open(@"3", bar, [host menu], NO) : nil;
         [(id)p cancelOperation: nil];
         Turn();
         Expect(@"3: (dispatch) -cancelOperation: closes the panel", p != nil && ![p isVisible]);
@@ -276,13 +307,82 @@ int main(void)
         CGFloat natural = [bar naturalSize].width, W = MenuWidth(bar);
         printf("     4: natural %.0f, search button in the menu from %.0f\n", natural, W);
         Expect(@"4: a width with the search button in the menu", W > 0);
-        NSWindow *p = W > 0 ? Open(@"4", bar, [bar trellisOverflowMenu]) : nil;
+        NSWindow *p = W > 0 ? Open(@"4", bar, [bar trellisOverflowMenu], NO) : nil;
         [(id)p cancelOperation: nil];
         Turn();
         [bar setFrame: NSMakeRect(0, NSHeight([[bar superview] bounds]) - 40, natural, 40)];
         Turn();
         Expect(@"4: closed, then widened: the field back in the bar", p != nil && ![p isVisible] && Shown(FindIn(bar, @"goF"), bar));
       }
+
+      /* 5. Reopened without widening: closed, the field still in the
+         hidden panel, Search again at the same width. */
+      {
+        NSView *bar = Bar(Doc(YES, NO));
+        CGFloat W = MenuWidth(bar);
+        NSWindow *p = W > 0 ? Open(@"5", bar, [bar trellisOverflowMenu], NO) : nil;
+        [(id)p cancelOperation: nil];
+        Turn();
+        NSTextField *field = (NSTextField *)FindIn([p contentView], @"goF");
+        Expect(@"5: closed: the field still in the (hidden) panel, not shown in the bar", p != nil && ![p isVisible] && field != nil && !Shown(field, bar));
+        NSWindow *p2 = W > 0 ? Open(@"5 reopened", bar, [bar trellisOverflowMenu], NO) : nil;
+        Expect(@"5: reopened: the same panel", p2 == p);
+        [(id)p2 cancelOperation: nil];
+        Turn();
+      }
+
+      /* 6. Teardown while lent: the content moved to another window with
+         the panel closed (the field still in it), reopened there, then
+         taken out of every window with the panel open. */
+      {
+        NSView *bar = Bar(Doc(YES, NO));
+        BarWindow *w = gLast;
+        CGFloat W = MenuWidth(bar);
+        NSUInteger nItems = [[bar items] count];
+        NSWindow *p = W > 0 ? Open(@"6", bar, [bar trellisOverflowMenu], NO) : nil;
+        NSTextField *field = (NSTextField *)FindIn([p contentView], @"goF");
+        NSView *wrap = [field superview];
+        [(id)p cancelOperation: nil];
+        Turn();
+        NSView *root = [w contentView];
+        [w setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
+        Turn();
+        printf("     6: after the move out: the wrap's superview %s, the panel visible %d\n",
+               [wrap superview] ? [NSStringFromClass([[wrap superview] class]) UTF8String] : "none", [p isVisible]);
+        Expect(@"6: uninstalled while lent: the field's wrap left the panel", wrap != nil && [wrap window] != p && ![p isVisible]);
+        NSView *bar2 = Place(root, NSMakeRect(150, 150, 1000, 300));
+        Expect(@"6: reinstalled: the new bar shows the field's own wrap, the same item count",
+               bar2 != nil && [[bar2 items] containsObject: wrap] && [[bar2 items] count] == nItems && [wrap superview] == bar2);
+        NSWindow *p2 = MenuWidth(bar2) > 0 ? Open(@"6 reinstalled", bar2, [bar2 trellisOverflowMenu], NO) : nil;
+        Expect(@"6: reinstalled: Search opens a panel of the new window holding the field",
+               p2 != nil && [[gLast childWindows] containsObject: p2] && [field window] == p2);
+        [gLast setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
+        Turn();
+        Expect(@"6: uninstalled with the panel open: it closes and the field's wrap leaves it", p2 != nil && ![p2 isVisible] && [wrap window] != p2);
+      }
+
+      /* 7. A window running off the screen's right, then left edge: the
+         panel stays on the screen. */
+      for (int side = 0; side < 2; side++)
+        {
+          NSRect vis = [[NSScreen mainScreen] visibleFrame];
+          NSRect r = side == 0 ? NSMakeRect(NSMaxX(vis) - 200, 100, 1000, 300) : NSMakeRect(NSMinX(vis) - 800, 100, 1000, 300);
+          NSError *e = nil;
+          NSView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString: Doc(YES, NO) name: @"searchmenu.trellis" error: NULL]
+                                          owner: nil options: nil error: &e];
+          NSView *bar = Place(root, r);
+          NSString *tag = side == 0 ? @"7 right" : @"7 left";
+          NSWindow *p = MenuWidth(bar) > 0 ? Open(tag, bar, [bar trellisOverflowMenu], YES) : nil;
+          NSRect pf = [p frame], mr = OnScreen(FindIn(bar, @"tr-header-overflow"));
+          printf("     %s: window %s, more control %s, panel %s\n", [tag UTF8String], [NSStringFromRect([[bar window] frame]) UTF8String],
+                 [NSStringFromRect(mr) UTF8String], [NSStringFromRect(pf) UTF8String]);
+          BOOL past = side == 0 ? NSMinX(mr) + NSWidth(pf) > NSMaxX(vis) : NSMinX(mr) < NSMinX(vis);
+          Expect([NSString stringWithFormat: @"%@: the more control runs past the screen edge (the case under test)", tag], past);
+          Expect([NSString stringWithFormat: @"%@: the panel is held at that edge", tag],
+                 p != nil && (side == 0 ? fabs(NSMaxX(pf) - NSMaxX(vis)) < 0.5 : fabs(NSMinX(pf) - NSMinX(vis)) < 0.5));
+          [(id)p cancelOperation: nil];
+          Turn();
+        }
 
       for (NSWindow *w in gWindows) [w close];
       UsePack(nil);

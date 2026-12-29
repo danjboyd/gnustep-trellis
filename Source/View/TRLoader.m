@@ -1693,6 +1693,34 @@ static BOOL TRDrawTemplateTinted(NSImage *img, NSRect dst, CGFloat fraction)
 }
 #endif
 
+#ifndef GNUSTEP
+/* Cocoa: a template image drawn in a colour. AppKit tints a template
+   only when its own cells draw it; drawn by hand it shows its raw (black)
+   pixels, so a flat button's icon ignored its title's colour (trellis-
+   conformance's 14338 run). The colour fills the image's own shape
+   offscreen (source-atop keeps the image's alpha and leaves whatever is
+   behind it alone), and the result is drawn once at the fraction. Not
+   cached: a new image per draw. NO when img isn't a template (the
+   caller draws it as before, full colour). */
+static BOOL TRDrawTemplateTintedCocoa(NSImage *img, NSRect dst, NSColor *colour, CGFloat fraction)
+{
+  if (img == nil || ![img isTemplate] || colour == nil) return NO;
+  if (NSWidth(dst) <= 0 || NSHeight(dst) <= 0) return YES;
+  /* Resolved now, in the view's appearance (a dynamic colour like
+     controlTextColor would otherwise resolve in the image's). */
+  NSColor *c = [colour colorUsingColorSpace: [NSColorSpace sRGBColorSpace]] ?: colour;
+  NSImage *tinted = [NSImage imageWithSize: dst.size flipped: NO drawingHandler: ^BOOL(NSRect r) {
+    [img drawInRect: r fromRect: NSZeroRect operation: NSCompositingOperationSourceOver fraction: 1.0];
+    [c set];
+    NSRectFillUsingOperation(r, NSCompositingOperationSourceAtop);
+    return YES;
+  }];
+  [tinted drawInRect: dst fromRect: NSZeroRect operation: NSCompositingOperationSourceOver
+            fraction: fraction respectFlipped: YES hints: nil];
+  return YES;
+}
+#endif
+
 @implementation TRFlatButtonCell
 {
   __weak NSView *_trView;   /* the button: GNUstep's -controlView is set only by NSButtonCell's own drawing */
@@ -2024,6 +2052,10 @@ static BOOL TRPressShownAbove(NSView *v)
       if (!tinted)
       [[self image] drawInRect: ir fromRect: NSZeroRect operation: NSCompositeSourceOver
 #else
+      /* The icon in the title's colour, as on GNUstep (a template only). */
+      NSAttributedString *full = [self attributedTitle];
+      NSColor *ic = [full length] ? [full attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL] : nil;
+      if (!TRDrawTemplateTintedCocoa([self image], ir, ic ?: _titleColor ?: [NSColor controlTextColor], dim ? 0.5 : 1.0))
       [[self image] drawInRect: ir fromRect: NSZeroRect operation: NSCompositingOperationSourceOver
 #endif
                       fraction: dim ? 0.5 : 1.0 respectFlipped: YES hints: nil];

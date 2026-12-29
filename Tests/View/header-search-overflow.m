@@ -351,7 +351,7 @@ int main(void)
       {
         NSView *bar = Bar(Doc(YES, NO));
         CGFloat W = MenuWidth(bar);
-        NSWindow *p = W > 0 ? Open(@"5", bar, [bar trellisOverflowMenu], NO) : nil;
+        NSWindow *p = W > 0 ? Open(@"5", bar, [bar trellisOverflowMenu], NO, @"") : nil;
         [(id)p cancelOperation: nil];
         Turn();
         NSTextField *field = (NSTextField *)FindIn([p contentView], @"goF");

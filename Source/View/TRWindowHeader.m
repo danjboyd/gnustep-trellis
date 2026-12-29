@@ -817,7 +817,9 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
 - (NSArray<NSView *> *)items
 {
   NSMutableArray *a = [NSMutableArray array];
-  for (int g = 0; g < 3; g++) [a addObjectsFromArray: _groups[g]];
+  for (int g = 0; g < 3; g++)
+    for (NSView *v in _groups[g])
+      [a addObject: v == _standIn && _lentField != nil ? _lentField : v];   /* the real field, even while the panel holds it */
   return a;
 }
 - (NSArray<NSString *> *)itemKinds { return _kinds; }
@@ -1248,11 +1250,19 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       [_searchPanel setContentSize: NSMakeSize(sz.width + 16, sz.height + 16)];
       [pad setFrame: NSMakeRect(0, 0, sz.width + 16, sz.height + 16)];
       [pad layoutTrellis];
-      /* Under the search button when it's on screen, else under the
-         window's top edge, at its right. */
+      /* Under the search button when it's shown; when the button is in
+         the header bar's more menu, under the more control (the bar's, or
+         the app's kind="menu" icon="more" hosting it); else under the
+         window's top edge, at its right. Kept on the screen. */
       NSRect anchor = NSZeroRect;
       NSView *btn = _searchButton;
-      if (btn != nil && [btn window] != nil)
+      if (btn == nil || [btn window] == nil || [btn isHiddenOrHasHiddenAncestor])
+        {
+          btn = nil;
+          NSView *more = _headerBar != nil ? (_headerBar->_overflowHost ?: _headerBar->_overflowWrap) : nil;
+          if (more != nil && [more window] != nil && ![more isHiddenOrHasHiddenAncestor]) btn = more;
+        }
+      if (btn != nil)
         anchor = [[btn window] convertRectToScreen: [btn convertRect: [btn bounds] toView: nil]];
       else
         {
@@ -1260,6 +1270,13 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
           anchor = NSMakeRect(NSMaxX(wf) - sz.width - 24, NSMaxY(wf) - 40, sz.width, 0);
         }
       NSPoint origin = NSMakePoint(MIN(NSMinX(anchor), NSMaxX([w frame]) - sz.width - 16), NSMinY(anchor) - sz.height - 16 - 4);
+      NSScreen *screen = [w screen] ?: [NSScreen mainScreen];
+      if (screen != nil)
+        {
+          NSRect vis = [screen visibleFrame];
+          origin.x = MAX(NSMinX(vis), MIN(origin.x, NSMaxX(vis) - (sz.width + 16)));
+          origin.y = MAX(NSMinY(vis), MIN(origin.y, NSMaxY(vis) - (sz.height + 16)));
+        }
       [_searchPanel setFrameOrigin: origin];
       [w addChildWindow: _searchPanel ordered: NSWindowAbove];
       [_searchPanel makeKeyAndOrderFront: nil];
@@ -1652,6 +1669,10 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
     {
       if (w != nil && [w respondsToSelector: @selector(setGSThemeTitlebarHeaderView:)])
         [(id<TRThemeWindowHooks>)w setGSThemeTitlebarHeaderView: nil];
+      /* A field the search panel still holds (opened, perhaps closed again,
+         not yet shown in the bar) comes back first, so it leaves with the
+         rest and the stand-in goes. */
+      [_headerBar tr_takeBackSearchField];
       for (int g = 0; g < 3; g++)
         for (NSView *v in _headerBar->_groups[g]) [v removeFromSuperview];
       _headerBar = nil;

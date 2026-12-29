@@ -1,9 +1,10 @@
 /* A theme's header bar narrower than everything fits (cromatic-theme,
    Cromatica's tool zone): past the icon-only step, start- and end-group
    buttons go into a "more" menu button at the end (tr-header-overflow,
-   icon more), last first; the title item, center items, the search and
-   the primaries stay. Each overflowed button is a menu item with its
-   title, and choosing it does what the button does. Nothing overlaps;
+   icon more), last first; then, only where even that doesn't fit, the
+   primaries (header-narrow.m). The title item and center items stay.
+   Each overflowed button is a menu item with its title, primaries first,
+   and choosing it does what the button does. Nothing overlaps;
    -minimumSize is the width with all of them in the menu; wide again,
    they're back and the menu button goes. Prints HEADEROVERFLOW OK. */
 #import <AppKit/AppKit.h>
@@ -108,7 +109,7 @@ int main(void)
         }
       Expect("at the minimum: the start and end buttons in the menu, the more button shown",
              !Shown(table, bar) && !Shown(build, bar) && !Shown(set, bar) && Shown(more, bar));
-      Expect("...the center item and the primary stay", Shown(view, bar) && Shown(nw, bar));
+      Expect("...the center item stays; the primary went last", Shown(view, bar) && !Shown(nw, bar));
       Expect("...and nothing overlaps or runs off", fits);
       Expect("minimumSize is well under naturalSize", minW < natural - 100);
 
@@ -117,7 +118,7 @@ int main(void)
       NSMutableArray *titles = [NSMutableArray array];
       for (NSMenuItem *it in [menu itemArray]) [titles addObject: [it title]];
       printf("     menu: %s\n", [[titles componentsJoinedByString: @", "] UTF8String]);
-      Expect("the menu lists them in bar order: Table, Build, Settings", [titles isEqual: (@[ @"Table", @"Build", @"Settings" ])]);
+      Expect("the menu lists the primary first, then the rest in bar order", [titles isEqual: (@[ @"New card", @"Table", @"Build", @"Settings" ])]);
       NSMenuItem *bi = [menu itemWithTitle: @"Build"];
       if (bi) [NSApp sendAction: [bi action] to: [bi target] from: bi];
       Expect("choosing Build does what the button does", o.build == 1 && o.table == 0);
@@ -132,7 +133,7 @@ int main(void)
       [bar setFrame: NSMakeRect(0, 0, natural + 20, 40)];
       Expect("wide again: all back, the more button gone", Shown(table, bar) && Shown(build, bar) && Shown(set, bar) && !Shown(more, bar));
 
-      /* No overflowable buttons: no more button at all. */
+      /* Only a primary: a more button, shown only when even it doesn't fit. */
       NSView *r2 = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
         @"<column><window-header title=\"T\"><button id=\"n2\" no-outlet=\"yes\" kind=\"primary\">New</button></window-header></column>"
         name: @"ov2.trellis" error: NULL] owner: nil options: nil error: &e];
@@ -140,8 +141,9 @@ int main(void)
                                                      backing: NSBackingStoreBuffered defer: NO];
       [w2 setReleasedWhenClosed: NO];
       [w2 setContentView: r2];
-      Expect("a header with only a primary has no more button", w2.headerView != nil && FindIn(w2.headerView, @"tr-header-overflow") == nil
-             && ![[w2.headerView itemKinds] containsObject: @"overflow"]);
+      NSView *b2 = w2.headerView, *m2 = FindIn(b2, @"tr-header-overflow");
+      [b2 setFrame: NSMakeRect(0, 0, [b2 naturalSize].width + 20, 40)];
+      Expect("a header with only a primary: no more button while it fits", b2 != nil && !Shown(m2, b2) && Shown(FindIn(b2, @"n2"), b2));
       [w2 close];
       [w close];
       printf("%s\n", gFail ? "HEADEROVERFLOW FAIL" : "HEADEROVERFLOW OK");

@@ -199,6 +199,13 @@ int main(void)
           /* A5: kinds and slots in step with the items. */
           id hb = bar;
           NSArray *items = [hb items], *kinds = [hb itemKinds], *slots = [hb itemSlots];
+          /* Leave out the overflow's more button (hidden until needed). */
+          if ([[kinds lastObject] isEqual: @"overflow"])
+            {
+              items = [items subarrayWithRange: NSMakeRange(0, [items count] - 1)];
+              kinds = [kinds subarrayWithRange: NSMakeRange(0, [kinds count] - 1)];
+              slots = [slots subarrayWithRange: NSMakeRange(0, [slots count] - 1)];
+            }
           NSUInteger vi = NSNotFound;
           for (NSUInteger i = 0; i < [items count]; i++) if (FindIn(items[i], @"viewS") || [ItemId(items[i]) isEqual: @"viewS"]) vi = i;
           Expect("-items/-itemKinds/-itemSlots in step: the switcher is a center view-switcher, the last item the primary",
@@ -291,11 +298,14 @@ int main(void)
         CGFloat minW = [bar minimumSize].width;
         Expect("measuring the minimum leaves the primary's label and width as they were (the measure cache is invalidated)",
                [nb imagePosition] != NSImageOnly && NSWidth([[nb superview] frame]) > 60);
-        [bar setFrame: NSMakeRect(0, 0, minW + 2, 40)];
+        /* Narrower, but short of the overflow (at -minimumSize the primary
+           is in the more menu too: header-narrow.m). */
+        CGFloat iw = natural - 60;
+        while (iw > minW && !([nb imagePosition] == NSImageOnly && shown(nb))) { iw -= 2; [bar setFrame: NSMakeRect(0, 0, iw, 40)]; }
         Expect("narrower still: the primary icon-only, its title kept as the tooltip",
-               shown(sbtn) && [nb imagePosition] == NSImageOnly && [[nb toolTip] isEqual: @"New card"] && [[nb title] isEqual: @"New card"]);
+               shown(sbtn) && shown(nb) && [nb imagePosition] == NSImageOnly && [[nb toolTip] isEqual: @"New card"] && [[nb title] isEqual: @"New card"]);
         BOOL fits = YES;
-        for (NSValue *r in [bar controlRects]) fits = fits && NSMaxX([r rectValue]) <= minW + 2.5 && NSMinX([r rectValue]) >= -0.5;
+        for (NSValue *r in [bar controlRects]) fits = fits && NSMaxX([r rectValue]) <= iw + 0.5 && NSMinX([r rectValue]) >= -0.5;
         Expect("...and everything still fits: nothing off the end", fits && shown(FindIn(bar, @"menuB")));
         [bar setFrame: NSMakeRect(0, 0, natural + 40, 40)];
         Expect("wide again: the field back, the button gone, the label back",

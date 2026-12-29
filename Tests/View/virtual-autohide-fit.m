@@ -15,6 +15,14 @@
      rows may be: narrowed, everything fits; widened, it overflows) keep
      the scroller, steadily, over repeated reloads and resizes, and the
      last row stays reachable.
+   - a short list (four 46 pt rows) in a tall box placed by its first
+     layout, before any resize (Vault's crash: about 196 pt of content in
+     a box about 540 pt high, on the list's first show), with the box's
+     edges off the device-pixel grid and, as a control, on it: -tile
+     nests at most a few levels, the scroller stays hidden and settles;
+     the first tile cycles are traced (bounded): nesting depth, the clip
+     view's frame in device pixels, and whether the scroller takes its
+     column.
    Run it at 1.1x, 1.25x, 1.33x, 1.5x and 1.75x as well (Vault crashed
    at each of those but 1.5x on plain 0.13.4, by password-manager's
    later report; 1.25x and 1.5x by the first). Prints VAUTOHIDE OK. */
@@ -34,6 +42,26 @@ static int gDepth = 0, gMaxDepth = 0;
 static BOOL gRunaway = NO;
 enum { kRunaway = 12 };
 
+/* Bounded trace of -tile (the short-list cases): the first kTraceMax
+   entries and exits, with the depth, the clip view's frame in device
+   pixels from the window's bottom-left (frame -> window base, times the
+   scale) and whether the scroller takes its column. */
+static BOOL gTrace = NO;
+static int gTraceN = 0;
+enum { kTraceMax = 24 };
+static CGFloat gScale = 1;
+static void TraceTile(NSScrollView *sv, const char *when)
+{
+  if (!gTrace || gTraceN >= kTraceMax) return;
+  gTraceN++;
+  NSClipView *cv = [sv contentView];
+  NSView *root = [[sv window] contentView];
+  NSRect r = root ? [root convertRect: [cv bounds] fromView: cv] : [cv frame];
+  printf("       tile %-3s depth %d: clip %.3f,%.3f %.3fx%.3f px; scroller %s\n", when, gDepth,
+         NSMinX(r) * gScale, NSMinY(r) * gScale, NSWidth(r) * gScale, NSHeight(r) * gScale,
+         [sv contentSize].width < NSWidth([sv frame]) - 0.5 ? "takes its column" : "doesn't");
+}
+
 @interface CountingBox : TRVirtualBox
 @end
 @implementation CountingBox
@@ -42,7 +70,9 @@ enum { kRunaway = 12 };
   if (gDepth >= kRunaway) { gRunaway = YES; return; }
   gDepth++;
   gMaxDepth = MAX(gMaxDepth, gDepth);
+  TraceTile(self, "in");
   [super tile];
+  TraceTile(self, "out");
   gDepth--;
 }
 @end
@@ -206,6 +236,45 @@ static void CheckWiderTaller(NSWindow *win, Src *src, CGFloat width, CGFloat hei
   gGrow = 0; gWiderTaller = NO;
 }
 
+/* A short list placed by its first layout: made with no size, filled,
+   then given its frame (as a Trellis layout does), with no resize after. */
+static void CheckShort(NSWindow *win, Src *src, NSString *what, NSRect frame)
+{
+  gMaxDepth = 0; gRunaway = NO; gTraceN = 0;
+  CGFloat savedH = gRowH;
+  gRowH = 46; gGrow = 0; gWiderTaller = NO;
+  CountingBox *vb = [[CountingBox alloc] initWithFrame: NSZeroRect];
+  [vb setAutohidesScrollers: YES];
+  [vb setHasHorizontalScroller: NO];
+  [vb setDrawsBackground: NO];
+  [vb registerViewFactory: ^NSView *{ return [[Row alloc] initWithFrame: NSMakeRect(0, 0, 10, 46)]; } forKind: @"default"];
+  [vb setEstimatedSize: 46];
+  src.count = 4;
+  [vb setDataSource: src];
+  [[win contentView] addSubview: vb];
+  [vb reloadData];
+  printf("     %s: frame %.3f,%.3f %.3fx%.3f pt = %.3f,%.3f %.3fx%.3f px\n", [what UTF8String],
+         NSMinX(frame), NSMinY(frame), NSWidth(frame), NSHeight(frame),
+         NSMinX(frame) * gScale, NSMinY(frame) * gScale, NSWidth(frame) * gScale, NSHeight(frame) * gScale);
+  gTrace = YES;
+  [vb setFrame: frame];
+  Turn();
+  gTrace = NO;
+  BOOL shows = ScrollerShows(vb);
+  Turn(); Turn();
+  BOOL settled = (ScrollerShows(vb) == shows);
+  printf("     %s: depth %d%s, %d tile events traced (at most %d), scroller %d, viewport %.2f, content %.0f\n",
+         [what UTF8String], gMaxDepth, gRunaway ? " RUNAWAY" : "", gTraceN, kTraceMax, shows, [vb contentSize].height, 4 * 46.0);
+  Expect([[NSString stringWithFormat: @"%@: -tile nests at most 3 deep", what] UTF8String], !gRunaway && gMaxDepth <= 3);
+  Expect([[NSString stringWithFormat: @"%@: the scroller stays hidden (the rows fit)", what] UTF8String], !shows);
+  Expect([[NSString stringWithFormat: @"%@: ...and settles", what] UTF8String], settled);
+  [vb removeFromSuperview];
+  gRowH = savedH;
+}
+
+/* x rounded to whole device pixels at the window's scale. */
+static CGFloat OnGrid(CGFloat x) { return round(x * gScale) / gScale; }
+
 int main(void)
 {
   @autoreleasepool
@@ -248,6 +317,19 @@ int main(void)
       CheckWiderTaller(w, src, 300, 97);
       CheckWiderTaller(w, src, 300.4, 96.4);
       CheckWiderTaller(w, src, 301.2, 100);
+
+      /* A short list in a tall box, on its first layout (Vault: a 37 %
+         column of an 880 pt window, about 540 pt high). Off the grid at
+         fractional scales (540.4 pt is 675.5 px at 1.25x), and the same
+         box moved onto whole device pixels as a control. */
+      NSWindow *tall = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 420, 600) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+      [tall setReleasedWhenClosed: NO];
+      gScale = [tall userSpaceScaleFactor];
+      CheckShort(tall, src, @"short list, first layout, off the grid", NSMakeRect(0.3, 10.3, 325.6, 540.4));
+      CheckShort(tall, src, @"short list, first layout, on the grid",
+                 NSMakeRect(OnGrid(0.3), OnGrid(10.3), OnGrid(325.6), OnGrid(540.4)));
+      [tall close];
 
       [w close];
       printf(gFail ? "VAUTOHIDE FAIL\n" : "VAUTOHIDE OK\n");

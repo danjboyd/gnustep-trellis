@@ -210,6 +210,25 @@ int main(void)
       [nb setEnabled: YES];
       Expect("-minimumSize: the title at 90 and the more button", Fits(bar, minAll + 2) && minAll < 200);
 
+      /* The measures are kept per layout (cromatic-theme asks them while
+         drawing): asking again touches no item; a theme hiding the title
+         item it draws itself is seen. */
+      [bar setFrame: NSMakeRect(0, 0, 300, 40)];
+      [bar naturalSize];
+      __block int changes = 0;
+      id obs = [[NSNotificationCenter defaultCenter] addObserverForName: NSViewFrameDidChangeNotification object: nil queue: nil
+                                                             usingBlock: ^(NSNotification *n) { if ([[n object] isDescendantOf: bar]) changes++; }];
+      NSString *before = [[bar controlRects] description];
+      for (int i = 0; i < 3; i++) { [bar naturalSize]; [bar compactSize]; [bar minimumSize]; }
+      [[NSNotificationCenter defaultCenter] removeObserver: obs];
+      Expect("asking the measures again moves or resizes nothing", changes == 0 && [[[bar controlRects] description] isEqual: before]);
+      [[title superview] setHidden: YES];
+      CGFloat nHidden = [bar naturalSize].width, cHidden = [bar compactSize].width;
+      [[title superview] setHidden: NO];
+      printf("     title hidden: natural %.0f, compact %.0f (shown: %.0f, %.0f)\n", nHidden, cHidden, natural, compact);
+      Expect("...a hidden title item is left out of them, and counted again when shown",
+             nHidden < natural - 80 && cHidden < compact - 80 && fabs([bar naturalSize].width - natural) < 0.5);
+
       [bar setFrame: NSMakeRect(0, 0, natural + 10, 40)];
       printf("     wide again: field %d seg %d icon %d title %.0f (was %.0f) menu %ld (was %ld)\n", Shown(field, bar), Shown(seg, bar),
              [nb imagePosition] == NSImageOnly, NSWidth([title frame]), titleW, (long)[[more menu] numberOfItems], (long)moreItems);

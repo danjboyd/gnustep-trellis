@@ -261,6 +261,8 @@ check:: all
 	@Tests/Scripts/env-sh-vars.sh
 	@echo "== pack-check lints the pack in the toolchain's environment"
 	@Tests/Scripts/pack-check-lint-env.sh
+	@echo "== shared code doesn't lean on GNUstep-only declarations (the macOS build)"
+	@$$(command -v python3 || command -v python) -I Tests/Scripts/cocoa-guards.py
 	@echo "== parity compare.py (synthetic folders)"
 	@$$(command -v python3 || command -v python) -I Tests/Scripts/parity-compare-regress.py
 	@echo "== pe-deps.py (synthetic PE files)"

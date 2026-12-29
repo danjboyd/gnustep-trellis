@@ -18,11 +18,12 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail = 1;
 }
 
-/* A colour object against CSS (sRGB) components: on macOS Generic RGB
-   isn't sRGB (gamma 1.8), so a style's #3366cc read there missed
-   (trellis-conformance's 14417 run). Pixels read back from a cached
-   bitmap carry the drawn components as they are; they keep the generic
-   reading, which passed there. */
+/* A colour (a style's, or a drawn pixel) against CSS components. CSS
+   colours are sRGB; on macOS Generic RGB isn't sRGB (gamma 1.8), and the
+   style's colour checks read there failed in trellis-conformance's 14417
+   run. So on Cocoa both are read in sRGB; GNUstep keeps its generic
+   reading. Near() stays for expectations that aren't CSS colours (the
+   window's own white). */
 static BOOL NearIn(NSColor *c, NSColorSpace *space, CGFloat r, CGFloat g, CGFloat b)
 {
   NSColor *x = [c colorUsingColorSpace: space];
@@ -106,10 +107,10 @@ int main(void)
       NSColor *mid = [rep colorAtX: (NSInteger)(50 * s) y: (NSInteger)(30 * s)];
       NSColor *corner = [rep colorAtX: (NSInteger)(11 * s) y: (NSInteger)(11 * s)];
       NSColor *edge = [rep colorAtX: (NSInteger)(50 * s) y: (NSInteger)(10.5 * s)];
-      Expect("drawn: the background inside", Near(mid, 0.2, 0.4, 0.8));
-      if (!Near(mid, 0.2, 0.4, 0.8)) printf("     mid %s corner %s edge %s (scale %.2f)\n", [[mid description] UTF8String], [[corner description] UTF8String], [[edge description] UTF8String], s);
+      Expect("drawn: the background inside", NearCSS(mid, 0.2, 0.4, 0.8));
+      if (!NearCSS(mid, 0.2, 0.4, 0.8)) printf("     mid %s corner %s edge %s (scale %.2f)\n", [[mid description] UTF8String], [[corner description] UTF8String], [[edge description] UTF8String], s);
       Expect("...not in the rounded corner", Near(corner, 1, 1, 1));
-      Expect("...the border on the edge", Near(edge, 0x10/255.0, 0x20/255.0, 0x40/255.0));
+      Expect("...the border on the edge", NearCSS(edge, 0x10/255.0, 0x20/255.0, 0x40/255.0));
       [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       [w close];
     }

@@ -366,6 +366,67 @@ int main(void)
     Expect("a flat button's icon takes its title's colour, not the colour left current", fb && fred > 6 && fdark < fred / 4);
     [w close];
   }
+  {
+    /* Only a template takes the title's colour: a full-colour image on a
+       flat button keeps its own (green here, the title red), and a
+       disabled button's template icon is dimmed once (red at half on
+       white: pink, not full red, not paler than half). */
+    NSError *ce = nil;
+    TRMarkupDocument *cd = [TRMarkupDocument documentWithString:
+      @"<column style=\"padding: 8px; gap: 8px; align-items: start; background-color: #ffffff\">"
+      @"<button id=\"fc\" no-outlet=\"yes\" bordered=\"no\" icon=\"chevron-right\" style=\"color: #ff0000\">Go on</button>"
+      @"<button id=\"fd\" no-outlet=\"yes\" bordered=\"no\" icon=\"chevron-right\" style=\"color: #ff0000\">Go on</button>"
+      @"</column>" name: @"f.trellis" error: &ce];
+    TRBoxView *cr = [TRLoader loadDocument: cd owner: nil options: nil error: &ce];
+    NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 200, 140) styleMask: NSWindowStyleMaskBorderless
+                                                backing: NSBackingStoreBuffered defer: NO];
+    [w setReleasedWhenClosed: NO];
+    [w setContentView: cr];
+    [cr setFrame: NSMakeRect(0, 0, 200, 140)];
+    NSButton *fc = (NSButton *)[TRLoader viewWithIdentifier: @"fc" inView: cr];
+    NSButton *fd = (NSButton *)[TRLoader viewWithIdentifier: @"fd" inView: cr];
+    NSSize gs = fc ? [[fc image] size] : NSMakeSize(16, 16);
+    if (gs.width < 1 || gs.height < 1) gs = NSMakeSize(16, 16);
+    NSBitmapImageRep *gr = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: (NSInteger)gs.width pixelsHigh: (NSInteger)gs.height
+                                                              bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+                                                             colorSpaceName: NSCalibratedRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0];
+    for (NSInteger y = 0; y < [gr pixelsHigh]; y++)
+      for (NSInteger x = 0; x < [gr pixelsWide]; x++)
+        [gr setColor: [NSColor colorWithCalibratedRed: 0 green: 0.8 blue: 0 alpha: 1] atX: x y: y];
+    NSImage *green = [[NSImage alloc] initWithSize: gs];
+    [green addRepresentation: gr];
+    [fc setImage: green];
+    [fd setEnabled: NO];
+    [cr layoutTrellis];
+    [cr display];
+    NSBitmapImageRep *rep = Grab(cr);
+    /* Green, red, pink and dark pixels in the leading (icon) part of a button. */
+    void (^count)(NSView *, int *, int *, int *, int *) = ^(NSView *b, int *gn, int *rd, int *pk, int *dk) {
+      *gn = *rd = *pk = *dk = 0;
+      if (b == nil) return;
+      NSRect f = [cr convertRect: [b bounds] fromView: b];
+      NSRect r = NSMakeRect(NSMinX(f), NSMinY(f), MIN(NSHeight(f), NSWidth(f)) * 0.8, NSHeight(f));
+      for (int y = (int)NSMinY(r); y < (int)NSMaxY(r); y++)
+        for (int x = (int)NSMinX(r); x < (int)NSMaxX(r); x++)
+          {
+            int row = [cr isFlipped] ? y : (int)NSHeight([cr bounds]) - 1 - y;
+            NSColor *c = [[rep colorAtX: x y: row] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+            if (c == nil) continue;
+            CGFloat R = [c redComponent], G = [c greenComponent], B = [c blueComponent];
+            if (G > 0.6 && R < 0.3 && B < 0.3) (*gn)++;
+            else if (R > 0.6 && G < 0.3 && B < 0.3) (*rd)++;
+            else if (R > 0.85 && G > 0.35 && G < 0.7 && B > 0.35 && B < 0.7) (*pk)++;
+            else if (R < 0.35 && G < 0.35 && B < 0.35) (*dk)++;
+          }
+    };
+    int cg, crd, cpk, cdk, dg, drd, dpk, ddk;
+    count(fc, &cg, &crd, &cpk, &cdk);
+    count(fd, &dg, &drd, &dpk, &ddk);
+    printf("     full-colour icon: %d green, %d red; disabled template: %d pink, %d red, %d dark\n", cg, crd, dpk, drd, ddk);
+    Expect("a flat button's full-colour (non-template) icon keeps its own colour", fc && cg > 20 && crd < cg / 4);
+    Expect("a disabled flat button's template icon is its title's colour at half, once", fd && dpk > 6 && drd < dpk / 4 && ddk < dpk / 4);
+    [w close];
+  }
   printf("%s\n", gFail ? "ICONS FAIL" : "ICONS OK");
   return gFail ? 1 : 0;
 }

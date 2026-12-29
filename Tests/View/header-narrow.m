@@ -42,6 +42,7 @@ static void Expect(const char *what, BOOL ok)
 - (NSArray<NSString *> *)itemKinds;
 - (NSSize)naturalSize;
 - (NSSize)minimumSize;
+- (NSSize)compactSize;
 @end
 
 @interface Owner : NSObject
@@ -126,6 +127,22 @@ int main(void)
       Expect("wide: everything in the bar, at full size", Shown(field, bar) && Shown(seg, bar) && [nb imagePosition] != NSImageOnly && titleW > 150);
       Expect("an end-group more menu: no second more button", FindIn(bar, @"tr-header-overflow") == nil && ![[bar itemKinds] containsObject: @"overflow"]);
       Expect("minimumSize fits 420 pt", minW <= 420);
+      Expect("the main menu (kind=menu icon=more) is outermost, after the primary (GNOME, WinUI)",
+             NSMinX([[more superview] frame]) > NSMinX([[nb superview] frame]) && [[[bar items] lastObject] isEqual: [more superview]]);
+
+      /* -compactSize: the cheap steps only (cromatic-theme caps a title it
+         draws itself against it). Not dependent on the current width. */
+      CGFloat compact = [bar compactSize].width;
+      [bar setFrame: NSMakeRect(0, 0, 500, 40)];
+      CGFloat compact2 = [bar compactSize].width;
+      printf("     compact %.0f (at 500: %.0f)\n", compact, compact2);
+      Expect("-compactSize is between the minimum and the natural width, the same whatever the bar's width",
+             compact > minW && compact < natural && fabs(compact - compact2) < 0.5);
+      [bar setFrame: NSMakeRect(0, 0, compact + 1, 40)];
+      Expect("...at that width: the search a button, the primary icon-only, the switcher and the whole title still in the bar",
+             !Shown(field, bar) && Shown(sbtn, bar) && [nb imagePosition] == NSImageOnly && Shown(seg, bar)
+             && fabs(NSWidth([title frame]) - titleW) < 1 && Fits(bar, compact + 1));
+      [bar setFrame: NSMakeRect(0, 0, natural + 10, 40)];
 
       /* Step by step. */
       NSUInteger steps = 0;

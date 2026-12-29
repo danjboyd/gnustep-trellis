@@ -47,9 +47,9 @@ static CGFloat gRowH = 24, gGrow = 0, gWide = 0;
 @interface Row : NSView <TRSizeForWidth>
 @end
 @implementation Row
-- (TRSize)trellisSizeForWidth:(CGFloat)w
+- (NSSize)trellisSizeForWidth:(CGFloat)w
 {
-  return TRSizeMake(w, gRowH + ((gGrow > 0 && w < gWide - 0.5) ? gGrow : 0));
+  return NSMakeSize(w, gRowH + ((gGrow > 0 && w < gWide - 0.5) ? gGrow : 0));
 }
 @end
 
@@ -70,9 +70,12 @@ static void Turn(void)
   while ([u timeIntervalSinceNow] > 0) [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: u];
 }
 
+/* Shown = takes its column: gnustep-gui's own autohide leaves
+   -hasVerticalScroller on and the scroller unhidden, and only tiles the
+   clip view over its column. */
 static BOOL ScrollerShows(NSScrollView *sv)
 {
-  return [sv hasVerticalScroller] && ![[sv verticalScroller] isHidden];
+  return [sv contentSize].width < NSWidth([sv frame]) - 0.5;
 }
 
 /* The content's height at width w, as the rows measure. */
@@ -84,7 +87,7 @@ static CGFloat ContentHeight(NSInteger n, CGFloat w)
 
 static CGFloat ScrollerWidth(void)
 {
-  return [NSScroller scrollerWidthForControlSize: NSControlSizeRegular scrollerStyle: [NSScroller preferredScrollerStyle]];
+  return [NSScroller scrollerWidth];
 }
 
 static void Check(NSWindow *win, Src *src, NSString *what, NSSize size, NSInteger n, BOOL resize, NSSize from)
@@ -109,8 +112,9 @@ static void Check(NSWindow *win, Src *src, NSString *what, NSSize size, NSIntege
   BOOL shows = ScrollerShows(vb);
   Turn(); Turn();
   BOOL settled = (ScrollerShows(vb) == shows);
+  /* The viewport as the clip view has it (on whole device pixels). */
   CGFloat full = size.width, viewport = [vb contentSize].height;
-  BOOL want = ContentHeight(n, full) > viewport + 0.5;
+  BOOL want = ContentHeight(n, full) > viewport + 0.25;
   /* The last row fully in view after scrolling to it. */
   [vb scrollToItemAtIndex: n - 1 position: TRVirtualScrollPositionBottom];
   Turn();
@@ -125,7 +129,8 @@ static void Check(NSWindow *win, Src *src, NSString *what, NSSize size, NSIntege
   Expect([[NSString stringWithFormat: @"%@: the scroller settles", what] UTF8String], settled);
   Expect([[NSString stringWithFormat: @"%@: the scroller shows only when the content doesn't fit", what] UTF8String], shows == want);
   Expect([[NSString stringWithFormat: @"%@: the last row scrolls fully into view", what] UTF8String], reach);
-  Expect([[NSString stringWithFormat: @"%@: rows as wide as the content", what] UTF8String], fabs(rowW - cw) < 0.5);
+  /* Rows lay out on whole points; the clip view on device pixels. */
+  Expect([[NSString stringWithFormat: @"%@: rows as wide as the content", what] UTF8String], rowW <= cw + 0.5 && rowW >= cw - 1);
   [vb removeFromSuperview];
 }
 
@@ -142,9 +147,9 @@ int main(void)
 
       /* Four rows of 24 (96) against viewports just under, at and over. */
       CGFloat widths[] = { 300, 300.4, 301.2 };
-      CGFloat heights[] = { 95.6, 96, 96.4, 97 };
+      CGFloat heights[] = { 95, 95.6, 96, 96.4, 97 };
       for (int i = 0; i < 3; i++)
-        for (int j = 0; j < 4; j++)
+        for (int j = 0; j < 5; j++)
           Check(w, src, [NSString stringWithFormat: @"fixed rows, %.1f x %.1f", widths[i], heights[j]],
                 NSMakeSize(widths[i], heights[j]), 4, NO, NSZeroSize);
 
@@ -154,7 +159,7 @@ int main(void)
       for (int i = 0; i < 3; i++)
         {
           gWide = widths[i];
-          for (int j = 0; j < 4; j++)
+          for (int j = 0; j < 5; j++)
             Check(w, src, [NSString stringWithFormat: @"wrapping rows, %.1f x %.1f", widths[i], heights[j]],
                   NSMakeSize(widths[i], heights[j]), 4, NO, NSZeroSize);
         }

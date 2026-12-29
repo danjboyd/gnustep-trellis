@@ -12,7 +12,7 @@
        frame; the field's wrap inside the panel's content bounds at its
        size in the bar. A panel top above the bar's bottom is reported
        as OVERLAP (counted, printed in points), even when the anchor
-       checks pass.
+       checks pass, and fails: the candidate must not overlap.
    P3. the fallback (header-search="button", the toolbar hidden, so the
        search button isn't in a window; -showSearch: as a Ctrl+K item
        would): inside the window across, its top within 80 points under
@@ -29,6 +29,9 @@
    X1 (menu route), X2 (button route): Escape sent with XSendEvent to the
        panel's X window on the test's own Xvfb. X marks it
        send_event=True; it is NOT XTEST (no xdotool or libXtst here).
+       One that never reaches the panel is XUNDELIVERED, counted apart
+       from the in-process results (never a pass): a real keyboard's
+       path still needs XTEST, at Cromatica.
    IN-PROCESS KEYS (an NSEvent keyDown/keyUp through -[NSApp sendEvent:]):
    K1 (menu), K5 (button): Escape closes the panel;
    K2. Option+Escape is left to the editor, the panel stays open;
@@ -216,10 +219,30 @@ static NSRect OnScreen(NSView *v)
   if (v == nil || [v window] == nil) return NSZeroRect;
   return [[v window] convertRectToScreen: [v convertRect: [v bounds] toView: nil]];
 }
+/* Screen units per point. GNUstep: -userSpaceScaleFactor (frames are
+   device pixels at a scale factor; -backingScaleFactor reads 1 there),
+   checked against the run's -GSScaleFactor and against the measured
+   frame width over the content's bounds width (no window manager, so no
+   decorations). Cocoa: screen coordinates are points, so 1; its backing
+   pixels (-backingScaleFactor) are printed, not used. A disagreement is
+   a setup failure. */
 static CGFloat Scale(NSWindow *w)
 {
-  if ([w respondsToSelector: @selector(backingScaleFactor)]) return [w backingScaleFactor];
+  CGFloat cw = NSWidth([[w contentView] bounds]), measured = cw > 0 ? NSWidth([w frame]) / cw : 0;
+#ifdef GNUSTEP
+  CGFloat usf = [w userSpaceScaleFactor];
+  id req = gArgs[@"GSScaleFactor"];
+  CGFloat requested = req ? [req doubleValue] : 1;
+  BOOL agree = fabs(usf - measured) <= 0.01 && fabs(usf - requested) <= 0.01;
+  printf("     scale: userSpaceScaleFactor %.3f, measured %.3f (frame %.1f / content %.1f), requested %.3f%s\n", usf, measured,
+         NSWidth([w frame]), cw, requested, agree ? "" : " -- DISAGREE");
+  if (!agree) Expect(@"SETUP: the scale factor, requested, reported and measured, agrees", NO);
+  return usf > 0 ? usf : 1;
+#else
+  printf("     scale: Cocoa points (measured frame/content %.3f, backing pixels per point %.2f)\n", measured,
+         [w respondsToSelector: @selector(backingScaleFactor)] ? [w backingScaleFactor] : 1.0);
   return 1;
+#endif
 }
 
 /* Opens Search (menu, or the shown search button) and returns the panel,
@@ -246,7 +269,7 @@ static NSWindow *Open(NSString *tag, NSView *bar, BOOL menu)
 }
 
 
-static int gUnsup = 0, gOverlap = 0;
+static int gUnsup = 0, gOverlap = 0, gXUndel = 0;
 static void Unsupported(NSString *what)
 {
   printf("UNSUP %s\n", [what UTF8String]);
@@ -367,7 +390,15 @@ static void EscapeCloses(NSString *tag, NSWindow *p, NSView *bar, BOOL x)
   Focus(tag, @"after the key", p, bar);
   Report(tag);
   if (!sent) { Unsupported([NSString stringWithFormat: @"%@: no X connection or panel X window", tag]); return; }
-  if (gPanelEsc == 0)
+  if (gPanelEsc == 0 && x)
+    {
+      /* Recorded apart from the in-process result: this X backend doesn't
+         turn a send_event key into an NSEvent; a real keyboard's path
+         still needs XTEST (Cromatica's xdotool run). Never a pass. */
+      printf("XUNDELIVERED %s: the XSendEvent Escape never reached the panel (XTEST still required)\n", [tag UTF8String]);
+      gXUndel++;
+    }
+  else if (gPanelEsc == 0)
     Expect([NSString stringWithFormat: @"%@: UNDELIVERED: the Escape never reached the panel", tag], NO);
   else
     Expect([NSString stringWithFormat: @"%@: delivered; %@", tag, [p isVisible] ? @"UNHANDLED: the panel is still open" : @"the panel closed"],
@@ -392,6 +423,7 @@ static void Placement(NSString *tag, NSWindow *p, NSView *bar, NSView *anchor, N
       printf("OVERLAP %s: the panel's top is %.1f pt above the bar's bottom\n", [tag UTF8String], -gb / s);
       gOverlap++;
     }
+  Expect([NSString stringWithFormat: @"%@: the panel doesn't overlap the bar (its top not above the bar's bottom)", tag], gb >= -0.5);
   Expect([NSString stringWithFormat: @"%@: the panel's top not above its anchor's bottom", tag], anchor != nil && ga >= -0.5);
   Expect([NSString stringWithFormat: @"%@: ...and within 12 points under it", tag], anchor != nil && ga <= 12 * s + 0.5);
   Expect([NSString stringWithFormat: @"%@: inside the window across", tag], NSMinX(pf) >= NSMinX(wf) - 0.5 && NSMaxX(pf) <= NSMaxX(wf) + 0.5);
@@ -630,7 +662,7 @@ int main(void)
       for (NSWindow *w in gWindows) [w close];
       UsePack(nil);
     }
-  printf("     unsupported %d, overlap %d, failures %d\n", gUnsup, gOverlap, gFail);
-  printf(gFail ? "HEADERSEARCHKEYS FAIL\n" : (gUnsup ? "HEADERSEARCHKEYS INCOMPLETE\n" : "HEADERSEARCHKEYS OK\n"));
-  return gFail ? 1 : (gUnsup ? 2 : 0);
+  printf("     unsupported %d, XSendEvent undelivered %d, overlap %d, failures %d\n", gUnsup, gXUndel, gOverlap, gFail);
+  printf(gFail ? "HEADERSEARCHKEYS FAIL\n" : (gUnsup || gXUndel ? "HEADERSEARCHKEYS INCOMPLETE\n" : "HEADERSEARCHKEYS OK\n"));
+  return gFail ? 1 : (gUnsup || gXUndel ? 2 : 0);
 }

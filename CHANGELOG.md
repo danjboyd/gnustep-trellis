@@ -3,6 +3,14 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.13.7 (unreleased)
+
+On v0.13.6: fixes only, for apps' reports. No new API.
+
+- **Fixed (GNUstep, password-manager's Vault):** a virtual list whose auto-hiding scroller sat at the fit line could re-enter `-tile` until the stack ran out (at 1.25x and 1.5x, and on a short list's first layout off the pixel grid). A virtual list now hides and shows its auto-hiding scroller itself, and its decision assumes nothing about row heights. Known limit: rows that shrink to less than half their height when the scroller appears can leave the scroller shown until the next change; it recovers. Horizontal virtual lists are not supported.
+- **Fixed (GNUstep, aimanager-next):** a `TRDialog` panel stayed put when its window moved in code (and when dragged, on gnustep-gui builds that don't move child windows). It now keeps its offset from its window's top-left, held on the screen's visible frame, follows the window it is shown over now, and keeps a move of the dialog itself. Where gnustep-gui already carries child windows on a drag, nothing moves it twice.
+- **Fixed (aimanager-next):** hiding or showing a `<split>` pane saved the panes' sizes of that moment over the saved ones (`autosave=`): the starting sizes before the first layout, or sizes a small window had squeezed them to. Only a drag, the keyboard and `-setDividerPositions:` save now. Known limit: after a drag, squeezing the window and growing it again can leave a pane a point or two off until the next load; that isn't saved.
+
 ## 0.13.6 (2026-12-28)
 
 On v0.13.5: fixes its empty-`<popup/>` regression, and adds a chat's scrolling for AIManager Next's Card Table.

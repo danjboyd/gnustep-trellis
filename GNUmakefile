@@ -350,6 +350,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/button-hover.m -o obj/gui-tests/button-hover $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/nav-states.m -o obj/gui-tests/nav-states $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-overlay.m -o obj/gui-tests/split-overlay $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-autosave.m -o obj/gui-tests/split-autosave $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/fold-slide.m -o obj/gui-tests/fold-slide $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/paint-effects.m -o obj/gui-tests/paint-effects $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-connector.m -o obj/gui-tests/canvas-connector $(GUI_TEST_LIBS)
@@ -602,6 +603,11 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/split-overlay > obj/gui-tests/split-overlay.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/split-overlay.log; then echo "SPLITOVERLAY FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/split-overlay.log | grep -E "^FAIL|SPLITOVERLAY"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/split-autosave > obj/gui-tests/split-autosave.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/split-autosave.log; then echo "SPLITAUTOSAVE FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/split-autosave.log | grep -E "^FAIL|^UNSUPPORTED|SPLITAUTOSAVE"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-autosave -GSScaleFactor 2 > obj/gui-tests/split-autosave-2x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/split-autosave-2x.log | grep -E "^FAIL|^UNSUPPORTED|SPLITAUTOSAVE" | sed 's/^/2x: /'; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/paint-effects > obj/gui-tests/paint-effects.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/paint-effects.log; then echo "PAINTEFFECTS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/paint-effects.log | grep -E "^FAIL|PAINTEFFECTS"; \

@@ -5973,6 +5973,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         {
           NSImage *img = TRIconSharedImage(a[@"icon"], 16, TRIconRightToLeft(e));
           if (img) [[mb itemAtIndex: 0] setImage: img];
+          /* Which icon (a header's more menu hosts the overflow). */
+          [[mb itemAtIndex: 0] setRepresentedObject: [@"tr-icon:" stringByAppendingString: a[@"icon"]]];
           /* Icon only: the icon alone, as GNOME's and WinUI's icon menu
              buttons (no title, no arrow). */
           if ([a[@"title"] ?: text ?: @"" length] == 0)

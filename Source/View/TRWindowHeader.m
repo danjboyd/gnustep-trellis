@@ -58,6 +58,16 @@
   NSView *_overflowWrap;
   NSUInteger _overflowed;
   NSHashTable *_overflowHidden;
+  /* An end-group kind="menu" icon="more": the overflow goes at the top of
+     its menu (aimanager-next: no second more button); how many items
+     we put there. */
+  __weak NSPopUpButton *_overflowHost;
+  NSUInteger _hostInserted;
+  /* The slot="title" item: truncated down to 90 pt before anything goes
+     into the overflow. */
+  NSView *_titleWrap;
+  CGFloat _titleNatural, _titleCap;
+  NSString *_titleTip;
 }
 - (BOOL)hasCenterItems;
 /* Its items in visual order, and each one's kind (primary, menu,
@@ -87,6 +97,17 @@
 static const CGFloat kTRHeaderBarSpacing = 6;
 
 static void TRRefitWrap(NSView *wrap, NSView *inner);
+/* The control in an item's wrap (a view-switcher's is a box deeper). */
+static NSView *FindOverflowInner(NSView *v)
+{
+  for (NSView *s in [v subviews])
+    {
+      if ([s isKindOfClass: [NSControl class]]) return s;
+      NSView *f = FindOverflowInner(s);
+      if (f) return f;
+    }
+  return nil;
+}
 static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 {
   CGFloat w = 0;
@@ -123,18 +144,57 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
   [[NSNotificationCenter defaultCenter] removeObserver: self];
 }
 
-- (BOOL)tr_hasSteps { return _autoField != nil || [_primaries count] > 0 || [_overflowable count] > 0; }
+- (BOOL)tr_hasSteps { return _autoField != nil || [_primaries count] > 0 || [_overflowable count] > 0 || _titleWrap != nil; }
 
+static const CGFloat kTRHeaderTitleMin = 90;
+
+/* The title item at most cap wide (0: its own width), truncated, its full
+   text the tooltip. */
+- (void)tr_setTitleCap:(CGFloat)cap
+{
+  if (_titleWrap == nil) return;
+  if (cap >= _titleNatural - 0.5) cap = 0;
+  if (fabs(cap - _titleCap) < 0.5) return;
+  NSControl *inner = (NSControl *)[[_titleWrap subviews] firstObject];
+  if (![_titleWrap isKindOfClass: [TRBoxView class]] || inner == nil) return;
+  NSString *full = [inner isKindOfClass: [NSPopUpButton class]] && [(NSPopUpButton *)inner pullsDown]
+                   ? [[(NSPopUpButton *)inner itemAtIndex: 0] title] : ([inner respondsToSelector: @selector(title)] ? [(id)inner title] : nil);
+  if (cap > 0)
+    {
+      if (_titleCap <= 0) _titleTip = [inner toolTip];
+      [[inner cell] setLineBreakMode: NSLineBreakByTruncatingTail];
+      if ([full length]) [inner setToolTip: full];
+      /* The wrap is the item: exactly cap wide; the control shrinks in it
+         (min-width: 0, set when the bar was made). */
+      [_titleWrap setFrameSize: NSMakeSize(round(cap), NSHeight([_titleWrap frame]))];
+      [(TRBoxView *)_titleWrap layoutTrellis];
+      /* A control that won't go that narrow (a pull-down's arrow and
+         padding): the wrap is as wide as it is, so -minimumSize is true. */
+      CGFloat need = ceil(NSMaxX([inner frame]));
+      if (need > NSWidth([_titleWrap frame]) + 0.5)
+        [_titleWrap setFrameSize: NSMakeSize(need, NSHeight([_titleWrap frame]))];
+    }
+  else
+    {
+      [inner setToolTip: _titleTip];
+      _titleTip = nil;
+      TRRefitWrap(_titleWrap, inner);
+    }
+  _titleCap = cap;
+}
 - (NSSize)naturalSize
 {
   if (![self tr_hasSteps]) return [self tr_sizeNow];
   BOOL was = _laying;
   int st = _state;
   NSUInteger ov = _overflowed;
+  CGFloat cap = _titleCap;
   _laying = YES;
-  [self tr_setState: 0];
   [self tr_setOverflow: 0];
+  [self tr_setTitleCap: 0];
+  [self tr_setState: 0];
   NSSize n = [self tr_sizeNow];
+  [self tr_setTitleCap: cap];
   [self tr_setOverflow: ov];
   [self tr_setState: st];
   _laying = was;
@@ -146,11 +206,14 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
   BOOL was = _laying;
   int st = _state;
   NSUInteger ov = _overflowed;
+  CGFloat cap = _titleCap;
   _laying = YES;
   [self tr_setState: 2];
+  [self tr_setTitleCap: kTRHeaderTitleMin];
   [self tr_setOverflow: [_overflowable count]];
   NSSize n = [self tr_sizeNow];
   [self tr_setOverflow: ov];
+  [self tr_setTitleCap: cap];
   [self tr_setState: st];
   _laying = was;
   return n;
@@ -160,17 +223,55 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
    button shown while any are. */
 - (void)tr_setOverflow:(NSUInteger)n
 {
-  if (_overflowWrap == nil) return;
+  if (_overflowWrap == nil && _overflowHost == nil) return;
   if (_overflowHidden == nil) _overflowHidden = [NSHashTable weakObjectsHashTable];
   n = MIN(n, [_overflowable count]);
   for (NSUInteger i = 0; i < [_overflowable count]; i++)
     {
       NSView *v = _overflowable[i];
       if (i < n && ![v isHidden]) { [v setHidden: YES]; [_overflowHidden addObject: v]; }
-      else if (i >= n && [_overflowHidden containsObject: v]) { [v setHidden: NO]; [_overflowHidden removeObject: v]; }
+      else if (i >= n && [_overflowHidden containsObject: v])
+        {
+          [_overflowHidden removeObject: v];
+          /* The search button stays hidden while the field shows. */
+          [v setHidden: v == _autoButton && _state == 0];
+        }
     }
   [_overflowWrap setHidden: n == 0];
+  if (_overflowed != n || _hostInserted > 0 || n > 0) { _overflowed = n; [self tr_fillHost]; }
   _overflowed = n;
+}
+
+/* The host more menu: what's in the overflow at its top, then a
+   separator; nothing when the overflow is empty. */
+- (void)tr_fillHost
+{
+  NSPopUpButton *host = _overflowHost;
+  if (host == nil) return;
+  NSMenu *hm = [host menu];
+  NSInteger first = [host pullsDown] ? 1 : 0;
+  for (NSUInteger i = 0; i < _hostInserted && [hm numberOfItems] > first; i++) [hm removeItemAtIndex: first];
+  _hostInserted = 0;
+  if (_overflowed == 0) return;
+  NSArray *items = [[self trellisOverflowMenu] itemArray];
+  if ([items count] == 0) return;
+  NSInteger at = first;
+  for (NSMenuItem *it in items)
+    {
+      NSMenuItem *c = [it copy];
+      [hm insertItem: c atIndex: at++];
+      _hostInserted++;
+    }
+  if ([hm numberOfItems] > at) { [hm insertItem: [NSMenuItem separatorItem] atIndex: at]; _hostInserted++; }
+}
+
+- (void)tr_overflowPickSegment:(NSMenuItem *)item
+{
+  NSArray *ro = [item representedObject];
+  if (![ro isKindOfClass: [NSArray class]] || [ro count] != 2) return;
+  NSSegmentedControl *seg = ro[0];
+  [seg setSelectedSegment: [ro[1] integerValue]];
+  if ([seg action]) [NSApp sendAction: [seg action] to: [seg target] from: seg];
 }
 
 /* The more menu, built from the buttons in it now, in bar order: each
@@ -179,10 +280,41 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 {
   NSMenu *m = [[NSMenu alloc] initWithTitle: @"More"];
   [m setAutoenablesItems: NO];
-  for (NSView *v in [self items])
+  /* The primaries and the search first (the window's main commands),
+     then the rest in bar order. */
+  NSMutableArray *ordered = [NSMutableArray array], *rest = [NSMutableArray array];
+  NSArray *all = [self items];
+  for (NSUInteger i = 0; i < [all count]; i++)
+    {
+      NSString *k = i < [_kinds count] ? _kinds[i] : @"";
+      if ([k isEqualToString: @"primary"]) [ordered addObject: all[i]];
+    }
+  for (NSUInteger i = 0; i < [all count]; i++)
+    {
+      NSString *k = i < [_kinds count] ? _kinds[i] : @"";
+      if ([k isEqualToString: @"search-button"]) [ordered addObject: all[i]];
+      else if (![k isEqualToString: @"primary"]) [rest addObject: all[i]];
+    }
+  [ordered addObjectsFromArray: rest];
+  for (NSView *v in ordered)
     {
       if (![_overflowHidden containsObject: v]) continue;
-      NSButton *b = (NSButton *)[[v subviews] firstObject];
+      NSView *inner = FindOverflowInner(v);
+      if ([inner isKindOfClass: [NSSegmentedControl class]])
+        {
+          NSSegmentedControl *seg = (NSSegmentedControl *)inner;
+          for (NSInteger i = 0; i < [seg segmentCount]; i++)
+            {
+              NSMenuItem *it = [[NSMenuItem alloc] initWithTitle: [seg labelForSegment: i] ?: @"" action: @selector(tr_overflowPickSegment:) keyEquivalent: @""];
+              [it setTarget: self];
+              [it setRepresentedObject: @[ seg, @(i) ]];
+              [it setState: [seg selectedSegment] == i ? NSOnState : NSOffState];
+              [it setEnabled: [seg isEnabledForSegment: i]];
+              [m addItem: it];
+            }
+          continue;
+        }
+      NSButton *b = (NSButton *)inner;
       if (![b isKindOfClass: [NSButton class]]) continue;
       NSString *t = [[b title] length] ? [b title] : ([b toolTip] ?: @"");
       NSMenuItem *it = [[NSMenuItem alloc] initWithTitle: t action: @selector(performClick:) keyEquivalent: @""];
@@ -207,23 +339,55 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 {
   static NSSet *stay;
   if (stay == nil) stay = [NSSet setWithObjects: @"primary", @"title", @"search", @"search-button", @"close", @"view-switcher", @"overflow", @"menu", nil];
-  NSMutableArray *startC = [NSMutableArray array], *endC = [NSMutableArray array];
+  NSMutableArray *startC = [NSMutableArray array], *endC = [NSMutableArray array], *switchers = [NSMutableArray array];
+  NSMutableArray *searchB = [NSMutableArray array], *prims = [NSMutableArray array];
   NSArray *items = [self items];
   for (NSUInteger i = 0; i < [items count]; i++)
     {
       NSView *v = items[i];
       NSString *k = _kinds[i], *sl = _slots[i];
-      if ([stay containsObject: k] || [sl isEqualToString: @"title"] || [sl isEqualToString: @"center"]) continue;
-      NSView *inner = [[v subviews] firstObject];
+      NSView *inner = FindOverflowInner(v);
+      if ([sl isEqualToString: @"title"])
+        {
+          if (_titleWrap == nil && [inner isKindOfClass: [NSButton class]] && [v isKindOfClass: [TRBoxView class]])
+            {
+              _titleWrap = v;
+              _titleNatural = NSWidth([v frame]);
+              [(TRBoxView *)v setStyleDeclarations: @"min-width: 0; flex-shrink: 1" forSubview: inner];
+            }
+          continue;
+        }
+      if ([k isEqualToString: @"menu"] && [inner isKindOfClass: [NSPopUpButton class]] && _overflowHost == nil
+          && [_groups[2] indexOfObjectIdenticalTo: v] != NSNotFound)
+        {
+          NSPopUpButton *pb = (NSPopUpButton *)inner;
+          id ro = [pb numberOfItems] ? [[pb itemAtIndex: 0] representedObject] : nil;
+          if ([ro isEqual: @"tr-icon:more"]) _overflowHost = pb;
+          continue;
+        }
+      /* Last of all (Cromatica's 42 pt at 420): the search button, then
+         the primaries. */
+      if ([k isEqualToString: @"search-button"] && [inner isKindOfClass: [NSButton class]]) { [searchB addObject: v]; continue; }
+      if ([k isEqualToString: @"primary"] && [inner isKindOfClass: [NSButton class]] && ![inner isKindOfClass: [NSPopUpButton class]])
+        { [prims addObject: v]; continue; }
+      if ([k isEqualToString: @"view-switcher"] && ![sl isEqualToString: @"center"]
+          && [inner isKindOfClass: [NSSegmentedControl class]] && [_groups[1] indexOfObjectIdenticalTo: v] == NSNotFound)
+        { [switchers addObject: v]; continue; }
+      if ([stay containsObject: k] || [sl isEqualToString: @"center"]) continue;
       if (![inner isKindOfClass: [NSButton class]] || [inner isKindOfClass: [NSPopUpButton class]]) continue;
       if ([_groups[0] indexOfObjectIdenticalTo: v] != NSNotFound) [startC addObject: v];
       else if ([_groups[2] indexOfObjectIdenticalTo: v] != NSNotFound) [endC addObject: v];
     }
-  if ([startC count] + [endC count] == 0) return;
+  if (_titleNatural <= kTRHeaderTitleMin) _titleWrap = nil;
+  if ([startC count] + [endC count] + [switchers count] + [searchB count] + [prims count] == 0) return;
   NSMutableArray *order = [NSMutableArray array];
   [order addObjectsFromArray: [[endC reverseObjectEnumerator] allObjects]];
   [order addObjectsFromArray: [[startC reverseObjectEnumerator] allObjects]];
+  [order addObjectsFromArray: [[switchers reverseObjectEnumerator] allObjects]];
+  [order addObjectsFromArray: searchB];
+  [order addObjectsFromArray: [[prims reverseObjectEnumerator] allObjects]];
   _overflowable = order;
+  if (_overflowHost != nil) return;   /* the app's more menu hosts it */
   NSButton *mb = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 32, 28)];
   [mb setTitle: @"More"];
   NSImage *img = TRIconImage(@"more", 16, NO);
@@ -275,7 +439,7 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
           [self addSubview: _autoField];
         }
       [_autoField setHidden: st >= 1];
-      [_autoButton setHidden: st == 0];
+      [_autoButton setHidden: st == 0 || [_overflowHidden containsObject: _autoButton]];
     }
   if (_saved == nil) _saved = [NSMapTable strongToStrongObjectsMapTable];
   for (NSView *wrap in _primaries)
@@ -308,8 +472,9 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
 {
   if (![self tr_hasSteps]) return;
   CGFloat W = NSWidth([self bounds]);
-  [self tr_setState: 0];
   [self tr_setOverflow: 0];
+  [self tr_setTitleCap: 0];
+  [self tr_setState: 0];
   if (W <= 0 || [self tr_sizeNow].width <= W + 0.5) return;
   if (_autoField != nil)
     {
@@ -318,10 +483,27 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
     }
   [self tr_setState: 2];
   if ([self tr_sizeNow].width <= W + 0.5) return;
+  if (_titleWrap != nil)
+    {
+      CGFloat need = [self tr_sizeNow].width - W;
+      [self tr_setTitleCap: MAX(kTRHeaderTitleMin, _titleNatural - need)];
+      if ([self tr_sizeNow].width <= W + 0.5) return;
+    }
   for (NSUInteger n = 1; n <= [_overflowable count]; n++)
     {
       [self tr_setOverflow: n];
-      if ([self tr_sizeNow].width <= W + 0.5) return;
+      if ([self tr_sizeNow].width <= W + 0.5) break;
+    }
+  /* Room left over goes back to the title. */
+  if (_titleWrap != nil && _titleCap > 0)
+    {
+      CGFloat spare = W - [self tr_sizeNow].width;
+      if (spare > 1)
+        {
+          CGFloat was = _titleCap;
+          [self tr_setTitleCap: MIN(_titleNatural, _titleCap + floor(spare))];
+          if ([self tr_sizeNow].width > W + 0.5) [self tr_setTitleCap: was];
+        }
     }
 }
 

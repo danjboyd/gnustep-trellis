@@ -29,10 +29,17 @@
        -centerItemsWidth and -trellisOverflowMenu, and tells the window
        -headerViewNeedsLayout: when its natural size changes. Narrower
        than it needs, it collapses in steps: a header-search="auto" search
-       becomes its button, primaries go icon-only, then start- and
-       end-group buttons (last first) go into a more button at the end
-       (id tr-header-overflow, item kind "overflow"), whose menu clicks
-       them; -minimumSize is the width with all of that done;
+       becomes its button, primaries go icon-only, the slot="title"
+       item truncates down to 90 pt (its full text the tooltip), then
+       into a more button at the end (id tr-header-overflow, item kind
+       "overflow") go start- and end-group buttons (last first), a
+       start- or end-group view-switcher (checked items; choosing one
+       sets selectedSegment and sends its action), and last the search
+       button and the primaries (first in the menu). An end-group
+       kind="menu" icon="more" hosts the overflow instead: the items go
+       at the top of its menu, then a separator. Only the title item and
+       center items never leave. -minimumSize is the width with all of
+       that done;
      - slot="center" (unreleased) in the toolbar: between flexible spaces
        after the start group; slot="end": the trailing group;
      - a window answering -(BOOL)setGSThemeTitlebarAccessoryView: is

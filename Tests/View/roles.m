@@ -684,7 +684,11 @@ int main(void)
             {
               /* The fallback pack's empty state (Gumdrop, the plain theme):
                  a 48pt icon as a status page's, 24pt when compact; it was
-                 32pt and the glyph drew at about 18pt (gallery sweep). */
+                 32pt and the glyph drew at about 18pt (gallery sweep).
+                 Over the fallback alone: on Cocoa the macOS pack is used
+                 without asking, and its icon is 40pt (checked with that
+                 pack below; trellis-conformance's 14338 run). */
+              PinRolePack(@"none");
               TRBoxView *eb = Load(@"<column style=\"width: 600px; height: 400px\"><empty-state id=\"es\" no-outlet=\"yes\" icon=\"search\" title=\"Nothing\"/>"
                                    @"<empty-state id=\"ec\" no-outlet=\"yes\" compact=\"yes\" icon=\"search\" title=\"Nothing\"/></column>", nil, &err);
               [eb setFrame: NSMakeRect(0, 0, 600, 400)];
@@ -695,6 +699,7 @@ int main(void)
                      ei && NSWidth([ei frame]) == 48 && NSHeight([ei frame]) == 48
                      && ci && NSWidth([ci frame]) == 24 && NSHeight([ci frame]) == 24);
               if (ei && ci) printf("     empty-state icon %s, compact %s\n", [NSStringFromRect([ei frame]) UTF8String], [NSStringFromRect([ci frame]) UTF8String]);
+              PinRolePack(nil);
             }
             TRBoxView *txb = Load(@"<column style=\"width: 300px\"><text id=\"tc\" no-outlet=\"yes\" kind=\"caption\">Small print</text>"
                                   @"<text id=\"tb\" no-outlet=\"yes\">Body</text></column>", nil, &err);
@@ -838,6 +843,17 @@ int main(void)
                        et && NSWidth([et frame]) <= 360.5 && NSWidth([et frame]) > 200
                        && fabs(NSMidX(TestRectIn(es, et)) - NSMidX([es bounds])) < 1);
                 if (et) printf("     empty-state text %s\n", [NSStringFromRect([et frame]) UTF8String]);
+                /* ...and its own icon sizes: 40pt, 24pt when compact. */
+                TRBoxView *mi = Load(@"<column style=\"width: 600px; height: 400px\"><empty-state id=\"es\" no-outlet=\"yes\" icon=\"search\" title=\"Nothing\"/>"
+                                     @"<empty-state id=\"ec\" no-outlet=\"yes\" compact=\"yes\" icon=\"search\" title=\"Nothing\"/></column>", nil, &ee);
+                [mi setFrame: NSMakeRect(0, 0, 600, 400)];
+                [mi layoutTrellis];
+                NSView *mis = Find(mi, @"es"), *mic = Find(mi, @"ec");
+                NSView *mii = [[mis subviews] firstObject], *mci = [[mic subviews] firstObject];
+                Expect("...its empty state's icon is 40pt, 24pt when compact",
+                       mii && NSWidth([mii frame]) == 40 && NSHeight([mii frame]) == 40
+                       && mci && NSWidth([mci frame]) == 24 && NSHeight([mci frame]) == 24);
+                if (mii && mci) printf("     macOS empty-state icon %s, compact %s\n", [NSStringFromRect([mii frame]) UTF8String], [NSStringFromRect([mci frame]) UTF8String]);
               }
               {
                 /* Step 2: a source-list sidebar (28pt rows) and an inset

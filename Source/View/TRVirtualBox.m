@@ -1017,19 +1017,21 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
 - (BOOL)autohidesScrollers { return _autohide; }
 
 /* A scroller only when the content doesn't fit the viewport (vh) at the
-   width it would have without one. Items lay out taller when narrower,
-   never shorter: with the scroller hidden, or the content fitting
-   beside it, the heights known say. Otherwise the items on screen are
-   measured at the full width (the rest keep their heights as
-   estimates), and then again at the current one. */
+   width it would have without one. With the scroller hidden the items
+   are at that width already. With it shown, and every item on screen
+   (with any off it, the content is taller than the viewport), they are
+   measured at the full width, and again at the current one if they
+   don't fit there. Rows taller at the full width than beside the
+   scroller (custom rows may be) keep it: that state is stable. */
 - (BOOL)tr_needsVerticalScroller:(CGFloat)vh
 {
-  if (_layout.contentHeight <= vh + 0.25) return NO;
-  if (![self hasVerticalScroller]) return YES;
+  BOOL fitsHere = _layout.contentHeight <= vh + 0.25;
+  if (![self hasVerticalScroller]) return !fitsHere;
+  if ((NSInteger)[_realized count] < _layout.itemCount) return YES;
   CGFloat narrow = _layout.width;
   CGFloat full = [NSScrollView contentSizeForFrameSize: [self frame].size hasHorizontalScroller: NO
                                    hasVerticalScroller: NO borderType: [self borderType]].width;
-  if (full <= narrow + 0.5) return YES;
+  if (full <= narrow + 0.5) return !fitsHere;   /* overlay scrollers: no width to win */
   _layout.width = MAX(0, full);
   for (NSNumber *k in _realized) [self measureView: _realized[k] atIndex: [k integerValue]];
   BOOL fits = _layout.contentHeight <= vh + 0.25;

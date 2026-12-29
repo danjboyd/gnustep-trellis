@@ -44,6 +44,13 @@
        -minimumSizeKeepingPrimaries (0.14) the width with all of it
        done except the primaries, which stay in the bar icon-only (a
        theme's minimum window width that keeps the main actions). A
+       pack's <kind element="header-field" name="search">-tr-shrink-to:
+       130px</kind> (0.14, WIN-03) changes the order: the search field
+       shrinks first (never under its own min-width, never wider than
+       it is), then the start- and end-group buttons and switchers go
+       into the overflow, then the primaries go icon-only, then a center
+       search folds to its button, and only then does the title
+       truncate; the search button and primaries still go last. A
        kind="menu" icon="more" outside the start and title slots is the
        window's main menu and goes outermost, after the primary;
      - slot="center" (unreleased) in the toolbar: between flexible spaces

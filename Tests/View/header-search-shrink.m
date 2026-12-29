@@ -1,0 +1,353 @@
+/* WIN-03 (cromatic-theme): a pack's <kind element="header-field"
+   name="search">-tr-shrink-to: 130px</kind> changes how a header narrows.
+   Headless, in a theme's header bar (-setGSThemeTitlebarHeaderView:),
+   header-search="auto". The fixture is close to AIManager Next's Table
+   header: a long title (slot="title"), a start view-switcher, a center
+   search 280 wide, an end "Needs you" button, a "New card" primary.
+   Checked:
+   A. compatibility: a pack without the directive and one with an invalid
+      one ("wide") give the same bar at every width (today's order);
+   B. with the directive, narrowing 2 pt at a time from the natural width
+      to -minimumSizeKeepingPrimaries, at every width:
+      - nothing overlaps, the bar fits its own width;
+      - the field, while shown, is between 130 and its natural width;
+      - the primaries go icon-only only once every tool is in the menu;
+      - the search folds only once the primaries are icon-only;
+      - the title truncates only once the search has folded, every tool
+        is in the menu and the primaries are icon-only;
+      - the primary is in the bar;
+      and a shrink-only state (field narrower, nothing else) is seen;
+   C. widening back up 2 pt at a time gives the same bar as narrowing at
+      every width (no state left behind);
+   D. exact boundaries: at the natural width nothing changes; at the
+      width where the field is exactly 130 every tool is still in the bar;
+      1 pt narrower a tool has gone into the menu;
+   E. 1100, 760 and 420 pt: printed; 1100 untouched; 760 and 420 keep the
+      primary; the title truncated only after the rest;
+   F. the field's own min-width (180) is kept; a field narrower than 130
+      (110) is never widened or shrunk;
+   G. an end-slot search (which doesn't fold): -compactSize and
+      -minimumSize count it at 130, 90 pt less than without the directive
+      for a 220 pt field; at the bar's measured width vs the window's,
+      printed;
+   H. measuring with the directive leaves the bar as it was.
+   Below -minimumSize the items overlap (a stated limitation, printed,
+   not asserted). Prints HEADERSHRINK OK. */
+#import <AppKit/AppKit.h>
+#import "TRBoxView.h"
+#import "TRLoader.h"
+#import "TRRoles.h"
+#import "TRWindowHeader.h"
+
+static int gFail = 0;
+static void Expect(NSString *what, BOOL ok)
+{
+  printf("%s %s\n", ok ? "ok  " : "FAIL", [what UTF8String]);
+  fflush(stdout);
+  if (!ok) gFail++;
+}
+
+@interface BarWindow : NSWindow
+@property (nonatomic, strong) NSView *headerView;
+@end
+@implementation BarWindow
+- (BOOL)setGSThemeTitlebarHeaderView:(NSView *)v { self.headerView = v; return YES; }
+- (void)headerViewNeedsLayout:(NSView *)v { (void)v; }
+@end
+
+@interface NSView (HeaderBarTheme)
+- (NSArray<NSValue *> *)controlRects;
+- (NSSize)naturalSize;
+- (NSSize)minimumSize;
+- (NSSize)compactSize;
+- (NSSize)minimumSizeKeepingPrimaries;
+@end
+
+static NSView *FindIn(NSView *root, NSString *ident)
+{
+  for (NSView *s in [root subviews])
+    {
+      if ([[s identifier] isEqual: ident]) return s;
+      NSView *f = FindIn(s, ident);
+      if (f) return f;
+    }
+  return nil;
+}
+static BOOL Shown(NSView *v, NSView *bar)
+{
+  if (v == nil || ![v isDescendantOf: bar]) return NO;
+  for (NSView *a = v; a != nil && a != bar; a = [a superview]) if ([a isHidden]) return NO;
+  return YES;
+}
+static BOOL Fits(NSView *bar, CGFloat W)
+{
+  NSArray *rects = [bar controlRects];
+  for (NSUInteger i = 0; i < [rects count]; i++)
+    {
+      NSRect a = [rects[i] rectValue];
+      if (NSMinX(a) < -0.5 || NSMaxX(a) > W + 0.5) return NO;
+      for (NSUInteger j = i + 1; j < [rects count]; j++)
+        if (NSIntersectsRect(NSInsetRect(a, 0.5, 0), [rects[j] rectValue])) return NO;
+    }
+  return YES;
+}
+
+static NSDictionary *gArgs;
+static NSMutableArray *gWindows;
+
+static void UsePack(NSString *kinds)
+{
+  NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+  NSMutableDictionary *vol = [gArgs mutableCopy] ?: [NSMutableDictionary dictionary];
+  [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+  [ud removeVolatileDomainForName: NSArgumentDomain];
+  if (kinds == nil) { [ud setVolatileDomain: vol forName: NSArgumentDomain]; return; }
+  vol[@"TrellisRolePack"] = @"shrink";
+  [ud setVolatileDomain: vol forName: NSArgumentDomain];
+  NSError *pe = nil;
+  TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
+    @"<components roles-version=\"%ld\" header-search=\"auto\">%@</components>", (long)TRRolesVersion, kinds] name: @"shrink" error: &pe];
+  if (pk == nil) printf("     pack: %s\n", [[pe localizedDescription] UTF8String]);
+  [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
+}
+
+static NSString *const kLong = @"Hearing data pipeline for the quarterly review";
+
+static NSString *Doc(NSString *title, NSString *fieldStyle, NSString *slot)
+{
+  return [NSString stringWithFormat:
+    @"<column><window-header title=\"Agents\">"
+    @"<button id=\"titleM\" no-outlet=\"yes\" kind=\"menu\" slot=\"title\">%@<item>Rename</item></button>"
+    @"<view-switcher id=\"viewS\" no-outlet=\"yes\" slot=\"start\"><view-item>Table</view-item><view-item>Build</view-item></view-switcher>"
+    @"<field id=\"goF\" no-outlet=\"yes\" kind=\"search\" slot=\"%@\" placeholder=\"Go to a card or agent\" style=\"%@\"/>"
+    @"<button id=\"needB\" no-outlet=\"yes\" slot=\"end\">Needs you</button>"
+    @"<button id=\"newB\" no-outlet=\"yes\" kind=\"primary\" icon=\"plus\">New card</button>"
+    @"</window-header></column>", title, slot, fieldStyle];
+}
+
+static NSView *Bar(NSString *doc)
+{
+  NSError *e = nil;
+  NSView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString: doc name: @"shrink.trellis" error: NULL]
+                                  owner: nil options: nil error: &e];
+  if (root == nil) { printf("     load: %s\n", [[e localizedDescription] UTF8String]); return nil; }
+  BarWindow *w = [[BarWindow alloc] initWithContentRect: NSMakeRect(0, 0, 1200, 200) styleMask: NSWindowStyleMaskTitled
+                                                backing: NSBackingStoreBuffered defer: NO];
+  [w setReleasedWhenClosed: NO];
+  [w setContentView: root];
+  NSView *bar = w.headerView;
+  if (bar) [[[w contentView] superview] addSubview: bar];
+  [gWindows addObject: w];
+  return bar;
+}
+
+typedef struct { BOOL field, needB, switcher, icon, title, primary, fits; CGFloat fieldW, titleW; } State;
+
+static NSView *FieldWrap(NSView *bar) { return [FindIn(bar, @"goF") superview]; }
+
+static State Read(NSView *bar, CGFloat W, CGFloat titleNatural)
+{
+  State s;
+  NSView *f = FindIn(bar, @"goF");
+  s.field = Shown(f, bar);
+  s.fieldW = NSWidth([FieldWrap(bar) frame]);
+  s.needB = Shown(FindIn(bar, @"needB"), bar);
+  s.switcher = Shown(FindIn(bar, @"viewS"), bar);
+  NSButton *nb = (NSButton *)FindIn(bar, @"newB");
+  s.icon = [nb imagePosition] == NSImageOnly;
+  s.primary = Shown(nb, bar);
+  s.titleW = NSWidth([[FindIn(bar, @"titleM") superview] frame]);
+  s.title = s.titleW < titleNatural - 1;
+  s.fits = Fits(bar, W);
+  return s;
+}
+static NSString *Describe(State s)
+{
+  return [NSString stringWithFormat: @"field %@ %.0f, needs-you %d, switcher %d, primary %d%@, title %.0f%@, fits %d",
+          s.field ? @"shown" : @"folded", s.fieldW, s.needB, s.switcher, s.primary, s.icon ? @" icon-only" : @"", s.titleW, s.title ? @" (truncated)" : @"", s.fits];
+}
+static BOOL SameState(State a, State b)
+{
+  return a.field == b.field && a.needB == b.needB && a.switcher == b.switcher && a.icon == b.icon && a.primary == b.primary
+         && a.title == b.title && (!a.field || fabs(a.fieldW - b.fieldW) < 0.5) && fabs(a.titleW - b.titleW) < 0.5;
+}
+
+static NSString *Snapshot(NSView *bar)
+{
+  NSMutableString *s = [NSMutableString string];
+  for (NSView *v in [bar subviews]) [s appendFormat: @"%@ %d; ", NSStringFromRect([v frame]), [v isHidden]];
+  [s appendFormat: @"%ld", (long)[(NSButton *)FindIn(bar, @"newB") imagePosition]];
+  return s;
+}
+
+int main(void)
+{
+  @autoreleasepool
+    {
+      [NSApplication sharedApplication];
+      gArgs = [[NSUserDefaults standardUserDefaults] volatileDomainForName: NSArgumentDomain];
+      gWindows = [NSMutableArray array];
+      NSString *kOn = @"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: 130px</kind>";
+      NSString *doc = Doc(kLong, @"width: 280px", @"center");
+
+      /* A. Compatibility. */
+      {
+        UsePack(@"");
+        NSView *a = Bar(doc);
+        UsePack(@"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: wide</kind>");
+        NSView *b = Bar(doc);
+        CGFloat na = [a naturalSize].width, ma = [a minimumSize].width;
+        BOOL same = fabs(na - [b naturalSize].width) < 0.5 && fabs(ma - [b minimumSize].width) < 0.5
+                    && fabs([a compactSize].width - [b compactSize].width) < 0.5;
+        for (CGFloat W = na + 10; W >= ma; W -= 7)
+          {
+            [a setFrame: NSMakeRect(0, 0, W, 40)];
+            [b setFrame: NSMakeRect(0, 0, W, 40)];
+            if (![Snapshot(a) isEqual: Snapshot(b)]) { same = NO; printf("     A: differ at %.0f\n", W); break; }
+          }
+        Expect(@"A: no directive and an invalid one give the same bar and measures at every width", same);
+        /* Today's order without it: at the compact width the field has folded and the primary is icon-only, every tool in the bar. */
+        CGFloat c = [a compactSize].width;
+        [a setFrame: NSMakeRect(0, 0, c + 1, 40)];
+        State s = Read(a, c + 1, 10000);
+        Expect(@"A: ...today's order (the field folds before any tool goes)", !s.field && s.needB && s.switcher);
+      }
+
+      /* B, C, D, E with the directive. */
+      UsePack(kOn);
+      NSView *bar = Bar(doc);
+      CGFloat natural = [bar naturalSize].width, keep = [bar minimumSizeKeepingPrimaries].width, minW = [bar minimumSize].width;
+      [bar setFrame: NSMakeRect(0, 0, natural + 20, 40)];
+      CGFloat fieldNatural = NSWidth([FieldWrap(bar) frame]);
+      CGFloat titleNatural = NSWidth([[FindIn(bar, @"titleM") superview] frame]);
+      printf("     natural %.0f, compact %.0f, keep %.0f, minimum %.0f; field %.0f, title %.0f\n",
+             natural, [bar compactSize].width, keep, minW, fieldNatural, titleNatural);
+
+      /* B. Narrowing. */
+      NSMutableDictionary *down = [NSMutableDictionary dictionary];
+      BOOL inv = YES, sawShrinkOnly = NO;
+      for (CGFloat W = natural; W >= keep; W -= 2)
+        {
+          [bar setFrame: NSMakeRect(0, 0, W, 40)];
+          State s = Read(bar, W, titleNatural);
+          down[@(W)] = [NSValue valueWithBytes: &s objCType: @encode(State)];
+          NSMutableArray *why = [NSMutableArray array];
+          if (!s.fits) [why addObject: @"overlap"];
+          if (s.field && (s.fieldW < 130 - 0.5 || s.fieldW > fieldNatural + 0.5)) [why addObject: @"field width"];
+          if (s.icon && (s.needB || s.switcher)) [why addObject: @"icon-only before every tool went"];
+          if (!s.field && !s.icon) [why addObject: @"folded before icon-only"];
+          if (s.title && (s.field || s.needB || s.switcher || !s.icon)) [why addObject: @"title truncated early"];
+          if (!s.primary) [why addObject: @"primary gone"];
+          if ([why count]) { inv = NO; printf("     B: %.0f: %s (%s)\n", W, [[why componentsJoinedByString: @", "] UTF8String], [Describe(s) UTF8String]); }
+          if (s.field && s.fieldW < fieldNatural - 0.5 && s.needB && s.switcher && !s.icon && !s.title) sawShrinkOnly = YES;
+        }
+      Expect(@"B: narrowing to keep: the order holds and nothing overlaps at every width", inv);
+      Expect(@"B: ...a shrink-only state is seen (field narrower, everything else as it was)", sawShrinkOnly);
+
+      /* C. Widening. */
+      BOOL same = YES;
+      for (CGFloat W = keep + fmod(natural - keep, 2); W <= natural; W += 2)
+        {
+          [bar setFrame: NSMakeRect(0, 0, W, 40)];
+          State s = Read(bar, W, titleNatural), d;
+          NSValue *v = down[@(W)];
+          if (v == nil) continue;
+          [v getValue: &d];
+          if (!SameState(s, d)) { same = NO; printf("     C: %.0f: up %s / down %s\n", W, [Describe(s) UTF8String], [Describe(d) UTF8String]); }
+        }
+      Expect(@"C: widening gives the same bar as narrowing at every width", same);
+
+      /* D. Exact boundaries. */
+      [bar setFrame: NSMakeRect(0, 0, natural, 40)];
+      State s0 = Read(bar, natural, titleNatural);
+      Expect(@"D: at the natural width nothing changes", s0.field && fabs(s0.fieldW - fieldNatural) < 0.5 && s0.needB && s0.switcher && !s0.icon && !s0.title);
+      CGFloat edge = natural - (fieldNatural - 130);
+      [bar setFrame: NSMakeRect(0, 0, edge, 40)];
+      State s1 = Read(bar, edge, titleNatural);
+      printf("     D: at %.0f: %s\n", edge, [Describe(s1) UTF8String]);
+      Expect(@"D: where the field is exactly 130, every tool is still in the bar", s1.field && fabs(s1.fieldW - 130) < 0.5 && s1.needB && s1.switcher && !s1.icon);
+      [bar setFrame: NSMakeRect(0, 0, edge - 1, 40)];
+      State s2 = Read(bar, edge - 1, titleNatural);
+      printf("     D: at %.0f: %s\n", edge - 1, [Describe(s2) UTF8String]);
+      Expect(@"D: 1 pt narrower a tool has gone into the menu, the field still shown", s2.field && (!s2.needB || !s2.switcher) && !s2.icon);
+
+      /* E. 1100, 760, 420. */
+      for (NSNumber *wn in @[ @1100, @760, @420 ])
+        {
+          CGFloat W = [wn doubleValue];
+          [bar setFrame: NSMakeRect(0, 0, W, 40)];
+          State s = Read(bar, W, titleNatural);
+          printf("     E: %.0f (bar %.0f): %s\n", W, NSWidth([bar frame]), [Describe(s) UTF8String]);
+          if (W >= natural) Expect(@"E: 1100: untouched", s.field && fabs(s.fieldW - fieldNatural) < 0.5 && s.needB && !s.icon && !s.title);
+          else Expect([NSString stringWithFormat: @"E: %.0f: fits, the primary kept, the title truncated only after the rest", W],
+                      s.fits && s.primary && (!s.title || (!s.field && !s.needB && !s.switcher && s.icon)));
+        }
+
+      /* Below the minimum (a limitation, not asserted). */
+      [bar setFrame: NSMakeRect(0, 0, minW - 20, 40)];
+      printf("     below the minimum (%.0f): fits %d (items overlap there, as without the directive)\n", minW - 20, Fits(bar, minW - 20));
+
+      /* F. The field's own min-width; a narrower field. */
+      {
+        NSView *b = Bar(Doc(kLong, @"width: 280px; min-width: 180px", @"center"));
+        BOOL kept = YES;
+        for (CGFloat W = [b naturalSize].width; W >= [b minimumSizeKeepingPrimaries].width; W -= 5)
+          {
+            [b setFrame: NSMakeRect(0, 0, W, 40)];
+            State s = Read(b, W, 10000);
+            if (s.field && s.fieldW < 180 - 0.5) { kept = NO; printf("     F: %.0f: field %.0f\n", W, s.fieldW); }
+          }
+        Expect(@"F: the field's own min-width (180) is kept", kept);
+        NSView *n = Bar(Doc(kLong, @"width: 110px", @"center"));
+        [n setFrame: NSMakeRect(0, 0, [n naturalSize].width + 20, 40)];
+        CGFloat w0 = NSWidth([FieldWrap(n) frame]);
+        BOOL untouched = w0 < 130;
+        for (CGFloat W = [n naturalSize].width; W >= [n minimumSizeKeepingPrimaries].width; W -= 5)
+          {
+            [n setFrame: NSMakeRect(0, 0, W, 40)];
+            State s = Read(n, W, 10000);
+            if (s.field && fabs(s.fieldW - w0) > 0.5) { untouched = NO; printf("     F: %.0f: narrow field %.0f (was %.0f)\n", W, s.fieldW, w0); }
+          }
+        Expect(@"F: a field narrower than 130 is never widened or shrunk", untouched);
+      }
+
+      /* G. An end-slot search. */
+      {
+        UsePack(@"");
+        NSView *off = Bar(Doc(kLong, @"width: 220px", @"end"));
+        UsePack(kOn);
+        NSView *on = Bar(Doc(kLong, @"width: 220px", @"end"));
+        CGFloat dc = [off compactSize].width - [on compactSize].width, dm = [off minimumSize].width - [on minimumSize].width;
+        printf("     G: compact %.0f -> %.0f, minimum %.0f -> %.0f\n", [off compactSize].width, [on compactSize].width, [off minimumSize].width, [on minimumSize].width);
+        Expect(@"G: an end-slot field counts at 130 in compact and minimum (90 less for 220)", fabs(dc - 90) < 1 && fabs(dm - 90) < 1);
+        NSWindow *win = [on window];
+        [on setFrame: NSMakeRect(0, 0, 760, 40)];
+        State s = Read(on, 760, 10000);
+        printf("     G: window %.0f, bar %.0f: %s\n", NSWidth([win frame]), NSWidth([on frame]), [Describe(s) UTF8String]);
+        Expect(@"G: at 760 the end-slot bar fits its own width", s.fits);
+      }
+
+      /* H. Measuring leaves the bar as it was. */
+      {
+        BOOL clean = YES;
+        NSView *titleWrap = [FindIn(bar, @"titleM") superview];
+        for (CGFloat W = natural; W >= keep; W -= (natural - keep) / 5)
+          {
+            [bar setFrame: NSMakeRect(0, 0, W, 40)];
+            for (int pass = 0; pass < 2; pass++)
+              {
+                [titleWrap setHidden: pass == 0];
+                NSString *before = Snapshot(bar);
+                (void)[bar naturalSize]; (void)[bar compactSize]; (void)[bar minimumSize]; (void)[bar minimumSizeKeepingPrimaries];
+                if (![before isEqual: Snapshot(bar)]) { clean = NO; printf("     H: changed at %.0f\n", W); }
+              }
+          }
+        Expect(@"H: measuring with the directive leaves the bar as it was", clean);
+      }
+
+      for (NSWindow *w in gWindows) [w close];
+      UsePack(nil);
+    }
+  printf(gFail ? "HEADERSHRINK FAIL\n" : "HEADERSHRINK OK\n");
+  return gFail ? 1 : 0;
+}

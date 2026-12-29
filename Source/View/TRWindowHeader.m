@@ -48,7 +48,8 @@
      primaries that can go icon-only. */
   NSView *_autoField, *_autoButton;
   NSArray<NSView *> *_primaries;
-  int _state;                               /* 0 wide, 1 search button, 2 icon-only primaries */
+  int _state;                               /* 0 wide, 1 search button, 2 and icon-only primaries,
+                                               3 icon-only primaries, the field still shown */
   NSMapTable *_saved;                       /* primary button -> @[ imagePosition, tooltip ] */
   /* Overflow (below the icon-only step): the buttons that can go into
      the more menu, in the order they go (end group last first, then the
@@ -67,6 +68,15 @@
      into the overflow. */
   NSView *_titleWrap;
   CGFloat _titleNatural, _titleCap;
+  /* WIN-03 (0.14, a pack's opt-in: <kind element="header-field"
+     name="search">-tr-shrink-to: 130px</kind>): the header's search
+     field shrinks to _searchFloor before anything else; then the tools
+     go into the overflow, the primaries go icon-only, a center search
+     folds to its button, and only then does the title truncate.
+     _searchFloor 0: off (today's order). */
+  NSView *_searchWrap;
+  CGFloat _searchNatural, _searchCap, _searchFloor;
+  NSUInteger _overflowTools;                /* how many of _overflowable are tools (its head) */
   NSString *_titleTip;
   /* -naturalSize, -compactSize and -minimumSize, worked out together and
      kept until an item changes (cromatic-theme asks them while drawing and
@@ -197,7 +207,28 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
 - (NSSize)minimumSize { [self tr_updateMeasures]; return _mMinimum; }
 - (NSSize)minimumSizeKeepingPrimaries { [self tr_updateMeasures]; return _mKeepPrimaries; }
 
-- (BOOL)tr_hasSteps { return _autoField != nil || [_primaries count] > 0 || [_overflowable count] > 0 || _titleWrap != nil; }
+- (BOOL)tr_hasSteps { return _autoField != nil || [_primaries count] > 0 || [_overflowable count] > 0 || _titleWrap != nil || _searchFloor > 0; }
+
+/* The search field's wrap at most cap wide (0: its own width); the field
+   shrinks in it down to _searchFloor (its min-width, set when the bar was
+   made). */
+- (void)tr_setSearchCap:(CGFloat)cap
+{
+  if (_searchWrap == nil || _searchFloor <= 0) return;
+  if (cap >= _searchNatural - 0.5) cap = 0;
+  if (cap > 0) cap = MAX(cap, _searchFloor);
+  if (fabs(cap - _searchCap) < 0.5) return;
+  NSView *inner = [[_searchWrap subviews] firstObject];
+  if (![_searchWrap isKindOfClass: [TRBoxView class]] || inner == nil) return;
+  if (cap > 0)
+    {
+      [_searchWrap setFrameSize: NSMakeSize(round(cap), NSHeight([_searchWrap frame]))];
+      [(TRBoxView *)_searchWrap layoutTrellis];
+    }
+  else
+    TRRefitWrap(_searchWrap, inner);
+  _searchCap = cap;
+}
 
 static const CGFloat kTRHeaderTitleMin = 90;
 
@@ -242,12 +273,15 @@ static const CGFloat kTRHeaderTitleMin = 90;
   int st = _state;
   NSUInteger ov = _overflowed;
   CGFloat cap = _titleCap;
+  CGFloat scap = _searchCap;
   _laying = YES;
   [self tr_setOverflow: 0];
   [self tr_setTitleCap: 0];
+  [self tr_setSearchCap: 0];
   [self tr_setState: 0];
   NSSize n = [self tr_sizeNow];
   [self tr_setTitleCap: cap];
+  [self tr_setSearchCap: scap];
   [self tr_setOverflow: ov];
   [self tr_setState: st];
   _laying = was;
@@ -264,12 +298,15 @@ static const CGFloat kTRHeaderTitleMin = 90;
   NSUInteger ov = _overflowed;
   CGFloat cap = _titleCap;
   BOOL was = _laying;
+  CGFloat scap = _searchCap;
   _laying = YES;
   [self tr_setOverflow: 0];
   [self tr_setTitleCap: 0];
+  [self tr_setSearchCap: _searchFloor];
   [self tr_setState: 2];
   NSSize n = [self tr_sizeNow];
   [self tr_setState: st];
+  [self tr_setSearchCap: scap];
   [self tr_setTitleCap: cap];
   [self tr_setOverflow: ov];
   _laying = was;
@@ -282,13 +319,16 @@ static const CGFloat kTRHeaderTitleMin = 90;
   int st = _state;
   NSUInteger ov = _overflowed;
   CGFloat cap = _titleCap;
+  CGFloat scap = _searchCap;
   _laying = YES;
   [self tr_setState: 2];
   [self tr_setTitleCap: kTRHeaderTitleMin];
+  [self tr_setSearchCap: _searchFloor];
   [self tr_setOverflow: [_overflowable count]];
   NSSize n = [self tr_sizeNow];
   [self tr_setOverflow: ov];
   [self tr_setTitleCap: cap];
+  [self tr_setSearchCap: scap];
   [self tr_setState: st];
   _laying = was;
   return n;
@@ -305,14 +345,17 @@ static const CGFloat kTRHeaderTitleMin = 90;
   int st = _state;
   NSUInteger ov = _overflowed;
   CGFloat cap = _titleCap;
+  CGFloat scap = _searchCap;
   _laying = YES;
   [self tr_setState: 2];
   [self tr_setTitleCap: kTRHeaderTitleMin];
+  [self tr_setSearchCap: _searchFloor];
   NSUInteger total = [_overflowable count];
   [self tr_setOverflow: total > _overflowPrimaries ? total - _overflowPrimaries : 0];
   NSSize n = [self tr_sizeNow];
   [self tr_setOverflow: ov];
   [self tr_setTitleCap: cap];
+  [self tr_setSearchCap: scap];
   [self tr_setState: st];
   _laying = was;
   return n;
@@ -333,7 +376,7 @@ static const CGFloat kTRHeaderTitleMin = 90;
         {
           [_overflowHidden removeObject: v];
           /* The search button stays hidden while the field shows. */
-          [v setHidden: v == _autoButton && _state == 0];
+          [v setHidden: v == _autoButton && (_state == 0 || _state == 3)];
         }
     }
   [_overflowWrap setHidden: n == 0];
@@ -442,6 +485,31 @@ static const CGFloat kTRHeaderTitleMin = 90;
   NSMutableArray *startC = [NSMutableArray array], *endC = [NSMutableArray array], *switchers = [NSMutableArray array];
   NSMutableArray *searchB = [NSMutableArray array], *prims = [NSMutableArray array];
   NSArray *items = [self items];
+  /* WIN-03: the pack's -tr-shrink-to on its header-field search kind
+     (absent, or not a positive length: off). Never wider than the field
+     is, never under the field's own min-width. */
+  NSString *shrink = TRKindDirective(@"header-field", @"search", @"shrink-to");
+  CGFloat floorW = [shrink length] ? [shrink floatValue] : 0;
+  if (floorW > 0)
+    for (NSUInteger i = 0; i < [items count]; i++)
+      {
+        if (![_kinds[i] isEqualToString: @"search"] || ![items[i] isKindOfClass: [TRBoxView class]]) continue;
+        TRBoxView *wrap = (TRBoxView *)items[i];
+        NSView *inner = [[wrap subviews] firstObject];
+        TRNode *node = inner ? [wrap nodeForSubview: inner] : nil;
+        if (node == nil) break;
+        TRValue mw = node.style.minWidth;
+        if (mw.unit == TRUnitPoint) floorW = MAX(floorW, mw.value);
+        CGFloat natural = NSWidth([wrap frame]);
+        if (floorW < natural - 0.5)
+          {
+            _searchWrap = wrap;
+            _searchNatural = natural;
+            _searchFloor = ceil(floorW);
+            [wrap setStyleDeclarations: [NSString stringWithFormat: @"flex-shrink: 1; min-width: %gpx", _searchFloor] forSubview: inner];
+          }
+        break;
+      }
   for (NSUInteger i = 0; i < [items count]; i++)
     {
       NSView *v = items[i];
@@ -488,6 +556,7 @@ static const CGFloat kTRHeaderTitleMin = 90;
   [order addObjectsFromArray: [[prims reverseObjectEnumerator] allObjects]];
   _overflowable = order;
   _overflowPrimaries = [prims count];
+  _overflowTools = [endC count] + [startC count] + [switchers count];
   if (_overflowHost != nil) return;   /* the app's more menu hosts it */
   NSButton *mb = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 32, 28)];
   [mb setTitle: @"More"];
@@ -529,9 +598,10 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
    field; 2: and the primaries icon-only (their titles as tooltips). */
 - (void)tr_setState:(int)st
 {
+  BOOL fold = st == 1 || st == 2, icons = st == 2 || st == 3;
   if (_autoField != nil)
     {
-      if (st == 0 && [_autoField superview] != self)
+      if (!fold && [_autoField superview] != self)
         {
           /* Back from the search panel (it held the field while open). */
           id panel = [_autoField window];
@@ -539,8 +609,8 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
           [_autoField removeFromSuperview];
           [self addSubview: _autoField];
         }
-      [_autoField setHidden: st >= 1];
-      [_autoButton setHidden: st == 0 || [_overflowHidden containsObject: _autoButton]];
+      [_autoField setHidden: fold];
+      [_autoButton setHidden: !fold || [_overflowHidden containsObject: _autoButton]];
     }
   if (_saved == nil) _saved = [NSMapTable strongToStrongObjectsMapTable];
   for (NSView *wrap in _primaries)
@@ -548,14 +618,14 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
       NSButton *b = (NSButton *)[[wrap subviews] firstObject];
       if (![b isKindOfClass: [NSButton class]] || [b image] == nil) continue;
       BOOL iconOnly = [b imagePosition] == NSImageOnly;
-      if (st >= 2 && !iconOnly && [_saved objectForKey: b] == nil)
+      if (icons && !iconOnly && [_saved objectForKey: b] == nil)
         {
           [_saved setObject: @[ @([b imagePosition]), [b toolTip] ?: @"" ] forKey: b];
           if ([[b toolTip] length] == 0) [b setToolTip: [b title]];
           [b setImagePosition: NSImageOnly];
           TRRefitWrap(wrap, b);
         }
-      else if (st < 2 && [_saved objectForKey: b] != nil)
+      else if (!icons && [_saved objectForKey: b] != nil)
         {
           NSArray *o = [_saved objectForKey: b];
           [b setImagePosition: (NSCellImagePosition)[o[0] integerValue]];
@@ -575,10 +645,17 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
   CGFloat W = NSWidth([self bounds]);
   [self tr_setOverflow: 0];
   [self tr_setTitleCap: 0];
+  [self tr_setSearchCap: 0];
   [self tr_setState: 0];
   /* The title's text can change (aimanager-next: the agent's name). */
   if (_titleWrap != nil) _titleNatural = NSWidth([_titleWrap frame]);
+  if (_searchWrap != nil) _searchNatural = NSWidth([_searchWrap frame]);
   if (W <= 0 || [self tr_sizeNow].width <= W + 0.5) return;
+  if (_searchWrap != nil && _searchFloor > 0)
+    {
+      [self tr_fitSearchFirst: W];
+      return;
+    }
   if (_autoField != nil)
     {
       [self tr_setState: 1];
@@ -607,6 +684,53 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
           [self tr_setTitleCap: MIN(_titleNatural, _titleCap + floor(spare))];
           if ([self tr_sizeNow].width > W + 0.5) [self tr_setTitleCap: was];
         }
+    }
+}
+
+/* WIN-03's order (the pack's -tr-shrink-to): the search shrinks; the
+   tools go into the overflow (end group last first, the start group,
+   start/end switchers); the primaries go icon-only; a center search folds
+   to its button; the title truncates (down to 90 pt); last the search
+   button and the primaries go in too. Room left over goes back to the
+   title, then the search. */
+- (void)tr_fitSearchFirst:(CGFloat)W
+{
+  BOOL (^fits)(void) = ^BOOL { return [self tr_sizeNow].width <= W + 0.5; };
+  NSUInteger n = 0, total = [_overflowable count], tools = MIN(_overflowTools, total);
+  [self tr_setSearchCap: _searchNatural - ([self tr_sizeNow].width - W)];
+  if (fits()) return;
+  BOOL done = NO;
+  for (n = 1; n <= tools && !done; n++)
+    {
+      [self tr_setOverflow: n];
+      done = fits();
+    }
+  if (!done) { [self tr_setState: 3]; done = fits(); }
+  if (!done && _autoField != nil) { [self tr_setState: 2]; done = fits(); }
+  if (!done && _titleWrap != nil)
+    {
+      [self tr_setTitleCap: MAX(kTRHeaderTitleMin, _titleNatural - ([self tr_sizeNow].width - W))];
+      done = fits();
+    }
+  for (n = tools + 1; n <= total && !done; n++)
+    {
+      [self tr_setOverflow: n];
+      done = fits();
+    }
+  /* Room left over: the title first, then the search (while shown). */
+  CGFloat spare = W - [self tr_sizeNow].width;
+  if (spare > 1 && _titleWrap != nil && _titleCap > 0)
+    {
+      CGFloat was = _titleCap;
+      [self tr_setTitleCap: MIN(_titleNatural, _titleCap + floor(spare))];
+      if (!fits()) [self tr_setTitleCap: was];
+      spare = W - [self tr_sizeNow].width;
+    }
+  if (spare > 1 && _searchCap > 0 && ![_searchWrap isHidden])
+    {
+      CGFloat was = _searchCap;
+      [self tr_setSearchCap: MIN(_searchNatural, _searchCap + floor(spare))];
+      if (!fits()) [self tr_setSearchCap: was];
     }
 }
 

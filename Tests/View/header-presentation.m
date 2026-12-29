@@ -353,8 +353,7 @@ static void T2(void)
         SetBarWidth(bar, W);
         if (h.searchPresentation != TRHeaderSearchInline) { inlineAt = W + 0.5; break; }
       }
-    printf("     T2: the upward sweep's last width %.1f (natural %.2f); the field shows down to %.1f, the button below it
-",
+    printf("     T2: the upward sweep's last width %.1f (natural %.2f); the field shows down to %.1f, the button below it\n",
            lastW, [bar naturalSize].width, inlineAt);
     SetBarWidth(bar, hi);
     Turn();

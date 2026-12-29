@@ -444,6 +444,20 @@ int main(void)
           }
         else Expect(@"C4 SETUP: the dialog is shown", NO);
 
+        [d end];
+        Pump(0.2);
+        [w close];
+        Pump(0.3);
+      }
+
+      /* C5 on a window and dialog of its own, centred (C4's window has
+         moved away from the centre). */
+      {
+        NSWindow *w = NewWindow();
+        TRDialog *d = [TRDialog confirmationWithText: @"Create a new agent?" actionTitle: @"Create" destructive: NO];
+        NSWindow *p = Show(d, w);
+        if (p == nil) Expect(@"C5 SETUP: the dialog is shown", NO);
+        else Log("C5 before", w, p);
         /* C5: resizes, into measured room only; each checked to have
            happened as asked (X size and top-left) before the dialog is. */
         if (p)

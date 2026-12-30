@@ -49,6 +49,10 @@ static void Expect(const char *what, BOOL ok)
 @interface KeyWindow : NSWindow
 @end
 static BOOL gRecordEvents = NO;   /* D2: print each event the window dispatches */
+/* The view a window point hits. -hitTest: takes a point in the receiver's
+   superview's coordinates: the content view (the flipped area here) is
+   asked with a point in its superview's. */
+static NSView *Hit(NSPoint windowPoint);
 @implementation KeyWindow
 - (void)sendEvent:(NSEvent *)e
 {
@@ -56,7 +60,7 @@ static BOOL gRecordEvents = NO;   /* D2: print each event the window dispatches 
     {
       NSView *hit = nil;
       if ([e type] == NSEventTypeLeftMouseDown || [e type] == NSEventTypeLeftMouseUp || [e type] == NSEventTypeLeftMouseDragged)
-        hit = [[self contentView] hitTest: [[self contentView] convertPoint: [e locationInWindow] fromView: nil]];
+        hit = Hit([e locationInWindow]);
       id fr = [self firstResponder];
       printf("     D2 event: type %lu at (%.1f,%.1f); hit %s; first responder %s\n", (unsigned long)[e type],
              [e locationInWindow].x, [e locationInWindow].y, hit ? [NSStringFromClass([hit class]) UTF8String] : "-",
@@ -107,6 +111,12 @@ static NSEvent *KeyEv(unichar c, NSEventModifierFlags m)
   return [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: m timestamp: ++gStamp
                       windowNumber: [gW windowNumber] context: nil characters: s charactersIgnoringModifiers: s
                          isARepeat: NO keyCode: 0];
+}
+
+static NSView *Hit(NSPoint windowPoint)
+{
+  NSView *cv = [gW contentView], *sup = [cv superview];
+  return [cv hitTest: sup ? [sup convertPoint: windowPoint fromView: nil] : windowPoint];
 }
 
 /* Area coordinates to window coordinates. */
@@ -526,12 +536,14 @@ int main(void)
              [[[gm overflowTabIdentifiers] componentsJoinedByString: @","] UTF8String]);
       Expect("D2 pre: in the 224-wide middle group c4 (selected) is shown and c2 is in the overflow menu",
              [[gm shownTabIdentifiers] isEqualToArray: @[ @"c4" ]] && [[gm overflowTabIdentifiers] containsObject: @"c2"]);
+      [gW makeFirstResponder: gTV[@"c4"]];   /* the keyboard starts in another group */
+      Pump();
       TRTabView *gx = [gA groupForTabWithIdentifier: @"c1"];
       NSRect t2 = [gx convertRect: [gx rectForTabWithIdentifier: @"c1"] toView: gA];
       NSPoint r0 = NSMakePoint(NSMinX(t2) + 12, NSMidY(t2));
       {
         NSRect sf = [gx convertRect: [[gx tabStrip] frame] fromView: gx];
-        NSView *hit = [[gW contentView] hitTest: [[gW contentView] convertPoint: r0 fromView: gA]];
+        NSView *hit = Hit([gA convertPoint: r0 toView: nil]);
         NSRect ov = [gx overflowButtonRect];
         printf("     D2 before: c1's group %s; strip %s; shown %s; overflow %s; overflow rect %s; c1 tab rect in group %s, in area %s; press %s; hit %s%s; keyboard %s\n",
                [NSStringFromRect([gx frame]) UTF8String], [NSStringFromRect(sf) UTF8String],

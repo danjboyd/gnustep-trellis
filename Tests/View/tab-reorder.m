@@ -14,8 +14,11 @@
       selected, its text view has the keyboard; the delegate hears once;
    D2 a drag Escape cancels leaves the order as it was and tells nobody;
    D3 a drag shorter than 4 pt moves nothing;
-   L1 layoutState saved, the order and selection changed, restored: both
-      back, YES;
+   D4 a drag past a neighbour and back to where it began moves nothing and
+      tells nobody;
+   L1 layoutState: a valid XML property list (version, order, selected,
+      each printed with its class) that writes as XML and reads back equal;
+      saved, the order and selection changed, restored: both back, YES;
    L2 states it can't read (not a dictionary, version 2, order not a list,
       a repeated identifier, a non-string identifier, a non-string
       "selected") return NO and change nothing;
@@ -297,13 +300,45 @@ int main(void)
       Expect("D3: a drag under 4 pt moves nothing", [[gT tabIdentifiers] isEqualToArray: before] && [gDel.moves count] == 0);
       Invariants("D3");
 
+      /* D4: drag c4 past its neighbour and back to where it began. */
+      [gDel.moves removeAllObjects];
+      before = [gT tabIdentifiers];
+      NSString *firstId = before[0];
+      NSRect rf = [gT rectForTabWithIdentifier: firstId], rn = [gT rectForTabWithIdentifier: before[1]];
+      CGFloat gf = NSMinX(rf) + 12;
+      Drag(gf, NSMidY(rf), @[ @(gf + 6), @(NSMidX(rn) + 10), @(gf + 1) ], NO);
+      Show("D4 drag out and back");
+      Expect("D4: a drag that ends where it began moves nothing; nobody is told",
+             [[gT tabIdentifiers] isEqualToArray: before] && [gDel.moves count] == 0);
+      Invariants("D4");
+
       /* L1 */
       NSDictionary *saved = [gT layoutState];
       NSString *savedSel = [gT selectedIdentifier];
       NSArray *savedOrder = [gT tabIdentifiers];
-      Expect("L1: layoutState is a property list with version, order and selected",
-             [NSPropertyListSerialization propertyList: saved isValidForFormat: NSPropertyListXMLFormat_v1_0]
-             && [saved[@"version"] isEqual: @1] && [saved[@"order"] isEqual: savedOrder] && [saved[@"selected"] isEqual: savedSel]);
+      printf("     L1 saved (%s): %s\n", [NSStringFromClass([saved class]) UTF8String],
+             [[[saved description] stringByReplacingOccurrencesOfString: @"\n" withString: @" "] UTF8String]);
+      printf("     L1 version: %s (%s), want 1\n", [[saved[@"version"] description] UTF8String] ?: "nil",
+             [NSStringFromClass([saved[@"version"] class]) UTF8String]);
+      printf("     L1 order: %s (%s), want %s\n", [[saved[@"order"] componentsJoinedByString: @","] UTF8String] ?: "nil",
+             [NSStringFromClass([saved[@"order"] class]) UTF8String], [[savedOrder componentsJoinedByString: @","] UTF8String]);
+      printf("     L1 selected: %s (%s), want %s\n", [[saved[@"selected"] description] UTF8String] ?: "nil",
+             [NSStringFromClass([saved[@"selected"] class]) UTF8String], [savedSel UTF8String] ?: "nil");
+      Expect("L1: layoutState is a valid XML property list",
+             [NSPropertyListSerialization propertyList: saved isValidForFormat: NSPropertyListXMLFormat_v1_0]);
+      Expect("L1: its version is 1", [saved[@"version"] isEqual: @1]);
+      Expect("L1: its order is the tabs' order", [saved[@"order"] isEqual: savedOrder]);
+      Expect("L1: its selected is the selected tab", [saved[@"selected"] isEqual: savedSel]);
+      /* Written as XML and read back, as an app saving it would. */
+      NSError *werr = nil, *rerr = nil;
+      NSData *xml = [NSPropertyListSerialization dataWithPropertyList: saved format: NSPropertyListXMLFormat_v1_0
+                                                              options: 0 error: &werr];
+      id back = xml ? [NSPropertyListSerialization propertyListWithData: xml options: NSPropertyListImmutable
+                                                                 format: NULL error: &rerr] : nil;
+      printf("     L1 XML: %lu bytes; write error %s; read error %s; read back %s\n", (unsigned long)[xml length],
+             werr ? [[werr description] UTF8String] : "none", rerr ? [[rerr description] UTF8String] : "none",
+             back ? [NSStringFromClass([back class]) UTF8String] : "nil");
+      Expect("L1: it writes as XML and reads back equal", xml != nil && back != nil && [back isEqual: saved]);
       [gT moveTabWithIdentifier: @"c2" toIndex: 0];
       [gT selectTabWithIdentifier: @"c3"];
       [gW makeFirstResponder: gTV[@"c3"]];

@@ -44,6 +44,7 @@
 - (void)tr_moveItem:(TRTabItem *)item toIndex:(NSUInteger)index notify:(BOOL)notify;
 - (void)tr_moveSelectedBy:(NSInteger)delta;
 - (void)tr_moveSelectedToEnd:(BOOL)last;
+- (void)tr_notifyMovedIdentifier:(NSString *)identifier toIndex:(NSUInteger)index;
 - (nullable id)tr_dropTarget;
 @end
 
@@ -208,7 +209,14 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   NSUInteger now = [[_owner tr_items] indexOfObjectIdenticalTo: it];
   if (cancelled) { if (now != origin) [_owner tr_moveItem: it toIndex: origin notify: NO]; return; }
   if (detached) { [target tr_tabView: _owner dropTab: it.identifier atWindowPoint: last]; return; }
-  if (dragging && now != origin) [_owner tr_moveItem: it toIndex: now notify: YES];
+  /* The tab is already where the drag left it (moved without notice on
+     the way): tell the delegate once, against where it started. */
+  if (dragging && now != origin && now != NSNotFound)
+    {
+      TRTabView *owner = _owner;           /* identifier and index taken before the callback */
+      NSString *ident = [it.identifier copy];
+      [owner tr_notifyMovedIdentifier: ident toIndex: now];
+    }
 }
 
 - (void)keyDown:(NSEvent *)e
@@ -558,8 +566,17 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
       [_items insertObject: it atIndex: to];
       [self tr_layout];
     }
-  if (notify && to != from && [_delegate respondsToSelector: @selector(tabView:didMoveTabWithIdentifier:toIndex:)])
-    [_delegate tabView: self didMoveTabWithIdentifier: it.identifier toIndex: to];
+  if (notify && to != from) [self tr_notifyMovedIdentifier: [it.identifier copy] toIndex: to];
+}
+
+/* The one place the delegate hears of a move; callers pass values taken
+   before it's called, so a delegate that changes the tabs can't leave
+   them reading a moved or removed item. */
+- (void)tr_notifyMovedIdentifier:(NSString *)identifier toIndex:(NSUInteger)index
+{
+  id<TRTabViewDelegate> d = _delegate;
+  if ([d respondsToSelector: @selector(tabView:didMoveTabWithIdentifier:toIndex:)])
+    [d tabView: self didMoveTabWithIdentifier: identifier toIndex: index];
 }
 
 - (void)moveTabWithIdentifier:(NSString *)identifier toIndex:(NSUInteger)index

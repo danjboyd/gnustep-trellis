@@ -24,6 +24,7 @@
 #import "TRToggleButton.h"
 #import "TRPopover+Internal.h"
 #import "TRMarkup+Internal.h"
+#import "TRBoxView+Internal.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
 #import "TRWindowHeader.h"
@@ -3228,6 +3229,12 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
   return m;
 }
 
+/* A code token: the active pack's <theme-tokens> first, then Trellis's. */
+static NSString *TRCodeToken(NSString *name)
+{
+  return [TRRolePack themeTokensForActiveTheme][name] ?: [TRMarkupDocument builtinCustomProperties][name];
+}
+
 /* Re-applies the runs over the label's current font, colour and
    alignment (after a style change, and when set). */
 - (void)trellisRebuildRichText
@@ -3243,9 +3250,8 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
   for (NSDictionary *r in _runs)
     {
       NSFont *f = base;
-      NSDictionary *tokens = r[@"code"] ? [TRMarkupDocument builtinCustomProperties] : nil;
       if (r[@"code"])   /* the pack's mono face (--tr-mono-font-family), 0.95 of the text */
-        f = TRFontForFamily(tokens[@"--tr-mono-font-family"] ?: @"monospace", [base pointSize] * 0.95, NO, 0)
+        f = TRFontForFamily(TRCodeToken(@"--tr-mono-font-family") ?: @"monospace", [base pointSize] * 0.95, NO, 0)
             ?: [NSFont userFixedPitchFontOfSize: [base pointSize] * 0.95] ?: base;
       if (r[@"b"]) f = [fm convertFont: f toHaveTrait: NSBoldFontMask] ?: f;
       BOOL slant = NO;
@@ -3261,7 +3267,7 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
       if (slant) attrs[NSObliquenessAttributeName] = @0.2;
       if (r[@"code"])   /* behind it, the pack's --tr-code-fill (0.13.8) */
         {
-          NSColor *fill = TRColorFromCSS(tokens[@"--tr-code-fill"] ?: @"-tr-code-fill");
+          NSColor *fill = TRColorFromCSS(TRCodeToken(@"--tr-code-fill") ?: @"-tr-code-fill");
           if (fill) attrs[NSBackgroundColorAttributeName] = fill;
         }
       if (r[@"link"])

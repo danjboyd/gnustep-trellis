@@ -9,6 +9,7 @@
 
 #import "TRWindowUnits.h"
 #import "TRBoxView.h"
+#import "TRBoxView+Internal.h"
 #import "TRPopover.h"
 #import "TRTransition.h"
 #import "TRWindowHeader.h"

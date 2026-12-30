@@ -445,10 +445,18 @@ static TRRolePack *TRUserBuiltinPack(NSString *themeName)
 + (TRRolePack *)fallbackPack
 {
   static TRRolePack *fallback;
+  /* Building it compiles its components, and a control with a kind in
+     one (a flat button) asks for the packs, so for this one: nil until
+     it's built, not a recursion without end (a SIGILL on the first load;
+     aimanager-chat). */
+  static BOOL building;
+  if (fallback == nil && building) return nil;
   if (fallback == nil)
     {
       NSError *err = nil;
-      fallback = [self packWithComponentsString: TRFallbackRolesSource() name: @"Trellis fallback roles" error: &err];
+      building = YES;
+      @try { fallback = [self packWithComponentsString: TRFallbackRolesSource() name: @"Trellis fallback roles" error: &err]; }
+      @finally { building = NO; }
       if (fallback == nil)
         [NSException raise: NSInternalInconsistencyException format: @"the fallback role pack doesn't load: %@",
                                                                       [err localizedDescription]];
@@ -587,7 +595,8 @@ static TRRolePack *TRUserBuiltinPack(NSString *themeName)
   p = [self builtinPackNamed: [self builtinPackNameForTheme: themeName]];
   if (p && ![out containsObject: p]) [out addObject: p];
   if ([out count] == 0 && [self themeControlsPack]) [out addObject: [self themeControlsPack]];
-  [out addObject: [self fallbackPack]];
+  TRRolePack *fallback = [self fallbackPack];   /* nil only while it is being built */
+  if (fallback) [out addObject: fallback];
   for (TRRolePack *q in out)
     if (q != [self fallbackPack] && q.rolesVersion != TRRolesVersion)
       {

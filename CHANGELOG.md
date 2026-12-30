@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.14.2)
+
+- **Fixed (winuitheme; gnustep-base 1.32):** TRIcon.m and TRNotifications.m call `dispatch_once` without including `<dispatch/dispatch.h>`, which gnustep-base 1.32 no longer pulls in, so Trellis 0.14.0 and 0.14.1 didn't build there. Both include it now. Test check-dispatch-include.sh (make check) finds any source that uses libdispatch without the include.
+
 ## 0.14.1 (2026-12-30)
 
 On v0.14.0: apps' reports and small additions. Nothing removed or renamed.

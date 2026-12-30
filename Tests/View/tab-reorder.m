@@ -16,9 +16,13 @@
    D3 a drag shorter than 4 pt moves nothing;
    D4 a drag past a neighbour and back to where it began moves nothing and
       tells nobody;
-   L1 layoutState: a valid XML property list (version, order, selected,
-      each printed with its class) that writes as XML and reads back equal;
-      saved, the order and selection changed, restored: both back, YES;
+   L1 layoutState: isValidForFormat: is printed for it and for a known-good
+      string dictionary, and required for the state only when that control
+      passes (else the runtime limit is printed); the exact schema (string
+      keys; version the number 1; order distinct strings, the tabs' order;
+      selected a string in it); XML written and read back without error, as
+      XML, equal; restored from the decoded state: order and selection back,
+      YES; a state with NSNull in order: NO, nothing changed;
    L2 states it can't read (not a dictionary, version 2, order not a list,
       a repeated identifier, a non-string identifier, a non-string
       "selected") return NO and change nothing;
@@ -324,29 +328,63 @@ int main(void)
              [NSStringFromClass([saved[@"order"] class]) UTF8String], [[savedOrder componentsJoinedByString: @","] UTF8String]);
       printf("     L1 selected: %s (%s), want %s\n", [[saved[@"selected"] description] UTF8String] ?: "nil",
              [NSStringFromClass([saved[@"selected"] class]) UTF8String], [savedSel UTF8String] ?: "nil");
-      Expect("L1: layoutState is a valid XML property list",
-             [NSPropertyListSerialization propertyList: saved isValidForFormat: NSPropertyListXMLFormat_v1_0]);
-      Expect("L1: its version is 1", [saved[@"version"] isEqual: @1]);
-      Expect("L1: its order is the tabs' order", [saved[@"order"] isEqual: savedOrder]);
-      Expect("L1: its selected is the selected tab", [saved[@"selected"] isEqual: savedSel]);
+      /* The runtime's validator, beside a known-good string dictionary on
+         the same runtime: required for the state only where the control
+         passes (on this toolchain's Base it says NO for any dictionary:
+         plprobe2, 9db9424b). */
+      BOOL ctl = [NSPropertyListSerialization propertyList: @{ @"a": @"b" } isValidForFormat: NSPropertyListXMLFormat_v1_0];
+      BOOL val = [NSPropertyListSerialization propertyList: saved isValidForFormat: NSPropertyListXMLFormat_v1_0];
+      printf("     L1 isValidForFormat(XML): control {a = b} %d; saved state %d\n", ctl, val);
+      if (ctl)
+        Expect("L1: the runtime's validator accepts the saved state (its control passes)", val);
+      else
+        printf("     L1 RUNTIME LIMIT: this runtime's isValidForFormat: rejects a known-good string dictionary;"
+               " the state's validity isn't taken from it here\n");
+      /* The schema, exactly. */
+      NSSet *keys = [NSSet setWithArray: [saved allKeys]];
+      BOOL keysOK = [keys isSubsetOfSet: [NSSet setWithObjects: @"version", @"order", @"selected", nil]]
+                    && [keys containsObject: @"version"] && [keys containsObject: @"order"];
+      for (id k in saved) if (![k isKindOfClass: [NSString class]]) keysOK = NO;
+      Expect("L1: string keys, only version, order and (optional) selected", keysOK);
+      Expect("L1: version is the number 1", [saved[@"version"] isKindOfClass: [NSNumber class]] && [saved[@"version"] isEqual: @1]);
+      NSArray *ord = saved[@"order"];
+      BOOL ordOK = [ord isKindOfClass: [NSArray class]] && [[NSSet setWithArray: ord] count] == [ord count];
+      for (id x in ord) if (![x isKindOfClass: [NSString class]]) ordOK = NO;
+      Expect("L1: order is a list of distinct strings, the tabs' order", ordOK && [ord isEqualToArray: savedOrder]);
+      Expect("L1: selected is a string in order, the selected tab",
+             [saved[@"selected"] isKindOfClass: [NSString class]] && [ord containsObject: saved[@"selected"]]
+             && [saved[@"selected"] isEqual: savedSel]);
       /* Written as XML and read back, as an app saving it would. */
       NSError *werr = nil, *rerr = nil;
       NSData *xml = [NSPropertyListSerialization dataWithPropertyList: saved format: NSPropertyListXMLFormat_v1_0
                                                               options: 0 error: &werr];
+      NSPropertyListFormat fmt = 0;
       id back = xml ? [NSPropertyListSerialization propertyListWithData: xml options: NSPropertyListImmutable
-                                                                 format: NULL error: &rerr] : nil;
-      printf("     L1 XML: %lu bytes; write error %s; read error %s; read back %s\n", (unsigned long)[xml length],
+                                                                 format: &fmt error: &rerr] : nil;
+      printf("     L1 XML: %lu bytes; write error %s; read error %s; read format %s; read back %s\n", (unsigned long)[xml length],
              werr ? [[werr description] UTF8String] : "none", rerr ? [[rerr description] UTF8String] : "none",
-             back ? [NSStringFromClass([back class]) UTF8String] : "nil");
-      Expect("L1: it writes as XML and reads back equal", xml != nil && back != nil && [back isEqual: saved]);
+             !back ? "-" : fmt == NSPropertyListXMLFormat_v1_0 ? "xml" : "other", back ? [NSStringFromClass([back class]) UTF8String] : "nil");
+      Expect("L1: it writes as XML and reads back without error, as XML, equal",
+             xml != nil && werr == nil && back != nil && rerr == nil && fmt == NSPropertyListXMLFormat_v1_0 && [back isEqual: saved]);
       [gT moveTabWithIdentifier: @"c2" toIndex: 0];
       [gT selectTabWithIdentifier: @"c3"];
       [gW makeFirstResponder: gTV[@"c3"]];
-      BOOL restored = [gT restoreLayoutState: saved];
+      /* Restored from the state as read back from XML. */
+      BOOL restored = [back isKindOfClass: [NSDictionary class]] && [gT restoreLayoutState: back];
       Pump();
       Show("L1 restored");
-      Expect("L1: restore puts the order and the selection back, YES",
+      Expect("L1: restore from the decoded state puts the order and the selection back, YES",
              restored && [[gT tabIdentifiers] isEqualToArray: savedOrder] && [[gT selectedIdentifier] isEqual: savedSel]);
+      /* A malformed member (NSNull in order) is refused and changes nothing. */
+      NSArray *oN = [gT tabIdentifiers];
+      NSString *sN = [gT selectedIdentifier];
+      id kN = [gW firstResponder];
+      NSUInteger mN = [gDel.moves count];
+      BOOL nul = [gT restoreLayoutState: @{ @"version": @1, @"order": @[ @"c1", [NSNull null] ], @"selected": @"c1" }];
+      Pump();
+      Expect("L1: a state with NSNull in order returns NO and changes nothing",
+             !nul && [[gT tabIdentifiers] isEqualToArray: oN] && [[gT selectedIdentifier] isEqual: sN]
+             && [gW firstResponder] == kN && [gDel.moves count] == mN);
       Invariants("L1");
 
       /* L2 */

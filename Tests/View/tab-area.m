@@ -14,8 +14,11 @@
    D2 such a drag cancelled with Escape changes nothing;
    C1 closing a group's last tab removes the group; the last group stays
       when it empties;
-   L1 layoutState round trip: groups, splits, fractions (within 0.01),
-      order and selection come back;
+   L1 layoutState: isValidForFormat: printed beside a known-good string
+      dictionary and required only when that control passes; the exact
+      schema; XML written and read back without error, as XML, equal;
+      restored from the decoded state: groups, splits, order and selection
+      come back; NSNull among the tabs: NO, nothing changed;
    L2 unreadable states (version 2, a split with one child, fractions that
       don't sum to 1, a repeated id, a wrong type) return NO and change
       nothing;
@@ -109,6 +112,34 @@ static NSView *MakeChat(NSString *ident, int n)
   [sv setDocumentView: tv];
   gText[ident] = [s copy]; gTV[ident] = tv; gSV[ident] = sv;
   return sv;
+}
+
+/* The saved layout's schema, exactly: a leaf is {tabs: distinct strings,
+   selected: one of them (optional)}; a split is {split: row|column,
+   fractions: positive numbers summing to 1 (0.01), children: two or more
+   nodes, as many as fractions}; ids distinct across the whole tree. */
+static BOOL NodeOK(id n, NSMutableArray *ids, int depth)
+{
+  if (![n isKindOfClass: [NSDictionary class]] || depth > 16) return NO;
+  for (id k in n) if (![k isKindOfClass: [NSString class]]) return NO;
+  NSSet *keys = [NSSet setWithArray: [n allKeys]];
+  if (n[@"tabs"] != nil)
+    {
+      if (![keys isSubsetOfSet: [NSSet setWithObjects: @"tabs", @"selected", nil]] || ![n[@"tabs"] isKindOfClass: [NSArray class]])
+        return NO;
+      for (id x in n[@"tabs"]) { if (![x isKindOfClass: [NSString class]] || [ids containsObject: x]) return NO; [ids addObject: x]; }
+      return n[@"selected"] == nil || ([n[@"selected"] isKindOfClass: [NSString class]] && [n[@"tabs"] containsObject: n[@"selected"]]);
+    }
+  if (![keys isEqualToSet: [NSSet setWithObjects: @"split", @"fractions", @"children", nil]]) return NO;
+  if (!([n[@"split"] isEqual: @"row"] || [n[@"split"] isEqual: @"column"])) return NO;
+  NSArray *fr = n[@"fractions"], *kids = n[@"children"];
+  if (![fr isKindOfClass: [NSArray class]] || ![kids isKindOfClass: [NSArray class]] || [kids count] < 2 || [fr count] != [kids count])
+    return NO;
+  double sum = 0;
+  for (id f in fr) { if (![f isKindOfClass: [NSNumber class]] || [f doubleValue] <= 0) return NO; sum += [f doubleValue]; }
+  if (fabs(sum - 1) > 0.01) return NO;
+  for (id k in kids) if (!NodeOK(k, ids, depth + 1)) return NO;
+  return YES;
 }
 
 static CGFloat ScrollY(NSString *i) { return NSMinY([[gSV[i] contentView] bounds]); }
@@ -297,18 +328,54 @@ int main(void)
       /* L1 */
       NSDictionary *saved = [gA layoutState];
       NSString *savedShape = Shape();
-      Expect("L1: layoutState is a property list", [NSPropertyListSerialization propertyList: saved
-                                                                       isValidForFormat: NSPropertyListXMLFormat_v1_0]);
+      /* The runtime's validator beside a known-good string dictionary:
+         required for the state only where the control passes (this
+         toolchain's Base says NO for any dictionary: plprobe2, 9db9424b). */
+      BOOL ctl = [NSPropertyListSerialization propertyList: @{ @"a": @"b" } isValidForFormat: NSPropertyListXMLFormat_v1_0];
+      BOOL val = [NSPropertyListSerialization propertyList: saved isValidForFormat: NSPropertyListXMLFormat_v1_0];
+      printf("     L1 isValidForFormat(XML): control {a = b} %d; saved state %d\n", ctl, val);
+      if (ctl)
+        Expect("L1: the runtime's validator accepts the saved state (its control passes)", val);
+      else
+        printf("     L1 RUNTIME LIMIT: this runtime's isValidForFormat: rejects a known-good string dictionary;"
+               " the state's validity isn't taken from it here\n");
+      NSMutableArray *savedIds = [NSMutableArray array];
+      NSSet *top = [NSSet setWithArray: [saved allKeys]];
+      BOOL schema = [top isSubsetOfSet: [NSSet setWithObjects: @"version", @"root", @"focused", nil]]
+                    && [saved[@"version"] isKindOfClass: [NSNumber class]] && [saved[@"version"] isEqual: @1]
+                    && NodeOK(saved[@"root"], savedIds, 0)
+                    && [[NSSet setWithArray: savedIds] isEqualToSet: [NSSet setWithArray: [gA tabIdentifiers]]]
+                    && (saved[@"focused"] == nil || ([saved[@"focused"] isKindOfClass: [NSString class]] && [savedIds containsObject: saved[@"focused"]]));
+      printf("     L1 saved: %s\n", [[[saved description] stringByReplacingOccurrencesOfString: @"\n" withString: @" "] UTF8String]);
+      Expect("L1: the exact schema (version 1, a valid tree, every tab once, focused one of them)", schema);
+      NSError *werr = nil, *rerr = nil;
+      NSData *xml = [NSPropertyListSerialization dataWithPropertyList: saved format: NSPropertyListXMLFormat_v1_0
+                                                              options: 0 error: &werr];
+      NSPropertyListFormat fmt = 0;
+      id back = xml ? [NSPropertyListSerialization propertyListWithData: xml options: NSPropertyListImmutable
+                                                                 format: &fmt error: &rerr] : nil;
+      printf("     L1 XML: %lu bytes; write error %s; read error %s; read format %s\n", (unsigned long)[xml length],
+             werr ? [[werr description] UTF8String] : "none", rerr ? [[rerr description] UTF8String] : "none",
+             !back ? "-" : fmt == NSPropertyListXMLFormat_v1_0 ? "xml" : "other");
+      Expect("L1: it writes as XML and reads back without error, as XML, equal",
+             xml != nil && werr == nil && back != nil && rerr == nil && fmt == NSPropertyListXMLFormat_v1_0 && [back isEqual: saved]);
       [gA moveTabWithIdentifier: @"c1" toGroupOfTab: @"c3" atIndex: 0];
       [gA moveTabWithIdentifier: @"c4" toGroupOfTab: @"c3" atIndex: 0];
       Show("L1 changed");
-      BOOL r1 = [gA restoreLayoutState: saved];
+      BOOL r1 = [back isKindOfClass: [NSDictionary class]] && [gA restoreLayoutState: back];   /* the decoded state */
       Pump();
       Show("L1 restored");
       NSDictionary *again = [gA layoutState];
       Expect("L1: restore brings back groups, order and selection; the state reads back the same",
              r1 && [Shape() isEqualToString: savedShape] && [again[@"root"] isEqual: saved[@"root"]]);
       Invariants("L1");
+      /* A malformed member (NSNull among a group's tabs): NO, nothing changes. */
+      NSString *sh = Shape();
+      int ch = gDel.changes;
+      BOOL nul = [gA restoreLayoutState: @{ @"version": @1, @"root": @{ @"tabs": @[ @"c1", [NSNull null] ] } }];
+      Pump();
+      Expect("L1: a state with NSNull among the tabs returns NO and changes nothing",
+             !nul && [Shape() isEqualToString: sh] && gDel.changes == ch);
 
       /* L2 */
       before = Shape();

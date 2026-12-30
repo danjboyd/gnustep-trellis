@@ -412,6 +412,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyboard-sweep.m -o obj/gui-tests/keyboard-sweep $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-cache.m -o obj/gui-tests/label-cache $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-veil.m -o obj/gui-tests/canvas-veil $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-view.m -o obj/gui-tests/tab-view $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
 	@export LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH; status=0; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/size-for-width > obj/gui-tests/hook.log 2>&1 || status=1; \
@@ -824,6 +825,12 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/word-keys.log | grep -E "^FAIL|WORDKEYS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-dealloc > obj/gui-tests/textarea-dealloc.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/textarea-dealloc.log | grep -E "^FAIL|TEXTAREADEALLOC"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-view 2>&1 | head -c 20000 > obj/gui-tests/tab-view.log; \
+	  grep -q "^TABVIEW OK" obj/gui-tests/tab-view.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/tab-view.log | grep -E "^FAIL|^UNSUPPORTED|^TABVIEW"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-view -GSTheme Adwaita 2>&1 | head -c 20000 > obj/gui-tests/tab-view-adwaita.log; \
+	  grep -q "^TABVIEW OK" obj/gui-tests/tab-view-adwaita.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/tab-view-adwaita.log | grep -E "^FAIL|^UNSUPPORTED|^TABVIEW"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/draw-leaks > obj/gui-tests/draw-leaks.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/draw-leaks.log | grep -E "^FAIL|DRAWLEAKS"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/draw-leaks -GSTheme Adwaita > obj/gui-tests/draw-leaks-adwaita.log 2>&1 || status=1; \

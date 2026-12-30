@@ -73,6 +73,10 @@ TR_EXTERN BOOL TRIsClassName(NSString *name);
 TR_EXTERN BOOL TRIsBindingPath(NSString *text);
 #define TR_BIND_CLASS_SHARED "bind-class= can't be used inside a <template> or a component: every copy shares " \
   "the element's classes; use bind-state= and :state(name)"
+/* Why an element can't have the bind-value= it has, or nil if it can
+   (0.15): the elements with a value, a plain key path, no bind= or
+   format= beside it. */
+TR_EXTERN NSString * _Nullable TRBindValueProblem(TRMarkupElement *element);
 #define TR_BIND_VAR_SHARED "bind-var= can't be used inside a component; put it on the element around the component's use, or in a <template>"
 /* The states Trellis sets itself: hover, pressed, focus-within, checked. */
 TR_EXTERN NSSet<NSString *> *TRReservedStates(void);

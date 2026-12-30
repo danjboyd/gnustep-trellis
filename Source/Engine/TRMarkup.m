@@ -1009,6 +1009,25 @@ BOOL TRIsBindingPath(NSString *text)
   return YES;
 }
 
+NSString *TRBindValueProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *n = e.name, *p = a[@"bind-value"];
+  NSArray *with = @[ @"field", @"textarea", @"tokens", @"checkbox", @"radio", @"switch", @"switch-row", @"slider",
+                     @"popup", @"segmented", @"view-switcher" ];
+  if (![with containsObject: n] && !([n isEqualToString: @"button"] && a[@"checked"]))
+    return [NSString stringWithFormat: @"<%@> has no value to write (it's for %@ and <button checked=>; bind= shows one)", n,
+                                       [with componentsJoinedByString: @", "]];
+  if ([p hasPrefix: @"!"] || !TRIsBindingPath(p)) return [NSString stringWithFormat: @"\"%@\" isn't a key path", p];
+  if (a[@"bind"]) return @"bind= is the one-way form; use one of them";
+  if (a[@"format"]) return @"format= is one way (shown, never read back); use it with bind=";
+  if ([n isEqualToString: @"segmented"] && [a[@"tracking"] isEqualToString: @"momentary"])
+    return @"tracking=\"momentary\" keeps no selection";
+  if ([n isEqualToString: @"textarea"] && a[@"rich"] && ![[a[@"rich"] lowercaseString] isEqualToString: @"no"])
+    return @"a rich=\"yes\" textarea's content isn't plain text; read tr_HTMLString";
+  return nil;
+}
+
 /* --name: letters, digits, '-' and '_'. */
 static BOOL TRIsPropertyName(NSString *s) { return [s length] > 2 && [s hasPrefix: @"--"] && TRIsClassName(s); }
 

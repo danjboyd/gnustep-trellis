@@ -6778,7 +6778,23 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
     }
-  if (a[@"bind"] || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+  NSView *valueView = nil;   /* what bind-value= reads and writes */
+  if (a[@"bind-value"])
+    {
+      NSString *why = TRBindValueProblem(e);
+      if (why == nil && gTRLoadOptions.dataContext != nil && TRBindingPathIsFixed(gTRLoadOptions.dataContext, a[@"bind-value"]))
+        why = [NSString stringWithFormat: @"\"%@\" is one of the component's props, which nothing can write", a[@"bind-value"]];
+      valueView = [n isEqualToString: @"switch-row"] ? [[self tr_allViewsOfClass: [TRSwitch class] in: v] firstObject] : v;
+      if (why == nil && valueView == nil) why = @"the pack's switch-row has no switch";
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-value=: %@", why);
+          return nil;
+        }
+      if (valueView != v)
+        TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
+    }
+  if (a[@"bind"] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
       || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"]) && a[@"items"]))
     {
       if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
@@ -6791,6 +6807,22 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         if (a[k]) spec[k] = a[k];
       if (classList) spec[@"bind-class"] = classList;
       if (stateList) spec[@"bind-state"] = stateList;
+      if (valueView == v)
+        {
+          spec[@"bind-value"] = a[@"bind-value"];
+          if ([n isEqualToString: @"radio"]) spec[@"radio-value"] = a[@"value"] ?: [(NSButton *)v title];
+          /* What each choice writes: its value=, else its title. */
+          NSMutableArray *vals = [NSMutableArray array];
+          NSMutableDictionary *byTitle = [NSMutableDictionary dictionary];
+          for (TRMarkupElement *c in e.children)
+            {
+              NSString *t = c.attributes[@"title"] ?: [c text] ?: @"";
+              [vals addObject: c.attributes[@"value"] ?: t];
+              if (c.attributes[@"value"]) byTitle[t] = c.attributes[@"value"];
+            }
+          if ([v isKindOfClass: [NSPopUpButton class]]) spec[@"by-title"] = byTitle;
+          else if ([v isKindOfClass: [NSSegmentedControl class]]) spec[@"values"] = vals;
+        }
       if (varList) spec[@"bind-var"] = varList;
       TRBindingRecord(v, spec);
     }
@@ -8198,6 +8230,14 @@ static NSView *TRFindView(NSString *identifier, NSView *root)
 @interface TRBoxView (TRResetStyleForward)
 - (void)trellisResetStyleForSubview:(nullable NSView *)view;
 @end
+
+/* The <entry-row> a control is in, or nil. */
+NSView *TREntryRowAround(NSView *view)
+{
+  for (NSView *p = view; p != nil; p = [p superview])
+    if ([((TRMarkupElement *)objc_getAssociatedObject(p, &kTRSourceElementKey)).name isEqualToString: @"entry-row"]) return p;
+  return nil;
+}
 
 /* The box a loaded view's style lives in: its superview's node for it,
    or the view itself as a root box (nil box). NO when neither. */

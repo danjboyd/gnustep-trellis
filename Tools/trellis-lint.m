@@ -463,6 +463,9 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
             if ([p.name isEqualToString: @"template"]) inTemplate = YES;
           if (inTemplate) TRReport(where, @"error", @"binding", @TR_BIND_CLASS_SHARED);
         }
+      NSString *vp = e.attributes[@"bind-value"] ? TRBindValueProblem(e) : nil;
+      if (vp) TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-value=: %@", vp]);
+      if (e.attributes[@"bind-value"]) [set addObject: @"invalid"];   /* a refused value's */
       if (e.attributes[@"bind-var"])
         {
           NSString *why = nil;

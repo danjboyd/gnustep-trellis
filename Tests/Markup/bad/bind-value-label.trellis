@@ -1,0 +1,2 @@
+<!-- expect: error [binding] bind-value=: <label> has no value to write -->
+<column><label bind-value="name"/></column>

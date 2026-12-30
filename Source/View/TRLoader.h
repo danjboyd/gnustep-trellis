@@ -62,6 +62,14 @@ TR_MAIN_THREAD
    matches with :state(selected), rows included; bind-enabled="canSend"
    enables a control, or the controls inside a container, and on again
    leaves a control the markup or the app disabled as it was.
+   bind-value="draft.subject" binds a control's value both ways: what the
+   user types or picks is written to the data context (after its KVC
+   validation), and its changes show in the control. A value it refuses
+   isn't written: the control gets the state :state(invalid) matches, and
+   an <entry-row> around it shows the error. docs/agents.md, section 5,
+   lists what each control writes. The control's own action is sent after
+   the write; code that sets its target or action after loading takes the
+   writes' place, so name the action in the markup.
    bind-var="--fill: job.percent" sets custom properties, for var(--fill)
    in the element's styles and its content's; changes in one turn of the
    run loop restyle once, at its end. */

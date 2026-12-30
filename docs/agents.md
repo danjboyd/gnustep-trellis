@@ -582,6 +582,44 @@ it a row. Lint reports this as `stretched`.
   - Lint: `binding` (an entry that doesn't parse), `state-unset` (a
     `:state(name)` no `bind-state=` in the document sets).
 
+- **Forms: `bind-value="key.path"`, both ways** (since 0.15). The control
+  shows the data context's value and writes the user's changes back.
+  `bind=` stays one-way (for labels, and fields only shown). Load with
+  `TRLoadOptions.dataContext`; no outlets or delegate needed.
+
+  ```xml
+  <column>
+    <entry-row label="Subject"><field bind-value="draft.subject"/></entry-row>
+    <checkbox title="Urgent" bind-value="draft.urgent"/>
+    <popup a11y-label="Colour" bind-value="draft.colour"><item value="r">Red</item><item value="g">Green</item></popup>
+    <button bind-enabled="draft.subject" action="send:">Send</button>
+  </column>
+  ```
+
+  | Element | Writes | When |
+  |---|---|---|
+  | `<field>`, `<textarea>` | a string; a number if the model's value is one now | each change while typing |
+  | `<tokens>` | an array of strings (joined with ", " if the model's value is a string) | a token comes or goes |
+  | `<checkbox>`, `<switch>`, `<switch-row>`, `<button checked=>` | a BOOL (NSNumber) | the click |
+  | `<radio>` | its `value=`, else its title; give the group one path | turned on |
+  | `<slider>` | a double | its action |
+  | `<popup>`, `<segmented>`, `<view-switcher>` | the item's `value=`, else its title | the choice |
+  | `<segmented tracking="any">` | an array of those | each click |
+
+  - The control's `action=` is sent after the write, so it reads the new
+    value from the model. Name it in the markup: code that sets the
+    control's target or action later takes the writes' place. The field's
+    delegate is the app's.
+  - A value is checked first with KVC validation
+    (`-validateSubject:error:`), which may also replace it. A refused one
+    isn't written: the control matches `:state(invalid)`, an `<entry-row>`
+    around it shows the error's description, and the next good value
+    clears both. So does a letter typed in a number's field.
+  - What the model makes of a value (trimmed, rounded) shows at once in
+    other controls, and in text when editing ends.
+  - A `<virtual>`'s row writes to its own item. Scrolling writes nothing.
+  - Not for a component's props (nothing can write those), `!path`, or
+    with `format=`: load errors, and lint's `binding`.
 - **Values for the stylesheet: `bind-var="--name: key.path; ..."`** (since
   0.15; any element, `<virtual>` rows too). It sets custom properties from
   the data context, for `var(--name)` in the element's styles and its

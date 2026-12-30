@@ -311,7 +311,7 @@ placed at load time.
 - **Leaving a window:** the placement is removed when the root leaves
   the window or is released. A window holds at most one header. A second
   one is a load error.
-- **Reading where the header went (unreleased):** `-[TRWindowHeader
+- **Reading where the header went (0.14.2):** `-[TRWindowHeader
   placement]` is None, Toolbar, Titlebar (the theme took the whole header)
   or TitleOnly; `-searchPresentation` is Absent, Inline, Button or
   Overflow. Both are right as soon as the header is in a window, before
@@ -324,6 +324,39 @@ placed at load time.
   before first show: load, read `placement`, and swap the document if it
   isn't Titlebar. Where a theme puts a given set of items can depend on
   the items, so read the state rather than assume it.
+- **The header bar's pack hooks (0.14.2):**
+  - `<kind element="button" name="header-search">` styles the search
+    button that a folded search shows (header-search="button", or
+    "auto" when the field doesn't fit). It is applied over the
+    header-button look, so it only needs to say what differs; its
+    `-tr-bordered` wins too. The button is named Search.
+  - `--tr-header-top-inset` (default 0, at most 40 px): a band at the
+    bar's top that its items keep clear, for a theme whose window
+    resize band runs along the bar (Cromatica: 5). The bar's measures
+    (`-naturalSize`, `-compactSize`, `-minimumSize`) include it. The
+    band and empty bar space are not controls (`-isControlAtPoint:`),
+    and a press there moves the window (`-mouseDownCanMoveWindow`).
+
+### A pack written for a newer Trellis
+
+Since 0.14.2, a pack that names something this Trellis doesn't know
+still loads, without that thing, so a theme can ship ahead of a release:
+
+| what | what the loader does |
+|---|---|
+| an unknown CSS property in a component's style | drops the declaration |
+| a `--tr-*` token this Trellis doesn't define, used without a fallback | drops each declaration that uses it |
+| `<component name=>` that isn't a role here | skips the component |
+| `<inherit roles=>` naming a role it doesn't have | skips that name |
+| a kind name it doesn't use (`<kind element="button" name="header-search">`) | keeps it; nothing reads it (as before) |
+
+Each name is logged once, `+[TRRolePack lastLoadSkipped]` lists them,
+and `trellis-lint` reports each as a `pack-unknown` warning, not an
+error. Still fatal, falling back to the next pack: a file that isn't
+well-formed, `<kind>` without `element=` or `name=`, `<component>`
+without `name=`, an invalid value, and an unknown element in a
+component's body. Write `var(--tr-new-token, fallback)` where an older
+Trellis must keep the declaration.
 
 ### State colours (`--tr-state-*`)
 

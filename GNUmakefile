@@ -192,6 +192,8 @@ check:: all
 	@for p in Resources/Packs/*/roles.trellis; do $(LINT) $$p > obj/pack-lint.log 2>&1 || { cat obj/pack-lint.log; echo "PACKLINT FAIL: $$p"; exit 1; }; done
 	@$(LINT) Tests/Markup/role-packs/bad-pack.trellis > obj/pack-lint.log 2>&1 && { echo "PACKLINT FAIL: a bad pack linted clean"; exit 1; } || true
 	@grep -q "4 error(s)" obj/pack-lint.log || { cat obj/pack-lint.log; echo "PACKLINT FAIL: the bad pack's four mistakes"; exit 1; }
+	@$(LINT) Tests/Markup/role-packs/newer-pack.trellis > obj/pack-lint.log 2>&1 || { cat obj/pack-lint.log; echo "PACKLINT FAIL: a pack with a newer Trellis's names has errors"; exit 1; }
+	@test "$$(grep -c 'pack-unknown' obj/pack-lint.log)" = 4 || { cat obj/pack-lint.log; echo "PACKLINT FAIL: a newer pack's four unknown names should be warnings"; exit 1; }
 	@echo "PACKLINT OK"
 	@echo "== pkg-config: install to a scratch folder, build from the .pc flags"
 	@scripts/check-pkgconfig.sh
@@ -479,6 +481,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-veil.m -o obj/gui-tests/canvas-veil $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-view.m -o obj/gui-tests/tab-view $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-setframe.m -o obj/gui-tests/tab-setframe $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/pack-newer.m -o obj/gui-tests/pack-newer $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
 	@export LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH; status=0; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/size-for-width > obj/gui-tests/hook.log 2>&1 || status=1; \
@@ -968,6 +971,9 @@ check-gui:: all
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-view -GSTheme Adwaita 2>&1 | head -c 20000 > obj/gui-tests/tab-view-adwaita.log; \
 	  grep -q "^TABVIEW OK" obj/gui-tests/tab-view-adwaita.log || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/tab-view-adwaita.log | grep -E "^FAIL|^UNSUPPORTED|^TABVIEW"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/pack-newer 2>&1 | head -c 20000 > obj/gui-tests/pack-newer.log; \
+	  grep -q "^PACKNEWER OK" obj/gui-tests/pack-newer.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/pack-newer.log | grep -E "^FAIL|^UNSUPPORTED|^PACKNEWER"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-setframe 2>&1 | head -c 20000 > obj/gui-tests/tab-setframe.log; \
 	  grep -q "^TABSETFRAME OK" obj/gui-tests/tab-setframe.log || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/tab-setframe.log | grep -E "^FAIL|^UNSUPPORTED|^TABSETFRAME"; \

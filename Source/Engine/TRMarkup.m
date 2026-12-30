@@ -531,6 +531,9 @@ static NSSet<NSString *> *gThemeTokenNames;
        window, a surface or a panel alike; a pack sets its own in
        <theme-tokens>. */
     @"--tr-code-fill": @"-tr-code-fill", @"--tr-mono-font-family": @"monospace",
+    /* The header bar (0.14.2): room at its top that its items keep clear,
+       for a theme whose window resize band runs along it (Cromatica: 5). */
+    @"--tr-header-top-inset": @"0px",
     /* States (0.14): one kind list for tag, card-heading, heading-kind
        and apps. --tr-state-NAME is a solid fill and -text the text on it;
        -tint a pale (translucent) fill and -tint-text the text on that.

@@ -3,6 +3,21 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased
+
+On v0.14.1: the one-row header bar (tabs, folding search) for AIManager
+Next and Cromatica, and packs that load ahead of a release. Nothing
+removed or renamed.
+
+- **Added (aimanager-next, cromatic-theme; Daniel's mockups, ask 14279):** `<window-header>` in a theme's title bar is one row. A theme window with `-setGSThemeTitlebarHeaderView:` (Adwaita's header bar, WinUI's extended title bar, Cromatica) takes the whole header as one view: `slot="start"` at the leading edge, `slot="center"` centred in the window, `slot="end"` and the primaries at the trailing edge, mirrored right to left. Empty space moves the window. A theme that says NO keeps today's toolbar.
+- **Added:** a narrow bar gives way in steps, and nothing is dropped. With `header-search="auto"` the search field shrinks first (a pack's `-tr-shrink-to`), then folds to a Search button, then into the More menu; the tools go into the More menu; the primaries go icon-only, their titles kept as tooltips; the title truncates last. An end-group `kind="menu" icon="more"` hosts the overflow, so there's no second More button. `-naturalSize`, `-compactSize`, `-minimumSize` and `-minimumSizeKeepingPrimaries` are there for themes.
+- **Added:** where the header went: `-[TRWindowHeader placement]` (None, Toolbar, Titlebar, TitleOnly) and `-searchPresentation` (Absent, Inline, Button, Overflow), right before the window is first shown, with `TRWindowHeaderPresentationDidChangeNotification`.
+- **Added:** the keyboard follows the bar. Tab and Shift-Tab reach the search wherever it shows (field, button, the More menu's entry). Ctrl+K (`-showSearch:`) focuses an inline field or opens the folded one under its button; Escape closes it, and the field keeps its text. An icon-only More menu is named More. Keyboard focus moved by Tab scrolls into view, through nested scrolls; a click doesn't scroll.
+- **Added (cromatic-theme):** `<kind element="button" name="header-search">` styles the folded search button, and `--tr-header-top-inset` keeps the bar's items out of a band at its top (a theme's resize band). Header-only kinds for the search field and view switchers (`header-field`, `header-view-switcher`).
+- **Added (aimanager-next):** `TRSurfaceStyle` reads a pack's kind from code, for a view that draws its own text (a chat in one text view); the fallback pack has `message` kinds me, other, event, code and code-inline. Tokens `--tr-sidebar-selected` and `--tr-sidebar-selected-text` (winuitheme). `icon="pencil"`.
+- **Changed (cromatic-theme):** a role pack written for a newer Trellis loads. An unknown property, an undefined `--tr-*` token, a component that isn't a role here, or an unknown role in `<inherit>` is skipped and logged once (`+[TRRolePack lastLoadSkipped]`), and `trellis-lint` warns (`pack-unknown`) rather than erroring; before, any of them made the whole pack fall back. A file that isn't well-formed, a `<kind>` or `<component>` without its names, an invalid value and an unknown element still fail the pack. Test pack-newer and the newer-pack lint fixture.
+- **Known limits (Adwaita alpha27/28):** resizing the window can take the keyboard focus away from a field in the bar. That's a libs-gui bug, being fixed in the theme and libs-gui, and Trellis has no workaround. At 760 pt under Adwaita the More button still shows, so narrow windows in that theme reach the overflow sooner.
+
 ## 0.14.1 (2026-12-30)
 
 On v0.14.0: apps' reports and small additions. Nothing removed or renamed.

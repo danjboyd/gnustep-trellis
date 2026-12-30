@@ -213,10 +213,13 @@ static CGFloat TRGroupWidth(NSArray<NSView *> *g)
   _mValid = YES;
 }
 
-- (NSSize)naturalSize { [self tr_updateMeasures]; return _mNatural; }
-- (NSSize)compactSize { [self tr_updateMeasures]; return _mCompact; }
-- (NSSize)minimumSize { [self tr_updateMeasures]; return _mMinimum; }
-- (NSSize)minimumSizeKeepingPrimaries { [self tr_updateMeasures]; return _mKeepPrimaries; }
+/* Each measure's height includes --tr-header-top-inset. */
+static CGFloat TRHeaderTopInset(void);
+static NSSize TRWithTopInset(NSSize s) { s.height += TRHeaderTopInset(); return s; }
+- (NSSize)naturalSize { [self tr_updateMeasures]; return TRWithTopInset(_mNatural); }
+- (NSSize)compactSize { [self tr_updateMeasures]; return TRWithTopInset(_mCompact); }
+- (NSSize)minimumSize { [self tr_updateMeasures]; return TRWithTopInset(_mMinimum); }
+- (NSSize)minimumSizeKeepingPrimaries { [self tr_updateMeasures]; return TRWithTopInset(_mKeepPrimaries); }
 
 - (BOOL)tr_hasSteps { return _autoField != nil || [_primaries count] > 0 || [_overflowable count] > 0 || _titleWrap != nil || _searchFloor > 0; }
 
@@ -509,6 +512,15 @@ static CGFloat TRHeaderShrinkLength(NSString *v)
   if ([rest length] && ![rest isEqualToString: @"px"]) return 0;
   if (!isfinite(d) || d <= 0) return 0;
   return (CGFloat)d;
+}
+
+/* --tr-header-top-inset (0.14.2): the band at the bar's top its items
+   keep clear (a theme's resize band); px, at most 40. */
+static CGFloat TRHeaderTopInset(void)
+{
+  NSString *v = [TRRolePack themeTokensForActiveTheme][@"--tr-header-top-inset"]
+                ?: [TRMarkupDocument builtinCustomProperties][@"--tr-header-top-inset"];
+  return MIN(40, TRHeaderShrinkLength(v));
 }
 
 - (void)tr_installOverflow
@@ -849,7 +861,8 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
 
 - (void)tr_place:(NSArray<NSView *> *)g at:(CGFloat)x
 {
-  CGFloat H = NSHeight([self bounds]);
+  /* Centred in what's below the top inset (the bar isn't flipped). */
+  CGFloat H = MAX(0, NSHeight([self bounds]) - TRHeaderTopInset());
   for (NSView *v in g)
     {
       if ([v isHidden]) continue;

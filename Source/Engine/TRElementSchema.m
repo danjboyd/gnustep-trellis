@@ -1561,3 +1561,50 @@ NSArray *TRIconNameList(void)
             @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote",
             @"grid", @"list", @"filter", @"image", @"open-menu", @"flag", @"copy", @"pencil" ];
 }
+
+/* A role pack's source as this Trellis can read it: a declaration
+   naming a property it doesn't know, or using a --tr-* token it doesn't
+   define (without a fallback), is dropped, and each such name is logged
+   and added to skipped once. Other errors are left for the caller. */
+NSString *TRReadablePackSource(NSString *source, NSString *name, NSMutableArray *skipped)
+{
+  for (int tries = 0; tries < 64; tries++)
+    {
+      NSError *err = nil;
+      if ([TRMarkupDocument documentWithString: source name: name error: &err] != nil) return source;
+      NSString *msg = [err localizedDescription] ?: @"";
+      NSString *pattern = nil, *what = nil;
+      NSRange r = [msg rangeOfString: @"unknown property \""];
+      if (r.location != NSNotFound)
+        {
+          NSUInteger start = NSMaxRange(r);
+          NSRange end = [msg rangeOfString: @"\"" options: 0 range: NSMakeRange(start, [msg length] - start)];
+          if (end.location == NSNotFound) return source;
+          NSString *prop = [msg substringWithRange: NSMakeRange(start, end.location - start)];
+          what = [NSString stringWithFormat: @"property %@", prop];
+          NSLog(@"Trellis: role pack %@: dropping unknown property \"%@\" (written for a newer Trellis?)", name, prop);
+          pattern = [NSString stringWithFormat: @"%@\\s*:[^;}\"]*;?", [NSRegularExpression escapedPatternForString: prop]];
+        }
+      else if ((r = [msg rangeOfString: @"var(--tr-"]).location != NSNotFound
+               && [msg rangeOfString: @") is not defined here"].location != NSNotFound)
+        {
+          NSUInteger start = r.location + 4;
+          NSRange end = [msg rangeOfString: @")" options: 0 range: NSMakeRange(start, [msg length] - start)];
+          if (end.location == NSNotFound) return source;
+          NSString *token = [msg substringWithRange: NSMakeRange(start, end.location - start)];
+          what = [NSString stringWithFormat: @"token %@", token];
+          NSLog(@"Trellis: role pack %@: dropping declarations that use %@, which this Trellis doesn't define (written for a newer one?)",
+                name, token);
+          pattern = [NSString stringWithFormat: @"[-A-Za-z0-9]+\\s*:[^;}\"]*var\\(\\s*%@\\s*\\)[^;}\"]*;?",
+                                                [NSRegularExpression escapedPatternForString: token]];
+        }
+      else return source;
+      NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern: pattern options: 0 error: NULL];
+      NSString *next = re ? [re stringByReplacingMatchesInString: source options: 0
+                                                           range: NSMakeRange(0, [source length]) withTemplate: @""] : source;
+      if ([next isEqualToString: source]) return source;
+      if (![skipped containsObject: what]) [skipped addObject: what];
+      source = next;
+    }
+  return source;
+}

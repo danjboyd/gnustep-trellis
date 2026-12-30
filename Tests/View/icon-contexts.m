@@ -22,6 +22,9 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+#endif
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -45,6 +48,15 @@ int main(void)
   @autoreleasepool
     {
       [NSApplication sharedApplication];
+      /* The theme in effect, and the one asked for with -GSTheme: a run
+         meant for a theme (gate job A1: Adwaita) fails if that theme isn't
+         the one that loaded. */
+      GSTheme *theme = [GSTheme theme];
+      NSString *asked = [[NSUserDefaults standardUserDefaults] stringForKey: @"GSTheme"];
+      printf("     theme: %s (%s); asked for: %s\n", [[theme name] UTF8String] ?: "?",
+             [[[theme bundle] bundlePath] UTF8String] ?: "built in", [asked length] ? [asked UTF8String] : "(none)");
+      if ([asked length])
+        Expect("the theme asked for is the one in effect", [[theme name] isEqualToString: asked] && [theme bundle] != nil);
       Class contextClass = NSClassFromString(@"CairoContext");
       if (contextClass == Nil)
         {

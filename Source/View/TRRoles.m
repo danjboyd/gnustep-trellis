@@ -1036,6 +1036,12 @@ static BOOL TRHoldsSlot(NSView *v)
 /* The fresh build's look onto the old views, while the two trees match. */
 static void TRCopyLook(NSView *old, NSView *fresh)
 {
+  /* A part in a <scroll> (a code-block's code): through to its content. */
+  if ([old isKindOfClass: [NSScrollView class]] && [fresh isKindOfClass: [NSScrollView class]])
+    {
+      TRCopyLook([(NSScrollView *)old documentView], [(NSScrollView *)fresh documentView]);
+      return;
+    }
   if (![old isKindOfClass: [TRBoxView class]] || ![fresh isKindOfClass: [TRBoxView class]]) return;
   NSArray *os = [old subviews], *ns = [fresh subviews];
   TRBoxView *ob = (TRBoxView *)old, *nb = (TRBoxView *)fresh;

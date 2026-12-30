@@ -3432,6 +3432,7 @@ static NSString *TRCodeToken(NSString *name)
 @public
   TRStyle *style;            /* the unconditional declarations, parsed */
   NSArray *conditionals;     /* TRMatchedDeclarations with a condition */
+  NSUInteger generation;     /* the document's when compiled */
 }
 @end
 @implementation TRCompiledStyle
@@ -3534,7 +3535,7 @@ static char kTRCompiledStyleKey;
 static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument *doc)
 {
   TRCompiledStyle *cs = objc_getAssociatedObject(e, &kTRCompiledStyleKey);
-  if (cs != nil) return cs;
+  if (cs != nil && cs->generation == [doc tr_styleGeneration]) return cs;
   NSMutableArray *base = [NSMutableArray array], *cond = [NSMutableArray array];
   for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
     [(m.condition == nil ? base : cond) addObject: m.condition == nil ? (id)m.declarations : (id)m];
@@ -3544,6 +3545,7 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
   cs = [TRCompiledStyle new];
   cs->style = st;
   cs->conditionals = cond;
+  cs->generation = [doc tr_styleGeneration];
   objc_setAssociatedObject(e, &kTRCompiledStyleKey, cs, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   return cs;
 }
@@ -8142,6 +8144,10 @@ static NSView *TRFindView(NSString *identifier, NSView *root)
 
 /* ---- Classes from code (0.14) ---- */
 
+@interface TRVirtualBox (TRSpareViews)
+- (void)tr_dropSpareViews;
+@end
+
 @interface TRBoxView (TRResetStyleForward)
 - (void)trellisResetStyleForSubview:(nullable NSView *)view;
 @end
@@ -8174,6 +8180,8 @@ static void TRRestyleTree(NSView *v, TRMarkupDocument *doc)
       if ([v isKindOfClass: [NSControl class]] || [v isKindOfClass: [NSTextField class]]) [box invalidateSubview: v];
       [v setNeedsDisplay: YES];
     }
+  /* Rows put aside for reuse have the styles of before. */
+  if ([v isKindOfClass: [TRVirtualBox class]]) [(TRVirtualBox *)v tr_dropSpareViews];
   for (NSView *s in [[v subviews] copy]) TRRestyleTree(s, doc);
 }
 
@@ -8216,6 +8224,7 @@ static void TRRestyleTree(NSView *v, TRMarkupDocument *doc)
   else [classes removeObject: name];
   [e tr_setClassAttribute: [classes count] ? [classes componentsJoinedByString: @" "] : nil];
   [doc tr_forgetCachedStyles];
+  [doc tr_compiledStylesChanged];   /* a list with no rows now builds them later */
   TRRestyleTree(view, doc);
   return YES;
 }

@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.2 (unreleased)
+
+- **Fixed:** after `-setTrellisClass:enabled:forSubview:` on something around a `<virtual>`, rows it had put aside for reuse, and new rows of a list that was empty at the time, had the old classes' styles. Test virtual-restyle.
+
 ## 0.14.1 (2026-12-30)
 
 On v0.14.0: apps' reports and small additions. Nothing removed or renamed.

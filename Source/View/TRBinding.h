@@ -23,7 +23,8 @@
 
 /* Records a view's binding spec (keys bind, bind-hidden, format, items,
    template, bind-enabled, and bind-class and bind-state as
-   TRParseBindingList's lists; bindings keep their own state in it) while a document is built; appended to the current load's
+   TRParseBindingList's lists; bind-value, with values, by-title or
+   radio-value for what the choices write; bindings keep their own state in it) while a document is built; appended to the current load's
    pending list if there is one. */
 void TRBindingRecord(NSView *view, NSMutableDictionary *spec);
 /* Starts collecting a load's bindings; returns the outer list to give
@@ -35,12 +36,14 @@ NSArray *TRBindingEndLoad(NSMutableArray *outer);
 void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner);
 /* Applies the specs in a subtree once, with no observing (a list row). */
 void TRBindingApplyOnce(NSView *root, id context, TRElementRegistry *registry);
+/* YES if a path names a component's prop, which nothing can write. */
+BOOL TRBindingPathIsFixed(id context, NSString *path);
 /* Around moving a live view to another tree (replaceBox's keep="yes"):
    the bind-enabled= containers it leaves give its controls back, those it
    joins take them. */
 void TRBindingWillMove(NSView *view);
 void TRBindingDidMove(NSView *view);
-/* YES if the view's value comes from the model (bind= or items=). */
+/* YES if the view's value comes from the model (bind=, bind-value= or items=). */
 BOOL TRBindingIsBound(NSView *view);
 /* Truthiness for bind-hidden. */
 BOOL TRBindingTruthy(id value);

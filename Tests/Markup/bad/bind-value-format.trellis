@@ -1,0 +1,2 @@
+<!-- expect: error [binding] bind-value=: format= is one way -->
+<column><field bind-value="price" format="$%@"/></column>

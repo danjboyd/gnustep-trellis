@@ -17,13 +17,17 @@ headless = os.path.join(root, 'scripts', 'run-headless.sh')
 files = sorted(os.path.join(d, f) for top in ('dogfood', 'Examples')
                for d, _, fs in os.walk(top) for f in fs if f.endswith('.trellis'))
 fails = checked = 0
-misses = []   # every render that wrote no JSON: (file, width, rc, last line)
+misses = []   # every render that wrote no JSON: (file, width, rc, last 3 lines, full-output log)
+import glob
+for old in glob.glob(os.path.join('obj', 'gui-tests', 'inspectparity-miss-*.log')):
+    os.remove(old)   # this run's misses only
 first_miss = None
 with tempfile.TemporaryDirectory() as tmp:
     for f in files:
         out = subprocess.run(['timeout', '120', headless, 'obj/gui-tests/inspect-dump', f] + WIDTHS,
                              capture_output=True, text=True, env=env).stdout
         if 'PARSEFAIL' in out:
+            print('INSPECTPARITY: skipped %s: inspect-dump PARSEFAIL' % f)   # not checked: said, not silent
             continue
         if 'DONE' not in out:
             print('FAIL %s: inspect-dump did not finish' % f); fails += 1; continue
@@ -38,8 +42,11 @@ with tempfile.TemporaryDirectory() as tmp:
             r = subprocess.run(['timeout', '120', headless, 'obj/trellis-render', f, '--width', w,
                                '--height', '900', '--json', j], capture_output=True, text=True, env=env)
             if not os.path.exists(j):
-                last = [l for l in (r.stdout + r.stderr).splitlines() if '_NET_WORKAREA' not in l][-1:]
-                misses.append((f, w, r.returncode, last[0] if last else ''))
+                log = os.path.join('obj', 'gui-tests', 'inspectparity-miss-%02d.log' % (len(misses) + 1))
+                with open(log, 'w') as lf:   # the render's whole output, kept with the per-test logs
+                    lf.write('%s @%s rc=%d\n--- stdout\n%s--- stderr\n%s' % (f, w, r.returncode, r.stdout, r.stderr))
+                tail3 = [l for l in (r.stdout + r.stderr).splitlines() if '_NET_WORKAREA' not in l][-3:]
+                misses.append((f, w, r.returncode, tail3, log))
                 if first_miss is None:   # kept to say why, if nothing gets checked
                     tail = [l for l in (r.stdout + r.stderr).splitlines() if '_NET_WORKAREA' not in l][-3:]
                     first_miss = (f, w, r.returncode, tail)
@@ -60,8 +67,12 @@ if not checked and first_miss:
     print('INSPECTPARITY: trellis-render wrote no JSON for %s @%s (rc=%d)' % (f, w, rc))
     for l in tail:
         print('INSPECTPARITY:     ' + l)
-    # Each one, so a known cause can be shown for every failed render, not only the first.
-    for f, w, rc, last in misses:
-        print('INSPECTPARITY: no JSON %s @%s rc=%d: %s' % (f, w, rc, last))
+# Every render that wrote no JSON, whether or not anything else was checked
+# (a partial miss used to pass silently): each with its rc, last 3 lines
+# and its full-output log. The exit status is decided as before.
+for f, w, rc, tail3, log in misses:
+    print('INSPECTPARITY: no JSON %s @%s rc=%d (full output: %s)' % (f, w, rc, log))
+    for l in tail3:
+        print('INSPECTPARITY:     ' + l)
 print('INSPECTPARITY FAIL' if fails or not checked else 'INSPECTPARITY OK')
 sys.exit(1 if fails or not checked else 0)

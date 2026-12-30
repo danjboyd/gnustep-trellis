@@ -10,7 +10,10 @@ RENDER="$REPO/obj/trellis-render"
 [ -x "$RENDER" ] || { echo "headless-long-tmpdir: build trellis-render first" >&2; exit 2; }
 
 WORK=$(TMPDIR=/tmp mktemp -d /tmp/hlt.XXXXXX)
-trap 'rm -rf -- "${WORK:?}"' EXIT
+# Each run's whole output is kept beside the test's own log (a, b: the
+# renders; c: the too-long home), then the work folder goes.
+K="$REPO/obj/gui-tests"; rm -f "$K"/headless-tmpdir-[abc].log 2>/dev/null
+trap 'for x in a b c; do [ -f "$WORK/$x.log" ] && cp "$WORK/$x.log" "$K/headless-tmpdir-$x.log" 2>/dev/null; done; rm -rf -- "${WORK:?}"' EXIT
 LONG="$WORK/$(printf 'long-temporary-directory-%.0s' 1 2 3 4)x"
 mkdir -p "$LONG"
 [ ${#LONG} -gt 100 ] || { echo "FAIL test setup: TMPDIR is only ${#LONG} bytes"; exit 1; }

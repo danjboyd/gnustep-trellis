@@ -514,27 +514,36 @@ int main(void)
              && NSMinX([[gs lastObject] frame]) > NSMinX([gs[1] frame]));
       Invariants("D1");
 
-      /* D2 */
+      /* D2: a cancelled drag of a shown tab. In the 224-wide middle group
+         (c2,c4 with "+") two 96-pt tabs don't fit, so c2 is in its
+         overflow menu (tabs8); the drag starts on c1, the shown tab of the
+         right group, while the keyboard is in c4's text. */
       before = Shape();
       gDel.changes = 0;
-      TRTabView *gx = [gA groupForTabWithIdentifier: @"c2"];
-      NSRect t2 = [gx convertRect: [gx rectForTabWithIdentifier: @"c2"] toView: gA];
+      TRTabView *gm = [gA groupForTabWithIdentifier: @"c2"];
+      printf("     D2 middle group %s: shown %s; overflow %s\n", [NSStringFromRect([gm frame]) UTF8String],
+             [[[gm shownTabIdentifiers] componentsJoinedByString: @","] UTF8String],
+             [[[gm overflowTabIdentifiers] componentsJoinedByString: @","] UTF8String]);
+      Expect("D2 pre: in the 224-wide middle group c4 (selected) is shown and c2 is in the overflow menu",
+             [[gm shownTabIdentifiers] isEqualToArray: @[ @"c4" ]] && [[gm overflowTabIdentifiers] containsObject: @"c2"]);
+      TRTabView *gx = [gA groupForTabWithIdentifier: @"c1"];
+      NSRect t2 = [gx convertRect: [gx rectForTabWithIdentifier: @"c1"] toView: gA];
       NSPoint r0 = NSMakePoint(NSMinX(t2) + 12, NSMidY(t2));
       {
         NSRect sf = [gx convertRect: [[gx tabStrip] frame] fromView: gx];
         NSView *hit = [[gW contentView] hitTest: [[gW contentView] convertPoint: r0 fromView: gA]];
         NSRect ov = [gx overflowButtonRect];
-        printf("     D2 before: c2's group %s; strip %s; shown %s; overflow %s; overflow rect %s; c2 tab rect in group %s, in area %s; press %s; hit %s%s\n",
+        printf("     D2 before: c1's group %s; strip %s; shown %s; overflow %s; overflow rect %s; c1 tab rect in group %s, in area %s; press %s; hit %s%s; keyboard %s\n",
                [NSStringFromRect([gx frame]) UTF8String], [NSStringFromRect(sf) UTF8String],
                [[[gx shownTabIdentifiers] componentsJoinedByString: @","] UTF8String],
                [[[gx overflowTabIdentifiers] componentsJoinedByString: @","] UTF8String], [NSStringFromRect(ov) UTF8String],
-               [NSStringFromRect([gx rectForTabWithIdentifier: @"c2"]) UTF8String], [NSStringFromRect(t2) UTF8String],
+               [NSStringFromRect([gx rectForTabWithIdentifier: @"c1"]) UTF8String], [NSStringFromRect(t2) UTF8String],
                [NSStringFromPoint(r0) UTF8String], hit ? [NSStringFromClass([hit class]) UTF8String] : "nil",
-               hit == [gx tabStrip] ? " (c2's group's strip)" : "");
+               hit == [gx tabStrip] ? " (c1's group's strip)" : "", [gW firstResponder] == gTV[@"c4"] ? "text c4" : "elsewhere");
         fflush(stdout);
-        Expect("D2 pre: c2's tab is shown with a non-empty rect, and the press point hits its group's strip outside the overflow button",
-               [[gx shownTabIdentifiers] containsObject: @"c2"] && !NSIsEmptyRect(t2) && NSPointInRect(r0, t2)
-               && hit == [gx tabStrip] && !NSPointInRect([gA convertPoint: r0 toView: gx], ov));
+        Expect("D2 pre: c1's tab is shown with a non-empty rect, the press point hits its group's strip outside the overflow button, and the keyboard is in c4's text",
+               [[gx shownTabIdentifiers] containsObject: @"c1"] && !NSIsEmptyRect(t2) && NSPointInRect(r0, t2)
+               && hit == [gx tabStrip] && !NSPointInRect([gA convertPoint: r0 toView: gx], ov) && [gW firstResponder] == gTV[@"c4"]);
       }
       gRecordEvents = YES;
       Drag(r0, @[ [NSValue valueWithPoint: NSMakePoint(r0.x, r0.y + 60)], [NSValue valueWithPoint: NSMakePoint(20, 250)] ], YES);
@@ -543,8 +552,8 @@ int main(void)
       NSString *(^bare)(NSString *) = ^NSString *(NSString *s) { return [s stringByReplacingOccurrencesOfString: @"*" withString: @""]; };
       Expect("D2: Escape: the groups and their order are as before", [bare(Shape()) isEqualToString: bare(before)]);
       Expect("D2: Escape: no move notice", gDel.changes == 0);
-      Expect("D2: the press selected c2 in its group (as a click does)", [[gA groupForTabWithIdentifier: @"c2"].selectedIdentifier isEqual: @"c2"]);
-      Expect("D2: after Escape the keyboard is in c2's text view", [gW firstResponder] == gTV[@"c2"]);
+      Expect("D2: the press selected c1 in its group (as a click does)", [[gA groupForTabWithIdentifier: @"c1"].selectedIdentifier isEqual: @"c1"]);
+      Expect("D2: after Escape the keyboard is in c1's text view (it followed the press, as in tab-reorder D2)", [gW firstResponder] == gTV[@"c1"]);
       Invariants("D2");
 
       /* L1 */

@@ -34,7 +34,8 @@
    NAME (a bundle) is the theme that loaded (theme fallback runs: built in
    and Adwaita).
    B  fallback, with a theme that doesn't host the header (both runs): at
-      1200 and at 760, exactly one bar: -placement is the toolbar, the
+      1200 and at 760 (after N1's first panel round, so P1w is checked on
+      the first lending), exactly one bar: -placement is the toolbar, the
       window's toolbar is the header's and shows, the window offers no
       title-bar header view, and no header control is also in the window's
       content; the search is reachable: at 1200 inline in the toolbar, at
@@ -427,9 +428,9 @@ int main(void)
       Expect("W1 1200 W: -showSearch: focuses the field in the toolbar, no panel", ![hdr searchShown] && Responder(gW) == field);
 
       ResizeKeepsFocus("N1", 760, title);
-      Bar("N1", 760, hdr, root, field, controls, NO);
       TabWalk("N1", 760, body, controls);
-      PanelRound("N1", hdr, field, body);
+      PanelRound("N1", hdr, field, body);   /* the first lending: P1w before B opens the panel */
+      Bar("N1", 760, hdr, root, field, controls, NO);
       TabWalk("N1 after the panel", 760, body, controls);
 
       ResizeKeepsFocus("W2", 1200, title);

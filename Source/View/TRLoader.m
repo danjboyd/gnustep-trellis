@@ -3242,6 +3242,28 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
   return m;
 }
 
+/* A <code-block>'s text as written, less the markup's own indentation:
+   a line break right after the start tag goes, and when the end tag
+   sits on a line of its own, that line's indentation is the margin and
+   comes off every line (as in a Swift multi-line string), so code keeps
+   its own indentation wherever the block is nested. */
+static NSString *TRCodeBlockText(NSString *raw)
+{
+  NSString *s = raw ?: @"";
+  if ([s hasPrefix: @"\r\n"]) s = [s substringFromIndex: 2];
+  else if ([s hasPrefix: @"\n"]) s = [s substringFromIndex: 1];
+  NSRange nl = [s rangeOfString: @"\n" options: NSBackwardsSearch];
+  if (nl.location == NSNotFound) return s;
+  NSString *margin = [s substringFromIndex: NSMaxRange(nl)];
+  if ([[margin stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] length]) return s;
+  s = [s substringToIndex: nl.location];
+  if ([margin length] == 0) return s;
+  NSMutableArray *lines = [NSMutableArray array];
+  for (NSString *l in [s componentsSeparatedByString: @"\n"])
+    [lines addObject: [l hasPrefix: margin] ? [l substringFromIndex: [margin length]] : l];
+  return [lines componentsJoinedByString: @"\n"];
+}
+
 /* A code token: the active pack's <theme-tokens> first, then Trellis's. */
 static NSString *TRCodeToken(NSString *name)
 {
@@ -3278,7 +3300,7 @@ static NSString *TRCodeToken(NSString *name)
       NSMutableDictionary *attrs = [@{ NSFontAttributeName: f, NSForegroundColorAttributeName: runColor,
                                        NSParagraphStyleAttributeName: ps, TRRunAttributeName: @(idx) } mutableCopy];
       if (slant) attrs[NSObliquenessAttributeName] = @0.2;
-      if (r[@"code"])   /* behind it, the pack's --tr-code-fill (0.13.8) */
+      if (r[@"code"])   /* behind it, the pack's --tr-code-fill (0.14.1) */
         {
           NSColor *fill = TRColorFromCSS(TRCodeToken(@"--tr-code-fill") ?: @"-tr-code-fill");
           if (fill) attrs[NSBackgroundColorAttributeName] = fill;
@@ -4459,6 +4481,14 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         }
       /* <tag kind="accent">Waiting</tag>: the text is the text prop. */
       NSString *body = [e.text stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+      if ([n isEqualToString: @"code-block"] && [body length])
+        {
+          /* Code keeps its spaces and line breaks: the raw text runs
+             (e.text joins words with single spaces). */
+          NSMutableString *raw = [NSMutableString string];
+          for (id c in e.content) if ([c isKindOfClass: [NSString class]]) [raw appendString: c];
+          body = TRCodeBlockText(raw);
+        }
       if ([body length] && a[@"text"] == nil && TRRoleSchema().elements[n][@"text"] != nil)
         {
           NSMutableDictionary *m = [rp mutableCopy];
@@ -4863,6 +4893,21 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           NSView *body = [TRLoader viewWithIdentifier: @"trslot-" inView: v];   /* the default slot */
           TRInstallFold((TRBoxView *)v, toggle, body, disc ? @"expanded" : @"folded", disc,
                         rp[@"autosave"], disc ? rp[@"title"] : rp[@"heading"], fsel, owner);
+        }
+      if ([n isEqualToString: @"code-block"] && [v isKindOfClass: [TRBoxView class]])
+        {
+          /* Copy (the pack marks it id="tr-code-copy") puts the code on the
+             general pasteboard; an app with its own copy sets the
+             button's target and action. wrap="yes": long lines wrap, so
+             the scroll doesn't scroll sideways. */
+          NSButton *copy = (NSButton *)[TRLoader viewWithIdentifier: @"tr-code-copy" inView: v];
+          if ([copy isKindOfClass: [NSButton class]])
+            {
+              [copy setTarget: v];
+              [copy setAction: @selector(tr_copyCodeBlock:)];
+            }
+          TRScrollBox *scroll = (TRScrollBox *)[TRLoader viewWithIdentifier: @"tr-code-scroll" inView: v];
+          if ([scroll isKindOfClass: [TRScrollBox class]] && TRPropYes(rp[@"wrap"])) scroll.scrollsHorizontally = NO;
         }
       if ([n isEqualToString: @"switch-row"])
         {
@@ -8126,6 +8171,17 @@ static void TRRestyleTree(NSView *v, TRMarkupDocument *doc)
     }
   for (NSView *s in [[v subviews] copy]) TRRestyleTree(s, doc);
 }
+
+@implementation TRBoxView (TRCodeBlock)
+- (void)tr_copyCodeBlock:(id)sender
+{
+  NSString *code = [self tr_roleValueForProp: @"text"];
+  if (code == nil) return;
+  NSPasteboard *pb = [NSPasteboard generalPasteboard];
+  [pb declareTypes: @[NSPasteboardTypeString] owner: nil];
+  [pb setString: code forType: NSPasteboardTypeString];
+}
+@end
 
 @implementation TRBoxView (TRTrellisClasses)
 

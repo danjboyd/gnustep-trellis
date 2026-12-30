@@ -412,7 +412,7 @@ NSColor *TRColorFromCSS(NSString *css)
        and 16%). */
     /* -tr-subtle-fill (0.14): the faintest of the three, a grouped box
        on the window (System Settings' inset groups, macOS pack). */
-    /* -tr-code-fill (0.13.8): behind code, 6%: between subtle and hover,
+    /* -tr-code-fill (0.14.1): behind code, 6%: between subtle and hover,
        so code stays visible on a panel that is itself subtle-filled. */
     if ([c isEqualToString: @"-tr-hover-fill"] || [c isEqualToString: @"-tr-pressed-fill"] || [c isEqualToString: @"-tr-subtle-fill"]
         || [c isEqualToString: @"-tr-code-fill"])

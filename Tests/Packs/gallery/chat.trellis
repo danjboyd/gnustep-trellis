@@ -15,6 +15,9 @@
         <column class="body"><row class="meta"><label kind="body-strong">Build agent</label><label kind="dim">9:04</label><tag kind="accent">Agent</tag></row>
           <disclosure title="Asked the Data agent · 4 min"><label wraps="yes">"How many rows are left?" — "About 8,000. At the current rate that's a day."</label></disclosure>
           <label wraps="yes">Yes, about a day. The import is a third done: 4,000 of 12,000 rows. The slow part is checking each address against the county records, which takes about two seconds a row, so I've split it across four workers and it should finish Thursday evening.</label>
+          <code-block lang="sh">
+          atlas import --workers 4 --resume
+          </code-block>
           <card kind="info"><label wraps="yes">I'll post here when it's done, and again if anything stops it.</label></card></column></row>
       <row class="msg"><avatar name="Sam Rivera" size="32"/>
         <column class="body"><row class="meta"><label kind="body-strong">Sam Rivera</label><label kind="dim">9:10</label></row>

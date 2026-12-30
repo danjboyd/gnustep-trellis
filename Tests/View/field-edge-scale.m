@@ -12,10 +12,19 @@
           the same pixel phase, in a root 20pt wider. The reference column
           must differ from the background first (a background pixel alone
           proves nothing); then the two columns must match.
-   The same for kind="search". <popup> is printed as an observation only
-   (no assertion); NSComboBox has no markup element and is not covered.
+   Setup is checked first and kept apart from a defect (SETUP FAIL, exit
+   2): the window's scale is the one requested, the bitmap has the
+   expected size, the reference has the control's width and pixel phase
+   and its column is ink, and every control loads.
+   The same for kind="search". <popup> is an observation only (no
+   assertion); NSComboBox has no markup element and is not covered. A
+   borderless <field> can't be written in markup (no bordered/bezeled
+   attribute on <field>), so the borderless text control is a <label>
+   (a non-bezeled NSTextField): it is only checked not to be narrower than
+   its content.
    GNUstep only (bitmaps read back from the window, as the scale tests
-   do). Prints FIELDEDGE OK, or FIELDEDGE FAIL and exits 1.
+   do). Prints FIELDEDGE OK (exit 0), FIELDEDGE FAIL (exit 1: checks
+   failed) or FIELDEDGE SETUP FAIL (exit 2).
 
    Copyright (C) 2026 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
@@ -25,13 +34,20 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
-static int gFail = 0;
+static int gFail = 0, gSetup = 0;
 static void Expect(BOOL ok, NSString *what)
 {
   printf("%s %s\n", ok ? "ok  " : "FAIL", [what UTF8String]);
   fflush(stdout);
   if (!ok) gFail++;
 }
+/* The fixture can't test its claim: kept apart from a reproduced defect. */
+static BOOL Setup(BOOL ok, NSString *what)
+{
+  if (!ok) { printf("SETUP FAIL %s\n", [what UTF8String]); fflush(stdout); gSetup++; }
+  return ok;
+}
+enum { Assert = 0, Observe = 1, TextControl = 2 };
 
 static TRBoxView *Load(NSString *markup)
 {
@@ -72,7 +88,7 @@ static NSView *Find(NSView *v, NSString *ident)
 
 static const CGFloat X0 = 10.25;   /* a fractional pixel phase for both roots */
 
-static void Case(NSWindow *w, NSString *element, NSString *what, CGFloat width, BOOL assert)
+static void Case(NSWindow *w, NSString *element, NSString *what, CGFloat width, int mode)
 {
   NSView *content = [w contentView];
   CGFloat scale = [w backingScaleFactor];
@@ -84,13 +100,13 @@ static void Case(NSWindow *w, NSString *element, NSString *what, CGFloat width, 
   TRBoxView *root = Load([NSString stringWithFormat:
     @"<row style=\"flex-grow: 1; background-color: #ffffff\">%@</row>",
     [element stringByReplacingOccurrencesOfString: @"$STYLE" withString: @"flex-grow: 1"]]);
-  if (root == nil) { if (assert) gFail++; else printf("obs  %s: did not load\n", [what UTF8String]); return; }
+  if (root == nil) { if (mode == Observe) printf("obs  %s: did not load\n", [what UTF8String]); else Setup(NO, [NSString stringWithFormat: @"%@: did not load", what]); return; }
   [root setFrame: [parent bounds]];
   [parent addSubview: root];
   [content addSubview: parent];
   [root layoutSubtreeIfNeeded];
   NSView *ctl = Find(root, @"c");
-  if (ctl == nil) { printf("     %s: no control\n", [what UTF8String]); if (assert) gFail++; return; }
+  if (ctl == nil) { if (mode == Observe) printf("obs  %s: no control\n", [what UTF8String]); else Setup(NO, [NSString stringWithFormat: @"%@: no control", what]); return; }
   NSRect r = TestRectIn(root, ctl);
 
   /* The reference: the same control at the same width and pixel phase, in
@@ -100,19 +116,24 @@ static void Case(NSWindow *w, NSString *element, NSString *what, CGFloat width, 
     @"<row style=\"flex-grow: 1; background-color: #ffffff\">%@</row>",
     [element stringByReplacingOccurrencesOfString: @"$STYLE"
                                        withString: [NSString stringWithFormat: @"flex-grow: 0; flex-shrink: 0; width: %.17gpx", (double)NSWidth(r)]]]);
-  if (rroot == nil) { if (assert) gFail++; return; }
+  if (rroot == nil) { if (mode != Observe) Setup(NO, [NSString stringWithFormat: @"%@: the reference did not load", what]); return; }
   [rroot setFrame: [rparent bounds]];
   [rparent addSubview: rroot];
   [content addSubview: rparent];
   [rroot layoutSubtreeIfNeeded];
   NSView *rctl = Find(rroot, @"c");
-  if (rctl == nil) { printf("     %s: no reference control\n", [what UTF8String]); if (assert) gFail++; return; }
+  if (rctl == nil) { if (mode != Observe) Setup(NO, [NSString stringWithFormat: @"%@: no reference control", what]); return; }
   NSRect rr = TestRectIn(rroot, rctl);
 
   [content display];
   NSBitmapImageRep *rep = [content bitmapImageRepForCachingDisplayInRect: [content bounds]];
   [content cacheDisplayInRect: [content bounds] toBitmapImageRep: rep];
   CGFloat k = [rep pixelsWide] / NSWidth([content bounds]);
+  if (!Setup(fabs([rep pixelsWide] - NSWidth([content bounds]) * scale) <= 1
+             && fabs([rep pixelsHigh] - NSHeight([content bounds]) * scale) <= 1,
+             [NSString stringWithFormat: @"%@: bitmap %ldx%ld for %gx%g pt at %gx", what, (long)[rep pixelsWide], (long)[rep pixelsHigh],
+              NSWidth([content bounds]), NSHeight([content bounds]), scale]))
+    return;
 
   /* Device columns: the last one inside each control's right edge; rows:
      the middle half of each control (top-down in the bitmap). */
@@ -133,17 +154,31 @@ static void Case(NSWindow *w, NSString *element, NSString *what, CGFloat width, 
   printf("     %s: frame ends at %.17g (reference %.17g); columns %ld / %ld; ink %.3f %.3f %.3f, reference %.3f %.3f %.3f, background %.3f %.3f %.3f\n",
          [tag UTF8String], (double)NSMaxX(r), (double)NSMaxX(rr), (long)cx, (long)rcx,
          ink[0], ink[1], ink[2], ref[0], ref[1], ref[2], bg[0], bg[1], bg[2]);
-  if (!assert)
+  if (mode == Observe)
     {
       printf("obs  %s: ink matches the reference %d\n", [tag UTF8String], Dist(ink, ref) <= 0.08);
       return;
     }
-  Expect(NSMaxX(r) <= width + 0.001 / scale, [NSString stringWithFormat: @"FIT %@: the frame ends inside the root", tag]);
-  if (Dist(ref, bg) < 0.15)
+  if (mode == TextControl)
     {
-      Expect(NO, [NSString stringWithFormat: @"INK %@: the reference column is not ink (no evidence either way)", tag]);
+      /* A borderless text control is rounded as text: never narrower than
+         its content. No ink claim (it has no edge to draw). */
+      NSSize cs = [[(NSControl *)ctl cell] cellSize];
+      Expect(NSWidth(r) >= cs.width - 0.001 / scale,
+             [NSString stringWithFormat: @"TEXT %@: width %.17g, content %.17g", tag, (double)NSWidth(r), (double)cs.width]);
       return;
     }
+  /* Setup: the reference matches the control's width and pixel phase, and
+     its column is ink, before any comparison. */
+  CGFloat phase = fmod(NSMinX(inWin) * k, 1.0), rphase = fmod(NSMinX(rinWin) * k, 1.0);
+  if (!Setup(fabs(NSWidth(rr) - NSWidth(r)) <= 0.001 / scale,
+             [NSString stringWithFormat: @"%@: reference width %.17g vs %.17g", tag, (double)NSWidth(rr), (double)NSWidth(r)])
+      || !Setup(fabs(phase - rphase) <= 0.001,
+                [NSString stringWithFormat: @"%@: pixel phase %.4f vs reference %.4f", tag, phase, rphase])
+      || !Setup(Dist(ref, bg) >= 0.15,
+                [NSString stringWithFormat: @"%@: the reference column is not ink (distance from background %.3f)", tag, Dist(ref, bg)]))
+    return;
+  Expect(NSMaxX(r) <= width + 0.001 / scale, [NSString stringWithFormat: @"FIT %@: the frame ends inside the root", tag]);
   Expect(Dist(ink, ref) <= 0.08, [NSString stringWithFormat: @"INK %@: the last column inside the frame is drawn as the reference's", tag]);
 }
 
@@ -158,16 +193,27 @@ int main(void)
       [w setReleasedWhenClosed: NO];
       [w setBackgroundColor: [NSColor whiteColor]];
       [w orderFront: nil];
-      printf("     scale %g\n", [w backingScaleFactor]);
+      id asked = [[NSUserDefaults standardUserDefaults] objectForKey: @"GSScaleFactor"];
+      CGFloat requested = asked ? [asked doubleValue] : 1.0;
+      printf("     scale requested %g, observed %g\n", requested, [w backingScaleFactor]);
+      if (!Setup(fabs(requested - [w backingScaleFactor]) <= 0.001, @"the window's scale is the one requested"))
+        {
+          printf("FIELDEDGE SETUP FAIL (%d setup)\n", gSetup);
+          return 2;
+        }
       CGFloat widths[] = { 493, 494, 493.5, 217.5, 217.25 };
       for (size_t i = 0; i < sizeof widths / sizeof widths[0]; i++)
         {
-          Case(w, @"<field id=\"c\" no-outlet=\"yes\" style=\"$STYLE\"/>", @"field", widths[i], YES);
-          Case(w, @"<field id=\"c\" no-outlet=\"yes\" kind=\"search\" style=\"$STYLE\"/>", @"search field", widths[i], YES);
-          Case(w, @"<popup id=\"c\" no-outlet=\"yes\" items=\"One, Two\" style=\"$STYLE\"/>", @"popup", widths[i], NO);
+          Case(w, @"<field id=\"c\" no-outlet=\"yes\" style=\"$STYLE\"/>", @"field", widths[i], Assert);
+          Case(w, @"<field id=\"c\" no-outlet=\"yes\" kind=\"search\" style=\"$STYLE\"/>", @"search field", widths[i], Assert);
+          Case(w, @"<popup id=\"c\" no-outlet=\"yes\" items=\"One, Two\" style=\"$STYLE\"/>", @"popup", widths[i], Observe);
+          Case(w, @"<label id=\"c\" no-outlet=\"yes\" style=\"$STYLE\">Nothing waiting on you</label>", @"borderless text (label)", widths[i], TextControl);
         }
-      printf(gFail ? "FIELDEDGE FAIL (%d)\n" : "FIELDEDGE OK\n", gFail);
+      if (gSetup)
+        printf("FIELDEDGE SETUP FAIL (%d setup, %d checks)\n", gSetup, gFail);
+      else
+        printf(gFail ? "FIELDEDGE FAIL (%d)\n" : "FIELDEDGE OK\n", gFail);
       fflush(stdout);
-      return gFail ? 1 : 0;
+      return gSetup ? 2 : gFail ? 1 : 0;
     }
 }

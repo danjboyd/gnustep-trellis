@@ -5,7 +5,8 @@
    - props are Trellis's: unknown or invalid ones are errors, gnome-/
      winui-/mac- ones pass; a reserved role not built yet is an error;
    - an app-registered pack overrides one role, the rest fall through;
-     a pack can only define roles; an app can't register a role name;
+     a pack can only define roles (another component is skipped since
+     0.14.2); an app can't register a role name;
    - button and field kinds: primary paints, unknown kinds are errors;
    - lint finds nothing wrong in a roles document.
    Prints ROLES OK. */
@@ -1701,8 +1702,13 @@ int main(void)
         @"<prop name=\"kind\" type=\"string\" default=\"neutral\"/><prop name=\"text\" type=\"string\" default=\"\"/>"
         @"<row class=\"mytag\"><label>[{text}]</label></row></component></components>" name: @"test pack" error: &err];
       Expect("a pack of roles loads", mine != nil && mine.rolesVersion == 1);
-      Expect("a pack can only define roles", [TRRolePack packWithComponentsString:
-        @"<components><component name=\"mail-row\"><row/></component></components>" name: @"bad" error: NULL] == nil);
+      /* Since 0.14.2 a component that isn't a role (a newer Trellis's) is
+         skipped, not fatal: the pack loads without it. */
+      TRRolePack *odd = [TRRolePack packWithComponentsString:
+        @"<components><component name=\"mail-row\"><row/></component></components>" name: @"bad" error: NULL];
+      Expect("a pack can only define roles: another component is skipped and named",
+             odd != nil && ![odd.roleNames containsObject: @"mail-row"]
+             && [[TRRolePack lastLoadSkipped] containsObject: @"component mail-row"]);
       [TRRolePack registerPack: mine forTheme: theme];
       TRBoxView *ob = Load(@"<column><tag id=\"t\" no-outlet=\"yes\" kind=\"accent\">Reply</tag><badge id=\"b\" no-outlet=\"yes\" count=\"4\"/></column>", nil, &err);
       Expect("the registered pack draws tag", [TextsIn(Find(ob, @"t")) isEqual: @[ @"[Reply]" ]]);
@@ -2466,8 +2472,9 @@ int main(void)
         NSError *be = nil;
         TRRolePack *bp = [TRRolePack packWithComponentsString:
           @"<components roles-version=\"1\"><inherit roles=\"avatar, avtar\"/></components>" name: @"typo pack" error: &be];
-        Expect("...and a name that isn't a role fails the load, naming it",
-               bp == nil && [[be localizedDescription] rangeOfString: @"avtar"].location != NSNotFound);
+        Expect("...and a name that isn't a role is skipped, naming it (since 0.14.2; it failed the load before)",
+               bp != nil && [bp.inheritedRoles isEqual: [NSSet setWithObject: @"avatar"]]
+               && [[TRRolePack lastLoadSkipped] containsObject: @"inherit avtar"]);
       }
      } @catch (NSException *x) {
       printf("FAIL exception: %s: %s\n", [[x name] UTF8String], [[x reason] UTF8String]);

@@ -1259,9 +1259,10 @@ NSString * const TRWindowHeaderPresentationDidChangeNotification = @"TRWindowHea
   for (NSUInteger i = 0; i < [_items count]; i++)
     if (_items[i] == field && [_order containsObject: [self tr_identifierForItem: i]])
       {
-        /* A toolbar not laid out yet (no visible items: before the window
-           is first shown) hasn't moved anything into its overflow. */
-        BOOL laidOut = ![_toolbar respondsToSelector: @selector(visibleItems)] || [[_toolbar visibleItems] count] > 0;
+        /* Before the window is first shown its toolbar hasn't laid out
+           or moved anything into its overflow. Once shown, visibleItems
+           is the truth, even empty (everything overflowed). */
+        BOOL laidOut = [_installed isVisible];
         if (!laidOut || [self tr_toolbarShowsItem: field]) return TRHeaderSearchInline;
         return _searchFieldItem != nil ? TRHeaderSearchOverflow : TRHeaderSearchAbsent;
       }

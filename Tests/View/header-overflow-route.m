@@ -8,18 +8,23 @@
    R0 at 1200 pt the field shows: Inline (the existing valid case);
    R1 at 760 pt the toolbar no longer shows the field (precondition);
    R2 it reports Overflow, with one presentation notice for the change;
-   R3 the overflow menu has an entry for the search with a non-empty
-      title (the placeholder, else a localized "Search");
+   R3a the real overflow menu holds the search item's own entry (its
+      menu form, or GNUstep's default for it), R3b with a non-empty title
+      (the placeholder, else a localized "Search");
    R4 pressing it opens the search panel with the field's own editor,
       and typed text reaches it;
    R5 Escape closes the panel, the body has the keyboard again and the
       text folds back with the field;
+   R7 at 300 pt, whatever the toolbar still shows: the search isn't
+      reported Inline unless shown (no new notice while Overflow);
    R6 widened to 1200 pt: Inline again, one more notice, and
       -showSearch: gives the field the keyboard in the toolbar.
    Two configurations: captions with a placeholder, and
    header-items="native" with no placeholder (the item's label is empty,
    so the entry needs the fallback title). Before the route fix the
-   entry exists but sends nothing, so R2 and R4 fail.
+   entry exists but sends nothing: R2, R4, R5, R7 and R6 fail, and R3b
+   too where the label is empty. With -GSTheme the theme must be the one
+   in effect.
 
    Copyright (C) 2026 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
@@ -27,6 +32,9 @@
 
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+#endif
 #import "TRLoader.h"
 #import "TRBoxView.h"
 #import "TRRoles.h"
@@ -44,6 +52,9 @@ static void Expect(const char *what, BOOL ok)
 @end
 @implementation Owner
 - (void)newCard:(id)s { (void)s; }
+- (void)switchView:(id)s { (void)s; }
+- (void)rename:(id)s { (void)s; }
+- (void)openSettings:(id)s { (void)s; }
 @end
 
 #ifdef GNUSTEP
@@ -116,9 +127,15 @@ static void RunCase(const char *name, BOOL native)
   NSString *fieldMarkup = native
     ? @"<field id=\"goF\" no-outlet=\"yes\" kind=\"search\" slot=\"center\" style=\"width: 280px\"/>"
     : @"<field id=\"goF\" no-outlet=\"yes\" kind=\"search\" slot=\"center\" placeholder=\"Go to a card or agent\" style=\"width: 280px\"/>";
+  /* AIManager Next's header (as header-toolbar-overflow): at 760 pt the
+     toolbar has no room for the search. */
   NSString *doc = [NSString stringWithFormat:
-    @"<column><window-header title=\"Agents\">%@"
+    @"<column><window-header title=\"Agents\">"
+    @"<button id=\"titleM\" no-outlet=\"yes\" kind=\"menu\" slot=\"title\">Hearing data pipeline for the quarterly review<item action=\"rename:\">Rename</item></button>"
+    @"<view-switcher id=\"viewS\" no-outlet=\"yes\" slot=\"start\" action=\"switchView:\"><view-item>Table</view-item><view-item>Build</view-item></view-switcher>"
+    @"%@"
     @"<button id=\"newB\" no-outlet=\"yes\" kind=\"primary\" icon=\"plus\" action=\"newCard:\">New card</button>"
+    @"<button id=\"moreM\" no-outlet=\"yes\" kind=\"menu\" icon=\"more\" slot=\"end\"><item action=\"openSettings:\">Settings</item></button>"
     @"</window-header><field id=\"body\" no-outlet=\"yes\" placeholder=\"Body\"/></column>", fieldMarkup];
   Owner *o = [Owner new];
   NSError *e = nil;
@@ -187,18 +204,27 @@ static void RunCase(const char *name, BOOL native)
       [menu addItem: [[item menuFormRepresentation] copy]];
       via = "the item's menu form";
     }
+  /* The search item's own entry: its menu form itself (the menu adds
+     that object), or GNUstep's default for it (a press sends the item's
+     action, so its target is the item). Nothing else counts. */
   NSInteger idx = -1;
+  NSMenuItem *form = [item menuFormRepresentation];
   for (NSInteger k = 0; k < [menu numberOfItems]; k++)
     {
       NSMenuItem *mi = [menu itemAtIndex: k];
-      if ([mi target] == (id)item || [mi target] == (id)hdr) idx = k;
+      if ((form != nil && mi == form) || (form == nil && [mi target] == (id)item)) idx = k;
     }
   NSMenuItem *entry = idx >= 0 ? [menu itemAtIndex: idx] : nil;
-  printf("     %s menu via %s: %ld entries; search entry %ld \"%s\", action %s, target %s\n", name, via,
-         (long)[menu numberOfItems], (long)idx, entry ? [[entry title] UTF8String] : "",
+  const char *found = menu == nil ? "no overflow menu found" : (entry == nil ? "menu has no entry for the search item"
+                      : ([[entry title] length] ? "entry found, titled" : "entry found, EMPTY title"));
+  printf("     %s menu via %s: %ld entries; %s: entry %ld \"%s\" (%s), action %s, target %s\n", name, via,
+         (long)[menu numberOfItems], found, (long)idx, entry ? [[entry title] UTF8String] : "",
+         entry == nil ? "-" : (entry == form ? "the item's menu form" : "GNUstep's default for the item"),
          entry && [entry action] ? sel_getName([entry action]) : "(none)",
          entry && [entry target] ? object_getClassName([entry target]) : "(none)");
-  snprintf(what, sizeof what, "%s R3: the overflow menu has an entry for the search with a non-empty title", name);
+  snprintf(what, sizeof what, "%s R3a: the real overflow menu holds the search item's own entry", name);
+  Expect(what, entry != nil);
+  snprintf(what, sizeof what, "%s R3b: that entry's title is not empty", name);
   Expect(what, entry != nil && [[entry title] length] > 0);
 
   /* R4: press it. */
@@ -229,6 +255,20 @@ static void RunCase(const char *name, BOOL native)
   NSString *v = [(NSTextField *)field stringValue];
   snprintf(what, sizeof what, "%s R5: Escape closes the panel, the body has the keyboard, the text folds back", name);
   Expect(what, open && ![hdr searchShown] && Responder(w) == body && [v isEqualToString: @"draft 7"]);
+
+  /* R7: extreme narrow, the toolbar may show little or nothing: what it
+     doesn't show isn't reported Inline (an empty visibleItems included). */
+  int before7 = gNotices;
+  fr = [w frame];
+  fr.size.width = 300;
+  [w setFrame: fr display: YES];
+  Settle();
+  BOOL shown7 = [[tb visibleItems] containsObject: item];
+  printf("     %s 300: window %.0f wide; visibleItems %lu; field's item in them %d; presentation %s; notices +%d\n", name,
+         NSWidth([w frame]), (unsigned long)[[tb visibleItems] count], shown7, SP([hdr searchPresentation]), gNotices - before7);
+  snprintf(what, sizeof what, "%s R7 300: not shown, so Overflow (no new notice); shown, Inline", name);
+  Expect(what, shown7 ? [hdr searchPresentation] == TRHeaderSearchInline
+                      : ([hdr searchPresentation] == TRHeaderSearchOverflow && gNotices == before7));
 
   /* R6: widened. */
   int before = gNotices;
@@ -262,7 +302,19 @@ int main(void)
       [[NSUserDefaults standardUserDefaults] setVolatileDomain: args forName: NSArgumentDomain];
       [NSApplication sharedApplication];
       [NSApp finishLaunching];
-      printf("     theme asked for: %s\n", [[[NSUserDefaults standardUserDefaults] stringForKey: @"GSTheme"] UTF8String] ?: "(none)");
+#ifdef GNUSTEP
+      /* The theme in effect (its bundle path is checked outside the test). */
+      {
+        GSTheme *theme = [GSTheme theme];
+        NSString *asked = [[NSUserDefaults standardUserDefaults] stringForKey: @"GSTheme"];
+        printf("     theme: %s (%s); asked for: %s\n", [[theme name] UTF8String] ?: "?",
+               [[[theme bundle] bundlePath] UTF8String] ?: "built in", [asked length] ? [asked UTF8String] : "(none)");
+        if ([[[NSProcessInfo processInfo] arguments] containsObject: @"-GSTheme"])
+          Expect("-GSTheme on the command line reached the defaults", [asked length] > 0);
+        if ([asked length])
+          Expect("the theme asked for is the one in effect", [[theme name] isEqualToString: asked] && [theme bundle] != nil);
+      }
+#endif
       RunCase("captions", NO);
       RunCase("native, no placeholder", YES);
       printf("HEADEROVERFLOWROUTE %s\n", gFail ? "FAIL" : "OK");

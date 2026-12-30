@@ -36,6 +36,7 @@ NSString *const TRMarkupErrorKindKey = @"kind";
   TRMarkupElement *_source;     /* a copy's element: the parsed one it copies */
   NSMutableDictionary *_cascades; /* a parsed element's declarations for its copies, by their style key, */
   NSDictionary *_cascadeTokens;   /* ...under these built-in tokens */
+  TRMarkupElement *_shared;     /* one view's own copy of a template's element: the shared one */
 }
 @end
 
@@ -211,7 +212,7 @@ static BOOL TRPseudoMatches(TRPseudo *p, TRMarkupElement *e)
   /* The root element is the only child of nothing, unless it's a body
      root in a slot: then it counts as its use site among the slot's. */
   NSArray *sibs = e->_parent ? e->_parent->_children : @[e];
-  TRMarkupElement *me = e;
+  TRMarkupElement *me = e->_shared ?: e;
   if (e->_parent == nil && e->_hostSiblings != nil && e->_hostUse != nil)
     {
       sibs = e->_hostSiblings;
@@ -296,6 +297,31 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
 
 @implementation TRMarkupElement (TRInternalClasses)
 - (BOOL)tr_isCopy { return _source != nil; }
+- (TRMarkupElement *)tr_shared { return _shared; }
+- (BOOL)tr_isInTemplate
+{
+  for (TRMarkupElement *p = self; p != nil; p = p->_parent)
+    if ([p->_name isEqualToString: @"template"]) return YES;
+  return NO;
+}
+- (TRMarkupElement *)tr_copyForOneView
+{
+  TRMarkupElement *c = [TRMarkupElement new];
+  c->_shared = _shared ?: self;
+  c->_name = _name;
+  [c->_attributes setDictionary: _attributes];
+  [c->_attributeOrder setArray: _attributeOrder];
+  c->_parent = _parent;
+  c->_host = _host;
+  c->_hostSiblings = _hostSiblings;
+  c->_hostUse = _hostUse;
+  [c->_children setArray: _children];
+  [c->_content setArray: _content];
+  [c->_text setString: _text];
+  c->_line = _line;
+  c->_column = _column;
+  return c;
+}
 - (void)tr_setClassAttribute:(NSString *)value
 {
   if (value) _attributes[@"class"] = [value copy];

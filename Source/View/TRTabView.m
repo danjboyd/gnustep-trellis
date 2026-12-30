@@ -6,6 +6,9 @@
 
 #import "TRTabView.h"
 #import "TRBoxView.h"
+#import "TRIcon.h"
+#import "TRRoles.h"
+#import "TRMarkup.h"
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
 #endif
@@ -23,9 +26,29 @@
 @property (nonatomic) NSRect frame;
 @property (nonatomic) NSRect closeFrame;
 @property (nonatomic) BOOL shown;
+@property (nonatomic) BOOL attention;
+@property (nonatomic) BOOL stripHidden;
+@property (nonatomic, copy) TRTabAppearance *appearance;
 @end
 
 @implementation TRTabItem
+@end
+
+@implementation TRTabAppearance
+- (id)copyWithZone:(NSZone *)zone
+{
+  TRTabAppearance *c = [[TRTabAppearance allocWithZone: zone] init];
+  c.tint = _tint; c.leadingBadge = _leadingBadge; c.trailingCount = _trailingCount; c.trailingIcon = _trailingIcon;
+  return c;
+}
+- (BOOL)isEqual:(id)o
+{
+  if (![o isKindOfClass: [TRTabAppearance class]]) return NO;
+  TRTabAppearance *a = o;
+  return (_tint == a.tint || [_tint isEqual: a.tint]) && (_leadingBadge == a.leadingBadge || [_leadingBadge isEqual: a.leadingBadge])
+         && _trailingCount == a.trailingCount && (_trailingIcon == a.trailingIcon || [_trailingIcon isEqual: a.trailingIcon]);
+}
+- (NSUInteger)hash { return [_tint hash] ^ [_leadingBadge hash] ^ (NSUInteger)_trailingCount ^ [_trailingIcon hash]; }
 @end
 
 /* ---- The strip ------------------------------------------------------- */
@@ -56,6 +79,14 @@
 @end
 
 #ifdef GNUSTEP
+#define TR_OP_OVER NSCompositeSourceOver
+#define TR_OP_ATOP NSCompositeSourceAtop
+#else
+#define TR_OP_OVER NSCompositingOperationSourceOver
+#define TR_OP_ATOP NSCompositingOperationSourceAtop
+#endif
+
+#ifdef GNUSTEP
 #define TR_DRAG_EVENTS (NSLeftMouseDraggedMask | NSLeftMouseUpMask | NSKeyDownMask)
 #else
 #define TR_DRAG_EVENTS (NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp | NSEventMaskKeyDown)
@@ -75,6 +106,74 @@ static NSColor *TRTabToken(NSString *name, NSColor *fallback)
 {
   NSColor *c = TRColorFromCSS([NSString stringWithFormat: @"var(%@)", name]);
   return c ?: fallback;
+}
+
+/* The first of two tokens the pack defines, else the fallback. */
+static NSColor *TRTabToken2(NSString *name, NSString *generic, NSColor *fallback)
+{
+  NSColor *c = TRColorFromCSS([NSString stringWithFormat: @"var(%@)", name]);
+  return c ?: TRTabToken(generic, fallback);
+}
+
+/* A token's raw value: the active pack's, else Trellis's own. */
+static NSString *TRTabRaw(NSString *name)
+{
+  NSString *v = [TRRolePack themeTokensForActiveTheme][name] ?: [TRMarkupDocument builtinCustomProperties][name];
+  return [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+}
+
+/* An icon in a colour: a symbolic image is tinted, a full-colour one is
+   drawn as is. Kept per name, size and colour (no context per draw). */
+static NSImage *TRTabIcon(NSString *name, NSColor *colour)
+{
+  static NSMutableDictionary *cache;
+  if (cache == nil) cache = [NSMutableDictionary dictionary];
+  NSColor *c = [colour colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]] ?: colour;
+  NSString *key = [NSString stringWithFormat: @"%@|%.3f,%.3f,%.3f,%.3f", name, [c redComponent], [c greenComponent],
+                   [c blueComponent], [c alphaComponent]];
+  NSImage *img = cache[key];
+  if (img) return img;
+  NSImage *src = TRIconImage(name, 16, NO);
+  if (src == nil) return nil;
+  if (!TRIconImageIsSymbolic(src) && ![src isTemplate]) { cache[key] = src; return src; }
+  img = [[NSImage alloc] initWithSize: NSMakeSize(16, 16)];
+  [img lockFocus];
+  [src drawInRect: NSMakeRect(0, 0, 16, 16) fromRect: NSZeroRect operation: TR_OP_OVER fraction: 1.0];
+  [c set];
+  NSRectFillUsingOperation(NSMakeRect(0, 0, 16, 16), TR_OP_ATOP);
+  [img unlockFocus];
+  if ([cache count] > 64) [cache removeAllObjects];
+  cache[key] = img;
+  return img;
+}
+
+static CGFloat TRTabLength(NSString *name, CGFloat fallback)
+{
+  NSString *v = TRTabRaw(name);
+  if ([v length] == 0 || [v hasPrefix: @"var("]) return fallback;
+  CGFloat f = [v doubleValue];
+  return f > 0 || [v hasPrefix: @"0"] ? f : fallback;
+}
+
+static NSFont *TRTabSmallFont(void) { return [NSFont systemFontOfSize: MAX(9, [NSFont systemFontSize] - 2)]; }
+
+/* The widths a tab's extras take: the attention dot, the leading badge,
+   the trailing count and icon. */
+static CGFloat TRTabBadgeWidth(NSString *text)
+{
+  if ([text length] == 0) return 0;
+  return ceil([text sizeWithAttributes: @{ NSFontAttributeName: TRTabSmallFont() }].width) + 10;
+}
+
+static CGFloat TRTabExtrasWidth(TRTabItem *it)
+{
+  CGFloat w = 0;
+  if (it.attention) w += 10;
+  TRTabAppearance *a = it.appearance;
+  if ([a.leadingBadge length]) w += TRTabBadgeWidth(a.leadingBadge) + 6;
+  if (a.trailingCount > 0) w += TRTabBadgeWidth([NSString stringWithFormat: @"%ld", (long)a.trailingCount]) + 6;
+  if ([a.trailingIcon length]) w += 16 + 6;
+  return w;
 }
 
 static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont systemFontSize]]; }
@@ -147,7 +246,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
       if (!it.shown || !NSPointInRect(p, it.frame)) continue;
       if (NSPointInRect(p, it.closeFrame)) { [_owner closeTabWithIdentifier: it.identifier]; return; }
       [_owner tr_selectItem: it byClick: YES];
-      if ([_owner allowsReordering] && [[_owner tr_items] count] > 1) [self tr_trackDrag: it from: e];
+      if ([_owner allowsReordering] && [[_owner tr_items] count] > 1 && !it.stripHidden) [self tr_trackDrag: it from: e];
       return;
     }
 }
@@ -285,8 +384,24 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 
 - (void)tr_fillRounded:(NSRect)r colour:(NSColor *)c
 {
+  [self tr_fillRounded: r colour: c radius: TRTabLength(@"--tr-tab-radius", 6)];
+}
+
+- (void)tr_fillRounded:(NSRect)r colour:(NSColor *)c radius:(CGFloat)radius
+{
   [c set];
-  [[NSBezierPath bezierPathWithRoundedRect: r xRadius: 6 yRadius: 6] fill];
+  if (radius <= 0) { NSRectFill(r); return; }
+  [[NSBezierPath bezierPathWithRoundedRect: r xRadius: radius yRadius: radius] fill];
+}
+
+- (void)tr_drawBadge:(NSString *)s in:(NSRect)r fill:(NSColor *)fill text:(NSColor *)fg
+{
+  [fill set];
+  [[NSBezierPath bezierPathWithRoundedRect: r xRadius: NSHeight(r) / 2 yRadius: NSHeight(r) / 2] fill];
+  NSFont *f = TRTabSmallFont();
+  NSDictionary *a = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: fg };
+  NSSize sz = [s sizeWithAttributes: a];
+  [s drawAtPoint: NSMakePoint(NSMidX(r) - sz.width / 2, NSMidY(r) - sz.height / 2) withAttributes: a];
 }
 
 - (void)drawRect:(NSRect)dirty
@@ -297,8 +412,17 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   NSColor *muted = TRTabToken(@"--tr-muted", [NSColor disabledControlTextColor]);
   NSColor *accent = TRTabToken(@"--tr-accent", [NSColor selectedControlColor]);
   NSColor *border = TRTabToken(@"--tr-border", [NSColor gridColor]);
-  NSColor *hover = TRTabToken(@"--tr-hover-fill", [[NSColor controlTextColor] colorWithAlphaComponent: 0.07]);
-  NSColor *pressed = TRTabToken(@"--tr-pressed-fill", [[NSColor controlTextColor] colorWithAlphaComponent: 0.16]);
+  NSColor *hover = TRTabToken2(@"--tr-tab-hover-fill", @"--tr-hover-fill", [[NSColor controlTextColor] colorWithAlphaComponent: 0.07]);
+  NSColor *pressed = TRTabToken2(@"--tr-tab-selected-fill", @"--tr-pressed-fill", [[NSColor controlTextColor] colorWithAlphaComponent: 0.16]);
+  NSColor *idle = TRColorFromCSS(@"var(--tr-tab-fill)");
+  NSColor *tabText = TRTabToken2(@"--tr-tab-text", @"--tr-muted", muted);
+  NSColor *selText = TRTabToken2(@"--tr-tab-selected-text", @"--tr-text", text);
+  NSString *indicatorRaw = TRTabRaw(@"--tr-tab-indicator");
+  BOOL noIndicator = [indicatorRaw isEqualToString: @"none"];
+  NSColor *indicator = noIndicator ? nil : TRTabToken2(@"--tr-tab-indicator", @"--tr-accent", accent);
+  NSColor *attention = TRTabToken2(@"--tr-tab-attention", @"--tr-accent", accent);
+  NSColor *closeHover = TRTabToken2(@"--tr-tab-close-hover-fill", @"--tr-hover-fill", hover);
+  CGFloat radius = TRTabLength(@"--tr-tab-radius", 6);
 
   [border set];
   NSRectFill([self centerScanRect: NSMakeRect(0, NSMaxY(b) - 1, NSWidth(b), 1)]);
@@ -307,33 +431,79 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
   [ps setLineBreakMode: NSLineBreakByTruncatingTail];
   NSFont *font = TRTabFont();
+  BOOL rtl = [_owner tr_isRightToLeft];
   for (TRTabItem *it in [_owner tr_items])
     {
       if (!it.shown) continue;
       NSRect f = it.frame;
       BOOL selected = it == sel;
-      if (selected) [self tr_fillRounded: NSInsetRect(f, 2, 4) colour: pressed];
-      else if (it == _hover) [self tr_fillRounded: NSInsetRect(f, 2, 4) colour: hover];
-      if (selected)
+      TRTabAppearance *ap = it.appearance;
+      NSColor *tint = [ap.tint length] ? TRColorFromCSS([NSString stringWithFormat: @"var(%@)", ap.tint]) : nil;
+      NSRect body = NSInsetRect(f, 2, 4);
+      if (selected) [self tr_fillRounded: body colour: tint ?: pressed radius: radius];
+      else if (it == _hover) [self tr_fillRounded: body colour: hover radius: radius];
+      else if (idle) [self tr_fillRounded: body colour: idle radius: radius];
+      if (!selected && tint)
         {
-          [accent set];
+          [tint set];
+          NSRectFill([self centerScanRect: NSMakeRect(NSMinX(body) + 2, NSMinY(body), NSWidth(body) - 4, 2)]);
+        }
+      if (selected && indicator && !tint)
+        {
+          [indicator set];
           NSRectFill([self centerScanRect: NSMakeRect(NSMinX(f) + 8, NSMaxY(b) - 3, NSWidth(f) - 16, 3)]);
         }
+      NSColor *fg = selected ? selText : tabText;
       NSRect close = it.closeFrame;
       CGFloat start = NSMinX(f) + 12, end = NSMaxX(f) - 12;
       if (!NSIsEmptyRect(close))
         {
-          if ([_owner tr_isRightToLeft]) start = NSMaxX(close) + 4; else end = NSMinX(close) - 4;
+          if (rtl) start = NSMaxX(close) + 4; else end = NSMinX(close) - 4;
         }
-      NSDictionary *attrs = @{ NSFontAttributeName: font, NSForegroundColorAttributeName: selected ? text : muted,
+      /* Leading: the attention dot, then the badge; trailing (before the
+         close button): the icon, then the count. Mirrored right to left. */
+      CGFloat mid = NSMidY(f);
+      if (it.attention)
+        {
+          CGFloat x = rtl ? end - 6 : start;
+          [attention set];
+          [[NSBezierPath bezierPathWithOvalInRect: NSMakeRect(x, mid - 3, 6, 6)] fill];
+          if (rtl) end -= 10; else start += 10;
+        }
+      if ([ap.leadingBadge length])
+        {
+          CGFloat bw = TRTabBadgeWidth(ap.leadingBadge);
+          NSRect br = NSMakeRect(rtl ? end - bw : start, mid - 8, bw, 16);
+          [self tr_drawBadge: ap.leadingBadge in: br fill: (selected || !tint) ? [fg colorWithAlphaComponent: 0.14] : tint
+                        text: (selected || !tint) ? fg : selText];
+          if (rtl) end -= bw + 6; else start += bw + 6;
+        }
+      if (ap.trailingCount > 0)
+        {
+          NSString *n = [NSString stringWithFormat: @"%ld", (long)ap.trailingCount];
+          CGFloat bw = TRTabBadgeWidth(n);
+          NSRect br = NSMakeRect(rtl ? start : end - bw, mid - 8, bw, 16);
+          [self tr_drawBadge: n in: br fill: [fg colorWithAlphaComponent: 0.14] text: fg];
+          if (rtl) start += bw + 6; else end -= bw + 6;
+        }
+      if ([ap.trailingIcon length])
+        {
+          NSRect ir = NSMakeRect(rtl ? start : end - 16, mid - 8, 16, 16);
+          NSImage *icon = TRTabIcon(ap.trailingIcon, fg);
+          if (icon)
+            [icon drawInRect: ir fromRect: NSZeroRect operation: TR_OP_OVER fraction: 1.0
+                 respectFlipped: YES hints: nil];
+          if (rtl) start += 22; else end -= 22;
+        }
+      NSDictionary *attrs = @{ NSFontAttributeName: font, NSForegroundColorAttributeName: fg,
                                NSParagraphStyleAttributeName: ps };
       CGFloat lh = ceil([font ascender] - [font descender]);
       NSRect tr = NSMakeRect(start, NSMidY(f) - lh / 2, MAX(0, end - start), lh);
       [it.title drawInRect: tr withAttributes: attrs];
       if (!NSIsEmptyRect(close))
         {
-          if (it == _hover && _hoverClose) [self tr_fillRounded: close colour: hover];
-          [self tr_drawGlyphX: close colour: selected ? text : muted];
+          if (it == _hover && _hoverClose) [self tr_fillRounded: close colour: closeHover radius: radius];
+          [self tr_drawGlyphX: close colour: fg];
         }
       if (selected && [[self window] firstResponder] == self)
         {
@@ -419,9 +589,62 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 - (NSRect)tr_addFrame { return [self convertRect: _addFrame fromView: _strip]; }
 - (NSRect)tr_overflowFrame { return [self convertRect: _overflowFrame fromView: _strip]; }
 
+- (BOOL)stripCollapsed { return [_items count] == 1 && _items[0].stripHidden; }
+
 - (CGFloat)stripHeight
 {
-  return ceil(MAX(30.0, [NSFont systemFontSize] * 2 + 6));
+  if ([self stripCollapsed]) return 0;
+  return ceil(TRTabLength(@"--tr-tab-height", MAX(30.0, [NSFont systemFontSize] * 2 + 6)));
+}
+
+- (void)setNeedsAttention:(BOOL)flag forTabWithIdentifier:(NSString *)identifier
+{
+  TRTabItem *it = [self tr_item: identifier];
+  if (it == nil || it.attention == flag) return;
+  if (flag && it == _selected) return;   /* the tab in front needs none */
+  it.attention = flag;
+  [self tr_relayoutStrip];
+}
+
+- (BOOL)needsAttentionForTabWithIdentifier:(NSString *)identifier { return [self tr_item: identifier].attention; }
+
+- (void)setAppearance:(TRTabAppearance *)appearance forTabWithIdentifier:(NSString *)identifier
+{
+  TRTabItem *it = [self tr_item: identifier];
+  if (it == nil) return;
+  it.appearance = appearance;
+  [self tr_relayoutStrip];
+}
+
+- (TRTabAppearance *)appearanceForTabWithIdentifier:(NSString *)identifier { return [[self tr_item: identifier].appearance copy]; }
+
+- (void)setStripHidden:(BOOL)flag forTabWithIdentifier:(NSString *)identifier
+{
+  TRTabItem *it = [self tr_item: identifier];
+  if (it == nil || it.stripHidden == flag) return;
+  it.stripHidden = flag;
+  _laidOutSize = NSZeroSize;
+  [self tr_layout];
+}
+
+- (BOOL)stripHiddenForTabWithIdentifier:(NSString *)identifier { return [self tr_item: identifier].stripHidden; }
+
+- (void)setAccessoryView:(NSView *)v
+{
+  if (v == _accessoryView) return;
+  [_accessoryView removeFromSuperview];
+  _accessoryView = v;
+  if (v) [_strip addSubview: v];
+  _laidOutSize = NSZeroSize;
+  [self tr_layout];
+}
+
+/* Something that changes a tab's width or look, not the bounds. */
+- (void)tr_relayoutStrip
+{
+  _laidOutSize = NSZeroSize;
+  [self tr_layout];
+  [_strip setNeedsDisplay: YES];
 }
 
 - (NSSize)trellisSizeForWidth:(CGFloat)width { return NSMakeSize(width, [self stripHeight]); }
@@ -544,7 +767,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
 - (BOOL)closeTabWithIdentifier:(NSString *)identifier
 {
   TRTabItem *it = [self tr_item: identifier];
-  if (it == nil || !it.closable) return NO;
+  if (it == nil || !it.closable || it.stripHidden) return NO;
   if ([_delegate respondsToSelector: @selector(tabView:shouldCloseTabWithIdentifier:)]
       && ![_delegate tabView: self shouldCloseTabWithIdentifier: identifier])
     return NO;
@@ -681,6 +904,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
 - (void)tr_selectItem:(TRTabItem *)it byClick:(BOOL)click
 {
   if (it == nil) return;
+  if (it.attention) { it.attention = NO; _laidOutSize = NSZeroSize; }
   NSWindow *w = [self window];
   BOOL focusWasInside = TRFocusInside(w, _selected.view);
   BOOL changed = it != _selected;
@@ -806,7 +1030,8 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
 
 - (CGFloat)tr_naturalWidth:(TRTabItem *)it
 {
-  CGFloat w = ceil([it.title sizeWithAttributes: @{ NSFontAttributeName: TRTabFont() }].width) + 24 + (it.closable ? 20 : 0);
+  CGFloat w = ceil([it.title sizeWithAttributes: @{ NSFontAttributeName: TRTabFont() }].width) + 24
+              + (it.closable && !it.stripHidden ? 20 : 0) + TRTabExtrasWidth(it);
   return MIN(_maximumTabWidth, MAX(_minimumTabWidth, w));
 }
 
@@ -826,13 +1051,19 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
   _inLayout = YES;
   _laidOutSize = b.size;
   CGFloat H = [self stripHeight];
+  [_strip setHidden: H <= 0];
   [_strip setFrame: NSMakeRect(0, 0, NSWidth(b), MIN(H, NSHeight(b) > 0 ? MAX(H, 0) : H))];
   [_content setFrame: NSMakeRect(0, H, NSWidth(b), MAX(0, NSHeight(b) - H))];
   if (_selected) [self tr_frameTabView: _selected.view];
 
   CGFloat W = NSWidth(b), pad = 4, button = H - 4;
   CGFloat addW = _showsAddButton ? button : 0;
-  CGFloat avail = MAX(0, W - 2 * pad - addW);
+  /* The accessory keeps the size the app gave it (GNUstep has no
+     -fittingSize); a zero width takes a square button's. */
+  NSSize acc = _accessoryView && H > 0 ? [_accessoryView frame].size : NSZeroSize;
+  if (_accessoryView && acc.width < 1) acc = NSMakeSize(button, button);
+  CGFloat accW = _accessoryView && H > 0 ? ceil(acc.width) + pad : 0;
+  CGFloat avail = MAX(0, W - 2 * pad - addW - accW);
   NSUInteger n = [_items count];
   CGFloat widths[n ? n : 1];
   CGFloat sum = 0;
@@ -878,13 +1109,21 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
       TRTabItem *it = _items[i];
       if (!it.shown) { it.frame = NSZeroRect; it.closeFrame = NSZeroRect; continue; }
       it.frame = NSMakeRect(x, 0, widths[i], H);
-      BOOL showClose = it.closable && (it == _selected || it == s->_hover || widths[i] >= 80);
+      BOOL showClose = it.closable && !it.stripHidden && (it == _selected || it == s->_hover || widths[i] >= 80);
       it.closeFrame = showClose ? NSMakeRect(NSMaxX(it.frame) - 8 - 18, floor((H - 18) / 2), 18, 18) : NSZeroRect;
       x += widths[i];
     }
   _overflowFrame = overflow ? NSMakeRect(x, 2, button, button) : NSZeroRect;
   if (overflow) x += button;
   _addFrame = _showsAddButton ? NSMakeRect(x, 2, button, button) : NSZeroRect;
+  if (_accessoryView)
+    {
+      CGFloat ah = MIN(H, ceil(acc.height > 0 ? acc.height : button));
+      NSRect af = NSMakeRect(W - pad - ceil(acc.width), floor((H - ah) / 2), ceil(acc.width), ah);
+      if ([self tr_isRightToLeft]) af.origin.x = pad;
+      [_accessoryView setHidden: H <= 0];
+      [_accessoryView setFrame: af];
+    }
   if ([self tr_isRightToLeft])
     {
       for (TRTabItem *it in _items)

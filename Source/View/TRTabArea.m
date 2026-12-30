@@ -72,6 +72,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   NSRect _hint;                           /* where a dragged tab would land, area coordinates */
   TRTabAreaMark *_mark;                   /* draws _hint over the groups */
   NSMutableDictionary<NSString *, NSNumber *> *_closable;   /* what each tab was added with */
+  __weak TRTabView *_zoomed;              /* the enlarged group, or nil */
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -84,6 +85,18 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 }
 
 - (BOOL)isFlipped { return YES; }
+
+- (void)tr_askAccessory:(TRTabView *)g
+{
+  if ([_delegate respondsToSelector: @selector(tabArea:accessoryViewForGroup:)])
+    g.accessoryView = [_delegate tabArea: self accessoryViewForGroup: g];
+}
+
+- (void)setDelegate:(id<TRTabAreaDelegate>)d
+{
+  _delegate = d;
+  for (TRTabView *g in [self groups]) [self tr_askAccessory: g];
+}
 
 - (TRTabAreaNode *)tr_newLeaf
 {
@@ -103,6 +116,13 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 {
   if ([n isLeaf]) { [out addObject: n]; return; }
   for (TRTabAreaNode *c in n.children) [self tr_leaves: c into: out];
+}
+
+- (TRTabAreaNode *)tr_newLeafAsking
+{
+  TRTabAreaNode *n = [self tr_newLeaf];
+  [self tr_askAccessory: n.group];
+  return n;
 }
 
 - (NSArray<TRTabAreaNode *> *)tr_leaves
@@ -244,9 +264,15 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   /* TRTabView doesn't say whether a tab is closable: the area's record. */
   NSNumber *c = [self tr_closableRecord][identifier];
   if (c) closable = [c boolValue];
+  TRTabAppearance *ap = [src appearanceForTabWithIdentifier: identifier];
+  BOOL attn = [src needsAttentionForTabWithIdentifier: identifier];
+  BOOL hid = [src stripHiddenForTabWithIdentifier: identifier];
   [src removeTabWithIdentifier: identifier];
   [dst insertTabWithIdentifier: identifier title: title view: view closable: closable
                        atIndex: MIN(index, [[dst tabIdentifiers] count])];
+  if (ap) [dst setAppearance: ap forTabWithIdentifier: identifier];
+  if (hid) [dst setStripHidden: YES forTabWithIdentifier: identifier];
+  if (attn) [dst setNeedsAttention: YES forTabWithIdentifier: identifier];
   [dst selectTabWithIdentifier: identifier];
   if (keyboardWithIt && [had isKindOfClass: [NSView class]] && [(NSView *)had isDescendantOf: view])
     [w makeFirstResponder: had];
@@ -281,7 +307,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   BOOL column = edge == NSMinYEdge || edge == NSMaxYEdge;
   BOOL before = edge == NSMinXEdge || edge == NSMinYEdge;
   if ([self tr_isRightToLeft] && !column) before = !before;   /* leading and trailing follow the layout direction */
-  TRTabAreaNode *fresh = [self tr_newLeaf];
+  TRTabAreaNode *fresh = [self tr_newLeafAsking];
   TRTabAreaNode *parent = leaf.parent;
   if (parent != nil && parent.column == column)
     {
@@ -320,6 +346,73 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   [self tr_moveTab: identifier from: src to: fresh atIndex: 0];
   [self tr_noteChange];
   return YES;
+}
+
+- (BOOL)addTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
+                    closable:(BOOL)closable inGroupOfTab:(NSString *)other
+{
+  TRTabView *dst = [self groupForTabWithIdentifier: other];
+  if (dst == nil || identifier == nil || [self groupForTabWithIdentifier: identifier] != nil) return NO;
+  [self tr_noteWillChange];
+  [self tr_closableRecord][identifier] = @(closable);
+  [dst addTabWithIdentifier: identifier title: title view: view closable: closable];
+  [dst selectTabWithIdentifier: identifier];
+  _focused = dst;
+  [self tr_layout];
+  [self tr_noteChange];
+  return YES;
+}
+
+- (BOOL)addTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
+                    closable:(BOOL)closable besideTab:(NSString *)other edge:(NSRectEdge)edge
+{
+  TRTabView *dst = [self groupForTabWithIdentifier: other];
+  if (dst == nil || identifier == nil || [self groupForTabWithIdentifier: identifier] != nil) return NO;
+  [self tr_noteWillChange];
+  TRTabView *fresh = [self tr_splitLeaf: [self tr_leafForGroup: dst] edge: edge];
+  [self tr_layout];
+  [self tr_closableRecord][identifier] = @(closable);
+  [fresh addTabWithIdentifier: identifier title: title view: view closable: closable];
+  [fresh selectTabWithIdentifier: identifier];
+  _focused = fresh;
+  [self tr_layout];
+  [self tr_noteChange];
+  return YES;
+}
+
+- (void)setAppearance:(TRTabAppearance *)appearance forTabWithIdentifier:(NSString *)identifier
+{
+  [[self groupForTabWithIdentifier: identifier] setAppearance: appearance forTabWithIdentifier: identifier];
+}
+
+- (void)setNeedsAttention:(BOOL)flag forTabWithIdentifier:(NSString *)identifier
+{
+  [[self groupForTabWithIdentifier: identifier] setNeedsAttention: flag forTabWithIdentifier: identifier];
+}
+
+- (void)setStripHidden:(BOOL)flag forTabWithIdentifier:(NSString *)identifier
+{
+  [[self groupForTabWithIdentifier: identifier] setStripHidden: flag forTabWithIdentifier: identifier];
+}
+
+- (NSString *)zoomedTabIdentifier
+{
+  if (_zoomed == nil || [self tr_leafForGroup: _zoomed] == nil) return nil;
+  return _zoomed.selectedIdentifier ?: [[_zoomed tabIdentifiers] firstObject];
+}
+
+- (void)setZoomedTabIdentifier:(NSString *)identifier
+{
+  TRTabView *g = identifier ? [self groupForTabWithIdentifier: identifier] : nil;
+  if (identifier != nil && g == nil) return;
+  if ([[self groups] count] < 2 && g != nil) g = nil;   /* nothing to hide */
+  if (g == _zoomed) return;
+  [self tr_noteWillChange];
+  _zoomed = g;
+  if (g) _focused = g;
+  [self tr_layout];
+  [self setNeedsDisplay: YES];
+  [self tr_noteChange];
 }
 
 /* ---- Keys: the shortcut modifier with Option and an arrow ---- */
@@ -372,6 +465,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   TRTabView *g = [self tr_groupWithKeyboard];
   NSString *ident = g.selectedIdentifier;
   if (g == nil || ident == nil) return [super performKeyEquivalent: e];
+  if ([g stripHiddenForTabWithIdentifier: ident] || _zoomed != nil) return YES;   /* keys are ours; nothing moves */
   if (m == move)
     {
       TRTabView *n = [self tr_neighbourOf: g toward: edge];
@@ -394,11 +488,14 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 - (BOOL)tr_landingAt:(NSPoint)p forTab:(NSString *)ident group:(TRTabView **)outGroup edge:(NSRectEdge *)outEdge
                 rect:(NSRect *)outRect
 {
+  if ([[self groupForTabWithIdentifier: ident] stripHiddenForTabWithIdentifier: ident]) return NO;
   for (TRTabView *g in [self groups])
     {
+      if ([g isHidden]) continue;   /* zoomed away */
       NSRect f = [g frame];
       if (!NSPointInRect(p, f)) continue;
-      NSRect strip = NSMakeRect(NSMinX(f), NSMinY(f), NSWidth(f), [g stripHeight]);
+      /* A group with its strip hidden takes a tab on its top 30 points. */
+      NSRect strip = NSMakeRect(NSMinX(f), NSMinY(f), NSWidth(f), g.stripCollapsed ? 30 : [g stripHeight]);
       if (NSPointInRect(p, strip))
         {
           if ([[g tabIdentifiers] containsObject: ident]) return NO;
@@ -550,7 +647,14 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 
 - (void)tr_layout
 {
+  if (_zoomed != nil && [self tr_leafForGroup: _zoomed] == nil) _zoomed = nil;   /* it went */
   [self tr_layoutNode: _root inRect: [self bounds]];
+  for (TRTabView *g in [self groups])
+    {
+      BOOL hide = _zoomed != nil && g != _zoomed;
+      if ([g isHidden] != hide) [g setHidden: hide];
+    }
+  if (_zoomed) { [_zoomed setFrame: [self bounds]]; [self addSubview: _zoomed positioned: NSWindowAbove relativeTo: nil]; }
   [self setNeedsDisplay: YES];
 }
 
@@ -571,6 +675,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 - (void)drawRect:(NSRect)dirty
 {
   (void)dirty;
+  if (_zoomed) return;   /* no dividers while one group fills the area */
   NSMutableArray *ds = [NSMutableArray array];
   [self tr_dividers: _root into: ds];
   NSColor *line = TRColorFromCSS(@"var(--tr-border)") ?: [NSColor gridColor];
@@ -580,6 +685,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 
 - (void)mouseDown:(NSEvent *)e
 {
+  if (_zoomed) { [super mouseDown: e]; return; }
   NSPoint p = [self convertPoint: [e locationInWindow] fromView: nil];
   NSMutableArray *ds = [NSMutableArray array];
   [self tr_dividers: _root into: ds];
@@ -631,11 +737,23 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   return @{ @"split": n.column ? @"column" : @"row", @"fractions": [n.fractions copy], @"children": kids };
 }
 
+- (NSArray<NSString *> *)tr_stripHiddenIdentifiers
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (TRTabView *g in [self groups])
+    for (NSString *i in [g tabIdentifiers]) if ([g stripHiddenForTabWithIdentifier: i]) [out addObject: i];
+  return out;
+}
+
 - (NSDictionary<NSString *, id> *)layoutState
 {
   NSMutableDictionary *d = [@{ @"version": @1, @"root": [self tr_stateOf: _root] } mutableCopy];
   TRTabView *f = [self focusedGroup];
   if (f.selectedIdentifier) d[@"focused"] = f.selectedIdentifier;
+  NSArray *hidden = [self tr_stripHiddenIdentifiers];
+  if ([hidden count]) d[@"stripHidden"] = hidden;
+  NSString *z = [self zoomedTabIdentifier];
+  if (z) d[@"zoomed"] = z;
   return d;
 }
 
@@ -677,7 +795,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 {
   if (d[@"tabs"] != nil)
     {
-      TRTabAreaNode *leaf = [self tr_newLeaf];
+      TRTabAreaNode *leaf = [self tr_newLeafAsking];
       [fill addObject: @[ leaf, d ]];
       return leaf;
     }
@@ -697,10 +815,28 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   return split;
 }
 
+/* A tab's own state, back after a restore re-adds it; the state's
+   stripHidden list wins when it has one. */
+- (void)tr_reapply:(NSDictionary *)t to:(TRTabView *)g identifier:(NSString *)ident state:(NSDictionary *)state
+{
+  if (t[@"appearance"]) [g setAppearance: t[@"appearance"] forTabWithIdentifier: ident];
+  NSArray *sh = state[@"stripHidden"];
+  BOOL hid = sh ? [sh containsObject: ident] : [t[@"hidden"] boolValue];
+  if (hid) [g setStripHidden: YES forTabWithIdentifier: ident];
+  if ([t[@"attention"] boolValue]) [g setNeedsAttention: YES forTabWithIdentifier: ident];
+}
+
 - (BOOL)restoreLayoutState:(NSDictionary<NSString *, id> *)state
 {
   if (![state isKindOfClass: [NSDictionary class]] || ![state[@"version"] isEqual: @1]) return NO;
   if (state[@"focused"] != nil && ![state[@"focused"] isKindOfClass: [NSString class]]) return NO;
+  if (state[@"zoomed"] != nil && ![state[@"zoomed"] isKindOfClass: [NSString class]]) return NO;
+  id sh = state[@"stripHidden"];
+  if (sh != nil)
+    {
+      if (![sh isKindOfClass: [NSArray class]]) return NO;
+      for (id x in sh) if (![x isKindOfClass: [NSString class]]) return NO;
+    }
   if (![self tr_checkNode: state[@"root"] seen: [NSMutableSet set] depth: 0]) return NO;
   [self tr_noteWillChange];
 
@@ -715,8 +851,13 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
     for (NSString *ident in [g tabIdentifiers])
       {
         NSNumber *c = _closable[ident];
-        tabs[ident] = @{ @"title": [g titleForTabWithIdentifier: ident] ?: @"", @"view": [g viewForTabWithIdentifier: ident],
-                         @"closable": c ?: @YES };
+        NSMutableDictionary *t = [@{ @"title": [g titleForTabWithIdentifier: ident] ?: @"",
+                                     @"view": [g viewForTabWithIdentifier: ident], @"closable": c ?: @YES,
+                                     @"attention": @([g needsAttentionForTabWithIdentifier: ident]),
+                                     @"hidden": @([g stripHiddenForTabWithIdentifier: ident]) } mutableCopy];
+        TRTabAppearance *ap = [g appearanceForTabWithIdentifier: ident];
+        if (ap) t[@"appearance"] = ap;
+        tabs[ident] = t;
         [order addObject: ident];
       }
   if (kbResponder) [w makeFirstResponder: nil];
@@ -739,6 +880,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
           NSDictionary *t = tabs[ident];
           if (t == nil) continue;
           [leaf.group addTabWithIdentifier: ident title: t[@"title"] view: t[@"view"] closable: [t[@"closable"] boolValue]];
+          [self tr_reapply: t to: leaf.group identifier: ident state: state];
           [tabs removeObjectForKey: ident];
         }
       if (d[@"selected"] && [[leaf.group tabIdentifiers] containsObject: d[@"selected"]])
@@ -749,12 +891,18 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   for (NSString *ident in order)
     {
       NSDictionary *t = tabs[ident];
-      if (t) [first addTabWithIdentifier: ident title: t[@"title"] view: t[@"view"] closable: [t[@"closable"] boolValue]];
+      if (t)
+        {
+          [first addTabWithIdentifier: ident title: t[@"title"] view: t[@"view"] closable: [t[@"closable"] boolValue]];
+          [self tr_reapply: t to: first identifier: ident state: state];
+        }
     }
   /* Groups left empty go (the only one stays). */
   for (TRTabView *g in [[self groups] copy]) [self tr_collapseIfEmpty: g];
   [self tr_layout];
   _focused = [self groupForTabWithIdentifier: state[@"focused"]];
+  _zoomed = state[@"zoomed"] && [[self groups] count] > 1 ? [self groupForTabWithIdentifier: state[@"zoomed"]] : nil;
+  [self tr_layout];
   /* The state's selection wins (Undo and Back restore it exactly). The
      keyboard stays where it was if that tab is still selected; else it
      goes to the focused group's selected tab, as that tab last had it. */

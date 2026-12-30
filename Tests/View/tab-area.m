@@ -13,6 +13,12 @@
       edge is above the groups and exactly the new group's frame after the
       drop, gone when the drag ends; over a strip, an insertion bar; U4 a
       dragged divider stops at minimumGroupSize (all since 0.14.2);
+   N1 a strip-hidden sole tab: no strip, can't close or drag, the strip
+      shows with a second tab; N2 each group's end view, after the tabs;
+      N3 adding into a group or beside a tab, one will/did each; N4 a
+      tab's look makes room and survives moves and restores; attention
+      clears on select; N5 zoom: fills, others hidden, saved, restored,
+      ends when the group goes (all since 0.14.2);
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
       group on its left; the emptied group goes and its space with it;
@@ -46,6 +52,7 @@
    Prints TABAREA OK. */
 #import <AppKit/AppKit.h>
 #import "TRTabArea.h"
+#import "TRRoles.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -342,6 +349,175 @@ static void Invariants(const char *step)
   snprintf(what, sizeof what, "%s T: the keyboard is on the window or a shown view", step);
   Expect(what, valid);
   snprintf(mk, sizeof mk, "%s invariants end", step); Mark(mk);
+}
+
+
+/* ---- N: places for aimanager-next's tiles (since 0.14.2) ---- */
+
+@interface AccDel : NSObject <TRTabAreaDelegate>
+@property (nonatomic) int will, did, asked;
+@end
+@implementation AccDel
+- (void)tabAreaLayoutWillChange:(TRTabArea *)a { (void)a; _will++; }
+- (void)tabAreaLayoutDidChange:(TRTabArea *)a { (void)a; _did++; }
+- (NSView *)tabArea:(TRTabArea *)a accessoryViewForGroup:(TRTabView *)g
+{
+  (void)a; (void)g;
+  _asked++;
+  NSButton *b = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 24, 24)];
+  [b setTitle: @"..."];
+  return b;
+}
+@end
+
+/* A plain view (a text view would size its own height to its text). */
+static NSView *Chat(NSString *name)
+{
+  (void)name;
+  return [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+}
+
+static void Extras(void)
+{
+  TRTabArea *a = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 500)];
+  [gW setContentView: a];
+  AccDel *d = [AccDel new];
+  a.delegate = d;
+  Pump();
+
+  /* N1 (a): a place with no strip. */
+  [a addTabWithIdentifier: @"tbl" title: @"Table" view: Chat(@"table") closable: YES];
+  [a setStripHidden: YES forTabWithIdentifier: @"tbl"];
+  Pump();
+  TRTabView *g = [a groupForTabWithIdentifier: @"tbl"];
+  NSView *tv = [g viewForTabWithIdentifier: @"tbl"];
+  NSRect tvf = [tv convertRect: [tv bounds] toView: g];
+  printf("     N1 strip %.0f, collapsed %d, table view at %s\n", g.stripHeight, g.stripCollapsed, [NSStringFromRect(tvf) UTF8String]);
+  Expect("N1: a sole strip-hidden tab: no strip, its view from the top", g.stripCollapsed && g.stripHeight == 0 && [[g tabStrip] isHidden] && NSMinY(tvf) < 1);
+  Expect("N1: it can't be closed", ![a closeTabWithIdentifier: @"tbl"] && [a groupForTabWithIdentifier: @"tbl"] != nil);
+  [a tr_tabView: g dragTab: @"tbl" overWindowPoint: [a convertPoint: NSMakePoint(800, 450) toView: nil]];
+  Expect("N1: dragging it marks nowhere", NSIsEmptyRect([a tr_dropMarkFrame]));
+  [a tr_tabView: g dragTab: nil overWindowPoint: NSZeroPoint];
+  Expect("N1: layoutState lists it", [[a layoutState][@"stripHidden"] isEqual: @[ @"tbl" ]]);
+
+  /* N3 (f): opening where the app says, one will and one did each. */
+  d.will = d.did = 0;
+  BOOL f1 = [a addTabWithIdentifier: @"k1" title: @"Card 1" view: Chat(@"k1") closable: YES inGroupOfTab: @"tbl"];
+  Pump();
+  Expect("N3: added into the table's group: the strip shows, the new tab in front, one will and one did",
+         f1 && [a groupForTabWithIdentifier: @"k1"] == g && !g.stripCollapsed && g.stripHeight > 0
+         && [g.selectedIdentifier isEqual: @"k1"] && d.will == 1 && d.did == 1);
+  Expect("N1: with a second tab, the table tab still can't close", ![a closeTabWithIdentifier: @"tbl"]);
+  d.will = d.did = 0;
+  BOOL f2 = [a addTabWithIdentifier: @"k2" title: @"Card 2" view: Chat(@"k2") closable: YES besideTab: @"tbl" edge: NSMaxXEdge];
+  Pump();
+  TRTabView *g2 = [a groupForTabWithIdentifier: @"k2"];
+  Expect("N3: added beside: a new group to the right, one will and one did",
+         f2 && g2 != g && [[a groups] count] == 2 && NSMinX([g2 frame]) > NSMinX([g frame]) && d.will == 1 && d.did == 1);
+  Expect("N3: a taken identifier or an unknown neighbour adds nothing",
+         ![a addTabWithIdentifier: @"k2" title: @"x" view: Chat(@"x") closable: YES inGroupOfTab: @"tbl"]
+         && ![a addTabWithIdentifier: @"k9" title: @"x" view: Chat(@"x") closable: YES besideTab: @"nope" edge: NSMinXEdge]);
+  BOOL m1 = [a moveTabWithIdentifier: @"k1" toGroupOfTab: @"k2" atIndex: 0];
+  Pump();
+  Expect("N1: the second tab leaves: the strip hides again", m1 && g.stripCollapsed);
+
+  /* N2 (c): the strip's end view. */
+  NSView *acc = g2.accessoryView;
+  NSRect af = acc ? [acc convertRect: [acc bounds] toView: g2] : NSZeroRect;
+  NSRect last = [g2 rectForTabWithIdentifier: [[g2 shownTabIdentifiers] lastObject]];
+  printf("     N2 asked %d; accessory %s; last tab %s; group %s\n", d.asked, [NSStringFromRect(af) UTF8String],
+         [NSStringFromRect(last) UTF8String], [NSStringFromRect([g2 frame]) UTF8String]);
+  Expect("N2: every group got its end view; it sits at the strip's trailing end, after the tabs",
+         acc != nil && g.accessoryView != nil && d.asked >= 2 && NSMaxX(af) <= NSWidth([g2 frame]) && NSMaxX(af) > NSWidth([g2 frame]) - 10
+         && NSMaxX(last) <= NSMinX(af) && NSMaxY(af) <= g2.stripHeight);
+  Expect("N2: a collapsed strip hides it", [g.accessoryView isHiddenOrHasHiddenAncestor]);
+
+  /* N4 (b): how a tab looks; it travels with the tab. */
+  NSRect w0 = [g2 rectForTabWithIdentifier: @"k2"];
+  TRTabAppearance *ap = [TRTabAppearance new];
+  ap.tint = @"--tr-accent"; ap.leadingBadge = @"12"; ap.trailingCount = 3; ap.trailingIcon = @"flag";
+  [a setAppearance: ap forTabWithIdentifier: @"k2"];
+  Pump();
+  NSRect w1 = [g2 rectForTabWithIdentifier: @"k2"];
+  printf("     N4 width %.0f -> %.0f\n", NSWidth(w0), NSWidth(w1));
+  Expect("N4: the badges make room", NSWidth(w1) > NSWidth(w0));
+  [a setNeedsAttention: YES forTabWithIdentifier: @"k2"];
+  Expect("N4: attention on a tab behind", [g2 needsAttentionForTabWithIdentifier: @"k2"] == ![g2.selectedIdentifier isEqual: @"k2"]);
+  [a moveTabWithIdentifier: @"k2" toNewGroupBeside: @"tbl" edge: NSMaxYEdge];
+  Pump();
+  TRTabView *g3 = [a groupForTabWithIdentifier: @"k2"];
+  Expect("N4: the look stays through a move", [[g3 appearanceForTabWithIdentifier: @"k2"] isEqual: ap]);
+  NSDictionary *st = [a layoutState];
+  [a restoreLayoutState: st];
+  Pump();
+  Expect("N4: and through a restore; the strip-hidden table too",
+         [[[a groupForTabWithIdentifier: @"k2"] appearanceForTabWithIdentifier: @"k2"] isEqual: ap]
+         && [[a groupForTabWithIdentifier: @"tbl"] stripCollapsed]);
+  [g3 setNeedsAttention: YES forTabWithIdentifier: @"k2"];
+  TRTabView *g4 = [a groupForTabWithIdentifier: @"k2"];
+  [g4 addTabWithIdentifier: @"k3" title: @"Card 3" view: Chat(@"k3") closable: YES];
+  [g4 selectTabWithIdentifier: @"k3"];
+  [g4 setNeedsAttention: YES forTabWithIdentifier: @"k2"];
+  BOOL on = [g4 needsAttentionForTabWithIdentifier: @"k2"];
+  [g4 selectTabWithIdentifier: @"k2"];
+  Expect("N4: selecting a tab clears its attention", on && ![g4 needsAttentionForTabWithIdentifier: @"k2"]);
+
+  /* N5 (d): enlarge. */
+  Pump();
+  NSUInteger groupsBefore = [[a groups] count];
+  d.will = d.did = 0;
+  a.zoomedTabIdentifier = @"k2";
+  Pump();
+  TRTabView *gz = [a groupForTabWithIdentifier: @"k2"];
+  BOOL othersHidden = YES;
+  for (TRTabView *x in [a groups]) if (x != gz && ![x isHidden]) othersHidden = NO;
+  Expect("N5: the group fills the area, the others hidden and kept; one will and one did",
+         NSEqualRects([gz frame], [a bounds]) && othersHidden && [[a groups] count] == groupsBefore
+         && [[a zoomedTabIdentifier] length] && d.will == 1 && d.did == 1);
+  NSDictionary *zs = [a layoutState];
+  Expect("N5: layoutState keeps it", zs[@"zoomed"] != nil);
+  a.zoomedTabIdentifier = nil;
+  Pump();
+  BOOL allShown = YES;
+  for (TRTabView *x in [a groups]) if ([x isHidden]) allShown = NO;
+  Expect("N5: nil puts everything back", allShown && !NSEqualRects([gz frame], [a bounds]) && [a zoomedTabIdentifier] == nil);
+  [a restoreLayoutState: zs];
+  Pump();
+  Expect("N5: restoring a zoomed state zooms", [a zoomedTabIdentifier] != nil && NSEqualRects([[a groupForTabWithIdentifier: @"k2"] frame], [a bounds]));
+  for (NSString *i in [[[a groupForTabWithIdentifier: @"k2"] tabIdentifiers] copy]) [a removeTabWithIdentifier: i];
+  Pump();
+  allShown = YES;
+  for (TRTabView *x in [a groups]) if ([x isHidden]) allShown = NO;
+  Expect("N5: removing the zoomed group's tabs ends the zoom", [a zoomedTabIdentifier] == nil && allShown);
+
+  /* N6: the pack's --tr-tab-* tokens: height and the selected fill. */
+  {
+    NSError *err = nil;
+    TRRolePack *pk = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"></components>" name: @"tabtok" error: &err];
+    [pk setValue: @"40px" forThemeToken: @"--tr-tab-height"];
+    [pk setValue: @"#ff0000" forThemeToken: @"--tr-tab-selected-fill"];
+    [pk setValue: @"0" forThemeToken: @"--tr-tab-radius"];
+    NSString *theme = [TRRolePack activeThemeName];
+    [TRRolePack registerPack: pk forTheme: theme];
+    TRTabView *t = [[TRTabView alloc] initWithFrame: NSMakeRect(0, 0, 400, 200)];
+    [gW setContentView: t];
+    [t addTabWithIdentifier: @"x1" title: @"One" view: Chat(@"x1") closable: NO];
+    [t addTabWithIdentifier: @"x2" title: @"Two" view: Chat(@"x2") closable: NO];
+    Pump();
+    NSView *strip = [t tabStrip];
+    NSRect r = [t rectForTabWithIdentifier: t.selectedIdentifier];
+    NSBitmapImageRep *rep = [strip bitmapImageRepForCachingDisplayInRect: [strip bounds]];
+    [strip cacheDisplayInRect: [strip bounds] toBitmapImageRep: rep];
+    CGFloat k = [rep pixelsWide] / MAX(1.0, NSWidth([strip bounds]));
+    NSColor *c = [[rep colorAtX: (NSInteger)((NSMinX(r) + 4) * k) y: (NSInteger)(NSMidY(r) * k)]
+                   colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]];
+    printf("     N6 strip %.0f (pack 40); selected fill at its left edge %.2f %.2f %.2f; err %s\n", t.stripHeight,
+           [c redComponent], [c greenComponent], [c blueComponent], err ? [[err localizedDescription] UTF8String] : "none");
+    Expect("N6: --tr-tab-height sets the strip", fabs(t.stripHeight - 40) < 0.5);
+    Expect("N6: --tr-tab-selected-fill fills the selected tab", c && [c redComponent] > 0.8 && [c greenComponent] < 0.25 && [c blueComponent] < 0.25);
+    [TRRolePack registerPack: nil forTheme: theme];
+  }
+  [gW setContentView: gA];
 }
 
 int main(void)
@@ -808,6 +984,7 @@ int main(void)
       Show("C1 close all");
       Expect("C1: the last group stays when it empties", [[gA groups] count] == 1 && [[gA tabIdentifiers] count] == 0);
 
+      Extras();
       [gW close];
       printf("%s\n", gFail ? "TABAREA FAIL" : "TABAREA OK");
     }

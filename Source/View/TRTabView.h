@@ -79,6 +79,21 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)tabView:(TRTabView *)tabView didMoveTabWithIdentifier:(NSString *)identifier toIndex:(NSUInteger)index;
 @end
 
+/* How one tab looks beyond its title (since 0.14.2). Colours are token
+   names ("--card-blue" or "--tr-accent"), so the role pack decides; a name
+   the pack doesn't define draws nothing. */
+@interface TRTabAppearance : NSObject <NSCopying>
+/* The selected tab is filled with it; the others get a 2 pt line on top. */
+@property (nonatomic, copy, nullable) NSString *tint;
+/* A short text before the title (a card's number), on the tint or the
+   muted fill. */
+@property (nonatomic, copy, nullable) NSString *leadingBadge;
+/* A count after the title; 0 shows none. */
+@property (nonatomic) NSInteger trailingCount;
+/* A Trellis icon name after the title ("pencil", "flag"). */
+@property (nonatomic, copy, nullable) NSString *trailingIcon;
+@end
+
 @interface TRTabView : NSView <TRSizeForWidth>
 
 @property (nonatomic, weak, nullable) id<TRTabViewDelegate> delegate;
@@ -138,8 +153,28 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable NSMenu *)overflowMenu;
 
 /* The strip (the Tab stop) and the area the selected view fills. */
+/* Since 0.14.2. Attention: a dot before the title in --tr-tab-attention
+   until the tab is selected or it's set to NO. */
+- (void)setNeedsAttention:(BOOL)flag forTabWithIdentifier:(NSString *)identifier;
+- (BOOL)needsAttentionForTabWithIdentifier:(NSString *)identifier;
+- (void)setAppearance:(nullable TRTabAppearance *)appearance forTabWithIdentifier:(NSString *)identifier;
+- (nullable TRTabAppearance *)appearanceForTabWithIdentifier:(NSString *)identifier;
+/* A tab alone in its view can hide the strip (a place with no tab, such
+   as a table). While it's the only tab, the strip takes no room; when
+   another joins, the strip shows. That tab can't be closed (by click,
+   key or -closeTabWithIdentifier:) or dragged. */
+- (void)setStripHidden:(BOOL)flag forTabWithIdentifier:(NSString *)identifier;
+- (BOOL)stripHiddenForTabWithIdentifier:(NSString *)identifier;
+/* YES while the strip takes no room (see above). */
+@property (nonatomic, readonly) BOOL stripCollapsed;
+/* The app's view at the strip's trailing end (a "..." or enlarge button);
+   the strip keeps its width for it, the overflow button sits before it. */
+@property (nonatomic, strong, nullable) NSView *accessoryView;
+
 @property (nonatomic, readonly) NSView *tabStrip;
 @property (nonatomic, readonly) NSView *contentView;
+/* The strip's height: --tr-tab-height if the pack sets it, else the
+   control height; 0 while stripCollapsed. */
 @property (nonatomic, readonly) CGFloat stripHeight;
 
 @end

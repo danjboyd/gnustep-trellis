@@ -32,7 +32,8 @@
      the new group's frame for an edge, the insertion point on a strip.
 
    Saved layout: layoutState is a property list,
-     { "version": 1, "root": NODE, "focused": identifier }
+     { "version": 1, "root": NODE, "focused": identifier,
+       "stripHidden": [identifiers], "zoomed": identifier }   (the last two since 0.14.2, optional)
      NODE = { "tabs": [identifiers], "selected": identifier }
           | { "split": "row" | "column", "fractions": [numbers], "children": [NODE...] }
    restoreLayoutState: rebuilds the groups from it, each with its saved
@@ -73,6 +74,10 @@ NS_ASSUME_NONNULL_BEGIN
    there and the drop does nothing; a move returns NO. Unasked: yes. */
 - (BOOL)tabArea:(TRTabArea *)area shouldMoveTabWithIdentifier:(NSString *)identifier
    toGroupOfTab:(nullable NSString *)other;
+/* The view at a group's strip end (a "..." menu, an enlarge button), asked
+   once per group when it's made, or for every group when the delegate is
+   set (since 0.14.2). nil: none. */
+- (nullable NSView *)tabArea:(TRTabArea *)area accessoryViewForGroup:(TRTabView *)group;
 @end
 
 @interface TRTabArea : NSView
@@ -100,6 +105,30 @@ NS_ASSUME_NONNULL_BEGIN
    the top in this flipped view, NSMaxYEdge for the bottom) and moves the
    tab into the new half. Moving a group's only tab beside itself is NO. */
 - (BOOL)moveTabWithIdentifier:(NSString *)identifier toNewGroupBeside:(NSString *)other edge:(NSRectEdge)edge;
+
+/* Since 0.14.2. A new tab straight into the group of tab other (at its
+   end), or into a new group on edge of other's group: one will-change and
+   one did-change. NO (nothing added) if other isn't here or the
+   identifier is taken. */
+- (BOOL)addTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
+                    closable:(BOOL)closable inGroupOfTab:(NSString *)other;
+- (BOOL)addTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
+                    closable:(BOOL)closable besideTab:(NSString *)other edge:(NSRectEdge)edge;
+
+/* Since 0.14.2. Per tab, kept through moves, splits and restores:
+   TRTabView's appearance and attention, and a strip hidden while the
+   tab is alone in its group (a place with no tab; it can't be closed,
+   dragged or moved by keys). The strip-hidden set is in layoutState. */
+- (void)setAppearance:(nullable TRTabAppearance *)appearance forTabWithIdentifier:(NSString *)identifier;
+- (void)setNeedsAttention:(BOOL)flag forTabWithIdentifier:(NSString *)identifier;
+- (void)setStripHidden:(BOOL)flag forTabWithIdentifier:(NSString *)identifier;
+
+/* Since 0.14.2. Enlarge: the group of this tab fills the area; the others
+   stay alive (views, drafts, scroll) and hidden. nil puts them back.
+   Dividers and drops onto hidden groups are off meanwhile; closing the
+   zoomed group's last tab ends the zoom. layoutState keeps it ("zoomed",
+   a tab of that group). One will-change and one did-change. */
+@property (nonatomic, copy, nullable) NSString *zoomedTabIdentifier;
 
 @property (nonatomic, readonly) NSDictionary<NSString *, id> *layoutState;
 - (BOOL)restoreLayoutState:(NSDictionary<NSString *, id> *)state;

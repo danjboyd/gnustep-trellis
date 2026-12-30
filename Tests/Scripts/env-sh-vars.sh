@@ -40,4 +40,20 @@ out=$(env -i HOME="$HOME" PATH="$base" "${tcenv[@]}" bash -c '
   . scripts/env.sh >/dev/null 2>&1; export HOME="$1"
   bash -c ". scripts/env.sh >/dev/null 2>&1 && command -v gnustep-config >/dev/null && echo tool"' _ "$priv")
 [ "$out" = tool ] || { echo "ENVSH FAIL: a nested source under a changed HOME lost the toolchain"; exit 1; }
+
+# The warning about a GNUstep outside the toolchain. Stand-in toolchains,
+# so no GNUstep is needed: "link" reaches its root through a symbolic link
+# and the root's GNUstep.sh reports its own path (no warning); "wrong" ends
+# up with another GNUstep's makefiles (a warning), "none" with none.
+mk=System/Library/Makefiles
+mkdir -p "$priv/root/$mk" "$priv/other/$mk" "$priv/link" "$priv/wrong/GNUstep/$mk" "$priv/none/GNUstep/$mk"
+ln -s "$priv/root" "$priv/link/GNUstep"
+echo "export GNUSTEP_MAKEFILES='$priv/root/$mk'" > "$priv/root/$mk/GNUstep.sh"
+echo "export GNUSTEP_MAKEFILES='$priv/other/$mk'" > "$priv/wrong/GNUstep/$mk/GNUstep.sh"
+: > "$priv/none/GNUstep/$mk/GNUstep.sh"
+for t in link:0 wrong:1 none:1; do
+  n=$(env -i HOME="$HOME" PATH=/usr/bin:/bin TRELLIS_TOOLCHAIN="$priv/${t%:*}" bash -c '. scripts/env.sh' 2>&1 >/dev/null \
+      | grep -c 'warning: GNUSTEP_MAKEFILES')
+  [ "$n" = "${t#*:}" ] || { echo "ENVSH FAIL: toolchain '${t%:*}': $n warning(s), wanted ${t#*:}"; exit 1; }
+done
 echo "ENVSH OK"

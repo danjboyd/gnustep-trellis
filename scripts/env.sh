@@ -38,9 +38,13 @@ if [ -n "${TRELLIS_TOOLCHAIN:-}" ]; then
   done
   unset _trellis_v
   set +u; . "$_trellis_tc/GNUstep/System/Library/Makefiles/GNUstep.sh"
+  # The toolchain's GNUstep may be a link to a root elsewhere, whose
+  # GNUstep.sh reports its own path: compare where both really are, too.
   case "${GNUSTEP_MAKEFILES:-}" in
     "$_trellis_tc"/*) ;;
-    *) echo "env.sh: warning: GNUSTEP_MAKEFILES is ${GNUSTEP_MAKEFILES:-unset}, not under $_trellis_tc" >&2;;
+    *) (_g=$(cd "$_trellis_tc/GNUstep" 2>/dev/null && pwd -P) && [ -n "${GNUSTEP_MAKEFILES:-}" ] \
+          && _m=$(cd "$GNUSTEP_MAKEFILES" 2>/dev/null && pwd -P) && case "$_m/" in "$_g"/*) ;; *) false;; esac) \
+        || echo "env.sh: warning: GNUSTEP_MAKEFILES is ${GNUSTEP_MAKEFILES:-unset}, not under $_trellis_tc" >&2;;
   esac
 fi
 unset _trellis_tc

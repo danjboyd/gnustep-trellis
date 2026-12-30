@@ -66,6 +66,27 @@ int main(void)
       Expect("inside a row with a class, a change further in still sees it",
              Set(b, @"i", @"tall", YES) && Near(W(b, @"i"), 50) && Near(NSHeight([V(b, @"i") frame]), 40));
 
+      /* What else a page goes through leaves a row's classes alone, on
+         the row and on what's inside it. */
+      NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(20, 20, 400, 300) styleMask: NSTitledWindowMask
+                                                  backing: NSBackingStoreBuffered defer: NO];
+      [w setReleasedWhenClosed: NO];
+      [w setContentView: b];
+      [w orderFront: nil];
+      [[NSNotificationCenter defaultCenter] postNotificationName: @"GSThemeDidActivateNotification" object: nil];
+      [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
+      [b layoutTrellis];
+      Expect("a theme change keeps it, inside too", Near(W(b, @"r"), 200) && Near(W(b, @"i"), 50));
+      [[NSNotificationCenter defaultCenter] postNotificationName: @"NSWindowDidChangeBackingPropertiesNotification" object: w];
+      [w setContentSize: NSMakeSize(500, 350)];
+      [b layoutTrellis];
+      Expect("...a scale change and a resize too", Near(W(b, @"r"), 200) && Near(W(b, @"i"), 50));
+      Set(a, @"r", @"tall", YES);
+      Set(a, @"r", @"tall", NO);
+      Expect("...and another copy's class (the style cache goes)", Near(W(b, @"r"), 200) && Near(W(b, @"i"), 50)
+             && Near(W(a, @"r"), 100) && Near(W(a, @"i"), 10));
+      [w close];
+
       /* Sibling pseudo-classes and a row's own copy; the page's classes
          still reach rows, those with a class of their own included. */
       TRMarkupDocument *p = [TRMarkupDocument documentWithString:

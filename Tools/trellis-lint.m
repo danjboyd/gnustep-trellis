@@ -605,8 +605,11 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
       TRReport(path, @"error", @"syntax", [err localizedDescription]);
       return;
     }
-  /* Ids are unique per scope: the main tree, and each template (a
-     template's copies are separate trees). */
+  /* Ids are unique per scope: the main tree, and each template or pack
+     component (their copies are separate trees). A component is a scope
+     by its own name, not only when doc.templates holds it: with a
+     libs-base 1.32 toolchain it didn't, and two components sharing an id
+     were reported as a duplicate. */
   NSMutableDictionary *scopes = [NSMutableDictionary dictionary];
   for (TRMarkupElement *e in [doc allElements])
     {
@@ -614,15 +617,12 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
       TRMarkupElement *scope = nil;
       for (TRMarkupElement *p = e.parent; p; p = p.parent)
-        if ([p.name isEqualToString: @"template"]) { scope = p; break; }
+        if ([p.name isEqualToString: @"template"] || [p.name isEqualToString: @"component"]) { scope = p; break; }
       if (scope == nil)
         for (NSString *k in doc.templates)
           for (TRMarkupElement *p = e; p; p = p.parent)
             if (p == doc.templates[k]) scope = p;
-      /* Keyed by the scope's address as text, not an NSValue of the
-         pointer: with a libs-base 1.32 toolchain, every component of a pack
-         seemed to share one scope (a duplicate-id across components). */
-      NSString *key = [NSString stringWithFormat: @"%p", (__bridge void *)scope];
+      NSValue *key = [NSValue valueWithNonretainedObject: scope];
       NSMutableSet *ids = scopes[key];
       if (ids == nil) scopes[key] = ids = [NSMutableSet set];
       if (ident && [ids containsObject: ident])

@@ -13,6 +13,7 @@ header work (one-row header, search overflow) is not in this candidate.
 - **Tests:** APPEARANCE, INSPECTPARITY and RENDERTILES print trellis-render's exit status and last output lines when a render fails.
 - **Test harness (from the 0.14 RC line):** check-gui's `TRELLIS_GUI_NOT_REQUIRED` (48f8de45): checks a gate names beforehand as not required on one configuration still run, their lines prefixed `[not required here: NAME]`, without changing the exit status; unset, every check counts. SCROLLQUERY prints its reason when trellis-render writes no JSON (b99f5bc3).
 - **Tests:** speed-ids builds its labels with `TestLabel()`, so the view tests compile against gnustep-gui 0.32.0's headers again (`+[NSTextField labelWithString:]` isn't declared there; the test was broken that way since 0.13.4).
+- **Tests (gnustep-gui 0.32.0):** keyboard-sweep and header-tab close their windows instead of only ordering them out, and segmented-height, split-rtl and split lay out with `-layoutTrellis` instead of AppKit's `-layoutSubtreeIfNeeded`. Two gnustep-gui 0.32.0 bugs crashed them, and both are fixed in gnustep-gui 0.33.0. In the first, a window with a toolbar that is released without `-close` leaves a dangling entry in NSToolbar's validation center. In the second, `-layoutSubtreeIfNeeded` crashes even with plain AppKit views. docs/known-issues.md describes both for apps.
 
 ## 0.13.7 (unreleased)
 

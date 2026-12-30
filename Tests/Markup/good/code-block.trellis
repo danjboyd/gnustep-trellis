@@ -1,0 +1,10 @@
+<!-- <code-block>: the body as written, a language, wrap, and the
+     text from an attribute. Made-up data. -->
+<column style="padding: 12px; gap: 8px">
+  <code-block lang="sh">
+  make clean
+    make check TESTS=retry
+  </code-block>
+  <code-block wrap="yes">a long line that wraps instead of scrolling sideways, as a chat's quoted log can</code-block>
+  <code-block lang="json" text="{&quot;rows&quot;: 12000}"/>
+</column>

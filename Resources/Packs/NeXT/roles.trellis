@@ -167,6 +167,16 @@
   .tr-kbd { align-self: center; padding: 0 var(--tr-space-xs); background-color: var(--tr-next-grey);
             border: 1px solid var(--tr-next-black); border-top-color: var(--tr-next-light); border-left-color: var(--tr-next-light); }
   .tr-kbd-label { font-family: var(--tr-next-font); font-size: var(--tr-small-font-size); }
+  /* Code: a sunken white well, as NeXT's text views sat in. */
+  .tr-code-block { background-color: var(--tr-next-light); border: 1px solid var(--tr-next-light);
+                   border-top-color: var(--tr-next-dark); border-left-color: var(--tr-next-dark); }
+  .tr-code-block-head { align-items: center; gap: var(--tr-space-xs); padding: var(--tr-space-xs) var(--tr-space-xs) 0 var(--tr-space-s); }
+  .tr-code-block-lang { flex-grow: 1; min-width: 0; font-family: var(--tr-next-font); color: var(--tr-muted); font-size: var(--tr-small-font-size); }
+  .tr-code-block-copy { margin-inline-start: auto; }
+  .tr-code-block-scroll { max-height: 480px; }
+  .tr-code-block-body { padding: 0 var(--tr-space-s) var(--tr-space-s) var(--tr-space-s); }
+  .tr-code-block-text { font-family: var(--tr-mono-font-family); white-space: pre; color: var(--tr-text); }
+  .tr-code-block-wrap-yes .tr-code-block-text { white-space: pre-wrap; }
   .tr-entry-row-meta { gap: var(--tr-space-s); margin: 0 var(--tr-space-m) var(--tr-space-s) var(--tr-space-m); }
   .tr-entry-row-help { font-family: var(--tr-next-font); color: var(--tr-muted); font-size: 11px; flex-grow: 1; flex-shrink: 1; min-width: 0; }
   .tr-entry-row-status { font-family: var(--tr-next-font); font-size: 11px; flex-shrink: 0; font-weight: bold; }
@@ -592,6 +602,15 @@
 <component name="kbd" description="A key, as on the keyboard (a keycap)">
   <prop name="text" type="string" default=""/>
   <row class="tr-kbd"><label id="tr-kbd-text" class="tr-kbd-label">{text}</label></row>
+</component>
+<component name="code-block" description="Code as written, in a sunken well, with a Copy button">
+  <prop name="text" type="string" default=""/>
+  <prop name="lang" type="string" default=""/>
+  <prop name="wrap" type="boolean" default="no"/>
+  <column class="tr-code-block tr-code-block-wrap-{wrap}">
+    <row class="tr-code-block-head"><label class="tr-code-block-lang">{lang}</label><button id="tr-code-copy" class="tr-code-block-copy" icon="copy" a11y-label="Copy"/></row>
+    <scroll id="tr-code-scroll" class="tr-code-block-scroll" horizontal="auto" scrollbar="auto"><column class="tr-code-block-body"><label id="tr-code-text" class="tr-code-block-text">{text}</label></column></scroll>
+  </column>
 </component>
 <component name="entry-row" description="A labelled field (a field, tokens or textarea child)">
   <prop name="label" type="string" default=""/>

@@ -523,7 +523,7 @@ static NSSet<NSString *> *gThemeTokenNames;
     @"--tr-guide": @"#ff2d78", @"--tr-canvas-grid": @"-tr-separator",
     /* Hover and pressed state layers (0.14), for -tr-tint. */
     @"--tr-hover-fill": @"-tr-hover-fill", @"--tr-pressed-fill": @"-tr-pressed-fill", @"--tr-subtle-fill": @"-tr-subtle-fill",
-    /* Code (0.13.8): the fill behind inline <code> and code blocks, and
+    /* Code (0.14.1): the fill behind inline <code> and code blocks, and
        their face. The fill is the text colour, faint, so it reads over a
        window, a surface or a panel alike; a pack sets its own in
        <theme-tokens>. */

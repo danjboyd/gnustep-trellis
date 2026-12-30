@@ -24,7 +24,7 @@ typedef NS_ENUM(int, TRIconKind) {
   TRIconSearch, TRIconMore, TRIconCheck, TRIconPlus, TRIconMinus, TRIconAttach,
   TRIconSidebarShow,
   TRIconBold, TRIconItalic, TRIconUnderline, TRIconListBullet, TRIconListNumbered, TRIconLink, TRIconQuote,
-  TRIconGrid, TRIconList, TRIconFilter, TRIconPicture, TRIconOpenMenu, TRIconFlag,
+  TRIconGrid, TRIconList, TRIconFilter, TRIconPicture, TRIconOpenMenu, TRIconFlag, TRIconCopy,
   TRIconCount
 };
 
@@ -33,7 +33,7 @@ static NSString *const kTRIconNames[TRIconCount] = {
   @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
   @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show",
   @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote",
-  @"grid", @"list", @"filter", @"image", @"open-menu", @"flag"
+  @"grid", @"list", @"filter", @"image", @"open-menu", @"flag", @"copy"
 };
 
 static NSString *const kTRIconSymbolic[TRIconCount] = {
@@ -46,7 +46,8 @@ static NSString *const kTRIconSymbolic[TRIconCount] = {
   /* GNOME's icon theme has no funnel: a theme that ships one names it so. */
   @"view-grid-symbolic", @"view-list-symbolic", @"funnel-symbolic", @"image-x-generic-symbolic", @"open-menu-symbolic",
   /* A flag (needs attention): GNOME's theme names it so; else the vector. */
-  @"flag-outline-thin-symbolic"
+  @"flag-outline-thin-symbolic",
+  @"edit-copy-symbolic"
 };
 
 static int TRIconKindForName(NSString *name)
@@ -217,6 +218,14 @@ static void TRPolyline(NSBezierPath *p, int n, const CGFloat *xy)
           TRPolyline(p, 5, f);
           break;
         }
+      case TRIconCopy:
+        /* Two sheets, the front one at the bottom left (copy). */
+        [p appendBezierPathWithRoundedRect: NSMakeRect(2.75, 2.75, 7.5, 8.5) xRadius: 1.5 yRadius: 1.5];
+        [p moveToPoint: NSMakePoint(5.75, 13.25)];
+        [p lineToPoint: NSMakePoint(11.75, 13.25)];
+        [p appendBezierPathWithArcWithCenter: NSMakePoint(11.75, 11.75) radius: 1.5 startAngle: 90 endAngle: 0 clockwise: YES];
+        [p lineToPoint: NSMakePoint(13.25, 5.75)];
+        break;
       case TRIconOpenMenu:
         TRLine(p, 3, 4, 13, 4); TRLine(p, 3, 8, 13, 8); TRLine(p, 3, 12, 13, 12); break;
       case TRIconSidebarShow:

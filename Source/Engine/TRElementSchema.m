@@ -160,7 +160,7 @@ NSSet<NSString *> *TRRoleElementNames(void)
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects: @"window-header", @"nav-sidebar", @"nav-item", @"row-list", @"list-row",
                                  @"group", @"entry-row", @"tag", @"badge", @"view-switcher", @"view-item",
-                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"switch-row", @"page", @"form-actions", @"person",
+                                 @"banner", @"toast", @"empty-state", @"card", @"dialog", @"kbd", @"code-block", @"switch-row", @"page", @"form-actions", @"person",
                                  @"avatar", @"avatar-group", @"disclosure", @"action-bar", @"status-mark", nil];
   });
   return set;
@@ -1138,6 +1138,14 @@ static NSString *const kTRFallbackRoles =
   @"  .tr-kbd { align-self: center; padding: 0 var(--tr-space-xs); border: 1px solid var(--tr-border);\n"
   @"            border-bottom-width: 2px; border-radius: var(--tr-radius-s); background-color: var(--tr-surface); }\n"
   @"  .tr-kbd-label { font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-code-block { border-radius: var(--tr-radius-s); background-color: var(--tr-code-fill); }\n"
+  @"  .tr-code-block-head { align-items: center; gap: var(--tr-space-xs); padding: var(--tr-space-xs) var(--tr-space-xs) 0 var(--tr-space-s); }\n"
+  @"  .tr-code-block-lang { flex-grow: 1; min-width: 0; color: var(--tr-text); font-size: var(--tr-small-font-size); }\n"
+  @"  .tr-code-block-copy { margin-inline-start: auto; }\n"
+  @"  .tr-code-block-scroll { max-height: 480px; }\n"
+  @"  .tr-code-block-body { padding: 0 var(--tr-space-s) var(--tr-space-s) var(--tr-space-s); }\n"
+  @"  .tr-code-block-text { font-family: var(--tr-mono-font-family); white-space: pre; }\n"
+  @"  .tr-code-block-wrap-yes .tr-code-block-text { white-space: pre-wrap; }\n"
   @"  .tr-entry-row-meta { gap: var(--tr-space-s); margin: 0 var(--tr-space-m) var(--tr-space-s) var(--tr-space-m); }\n"
   @"  .tr-entry-row-help { color: var(--tr-muted); font-size: 11px; flex-grow: 1; flex-shrink: 1; min-width: 0; }\n"
   @"  .tr-entry-row-status { font-size: 11px; flex-shrink: 0; }\n"
@@ -1361,6 +1369,17 @@ static NSString *const kTRFallbackRoles =
   @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
   @"  <row class=\"tr-kbd\"><label id=\"tr-kbd-text\" class=\"tr-kbd-label\">{text}</label></row>\n"
   @"</component>\n"
+  @"<component name=\"code-block\" description=\"Code as written, on the code fill, with a Copy button\">\n"
+  @"  <prop name=\"text\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"lang\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"wrap\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <column class=\"tr-code-block tr-code-block-wrap-{wrap}\">\n"
+  @"    <row class=\"tr-code-block-head\"><label class=\"tr-code-block-lang\">{lang}</label>"
+  @"<button id=\"tr-code-copy\" class=\"tr-code-block-copy\" bordered=\"no\" icon=\"copy\" a11y-label=\"Copy\"/></row>\n"
+  @"    <scroll id=\"tr-code-scroll\" class=\"tr-code-block-scroll\" horizontal=\"auto\" scrollbar=\"auto\"><column class=\"tr-code-block-body\">"
+  @"<label id=\"tr-code-text\" class=\"tr-code-block-text\">{text}</label></column></scroll>\n"
+  @"  </column>\n"
+  @"</component>\n"
   @"<component name=\"entry-row\" description=\"A labelled field (a field, tokens or textarea child)\">\n"
   @"  <prop name=\"label\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"help\" type=\"string\" default=\"\"/>\n"
@@ -1528,5 +1547,5 @@ NSArray *TRIconNameList(void)
             @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
             @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show",
             @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote",
-            @"grid", @"list", @"filter", @"image", @"open-menu", @"flag" ];
+            @"grid", @"list", @"filter", @"image", @"open-menu", @"flag", @"copy" ];
 }

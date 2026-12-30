@@ -1039,6 +1039,10 @@ static void TRCopyLook(NSView *old, NSView *fresh)
   /* A part in a <scroll> (a code-block's code): through to its content. */
   if ([old isKindOfClass: [NSScrollView class]] && [fresh isKindOfClass: [NSScrollView class]])
     {
+      /* Which way it scrolls follows the props too (a code-block's wrap). */
+      if ([old isKindOfClass: [TRScrollBox class]] && [fresh isKindOfClass: [TRScrollBox class]]
+          && [(TRScrollBox *)old scrollsHorizontally] != [(TRScrollBox *)fresh scrollsHorizontally])
+        [(TRScrollBox *)old setScrollsHorizontally: [(TRScrollBox *)fresh scrollsHorizontally]];
       TRCopyLook([(NSScrollView *)old documentView], [(NSScrollView *)fresh documentView]);
       return;
     }

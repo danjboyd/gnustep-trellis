@@ -351,6 +351,13 @@ TR_EXTERN NSArray<NSString *> *TRActionBarTones(void);
    follows. */
 TR_EXTERN NSString *const TRScrollBoxFollowingDidChangeNotification;
 
+/* A <code-block>'s Copy (since 0.14.1): its code on the general
+   pasteboard. The receiver is the code-block. Its code is
+   [block tr_roleValueForProp: @"text"]; set it with tr_setRoleValue:. */
+@interface TRBoxView (TRCodeBlock)
+- (void)tr_copyCodeBlock:(nullable id)sender;
+@end
+
 /* Classes from code (since 0.14). An element loaded from markup gains or
    loses a class, and the cascade runs again for it and everything inside
    it: rules that now match add their declarations, rules that no longer

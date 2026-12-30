@@ -221,7 +221,25 @@ font has one (nothing otherwise); in runs it slants if there is none.
 - `<code>` is in the pack's `--tr-mono-font-family` (fallback `monospace`,
   the user's fixed-pitch font) at 0.95 of the text size, on the pack's
   `--tr-code-fill` (fallback: the text colour at 6%, so it shows on a
-  window, a surface or a panel alike). Since 0.13.8.
+  window, a surface or a panel alike). Since 0.14.1.
+- A block of code is a `<code-block>` (since 0.14.1): its body as
+  written, in the mono face on the code fill, with a Copy button. With
+  the end tag on a line of its own, that line's indentation is the
+  markup's and comes off every line; the code keeps its own (here,
+  `make check` is indented by two spaces).
+  `lang="sh"` puts a small line at the start of the head; long lines
+  scroll sideways, or wrap with `wrap="yes"`. Copy puts the code on the
+  general pasteboard; an app with its own copy finds the button by
+  `id="tr-code-copy"` and sets its target and action. Change the code
+  with `[block tr_setRoleValue: code forProp: @"text"]`, and wrapping
+  with `forProp: @"wrap"`.
+
+  ```xml
+  <code-block lang="sh">
+  make clean
+    make check TESTS=retry
+  </code-block>
+  ```
 
 ## 3. CSS that works
 

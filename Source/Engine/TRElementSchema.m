@@ -178,7 +178,8 @@ NSSet<NSString *> *TRCommonElementAttributes(void)
   dispatch_once(&once, ^{
     set = [NSSet setWithObjects: @"id", @"class", @"style", @"hidden", @"no-outlet", @"a11y-label",
                                  @"role", @"tabindex", @"label-for", @"disabled", @"dir", @"slot", @"arg",
-                                 @"bind", @"bind-hidden", @"bind-invalid", @"format", @"icon", nil];
+                                 @"bind", @"bind-hidden", @"bind-invalid",
+                                 @"bind-class", @"bind-state", @"bind-enabled", @"format", @"icon", nil];
   });
   return set;
 }

@@ -352,7 +352,10 @@ font has one (nothing otherwise); in runs it slants if there is none.
   still counts) and are matched when the screen loads, so views added
   later through the API don't re-match. In a `<template>` they match the
   template once, not each `<virtual>` row (lint: `template-structural`).
-  **Not supported:** `:hover` and other state pseudo-classes, attribute
+  At the end of a selector only: `:hover` and `:active` (since 0.14), and
+  `:state(name)` (since 0.15), a state `bind-state=` sets (section 5).
+  Like `@container` rules, these apply over `style=`.
+  **Not supported:** `:focus` and other state pseudo-classes, attribute
   selectors, `+`, `~`, and `!important` ordering.
 - **Container queries:**
   `@container (min-width: 560px) { ... }` and `(max-width: ...)`. The
@@ -542,6 +545,42 @@ it a row. Lint reports this as `stretched`.
     Escape clears; a double click or Return sends `action=` with the
     row's key as `[sender tr_actionArgument]`. `selection="none"` for a
     read-only table (multiple selection comes later).
+
+- **State from the model: `bind-class=`, `bind-state=`, `bind-enabled=`**
+  (since 0.15; any element). Load with `TRLoadOptions.dataContext` and
+  change the model; don't restyle or disable views from code.
+
+  ```xml
+  <column bind-enabled="!sending">
+    <row class="msg" bind-state="picked: isPicked; late: job.isLate">
+      <label bind="subject"/>
+    </row>
+    <button bind-enabled="canSend" action="send:">Send</button>
+  </column>
+  <style>
+    .msg:state(picked) { background-color: var(--tr-state-accent-tint); }
+  </style>
+  ```
+
+  - `name: key.path` entries separated by `;`, with `!key.path` for "while
+    false". True is as for `bind-hidden=`: yes, a nonzero number, a
+    non-empty string or collection. A missing key is false.
+  - Prefer `bind-state=` with `:state(name)`: it's cheaper than a class and
+    works in `<virtual>` rows. Names are lower case; `hover`, `pressed`,
+    `focus-within` and `checked` are Trellis's own. A state styles its own
+    element, not what's inside it (`.a:state(x) .b` isn't supported).
+  - `bind-class=` turns a class on and off, so descendant rules
+    (`.wide .inner`) follow. Inside a `<template>` or a component it's a
+    load error, because the copies share their classes.
+  - `bind-enabled="path"` enables a control, or every control in a
+    container. A control is on only when every binding around it agrees;
+    one that `disabled="yes"` or the app turned off stays off.
+  - Changes in one turn of the run loop make one layout. A change made on
+    another thread is applied on the main thread.
+  - `[TRLoader loadFile:owner:options:error:]` keeps the bindings through
+    hot reload.
+  - Lint: `binding` (an entry that doesn't parse), `state-unset` (a
+    `:state(name)` no `bind-state=` in the document sets).
 
 - **Long lists and walls (hundreds of items or more): `<virtual>`.** Only
   the items on screen get views, so 10,000 rows cost what 30 do. Each

@@ -366,6 +366,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/components.m -o obj/gui-tests/components $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/agent-safety.m -o obj/gui-tests/agent-safety $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/binding.m -o obj/gui-tests/binding $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/bind-state.m -o obj/gui-tests/bind-state $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icons.m -o obj/gui-tests/icons $(GUI_TEST_LIBS)
@@ -612,6 +613,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/binding > obj/gui-tests/binding.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/binding.log; then echo "BINDING FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/binding.log | grep -E "^FAIL|BINDING"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/bind-state > obj/gui-tests/bind-state.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/bind-state.log; then echo "BINDSTATE FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/bind-state.log | grep -E "^FAIL|BINDSTATE"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/swap > obj/gui-tests/swap.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/swap.log; then echo "SWAP FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/swap.log | grep -E "^FAIL|SWAP"; \

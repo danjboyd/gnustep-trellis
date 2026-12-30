@@ -17,6 +17,12 @@
      cards.text_ms, cards.text_draws              (one label's text)
      list.scroll_ms, list.scroll_worst_ms, list.scroll_draws, list.scroll_layouts
      list.page_ms, list.page_layouts              (80 px steps: new rows)
+     bound.load_ms, bound.change_ms, bound.kb  (200 labels with bind=: load and first
+                                                  layout, one model change to the
+                                                  screen, heap per load; the median)
+     state.load_ms, state.change_ms, state.kb  (the same with bind-state= and
+                                                  bind-enabled= too)
+     class.load_ms, class.change_ms, class.kb  (with bind-class= instead)
      burst.<mode>.layouts, .box_draws, .busy_ms, .late_ticks, .worst_tick_ms,
        .input_wait_p50_ms/.p95/.max (a 1 ms probe's lateness: how long an
        input event would wait), .click_handle_mean_ms/.max, .last_shown_ms
@@ -35,7 +41,12 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRVirtualBox.h"
+#import "TRLoader.h"
 #include <time.h>
+#include <unistd.h>
+#ifdef __linux__
+#include <malloc.h>
+#endif
 #ifdef GNUSTEP
 #define TRBenchAnyEventMask NSAnyEventMask
 #else
@@ -475,6 +486,73 @@ static void List(void)
   [w orderOut: nil];
 }
 
+/* ---- Bindings: 200 bound views of one model ---- */
+
+@interface BenchModel : NSObject
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic) BOOL on;
+@end
+@implementation BenchModel
+@end
+
+static double HeapKB(void)
+{
+#if defined(__linux__) && defined(__GLIBC__)
+  return mallinfo2().uordblks / 1024.0;
+#else
+  return 0;
+#endif
+}
+
+static double Median(double *v, int n)
+{
+  for (int i = 1; i < n; i++)
+    for (int j = i; j > 0 && v[j] < v[j - 1]; j--) { double t = v[j]; v[j] = v[j - 1]; v[j - 1] = t; }
+  return v[n / 2];
+}
+
+static void Bound(NSString *key, NSString *attrs, BOOL flag)
+{
+  /* bind= alone names nothing new, so older versions run it too. */
+  NSMutableString *src = [NSMutableString stringWithString: @"<column>"];
+  if (flag) [src appendString: @"<style> .hot { padding-left: 4px; color: #aa0000; } "
+                               @".l:state(hot) { padding-left: 4px; color: #aa0000; } </style>"];
+  for (int i = 0; i < 200; i++) [src appendFormat: @"<label class=\"l\" bind=\"name\" %@/>", attrs];
+  [src appendString: @"</column>"];
+  enum { N = 15 };
+  double load[N], change[N], kb[N];
+  for (int i = 0; i < N; i++)
+    @autoreleasepool
+      {
+        BenchModel *m = [BenchModel new];
+        m.name = @"Row";
+        TRLoadOptions *o = [TRLoadOptions new];
+        o.dataContext = m;
+        NSError *err = nil;
+        NSWindow *w = Window(NSMakeRect(0, 0, 400, 800));
+        double h0 = HeapKB(), t0 = Now();
+        TRMarkupDocument *d = [TRMarkupDocument documentWithString: src name: @"bound" error: &err];
+        TRBoxView *b = d ? [TRLoader loadDocument: d owner: nil options: o error: &err] : nil;
+        if (b == nil) { fprintf(stderr, "%s: %s\n", [key UTF8String], [[err localizedDescription] UTF8String]); return; }
+        [w setContentView: b];
+        [b layoutTrellis];
+        load[i] = (Now() - t0) * 1e3;
+        kb[i] = HeapKB() - h0;
+        [w orderFront: nil];
+        Frame(w);
+        usleep(20000);   /* past the frame interval, so the change isn't deferred */
+        t0 = Now();
+        if (flag) m.on = YES; else m.name = @"Changed";
+        [b layoutTrellisIfNeeded];
+        [w displayIfNeeded];
+        change[i] = (Now() - t0) * 1e3;
+        [w close];
+      }
+  Out([key stringByAppendingString: @".load_ms"], Median(load, N));
+  Out([key stringByAppendingString: @".change_ms"], Median(change, N));
+  Out([key stringByAppendingString: @".kb"], Median(kb, N));
+}
+
 int main(int argc, char **argv)
 {
   @autoreleasepool
@@ -490,6 +568,9 @@ int main(int argc, char **argv)
       [NSApplication sharedApplication];
       Cards(nCards, wrap);
       List();
+      Bound(@"bound", @"", NO);
+      Bound(@"state", @"bind-state=\"hot: on\" bind-enabled=\"on\"", YES);
+      Bound(@"class", @"bind-class=\"hot: on\"", YES);
       Burst(nCards);
     }
   return 0;

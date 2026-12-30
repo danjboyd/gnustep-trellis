@@ -3664,11 +3664,13 @@ static BOOL TRIsLabelField(NSView *v)
          && ![(NSTextField *)v isSelectable];
 }
 
-static void TRSetEnabledImpl(NSView *view, BOOL enabled)
+/* What disabling a view disables: itself, if a control, else every
+   control (and split) inside it. A <virtual>'s rows are its own. */
+void TRCollectEnableable(NSView *view, NSMutableArray *out)
 {
   if ([view isKindOfClass: [NSControl class]])
     {
-      if (!TRIsLabelField(view)) [(NSControl *)view setEnabled: enabled];
+      if (!TRIsLabelField(view)) [out addObject: view];
       return;
     }
   if ([view isKindOfClass: [TRVirtualBox class]]) return;
@@ -3677,11 +3679,18 @@ static void TRSetEnabledImpl(NSView *view, BOOL enabled)
     kids = [(NSScrollView *)view documentView] ? @[[(NSScrollView *)view documentView]] : @[];
   else if ([view isKindOfClass: [TRSplitView class]])
     {
-      [(TRSplitView *)view setEnabled: enabled];
+      [out addObject: view];
       kids = [(TRSplitView *)view panes];
     }
   else kids = [view subviews];
-  for (NSView *k in kids) TRSetEnabledImpl(k, enabled);
+  for (NSView *k in kids) TRCollectEnableable(k, out);
+}
+
+static void TRSetEnabledImpl(NSView *view, BOOL enabled)
+{
+  NSMutableArray *all = [NSMutableArray array];
+  TRCollectEnableable(view, all);
+  for (id c in all) [(NSControl *)c setEnabled: enabled];
 }
 
 static void TRCollectKeyViews(NSView *v, NSMutableArray *out)

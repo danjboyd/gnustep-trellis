@@ -18,6 +18,7 @@
 #import "TRArguments.h"
 #import "TRLint.h"
 #import "TRMarkup.h"
+#import "TRMarkup+Internal.h"
 #import "TRStyle.h"
 #import "TRElementSchema.h"
 
@@ -437,6 +438,42 @@ static void TRLintTemplateStructural(TRMarkupDocument *doc, NSString *path)
 /* Properties TRStyle accepts but nothing applies (TRUnsupportedProperties):
    a stylesheet written for a browser loads, and these do nothing. One
    warning per element, naming them. */
+/* bind-class=, bind-state= and bind-enabled= (0.15): their syntax, a
+   bind-class where the loader refuses it, and :state(name) rules no
+   bind-state= in the document sets (a warning: code can set one). */
+static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
+{
+  BOOL library = [doc.root.name isEqualToString: @"components"];
+  NSMutableSet *set = [NSMutableSet set];
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      for (NSString *k in @[ @"bind-class", @"bind-state" ])
+        {
+          NSString *v = e.attributes[k];
+          if (v == nil) continue;
+          BOOL states = [k isEqualToString: @"bind-state"];
+          NSString *why = nil;
+          NSArray *list = TRParseBindingList(v, states, &why);
+          if (list == nil) TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"%@=: %@", k, why]);
+          if (states) for (NSArray *p in list) [set addObject: p[0]];
+          if (states) continue;
+          BOOL inTemplate = library;
+          for (TRMarkupElement *p = e.parent; p != nil; p = p.parent)
+            if ([p.name isEqualToString: @"template"]) inTemplate = YES;
+          if (inTemplate) TRReport(where, @"error", @"binding", @TR_BIND_CLASS_SHARED);
+        }
+      NSString *en = e.attributes[@"bind-enabled"];
+      if (en && !TRIsBindingPath(en))
+        TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-enabled=\"%@\": use a key path, or !path", en]);
+    }
+  if (library) return;   /* a pack styles states its users' documents set */
+  for (NSArray *u in [doc tr_customStatesUsed])
+    if (![set containsObject: u[0]])
+      TRReport([NSString stringWithFormat: @"%@:%@", path, u[1]], @"warning", @"state-unset", [NSString stringWithFormat:
+        @":state(%@): no bind-state= in this document sets it (fine if your code does)", u[0]]);
+}
+
 static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
 {
   NSSet *unsupported = TRUnsupportedProperties();
@@ -723,6 +760,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintUnsupported(doc, path);
   TRLintElements(doc, path);
   TRLintTemplateStructural(doc, path);
+  TRLintStateBindings(doc, path);
   if (header == nil) return;
   NSMutableSet *outlets = [NSMutableSet set], *actions = [NSMutableSet set];
   NSString *cls = nil;

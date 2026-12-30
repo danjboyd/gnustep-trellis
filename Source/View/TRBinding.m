@@ -21,7 +21,7 @@ static NSMutableArray *gTRPending;   /* the current load's bound views */
 @implementation TRComponentDataContext
 @end
 
-void TRBindingRecord(NSView *view, NSDictionary *spec)
+void TRBindingRecord(NSView *view, NSMutableDictionary *spec)
 {
   objc_setAssociatedObject(view, &kTRBindingSpecKey, spec, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   [gTRPending addObject: view];
@@ -43,7 +43,8 @@ NSArray *TRBindingEndLoad(NSMutableArray *outer)
 
 BOOL TRBindingIsBound(NSView *v)
 {
-  return objc_getAssociatedObject(v, &kTRBindingSpecKey) != nil;
+  NSDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  return spec[@"bind"] != nil || spec[@"items"] != nil;
 }
 
 BOOL TRBindingTruthy(id v)
@@ -315,10 +316,193 @@ static void TRBindList(TRVirtualBox *vb, NSDictionary *spec, id context, TREleme
   });
 }
 
+/* ---- Classes, states and enabling (0.15) ---- */
+
+void TRCollectEnableable(NSView *view, NSMutableArray *out);   /* TRBoxView.m */
+
+@interface TRHeldControl : NSObject
+{
+@public
+  __weak NSView *view;
+}
+@end
+@implementation TRHeldControl
+@end
+
+/* The controls one bind-enabled= turned off: only those that were on, so
+   turning it on again leaves a control the markup or the app disabled as
+   it was. In the view's binding spec under "hold"; when the view goes, a
+   control that outlives it (a keep="yes" view) is turned on again. */
+@interface TREnableHold : NSObject
+{
+@public
+  BOOL off;
+  NSMutableArray *held;   /* TRHeldControl */
+}
+@end
+
+static TREnableHold *TRHoldOf(NSView *v)
+{
+  return ((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"hold"];
+}
+
+/* The nearest hold that is off on v or a view around it, up to and
+   including last (nil: to the top), other than one. */
+static TREnableHold *TRHoldOver(NSView *v, NSView *last, TREnableHold *__unsafe_unretained other)
+{
+  for (; v != nil; v = [v superview])
+    {
+      TREnableHold *h = TRHoldOf(v);
+      if (h != nil && h != other && h->off) return h;
+      if (v == last) break;
+    }
+  return nil;
+}
+
+static void TRHoldAdd(TREnableHold *h, NSView *c)
+{
+  TRHeldControl *w = [TRHeldControl new];
+  w->view = c;
+  [h->held addObject: w];
+}
+
+static void TRHoldControlsIn(TREnableHold *h, NSView *root)
+{
+  NSMutableArray *all = [NSMutableArray array];
+  TRCollectEnableable(root, all);
+  for (id c in all)
+    if ([(NSControl *)c isEnabled])
+      {
+        [(NSControl *)c setEnabled: NO];
+        TRHoldAdd(h, c);
+      }
+}
+
+/* Gives back the held controls (those inside a view, or all with nil):
+   on again, or on to another hold that still wants them off, looking no
+   further up than inside. */
+static void TRHoldGiveBack(TREnableHold *__unsafe_unretained h, NSView *inside)
+{
+  NSArray *was = h->held;
+  h->held = [NSMutableArray array];
+  for (TRHeldControl *w in was)
+    {
+      NSView *c = w->view;
+      if (c == nil) continue;
+      if (inside != nil && c != inside && ![c isDescendantOf: inside]) { [h->held addObject: w]; continue; }
+      TREnableHold *over = TRHoldOver(c, inside, h);
+      if (over) TRHoldAdd(over, c);
+      else [(NSControl *)c setEnabled: YES];
+    }
+}
+
+@implementation TREnableHold
+- (instancetype)init
+{
+  if ((self = [super init])) held = [NSMutableArray array];
+  return self;
+}
+- (void)dealloc
+{
+  if (off) TRHoldGiveBack(self, nil);
+}
+@end
+
+static void TRSetBoundEnabled(NSView *v, BOOL on)
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  TREnableHold *h = spec[@"hold"];
+  if (on == (h == nil || !h->off)) return;
+  if (h == nil) spec[@"hold"] = h = [TREnableHold new];
+  h->off = !on;
+  if (on) TRHoldGiveBack(h, nil);
+  else TRHoldControlsIn(h, v);
+}
+
+void TRBindingWillMove(NSView *view)
+{
+  for (NSView *p = [view superview]; p != nil; p = [p superview])
+    {
+      TREnableHold *h = TRHoldOf(p);
+      if (h != nil && h->off) TRHoldGiveBack(h, view);
+    }
+}
+
+void TRBindingDidMove(NSView *view)
+{
+  TREnableHold *h = TRHoldOver([view superview], nil, nil);
+  if (h) TRHoldControlsIn(h, view);
+}
+
+static void TRSetBoundClass(NSView *v, NSString *name, BOOL on)
+{
+  NSView *sup = [v superview];
+  TRBoxView *box = [v isKindOfClass: [TRBoxView class]] ? (TRBoxView *)v
+    : ([sup isKindOfClass: [TRBoxView class]] ? (TRBoxView *)sup : nil);
+  [box setTrellisClass: name enabled: on forSubview: v];
+}
+
+/* The state goes on the node that styles the view: its box's node for
+   it, or its own as a root (a row). */
+static void TRSetBoundState(NSView *v, NSString *name, BOOL on)
+{
+  NSView *sup = [v superview];
+  TRBoxView *box = nil;
+  TRNode *n = nil;
+  if ([sup isKindOfClass: [TRBoxView class]])
+    {
+      box = (TRBoxView *)sup;
+      n = [box nodeForSubview: v];
+    }
+  if (n == nil && [v isKindOfClass: [TRBoxView class]])
+    {
+      box = (TRBoxView *)v;
+      n = [box node];
+    }
+  if (n == nil || [n hasTrellisState: name] == on) return;
+  [n setTrellisState: name active: on];
+  [box setNeedsTrellisLayout];
+  [v setNeedsDisplay: YES];
+}
+
+/* Applies a truth value now and, observing, whenever it changes. The
+   value is read when it is applied, on the main thread. */
+static void TRBindFlag(NSView *v, id context, NSString *path, BOOL negate, BOOL observe, void (^set)(NSView *, BOOL))
+{
+  set(v, TRBindingTruthy(TRCurrentValue(context, path)) != negate);
+  if (!observe) return;
+  __weak id weakContext = context;
+  TRObserve(v, context, path, ^(NSView *view) {
+    set(view, TRBindingTruthy(TRCurrentValue(weakContext, path)) != negate);
+  });
+}
+
+static void TRApplyFlags(NSView *v, NSDictionary *spec, id context, BOOL observe)
+{
+  for (NSArray *p in spec[@"bind-class"])
+    {
+      NSString *name = p[0];
+      TRBindFlag(v, context, p[1], [p[2] boolValue], observe, ^(NSView *view, BOOL on) { TRSetBoundClass(view, name, on); });
+    }
+  for (NSArray *p in spec[@"bind-state"])
+    {
+      NSString *name = p[0];
+      TRBindFlag(v, context, p[1], [p[2] boolValue], observe, ^(NSView *view, BOOL on) { TRSetBoundState(view, name, on); });
+    }
+  NSString *en = spec[@"bind-enabled"];
+  if (en)
+    {
+      BOOL negate = [en hasPrefix: @"!"];
+      TRBindFlag(v, context, negate ? [en substringFromIndex: 1] : en, negate, observe,
+                 ^(NSView *view, BOOL on) { TRSetBoundEnabled(view, on); });
+    }
+}
+
 /* ---- Activation ---- */
 
 static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegistry *registry, BOOL observe, id owner)
 {
+  TRApplyFlags(v, spec, context, observe);
   if (spec[@"items"] && [v isKindOfClass: [TRPopover class]])
     {
       TRPopover *pop = (TRPopover *)v;

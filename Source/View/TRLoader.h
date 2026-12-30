@@ -53,7 +53,15 @@ TR_MAIN_THREAD
    row's bindings read its item, or, with template= naming a registered
    component, each row is that component with props from the item. Inside
    a component, bindings read its props, then what the registry's context
-   provider returned. One way, model to view. */
+   provider returned. One way, model to view.
+   Since 0.15, on any element ("!path" negates, as in bind-hidden):
+   bind-class="unread: thread.unread; busy: !idle" puts each class on
+   while its value is true (not inside a <template> or a component, whose
+   copies share their elements' classes: a load error);
+   bind-state="selected: isSelected" sets a state that the stylesheet
+   matches with :state(selected), rows included; bind-enabled="canSend"
+   enables a control, or the controls inside a container, and on again
+   leaves a control the markup or the app disabled as it was. */
 @property (nonatomic, strong, nullable) id dataContext;
 /* Telemetry (since 0.13; TRInteraction.h): told about actions, focus,
    scrolling and visibility for the elements with an id. Held weakly.
@@ -115,6 +123,11 @@ TR_MAIN_THREAD
 @interface TRLoader : NSObject
 
 + (nullable TRBoxView *)loadFile:(NSString *)path owner:(nullable id)owner error:(NSError **)error;
+/* The same with options (since 0.15): a data context, a registry. Hot
+   reload loads the changed file with the same options, so its bindings
+   follow the same model. */
++ (nullable TRBoxView *)loadFile:(NSString *)path owner:(nullable id)owner
+                         options:(nullable TRLoadOptions *)options error:(NSError **)error;
 /* The same without blocking the main thread (since 0.12): reading and
    parsing the file and decoding its <image src=> files run on a
    background queue; then the views are built on the main thread, and the

@@ -420,6 +420,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-search-overflow.m -o obj/gui-tests/header-search-overflow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-search-keys.m -o obj/gui-tests/header-search-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-presentation.m -o obj/gui-tests/header-presentation $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-overflow-route.m -o obj/gui-tests/header-overflow-route $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-scroll.m -o obj/gui-tests/focus-scroll $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/surface-style.m -o obj/gui-tests/surface-style $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast.m -o obj/gui-tests/toast $(GUI_TEST_LIBS)
@@ -766,6 +767,9 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/header-presentation-2x.log | grep -E "^FAIL|HEADERPRESENTATION"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-presentation -GSScaleFactor 1.5 > obj/gui-tests/header-presentation-15x.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-presentation-15x.log | grep -E "^FAIL|HEADERPRESENTATION"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-overflow-route > obj/gui-tests/header-overflow-route.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-overflow-route.log | grep -E "^FAIL|HEADEROVERFLOWROUTE"; \
+	  grep -q '^HEADEROVERFLOWROUTE OK' obj/gui-tests/header-overflow-route.log || status=1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-scroll > obj/gui-tests/focus-scroll.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/focus-scroll.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/surface-style > obj/gui-tests/surface-style.log 2>&1 || status=1; \

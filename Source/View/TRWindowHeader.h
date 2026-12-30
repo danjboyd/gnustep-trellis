@@ -99,10 +99,13 @@ typedef NS_ENUM(NSInteger, TRHeaderPlacement) {
 
 /* How its search is shown (unreleased). */
 typedef NS_ENUM(NSInteger, TRHeaderSearchPresentation) {
-  TRHeaderSearchAbsent = 0,       /* no search shown: none in the header, or the header isn't in a window */
-  TRHeaderSearchInline,           /* the field, in the bar, the toolbar or the title bar's accessory */
+  TRHeaderSearchAbsent = 0,       /* no search shown: none in the header, the header isn't in a window, or
+                                     the toolbar moved the field into its overflow with no searchFieldItem
+                                     to open (no entry there opens it) */
+  TRHeaderSearchInline,           /* the field, shown in the bar, the toolbar or the title bar's accessory */
   TRHeaderSearchButton,           /* its button, shown (the field opens in a panel under it) */
-  TRHeaderSearchOverflow          /* its button, in the bar's more menu */
+  TRHeaderSearchOverflow          /* in a more menu: the bar's (its button), or the toolbar's own overflow
+                                     (an entry that opens the search panel; needs searchFieldItem) */
 };
 
 /* Posted (object: the header, no userInfo) once at the end of a run-loop

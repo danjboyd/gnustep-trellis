@@ -1252,8 +1252,19 @@ NSString * const TRWindowHeaderPresentationDidChangeNotification = @"TRWindowHea
   if (_headerBar != nil)
     return _headerBar->_laying ? _settledSearch : [self tr_searchInBar: _headerBar field: field button: button];
   if (field != nil && _titlebarItem == field) return TRHeaderSearchInline;
+  /* What a user can reach after layout: Inline only while the toolbar
+     shows the field; when it has moved the field into its own overflow,
+     Overflow if that menu's entry opens the search (a search field item
+     to open in the panel), else nothing reaches it. */
   for (NSUInteger i = 0; i < [_items count]; i++)
-    if (_items[i] == field && [_order containsObject: [self tr_identifierForItem: i]]) return TRHeaderSearchInline;
+    if (_items[i] == field && [_order containsObject: [self tr_identifierForItem: i]])
+      {
+        /* A toolbar not laid out yet (no visible items: before the window
+           is first shown) hasn't moved anything into its overflow. */
+        BOOL laidOut = ![_toolbar respondsToSelector: @selector(visibleItems)] || [[_toolbar visibleItems] count] > 0;
+        if (!laidOut || [self tr_toolbarShowsItem: field]) return TRHeaderSearchInline;
+        return _searchFieldItem != nil ? TRHeaderSearchOverflow : TRHeaderSearchAbsent;
+      }
   for (NSUInteger i = 0; i < [_items count]; i++)
     if (_items[i] == button && [_order containsObject: [self tr_identifierForItem: i]]) return TRHeaderSearchButton;
   return TRHeaderSearchAbsent;
@@ -1416,6 +1427,12 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
 
 /* header-search="button": the field opens under the search button. */
 - (BOOL)searchShown { return _searchPanel != nil && [_searchPanel isVisible]; }
+
+/* The toolbar's overflow menu entry for a search it moved out of the bar. */
+- (void)tr_searchFromOverflowMenu:(id)sender
+{
+  [self showSearch: sender];
+}
 
 - (void)tr_searchButtonPressed:(id)sender
 {
@@ -1949,6 +1966,8 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   /* Out of the window (GNUstep's overflow detaches it) or not among the
      toolbar's visible items. */
   BOOL stranded = i != NSNotFound && !([_items[i] window] == w && [self tr_toolbarShowsItem: _items[i]]);
+  /* The toolbar may have moved the search into its overflow or back. */
+  [self tr_queuePresentationCheck];
   if (!stranded)
     {
       [self tr_keyItemsMayHaveChanged];
@@ -2200,6 +2219,16 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   else
     [it setLabel: label ?: @""];
   [it setView: v];
+  if ([_kinds[i] isEqualToString: @"search"] && _searchFieldItem != nil)
+    {
+      /* The toolbar's overflow menu entry for the search: it opens the
+         search (the panel), titled even when the bar shows no captions. */
+      NSString *title = [label length] ? label
+        : [[NSBundle bundleForClass: [TRWindowHeader class]] localizedStringForKey: @"Search" value: @"Search" table: @"Trellis"];
+      NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle: title action: @selector(tr_searchFromOverflowMenu:) keyEquivalent: @""];
+      [mi setTarget: self];
+      [it setMenuFormRepresentation: mi];
+    }
 #ifdef GNUSTEP
   /* Its natural size, with one device pixel of width slack in the
      maximum: at a 2x user scale GNUstep's toolbar rounded a fixed-width

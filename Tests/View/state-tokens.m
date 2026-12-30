@@ -155,10 +155,10 @@ int main(void)
       TRBoxView *tb = Load(@"<column><tag kind=\"success\">Done</tag><tag kind=\"warning\">Late</tag>"
                            @"<tag kind=\"error\">Failed</tag><tag kind=\"accent\">New</tag></column>");
       NSTextField *done = Label(tb, @"Done"), *late = Label(tb, @"Late"), *failed = Label(tb, @"Failed"), *nw = Label(tb, @"New");
-      Expect("tag success: --tr-state-success-tint-text", !fallbackTag || done && Same([done textColor], Token(@"--tr-state-success-tint-text")));
-      Expect("tag warning: --tr-state-warning-tint-text", !fallbackTag || late && Same([late textColor], Token(@"--tr-state-warning-tint-text")));
-      Expect("tag error: --tr-state-error-tint-text", !fallbackTag || failed && Same([failed textColor], Token(@"--tr-state-error-tint-text")));
-      Expect("tag accent stays solid: --tr-state-accent-text", !fallbackTag || nw && Same([nw textColor], Token(@"--tr-state-accent-text")));
+      Expect("tag success: --tr-state-success-tint-text", !fallbackTag || (done && Same([done textColor], Token(@"--tr-state-success-tint-text"))));
+      Expect("tag warning: --tr-state-warning-tint-text", !fallbackTag || (late && Same([late textColor], Token(@"--tr-state-warning-tint-text"))));
+      Expect("tag error: --tr-state-error-tint-text", !fallbackTag || (failed && Same([failed textColor], Token(@"--tr-state-error-tint-text"))));
+      Expect("tag accent stays solid: --tr-state-accent-text", !fallbackTag || (nw && Same([nw textColor], Token(@"--tr-state-accent-text"))));
 
       /* A theme's pack sets them, and documents and the tag follow. */
       TRRolePack *p = [TRRolePack packWithComponentsString:

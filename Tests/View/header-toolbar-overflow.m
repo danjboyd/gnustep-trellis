@@ -22,6 +22,14 @@
       the size it had there;
    P2 the panel's close didn't give the field the keyboard;
    P3 the panel reopens and its field takes the keyboard.
+   At W2 and W3 (after a panel round):
+   F1 the field shows in the toolbar again;
+   F2 it is usable there: focused, typed text reaches it.
+   S  a control that had the keyboard and goes to the overflow on a
+      narrowing (the more menu, at 1200 -> 760) doesn't keep it unseen,
+      and the next Tab reaches a shown control or the body.
+   TRSCALE in the environment pins GSScaleFactor in the argument domain
+   before NSApplication starts (the command-line flag didn't apply).
    Whether GNUstep's own overflow menu reaches a view item is not
    tested (unknown). Prints HEADERTOOLBAR OK. */
 #import <AppKit/AppKit.h>
@@ -152,6 +160,62 @@ static void ResizeKeepsFocus(const char *step, CGFloat W, NSView *title)
   Expect(what, !Shown(title) || Responder(gW) == title);
 }
 
+static void FieldUsable(const char *step, TRWindowHeader *hdr, NSView *field, NSView *body)
+{
+  char what[200];
+  snprintf(what, sizeof what, "%s F1: the search field shows in the toolbar again", step);
+  Expect(what, Shown(field));
+  [gW makeFirstResponder: body];
+  [hdr showSearch: nil];
+  Settle();
+  id r = Responder(gW);
+  BOOL focused = ![hdr searchShown] && r == field;
+  NSText *ed = [gW fieldEditor: NO forObject: field];
+  if (focused && ed != nil && [ed delegate] == (id)field)
+    {
+      [ed setString: @""];
+      [ed insertText: @"q7"];
+    }
+  NSString *v = [(NSTextField *)field stringValue];
+  NSString *e = ed ? [ed string] : nil;
+  printf("     %s F2: focused %d, editor %s, field \"%s\", editor text \"%s\"\n", step, focused,
+         ed ? ([ed delegate] == (id)field ? "the field's" : "other") : "none", [v UTF8String], e ? [e UTF8String] : "");
+  snprintf(what, sizeof what, "%s F2: the restored field takes the keyboard and typed text", step);
+  Expect(what, focused && ed != nil && [ed delegate] == (id)field && [e isEqualToString: @"q7"]);
+  [ed setString: @""];
+  [gW makeFirstResponder: body];
+}
+
+static void StrandCheck(const char *step, NSView *more, NSView *body, NSArray *controls)
+{
+  char what[200];
+  unichar tab = '\t';
+  NSString *ts = [NSString stringWithCharacters: &tab length: 1];
+  Width(1200);
+  BOOL had = [gW makeFirstResponder: more] && Responder(gW) == more;
+  Width(760);
+  id r = Responder(gW);
+  NSView *c = Owning(r, controls);
+  printf("     %s S: more focused at 1200 %d; at 760 more shown %d, responder %s\n", step, had, Shown(more),
+         c ? [[c identifier] UTF8String] : [NSStringFromClass([r class]) UTF8String]);
+  if (!had || Shown(more))
+    {
+      printf("UNSUPPORTED %s S: the more menu %s\n", step, had ? "still shows at 760" : "didn't take the keyboard at 1200");
+      gFail++;
+      return;
+    }
+  snprintf(what, sizeof what, "%s S: the overflowed more menu doesn't keep the keyboard unseen", step);
+  Expect(what, c == nil || Shown(c));
+  [gW sendEvent: [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                              windowNumber: [gW windowNumber] context: nil characters: ts
+               charactersIgnoringModifiers: ts isARepeat: NO keyCode: 23]];
+  r = Responder(gW);
+  c = Owning(r, controls);
+  printf("     %s S: after Tab, responder %s\n", step, c ? [[c identifier] UTF8String] : r == body ? "body" : [NSStringFromClass([r class]) UTF8String]);
+  snprintf(what, sizeof what, "%s S: the next Tab reaches a shown control or the body", step);
+  Expect(what, r == body || (c != nil && Shown(c)));
+}
+
 static void PanelRound(const char *step, TRWindowHeader *hdr, NSView *field, NSView *body)
 {
   char what[200];
@@ -179,10 +243,15 @@ int main(void)
 {
   @autoreleasepool
     {
+      const char *sc = getenv("TRSCALE");
+      NSMutableDictionary *args = [NSMutableDictionary dictionaryWithObject: @"tbo" forKey: @"TrellisRolePack"];
+      if (sc && *sc) args[@"GSScaleFactor"] = [NSString stringWithUTF8String: sc];
+      [[NSUserDefaults standardUserDefaults] setVolatileDomain: args forName: NSArgumentDomain];
       [NSApplication sharedApplication];
       [NSApp finishLaunching];
       NSError *pe = nil;
-      [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"tbo"} forName: NSArgumentDomain];
+      printf("     scale pin: %s; defaults GSScaleFactor %s\n", sc && *sc ? sc : "(none)",
+             [[[[NSUserDefaults standardUserDefaults] objectForKey: @"GSScaleFactor"] description] UTF8String] ?: "(none)");
       TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
         @"<components roles-version=\"%ld\" header-search=\"auto\"></components>", (long)TRRolesVersion] name: @"tbo" error: &pe];
       [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];
@@ -237,12 +306,15 @@ int main(void)
       [hdr showSearch: nil];
       Settle();
       Expect("W2 1200 W: -showSearch: focuses the field in the toolbar, no panel", ![hdr searchShown] && Responder(gW) == field);
+      FieldUsable("W2", hdr, field, body);
 
       ResizeKeepsFocus("N2", 760, title);
       PanelRound("N2", hdr, field, body);
       TabWalk("N2 after the panel", 760, body, controls);
       ResizeKeepsFocus("W3", 1200, title);
       TabWalk("W3", 1200, body, controls);
+      FieldUsable("W3", hdr, field, body);
+      StrandCheck("S", more, body, controls);
 
       [gW setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
       [gW close];

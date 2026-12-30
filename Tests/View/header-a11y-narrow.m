@@ -2,7 +2,9 @@
    it narrows (headless). AIManager Next's header (a long title menu, a
    start view-switcher, a search field, a "New card" primary, an end more
    menu), header-search="auto", at 760, 720, 480, 420 and 360 pt. Run at
-   -GSScaleFactor 1, 1.5 and 2.
+   scale 1, 1.5 and 2: TRSCALE in the environment pins GSScaleFactor in
+   the argument domain before NSApplication starts (the command-line
+   flag didn't apply); the scale in effect is printed.
    Three fixtures:
    - HC: a theme that hosts the header (the window answers
      -setGSThemeTitlebarHeaderView:), the search in slot="center";
@@ -525,10 +527,22 @@ int main(void)
 {
   @autoreleasepool
     {
+      const char *sc = getenv("TRSCALE");
+      NSMutableDictionary *args = [NSMutableDictionary dictionaryWithObject: @"a11y" forKey: @"TrellisRolePack"];
+      if (sc && *sc) args[@"GSScaleFactor"] = [NSString stringWithUTF8String: sc];
+      [[NSUserDefaults standardUserDefaults] setVolatileDomain: args forName: NSArgumentDomain];
       [NSApplication sharedApplication];
       [NSApp finishLaunching];
       NSError *pe = nil;
-      [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"a11y"} forName: NSArgumentDomain];
+      {
+        NSWindow *probe = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 100) styleMask: NSWindowStyleMaskTitled
+                                                        backing: NSBackingStoreBuffered defer: NO];
+        printf("     scale pin: %s; defaults GSScaleFactor %s; a 400 pt window's userSpaceScaleFactor %.2f\n", sc && *sc ? sc : "(none)",
+               [[[[NSUserDefaults standardUserDefaults] objectForKey: @"GSScaleFactor"] description] UTF8String] ?: "(none)",
+               [probe userSpaceScaleFactor]);
+        [probe setReleasedWhenClosed: NO];
+        [probe close];
+      }
       TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
         @"<components roles-version=\"%ld\" header-search=\"auto\"></components>", (long)TRRolesVersion] name: @"a11y" error: &pe];
       [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];

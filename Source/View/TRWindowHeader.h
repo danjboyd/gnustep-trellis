@@ -105,7 +105,10 @@ typedef NS_ENUM(NSInteger, TRHeaderSearchPresentation) {
   TRHeaderSearchInline,           /* the field, shown in the bar, the toolbar or the title bar's accessory */
   TRHeaderSearchButton,           /* its button, shown (the field opens in a panel under it) */
   TRHeaderSearchOverflow          /* in a more menu: the bar's (its button), or the toolbar's own overflow
-                                     (an entry that opens the search panel; needs searchFieldItem) */
+                                     (an entry that opens the search panel; needs searchFieldItem).
+                                     Read from the toolbar's layout only while its window is
+                                     visible: before it's first shown, and while it's hidden
+                                     again, a toolbar search reads Inline. */
 };
 
 /* Posted (object: the header, no userInfo) once at the end of a run-loop

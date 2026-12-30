@@ -1261,7 +1261,10 @@ NSString * const TRWindowHeaderPresentationDidChangeNotification = @"TRWindowHea
       {
         /* Before the window is first shown its toolbar hasn't laid out
            or moved anything into its overflow. Once shown, visibleItems
-           is the truth, even empty (everything overflowed). */
+           is the truth, even empty (everything overflowed). Limitation:
+           a window hidden again (ordered out, miniaturized) isn't
+           visible either, so while hidden a search in the toolbar's
+           overflow reads Inline; it reads Overflow again once shown. */
         BOOL laidOut = [_installed isVisible];
         if (!laidOut || [self tr_toolbarShowsItem: field]) return TRHeaderSearchInline;
         return _searchFieldItem != nil ? TRHeaderSearchOverflow : TRHeaderSearchAbsent;

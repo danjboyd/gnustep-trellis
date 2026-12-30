@@ -1403,7 +1403,12 @@ static NSString *const kTRFallbackRoles =
   @"</component>\n"
   @"</components>\n";
 
-NSString *TRFallbackRolesSource(void) { return kTRFallbackRoles; }
+/* Trellis's own tests only: a fallback source to use instead, set before
+   anything loads (fallback-recursion gives a component a kind). */
+static NSString *gTRFallbackRolesOverride;
+void TRSetFallbackRolesSourceForTesting(NSString *source) { gTRFallbackRolesOverride = [source copy]; }
+
+NSString *TRFallbackRolesSource(void) { return gTRFallbackRolesOverride ?: kTRFallbackRoles; }
 
 /* Parsed once, for the roles' props here and for the fallback pack
    (TRRolePack): it was parsed twice at launch (mail-client). */
@@ -1413,7 +1418,7 @@ TRMarkupDocument *TRFallbackRolesDocument(void)
   static dispatch_once_t once;
   dispatch_once(&once, ^{
     NSError *err = nil;
-    doc = [TRMarkupDocument documentWithString: kTRFallbackRoles name: @"Trellis fallback roles" error: &err];
+    doc = [TRMarkupDocument documentWithString: TRFallbackRolesSource() name: @"Trellis fallback roles" error: &err];
   });
   return doc;
 }

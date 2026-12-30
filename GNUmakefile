@@ -383,6 +383,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented-height.m -o obj/gui-tests/segmented-height $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/action-bar.m -o obj/gui-tests/action-bar $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/word-keys.m -o obj/gui-tests/word-keys $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/fallback-recursion.m -o obj/gui-tests/fallback-recursion $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-dealloc.m -o obj/gui-tests/textarea-dealloc $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/draw-leaks.m -o obj/gui-tests/draw-leaks $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled.m -o obj/gui-tests/disabled $(GUI_TEST_LIBS)
@@ -863,6 +864,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/segmented-height-adwaita.log | grep -E "^FAIL|SEGHEIGHT"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/word-keys > obj/gui-tests/word-keys.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/word-keys.log | grep -E "^FAIL|WORDKEYS"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/fallback-recursion > obj/gui-tests/fallback-recursion.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/fallback-recursion.log | grep -E "^FAIL|FALLBACKRECURSION" || { echo "FAIL fallback-recursion: no result line (crashed?)"; status=1; }; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-dealloc > obj/gui-tests/textarea-dealloc.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/textarea-dealloc.log | grep -E "^FAIL|TEXTAREADEALLOC"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-view 2>&1 | head -c 20000 > obj/gui-tests/tab-view.log; \

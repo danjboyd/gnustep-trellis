@@ -145,6 +145,8 @@ TR_EXTERN NSArray<NSDictionary<NSString *, id> *> *TRRolesFindings(TRMarkupDocum
    props are the roles' schema. TRRolePropsSchema() is that schema, for
    checking role props without AppKit; TRLabelKinds() the label type ramp. */
 TR_EXTERN NSString *TRFallbackRolesSource(void);
+/* For Trellis's own tests only; call before anything loads. */
+TR_EXTERN void TRSetFallbackRolesSourceForTesting(NSString *source);
 TR_EXTERN TRElementSchema *TRRolePropsSchema(void);
 /* The fallback pack's source, parsed once (since 0.14): its props here,
    its components in TRRolePack. Read-only. */

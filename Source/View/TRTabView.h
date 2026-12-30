@@ -31,6 +31,16 @@
      The default shortcut modifier (Command, Ctrl on GNUstep) with
      PageUp/PageDown selects the previous or next tab from anywhere
      inside the view.
+   - Reordering (allowsReordering, default YES): drag a tab along the
+     strip (Escape while dragging puts it back), Shift with Left/Right in
+     the strip (mirrored right to left) or Shift with Home/End, or the
+     shortcut modifier with Shift and PageUp/PageDown from anywhere inside.
+     A move keeps the selection, the keyboard and every view as they were;
+     the delegate hears of it once, when it's done.
+   - Saved layout: layoutState is a property list (the order and the
+     selected tab) an app can keep; restoreLayoutState: puts it back,
+     ignoring tabs it doesn't have and keeping new tabs after the listed
+     ones. A state it can't read changes nothing and returns NO.
    - Focus: each tab remembers what had the keyboard inside it; a click
      on a tab gives the keyboard back to that, else to the tab view's
      first key view. Keyboard selection in the strip keeps the keyboard
@@ -63,6 +73,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)tabView:(TRTabView *)tabView didCloseTabWithIdentifier:(NSString *)identifier view:(NSView *)view;
 /* The "+" button. The delegate adds the tab (and usually selects it). */
 - (void)tabViewAddTab:(TRTabView *)tabView;
+/* After a tab moved (a drag that ended somewhere new, a key, or
+   -moveTabWithIdentifier:toIndex:): its new index. Not sent for a drag
+   Escape cancelled, or one that ended where it began. */
+- (void)tabView:(TRTabView *)tabView didMoveTabWithIdentifier:(NSString *)identifier toIndex:(NSUInteger)index;
 @end
 
 @interface TRTabView : NSView <TRSizeForWidth>
@@ -79,6 +93,24 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)removeTabWithIdentifier:(NSString *)identifier;
 /* As the close button does: asks the delegate. YES if it closed. */
 - (BOOL)closeTabWithIdentifier:(NSString *)identifier;
+
+/* index clamped to the last index. Keeps the selection, the keyboard
+   and every view; tells the delegate if the tab moved. */
+- (void)moveTabWithIdentifier:(NSString *)identifier toIndex:(NSUInteger)index;
+@property (nonatomic) BOOL allowsReordering;           /* default YES; drag and keys */
+
+/* { "version": 1, "order": [identifiers], "selected": identifier } (no
+   "selected" when there are no tabs). A property list: keep it in the
+   app's defaults or document. */
+@property (nonatomic, readonly) NSDictionary<NSString *, id> *layoutState;
+/* Puts a saved order and selection back. Identifiers this view doesn't
+   have are ignored; its tabs the state doesn't list keep their order,
+   after the listed ones; a "selected" it doesn't have keeps the current
+   selection. NO, changing nothing, for anything else: not a dictionary,
+   another version, an order that isn't a list of distinct strings, or a
+   "selected" that isn't a string. Restoring selects as code does (the
+   keyboard stays where it is unless it was in the old tab). */
+- (BOOL)restoreLayoutState:(NSDictionary<NSString *, id> *)state;
 
 - (nullable NSString *)titleForTabWithIdentifier:(NSString *)identifier;
 - (void)setTitle:(NSString *)title forTabWithIdentifier:(NSString *)identifier;

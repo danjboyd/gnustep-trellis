@@ -41,7 +41,16 @@
 - (void)tr_addPressed;
 - (void)tr_overflowPressedWithEvent:(NSEvent *)event;
 - (void)tr_layout;
+- (void)tr_moveItem:(TRTabItem *)item toIndex:(NSUInteger)index notify:(BOOL)notify;
+- (void)tr_moveSelectedBy:(NSInteger)delta;
+- (void)tr_moveSelectedToEnd:(BOOL)last;
 @end
+
+#ifdef GNUSTEP
+#define TR_DRAG_EVENTS (NSLeftMouseDraggedMask | NSLeftMouseUpMask | NSKeyDownMask)
+#else
+#define TR_DRAG_EVENTS (NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp | NSEventMaskKeyDown)
+#endif
 
 @interface TRTabStripView : NSView
 {
@@ -129,8 +138,54 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
       if (!it.shown || !NSPointInRect(p, it.frame)) continue;
       if (NSPointInRect(p, it.closeFrame)) { [_owner closeTabWithIdentifier: it.identifier]; return; }
       [_owner tr_selectItem: it byClick: YES];
+      if ([_owner allowsReordering] && [[_owner tr_items] count] > 1) [self tr_trackDrag: it from: e];
       return;
     }
+}
+
+/* Dragging a tab along the strip: past a neighbour's middle, it takes
+   that place (the middle rule doesn't flip back and forth between tabs
+   of different widths). Escape puts it back where it began. The
+   delegate hears once, at the end, if it moved. */
+- (void)tr_trackDrag:(TRTabItem *)it from:(NSEvent *)down
+{
+  NSPoint start = [self convertPoint: [down locationInWindow] fromView: nil];
+  NSUInteger origin = [[_owner tr_items] indexOfObjectIdenticalTo: it];
+  BOOL dragging = NO, cancelled = NO;
+  for (;;)
+    {
+      NSEvent *e = [NSApp nextEventMatchingMask: TR_DRAG_EVENTS untilDate: [NSDate distantFuture]
+                                         inMode: NSEventTrackingRunLoopMode dequeue: YES];
+      if (e == nil) break;
+      if ([e type] == NSEventTypeKeyDown)
+        {
+          NSString *s = [e charactersIgnoringModifiers];
+          if ([s length] && [s characterAtIndex: 0] == 0x1b) { cancelled = YES; break; }
+          continue;
+        }
+      if ([e type] == NSEventTypeLeftMouseUp) break;
+      NSPoint p = [self convertPoint: [e locationInWindow] fromView: nil];
+      if (!dragging && fabs(p.x - start.x) < 4) continue;
+      dragging = YES;
+      NSArray<TRTabItem *> *items = [_owner tr_items];
+      NSMutableArray<TRTabItem *> *others = [items mutableCopy];
+      [others removeObjectIdenticalTo: it];
+      BOOL rtl = [_owner tr_isRightToLeft];
+      NSUInteger at = NSNotFound, lastShown = NSNotFound;
+      for (NSUInteger k = 0; k < [others count]; k++)
+        {
+          TRTabItem *o = others[k];
+          if (!o.shown) continue;
+          lastShown = k;
+          CGFloat mid = NSMidX(o.frame);
+          if (at == NSNotFound && (rtl ? p.x > mid : p.x < mid)) at = k;
+        }
+      if (at == NSNotFound) at = lastShown == NSNotFound ? [others count] : lastShown + 1;
+      if (at != [items indexOfObjectIdenticalTo: it]) [_owner tr_moveItem: it toIndex: at notify: NO];
+    }
+  NSUInteger now = [[_owner tr_items] indexOfObjectIdenticalTo: it];
+  if (cancelled) { if (now != origin) [_owner tr_moveItem: it toIndex: origin notify: NO]; return; }
+  if (dragging && now != origin) [_owner tr_moveItem: it toIndex: now notify: YES];
 }
 
 - (void)keyDown:(NSEvent *)e
@@ -138,6 +193,16 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   NSString *s = [e charactersIgnoringModifiers];
   unichar c = [s length] ? [s characterAtIndex: 0] : 0;
   BOOL rtl = [_owner tr_isRightToLeft];
+  BOOL shift = ([e modifierFlags] & NSEventModifierFlagShift) != 0;
+  if (shift && [_owner allowsReordering])
+    switch (c)
+      {
+        case NSLeftArrowFunctionKey: [_owner tr_moveSelectedBy: rtl ? 1 : -1]; return;
+        case NSRightArrowFunctionKey: [_owner tr_moveSelectedBy: rtl ? -1 : 1]; return;
+        case NSHomeFunctionKey: [_owner tr_moveSelectedToEnd: NO]; return;
+        case NSEndFunctionKey: [_owner tr_moveSelectedToEnd: YES]; return;
+        default: break;
+      }
   switch (c)
     {
       case NSLeftArrowFunctionKey: [_owner tr_selectOffset: rtl ? 1 : -1]; return;
@@ -280,6 +345,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 {
   if ((self = [super initWithFrame: frame]) == nil) return nil;
   _items = [NSMutableArray array];
+  _allowsReordering = YES;
   _minimumTabWidth = 96;
   _maximumTabWidth = 200;
   _strip = [[TRTabStripView alloc] initWithFrame: NSZeroRect];
@@ -438,6 +504,74 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
   return YES;
 }
 
+/* ---- Moving and saved layout ---- */
+
+/* Nothing but the order changes: the selection, the keyboard and the
+   views stay. */
+- (void)tr_moveItem:(TRTabItem *)it toIndex:(NSUInteger)index notify:(BOOL)notify
+{
+  NSUInteger from = [_items indexOfObjectIdenticalTo: it];
+  if (from == NSNotFound || [_items count] == 0) return;
+  NSUInteger to = MIN(index, [_items count] - 1);
+  if (to != from)
+    {
+      [_items removeObjectAtIndex: from];
+      [_items insertObject: it atIndex: to];
+      [self tr_layout];
+    }
+  if (notify && to != from && [_delegate respondsToSelector: @selector(tabView:didMoveTabWithIdentifier:toIndex:)])
+    [_delegate tabView: self didMoveTabWithIdentifier: it.identifier toIndex: to];
+}
+
+- (void)moveTabWithIdentifier:(NSString *)identifier toIndex:(NSUInteger)index
+{
+  TRTabItem *it = [self tr_item: identifier];
+  if (it) [self tr_moveItem: it toIndex: index notify: YES];
+}
+
+- (void)tr_moveSelectedBy:(NSInteger)delta
+{
+  if (_selected == nil) return;
+  NSInteger i = (NSInteger)[_items indexOfObjectIdenticalTo: _selected] + delta;
+  if (i < 0 || i >= (NSInteger)[_items count]) return;   /* no wrapping */
+  [self tr_moveItem: _selected toIndex: (NSUInteger)i notify: YES];
+}
+
+- (void)tr_moveSelectedToEnd:(BOOL)last
+{
+  if (_selected) [self tr_moveItem: _selected toIndex: last ? [_items count] - 1 : 0 notify: YES];
+}
+
+- (NSDictionary<NSString *, id> *)layoutState
+{
+  NSMutableDictionary *d = [@{ @"version": @1, @"order": [self tabIdentifiers] } mutableCopy];
+  if (_selected) d[@"selected"] = _selected.identifier;
+  return d;
+}
+
+- (BOOL)restoreLayoutState:(NSDictionary<NSString *, id> *)state
+{
+  if (![state isKindOfClass: [NSDictionary class]] || ![state[@"version"] isEqual: @1]) return NO;
+  NSArray *order = state[@"order"];
+  if (![order isKindOfClass: [NSArray class]]) return NO;
+  NSMutableSet *seen = [NSMutableSet set];
+  for (id x in order)
+    {
+      if (![x isKindOfClass: [NSString class]] || [seen containsObject: x]) return NO;
+      [seen addObject: x];
+    }
+  id sel = state[@"selected"];
+  if (sel != nil && ![sel isKindOfClass: [NSString class]]) return NO;
+  NSMutableArray<TRTabItem *> *now = [NSMutableArray array];
+  for (NSString *ident in order) { TRTabItem *it = [self tr_item: ident]; if (it) [now addObject: it]; }
+  for (TRTabItem *it in _items) if ([now indexOfObjectIdenticalTo: it] == NSNotFound) [now addObject: it];
+  [_items setArray: now];
+  [self tr_layout];
+  TRTabItem *want = sel ? [self tr_item: sel] : nil;
+  if (want && want != _selected) [self tr_selectItem: want byClick: NO];
+  return YES;
+}
+
 - (void)setTitle:(NSString *)title forTabWithIdentifier:(NSString *)identifier
 {
   TRTabItem *it = [self tr_item: identifier];
@@ -528,6 +662,12 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
       && [_items count] > 1 && (TRFocusInside(w, self) || [w firstResponder] == _strip))
     {
       [self tr_selectOffset: c == NSPageUpFunctionKey ? -1 : 1];
+      return YES;
+    }
+  if (m == (NSEventModifierFlagCommand | NSEventModifierFlagShift) && (c == NSPageUpFunctionKey || c == NSPageDownFunctionKey)
+      && _allowsReordering && [_items count] > 1 && (TRFocusInside(w, self) || [w firstResponder] == _strip))
+    {
+      [self tr_moveSelectedBy: c == NSPageUpFunctionKey ? -1 : 1];
       return YES;
     }
   return [super performKeyEquivalent: e];

@@ -1687,7 +1687,34 @@ static TRFloat TRRoundToGrid(TRFloat v, TRFloat scale, BOOL forceCeil, BOOL forc
   return scaled / scale;
 }
 
+/* The root's real edge: the view that holds the tree may end between two
+   device pixels (a toolbar item 217.5 wide at 2x, a form row 493.5 wide at
+   1.5x). A box that fits inside the root isn't rounded past that edge, or
+   its own edge is clipped (Vault, 0.13.7). Passed down, not kept in a
+   global, so a tree laid out while another rounds keeps its own edge. */
+typedef struct { TRFloat maxX, maxY; } TRRoundEdge;
+
+static void TRRoundTreeWithin(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale, TRRoundEdge edge);
+
 void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale)
+{
+  TRRect r = node->_rawFrame;
+  TRRoundEdge edge = { parentAbsX + r.x + r.width, parentAbsY + r.y + r.height };
+  TRRoundTreeWithin(node, parentAbsX, parentAbsY, scale, edge);
+}
+
+/* Pulls a rounded far edge back to the root's edge when the unrounded box
+   fits inside it, within a thousandth of a device pixel. */
+static TRFloat TRClampToEdge(TRFloat roundedStart, TRFloat size, TRFloat rawEnd, TRFloat limit, TRFloat scale)
+{
+  if (!isfinite(limit) || scale <= 0) return size;
+  TRFloat tol = 0.001 / scale;
+  if (rawEnd <= limit + tol && roundedStart + size > limit + tol)
+    return MAX(0, limit - roundedStart);
+  return size;
+}
+
+static void TRRoundTreeWithin(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale, TRRoundEdge edge)
 {
   TRRect r = node->_rawFrame;
   TRFloat absX = parentAbsX + r.x, absY = parentAbsY + r.y;
@@ -1714,8 +1741,14 @@ void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat s
               - TRRoundToGrid(absX, scale, NO, text);
       f.height = TRRoundToGrid(absY + r.height, scale, text && fracH, text && !fracH)
                - TRRoundToGrid(absY, scale, NO, text);
+      /* Text keeps its rounded-up size (its last word isn't cut off). */
+      if (!text)
+        {
+          f.width = TRClampToEdge(TRRoundToGrid(absX, scale, NO, NO), f.width, absX + r.width, edge.maxX, scale);
+          f.height = TRClampToEdge(TRRoundToGrid(absY, scale, NO, NO), f.height, absY + r.height, edge.maxY, scale);
+        }
       node->_frame = f;
     }
   for (TRNode *c in node->_children)
-    TRRoundTree(c, absX, absY, scale);
+    TRRoundTreeWithin(c, absX, absY, scale, edge);
 }

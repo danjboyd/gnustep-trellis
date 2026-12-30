@@ -3,6 +3,18 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.1 (unreleased)
+
+On v0.14.0: apps' reports and small additions. Nothing removed or renamed.
+
+- **Added (aimanager-chat):** code tokens `--tr-code-fill` and `--tr-mono-font-family`; inline `<code>` uses both, and a pack's own values come first. `<code-block>`: code as written (no wrapping or markup inside), on the code fill, with a Copy button. Role properties now reach parts inside a `<scroll>`.
+- **Added (aimanager):** a text view that handles Ctrl+Left/Right or Ctrl+Home/End in its own `-keyDown:` can ask for them with `-tr_wantsKeyDownFirst:` (TRLoader.h). On GNUstep, Trellis otherwise sends those keys to the text view with the keyboard as word and document moves (`-doCommandBySelector:`), so its `-keyDown:` never sees them. For a text field, the field editor asks the field. Cocoa doesn't remap these keys. Test word-keys.
+- **Added (cocoa-terminal):** `make install` writes `trellis.pc` and `trellis-engine.pc` to the installation domain's `Libraries/pkgconfig`, for CMake and other builds (docs/building.md). Test check-pkgconfig.sh (make check).
+- **Fixed (aimanager-chat):** the first load of a document could die with SIGILL when the fallback role pack had a component using a kind: building the pack asked for the active packs, which included the pack being built. Test fallback-recursion.
+- **Fixed (aimanager-chat):** trellis-lint reported the same id in two `<component>`s of a pack as a duplicate. Each component is its own id scope.
+- **Fixed (Workforce):** `scripts/env.sh` warned falsely when the toolchain's GNUstep folder is a symbolic link.
+- **Test harness (aimanager-colleague-agent):** `scripts/run-headless.sh` lets Xvfb pick a free display (`-displayfd`), so runs started at the same moment no longer share one; without `-displayfd` it scans from :90 as before and takes a number only when the lock file names its own server. Displays now start from the lowest free number. Test check-run-headless.sh (check-gui).
+
 ## 0.14.0 (2026-12-30)
 
 On v0.13.7: chat tabs for aimanager-next (#14185/#14190). The 0.14

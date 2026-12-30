@@ -179,14 +179,19 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
       NSPoint p = [self convertPoint: [e locationInWindow] fromView: nil];
       if (!dragging && fabs(p.x - start.x) < 4 && fabs(p.y - start.y) < 4) continue;
       dragging = YES;
-      /* Well off the strip, with somewhere else to go: the tab goes back
-         to its place here and the area shows where it would land. */
-      BOOL off = target != nil && (p.y < -12 || p.y > NSHeight([self bounds]) + 12);
+      /* Well off the strip (above, below, or past either end: another
+         group's strip can sit at the same height), with somewhere else to
+         go: the tab goes back to its place here and the area shows where
+         it would land. p is in this strip's coordinates. */
+      NSRect sb = [self bounds];
+      BOOL off = target != nil && (p.y < NSMinY(sb) - 12 || p.y > NSMaxY(sb) + 12
+                                   || p.x < NSMinX(sb) - 12 || p.x > NSMaxX(sb) + 12);
       if (off != detached)
         {
           detached = off;
           NSUInteger here = [[_owner tr_items] indexOfObjectIdenticalTo: it];
           if (detached && here != origin) [_owner tr_moveItem: it toIndex: origin notify: NO];
+          if (!detached) [target tr_tabView: _owner dragTab: nil overWindowPoint: NSZeroPoint];   /* back on the strip: no hint */
         }
       if (detached) { [target tr_tabView: _owner dragTab: it.identifier overWindowPoint: last]; continue; }
       NSArray<TRTabItem *> *items = [_owner tr_items];

@@ -12,6 +12,10 @@
    D1 dragging c4's tab off its strip onto the right group's strip moves it
       there; dragging onto the right quarter of a group splits it;
    D2 such a drag cancelled with Escape changes nothing;
+   H1/H2 a tab dragged along the strips' row only (same height) onto the
+      other group's strip joins it, left to right and right to left, one
+      notice each; H3 along the row into the other strip and back: nothing
+      moves, no notice;
    C1 closing a group's last tab removes the group; the last group stays
       when it empties;
    L1 layoutState: isValidForFormat: printed beside a known-good string
@@ -24,7 +28,10 @@
       nothing;
    L3 a state with unknown ids drops them; unlisted tabs go to the first
       group;
-   T  after every step: each chat's text, selection and scroll are its own,
+   T  after every step: each chat's text, selection and scroll are its own
+      (three checks; each chat's selection, clip origin, document and
+      viewport sizes, scroll range and first visible character are printed
+      and compared with before S1),
       every view still lives in exactly one group, the keyboard is on the
       window or a shown view.
    Prints TABAREA OK. */
@@ -144,6 +151,35 @@ static BOOL NodeOK(id n, NSMutableArray *ids, int depth)
 
 static CGFloat ScrollY(NSString *i) { return NSMinY([[gSV[i] contentView] bounds]); }
 
+/* What a chat shows: selection, clip origin, document and viewport sizes,
+   the valid scroll range, and the first visible character and how far
+   its line starts above the viewport's top. */
+static NSString *Snap(NSString *i)
+{
+  NSTextView *tv = gTV[i];
+  NSClipView *cv = [gSV[i] contentView];
+  NSRect b = [cv bounds];
+  NSSize doc = [[gSV[i] documentView] frame].size;
+  CGFloat maxY = MAX(0, doc.height - NSHeight(b));
+  NSUInteger ch = NSNotFound;
+  CGFloat off = 0;
+  NSLayoutManager *lm = [tv layoutManager];
+  NSTextContainer *tc = [tv textContainer];
+  if (lm && tc && [[tv string] length])
+    {
+      NSPoint top = NSMakePoint(1, NSMinY(b) - [tv textContainerOrigin].y + 1);
+      NSUInteger g = [lm glyphIndexForPoint: top inTextContainer: tc];
+      ch = [lm characterIndexForGlyphAtIndex: g];
+      NSRect line = [lm lineFragmentRectForGlyphAtIndex: g effectiveRange: NULL];
+      off = NSMinY(b) - [tv textContainerOrigin].y - NSMinY(line);
+    }
+  NSRange sel = [tv selectedRange];
+  return [NSString stringWithFormat: @"sel %lu+%lu clip (%.1f,%.1f) doc %.1fx%.1f view %.1fx%.1f range 0..%.1f first char %ld off %.1f",
+          (unsigned long)sel.location, (unsigned long)sel.length, NSMinX(b), NSMinY(b), doc.width, doc.height,
+          NSWidth(b), NSHeight(b), maxY, ch == NSNotFound ? -1L : (long)ch, off];
+}
+static NSMutableDictionary<NSString *, NSString *> *gBase;
+
 /* Groups as "c1,c3|c2" with each group's selection starred. */
 static NSString *Shape(void)
 {
@@ -177,19 +213,31 @@ static void Show(const char *step)
 static void Invariants(const char *step)
 {
   char what[200];
-  BOOL own = YES, once = YES;
-  for (NSString *i in gTV)
+  BOOL text = YES, sel = YES, scroll = YES, once = YES;
+  for (NSString *i in [[gTV allKeys] sortedArrayUsingSelector: @selector(compare:)])
     {
-      if (![[gTV[i] string] isEqualToString: gText[i]]) own = NO;
-      if (!NSEqualRanges([gTV[i] selectedRange], [gSel[i] rangeValue])) own = NO;
-      if (fabs(ScrollY(i) - [gScroll[i] doubleValue]) >= 1) own = NO;
+      BOOL t = [[gTV[i] string] isEqualToString: gText[i]];
+      BOOL s = NSEqualRanges([gTV[i] selectedRange], [gSel[i] rangeValue]);
+      BOOL y = fabs(ScrollY(i) - [gScroll[i] doubleValue]) < 1;
+      NSString *now = Snap(i);
+      BOOL same = [now isEqualToString: gBase[i]];
+      printf("     %s %s: %s%s%s%s%s\n", step, [i UTF8String], [now UTF8String], same ? " (as before S1)" : " (CHANGED since before S1)",
+             t ? "" : " [text differs]", s ? "" : " [selection differs]", y ? "" : " [scroll differs]");
+      if (!same) printf("     %s %s before S1: %s\n", step, [i UTF8String], [gBase[i] UTF8String]);
+      if (!t) text = NO;
+      if (!s) sel = NO;
+      if (!y) scroll = NO;
       int n = 0;
       for (TRTabView *g in [gA groups]) if ([g viewForTabWithIdentifier: i] == gSV[i]) n++;
       BOOL inArea = [[gA tabIdentifiers] containsObject: i];
       if (inArea ? n != 1 : n != 0) once = NO;
     }
-  snprintf(what, sizeof what, "%s T: each chat's text, selection and scroll are its own", step);
-  Expect(what, own);
+  snprintf(what, sizeof what, "%s T: each chat's text is its own", step);
+  Expect(what, text);
+  snprintf(what, sizeof what, "%s T: each chat's selection is its own", step);
+  Expect(what, sel);
+  snprintf(what, sizeof what, "%s T: each chat's scroll is its own", step);
+  Expect(what, scroll);
   snprintf(what, sizeof what, "%s T: each view lives in exactly one group", step);
   Expect(what, once);
   id fr = [gW firstResponder];
@@ -234,6 +282,14 @@ int main(void)
           k++;
         }
       Show("setup");
+      gBase = [NSMutableDictionary dictionary];
+      for (NSString *i in ids) gBase[i] = Snap(i);
+      for (NSString *i in ids)
+        {
+          BOOL match = NSEqualRanges([gTV[i] selectedRange], [gSel[i] rangeValue]) && fabs(ScrollY(i) - [gScroll[i] doubleValue]) < 1;
+          printf("     before S1 %s: %s%s\n", [i UTF8String], [gBase[i] UTF8String],
+                 match ? "" : " (BASELINE MISMATCH: differs from what setup set)");
+        }
       Expect("setup: one group with all four", [[gA groups] count] == 1 && [[gA tabIdentifiers] isEqualToArray: ids]);
 
       /* S1 */
@@ -288,6 +344,52 @@ int main(void)
       Expect("M3: a group's only tab beside itself: NO, nothing changes, nobody told",
              !m3 && [Shape() isEqualToString: before] && gDel.changes == 0);
       Invariants("M3");
+
+      /* H1-H3: drags along the strips' row only (no vertical excursion):
+         another group's strip sits at the same height. */
+      {
+        TRTabView *lg = [gA groups][0], *rg = [gA groups][1];
+        NSString *lt = [[lg tabIdentifiers] lastObject], *rt = [[rg tabIdentifiers] firstObject];
+        NSRect a = [lg convertRect: [lg rectForTabWithIdentifier: lt] toView: gA];
+        NSRect rs = NSMakeRect(NSMinX([rg frame]), NSMinY([rg frame]), NSWidth([rg frame]), rg.stripHeight);
+        NSPoint h0 = NSMakePoint(NSMinX(a) + 12, NSMidY(a));
+        NSPoint hBack = h0;
+        gDel.changes = 0;
+        NSString *shape0 = Shape();
+        /* H3 first: into the right strip and back to where it began. */
+        Drag(h0, @[ [NSValue valueWithPoint: NSMakePoint(h0.x + 6, h0.y)], [NSValue valueWithPoint: NSMakePoint(NSMidX(rs), h0.y)],
+                    [NSValue valueWithPoint: NSMakePoint(hBack.x + 1, hBack.y)] ], NO);
+        Show("H3 out along the row and back");
+        Expect("H3: dragged along the row into another strip and back: nothing moves, nobody told",
+               [Shape() isEqualToString: shape0] && gDel.changes == 0);
+        Invariants("H3");
+        /* H1: left -> right along the row. */
+        gDel.changes = 0;
+        Drag(h0, @[ [NSValue valueWithPoint: NSMakePoint(h0.x + 6, h0.y)], [NSValue valueWithPoint: NSMakePoint(NSMidX(rs), h0.y)] ], NO);
+        Show("H1 left to right along the row");
+        Expect("H1: a tab dragged along the row onto the right strip joins that group; told once",
+               [[rg tabIdentifiers] containsObject: lt] && ![[lg tabIdentifiers] containsObject: lt] && gDel.changes == 1);
+        Invariants("H1");
+        /* H2: right -> left along the row (rt from the right strip onto the left strip). */
+        lg = [gA groupForTabWithIdentifier: [[gA groups][0] tabIdentifiers][0]];
+        rg = [gA groupForTabWithIdentifier: rt];
+        NSRect b2 = [rg convertRect: [rg rectForTabWithIdentifier: rt] toView: gA];
+        NSRect ls = NSMakeRect(NSMinX([lg frame]), NSMinY([lg frame]), NSWidth([lg frame]), lg.stripHeight);
+        NSPoint k0 = NSMakePoint(NSMinX(b2) + 12, NSMidY(b2));
+        gDel.changes = 0;
+        Drag(k0, @[ [NSValue valueWithPoint: NSMakePoint(k0.x - 6, k0.y)], [NSValue valueWithPoint: NSMakePoint(NSMaxX(ls) - 30, k0.y)] ], NO);
+        Show("H2 right to left along the row");
+        Expect("H2: a tab dragged along the row onto the left strip joins that group; told once",
+               [[[gA groupForTabWithIdentifier: rt] tabIdentifiers] containsObject: [[gA groups][0] tabIdentifiers][0]]
+               && gDel.changes == 1);
+        Invariants("H2");
+        /* Back to the shape D1 expects: everything as before H1. */
+        [gA moveTabWithIdentifier: rt toGroupOfTab: lt atIndex: 0];             /* back into the right group, first */
+        [gA moveTabWithIdentifier: lt toGroupOfTab: @"c1" atIndex: NSUIntegerMax]; /* back to the left group's end */
+        Pump();
+        Show("after H, restored");
+        Expect("H: the test's own moves put the shape back as before H", [Shape() isEqualToString: shape0]);
+      }
 
       /* D1: c4's tab onto the right group's strip, then c1 onto the right quarter of the right group. */
       TRTabView *left = [gA groups][0], *right = [gA groups][1];

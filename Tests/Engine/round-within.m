@@ -14,15 +14,20 @@
             pixel of, the root's width, including +-1 ulp) ends at or
             before the root's real width, within 0.001 device pixel;
      TEXT   a measured text leaf is never narrower than its content;
-     OVER   a box meant to overflow by 0.25 device pixel still ends past
-            the root's real width (the fit allowance hides no overflow);
+     SHRINK no box meant to fit loses a device pixel or more;
+     OVER   a box 0.25 device pixel past the root ends where normal rounding
+            puts it (no allowance hides it); one 1.25 device pixels past
+            ends past the root;
      NEST   a root laid out inside a measure block keeps its own children
             inside its own real width, and the outer siblings laid out
             after it keep theirs;
      NEXT   a second, independent root laid out afterwards with a smaller
             width is bounded by its own width, not the first one's.
    Observations (no assertion) are printed for widths just past the
-   allowance. Prints ROUNDWITHIN OK, or ROUNDWITHIN FAIL and exits 1.
+   allowance. A fixture that can't test its claim (ulp widths that don't
+   reach the engine distinct) is a SETUP FAIL, kept apart from the checks.
+   Prints ROUNDWITHIN OK (exit 0), ROUNDWITHIN FAIL (exit 1: checks failed)
+   or ROUNDWITHIN SETUP FAIL (exit 2).
 
    Copyright (C) 2026 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
@@ -31,7 +36,18 @@
 #import "TrellisEngine.h"
 #include <math.h>
 
-static int failures = 0;
+static int failures = 0, setupFailures = 0;
+
+/* A fixture that doesn't test what it claims: not a reproduced defect. */
+static void setupCheck(BOOL ok, NSString *what)
+{
+  if (!ok) setupFailures++;
+  printf("%s %s\n", ok ? "ok  " : "SETUP FAIL", [what UTF8String]);
+}
+
+/* Normal rounding of an edge at v points to the device grid, independent
+   of the engine. */
+static TRFloat NormalRound(TRFloat v, TRFloat s) { return floor(v * s + 0.5) / s; }
 
 static void check(BOOL ok, NSString *what)
 {
@@ -109,8 +125,14 @@ static void Cases(TRFloat s, TRFloat w)
     check(label.layoutFrame.width >= 61.37 - 1e-9,
           [NSString stringWithFormat: @"TEXT label at %gx, root %.17g: width %.17g, content 61.37", s, w, label.layoutFrame.width]);
   }
-  /* Explicit widths at the root's edge: exact, +-1 ulp, and within the
-     allowance (fit); 0.25 device pixel over (overflow kept). */
+  /* Explicit widths at the root's edge. Fit: exact, +-1 ulp, a gap, and
+     inside the allowance; each must also not shrink by a device pixel or
+     more. Overflow: +0.25 device pixel ends where normal rounding puts it
+     (no allowance hides it, and it may legitimately round back to the
+     edge); +1.25 device pixels always ends past the root. +0.002 px is an
+     observation. The ulp fixtures are first checked to reach the engine
+     as distinct widths (laid out unrounded), or the step is a setup
+     failure. */
   {
     struct { const char *name; TRFloat width; int kind; } fx[] = {
       { "exact", w, 0 },
@@ -118,21 +140,40 @@ static void Cases(TRFloat s, TRFloat w)
       { "+1 ulp", nextafter(w, INFINITY), 0 },
       { "-0.002 px (a gap)", w - 0.002 / s, 0 },
       { "+0.0005 px (inside the allowance)", w + 0.0005 / s, 0 },
-      { "+0.002 px (past the allowance)", w + 0.002 / s, 2 },
-      { "+0.25 px (meant to overflow)", w + 0.25 / s, 1 },
+      { "+0.002 px (past the allowance)", w + 0.002 / s, 3 },
+      { "+0.25 px", w + 0.25 / s, 1 },
+      { "+1.25 px (meant to overflow)", w + 1.25 / s, 2 },
     };
+    TRFloat raw[8];
+    for (size_t i = 0; i < sizeof fx / sizeof fx[0]; i++)
+      {
+        TRNode *root = Root(w, 0), *c = Box([NSString stringWithFormat: @"width: %@; height: 10px; flex-shrink: 0", Px(fx[i].width)]);
+        [root addChild: c]; Lay(root, w);
+        raw[i] = c.layoutFrame.width;
+      }
+    setupCheck(raw[1] < raw[0] && raw[0] < raw[2],
+               [NSString stringWithFormat: @"ulp fixtures reach the engine distinct at %gx, root %.17g: %.17g < %.17g < %.17g",
+                s, w, raw[1], raw[0], raw[2]]);
     for (size_t i = 0; i < sizeof fx / sizeof fx[0]; i++)
       {
         TRNode *root = Root(w, s);
         TRNode *c = Box([NSString stringWithFormat: @"width: %@; height: 10px; flex-shrink: 0", Px(fx[i].width)]);
         [root addChild: c]; Lay(root, w);
         TRFloat r = Right(root, c);
+        NSString *tag = [NSString stringWithFormat: @"explicit width %s at %gx, root %.17g: raw %.17g, ends at %.17g",
+                         fx[i].name, s, w, raw[i], r];
         if (fx[i].kind == 0)
-          Fits([NSString stringWithFormat: @"explicit width %s", fx[i].name], root, c, w, s);
+          {
+            check(r <= w + Allow(s), [@"FIT " stringByAppendingString: tag]);
+            check(r > raw[i] - 1.0 / s, [@"SHRINK less than a device pixel: " stringByAppendingString: tag]);
+          }
         else if (fx[i].kind == 1)
-          check(r > w, [NSString stringWithFormat: @"OVER explicit width %s at %gx, root %.17g: ends at %.17g", fx[i].name, s, w, r]);
+          check(fabs(r - NormalRound(raw[i], s)) <= Allow(s),
+                [NSString stringWithFormat: @"OVER %@ (normal rounding %.17g)", tag, NormalRound(raw[i], s)]);
+        else if (fx[i].kind == 2)
+          check(r > w, [@"OVER " stringByAppendingString: tag]);
         else
-          printf("obs  explicit width %s at %gx, root %.17g: ends at %.17g\n", fx[i].name, s, w, r);
+          printf("obs  %s\n", [tag UTF8String]);
       }
   }
   /* A root laid out inside a measure block, then a sibling after it. */
@@ -175,8 +216,11 @@ int main(void)
       for (size_t i = 0; i < sizeof scales / sizeof scales[0]; i++)
         for (size_t j = 0; j < sizeof widths / sizeof widths[0]; j++)
           Cases(scales[i], widths[j]);
-      printf(failures ? "ROUNDWITHIN FAIL (%d)\n" : "ROUNDWITHIN OK\n", failures);
+      if (setupFailures)
+        printf("ROUNDWITHIN SETUP FAIL (%d setup, %d checks)\n", setupFailures, failures);
+      else
+        printf(failures ? "ROUNDWITHIN FAIL (%d)\n" : "ROUNDWITHIN OK\n", failures);
       fflush(stdout);
-      return failures ? 1 : 0;
+      return setupFailures ? 2 : failures ? 1 : 0;
     }
 }

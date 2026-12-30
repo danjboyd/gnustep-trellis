@@ -4,6 +4,9 @@
    S1 moving c2 beside c1 at the right edge makes two groups side by side
       (c1,c3,c4 | c2), c2 selected in the new one, its text view keeps the
       keyboard;
+   P1 a press on an inactive tab in the other group selects it there,
+      shows only its view and gives its text view the keyboard; the
+      other group keeps its selection;
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
       group on its left; the emptied group goes and its space with it;
@@ -391,6 +394,45 @@ int main(void)
              && [[gs[1] tabIdentifiers] isEqualToArray: @[ @"c2" ]] && NSMinX([gs[1] frame]) > NSMaxX([gs[0] frame]) - 1
              && fabs(NSMinY([gs[0] frame]) - NSMinY([gs[1] frame])) < 1 && [gW firstResponder] == gTV[@"c2"] && gDel.changes == 1);
       Invariants("S1");
+
+      /* P1: a press on an inactive tab in the other group (the keyboard in
+         c2's text, right group) selects it there, shows its view, and gives
+         its text view the keyboard; the right group keeps c2. Then put back
+         as it was, so the later steps start as before. */
+      {
+        TRTabView *pl = [gA groups][0], *pr = [gA groups][1];
+        NSString *wasSel = pl.selectedIdentifier, *target = nil;
+        for (NSString *i in [pl shownTabIdentifiers])
+          if (![i isEqual: wasSel]) { target = i; break; }
+        if (target == nil)
+          {
+            printf("UNSUPPORTED P1: no shown inactive tab in the left group (shown %s)\n",
+                   [[[pl shownTabIdentifiers] componentsJoinedByString: @","] UTF8String]);
+            gFail++;
+          }
+        else
+          {
+            [gW makeFirstResponder: gTV[@"c2"]];
+            Pump();
+            NSRect tr = [pl convertRect: [pl rectForTabWithIdentifier: target] toView: gA];
+            NSPoint pp = NSMakePoint(NSMinX(tr) + 12, NSMidY(tr));
+            Expect("P1 pre: the press point hits the left group's strip; the keyboard is in c2's text",
+                   Hit(W(pp)) == [pl tabStrip] && [gW firstResponder] == gTV[@"c2"]);
+            Drag(pp, @[], NO);   /* a press and release in place: a click */
+            Show("P1 press on an inactive tab");
+            char what[200];
+            snprintf(what, sizeof what, "P1: the press selects %s in the left group and shows only its view", [target UTF8String]);
+            Expect(what, [pl.selectedIdentifier isEqual: target]
+                         && [[pl viewForTabWithIdentifier: target] window] == gW && ![[pl viewForTabWithIdentifier: target] isHiddenOrHasHiddenAncestor]
+                         && [[pl viewForTabWithIdentifier: wasSel] isHiddenOrHasHiddenAncestor]);
+            snprintf(what, sizeof what, "P1: %s's text view has the keyboard; the right group keeps c2; no move notice", [target UTF8String]);
+            Expect(what, [gW firstResponder] == gTV[target] && [pr.selectedIdentifier isEqual: @"c2"] && gDel.changes == 1);
+            Invariants("P1");
+            [pl selectTabWithIdentifier: wasSel];
+            [gW makeFirstResponder: gTV[@"c2"]];
+            Pump();
+          }
+      }
 
       /* X0 control: c4 (scrolled to 1000) into the existing right group and
          back, by the API; its scroll is compared, then the shape put back. */

@@ -76,6 +76,9 @@ int main(void)
              ([fm traitsOfFont: fi] & NSItalicFontMask) != 0
              || [[s attribute: NSObliquenessAttributeName atIndex: ri.location effectiveRange: NULL] doubleValue] > 0);
       Expect("<code> is fixed pitch", [fc isFixedPitch] || ![[fc familyName] isEqualToString: [f0 familyName]]);
+      Expect("<code> has the --tr-code-fill behind it, and plain text none",
+             [s attribute: NSBackgroundColorAttributeName atIndex: rc.location effectiveRange: NULL] != nil
+             && [s attribute: NSBackgroundColorAttributeName atIndex: 0 effectiveRange: NULL] == nil);
       Expect("runs take the style's font size", fabs([f0 pointSize] - 15) < 0.01 && fabs([fb pointSize] - 15) < 0.01);
       NSColor *c0 = [s attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL];
       NSColor *cl = [s attribute: NSForegroundColorAttributeName atIndex: rl.location effectiveRange: NULL];

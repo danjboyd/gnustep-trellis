@@ -1172,7 +1172,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   NSSize _searchHomeSize;          /* the field's frame in its toolbar item when the panel borrowed it (the toolbar's layout: up to its max) */
   __weak NSView *_searchButton;
   NSPointerArray *_keyItems;       /* the items the window's key loop last held (weak) */
-  __weak id _focusAtResize;        /* the first responder when the window last resized (toolbar placement) */
+  __weak id _focusAtResize;        /* what had the keyboard when the window last resized (a field editor's field) */
   NSMutableDictionary<NSString *, TRHeaderItemRelay *> *_relays;   /* header-items="native" */
   BOOL _native, _nativeShown;
   /* Presentation (-placement, -searchPresentation): the search as the
@@ -1878,9 +1878,17 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
 - (void)tr_toolbarWindowDidResize:(NSNotification *)n
 {
   (void)n;
-  _focusAtResize = [_installed firstResponder];
+  _focusAtResize = [self tr_focusOwner: [_installed firstResponder]];
   [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(tr_toolbarResizeSettled) object: nil];
   [self performSelector: @selector(tr_toolbarResizeSettled) withObject: nil afterDelay: 0];
+}
+
+/* What has the keyboard: a field editor stands for the field it edits
+   now (one editor is shared, so its identity says nothing). */
+- (id)tr_focusOwner:(id)r
+{
+  if ([r isKindOfClass: [NSText class]] && [(NSText *)r isFieldEditor]) return [(NSText *)r delegate];
+  return r;
 }
 
 /* The header item holding this responder (a field editor counts as its
@@ -1922,9 +1930,12 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
 {
   NSWindow *w = _installed;
   id fr = [w firstResponder];
+  id owner = [self tr_focusOwner: fr];
   id before = _focusAtResize;
   _focusAtResize = nil;
-  NSUInteger i = (w != nil && fr != nil && fr == before) ? [self tr_itemIndexForResponder: fr] : NSNotFound;
+  /* The same control as at the resize, compared by what the editor
+     edits now, not by the editor; and it still belongs to an item. */
+  NSUInteger i = (w != nil && owner != nil && owner == before) ? [self tr_itemIndexForResponder: owner] : NSNotFound;
   /* Out of the window (GNUstep's overflow detaches it) or not among the
      toolbar's visible items. */
   BOOL stranded = i != NSNotFound && !([_items[i] window] == w && [self tr_toolbarShowsItem: _items[i]]);
@@ -1941,26 +1952,38 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       [NSObject cancelPreviousPerformRequestsWithTarget: root selector: @selector(recalculateTrellisKeyViewLoop) object: nil];
       [root recalculateTrellisKeyViewLoop];
     }
+  /* A refusal (the editor won't end editing: a validation failed) is
+     final: nothing further is tried, the nil fallback included. */
   for (NSUInteger k = i + 1; k < [_items count]; k++)
     {
       NSView *next = [self tr_keyViewInShownItem: _items[k]];
-      if (next != nil && [w makeFirstResponder: next]) return;
+      if (next == nil) continue;
+      if ([w makeFirstResponder: next] || [w firstResponder] == fr) return;
     }
   /* Past the header: what Tab from its last shown item reaches. */
   NSArray *shown = [self trellisInstalledKeyViewItems];
   NSView *from = nil;
   for (NSView *it in [shown reverseObjectEnumerator])
     if ([_items indexOfObjectIdenticalTo: it] < i) { from = [self tr_keyViewInShownItem: it]; if (from) break; }
-  NSView *v = from ? [from nextValidKeyView] : [[w contentView] nextValidKeyView];
-  for (int guard = 0; v != nil && guard < 64; guard++, v = [v nextValidKeyView])
+  /* Bounded: raw -nextKeyView steps, at most 64, stopping where the
+     walk started (a loop with no eligible view past the header). Not
+     -nextValidKeyView: libs-gui's loops until it finds a valid view or
+     comes back to the receiver, so a chain that cycles without the
+     receiver would never return. */
+  NSView *start = from ?: [w contentView];
+  NSView *v = [start nextKeyView];
+  for (int guard = 0; v != nil && v != start && guard < 64; guard++, v = [v nextKeyView])
     {
       if ([v isDescendantOf: gone] || [self tr_itemIndexForResponder: v] != NSNotFound) continue;
+      if (![v canBecomeKeyView]) continue;
       NSRect vis = [v visibleRect];
-      if ([v window] == w && ![v isHiddenOrHasHiddenAncestor] && NSWidth(vis) >= 1 && NSHeight(vis) >= 1
-          && [w makeFirstResponder: v]) return;
+      if ([v window] != w || [v isHiddenOrHasHiddenAncestor] || NSWidth(vis) < 1 || NSHeight(vis) < 1) continue;
+      if ([w makeFirstResponder: v] || [w firstResponder] == fr) return;
     }
-  /* Nothing shown takes it: the window, so no hidden control keeps it. */
-  [w makeFirstResponder: nil];
+  /* Nothing shown takes it: the window, so no hidden control keeps it.
+     makeFirstResponder: asks the current responder to resign, so an
+     editor that refuses keeps the keyboard; nothing is forced. */
+  if ([w firstResponder] == fr) [w makeFirstResponder: nil];
 }
 
 /* In the toolbar placement, whether the toolbar shows this item (not

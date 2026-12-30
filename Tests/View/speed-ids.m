@@ -224,6 +224,11 @@ int main(void)
                     BOOL same = [row tr_setRoleValues: @{ @"title": @"Ada" }]; method_setImplementation(m, gOrigLoad); same && gLoads == 0; }));
         }
 
+      /* Close it: a window with a <window-header>'s toolbar released
+         without -close crashes gnustep-gui 0.32.0 now and then at the
+         pool's drain (its validation center keeps the freed window;
+         docs/known-issues.md). */
+      [w close];
       printf(gFail ? "SPEEDIDS FAIL\n" : "SPEEDIDS OK\n");
     }
   return gFail ? 1 : 0;

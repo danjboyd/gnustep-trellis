@@ -122,6 +122,12 @@ static NSString *TRTabRaw(NSString *name)
   return [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
 }
 
+/* gnustep-gui 0.32.0 has no -isTemplate (macOS and newer libs-gui do):
+   asked only where the image answers it. */
+@protocol TRTabTemplateQuery
+- (BOOL)isTemplate;
+@end
+
 /* An icon in a colour: a symbolic image is tinted, a full-colour one is
    drawn as is. Kept per name, size and colour (no context per draw). */
 static NSImage *TRTabIcon(NSString *name, NSColor *colour)
@@ -135,7 +141,8 @@ static NSImage *TRTabIcon(NSString *name, NSColor *colour)
   if (img) return img;
   NSImage *src = TRIconImage(name, 16, NO);
   if (src == nil) return nil;
-  if (!TRIconImageIsSymbolic(src) && ![src isTemplate]) { cache[key] = src; return src; }
+  BOOL tmpl = [src respondsToSelector: @selector(isTemplate)] && [(id<TRTabTemplateQuery>)src isTemplate];
+  if (!TRIconImageIsSymbolic(src) && !tmpl) { cache[key] = src; return src; }
   img = [[NSImage alloc] initWithSize: NSMakeSize(16, 16)];
   [img lockFocus];
   [src drawInRect: NSMakeRect(0, 0, 16, 16) fromRect: NSZeroRect operation: TR_OP_OVER fraction: 1.0];

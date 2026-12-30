@@ -18,16 +18,19 @@
       the resize (the title menu, focused before each resize);
    W  at 1200: -showSearch: focuses the field in the toolbar, no panel.
    After each panel close:
-   P1 the field is back in the window, in the toolbar's search item, at
-      the size it had there;
+   P1 the same field view is back in the same toolbar item, out of the
+      panel; P1w in the main window (none only while that item is in the
+      toolbar's overflow, as it was before lending); P1s at the size it
+      had in the toolbar (within 1 pt); before and after are printed;
    P2 the panel's close didn't give the field the keyboard;
    P3 the panel reopens and its field takes the keyboard.
    At W2 and W3 (after a panel round):
    F1 the field shows in the toolbar again;
    F2 it is usable there: focused, typed text reaches it.
    S  a control that had the keyboard and goes to the overflow on a
-      narrowing (the more menu, at 1200 -> 760) doesn't keep it unseen,
-      and the next Tab reaches a shown control or the body.
+      narrowing (the more menu, then the search field being edited, at
+      1200 -> 760) doesn't keep it: a shown control or the body has the
+      keyboard, and the next Tab reaches a shown control or the body.
    TRSCALE in the environment pins GSScaleFactor in the argument domain
    before NSApplication starts (the command-line flag didn't apply).
    Whether GNUstep's own overflow menu reaches a view item is not
@@ -187,25 +190,26 @@ static void FieldUsable(const char *step, TRWindowHeader *hdr, NSView *field, NS
 }
 
 static void StrandCheck(const char *step, NSView *more, NSView *body, NSArray *controls)
+/* more: the control focused at 1200 (the more menu, or the search field, edited) */
 {
   char what[200];
   unichar tab = '\t';
   NSString *ts = [NSString stringWithCharacters: &tab length: 1];
   Width(1200);
-  BOOL had = [gW makeFirstResponder: more] && Responder(gW) == more;
+  BOOL had = [gW makeFirstResponder: more] && Owning(Responder(gW), controls) == more;
   Width(760);
   id r = Responder(gW);
   NSView *c = Owning(r, controls);
-  printf("     %s S: more focused at 1200 %d; at 760 more shown %d, responder %s\n", step, had, Shown(more),
+  printf("     %s S: %s focused at 1200 %d; at 760 it shows %d, responder %s\n", step, [[more identifier] UTF8String], had, Shown(more),
          c ? [[c identifier] UTF8String] : [NSStringFromClass([r class]) UTF8String]);
   if (!had || Shown(more))
     {
-      printf("UNSUPPORTED %s S: the more menu %s\n", step, had ? "still shows at 760" : "didn't take the keyboard at 1200");
+      printf("UNSUPPORTED %s S: %s %s\n", step, [[more identifier] UTF8String], had ? "still shows at 760" : "didn't take the keyboard at 1200");
       gFail++;
       return;
     }
-  snprintf(what, sizeof what, "%s S: the overflowed more menu doesn't keep the keyboard unseen", step);
-  Expect(what, c == nil || Shown(c));
+  snprintf(what, sizeof what, "%s S: the overflowed control doesn't keep the keyboard unseen: a shown control or the body has it", step);
+  Expect(what, r == body || (c != nil && Shown(c)));
   [gW sendEvent: [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
                               windowNumber: [gW windowNumber] context: nil characters: ts
                charactersIgnoringModifiers: ts isARepeat: NO keyCode: 23]];
@@ -216,25 +220,46 @@ static void StrandCheck(const char *step, NSView *more, NSView *body, NSArray *c
   Expect(what, r == body || (c != nil && Shown(c)));
 }
 
+static const char *WinName(NSWindow *w, NSWindow *panel)
+{
+  return w == gW ? "main" : w == nil ? "none" : w == panel ? "panel" : "other";
+}
+
 static void PanelRound(const char *step, TRWindowHeader *hdr, NSView *field, NSView *body)
 {
   char what[200];
   NSToolbarItem *home = ItemOf(field);
-  NSSize before = [[home view] frame].size;
+  NSView *homeView = [home view];
+  NSSize before = [homeView frame].size;
+  NSWindow *winBefore = [field window];
+  BOOL shownBefore = home != nil && ToolbarShows(field);
+  printf("     %s: before lending, field window %s, toolbar item %s (in visibleItems %d), item view %p, size %.1fx%.1f\n", step,
+         WinName(winBefore, nil), home ? [[home itemIdentifier] UTF8String] : "-", shownBefore, (__bridge void *)homeView,
+         before.width, before.height);
   [gW makeFirstResponder: body];
   [hdr showSearch: nil];
   Settle();
+  NSWindow *panel = [field window];
   snprintf(what, sizeof what, "%s P3: the panel opens and its field takes the keyboard", step);
-  Expect(what, [hdr searchShown] && [field window] != gW && Responder([field window]) == field);
+  Expect(what, [hdr searchShown] && panel != nil && panel != gW && Responder(panel) == field);
   [hdr performSelector: @selector(tr_searchButtonPressed:) withObject: nil];   /* the button's toggle: closes */
   Settle();
   NSToolbarItem *now = ItemOf(field);
-  printf("     %s: after close, field window %s, toolbar item %s, size %.1fx%.1f (was %.1fx%.1f)\n", step,
-         [field window] == gW ? "main" : [field window] ? "other" : "none", now ? [[now itemIdentifier] UTF8String] : "-",
-         NSWidth([[now view] frame]), NSHeight([[now view] frame]), before.width, before.height);
-  snprintf(what, sizeof what, "%s P1: closed, the field is back in the toolbar's search item at its size", step);
-  Expect(what, ![hdr searchShown] && [field window] == gW && now != nil && now == home
-               && fabs(NSWidth([[now view] frame]) - before.width) < 1);
+  NSWindow *winAfter = [field window];
+  BOOL shownAfter = now != nil && ToolbarShows(field);
+  NSSize after = [[now view] frame].size;
+  printf("     %s: after return, field window %s, toolbar item %s (in visibleItems %d), item view %p, size %.1fx%.1f\n", step,
+         WinName(winAfter, panel), now ? [[now itemIdentifier] UTF8String] : "-", shownAfter, (__bridge void *)[now view],
+         after.width, after.height);
+  snprintf(what, sizeof what, "%s P1: closed, the same field view is back in the same toolbar item, out of the panel", step);
+  Expect(what, ![hdr searchShown] && now != nil && now == home && [now view] == homeView && [field isDescendantOf: homeView]
+               && winAfter != panel && (panel == nil || ![field isDescendantOf: [panel contentView]]));
+  /* The window: the main one, or none only where the item was already
+     in the toolbar's overflow, detached, before lending, and still is. */
+  snprintf(what, sizeof what, "%s P1w: its window is the main one (none only while overflowed, as before lending)", step);
+  Expect(what, winAfter == gW || (winAfter == nil && winBefore == nil && !shownBefore && !shownAfter));
+  snprintf(what, sizeof what, "%s P1s: at the size it had in the toolbar (within 1 pt)", step);
+  Expect(what, fabs(after.width - before.width) < 1 && fabs(after.height - before.height) < 1);
   snprintf(what, sizeof what, "%s P2: the close didn't give the field the keyboard", step);
   Expect(what, Responder(gW) != field);
 }
@@ -314,7 +339,8 @@ int main(void)
       ResizeKeepsFocus("W3", 1200, title);
       TabWalk("W3", 1200, body, controls);
       FieldUsable("W3", hdr, field, body);
-      StrandCheck("S", more, body, controls);
+      StrandCheck("S more", more, body, controls);
+      StrandCheck("S search", field, body, controls);
 
       [gW setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
       [gW close];

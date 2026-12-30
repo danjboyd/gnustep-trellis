@@ -417,6 +417,43 @@ int main(void)
       Expect("X4: no tabs, no selection", [[gT tabIdentifiers] count] == 0 && [gT selectedIdentifier] == nil);
       Invariants("X4");
 
+      /* Z0: size A, then empty, a tab added while empty, then A again by
+         -setFrame: (the size the view last laid out at): the new tab has
+         a place in the strip and a click on it reaches the tab strip and
+         selects it. */
+      {
+        NSRect A = [gT frame];
+        [gT addTabWithIdentifier: @"z1" title: @"Before empty" view: MakeChat(@"z1", 2) closable: YES];
+        Pump();
+        [gT setFrame: NSMakeRect(NSMinX(A), NSMinY(A), 0, 0)];
+        [gT addTabWithIdentifier: @"z2" title: @"Added empty" view: MakeChat(@"z2", 3) closable: YES];
+        [gT setFrame: A];
+        Pump();
+        NSRect r = [gT rectForTabWithIdentifier: @"z2"];
+        NSPoint p = NSMakePoint(NSMidX(r), NSMidY(r));
+        NSView *cv = [gW contentView], *sup = [cv superview];   /* -hitTest: takes the superview's coordinates */
+        NSPoint wp0 = [gT convertPoint: p toView: nil];
+        NSView *hit = NSIsEmptyRect(r) ? nil : [cv hitTest: sup ? [sup convertPoint: wp0 fromView: nil] : wp0];
+        printf("     Z0 A %s; z2 rect %s; shown %s; hit %s\n", [NSStringFromRect(A) UTF8String], [NSStringFromRect(r) UTF8String],
+               [[[gT shownTabIdentifiers] componentsJoinedByString: @","] UTF8String], hit ? [NSStringFromClass([hit class]) UTF8String] : "nil");
+        fflush(stdout);
+        Expect("Z0: a tab added while empty has a non-empty strip rect when the old size comes back",
+               !NSIsEmptyRect(r) && [[gT shownTabIdentifiers] containsObject: @"z2"]);
+        Expect("Z0: the point in its middle hits the tab strip", hit == [gT tabStrip]);
+        if (hit == [gT tabStrip])
+          {
+            NSPoint wp = [gT convertPoint: p toView: nil];
+            NSEvent *dn = [NSEvent mouseEventWithType: NSLeftMouseDown location: wp modifierFlags: 0 timestamp: 0
+                                         windowNumber: [gW windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+            NSEvent *up = [NSEvent mouseEventWithType: NSLeftMouseUp location: wp modifierFlags: 0 timestamp: 0
+                                         windowNumber: [gW windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 0];
+            [NSApp postEvent: up atStart: NO];
+            [gW sendEvent: dn];
+            Pump();
+          }
+        Expect("Z0: a click on it selects it", [[gT selectedIdentifier] isEqual: @"z2"]);
+      }
+
       [gW setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
       [gW close];
       printf("%s\n", gFail ? "TABVIEW FAIL" : "TABVIEW OK");

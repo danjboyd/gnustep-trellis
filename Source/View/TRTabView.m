@@ -267,6 +267,8 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 
 @implementation TRTabView
 {
+  BOOL _inLayout;                      /* tr_layout is running (frame writes may come back to it) */
+  NSSize _laidOutSize;                 /* the bounds size tr_layout last laid out */
   NSMutableArray<TRTabItem *> *_items;
   TRTabItem *_selected;
   TRTabStripView *_strip;
@@ -367,7 +369,10 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   it.view = view;
   it.closable = closable;
   [_items insertObject: it atIndex: MIN(index, [_items count])];
-  [view setFrame: [_content bounds]];
+  /* Framed to the content only once it has a size: framing an app's view
+     (a scrolled chat) to an empty rect reflows it to nothing and clamps
+     its scroll; a group not laid out yet leaves the view's frame alone. */
+  [self tr_frameTabView: view];
   [view setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
   [view setHidden: YES];
   [_content addSubview: view];
@@ -455,7 +460,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
       [_selected.view setHidden: YES];
     }
   _selected = it;
-  [it.view setFrame: [_content bounds]];
+  [self tr_frameTabView: it.view];
   [it.view setHidden: NO];
   [_strip setNeedsDisplay: YES];
 }
@@ -567,7 +572,29 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
 - (void)setFrameSize:(NSSize)size
 {
   [super setFrameSize: size];
+  [self tr_layoutIfSizeChanged];
+}
+
+/* GNUstep's -setFrame: doesn't go through -setFrameSize: (Cocoa's does):
+   a size change is laid out here; once, on either runtime. */
+- (void)setFrame:(NSRect)frame
+{
+  [super setFrame: frame];
+  [self tr_layoutIfSizeChanged];
+}
+
+- (void)tr_layoutIfSizeChanged
+{
+  if (_inLayout || NSEqualSizes([self bounds].size, _laidOutSize)) return;
   [self tr_layout];
+}
+
+/* A tab's view takes the content's bounds, unless they're empty. */
+- (void)tr_frameTabView:(NSView *)v
+{
+  NSRect cb = [_content bounds];
+  if (NSWidth(cb) < 1 || NSHeight(cb) < 1) return;
+  if (!NSEqualRects([v frame], cb)) [v setFrame: cb];
 }
 
 - (void)layout
@@ -584,11 +611,23 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
 
 - (void)tr_layout
 {
+  if (_inLayout) return;
   NSRect b = [self bounds];
+  /* Not sized yet (a group just made, before its area lays it out):
+     nothing is framed to an empty rect. */
+  if (NSWidth(b) < 1 || NSHeight(b) < 1)
+    {
+      /* Forget the last size, so the next real size lays out even if it
+         is the same one (a tab added meanwhile has no place yet). */
+      _laidOutSize = NSZeroSize;
+      return;
+    }
+  _inLayout = YES;
+  _laidOutSize = b.size;
   CGFloat H = [self stripHeight];
   [_strip setFrame: NSMakeRect(0, 0, NSWidth(b), MIN(H, NSHeight(b) > 0 ? MAX(H, 0) : H))];
   [_content setFrame: NSMakeRect(0, H, NSWidth(b), MAX(0, NSHeight(b) - H))];
-  if (_selected) [_selected.view setFrame: [_content bounds]];
+  if (_selected) [self tr_frameTabView: _selected.view];
 
   CGFloat W = NSWidth(b), pad = 4, button = H - 4;
   CGFloat addW = _showsAddButton ? button : 0;
@@ -659,6 +698,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
       if (!NSIsEmptyRect(_addFrame)) _addFrame.origin.x = W - NSMaxX(_addFrame);
     }
   [_strip setNeedsDisplay: YES];
+  _inLayout = NO;
 }
 
 @end

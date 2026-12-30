@@ -308,10 +308,6 @@ TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleGrid;    /* set by TR
    theme's pack included): for a colour set in code, such as a
    TRCanvasView's backgroundColor. A theme change doesn't redo it. */
 TR_EXTERN NSColor *_Nullable TRColorFromCSS(NSString *css);
-/* The first face of a CSS font-family list that is installed (generic
-   names included: monospace, system-ui, sans-serif); nil when none is.
-   weight: CSS weight in GNUstep's 0-15 scale, or 0. */
-TR_EXTERN NSFont *_Nullable TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weight);
 
 TR_ASSUME_NONNULL_END
 

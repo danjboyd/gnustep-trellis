@@ -5,6 +5,7 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRRoles.h"
 
 static NSString *const kSpec =
   @"<column>\n"
@@ -79,6 +80,21 @@ int main(void)
       Expect("<code> has the --tr-code-fill behind it, and plain text none",
              [s attribute: NSBackgroundColorAttributeName atIndex: rc.location effectiveRange: NULL] != nil
              && [s attribute: NSBackgroundColorAttributeName atIndex: 0 effectiveRange: NULL] == nil);
+      {
+        /* A pack's <theme-tokens> reach inline code (the pack's fill, not Trellis's). */
+        TRRolePack *cp = [TRRolePack packWithComponentsString:
+          @"<components roles-version=\"1\"><theme-tokens>--tr-code-fill: #ff0000; --tr-mono-font-family: monospace;</theme-tokens></components>"
+                                                          name: @"code pack" error: &err];
+        [TRRolePack registerPack: cp forTheme: [TRRolePack activeThemeName]];
+        [note trellisRebuildRichText];
+        NSAttributedString *sp = [note attributedStringValue];
+        NSColor *red = [[sp attribute: NSBackgroundColorAttributeName atIndex: [[sp string] rangeOfString: @"make check"].location
+                                effectiveRange: NULL] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+        Expect("a pack's --tr-code-fill is the fill behind <code>",
+               red != nil && [red redComponent] > 0.9 && [red greenComponent] < 0.1 && [red blueComponent] < 0.1);
+        [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+        [note trellisRebuildRichText];
+      }
       Expect("runs take the style's font size", fabs([f0 pointSize] - 15) < 0.01 && fabs([fb pointSize] - 15) < 0.01);
       NSColor *c0 = [s attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL];
       NSColor *cl = [s attribute: NSForegroundColorAttributeName atIndex: rl.location effectiveRange: NULL];

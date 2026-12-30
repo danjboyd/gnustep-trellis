@@ -3088,7 +3088,11 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
       n.context = view;
       /* A split is measured by its panes but isn't text: on the grid as a
          box (aimanager-next: a pixel over the next item's border). */
-      n.roundsAsBox = [view isKindOfClass: [TRSplitView class]];
+      /* A label's width is rounded up so its last word isn't cut off. A
+         field with a bezel fills its row instead: rounded up, it stuck out
+         by up to a pixel and lost its right edge (Vault, 1.5x). */
+      n.roundsAsBox = [view isKindOfClass: [TRSplitView class]]
+        || ([view isKindOfClass: [NSTextField class]] && [(NSTextField *)view isBezeled]);
       /* Cell-based controls measure through a per-leaf cache, so live
          resize mostly does no text measuring (TRTextMeasureCache). The
          cache holds the view: measuring runs many times a pass, and a

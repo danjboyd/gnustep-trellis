@@ -218,6 +218,10 @@ font has one (nothing otherwise); in runs it slants if there is none.
   slant of `<i>` (when the font has no italic face) may not draw.
 - Links are clicked, not tabbed to: put anything the keyboard must reach
   in a button.
+- `<code>` is in the pack's `--tr-mono-font-family` (fallback `monospace`,
+  the user's fixed-pitch font) at 0.95 of the text size, on the pack's
+  `--tr-code-fill` (fallback: the text colour at 6%, so it shows on a
+  window, a surface or a panel alike). Since 0.13.8.
 
 ## 3. CSS that works
 

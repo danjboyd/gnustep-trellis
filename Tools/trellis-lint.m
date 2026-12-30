@@ -122,7 +122,7 @@ static BOOL TRIsFixedColour(NSString *v)
       @"-tr-window-background", @"-tr-separator", @"-tr-secondary-text", @"-tr-error", @"-tr-success",
       @"-tr-warning-background", @"-tr-warning-text", @"-tr-success-text",
       @"-tr-warning-foreground", @"-tr-success-tint", @"-tr-error-tint", @"-tr-warning-tint", @"-tr-error-border",
-      @"-tr-hover-fill", @"-tr-pressed-fill", @"-tr-subtle-fill", nil];
+      @"-tr-hover-fill", @"-tr-pressed-fill", @"-tr-subtle-fill", @"-tr-code-fill", nil];
   if ([v hasPrefix: @"-tr-system("]) return NO;   /* the theme's colour list: follows the appearance */
   if ([v hasPrefix: @"-tr-state-"]) return NO;    /* state colours (0.14): per appearance */
   return ![dynamic containsObject: v];

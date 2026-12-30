@@ -411,9 +411,13 @@ NSColor *TRColorFromCSS(NSString *css)
        and 16%). */
     /* -tr-subtle-fill (0.14): the faintest of the three, a grouped box
        on the window (System Settings' inset groups, macOS pack). */
-    if ([c isEqualToString: @"-tr-hover-fill"] || [c isEqualToString: @"-tr-pressed-fill"] || [c isEqualToString: @"-tr-subtle-fill"])
+    /* -tr-code-fill (0.13.8): behind code, 6%: between subtle and hover,
+       so code stays visible on a panel that is itself subtle-filled. */
+    if ([c isEqualToString: @"-tr-hover-fill"] || [c isEqualToString: @"-tr-pressed-fill"] || [c isEqualToString: @"-tr-subtle-fill"]
+        || [c isEqualToString: @"-tr-code-fill"])
       {
-        CGFloat alpha = [c isEqualToString: @"-tr-hover-fill"] ? 0.07 : [c isEqualToString: @"-tr-subtle-fill"] ? 0.04 : 0.16;
+        CGFloat alpha = [c isEqualToString: @"-tr-hover-fill"] ? 0.07 : [c isEqualToString: @"-tr-subtle-fill"] ? 0.04
+                      : [c isEqualToString: @"-tr-code-fill"] ? 0.06 : 0.16;
 #ifdef GNUSTEP
         /* A named system colour keeps its own alpha: go through RGB. */
         NSColor *t = [[NSColor controlTextColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace] ?: [NSColor blackColor];
@@ -741,7 +745,7 @@ NSInteger TRFontManagerWeightForCSS(NSString *w)
   return scale[MIN(9, (n + 50) / 100)];
 }
 
-static NSFont *TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weight)
+NSFont *TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weight)
 {
   if ([list length] == 0) return nil;
   NSFontManager *fm = [NSFontManager sharedFontManager];

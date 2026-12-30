@@ -1,0 +1,9 @@
+<!-- The code tokens (0.13.8): a box drawn like code, from the pack's fill and mono face. -->
+<column>
+  <text>Run <code>make check</code> first.</text>
+  <column class="snippet"><label>make check</label></column>
+</column>
+<style>
+  .snippet { background-color: var(--tr-code-fill); padding: var(--tr-space-s); border-radius: var(--tr-radius-s); }
+  .snippet label { font-family: var(--tr-mono-font-family); }
+</style>

@@ -21,7 +21,7 @@
           <label wraps="yes">👍</label></column></row>
       <row class="msg"><avatar name="Jordan Lee" size="32"/>
         <column class="body"><row class="meta"><label kind="body-strong">Jordan Lee</label><label kind="dim">9:12</label></row>
-          <label wraps="yes">Great. Ping me if the county site goes down again.</label></column></row>
+          <text wraps="yes">Great. Ping me if the county site goes down again; <code>make check</code> covers the import.</text></column></row>
     </column>
   </scroll>
   <column class="composer">

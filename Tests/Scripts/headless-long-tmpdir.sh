@@ -35,7 +35,7 @@ else echo "FAIL render with a ${#LONG}-byte TMPDIR (rc=$rc; 124 means it hung)";
 TMPDIR="$LONG" TRELLIS_GNUSTEP_HOME="$PRIVHOME" render b; rc=$?
 after=$(gdncs)
 if [ $rc -eq 0 ] && [ "$after" -le $((before + 1)) ]; then echo "ok   a second run reuses the helper daemons (gdnc: $before before, $after after)"
-else echo "FAIL second run: rc=$rc, gdnc $before before, $after after"; fail=1; fi
+else echo "FAIL second run: rc=$rc, gdnc $before before, $after after"; grep -v _NET_WORKAREA "$WORK/b.log" | tail -3 | sed 's/^/     /'; fail=1; fi
 if [ -d "$PRIVHOME/tmp" ] && [ "$(stat -c %a "$PRIVHOME/tmp")" = 700 ]; then echo "ok   TMPDIR is the private home's tmp, mode 700"
 else echo "FAIL $PRIVHOME/tmp missing or not mode 700"; fail=1; fi
 

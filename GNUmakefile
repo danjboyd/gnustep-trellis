@@ -734,9 +734,9 @@ check-gui:: all
 	  if $(call tr_not_required,PREVIEWEXPORT); then { status=0; Tests/View/preview-export.sh || status=1; } 2>&1 | sed "s/^/[not required here: PREVIEWEXPORT] /"; else \
 	  Tests/View/preview-export.sh || status=1; \
 	  true; fi; \
-	  if $(call tr_not_required,HEADLESS-TMPDIR); then { status=0; bash Tests/Scripts/headless-long-tmpdir.sh > obj/gui-tests/headless-tmpdir.log 2>&1 || status=1; grep -E "^FAIL|OK$$" obj/gui-tests/headless-tmpdir.log; } 2>&1 | sed "s/^/[not required here: HEADLESS-TMPDIR] /"; else \
+	  if $(call tr_not_required,HEADLESS-TMPDIR); then { status=0; bash Tests/Scripts/headless-long-tmpdir.sh > obj/gui-tests/headless-tmpdir.log 2>&1 || status=1; grep -E "^FAIL|^     |OK$$" obj/gui-tests/headless-tmpdir.log; } 2>&1 | sed "s/^/[not required here: HEADLESS-TMPDIR] /"; else \
 	  bash Tests/Scripts/headless-long-tmpdir.sh > obj/gui-tests/headless-tmpdir.log 2>&1 || status=1; \
-	  grep -E "^FAIL|OK$$" obj/gui-tests/headless-tmpdir.log; \
+	  grep -E "^FAIL|^     |OK$$" obj/gui-tests/headless-tmpdir.log; \
 	  true; fi; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-veil > obj/gui-tests/canvas-veil.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/canvas-veil.log | grep -E "^FAIL|CANVASVEIL"; \

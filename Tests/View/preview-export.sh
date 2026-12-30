@@ -20,8 +20,11 @@ elif [ $have -ne 0 ]; then fail=1; fi
 for ap in $appearances; do
   $APP Examples/TrellisDemo/Settings.trellis --snapshot "$out/$ap.png" --export-json "$out/$ap.json" \
     --appearance "$ap" --width 520 --height 400 -GSTheme Adwaita >"$out/$ap.log" 2>&1
+  arc=$?
   if [ ! -s "$out/$ap.png" ] || [ ! -s "$out/$ap.json" ]; then
-    echo "FAIL $ap: no PNG or JSON ($(grep -v _NET_WORKAREA "$out/$ap.log" | tail -1))"; fail=1; continue
+    echo "FAIL $ap: no PNG or JSON (rc=$arc; $(grep -v _NET_WORKAREA "$out/$ap.log" | tail -1))"; fail=1
+    grep -v _NET_WORKAREA "$out/$ap.log" | tail -3 | sed 's/^/     /'
+    continue
   fi
   python3 -I - "$out/$ap.json" "$ap" <<'PY' || fail=1
 import json, sys
@@ -41,12 +44,13 @@ PY
   python3 -I scripts/png-check.py "$out/$ap.png" --size 520x400 --appearance "$ap" || fail=1
 done
 # The Focus Order overlay draws over the plain snapshot.
-$APP Examples/TrellisDemo/Settings.trellis --snapshot "$out/plain.png" --width 520 --height 400 >"$out/p.log" 2>&1
-$APP Examples/TrellisDemo/Settings.trellis --snapshot "$out/focus.png" --focus-order --width 520 --height 400 >"$out/f.log" 2>&1
+$APP Examples/TrellisDemo/Settings.trellis --snapshot "$out/plain.png" --width 520 --height 400 >"$out/p.log" 2>&1; prc=$?
+$APP Examples/TrellisDemo/Settings.trellis --snapshot "$out/focus.png" --focus-order --width 520 --height 400 >"$out/f.log" 2>&1; frc=$?
 if [ -s "$out/plain.png" ] && [ -s "$out/focus.png" ] && ! cmp -s "$out/plain.png" "$out/focus.png"; then
   echo "ok   focus-order overlay drawn"
 else
-  echo "FAIL focus-order overlay: snapshot missing or unchanged"; fail=1
+  echo "FAIL focus-order overlay: snapshot missing or unchanged (plain rc=$prc, focus rc=$frc)"; fail=1
+  for l in p f; do [ -s "$out/$l.png" ] || grep -v _NET_WORKAREA "$out/$l.log" | tail -3 | sed "s/^/     $l: /"; done
 fi
 rm -rf "${out:?}"
 [ $fail -eq 0 ] && echo "PREVIEWEXPORT OK$skipped" || { echo "PREVIEWEXPORT FAIL"; exit 1; }

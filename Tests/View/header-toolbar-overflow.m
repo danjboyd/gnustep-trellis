@@ -25,7 +25,8 @@
    P2 the panel's close didn't give the field the keyboard;
    P3 the panel reopens and its field takes the keyboard.
    At N2, three more panel rounds, each with every P check; then:
-   X1 the panel opens with the field's own editor and typed text reaches it;
+   X1 the panel opens with the field's own editor and typed text reaches it
+      (both read while the panel is open, before Escape);
    E1 Escape closes the panel and the body (which had the keyboard) has it
       again, not the field;
    X2 the typed text folds back with the field; X3 it's there when the
@@ -33,6 +34,10 @@
    The theme in effect is printed; with -GSTheme NAME the run fails unless
    NAME (a bundle) is the theme that loaded (theme fallback runs: built in
    and Adwaita).
+   Logged, not asserted (the contract is under review): at W1, N1, W2 and
+   W3 the reported search presentation beside the field's item in
+   visibleItems, whether the field shows, its window, and where
+   -showSearch: went (W1, N1; W2 and W3 by their W checks).
    B  fallback, with a theme that doesn't host the header (both runs): at
       1200 and at 760 (after N1's first panel round, so P1w is checked on
       the first lending), exactly one bar: -placement is the toolbar, the
@@ -245,6 +250,17 @@ static const char *WinName(NSWindow *w, NSWindow *panel)
   return w == gW ? "main" : w == nil ? "none" : w == panel ? "panel" : "other";
 }
 
+/* Log only (no assertion; the API contract is under review): what the
+   header reports for its search against what shows. */
+static void Presentation(const char *step, int width, TRWindowHeader *hdr, NSView *field)
+{
+  NSWindow *fw = [field window];
+  printf("     %s %d presentation: searchPresentation %ld; field's item in visibleItems %d; field shown %d; field window %s; panel shown %d\n",
+         step, width, (long)[hdr searchPresentation], ItemOf(field) != nil && ToolbarShows(field), Shown(field),
+         fw == nil ? "none" : (fw == gW ? "main" : "other"), [hdr searchShown]);
+  fflush(stdout);
+}
+
 /* B: one usable bar with no theme hosting the header, and the search
    reachable (see the header comment). */
 static void Bar(const char *step, int width, TRWindowHeader *hdr, NSView *root, NSView *field, NSArray<NSView *> *controls, BOOL wide)
@@ -264,12 +280,15 @@ static void Bar(const char *step, int width, TRWindowHeader *hdr, NSView *root, 
   snprintf(what, sizeof what, "%s %d B: the search is reachable (%s)", step, width, wide ? "inline" : "inline, its button or the overflow");
   Expect(what, wide ? sp == TRHeaderSearchInline
                     : (sp == TRHeaderSearchInline || sp == TRHeaderSearchButton || sp == TRHeaderSearchOverflow));
+  Presentation(step, width, hdr, field);
   NSView *body = FindIn(root, @"body");
   [gW makeFirstResponder: body];
   [hdr showSearch: nil];
   Settle();
   NSWindow *fw = [field window];
   BOOL panel = [hdr searchShown];
+  printf("     %s %d route: -showSearch: went to %s\n", step, width, panel ? "the panel" : "the toolbar field");
+  fflush(stdout);
   snprintf(what, sizeof what, "%s %d B: -showSearch: gives the search field the keyboard (%s)", step, width, panel ? "in the panel" : "in the toolbar");
   Expect(what, fw != nil && Responder(fw) == field && (panel ? fw != gW : fw == gW));
   if (panel)   /* the button's toggle closes it, as in PanelRound */
@@ -330,18 +349,23 @@ static void FoldedText(const char *step, TRWindowHeader *hdr, NSView *field, NSV
   NSWindow *panel = [field window];
   BOOL open = [hdr searchShown] && panel != nil && panel != gW && Responder(panel) == field;
   NSText *ed = open ? [panel fieldEditor: NO forObject: field] : nil;
-  if (ed != nil && [ed delegate] == (id)field) { [ed setString: @""]; [ed insertText: @"draft 12"]; }
+  BOOL edOK = ed != nil && [ed delegate] == (id)field;   /* while open, before Escape ends the edit */
+  if (edOK) { [ed setString: @""]; [ed insertText: @"draft 12"]; }
+  NSString *typed = edOK ? [[ed string] copy] : nil;
+  printf("     %s X1 while open: editor %s, its text \"%s\"\n", step,
+         ed ? (edOK ? "the field's" : "other") : "none", typed ? [typed UTF8String] : "");
+  fflush(stdout);
   NSEvent *esc = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
                               windowNumber: [panel windowNumber] context: nil characters: @"\x1b"
                charactersIgnoringModifiers: @"\x1b" isARepeat: NO keyCode: 9];
   if (open) [panel sendEvent: esc];
   Settle();
   NSString *v = [(NSTextField *)field stringValue];
-  printf("     %s X: panel open %d, editor %s; after Escape: shown %d, field window %s, main keyboard %s, field \"%s\"\n", step,
-         open, ed ? ([ed delegate] == (id)field ? "the field's" : "other") : "none", [hdr searchShown],
+  printf("     %s X: panel open %d, editor (while open) %s; after Escape: shown %d, field window %s, main keyboard %s, field \"%s\"\n", step,
+         open, ed ? (edOK ? "the field's" : "other") : "none", [hdr searchShown],
          WinName([field window], panel), Responder(gW) == body ? "body" : (Responder(gW) == field ? "field" : "other"), [v UTF8String]);
   snprintf(what, sizeof what, "%s X1: the panel opens with the field's editor; typed text reaches it", step);
-  Expect(what, open && ed != nil && [ed delegate] == (id)field);
+  Expect(what, open && edOK && [typed isEqualToString: @"draft 12"]);
   snprintf(what, sizeof what, "%s E1: Escape closes the panel; the body has the keyboard again, not the field", step);
   Expect(what, ![hdr searchShown] && Responder(gW) == body);
   snprintf(what, sizeof what, "%s X2: the typed text folds back with the field (\"draft 12\")", step);
@@ -439,6 +463,7 @@ int main(void)
       [hdr showSearch: nil];
       Settle();
       Expect("W2 1200 W: -showSearch: focuses the field in the toolbar, no panel", ![hdr searchShown] && Responder(gW) == field);
+      Presentation("W2", 1200, hdr, field);
       FieldUsable("W2", hdr, field, body);
 
       ResizeKeepsFocus("N2", 760, title);
@@ -455,6 +480,7 @@ int main(void)
       TabWalk("N2 after Escape", 760, body, controls);
       ResizeKeepsFocus("W3", 1200, title);
       TabWalk("W3", 1200, body, controls);
+      Presentation("W3", 1200, hdr, field);
       FieldUsable("W3", hdr, field, body);
       StrandCheck("S more", more, body, controls);
       StrandCheck("S search", field, body, controls);

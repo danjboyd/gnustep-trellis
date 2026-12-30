@@ -265,7 +265,11 @@ static void Sweep(NSString *path)
   snprintf(what, sizeof what, "%s: each focused control works from the keyboard%s%s", [name UTF8String],
            [dead count] ? "; not: " : "", [[dead componentsJoinedByString: @", "] UTF8String]);
   Expect(what, [dead count] == 0);
-  [w orderOut: nil];
+  /* Close, not just order out: gnustep-gui before 0.33.0 drops a toolbar
+     window's validation entry only when the window closes, and a window
+     with a header toolbar released without closing left a dangling entry
+     that the next toolbar window's teardown retained (a crash at exit). */
+  [w close];
 }
 
 int main(int argc, const char **argv)

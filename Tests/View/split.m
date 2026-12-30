@@ -476,7 +476,9 @@ int main(void)
         [ps removeFromSuperview];
         [plain addSubview: ps];
         [ps setFrame: NSMakeRect(0, 0, 800, 200)];
-        [ps layoutSubtreeIfNeeded];
+        /* No -layoutSubtreeIfNeeded here: gnustep-gui 0.32.0's constraint engine
+           corrupts the heap in it, Trellis or not. -adjustSubviews is what lays
+           a split out in a plain parent. */
         [ps adjustSubviews];
         Expect("split in a plain view, 800 wide: the side pane is shown", ![ps isPaneHidden: pside]);
         [ps setFrame: NSMakeRect(0, 0, 400, 200)];

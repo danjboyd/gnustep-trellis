@@ -134,7 +134,11 @@ static void Run(BOOL titlebar)
   printf("     [%s] Shift-Tab from c1: %s\n", where, [b UTF8String]);
   snprintf(what, sizeof what, "[%s] Shift-Tab walks it back (query,add,c2,c1)", where);
   Expect(what, [b isEqualToString: @"query,add,c2,c1"]);
-  [w orderOut: nil];
+  /* Close, not just order out: gnustep-gui before 0.33.0 drops a toolbar
+     window's validation entry only when the window closes, and a window
+     with a header toolbar released without closing left a dangling entry
+     that the next toolbar window's teardown retained (a crash at exit). */
+  [w close];
 }
 
 int main(void)

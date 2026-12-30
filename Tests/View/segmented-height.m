@@ -30,7 +30,10 @@ int main(void)
       NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 300) styleMask: NSWindowStyleMaskTitled backing: NSBackingStoreBuffered defer: NO];
       [w setReleasedWhenClosed: NO];
       [w setContentView: b];
-      [b layoutSubtreeIfNeeded];
+      /* -layoutTrellis, not AppKit's -layoutSubtreeIfNeeded: gnustep-gui 0.32.0's
+         constraint engine corrupts the heap there, even in a window with no Trellis
+         views; a Trellis tree lays itself out. */
+      [b layoutTrellis];
       CGFloat bh = NSHeight([[TRLoader viewWithIdentifier: @"b" inView: b] frame]);
       CGFloat sh = NSHeight([[TRLoader viewWithIdentifier: @"s" inView: b] frame]);
       CGFloat vh = NSHeight([[TRLoader viewWithIdentifier: @"v" inView: b] frame]);

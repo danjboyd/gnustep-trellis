@@ -56,6 +56,20 @@
 - **NSScanner** on GNUstep doesn't skip leading whitespace when a scan
   fails; Apple's does. Trellis parsers avoid NSScanner for multi-token
   input.
+- **gnustep-gui 0.32.0: close a window with a header toolbar before releasing it.**
+  NSToolbar's validation center forgets a toolbar window only when it
+  closes. A window holding a `<window-header>` with items (it puts up an
+  NSToolbar), released without `-close`, leaves a dangling entry. The next
+  toolbar window's teardown then retains the freed window, and the app
+  crashes or corrupts memory, often at exit. Close windows before dropping
+  them (`-close` with `releasedWhenClosed` NO is enough). Fixed in
+  gnustep-gui 0.33.0 (`-[GSValidationCenter removeObserver:window:]` walks
+  the validation objects instead of their windows).
+- **gnustep-gui 0.32.0: don't call `-layoutSubtreeIfNeeded`.** Its constraint
+  engine (GSAutoLayoutEngine) corrupts the heap or crashes there, even in a
+  window with only plain AppKit views. A Trellis tree doesn't need it: call
+  `-layoutTrellis` (or `-layoutTrellisIfNeeded`) on any box, or
+  `-adjustSubviews` on a split in a plain parent.
 
 ## Trellis
 

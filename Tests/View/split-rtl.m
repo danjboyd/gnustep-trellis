@@ -30,7 +30,10 @@ static TRSplitView *Load(NSString *dir, NSWindow **outW)
   NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 520, 300) styleMask: NSWindowStyleMaskTitled backing: NSBackingStoreBuffered defer: NO];
   [w setReleasedWhenClosed: NO];
   [w setContentView: b];
-  [b layoutSubtreeIfNeeded];
+  /* -layoutTrellis, not AppKit's -layoutSubtreeIfNeeded: gnustep-gui 0.32.0's
+     constraint engine corrupts the heap there, even in a window with no Trellis
+     views; a Trellis tree lays itself out. */
+  [b layoutTrellis];
   *outW = w;
   return (TRSplitView *)[TRLoader viewWithIdentifier: @"sp" inView: b];
 }
@@ -62,7 +65,7 @@ int main(void)
       CGFloat before = NSWidth(sf);
       [w makeFirstResponder: sp];
       Key(w, sp, NSRightArrowFunctionKey);
-      [sp layoutSubtreeIfNeeded];
+      [(TRBoxView *)[sp superview] layoutTrellis];
       CGFloat afterRight = NSWidth([side frame]);
       printf("     right arrow: side %.0f -> %.0f\n", before, afterRight);
       Expect("the right arrow moves the divider right (the sidebar narrows)", afterRight < before - 0.5);

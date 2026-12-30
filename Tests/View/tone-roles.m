@@ -112,7 +112,14 @@ static void RunChecks(NSString *packName)
   @autoreleasepool
     {
       gPack = packName;
-      [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": packName} forName: NSArgumentDomain];
+      /* Base 1.31.1 refuses a volatile domain whose name exists (NSArgumentDomain
+         always does): keep the launch arguments, remove, then set; restored below. */
+      NSUserDefaults *trUD = [NSUserDefaults standardUserDefaults];
+      NSDictionary *trArgs = [[trUD volatileDomainForName: NSArgumentDomain] copy] ?: @{};
+      NSMutableDictionary *trVol = [trArgs mutableCopy];
+      trVol[@"TrellisRolePack"] = packName;
+      [trUD removeVolatileDomainForName: NSArgumentDomain];
+      [trUD setVolatileDomain: trVol forName: NSArgumentDomain];
       /* Distinct colours per tone, so each check names its source. */
       NSDictionary *tones = @{ @"success": @[ @"#11aa11", @"#ffffff", @"#ccf0cc", @"#0b4f0b" ],
                                @"error": @[ @"#cc1111", @"#ffffff", @"#f6cccc", @"#6a0808" ],
@@ -196,7 +203,8 @@ static void RunChecks(NSString *packName)
              && [Decl(RoleBox(@"t-ok"), @"background-color") isEqualToString: @"#f6cccc"] && [TextColour(@"t-ok") isEqualToString: @"#6a0808"]);
       Expect("an unknown tone is refused", ![okView tr_setRoleValue: @"ready" forProp: @"tone"]);
 
-      [[NSUserDefaults standardUserDefaults] removeVolatileDomainForName: NSArgumentDomain];
+      [trUD removeVolatileDomainForName: NSArgumentDomain];
+      [trUD setVolatileDomain: trArgs forName: NSArgumentDomain];
       [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       [gW orderOut: nil];
     }

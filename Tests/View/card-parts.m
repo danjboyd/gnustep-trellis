@@ -109,7 +109,14 @@ static void RunChecks(NSString *packName)
   @autoreleasepool
     {
       gPack = packName;
-      [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": packName} forName: NSArgumentDomain];
+      /* Base 1.31.1 refuses a volatile domain whose name exists (NSArgumentDomain
+         always does): keep the launch arguments, remove, then set; restored below. */
+      NSUserDefaults *trUD = [NSUserDefaults standardUserDefaults];
+      NSDictionary *trArgs = [[trUD volatileDomainForName: NSArgumentDomain] copy] ?: @{};
+      NSMutableDictionary *trVol = [trArgs mutableCopy];
+      trVol[@"TrellisRolePack"] = packName;
+      [trUD removeVolatileDomainForName: NSArgumentDomain];
+      [trUD setVolatileDomain: trVol forName: NSArgumentDomain];
       NSError *err = nil;
       TRRolePack *p = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
         @"<components roles-version=\"%ld\"><theme-tokens>"
@@ -228,7 +235,8 @@ static void RunChecks(NSString *packName)
       Turn(); [gRoot layoutTrellis]; Turn();
       Expect("status= set later shows the status", Shown(part(@"c-plain", @"tr-card-status")));
 
-      [[NSUserDefaults standardUserDefaults] removeVolatileDomainForName: NSArgumentDomain];
+      [trUD removeVolatileDomainForName: NSArgumentDomain];
+      [trUD setVolatileDomain: trArgs forName: NSArgumentDomain];
       [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       [gW orderOut: nil];
     }

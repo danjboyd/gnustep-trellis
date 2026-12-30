@@ -167,7 +167,14 @@ int main(void)
       tok = [TRRolePack themeTokensForActiveTheme];
       Expect("A again: A's value, none of B's tokens left", [Colour(d3, @"t") isEqualToString: @"#110000"] && tok[@"--tr-only-b"] == nil);
       /* A registered pack over the user's built-in pack (both name --tr-muted). */
-      [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"NeXT"} forName: NSArgumentDomain];
+      /* Base 1.31.1 refuses a volatile domain whose name exists (NSArgumentDomain
+         always does): keep the launch arguments, remove, then set; restored below. */
+      NSUserDefaults *trUD = [NSUserDefaults standardUserDefaults];
+      NSDictionary *trArgs = [[trUD volatileDomainForName: NSArgumentDomain] copy] ?: @{};
+      NSMutableDictionary *trVol = [trArgs mutableCopy];
+      trVol[@"TrellisRolePack"] = @"NeXT";
+      [trUD removeVolatileDomainForName: NSArgumentDomain];
+      [trUD setVolatileDomain: trVol forName: NSArgumentDomain];
       NSString *cap = @"<column><label id=\"c\" kind=\"caption\">c</label></column>";
       [TRRolePack registerPack: Pack(@"M", @"--tr-muted: #aa0000") forTheme: theme];
       TRBoxView *d4 = Load(cap, &err);
@@ -176,7 +183,8 @@ int main(void)
       TRBoxView *d5 = Load(cap, &err);
       NSString *nextOnly = Colour(d5, @"c");
       NSString *nextMuted = [TRRolePack builtinPackNamed: @"NeXT"].themeTokens[@"--tr-muted"];
-      [[NSUserDefaults standardUserDefaults] removeVolatileDomainForName: NSArgumentDomain];
+      [trUD removeVolatileDomainForName: NSArgumentDomain];
+      [trUD setVolatileDomain: trArgs forName: NSArgumentDomain];
       printf("     NeXT + M caption %s; NeXT alone %s (NeXT's --tr-muted %s)\n", [withM UTF8String], [nextOnly UTF8String],
              [nextMuted UTF8String] ?: "-");
       Expect("a registered pack beats the user's built-in pack for a shared token", [withM isEqualToString: @"#aa0000"]);

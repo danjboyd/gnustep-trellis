@@ -3256,8 +3256,10 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
   for (NSDictionary *r in _runs)
     {
       NSFont *f = base;
-      if (r[@"code"])
-        f = [NSFont userFixedPitchFontOfSize: [base pointSize] * 0.95] ?: base;
+      NSDictionary *tokens = r[@"code"] ? [TRMarkupDocument builtinCustomProperties] : nil;
+      if (r[@"code"])   /* the pack's mono face (--tr-mono-font-family), 0.95 of the text */
+        f = TRFontForFamily(tokens[@"--tr-mono-font-family"] ?: @"monospace", [base pointSize] * 0.95, NO, 0)
+            ?: [NSFont userFixedPitchFontOfSize: [base pointSize] * 0.95] ?: base;
       if (r[@"b"]) f = [fm convertFont: f toHaveTrait: NSBoldFontMask] ?: f;
       BOOL slant = NO;
       if (r[@"i"])
@@ -3270,6 +3272,11 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
       NSMutableDictionary *attrs = [@{ NSFontAttributeName: f, NSForegroundColorAttributeName: runColor,
                                        NSParagraphStyleAttributeName: ps, TRRunAttributeName: @(idx) } mutableCopy];
       if (slant) attrs[NSObliquenessAttributeName] = @0.2;
+      if (r[@"code"])   /* behind it, the pack's --tr-code-fill (0.13.8) */
+        {
+          NSColor *fill = TRColorFromCSS(tokens[@"--tr-code-fill"] ?: @"-tr-code-fill");
+          if (fill) attrs[NSBackgroundColorAttributeName] = fill;
+        }
       if (r[@"link"])
         {
           attrs[NSForegroundColorAttributeName] = TRColorFromCSS(@"LinkText") ?: [NSColor blueColor];

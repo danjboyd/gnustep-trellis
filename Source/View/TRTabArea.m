@@ -30,7 +30,6 @@
 
 static const CGFloat kTRDivider = 1;      /* drawn */
 static const CGFloat kTRGrip = 6;         /* the divider's grab area */
-static const CGFloat kTRMinPane = 80;
 
 #ifdef GNUSTEP
 #define TR_AREA_DRAG_EVENTS (NSLeftMouseDraggedMask | NSLeftMouseUpMask)
@@ -41,11 +40,37 @@ static const CGFloat kTRMinPane = 80;
 @interface TRTabArea () <TRTabViewDelegate>
 @end
 
+/* Where a dragged tab would land, over the groups (a view of the area's,
+   above them; it takes no clicks). */
+@interface TRTabAreaMark : NSView
+@property (nonatomic) BOOL bar;   /* an insertion bar, not a frame */
+@end
+@implementation TRTabAreaMark
+- (NSView *)hitTest:(NSPoint)p { (void)p; return nil; }
+- (BOOL)isOpaque { return NO; }
+- (void)drawRect:(NSRect)dirty
+{
+  (void)dirty;
+  NSColor *accent = TRColorFromCSS(@"var(--tr-accent)") ?: [NSColor selectedControlColor];
+  NSRect b = [self bounds];
+  if (_bar) { [accent set]; NSRectFill(b); return; }
+  [[accent colorWithAlphaComponent: 0.18] set];
+#ifdef GNUSTEP
+  NSRectFillUsingOperation(b, NSCompositeSourceOver);
+#else
+  NSRectFillUsingOperation(b, NSCompositingOperationSourceOver);
+#endif
+  [accent set];
+  NSFrameRectWithWidth(NSInsetRect(b, 1, 1), 2);
+}
+@end
+
 @implementation TRTabArea
 {
   TRTabAreaNode *_root;
   __weak TRTabView *_focused;
   NSRect _hint;                           /* where a dragged tab would land, area coordinates */
+  TRTabAreaMark *_mark;                   /* draws _hint over the groups */
   NSMutableDictionary<NSString *, NSNumber *> *_closable;   /* what each tab was added with */
 }
 
@@ -53,6 +78,7 @@ static const CGFloat kTRMinPane = 80;
 {
   if ((self = [super initWithFrame: frame]) == nil) return nil;
   _root = [self tr_newLeaf];
+  _minimumGroupSize = NSMakeSize(120, 80);
   [self tr_layout];
   return self;
 }
@@ -126,6 +152,18 @@ static const CGFloat kTRMinPane = 80;
   return nil;
 }
 
+- (void)tr_noteWillChange
+{
+  if ([_delegate respondsToSelector: @selector(tabAreaLayoutWillChange:)]) [_delegate tabAreaLayoutWillChange: self];
+}
+
+/* other nil: a new group of its own. */
+- (BOOL)tr_mayMove:(NSString *)identifier toGroupOfTab:(NSString *)other
+{
+  if (![_delegate respondsToSelector: @selector(tabArea:shouldMoveTabWithIdentifier:toGroupOfTab:)]) return YES;
+  return [_delegate tabArea: self shouldMoveTabWithIdentifier: identifier toGroupOfTab: other];
+}
+
 - (void)tr_noteChange
 {
   if ([_delegate respondsToSelector: @selector(tabAreaLayoutDidChange:)]) [_delegate tabAreaLayoutDidChange: self];
@@ -143,13 +181,16 @@ static const CGFloat kTRMinPane = 80;
 - (BOOL)closeTabWithIdentifier:(NSString *)identifier
 {
   TRTabView *g = [self groupForTabWithIdentifier: identifier];
-  return g ? [g closeTabWithIdentifier: identifier] : NO;
+  if (g == nil) return NO;
+  [self tr_noteWillChange];
+  return [g closeTabWithIdentifier: identifier];
 }
 
 - (void)removeTabWithIdentifier:(NSString *)identifier
 {
   TRTabView *g = [self groupForTabWithIdentifier: identifier];
   if (g == nil) return;
+  [self tr_noteWillChange];
   [g removeTabWithIdentifier: identifier];
   [_closable removeObjectForKey: identifier];
   [self tr_collapseIfEmpty: g];
@@ -227,6 +268,8 @@ static const CGFloat kTRMinPane = 80;
 {
   TRTabView *src = [self groupForTabWithIdentifier: identifier], *dst = [self groupForTabWithIdentifier: other];
   if (src == nil || dst == nil) return NO;
+  if (src != dst && ![self tr_mayMove: identifier toGroupOfTab: other]) return NO;
+  [self tr_noteWillChange];
   BOOL ok = [self tr_moveTab: identifier from: src to: dst atIndex: index];
   if (ok) [self tr_noteChange];
   return ok;
@@ -270,6 +313,8 @@ static const CGFloat kTRMinPane = 80;
   TRTabView *src = [self groupForTabWithIdentifier: identifier], *dst = [self groupForTabWithIdentifier: other];
   if (src == nil || dst == nil) return NO;
   if (src == dst && [[src tabIdentifiers] count] < 2) return NO;   /* nothing would be left beside it */
+  if (![self tr_mayMove: identifier toGroupOfTab: nil]) return NO;
+  [self tr_noteWillChange];
   TRTabView *fresh = [self tr_splitLeaf: [self tr_leafForGroup: dst] edge: edge];
   [self tr_layout];
   [self tr_moveTab: identifier from: src to: fresh atIndex: 0];
@@ -330,7 +375,12 @@ static const CGFloat kTRMinPane = 80;
   if (m == move)
     {
       TRTabView *n = [self tr_neighbourOf: g toward: edge];
-      if (n) { [self tr_moveTab: ident from: g to: n atIndex: [[n tabIdentifiers] count]]; [self tr_noteChange]; }
+      if (n && [self tr_mayMove: ident toGroupOfTab: [n selectedIdentifier] ?: [[n tabIdentifiers] firstObject]])
+        {
+          [self tr_noteWillChange];
+          [self tr_moveTab: ident from: g to: n atIndex: [[n tabIdentifiers] count]];
+          [self tr_noteChange];
+        }
       return YES;   /* no neighbour: nothing happens, but the keys are ours */
     }
   [self moveTabWithIdentifier: ident toNewGroupBeside: ident edge: edge];
@@ -351,10 +401,20 @@ static const CGFloat kTRMinPane = 80;
       NSRect strip = NSMakeRect(NSMinX(f), NSMinY(f), NSWidth(f), [g stripHeight]);
       if (NSPointInRect(p, strip))
         {
+          if ([[g tabIdentifiers] containsObject: ident]) return NO;
+          NSString *anyTab = g.selectedIdentifier ?: [[g tabIdentifiers] firstObject];
+          if (anyTab && ![self tr_mayMove: ident toGroupOfTab: anyTab]) return NO;
           if (outGroup) *outGroup = g;
           if (outEdge) *outEdge = (NSRectEdge)-1;
-          if (outRect) *outRect = strip;
-          return ![[g tabIdentifiers] containsObject: ident];
+          if (outRect)
+            {
+              /* The insertion point: a bar after the last shown tab. */
+              NSString *last = [[g shownTabIdentifiers] lastObject];
+              NSRect lr = last ? [self convertRect: [g rectForTabWithIdentifier: last] fromView: g] : NSZeroRect;
+              CGFloat x = NSIsEmptyRect(lr) ? NSMinX(strip) + 4 : ([self tr_isRightToLeft] ? NSMinX(lr) - 1 : NSMaxX(lr) - 1);
+              *outRect = NSMakeRect(x - 1, NSMinY(strip) + 3, 3, NSHeight(strip) - 6);
+            }
+          return YES;
         }
       NSRect body = NSMakeRect(NSMinX(f), NSMaxY(strip), NSWidth(f), NSHeight(f) - NSHeight(strip));
       CGFloat fx = (p.x - NSMinX(body)) / MAX(1, NSWidth(body)), fy = (p.y - NSMinY(body)) / MAX(1, NSHeight(body));
@@ -365,11 +425,15 @@ static const CGFloat kTRMinPane = 80;
       if (d[k] > 0.25) return NO;
       edge = k == 0 ? NSMinXEdge : k == 1 ? NSMaxXEdge : k == 2 ? NSMinYEdge : NSMaxYEdge;
       if (g == [self groupForTabWithIdentifier: ident] && [[g tabIdentifiers] count] < 2) return NO;
-      NSRect r = body;
-      if (k == 0) r.size.width /= 2;
-      else if (k == 1) { r.size.width /= 2; r.origin.x += r.size.width; }
-      else if (k == 2) r.size.height /= 2;
-      else { r.size.height /= 2; r.origin.y += r.size.height; }
+      if (![self tr_mayMove: ident toGroupOfTab: nil]) return NO;
+      /* Exactly the new group's frame after the drop: half the group's
+         frame (strip included), less the divider, as tr_layout gives it. */
+      NSRect r = f;
+      CGFloat hw = floor((NSWidth(f) - 1) / 2), hh = floor((NSHeight(f) - 1) / 2);
+      if (k == 0) r.size.width = hw;
+      else if (k == 1) { r.origin.x = NSMaxX(f) - (NSWidth(f) - 1 - hw); r.size.width = NSWidth(f) - 1 - hw; }
+      else if (k == 2) r.size.height = hh;
+      else { r.origin.y = NSMaxY(f) - (NSHeight(f) - 1 - hh); r.size.height = NSHeight(f) - 1 - hh; }
       if (outGroup) *outGroup = g;
       if (outEdge) *outEdge = edge;
       if (outRect) *outRect = r;
@@ -389,8 +453,21 @@ static const CGFloat kTRMinPane = 80;
       if ([self tr_landingAt: [self convertPoint: point fromView: nil] forTab: identifier group: NULL edge: NULL rect: &r])
         _hint = r;
     }
-  if (!NSEqualRects(old, _hint)) [self setNeedsDisplay: YES];
+  if (!NSEqualRects(old, _hint)) [self tr_showMark];
 }
+
+- (void)tr_showMark
+{
+  if (NSIsEmptyRect(_hint)) { [_mark removeFromSuperview]; return; }
+  if (_mark == nil) _mark = [[TRTabAreaMark alloc] initWithFrame: _hint];
+  _mark.bar = NSWidth(_hint) <= 4;
+  [_mark setFrame: _hint];
+  if ([[self subviews] lastObject] != _mark) [self addSubview: _mark positioned: NSWindowAbove relativeTo: nil];
+  [_mark setNeedsDisplay: YES];
+}
+
+/* For tests: where the mark is now (empty when none). */
+- (NSRect)tr_dropMarkFrame { return [_mark superview] ? [_mark frame] : NSZeroRect; }
 
 - (BOOL)tr_tabView:(TRTabView *)tabView dropTab:(NSString *)identifier atWindowPoint:(NSPoint)point
 {
@@ -398,6 +475,7 @@ static const CGFloat kTRMinPane = 80;
   NSRectEdge edge = 0;
   if (![self tr_landingAt: [self convertPoint: point fromView: nil] forTab: identifier group: &g edge: &edge rect: NULL])
     return NO;
+  [self tr_noteWillChange];
   if ((NSInteger)edge == -1)
     [self tr_moveTab: identifier from: tabView to: g atIndex: [[g tabIdentifiers] count]];
   else
@@ -498,18 +576,6 @@ static const CGFloat kTRMinPane = 80;
   NSColor *line = TRColorFromCSS(@"var(--tr-border)") ?: [NSColor gridColor];
   [line set];
   for (NSArray *d in ds) NSRectFill([d[0] rectValue]);
-  if (!NSIsEmptyRect(_hint))
-    {
-      NSColor *accent = TRColorFromCSS(@"var(--tr-accent)") ?: [NSColor selectedControlColor];
-      [[accent colorWithAlphaComponent: 0.18] set];
-#ifdef GNUSTEP
-      NSRectFillUsingOperation(_hint, NSCompositeSourceOver);
-#else
-      NSRectFillUsingOperation(_hint, NSCompositingOperationSourceOver);
-#endif
-      [accent set];
-      NSFrameRectWithWidth(NSInsetRect(_hint, 1, 1), 2);
-    }
 }
 
 - (void)mouseDown:(NSEvent *)e
@@ -528,6 +594,7 @@ static const CGFloat kTRMinPane = 80;
       CGFloat pair = [n.fractions[i] doubleValue] + [n.fractions[i + 1] doubleValue];
       CGFloat startA = [n.fractions[i] doubleValue];
       CGFloat origin = n.column ? p.y : p.x;
+      [self tr_noteWillChange];
       for (;;)
         {
           NSEvent *ev = [NSApp nextEventMatchingMask: TR_AREA_DRAG_EVENTS untilDate: [NSDate distantFuture]
@@ -536,7 +603,7 @@ static const CGFloat kTRMinPane = 80;
           NSPoint q = [self convertPoint: [ev locationInWindow] fromView: nil];
           CGFloat delta = ((n.column ? q.y : q.x) - origin) / MAX(1, total);
           if (rtl) delta = -delta;
-          CGFloat minF = kTRMinPane / MAX(1, total);
+          CGFloat minF = (n.column ? _minimumGroupSize.height : _minimumGroupSize.width) / MAX(1, total);
           CGFloat a = MIN(pair - minF, MAX(minF, startA + delta));
           if (pair < 2 * minF) a = pair / 2;
           n.fractions[i] = @(a);
@@ -635,6 +702,7 @@ static const CGFloat kTRMinPane = 80;
   if (![state isKindOfClass: [NSDictionary class]] || ![state[@"version"] isEqual: @1]) return NO;
   if (state[@"focused"] != nil && ![state[@"focused"] isKindOfClass: [NSString class]]) return NO;
   if (![self tr_checkNode: state[@"root"] seen: [NSMutableSet set] depth: 0]) return NO;
+  [self tr_noteWillChange];
 
   /* Every tab, with what it needs to be re-added, and what had the keyboard. */
   NSWindow *w = [self window];
@@ -687,10 +755,21 @@ static const CGFloat kTRMinPane = 80;
   for (TRTabView *g in [[self groups] copy]) [self tr_collapseIfEmpty: g];
   [self tr_layout];
   _focused = [self groupForTabWithIdentifier: state[@"focused"]];
+  /* The state's selection wins (Undo and Back restore it exactly). The
+     keyboard stays where it was if that tab is still selected; else it
+     goes to the focused group's selected tab, as that tab last had it. */
   if (kbResponder && [kbResponder isKindOfClass: [NSView class]])
     {
       TRTabView *g = [self groupForTabWithIdentifier: kbTab];
-      if (g) { [g selectTabWithIdentifier: kbTab]; [w makeFirstResponder: kbResponder]; _focused = g; }
+      if (g && [g.selectedIdentifier isEqual: kbTab]) { [w makeFirstResponder: kbResponder]; _focused = g; }
+      else
+        {
+          TRTabView *fg = _focused ?: g;
+          NSString *sel = fg.selectedIdentifier;
+          NSResponder *r = sel ? [fg tr_lastResponderForTab: sel] : nil;
+          [w makeFirstResponder: r ?: (NSResponder *)w];
+          if (fg) _focused = fg;
+        }
     }
   [self tr_noteChange];
   return YES;

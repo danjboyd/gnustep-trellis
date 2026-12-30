@@ -7,6 +7,12 @@
    P1 a press on an inactive tab in the other group selects it there,
       shows only its view and gives its text view the keyboard; the
       other group keeps its selection;
+   U1 a move says will-change once, first, with the layout before it;
+      restoring that undoes it; U2 a move the delegate refuses: NO, no
+      mark over that strip, the drop does nothing; U3 the mark over an
+      edge is above the groups and exactly the new group's frame after the
+      drop, gone when the drag ends; over a strip, an insertion bar; U4 a
+      dragged divider stops at minimumGroupSize (all since 0.14.2);
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
       group on its left; the emptied group goes and its space with it;
@@ -78,9 +84,28 @@ static NSView *Hit(NSPoint windowPoint);
 
 @interface Del : NSObject <TRTabAreaDelegate>
 @property (nonatomic) int changes;
+@property (nonatomic) int willChanges;
+@property (nonatomic, strong) NSDictionary *before;      /* layoutState at the last will-change */
+@property (nonatomic, copy) NSString *refuseInto;        /* a tab whose group refuses moves in */
+@property (nonatomic) BOOL refuseNewGroup;
 @end
 @implementation Del
 - (void)tabAreaLayoutDidChange:(TRTabArea *)a { (void)a; _changes++; }
+- (void)tabAreaLayoutWillChange:(TRTabArea *)a { _willChanges++; _before = [a layoutState]; }
+- (BOOL)tabArea:(TRTabArea *)a shouldMoveTabWithIdentifier:(NSString *)i toGroupOfTab:(NSString *)o
+{
+  (void)i;
+  if (o == nil) return !_refuseNewGroup;
+  return !(_refuseInto && [[[a groupForTabWithIdentifier: _refuseInto] tabIdentifiers] containsObject: o]);
+}
+@end
+
+/* The area's drag hooks (what TRTabView calls while a tab is dragged off
+   its strip), and the mark it shows. */
+@interface TRTabArea (TestDrag)
+- (void)tr_tabView:(TRTabView *)t dragTab:(NSString *)i overWindowPoint:(NSPoint)p;
+- (BOOL)tr_tabView:(TRTabView *)t dropTab:(NSString *)i atWindowPoint:(NSPoint)p;
+- (NSRect)tr_dropMarkFrame;
 @end
 
 static KeyWindow *gW;
@@ -454,6 +479,86 @@ int main(void)
         [gW makeFirstResponder: gTV[@"c2"]];
         Pump();
         Expect("X0: the shape and keyboard are as after S1", [Shape() isEqualToString: sh0] && [gW firstResponder] == gTV[@"c2"]);
+      }
+
+      /* U1-U4 (since 0.14.2): will-change for Undo, a refused move, the
+         mark is exactly the new group's frame, the smallest group size.
+         Two groups here: (c1,c3,c4 | c2). Put back afterwards. */
+      {
+        NSString *sh0 = Shape();
+        NSDictionary *st0 = [gA layoutState];
+        int ch0 = gDel.changes;
+        /* U1 */
+        gDel.willChanges = 0; gDel.before = nil;
+        BOOL u1 = [gA moveTabWithIdentifier: @"c4" toGroupOfTab: @"c2" atIndex: 1];
+        Pump();
+        Expect("U1: a move says will-change once, before it, with the layout as it was",
+               u1 && gDel.willChanges == 1 && [gDel.before isEqual: st0] && gDel.changes == ch0 + 1);
+        NSString *sh1 = Shape();
+        BOOL r1 = [gA restoreLayoutState: gDel.before];
+        printf("     U1 before %s; moved %s; restored(%d) %s\n", [sh0 UTF8String], [sh1 UTF8String], r1, [Shape() UTF8String]);
+        Expect("U1: restoring the will-change state undoes it", r1 && [Shape() isEqualToString: sh0]);
+        Pump();
+        /* U2 */
+        gDel.refuseInto = @"c2";
+        int w0 = gDel.willChanges, c0 = gDel.changes;
+        BOOL u2 = [gA moveTabWithIdentifier: @"c3" toGroupOfTab: @"c2" atIndex: 0];
+        TRTabView *lg = [gA groupForTabWithIdentifier: @"c1"], *rg = [gA groupForTabWithIdentifier: @"c2"];
+        NSRect rs = NSMakeRect(NSMinX([rg frame]), NSMinY([rg frame]), NSWidth([rg frame]), rg.stripHeight);
+        [gA tr_tabView: lg dragTab: @"c3" overWindowPoint: W(NSMakePoint(NSMidX(rs), NSMidY(rs)))];
+        NSRect m2 = [gA tr_dropMarkFrame];
+        BOOL d2 = [gA tr_tabView: lg dropTab: @"c3" atWindowPoint: W(NSMakePoint(NSMidX(rs), NSMidY(rs)))];
+        [gA tr_tabView: lg dragTab: nil overWindowPoint: NSZeroPoint];
+        printf("     U2 move %d mark %s drop %d shape %s will %d/%d changes %d/%d\n", u2, [NSStringFromRect(m2) UTF8String], d2,
+               [Shape() UTF8String], gDel.willChanges, w0, gDel.changes, c0);
+        Expect("U2: a refused move returns NO, a drag over that strip shows no mark, the drop does nothing, no notices",
+               !u2 && NSIsEmptyRect(m2) && !d2 && [Shape() isEqualToString: sh0] && gDel.willChanges == w0 && gDel.changes == c0);
+        gDel.refuseInto = nil;
+        /* U3: over the right group's bottom quarter, then dropped there. */
+        rg = [gA groupForTabWithIdentifier: @"c2"];
+        NSRect rf = [rg frame];
+        NSPoint bp = NSMakePoint(NSMidX(rf), NSMaxY(rf) - 10);
+        [gA tr_tabView: lg dragTab: @"c3" overWindowPoint: W(bp)];
+        NSRect m3 = [gA tr_dropMarkFrame];
+        NSView *top = [[gA subviews] lastObject];
+        BOOL d3 = [gA tr_tabView: lg dropTab: @"c3" atWindowPoint: W(bp)];
+        [gA tr_tabView: lg dragTab: nil overWindowPoint: NSZeroPoint];
+        Pump();
+        NSRect g3 = [[gA groupForTabWithIdentifier: @"c3"] frame];
+        printf("     U3 mark %s, new group %s\n", [NSStringFromRect(m3) UTF8String], [NSStringFromRect(g3) UTF8String]);
+        Expect("U3: the mark is above the groups, and exactly the new group's frame after the drop",
+               d3 && !NSIsEmptyRect(m3) && NSEqualRects(m3, g3) && top != nil && ![top isKindOfClass: [TRTabView class]]);
+        Expect("U3: the mark goes when the drag ends", NSIsEmptyRect([gA tr_dropMarkFrame]));
+        /* U3b: over a strip, the mark is a narrow insertion bar in it. */
+        lg = [gA groupForTabWithIdentifier: @"c1"];
+        TRTabView *g3v = [gA groupForTabWithIdentifier: @"c3"];
+        NSRect ls = NSMakeRect(NSMinX([lg frame]), NSMinY([lg frame]), NSWidth([lg frame]), lg.stripHeight);
+        [gA tr_tabView: g3v dragTab: @"c3" overWindowPoint: W(NSMakePoint(NSMaxX(ls) - 20, NSMidY(ls)))];
+        NSRect m3b = [gA tr_dropMarkFrame];
+        [gA tr_tabView: g3v dragTab: nil overWindowPoint: NSZeroPoint];
+        Expect("U3: over a strip, the mark is an insertion bar inside it", NSWidth(m3b) > 0 && NSWidth(m3b) <= 4 && NSContainsRect(ls, m3b));
+        [gA restoreLayoutState: st0];
+        Pump();
+        /* U4: drag the divider far left with a 200-pt minimum. */
+        gA.minimumGroupSize = NSMakeSize(200, 80);
+        NSRect lf = [[gA groupForTabWithIdentifier: @"c1"] frame];
+        NSPoint dv = NSMakePoint(NSMaxX(lf) + 0.5, NSMidY(lf));
+        gDel.willChanges = 0;
+        [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, W(NSMakePoint(20, NSMidY(lf)))) atStart: NO];
+        [NSApp postEvent: Mouse(NSEventTypeLeftMouseUp, W(NSMakePoint(20, NSMidY(lf)))) atStart: NO];
+        [gA mouseDown: Mouse(NSEventTypeLeftMouseDown, W(dv))];
+        Pump();
+        CGFloat lw = NSWidth([[gA groupForTabWithIdentifier: @"c1"] frame]);
+        printf("     U4 left group width after the drag %.1f (minimum 200)\n", lw);
+        Expect("U4: a dragged divider stops at minimumGroupSize; will-change once", lw >= 199 && lw < NSWidth(lf) && gDel.willChanges == 1);
+        gA.minimumGroupSize = NSMakeSize(120, 80);
+        [gA restoreLayoutState: st0];
+        Pump();
+        [gW makeFirstResponder: gTV[@"c2"]];   /* as after S1 and X0 */
+        Pump();
+        Expect("U: put back as before", [Shape() isEqualToString: sh0] && [gW firstResponder] == gTV[@"c2"]);
+        gDel.changes = ch0;
+        Invariants("U");
       }
 
       /* S2 */

@@ -26,13 +26,19 @@
      splits the group and moves the tab into the new half.
    - A move or split keeps the moved tab selected in its new group and the
      keyboard in it if the keyboard was in it; other groups keep theirs.
-   - Divider positions are fractions, kept in the saved layout.
+   - Divider positions are fractions, kept in the saved layout; a dragged
+     divider stops at minimumGroupSize.
+   - While a tab is dragged, the area marks exactly where it would land:
+     the new group's frame for an edge, the insertion point on a strip.
 
    Saved layout: layoutState is a property list,
      { "version": 1, "root": NODE, "focused": identifier }
      NODE = { "tabs": [identifiers], "selected": identifier }
           | { "split": "row" | "column", "fractions": [numbers], "children": [NODE...] }
-   restoreLayoutState: rebuilds the groups from it: identifiers the area
+   restoreLayoutState: rebuilds the groups from it, each with its saved
+   selected tab, so it undoes a change exactly; the keyboard stays put if
+   its tab is still selected, else goes to the focused group's selected
+   tab (or the window). Identifiers the area
    doesn't have are dropped, tabs it doesn't list go to the first group in
    their order, groups left empty go away. A state it can't read (another
    version, a split with fewer than two children, fractions that don't
@@ -58,11 +64,23 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)tabArea:(TRTabArea *)area addTabInGroup:(TRTabView *)group;
 /* After any change of order, group or split (once per finished move). */
 - (void)tabAreaLayoutDidChange:(TRTabArea *)area;
+/* Before a move, split, divider drag, close, remove or restore changes the
+   layout (since 0.14.2): read layoutState here for Undo or Back; restore
+   it with restoreLayoutState:. Once per change, before any of it. */
+- (void)tabAreaLayoutWillChange:(TRTabArea *)area;
+/* Whether a tab may go into the group of tab other (nil: a new group of
+   its own), by drag, key or code (since 0.14.2). NO: a drag shows no mark
+   there and the drop does nothing; a move returns NO. Unasked: yes. */
+- (BOOL)tabArea:(TRTabArea *)area shouldMoveTabWithIdentifier:(NSString *)identifier
+   toGroupOfTab:(nullable NSString *)other;
 @end
 
 @interface TRTabArea : NSView
 
 @property (nonatomic, weak, nullable) id<TRTabAreaDelegate> delegate;
+/* The smallest a group gets when a divider is dragged (since 0.14.2):
+   width in a row, height in a column. Default 120 x 80. */
+@property (nonatomic) NSSize minimumGroupSize;
 
 /* Adds to the focused group (the last one that had the keyboard, else the first). */
 - (void)addTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view closable:(BOOL)closable;

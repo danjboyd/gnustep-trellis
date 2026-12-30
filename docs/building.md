@@ -36,6 +36,25 @@ Then [tutorial.md](tutorial.md) builds a first app against the installed
 Trellis (`make install`). `scripts/check-tutorial.sh` runs the tutorial
 end to end, as CI does.
 
+### CMake and other builds: pkg-config (since 0.14.1)
+
+`make install` also installs `trellis.pc` (AppKit: both libraries) and
+`trellis-engine.pc` (Foundation only) in the installation domain's
+`Libraries/pkgconfig`, with the installing toolchain's flags. Put that
+folder on `PKG_CONFIG_PATH` (`scripts/env.sh` already does), then in CMake:
+
+```cmake
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(TRELLIS REQUIRED IMPORTED_TARGET trellis)
+target_link_libraries(app PRIVATE PkgConfig::TRELLIS)
+```
+
+If your toolchain's lib folder is in `LIBRARY_PATH` (as with
+`scripts/env.sh`), pkgconf leaves its `-L` out, and `-lobjc` can then find
+the system's GCC runtime: set `PKG_CONFIG_ALLOW_SYSTEM_LIBS=1`.
+`scripts/check-pkgconfig.sh` installs into a scratch folder and builds a
+small program from the `.pc` flags alone.
+
 GUI runs (`trellis-render`, `make check-gui`) go through
 `scripts/run-headless.sh`, which uses a private Xvfb display and a private
 `GNUSTEP_HOME`, so they never touch your real defaults or display.

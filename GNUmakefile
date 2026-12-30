@@ -125,6 +125,37 @@ include $(GNUSTEP_MAKEFILES)/library.make
 include $(GNUSTEP_MAKEFILES)/tool.make
 include $(GNUSTEP_MAKEFILES)/application.make
 
+# pkg-config files, so CMake and other non-gnustep-make builds find
+# Trellis (cocoa-terminal): trellis-engine.pc (Foundation only) and
+# trellis.pc (AppKit, both libraries; standalone, as pkg-config drops a
+# repeated -L when it merges a Requires: and -lobjc then finds the system's
+# GCC runtime), in the installation domain's Libraries/pkgconfig.
+# Point PKG_CONFIG_PATH there (docs/building.md). The flags are the
+# installing toolchain's, from gnustep-config.
+# gnustep-make's install directories already carry DESTDIR; the files
+# name the real ones.
+TR_PC_LIBS = $(subst //,/,$(patsubst $(DESTDIR)%,%,$(GNUSTEP_LIBRARIES)))
+TR_PC_HEADERS = $(subst //,/,$(patsubst $(DESTDIR)%,%,$(GNUSTEP_HEADERS)))
+TR_PC_DIR = $(DESTDIR)$(TR_PC_LIBS)/pkgconfig
+# The compiler flags a user of the headers needs (defines, runtime and ARC
+# options, include paths), not the build's own (-MMD, -Wall, -O2, -I.).
+TR_PC_OBJCFLAGS = $$(gnustep-config --objc-flags | tr ' ' '\n' | grep -E '^-(D|I/|fobjc|fblocks|fconstant|fexceptions|pthread)' | tr '\n' ' ')
+after-install::
+	@mkdir -p "$(TR_PC_DIR)"
+	@{ echo "Name: Trellis Engine"; \
+	   echo "Description: Trellis CSS layout engine (Foundation only)"; \
+	   echo "Version: $(VERSION)"; \
+	   echo "Cflags: -I$(TR_PC_HEADERS) -I$(TR_PC_HEADERS)/Trellis $(TR_PC_OBJCFLAGS)-fobjc-arc"; \
+	   echo "Libs: -L$(TR_PC_LIBS) -lTrellisEngine $$(gnustep-config --base-libs)"; } > "$(TR_PC_DIR)/trellis-engine.pc"
+	@{ echo "Name: Trellis"; \
+	   echo "Description: Trellis CSS layout, markup and role packs for AppKit"; \
+	   echo "Version: $(VERSION)"; \
+	   echo "Cflags: -I$(TR_PC_HEADERS) -I$(TR_PC_HEADERS)/Trellis $(TR_PC_OBJCFLAGS)-fobjc-arc"; \
+	   echo "Libs: -L$(TR_PC_LIBS) -lTrellis -lTrellisEngine $$(gnustep-config --gui-libs)"; } > "$(TR_PC_DIR)/trellis.pc"
+	@echo "Installed $(TR_PC_DIR)/trellis.pc and trellis-engine.pc"
+after-uninstall::
+	@rm -f "$(TR_PC_DIR)/trellis.pc" "$(TR_PC_DIR)/trellis-engine.pc"
+
 # The tools link the libraries statically with shared=no, and gnustep-make
 # doesn't relink a tool when only a library changed: drop tools older than
 # the library they use, so they relink.
@@ -161,6 +192,8 @@ check:: all
 	@$(LINT) Tests/Markup/role-packs/bad-pack.trellis > obj/pack-lint.log 2>&1 && { echo "PACKLINT FAIL: a bad pack linted clean"; exit 1; } || true
 	@grep -q "4 error(s)" obj/pack-lint.log || { cat obj/pack-lint.log; echo "PACKLINT FAIL: the bad pack's four mistakes"; exit 1; }
 	@echo "PACKLINT OK"
+	@echo "== pkg-config: install to a scratch folder, build from the .pc flags"
+	@scripts/check-pkgconfig.sh
 	@echo "== engine cases"
 	@$(CASE_RUNNER) Tests/Engine/cases
 	@echo "== virtual layout"
@@ -866,6 +899,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/word-keys.log | grep -E "^FAIL|WORDKEYS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/fallback-recursion > obj/gui-tests/fallback-recursion.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/fallback-recursion.log | grep -E "^FAIL|FALLBACKRECURSION" || { echo "FAIL fallback-recursion: no result line (crashed?)"; status=1; }; \
+	  scripts/check-run-headless.sh 4 2 > obj/gui-tests/run-headless.log 2>&1 || status=1; \
+	  grep -E "FAIL|check-run-headless" obj/gui-tests/run-headless.log | tail -2; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-dealloc > obj/gui-tests/textarea-dealloc.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/textarea-dealloc.log | grep -E "^FAIL|TEXTAREADEALLOC"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-view 2>&1 | head -c 20000 > obj/gui-tests/tab-view.log; \

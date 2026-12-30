@@ -61,7 +61,10 @@ TR_MAIN_THREAD
    bind-state="selected: isSelected" sets a state that the stylesheet
    matches with :state(selected), rows included; bind-enabled="canSend"
    enables a control, or the controls inside a container, and on again
-   leaves a control the markup or the app disabled as it was. */
+   leaves a control the markup or the app disabled as it was.
+   bind-var="--fill: job.percent" sets custom properties, for var(--fill)
+   in the element's styles and its content's; changes in one turn of the
+   run loop restyle once, at its end. */
 @property (nonatomic, strong, nullable) id dataContext;
 /* Telemetry (since 0.13; TRInteraction.h): told about actions, focus,
    scrolling and visibility for the elements with an id. Held weakly.

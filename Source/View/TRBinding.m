@@ -479,6 +479,144 @@ static void TRBindFlag(NSView *v, id context, NSString *path, BOOL negate, BOOL 
   });
 }
 
+/* ---- bind-var= (0.15) ---- */
+
+NSDictionary *TRBindingVars(NSView *view)
+{
+  return ((NSDictionary *)objc_getAssociatedObject(view, &kTRBindingSpecKey))[@"vars"];
+}
+
+static void TRVarTell(NSString *path, NSString *what)
+{
+  static NSMutableSet *told;
+  if (told == nil) told = [NSMutableSet set];
+  if ([told containsObject: path]) return;
+  [told addObject: path];
+  NSLog(@"Trellis: bind-var=: %@ (from %@); not used", what, path);
+}
+
+/* A model's value as a property's: a string, a number in plain digits or
+   a colour. Data reaches nothing else: no other token, file or
+   declaration. */
+static NSString *TRVarText(id v, NSString *path)
+{
+  if (v == nil || v == [NSNull null]) return nil;
+  if ([v isKindOfClass: [NSNumber class]])
+    {
+      double d = [v doubleValue];
+      if (!isfinite(d)) return nil;
+      NSString *s = [NSString stringWithFormat: @"%.6f", d];
+      while ([s hasSuffix: @"0"]) s = [s substringToIndex: [s length] - 1];
+      if ([s hasSuffix: @"."]) s = [s substringToIndex: [s length] - 1];
+      return [s isEqualToString: @"-0"] ? @"0" : s;
+    }
+  if ([v isKindOfClass: [NSColor class]])
+    {
+      NSColor *c = [v colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      if (c != nil)
+        return [NSString stringWithFormat: @"rgba(%d, %d, %d, %.3f)", (int)lround([c redComponent] * 255),
+                         (int)lround([c greenComponent] * 255), (int)lround([c blueComponent] * 255), [c alphaComponent]];
+    }
+  if (![v isKindOfClass: [NSString class]])
+    {
+      TRVarTell(path, [NSString stringWithFormat: @"a %@ isn't a string, a number or a colour", NSStringFromClass([v class])]);
+      return nil;
+    }
+  NSString *s = [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  NSString *low = [s lowercaseString];
+  for (NSString *bad in @[ @";", @"{", @"}", @"/*", @"\\", @"url(", @"var(", @"calc(", @"expression" ])
+    if ([low rangeOfString: bad].location != NSNotFound)
+      {
+        TRVarTell(path, [NSString stringWithFormat: @"a value can't have \"%@\"", bad]);
+        return nil;
+      }
+  return [s length] ? s : nil;
+}
+
+/* Reads a view's values and restyles it if they changed. A value that
+   doesn't parse where a rule uses it is left out. */
+static void TRUpdateVars(NSView *v, id context)
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  NSMutableDictionary *now = [NSMutableDictionary dictionary];
+  for (NSArray *p in spec[@"bind-var"])
+    {
+      NSString *s = TRVarText(TRCurrentValue(context, p[1]), p[1]);
+      if (s) now[p[0]] = s;
+    }
+  /* Compared with what was asked for, so a bad value is tried once. */
+  if ([now isEqual: spec[@"vars-asked"] ?: @{}]) return;
+  spec[@"vars-asked"] = now;
+  spec[@"vars"] = now;
+  if (TRRestyleForVars(v, NULL)) return;
+  NSMutableDictionary *good = [NSMutableDictionary dictionary];
+  for (NSArray *p in spec[@"bind-var"])
+    {
+      NSString *s = now[p[0]];
+      if (s == nil) continue;
+      good[p[0]] = s;
+      spec[@"vars"] = [good copy];
+      NSError *err = nil;
+      if (TRRestyleForVars(v, &err)) continue;
+      TRVarTell(p[1], [NSString stringWithFormat: @"%@: %@", p[0], [err localizedDescription]]);
+      [good removeObjectForKey: p[0]];
+    }
+  spec[@"vars"] = good;
+  NSError *err = nil;
+  if (!TRRestyleForVars(v, &err)) NSLog(@"Trellis: restyling for bind-var=: %@", [err localizedDescription]);
+}
+
+/* A view whose values changed this turn: each is restyled once, at its
+   end, unless it or the data context has gone by then. */
+@interface TRVarsChange : NSObject
+{
+@public
+  __weak NSView *view;
+  __weak id context;
+}
+@end
+@implementation TRVarsChange
+@end
+
+static NSMutableArray<TRVarsChange *> *gTRVarsPending;
+
+static void TRVarsSoon(NSView *v, id context)
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  if (spec[@"vars-pending"]) return;
+  spec[@"vars-pending"] = @YES;
+  TRVarsChange *c = [TRVarsChange new];
+  c->view = v;
+  c->context = context;
+  if (gTRVarsPending != nil) { [gTRVarsPending addObject: c]; return; }
+  gTRVarsPending = [NSMutableArray arrayWithObject: c];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    NSArray *all = gTRVarsPending;
+    gTRVarsPending = nil;
+    for (TRVarsChange *ch in all)
+      {
+        NSView *view = ch->view;
+        id ctx = ch->context;
+        if (view == nil) continue;
+        [(NSMutableDictionary *)objc_getAssociatedObject(view, &kTRBindingSpecKey) removeObjectForKey: @"vars-pending"];
+        if (ctx != nil) TRUpdateVars(view, ctx);
+      }
+  });
+}
+
+static void TRApplyVars(NSView *v, NSDictionary *spec, id context, BOOL observe)
+{
+  if (spec[@"bind-var"] == nil) return;
+  TRUpdateVars(v, context);
+  if (!observe) return;
+  __weak id weakContext = context;
+  for (NSArray *p in spec[@"bind-var"])
+    TRObserve(v, context, p[1], ^(NSView *view) {
+      id c = weakContext;
+      if (c) TRVarsSoon(view, c);
+    });
+}
+
 static void TRApplyFlags(NSView *v, NSDictionary *spec, id context, BOOL observe)
 {
   for (NSArray *p in spec[@"bind-class"])
@@ -505,6 +643,7 @@ static void TRApplyFlags(NSView *v, NSDictionary *spec, id context, BOOL observe
 static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegistry *registry, BOOL observe, id owner)
 {
   TRApplyFlags(v, spec, context, observe);
+  TRApplyVars(v, spec, context, observe);
   if (spec[@"items"] && [v isKindOfClass: [TRPopover class]])
     {
       TRPopover *pop = (TRPopover *)v;

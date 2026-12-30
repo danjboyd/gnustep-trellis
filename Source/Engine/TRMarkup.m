@@ -323,6 +323,8 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSString *_owner;
   NSError *_error;
   NSMapTable *_customCache;        /* element -> resolved custom properties */
+  NSMapTable *_boundProperties;    /* element -> its bind-var= values now (0.15) */
+  NSUInteger _styleGeneration;     /* goes up when styles compiled from it are out of date */
   NSDictionary *_customCacheTokens;   /* ...made under these built-in tokens */
   NSString *_cascadeKey;           /* a copy: its values in the attributes styles read (nil: not shared) */
   /* Rules by their rightmost compound's id, first class or type, so an
@@ -609,6 +611,13 @@ static NSSet<NSString *> *gThemeTokenNames;
             NSString *v = TRSubstituteVars(pair[1], vars, 0, NULL);
             if (v) vars[pair[0]] = v;
           }
+    }
+  /* bind-var= (0.15) comes last, as style= would. */
+  NSDictionary *bound = [_boundProperties objectForKey: e];
+  if ([bound count])
+    {
+      if (vars == nil) vars = [inherited mutableCopy];
+      [vars addEntriesFromDictionary: bound];
     }
   NSDictionary *result = vars ? (NSDictionary *)vars : inherited;
   [_customCache setObject: result forKey: e];
@@ -1000,7 +1009,10 @@ BOOL TRIsBindingPath(NSString *text)
   return YES;
 }
 
-NSArray<NSArray *> *TRParseBindingList(NSString *text, BOOL states, NSString **why)
+/* --name: letters, digits, '-' and '_'. */
+static BOOL TRIsPropertyName(NSString *s) { return [s length] > 2 && [s hasPrefix: @"--"] && TRIsClassName(s); }
+
+NSArray<NSArray *> *TRParseBindingList(NSString *text, TRBindingNames names, NSString **why)
 {
   NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
   NSMutableArray *out = [NSMutableArray array];
@@ -1021,11 +1033,15 @@ NSArray<NSArray *> *TRParseBindingList(NSString *text, BOOL states, NSString **w
         bad = [NSString stringWithFormat: @"\"%@\" needs a key path (name: key.path; other: !key.path)", piece];
       else if (!TRIsBindingPath(path) || [path hasPrefix: @"!"])
         bad = [NSString stringWithFormat: @"\"%@\" isn't a key path (separate entries with ;)", path];
-      else if (states && !TRIsStateName(name))
+      else if (names == TRBindingNamesProperties && negate)
+        bad = [NSString stringWithFormat: @"\"!%@\": it takes a value, not yes or no", path];
+      else if (names == TRBindingNamesProperties && !TRIsPropertyName(name))
+        bad = [NSString stringWithFormat: @"\"%@\" isn't a custom property (--name)", name];
+      else if (names == TRBindingNamesStates && !TRIsStateName(name))
         bad = [NSString stringWithFormat: @"\"%@\" isn't a state name (lower-case letters, digits and -)", name];
-      else if (states && [TRReservedStates() containsObject: name])
+      else if (names == TRBindingNamesStates && [TRReservedStates() containsObject: name])
         bad = [NSString stringWithFormat: @"Trellis sets the state \"%@\" itself; use another name", name];
-      else if (!states && !TRIsClassName(name))
+      else if (names == TRBindingNamesClasses && !TRIsClassName(name))
         bad = [NSString stringWithFormat: @"\"%@\" isn't a class name", name];
       else if ([seen containsObject: name])
         bad = [NSString stringWithFormat: @"\"%@\" is there twice", name];
@@ -1693,6 +1709,46 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
       if (![TRReservedStates() containsObject: st]) [out addObject: @[ st, @(r->line) ]];
     }
   return out;
+}
+
+- (NSDictionary *)tr_boundPropertiesForElement:(TRMarkupElement *)e { return [_boundProperties objectForKey: e]; }
+
+- (void)tr_setBoundProperties:(NSDictionary *)values forElement:(TRMarkupElement *)e
+{
+  if (_boundProperties == nil) _boundProperties = [NSMapTable strongToStrongObjectsMapTable];
+  if ([values count]) [_boundProperties setObject: values forKey: e];
+  else [_boundProperties removeObjectForKey: e];
+  [self tr_forgetCachedStyles];
+}
+
+- (NSUInteger)tr_styleGeneration { return _styleGeneration; }
+- (void)tr_compiledStylesChanged { _styleGeneration++; }
+
+- (BOOL)tr_elementUsesVars:(TRMarkupElement *)e
+{
+  for (TRMatchedDeclarations *m in [self rawDeclarationsForElement: e])
+    if ([m->_declarations rangeOfString: @"var("].location != NSNotFound) return YES;
+  return NO;
+}
+
+- (BOOL)tr_usesProperty:(NSString *)name
+{
+  NSMutableArray *all = [NSMutableArray array];
+  for (TRRule *r in _rules) if (r->declarations) [all addObject: r->declarations];
+  for (TRMarkupElement *e in [self allElements]) if (e->_attributes[@"style"]) [all addObject: e->_attributes[@"style"]];
+  for (NSString *d in all)
+    {
+      NSRange r = NSMakeRange(0, 0);
+      while ((r = [d rangeOfString: @"var(" options: 0 range: NSMakeRange(NSMaxRange(r), [d length] - NSMaxRange(r))]).location != NSNotFound)
+        {
+          NSString *rest = [d substringFromIndex: NSMaxRange(r)];
+          NSUInteger end = [rest rangeOfCharacterFromSet: [NSCharacterSet characterSetWithCharactersInString: @",)"]].location;
+          if (end == NSNotFound) break;
+          if ([[[rest substringToIndex: end] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]
+                isEqualToString: name]) return YES;
+        }
+    }
+  return NO;
 }
 
 - (void)tr_forgetCachedStyles

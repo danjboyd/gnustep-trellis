@@ -454,7 +454,7 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
           if (v == nil) continue;
           BOOL states = [k isEqualToString: @"bind-state"];
           NSString *why = nil;
-          NSArray *list = TRParseBindingList(v, states, &why);
+          NSArray *list = TRParseBindingList(v, states ? TRBindingNamesStates : TRBindingNamesClasses, &why);
           if (list == nil) TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"%@=: %@", k, why]);
           if (states) for (NSArray *p in list) [set addObject: p[0]];
           if (states) continue;
@@ -462,6 +462,16 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
           for (TRMarkupElement *p = e.parent; p != nil; p = p.parent)
             if ([p.name isEqualToString: @"template"]) inTemplate = YES;
           if (inTemplate) TRReport(where, @"error", @"binding", @TR_BIND_CLASS_SHARED);
+        }
+      if (e.attributes[@"bind-var"])
+        {
+          NSString *why = nil;
+          NSArray *list = TRParseBindingList(e.attributes[@"bind-var"], TRBindingNamesProperties, &why);
+          if (list == nil) TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-var=: %@", why]);
+          else if (library) TRReport(where, @"error", @"binding", @TR_BIND_VAR_SHARED);
+          for (NSArray *p in list)
+            if (![doc tr_usesProperty: p[0]])
+              TRReport(where, @"warning", @"var-unused", [NSString stringWithFormat: @"bind-var= sets %@, but no style here has var(%@)", p[0], p[0]]);
         }
       NSString *en = e.attributes[@"bind-enabled"];
       if (en && !TRIsBindingPath(en))

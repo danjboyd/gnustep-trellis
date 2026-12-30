@@ -323,6 +323,16 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   else [_viewKinds removeObjectForKey: v];
 }
 
+- (void)tr_dropSpareViews
+{
+  for (NSString *k in _kinds)
+    {
+      TRVirtualKind *kind = _kinds[k];
+      for (NSView *v in kind->pool) [_viewKinds removeObjectForKey: v];
+      [kind->pool removeAllObjects];
+    }
+}
+
 - (void)tr_configure:(NSView *)v atIndex:(NSInteger)i
 {
   [_dataSource virtualBox: self configureView: v atIndex: i];

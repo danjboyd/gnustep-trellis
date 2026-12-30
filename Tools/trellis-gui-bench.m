@@ -23,6 +23,7 @@
      state.load_ms, state.change_ms, state.kb  (the same with bind-state= and
                                                   bind-enabled= too)
      class.load_ms, class.change_ms, class.kb  (with bind-class= instead)
+     vars.*                                  (with bind-var= instead)
      burst.<mode>.layouts, .box_draws, .busy_ms, .late_ticks, .worst_tick_ms,
        .input_wait_p50_ms/.p95/.max (a 1 ms probe's lateness: how long an
        input event would wait), .click_handle_mean_ms/.max, .last_shown_ms
@@ -516,8 +517,9 @@ static void Bound(NSString *key, NSString *attrs, BOOL flag)
   /* bind= alone names nothing new, so older versions run it too. */
   NSMutableString *src = [NSMutableString stringWithString: @"<column>"];
   if (flag) [src appendString: @"<style> .hot { padding-left: 4px; color: #aa0000; } "
-                               @".l:state(hot) { padding-left: 4px; color: #aa0000; } </style>"];
-  for (int i = 0; i < 200; i++) [src appendFormat: @"<label class=\"l\" bind=\"name\" %@/>", attrs];
+                               @".l:state(hot) { padding-left: 4px; color: #aa0000; } "
+                               @".v { padding-left: calc(var(--on, 0) * 4px); } </style>"];
+  for (int i = 0; i < 200; i++) [src appendFormat: @"<label bind=\"name\" %@/>", attrs];
   [src appendString: @"</column>"];
   enum { N = 15 };
   double load[N], change[N], kb[N];
@@ -543,6 +545,8 @@ static void Bound(NSString *key, NSString *attrs, BOOL flag)
         usleep(20000);   /* past the frame interval, so the change isn't deferred */
         t0 = Now();
         if (flag) m.on = YES; else m.name = @"Changed";
+        /* bind-var= restyles at the end of the turn. */
+        if ([key isEqual: @"vars"]) [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate date]];
         [b layoutTrellisIfNeeded];
         [w displayIfNeeded];
         change[i] = (Now() - t0) * 1e3;
@@ -569,8 +573,9 @@ int main(int argc, char **argv)
       Cards(nCards, wrap);
       List();
       Bound(@"bound", @"", NO);
-      Bound(@"state", @"bind-state=\"hot: on\" bind-enabled=\"on\"", YES);
+      Bound(@"state", @"class=\"l\" bind-state=\"hot: on\" bind-enabled=\"on\"", YES);
       Bound(@"class", @"bind-class=\"hot: on\"", YES);
+      Bound(@"vars", @"class=\"v\" bind-var=\"--on: on\"", YES);
       Burst(nCards);
     }
   return 0;

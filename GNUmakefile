@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.13.7
+VERSION = 0.14.0
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 

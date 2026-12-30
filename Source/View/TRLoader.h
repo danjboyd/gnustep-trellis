@@ -210,6 +210,18 @@ TR_MAIN_THREAD
 
 TR_EXTERN NSNotificationName const TRLoaderDidReloadNotification;
 
+/* On GNUstep, Trellis turns Ctrl+Left/Right (by word, Shift extending)
+   and Ctrl+Home/End (to the ends) into commands for the text view that has
+   the keyboard, before the window sees the key: it sends them with
+   -doCommandBySelector: (moveWordForward:, moveToBeginningOfDocument: and
+   so on), so its -keyDown: never sees them. A text view that handles one
+   of these keys in its own -keyDown: implements this and returns YES for
+   it (since 0.14.1). For a text field, the field editor asks the field
+   (its delegate). Cocoa doesn't remap these keys. */
+@interface NSObject (TRWordKeyOptIn)
+- (BOOL)tr_wantsKeyDownFirst:(NSEvent *)event;
+@end
+
 /* Sets the built-in CSS tokens' metrics (--tr-font-size, --tr-control-
    height, --tr-scroller-width, ...) from the running theme. Loading a
    document does this; call it before resolving styles yourself. */

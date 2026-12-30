@@ -9,6 +9,21 @@
 
 extern SEL TRTextWordCommand(NSEvent *e);
 
+/* A text view that handles Ctrl+Home itself and asks for it first; and
+   one that has its own -keyDown: but doesn't ask (keeps Trellis's words). */
+@interface WKOwnKeys : NSTextView
+@property (nonatomic) BOOL asks;
+@property (nonatomic) NSUInteger keyDowns;
+@end
+@implementation WKOwnKeys
+- (BOOL)tr_wantsKeyDownFirst:(NSEvent *)event
+{
+  return self.asks && [[event charactersIgnoringModifiers] isEqualToString:
+                        [NSString stringWithFormat: @"%C", (unichar)NSHomeFunctionKey]];
+}
+- (void)keyDown:(NSEvent *)event { self.keyDowns++; }
+@end
+
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
 {
@@ -99,6 +114,26 @@ int main(void)
                  [[[ta string] substringWithRange: sel] isEqualToString: @"four"]);
         }
       else Expect("found the text area's text view", NO);
+
+      /* Asking first (since 0.14.1). */
+      WKOwnKeys *own = [[WKOwnKeys alloc] initWithFrame: NSMakeRect(0, 0, 200, 40)];
+      [own setString: @"alpha beta"];
+      [b addSubview: own];
+      own.asks = YES;
+      [w makeFirstResponder: own];
+      [own setSelectedRange: NSMakeRange(10, 0)];
+      [NSApp sendEvent: Key(w, NSHomeFunctionKey, NSEventModifierFlagControl)];
+      Expect("a text view that asks first gets Ctrl+Home in its own -keyDown:",
+             own.keyDowns == 1 && [own selectedRange].location == 10);
+      [NSApp sendEvent: Key(w, NSLeftArrowFunctionKey, NSEventModifierFlagControl)];
+      Expect("it asked only for Ctrl+Home: Ctrl+Left still moves by word",
+             own.keyDowns == 1 && [own selectedRange].location == 6);
+      own.asks = NO;
+      [own setSelectedRange: NSMakeRange(10, 0)];
+      [NSApp sendEvent: Key(w, NSHomeFunctionKey, NSEventModifierFlagControl)];
+      Expect("a text view that doesn't ask keeps Trellis's Ctrl+Home",
+             own.keyDowns == 1 && [own selectedRange].location == 0);
+      [own removeFromSuperview];
       [w close];
 #endif
     }

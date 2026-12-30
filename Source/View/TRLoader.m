@@ -856,6 +856,11 @@ static BOOL TRTextTakesWordKey(NSEvent *e)
   NSWindow *w = [e window] ?: [NSApp keyWindow];
   NSResponder *fr = [w firstResponder];
   if (![fr isKindOfClass: [NSTextView class]] || ![(NSTextView *)fr isSelectable]) return NO;
+  /* A view that handles the key in its own -keyDown: asks for it first
+     (aimanager's chat box: Ctrl+Home in an empty box scrolls the chat). */
+  if ([fr respondsToSelector: @selector(tr_wantsKeyDownFirst:)] && [(id)fr tr_wantsKeyDownFirst: e]) return NO;
+  id owner = [(NSTextView *)fr isFieldEditor] ? [(NSTextView *)fr delegate] : nil;
+  if ([owner respondsToSelector: @selector(tr_wantsKeyDownFirst:)] && [owner tr_wantsKeyDownFirst: e]) return NO;
   [(NSTextView *)fr doCommandBySelector: cmd];
   return YES;
 }

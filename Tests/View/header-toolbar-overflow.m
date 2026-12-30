@@ -24,6 +24,15 @@
       had in the toolbar (within 1 pt); before and after are printed;
    P2 the panel's close didn't give the field the keyboard;
    P3 the panel reopens and its field takes the keyboard.
+   At N2, three more panel rounds, each with every P check; then:
+   X1 the panel opens with the field's own editor and typed text reaches it;
+   E1 Escape closes the panel and the body (which had the keyboard) has it
+      again, not the field;
+   X2 the typed text folds back with the field; X3 it's there when the
+      panel reopens.
+   The theme in effect is printed; with -GSTheme NAME the run fails unless
+   NAME (a bundle) is the theme that loaded (theme fallback runs: built in
+   and Adwaita).
    At W2 and W3 (after a panel round):
    F1 the field shows in the toolbar again;
    F2 it is usable there: focused, typed text reaches it.
@@ -38,6 +47,9 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+#endif
 #import "TRRoles.h"
 #import "TRWindowHeader.h"
 
@@ -264,6 +276,46 @@ static void PanelRound(const char *step, TRWindowHeader *hdr, NSView *field, NSV
   Expect(what, Responder(gW) != field);
 }
 
+/* Text typed in the panel folds back with the field; Escape closes the
+   panel and gives the keyboard back to what had it, never to the field
+   hidden in the toolbar's overflow; the text is still there next time. */
+static void FoldedText(const char *step, TRWindowHeader *hdr, NSView *field, NSView *body)
+{
+  char what[220];
+  [(NSTextField *)field setStringValue: @""];
+  [gW makeFirstResponder: body];
+  [hdr showSearch: nil];
+  Settle();
+  NSWindow *panel = [field window];
+  BOOL open = [hdr searchShown] && panel != nil && panel != gW && Responder(panel) == field;
+  NSText *ed = open ? [panel fieldEditor: NO forObject: field] : nil;
+  if (ed != nil && [ed delegate] == (id)field) { [ed setString: @""]; [ed insertText: @"draft 12"]; }
+  NSEvent *esc = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                              windowNumber: [panel windowNumber] context: nil characters: @"\x1b"
+               charactersIgnoringModifiers: @"\x1b" isARepeat: NO keyCode: 9];
+  if (open) [panel sendEvent: esc];
+  Settle();
+  NSString *v = [(NSTextField *)field stringValue];
+  printf("     %s X: panel open %d, editor %s; after Escape: shown %d, field window %s, main keyboard %s, field \"%s\"\n", step,
+         open, ed ? ([ed delegate] == (id)field ? "the field's" : "other") : "none", [hdr searchShown],
+         WinName([field window], panel), Responder(gW) == body ? "body" : (Responder(gW) == field ? "field" : "other"), [v UTF8String]);
+  snprintf(what, sizeof what, "%s X1: the panel opens with the field's editor; typed text reaches it", step);
+  Expect(what, open && ed != nil && [ed delegate] == (id)field);
+  snprintf(what, sizeof what, "%s E1: Escape closes the panel; the body has the keyboard again, not the field", step);
+  Expect(what, ![hdr searchShown] && Responder(gW) == body);
+  snprintf(what, sizeof what, "%s X2: the typed text folds back with the field (\"draft 12\")", step);
+  Expect(what, [v isEqualToString: @"draft 12"]);
+  [hdr showSearch: nil];
+  Settle();
+  NSString *again = [(NSTextField *)field stringValue];
+  snprintf(what, sizeof what, "%s X3: reopened, the panel's field still has the text", step);
+  Expect(what, [hdr searchShown] && [again isEqualToString: @"draft 12"]);
+  [hdr performSelector: @selector(tr_searchButtonPressed:) withObject: nil];
+  Settle();
+  [(NSTextField *)field setStringValue: @""];
+  [gW makeFirstResponder: body];
+}
+
 int main(void)
 {
   @autoreleasepool
@@ -312,6 +364,19 @@ int main(void)
       if (!all) return 1;
       NSArray *controls = @[ title, seg, field, nb, more ];
       printf("     scale: window frame %.1f for 1200 requested\n", NSWidth([gW frame]));
+#ifdef GNUSTEP
+      /* The theme in effect; a run meant for one (-GSTheme) fails unless
+         it's the one that loaded. The toolbar placement is the same with
+         any theme that doesn't host the header itself. */
+      {
+        GSTheme *theme = [GSTheme theme];
+        NSString *asked = [[NSUserDefaults standardUserDefaults] stringForKey: @"GSTheme"];
+        printf("     theme: %s (%s); asked for: %s\n", [[theme name] UTF8String] ?: "?",
+               [[[theme bundle] bundlePath] UTF8String] ?: "built in", [asked length] ? [asked UTF8String] : "(none)");
+        if ([asked length])
+          Expect("the theme asked for is the one in effect", [[theme name] isEqualToString: asked] && [theme bundle] != nil);
+      }
+#endif
 
       TabWalk("W1", 1200, body, controls);
       Expect("W1 1200: the search field shows in the toolbar", Shown(field));
@@ -336,6 +401,15 @@ int main(void)
       ResizeKeepsFocus("N2", 760, title);
       PanelRound("N2", hdr, field, body);
       TabWalk("N2 after the panel", 760, body, controls);
+      /* Repeated rounds: each keeps every P check. */
+      for (int k = 1; k <= 3; k++)
+        {
+          char step[24];
+          snprintf(step, sizeof step, "N2 cycle %d", k);
+          PanelRound(step, hdr, field, body);
+        }
+      FoldedText("N2", hdr, field, body);
+      TabWalk("N2 after Escape", 760, body, controls);
       ResizeKeepsFocus("W3", 1200, title);
       TabWalk("W3", 1200, body, controls);
       FieldUsable("W3", hdr, field, body);

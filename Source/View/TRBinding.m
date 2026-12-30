@@ -370,6 +370,8 @@ static void TRHoldControlsIn(TREnableHold *h, NSView *root)
 {
   NSMutableArray *all = [NSMutableArray array];
   TRCollectEnableable(root, all);
+  /* Controls, and splits: a TRSplitView isn't an NSControl but has the
+     same -isEnabled and -setEnabled:. */
   for (id c in all)
     if ([(NSControl *)c isEnabled])
       {

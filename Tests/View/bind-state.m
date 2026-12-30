@@ -190,6 +190,38 @@ static void Coalesces(void)
   Expect("...with the last values", Near(W(b, @"a"), 250) && Near(W(b, @"s"), 250));
 }
 
+/* Runs a change on a thread of its own and waits for it (no libdispatch:
+   the tests link only the libraries gnustep-config names). */
+@interface Background : NSObject
+{
+@public
+  void (^work)(void);
+  NSCondition *lock;
+  BOOL done;
+}
+@end
+@implementation Background
+- (void)run
+{
+  @autoreleasepool { work(); }
+  [lock lock];
+  done = YES;
+  [lock signal];
+  [lock unlock];
+}
+@end
+
+static void InBackground(void (^work)(void))
+{
+  Background *b = [Background new];
+  b->work = [work copy];
+  b->lock = [NSCondition new];
+  [b performSelectorInBackground: @selector(run) withObject: nil];
+  [b->lock lock];
+  while (!b->done) [b->lock wait];
+  [b->lock unlock];
+}
+
 static void Threads(void)
 {
   Model *m = [Model new];
@@ -197,12 +229,7 @@ static void Threads(void)
   __weak NSView *gone = nil;
   TRBoxView *b = Load([NSString stringWithFormat: @"<column style=\"align-items: flex-start\">%@"
     @"<row id=\"s\" class=\"r\" bind-state=\"picked: picked\"/></column>", kStyle], m, &err);
-  dispatch_semaphore_t done = dispatch_semaphore_create(0);
-  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-    m.picked = YES;
-    dispatch_semaphore_signal(done);
-  });
-  dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+  InBackground(^{ m.picked = YES; });
   Expect("a change on another thread waits for the main thread", ![[b nodeForSubview: V(b, @"s")] hasTrellisState: @"picked"]);
   Turn();
   [b layoutTrellisIfNeeded];
@@ -212,11 +239,7 @@ static void Threads(void)
     {
       TRBoxView *b2 = Load(@"<column><button id=\"q\" bind-enabled=\"!busy\">Q</button></column>", m, &err);
       gone = b2;
-      dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        m.busy = YES;
-        dispatch_semaphore_signal(done);
-      });
-      dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+      InBackground(^{ m.busy = YES; });
       b2 = nil;
     }
   Expect("the view is gone before the main thread turns", gone == nil);
@@ -357,6 +380,8 @@ int main(void)
       ExpectError("bind-state with an upper-case name", @"<row bind-state=\"Picked: x\"/>", @"isn't a state name");
       ExpectError("bind-state on a state Trellis sets", @"<row bind-state=\"hover: x\"/>", @"Trellis sets the state");
       ExpectError("a name twice", @"<row bind-state=\"a: x; a: y\"/>", @"there twice");
+      ExpectError("a path with an empty key", @"<row bind-state=\"a: x..y\"/>", @"isn't a key path");
+      ExpectError("bind-enabled with a path ending in a dot", @"<button bind-enabled=\"x.\">B</button>", @"use a key path");
       ExpectError("bind-enabled with two paths", @"<button bind-enabled=\"a b\">B</button>", @"use a key path");
 
       NSError *err = nil;

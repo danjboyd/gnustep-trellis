@@ -3,7 +3,7 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## 0.15.0 (unreleased)
+## Unreleased (0.15)
 
 - **Added (Daniel #14906):** state from the data context on any element. `bind-class="unread: thread.unread; busy: !idle"` puts classes on and off; `bind-state="picked: isPicked"` sets a named state that the stylesheet matches with `:state(picked)`, per row in a `<virtual>` too; `bind-enabled="!sending"` enables a control or a container's controls, and on again leaves one that `disabled=` or the app turned off as it was. trellis-lint checks them (`binding`, and `state-unset` for a `:state()` nothing sets). docs/agents.md section 5; limits in docs/api.md. Test bind-state; trellis-gui-bench times 200 bound views (`bound.`, `state.`, `class.`).
 - **Added:** `+[TRLoader loadFile:owner:options:error:]`: a file with a data context or a registry. Hot reload loads the changed file with the same options.

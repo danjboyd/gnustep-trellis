@@ -3690,7 +3690,7 @@ static void TRSetEnabledImpl(NSView *view, BOOL enabled)
 {
   NSMutableArray *all = [NSMutableArray array];
   TRCollectEnableable(view, all);
-  for (id c in all) [(NSControl *)c setEnabled: enabled];
+  for (id c in all) [(NSControl *)c setEnabled: enabled];   /* a TRSplitView has it too */
 }
 
 static void TRCollectKeyViews(NSView *v, NSMutableArray *out)

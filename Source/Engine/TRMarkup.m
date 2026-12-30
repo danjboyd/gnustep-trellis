@@ -994,7 +994,10 @@ BOOL TRIsClassName(NSString *s)
 BOOL TRIsBindingPath(NSString *text)
 {
   NSString *p = [text hasPrefix: @"!"] ? [text substringFromIndex: 1] : text;
-  return [p length] > 0 && [p rangeOfCharacterFromSet: [NSCharacterSet characterSetWithCharactersInString: @" \t\r\n;:!"]].location == NSNotFound;
+  if ([p rangeOfCharacterFromSet: [NSCharacterSet characterSetWithCharactersInString: @" \t\r\n;:!"]].location != NSNotFound) return NO;
+  for (NSString *key in [p componentsSeparatedByString: @"."])
+    if ([key length] == 0) return NO;   /* "", "a..b", "a." */
+  return YES;
 }
 
 NSArray<NSArray *> *TRParseBindingList(NSString *text, BOOL states, NSString **why)
@@ -1016,7 +1019,7 @@ NSArray<NSArray *> *TRParseBindingList(NSString *text, BOOL states, NSString **w
       NSString *bad = nil;
       if ([path length] == 0)
         bad = [NSString stringWithFormat: @"\"%@\" needs a key path (name: key.path; other: !key.path)", piece];
-      else if ([path rangeOfCharacterFromSet: ws].location != NSNotFound || [path rangeOfString: @":"].location != NSNotFound)
+      else if (!TRIsBindingPath(path) || [path hasPrefix: @"!"])
         bad = [NSString stringWithFormat: @"\"%@\" isn't a key path (separate entries with ;)", path];
       else if (states && !TRIsStateName(name))
         bad = [NSString stringWithFormat: @"\"%@\" isn't a state name (lower-case letters, digits and -)", name];

@@ -113,7 +113,8 @@ if [ -z "$DISP" ]; then
   # number when another run took this one first (our server then exits).
   kill "$XPID" 2>/dev/null || true
   for n in $(seq 90 120); do
-    [ -e "/tmp/.X$n-lock" ] && continue
+    # A display started with -displayfd has a socket but no lock file.
+    { [ -e "/tmp/.X$n-lock" ] || [ -e "/tmp/.X11-unix/X$n" ]; } && continue
     Xvfb ":$n" -screen 0 1600x1200x24 -nolisten tcp >/dev/null 2>&1 &
     XPID=$!
     for i in $(seq 1 50); do
@@ -127,6 +128,12 @@ if [ -z "$DISP" ]; then
 fi
 [ -n "$DISP" ] || { echo "run-headless: no display (Xvfb didn't start)" >&2; exit 3; }
 export DISPLAY="$DISP"
+# The display this script started: trellis-render accepts :0 only when it
+# is this one (on a machine without a desktop, Xvfb -displayfd picks :0).
+export TRELLIS_PRIVATE_DISPLAY="$DISP"
+# Its server's pid: with -displayfd, Xvfb writes no /tmp/.X<n>-lock, which
+# is how tests (dialog-follow) used to find their own server.
+export TRELLIS_XVFB_PID="$XPID"
 
 # Don't start gdnc/gdomap in the background from a test.
 export GNUSTEP_NO_GDNC=1

@@ -95,13 +95,23 @@ static BOOL OwnDisplay(void)
   int n = -1;
   if (d == NULL || sscanf(d, ":%d", &n) != 1) return NO;
   char path[64], buf[32] = {0}, sp[64], comm[64] = "";
-  snprintf(path, sizeof path, "/tmp/.X%d-lock", n);
-  FILE *f = fopen(path, "r");
-  if (f == NULL) return NO;
-  size_t got = fread(buf, 1, sizeof buf - 1, f);
-  fclose(f);
-  buf[got] = 0;
-  int xpid = atoi(buf);
+  int xpid = -1;
+  /* The server's pid: from run-headless.sh when it started this display
+     (with -displayfd, Xvfb writes no lock file), else the lock file. */
+  const char *named = getenv("TRELLIS_PRIVATE_DISPLAY"), *npid = getenv("TRELLIS_XVFB_PID");
+  if (named && npid && strcmp(named, d) == 0)
+    xpid = atoi(npid);
+  else
+    {
+      snprintf(path, sizeof path, "/tmp/.X%d-lock", n);
+      FILE *lf = fopen(path, "r");
+      if (lf == NULL) return NO;
+      size_t got = fread(buf, 1, sizeof buf - 1, lf);
+      fclose(lf);
+      buf[got] = 0;
+      xpid = atoi(buf);
+    }
+  FILE *f;
   snprintf(sp, sizeof sp, "/proc/%d/comm", xpid);
   if ((f = fopen(sp, "r"))) { if (fgets(comm, sizeof comm, f)) comm[strcspn(comm, "\n")] = 0; fclose(f); }
   int xpp = ParentOf(xpid);

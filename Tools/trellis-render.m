@@ -83,7 +83,12 @@ static void TRCheckIsolation(void)
   if (why) TRDie(3, @"%@; refusing to run (use scripts/run-headless.sh)", why);
 #ifndef _WIN32
   NSString *display = env[@"DISPLAY"];
-  if ([display length] == 0 || [display isEqualToString: @":0"] || [display isEqualToString: @":0.0"])
+  /* :0 is usually the desktop's. scripts/run-headless.sh names the display
+     it started (Xvfb -displayfd picks the lowest free one, which is :0 on a
+     machine without a desktop), and only that one is accepted as :0. */
+  NSString *privateDisplay = env[@"TRELLIS_PRIVATE_DISPLAY"];
+  BOOL namedPrivate = [privateDisplay length] > 0 && [display isEqualToString: privateDisplay];
+  if ([display length] == 0 || (!namedPrivate && ([display isEqualToString: @":0"] || [display isEqualToString: @":0.0"])))
     TRDie(3, @"DISPLAY is %@; trellis-render only runs on a private Xvfb display",
           display ?: @"unset");
 #endif

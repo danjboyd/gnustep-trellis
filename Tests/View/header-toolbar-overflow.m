@@ -401,7 +401,12 @@ int main(void)
   @autoreleasepool
     {
       const char *sc = getenv("TRSCALE");
-      NSMutableDictionary *args = [NSMutableDictionary dictionaryWithObject: @"tbo" forKey: @"TrellisRolePack"];
+      /* Added to the command line's own arguments, not in place of them:
+         replacing the domain dropped -GSTheme, so every "Adwaita" run of
+         this test ran the built-in theme (hdr2-adw-1x, fc6be95b). */
+      NSMutableDictionary *args = [NSMutableDictionary dictionaryWithDictionary:
+        [[NSUserDefaults standardUserDefaults] volatileDomainForName: NSArgumentDomain] ?: @{}];
+      args[@"TrellisRolePack"] = @"tbo";
       if (sc && *sc) args[@"GSScaleFactor"] = [NSString stringWithUTF8String: sc];
       [[NSUserDefaults standardUserDefaults] setVolatileDomain: args forName: NSArgumentDomain];
       [NSApplication sharedApplication];
@@ -453,6 +458,11 @@ int main(void)
         NSString *asked = [[NSUserDefaults standardUserDefaults] stringForKey: @"GSTheme"];
         printf("     theme: %s (%s); asked for: %s\n", [[theme name] UTF8String] ?: "?",
                [[[theme bundle] bundlePath] UTF8String] ?: "built in", [asked length] ? [asked UTF8String] : "(none)");
+        /* A theme named on the command line must reach the defaults; a
+           run that asked for one and shows none fails here, not silently. */
+        BOOL onCommandLine = [[[NSProcessInfo processInfo] arguments] containsObject: @"-GSTheme"];
+        if (onCommandLine)
+          Expect("-GSTheme on the command line reached the defaults", [asked length] > 0);
         if ([asked length])
           Expect("the theme asked for is the one in effect", [[theme name] isEqualToString: asked] && [theme bundle] != nil);
       }

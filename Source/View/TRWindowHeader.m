@@ -1307,6 +1307,16 @@ NSString * const TRWindowHeaderPresentationDidChangeNotification = @"TRWindowHea
             NSSize back = _searchHomeSize.width > 0 ? _searchHomeSize : _searchBoxSize;
             if (back.width > 0) [box setFrameSize: back];
             [it setView: box];
+#ifdef GNUSTEP
+            /* GNUstep's -setView: does nothing for the view the item
+               already has, and its back view puts that view back only when
+               it next lays out (-[GSToolbarBackView layout]), so until
+               the toolbar's next reload the field had no window (P1w).
+               Setting the item's label, unchanged, is the public way to
+               have the toolbar reload now: the same item and back view,
+               the field back in the main window. */
+            if ([box superview] == nil) [it setLabel: [it label] ?: @""];
+#endif
             break;
           }
     }

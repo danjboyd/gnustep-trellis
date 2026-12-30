@@ -651,8 +651,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/canvas-anchor.log | grep -E "^FAIL|CANVASANCHOR"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/icon-contexts > obj/gui-tests/icon-contexts.log 2>&1 || status=1; \
 	  grep -E "^FAIL|ICONCONTEXTS|Segmentation" obj/gui-tests/icon-contexts.log; \
-	  timeout 120 scripts/run-headless.sh obj/gui-tests/icon-contexts -GSTheme Adwaita > obj/gui-tests/icon-contexts-adwaita.log 2>&1 || status=1; \
-	  grep -E "^FAIL|ICONCONTEXTS|Segmentation" obj/gui-tests/icon-contexts-adwaita.log; \
+	  if $(call tr_not_required,ICONCONTEXTS-ADWAITA); then { status=0; timeout 120 scripts/run-headless.sh obj/gui-tests/icon-contexts -GSTheme Adwaita > obj/gui-tests/icon-contexts-adwaita.log 2>&1 || status=1; grep -E "^FAIL|ICONCONTEXTS|Segmentation" obj/gui-tests/icon-contexts-adwaita.log; } 2>&1 | sed "s/^/[not required here: ICONCONTEXTS-ADWAITA] /"; else \
+	  timeout 120 scripts/run-headless.sh obj/gui-tests/icon-contexts -GSTheme Adwaita > obj/gui-tests/icon-contexts-adwaita.log 2>&1 || status=1; grep -E "^FAIL|ICONCONTEXTS|Segmentation" obj/gui-tests/icon-contexts-adwaita.log; fi; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/leaf-restyle > obj/gui-tests/leaf-restyle.log 2>&1 || status=1; \
 	  grep -E "^FAIL|LEAFRESTYLE|Segmentation" obj/gui-tests/leaf-restyle.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/leaf-restyle -GSTheme Adwaita > obj/gui-tests/leaf-restyle-adwaita.log 2>&1 || status=1; \

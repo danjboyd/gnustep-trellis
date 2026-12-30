@@ -1169,6 +1169,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   NSString *_title, *_subtitle;
   TRHeaderSearchPanel *_searchPanel;
   NSSize _searchBoxSize;           /* the field's size in the panel: measured where it lives (bar, toolbar), kept while the panel holds it */
+  NSSize _searchHomeSize;          /* the field's frame in its toolbar item when the panel borrowed it (the toolbar's layout: up to its max) */
   __weak NSView *_searchButton;
   NSPointerArray *_keyItems;       /* the items the window's key loop last held (weak) */
   __weak id _focusAtResize;        /* the first responder when the window last resized (toolbar placement) */
@@ -1303,7 +1304,8 @@ NSString * const TRWindowHeaderPresentationDidChangeNotification = @"TRWindowHea
         if ([[it itemIdentifier] isEqualToString: ident])
           {
             [box removeFromSuperview];
-            if (_searchBoxSize.width > 0) [box setFrameSize: _searchBoxSize];
+            NSSize back = _searchHomeSize.width > 0 ? _searchHomeSize : _searchBoxSize;
+            if (back.width > 0) [box setFrameSize: back];
             [it setView: box];
             break;
           }
@@ -1447,6 +1449,12 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
          after an uninstall, which forgets it); while the panel holds it,
          the size it was given, not its last layout in the panel. */
       BOOL inPanel = _searchPanel != nil && [box superview] == [_searchPanel contentView];
+      /* Toolbar placement: the frame the toolbar gave it, before the
+         panel's measuring below resizes it to its natural size. The
+         item's maximum is natural + a device pixel (2076), so the two
+         differ by up to that pixel; the toolbar's own layout may still
+         resize it later. */
+      if (!inPanel && _headerBar == nil && _toolbar != nil) _searchHomeSize = [box frame].size;
       if (!inPanel || _searchBoxSize.width <= 0)
         {
           if ([box isKindOfClass: [TRBoxView class]])
@@ -2054,6 +2062,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   _focusAtResize = nil;
   if (_searchPanel != nil) [_searchPanel tr_close];
   _searchBoxSize = NSZeroSize;   /* a theme or scale may change before it's next shown */
+  _searchHomeSize = NSZeroSize;
   NSWindow *w = _installed;
   if (w != nil && [objc_getAssociatedObject(w, &kTRSubtitleOwnerKey) pointerValue] == (__bridge void *)self)
     {

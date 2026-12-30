@@ -1171,6 +1171,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   NSSize _searchBoxSize;           /* the field's size in the panel: measured where it lives (bar, toolbar), kept while the panel holds it */
   __weak NSView *_searchButton;
   NSPointerArray *_keyItems;       /* the items the window's key loop last held (weak) */
+  __weak id _focusAtResize;        /* the first responder when the window last resized (toolbar placement) */
   NSMutableDictionary<NSString *, TRHeaderItemRelay *> *_relays;   /* header-items="native" */
   BOOL _native, _nativeShown;
   /* Presentation (-placement, -searchPresentation): the search as the
@@ -1869,8 +1870,89 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
 - (void)tr_toolbarWindowDidResize:(NSNotification *)n
 {
   (void)n;
-  [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(tr_keyItemsMayHaveChanged) object: nil];
-  [self performSelector: @selector(tr_keyItemsMayHaveChanged) withObject: nil afterDelay: 0];
+  _focusAtResize = [_installed firstResponder];
+  [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(tr_toolbarResizeSettled) object: nil];
+  [self performSelector: @selector(tr_toolbarResizeSettled) withObject: nil afterDelay: 0];
+}
+
+/* The header item holding this responder (a field editor counts as its
+   field), or NSNotFound. */
+- (NSUInteger)tr_itemIndexForResponder:(id)r
+{
+  if ([r isKindOfClass: [NSText class]] && [(NSText *)r isFieldEditor]) r = [(NSText *)r delegate];
+  if (![r isKindOfClass: [NSView class]]) return NSNotFound;
+  for (NSUInteger i = 0; i < [_items count]; i++)
+    if ([(NSView *)r isDescendantOf: _items[i]]) return i;
+  return NSNotFound;
+}
+
+/* The view in a shown item that takes the keyboard, or nil. */
+- (NSView *)tr_keyViewInShownItem:(NSView *)item
+{
+  NSWindow *w = _installed;
+  if ([item window] != w || [item isHiddenOrHasHiddenAncestor] || ![self tr_toolbarShowsItem: item]) return nil;
+  NSRect vis = [item visibleRect];
+  if (NSWidth(vis) < 1 || NSHeight(vis) < 1) return nil;
+  NSMutableArray *queue = [NSMutableArray arrayWithObject: item];
+  while ([queue count])
+    {
+      NSView *v = queue[0];
+      [queue removeObjectAtIndex: 0];
+      if ([v acceptsFirstResponder] && ![v isHiddenOrHasHiddenAncestor]) return v;
+      [queue addObjectsFromArray: [v subviews]];
+    }
+  return nil;
+}
+
+/* After the window resized: the key loop follows what the toolbar now
+   shows, and if the toolbar just put the focused item into its overflow,
+   where nothing shows it, the keyboard moves to the next item it shows,
+   in the loop's order, else on to what follows the header (the body).
+   Only when focus is where it was at the resize: a change made since
+   (by the app or the user) is left alone. */
+- (void)tr_toolbarResizeSettled
+{
+  NSWindow *w = _installed;
+  id fr = [w firstResponder];
+  id before = _focusAtResize;
+  _focusAtResize = nil;
+  NSUInteger i = (w != nil && fr != nil && fr == before) ? [self tr_itemIndexForResponder: fr] : NSNotFound;
+  /* Out of the window (GNUstep's overflow detaches it) or not among the
+     toolbar's visible items. */
+  BOOL stranded = i != NSNotFound && !([_items[i] window] == w && [self tr_toolbarShowsItem: _items[i]]);
+  if (!stranded)
+    {
+      [self tr_keyItemsMayHaveChanged];
+      return;
+    }
+  NSView *gone = _items[i];
+  /* The loop first, now, so what follows the header skips the hidden items. */
+  TRBoxView *root = [self tr_rootBox];
+  if (root != nil)
+    {
+      [NSObject cancelPreviousPerformRequestsWithTarget: root selector: @selector(recalculateTrellisKeyViewLoop) object: nil];
+      [root recalculateTrellisKeyViewLoop];
+    }
+  for (NSUInteger k = i + 1; k < [_items count]; k++)
+    {
+      NSView *next = [self tr_keyViewInShownItem: _items[k]];
+      if (next != nil && [w makeFirstResponder: next]) return;
+    }
+  /* Past the header: what Tab from its last shown item reaches. */
+  NSArray *shown = [self trellisInstalledKeyViewItems];
+  NSView *from = nil;
+  for (NSView *it in [shown reverseObjectEnumerator])
+    if ([_items indexOfObjectIdenticalTo: it] < i) { from = [self tr_keyViewInShownItem: it]; if (from) break; }
+  NSView *v = from ? [from nextValidKeyView] : [[w contentView] nextValidKeyView];
+  for (int guard = 0; v != nil && guard < 64; guard++, v = [v nextValidKeyView])
+    {
+      if ([v isDescendantOf: gone] || [self tr_itemIndexForResponder: v] != NSNotFound) continue;
+      NSRect vis = [v visibleRect];
+      if ([v window] == w && ![v isHiddenOrHasHiddenAncestor] && NSWidth(vis) >= 1 && NSHeight(vis) >= 1
+          && [w makeFirstResponder: v]) return;
+    }
+  /* Nothing shown takes it: the window, so no hidden control keeps it. */
+  [w makeFirstResponder: nil];
 }
 
 /* In the toolbar placement, whether the toolbar shows this item (not
@@ -1968,6 +2050,8 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   if (_installed != nil)
     [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowDidResizeNotification object: _installed];
   [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(tr_keyItemsMayHaveChanged) object: nil];
+  [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(tr_toolbarResizeSettled) object: nil];
+  _focusAtResize = nil;
   if (_searchPanel != nil) [_searchPanel tr_close];
   _searchBoxSize = NSZeroSize;   /* a theme or scale may change before it's next shown */
   NSWindow *w = _installed;

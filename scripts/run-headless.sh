@@ -92,14 +92,40 @@ if [ -n "$RH_CONF" ] && [ -f "$RH_CONF" ]; then
 fi
 
 command -v Xvfb >/dev/null || { echo "run-headless: Xvfb not installed" >&2; exit 3; }
-for n in $(seq 90 120); do
-  [ -e "/tmp/.X$n-lock" ] || { DISP=":$n"; break; }
-done
-[ -n "${DISP:-}" ] || { echo "run-headless: no free display" >&2; exit 3; }
-Xvfb "$DISP" -screen 0 1600x1200x24 -nolisten tcp >/dev/null 2>&1 &
+XPID= DISP=
+trap '[ -z "$XPID" ] || kill "$XPID" 2>/dev/null || true' EXIT
+# The server picks a free display itself and writes its number to fd 3 once
+# it's ready. Looking for a free number here and starting the server after
+# is a race: two runs started together took the same one, and the second
+# run's programs then used, and lost, the first run's server.
+RH_FD="$(mktemp "$RH_TMP/display.XXXXXX")"
+Xvfb -displayfd 3 -screen 0 1600x1200x24 -nolisten tcp 3>"$RH_FD" >/dev/null 2>&1 &
 XPID=$!
-trap 'kill $XPID 2>/dev/null || true' EXIT
-for i in $(seq 1 50); do [ -e "/tmp/.X11-unix/X${DISP#:}" ] && break; sleep 0.1; done
+for i in $(seq 1 100); do
+  # The number and its newline: a number alone may still be being written.
+  [ "$(wc -l < "$RH_FD")" -ge 1 ] && { DISP=":$(tr -d ' \n' < "$RH_FD")"; break; }
+  kill -0 "$XPID" 2>/dev/null || break
+  sleep 0.1
+done
+rm -f "$RH_FD"
+if [ -z "$DISP" ]; then
+  # An Xvfb without -displayfd: scan the lock files, and go on to the next
+  # number when another run took this one first (our server then exits).
+  kill "$XPID" 2>/dev/null || true
+  for n in $(seq 90 120); do
+    [ -e "/tmp/.X$n-lock" ] && continue
+    Xvfb ":$n" -screen 0 1600x1200x24 -nolisten tcp >/dev/null 2>&1 &
+    XPID=$!
+    for i in $(seq 1 50); do
+      # Ours only when the lock file names our server.
+      [ "$(tr -d ' \n' < "/tmp/.X$n-lock" 2>/dev/null)" = "$XPID" ] && [ -e "/tmp/.X11-unix/X$n" ] && { DISP=":$n"; break 2; }
+      kill -0 "$XPID" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill "$XPID" 2>/dev/null || true
+  done
+fi
+[ -n "$DISP" ] || { echo "run-headless: no display (Xvfb didn't start)" >&2; exit 3; }
 export DISPLAY="$DISP"
 
 # Don't start gdnc/gdomap in the background from a test.

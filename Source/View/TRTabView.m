@@ -44,6 +44,14 @@
 - (void)tr_moveItem:(TRTabItem *)item toIndex:(NSUInteger)index notify:(BOOL)notify;
 - (void)tr_moveSelectedBy:(NSInteger)delta;
 - (void)tr_moveSelectedToEnd:(BOOL)last;
+- (nullable id)tr_dropTarget;
+@end
+
+/* What a TRTabArea answers for a tab dragged off its group's strip and
+   let go (private; TRTabArea.m). */
+@protocol TRTabDropTarget
+- (BOOL)tr_tabView:(TRTabView *)tabView dropTab:(NSString *)identifier atWindowPoint:(NSPoint)point;
+- (void)tr_tabView:(TRTabView *)tabView dragTab:(NSString *)identifier overWindowPoint:(NSPoint)point;
 @end
 
 #ifdef GNUSTEP
@@ -151,7 +159,9 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 {
   NSPoint start = [self convertPoint: [down locationInWindow] fromView: nil];
   NSUInteger origin = [[_owner tr_items] indexOfObjectIdenticalTo: it];
-  BOOL dragging = NO, cancelled = NO;
+  BOOL dragging = NO, cancelled = NO, detached = NO;
+  id target = [_owner tr_dropTarget];
+  NSPoint last = [down locationInWindow];
   for (;;)
     {
       NSEvent *e = [NSApp nextEventMatchingMask: TR_DRAG_EVENTS untilDate: [NSDate distantFuture]
@@ -163,10 +173,21 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
           if ([s length] && [s characterAtIndex: 0] == 0x1b) { cancelled = YES; break; }
           continue;
         }
+      last = [e locationInWindow];
       if ([e type] == NSEventTypeLeftMouseUp) break;
       NSPoint p = [self convertPoint: [e locationInWindow] fromView: nil];
-      if (!dragging && fabs(p.x - start.x) < 4) continue;
+      if (!dragging && fabs(p.x - start.x) < 4 && fabs(p.y - start.y) < 4) continue;
       dragging = YES;
+      /* Well off the strip, with somewhere else to go: the tab goes back
+         to its place here and the area shows where it would land. */
+      BOOL off = target != nil && (p.y < -12 || p.y > NSHeight([self bounds]) + 12);
+      if (off != detached)
+        {
+          detached = off;
+          NSUInteger here = [[_owner tr_items] indexOfObjectIdenticalTo: it];
+          if (detached && here != origin) [_owner tr_moveItem: it toIndex: origin notify: NO];
+        }
+      if (detached) { [target tr_tabView: _owner dragTab: it.identifier overWindowPoint: last]; continue; }
       NSArray<TRTabItem *> *items = [_owner tr_items];
       NSMutableArray<TRTabItem *> *others = [items mutableCopy];
       [others removeObjectIdenticalTo: it];
@@ -183,8 +204,10 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
       if (at == NSNotFound) at = lastShown == NSNotFound ? [others count] : lastShown + 1;
       if (at != [items indexOfObjectIdenticalTo: it]) [_owner tr_moveItem: it toIndex: at notify: NO];
     }
+  if (detached) [target tr_tabView: _owner dragTab: nil overWindowPoint: NSZeroPoint];   /* clears its hint */
   NSUInteger now = [[_owner tr_items] indexOfObjectIdenticalTo: it];
   if (cancelled) { if (now != origin) [_owner tr_moveItem: it toIndex: origin notify: NO]; return; }
+  if (detached) { [target tr_tabView: _owner dropTab: it.identifier atWindowPoint: last]; return; }
   if (dragging && now != origin) [_owner tr_moveItem: it toIndex: now notify: YES];
 }
 
@@ -339,6 +362,22 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   TRTabStripView *_strip;
   NSView *_content;
   NSRect _addFrame, _overflowFrame;   /* strip coordinates */
+  __weak id _dropTarget;               /* a TRTabArea (TRTabArea.m) */
+}
+
+- (id)tr_dropTarget { return _dropTarget; }
+- (void)tr_setDropTarget:(id)target { _dropTarget = target; }
+/* What had the keyboard inside a tab: its view's current responder if
+   it's selected and holds it, else what it remembered. */
+- (NSResponder *)tr_lastResponderForTab:(NSString *)identifier
+{
+  TRTabItem *it = [self tr_item: identifier];
+  NSWindow *w = [self window];
+  id fr = [w firstResponder];
+  if ([fr isKindOfClass: [NSText class]] && [(NSText *)fr isFieldEditor] && [[(NSText *)fr delegate] isKindOfClass: [NSView class]])
+    fr = [(NSText *)fr delegate];
+  if (it == _selected && [fr isKindOfClass: [NSView class]] && [(NSView *)fr isDescendantOf: it.view]) return fr;
+  return it.lastResponder;
 }
 
 - (instancetype)initWithFrame:(NSRect)frame

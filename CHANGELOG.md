@@ -3,7 +3,7 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## 0.14.0 (candidate, unreleased)
+## 0.14.0 (2026-12-30)
 
 On v0.13.7: chat tabs for aimanager-next (#14185/#14190). The 0.14
 header work (one-row header, search overflow) is not in this candidate.
@@ -12,6 +12,7 @@ header work (one-row header, search overflow) is not in this candidate.
 - **Fixed (mail-client; GNUstep; from the 0.14 RC line, 815aece5 and a50183a5):** icons no longer pile up graphics contexts: Trellis's template tints and icon masks are shared per icon shape, and icon buttons, menu buttons, disclosure chevrons and view-switcher segments share one image per shape and size, so a theme that tints icons itself (Adwaita alpha27) keeps one tinted copy per shape, not two contexts per control. Known limit: `<action-bar>` button icons still get an image each. Test icon-contexts (default theme and Adwaita).
 - **Tests:** APPEARANCE, INSPECTPARITY and RENDERTILES print trellis-render's exit status and last output lines when a render fails.
 - **Test harness (from the 0.14 RC line):** check-gui's `TRELLIS_GUI_NOT_REQUIRED` (48f8de45): checks a gate names beforehand as not required on one configuration still run, their lines prefixed `[not required here: NAME]`, without changing the exit status; unset, every check counts. SCROLLQUERY prints its reason when trellis-render writes no JSON (b99f5bc3).
+- **Tests:** speed-ids builds its labels with `TestLabel()`, so the view tests compile against gnustep-gui 0.32.0's headers again (`+[NSTextField labelWithString:]` isn't declared there; the test was broken that way since 0.13.4).
 
 ## 0.13.7 (unreleased)
 

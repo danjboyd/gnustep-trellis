@@ -11,6 +11,7 @@
    Prints SPEEDIDS OK. */
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
@@ -116,7 +117,7 @@ int main(void)
       Expect("...twice in a row too (an index, if any, answers the same)", AllMatch(root, @"again"));
 
       TRBoxView *list = (TRBoxView *)[TRLoader viewWithIdentifier: @"list" inView: root];
-      NSTextField *late = [NSTextField labelWithString: @"late"];
+      NSTextField *late = TestLabel(@"late");
       [late setIdentifier: @"late"];
       [list addSubview: late style: nil];
       gIds = [ids arrayByAddingObjectsFromArray: @[ @"late", @"renamed", @"moved" ]];
@@ -135,7 +136,7 @@ int main(void)
       [(TRBoxView *)[TRLoader viewWithIdentifier: @"side" inView: root] addSubview: r7 style: nil];
       Expect("...and found where it's put back, by its new id", [TRLoader viewWithIdentifier: @"moved" inView: root] == r7 && AllMatch(root, @"moved"));
 
-      NSTextField *dup = [NSTextField labelWithString: @"dup"];
+      NSTextField *dup = TestLabel(@"dup");
       [dup setIdentifier: @"tr-list-row-title"];
       [(TRBoxView *)[TRLoader viewWithIdentifier: @"side" inView: root] addSubview: dup style: nil];
       Expect("a repeated id added earlier in walk order wins, as in the walk",
@@ -181,11 +182,11 @@ int main(void)
                             @"<column><label id=\"a\" no-outlet=\"yes\">a</label></column>" name: @"loose" error: NULL] owner: nil error: NULL];
       [TRLoader viewWithIdentifier: @"a" inView: loose];
       [TRLoader viewWithIdentifier: @"b" inView: loose];
-      NSTextField *b = [NSTextField labelWithString: @"b"];
+      NSTextField *b = TestLabel(@"b");
       [b setIdentifier: @"b"];
       [loose addSubview: b style: nil];
       Expect("a root outside a window finds a view added after its lookups", [TRLoader viewWithIdentifier: @"b" inView: loose] == b);
-      NSTextField *c = [NSTextField labelWithString: @"c"];
+      NSTextField *c = TestLabel(@"c");
       [loose addSubview: c style: nil];
       [TRLoader viewWithIdentifier: @"c" inView: loose];
       [c setIdentifier: @"c"];

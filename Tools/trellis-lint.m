@@ -619,7 +619,10 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
         for (NSString *k in doc.templates)
           for (TRMarkupElement *p = e; p; p = p.parent)
             if (p == doc.templates[k]) scope = p;
-      NSValue *key = [NSValue valueWithNonretainedObject: scope];
+      /* Keyed by the scope's address as text, not an NSValue of the
+         pointer: with a libs-base 1.32 toolchain, every component of a pack
+         seemed to share one scope (a duplicate-id across components). */
+      NSString *key = [NSString stringWithFormat: @"%p", (__bridge void *)scope];
       NSMutableSet *ids = scopes[key];
       if (ids == nil) scopes[key] = ids = [NSMutableSet set];
       if (ident && [ids containsObject: ident])

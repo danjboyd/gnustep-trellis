@@ -33,6 +33,12 @@ TR_ASSUME_NONNULL_BEGIN
 /* YES for an element copied from another (a role's body, a template's
    instance): its rules are its pack's, shared with the other copies. */
 - (BOOL)tr_isCopy;
+/* A <template>'s views share its elements, so a class set on one view
+   (0.14.2) goes on the view's own copy: the element alone, its parent and
+   children the shared ones, and tr_shared the element it copies. */
+- (BOOL)tr_isInTemplate;
+- (TRMarkupElement *)tr_copyForOneView;
+- (nullable TRMarkupElement *)tr_shared;
 /* Replaces the class attribute (nil removes it). The caller then asks
    the document to forget what it worked out. */
 - (void)tr_setClassAttribute:(nullable NSString *)value;

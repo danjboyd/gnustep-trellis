@@ -8250,19 +8250,43 @@ static BOOL TRStyleHome(NSView *v, TRBoxView **box)
   return NO;
 }
 
-/* A view's bind-var= values belong to that view, but a <template>'s
-   views share their element: they are on it while the view's own styles
-   and its content's are worked out. Returns what to put back. */
-static NSArray *TRLendVars(NSView *v, TRMarkupDocument *doc)
+/* A <template>'s views share its elements, but a class set on one (it
+   has its own copy of the element) and its bind-var= values are that
+   view's. While it and its content are styled they are on the shared
+   element, which the content's rules see as their ancestor. Returns what
+   to put back, or nil. */
+static NSArray *TRLend(NSView *v, TRMarkupDocument *doc)
 {
-  NSDictionary *vars = TRBindingVars(v);
-  if (vars == nil || objc_getAssociatedObject(v, &kTRSourceDocumentKey) != doc) return nil;
-  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
-  if (e == nil) return nil;
-  NSArray *was = @[ e, [doc tr_boundPropertiesForElement: e] ?: @{} ];
-  if ([was[1] isEqual: vars]) return nil;
-  [doc tr_setBoundProperties: vars forElement: e];
+  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey), *own = [e tr_shared];
+  if (e == nil || objc_getAssociatedObject(v, &kTRSourceDocumentKey) != doc) return nil;
+  TRMarkupElement *shared = own ?: e;
+  NSDictionary *vars = TRBindingVars(v), *had = [doc tr_boundPropertiesForElement: shared] ?: @{};
+  if (own == nil && (vars == nil || [had isEqual: vars])) return nil;
+  NSArray *was = @[ shared, shared.attributes[@"class"] ?: [NSNull null], had ];
+  if (own) [shared tr_setClassAttribute: e.attributes[@"class"]];
+  [doc tr_setBoundProperties: vars ?: had forElement: shared];
   return was;
+}
+
+static void TRReturn(NSArray *was, TRMarkupDocument *doc)
+{
+  if (was == nil) return;
+  id cls = was[1] == [NSNull null] ? nil : was[1];
+  TRMarkupElement *e = was[0];
+  if (cls != e.attributes[@"class"]) [e tr_setClassAttribute: cls];
+  [doc tr_setBoundProperties: was[2] forElement: e];
+}
+
+/* What the views around one lend, outermost last (to return in order). */
+static NSArray *TRLendAround(NSView *view, TRMarkupDocument *doc)
+{
+  NSMutableArray *lent = [NSMutableArray array];
+  for (NSView *p = [view superview]; p != nil; p = [p superview])
+    {
+      NSArray *was = TRLend(p, doc);
+      if (was) [lent insertObject: was atIndex: 0];
+    }
+  return lent;
 }
 
 /* Runs the cascade again for every view under (and including) v that
@@ -8271,7 +8295,7 @@ static NSArray *TRLendVars(NSView *v, TRMarkupDocument *doc)
 static BOOL TRRestyleTree(NSView *v, TRMarkupDocument *doc, BOOL varsOnly, NSError **error)
 {
   BOOL ok = YES;
-  NSArray *lent = TRLendVars(v, doc);
+  NSArray *lent = TRLend(v, doc);
   TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
   TRBoxView *box = nil;
   if (e != nil && objc_getAssociatedObject(v, &kTRSourceDocumentKey) == doc && TRStyleHome(v, &box)
@@ -8298,7 +8322,7 @@ static BOOL TRRestyleTree(NSView *v, TRMarkupDocument *doc, BOOL varsOnly, NSErr
       if (ok && error) *error = err;
       ok = NO;
     }
-  if (lent) [doc tr_setBoundProperties: lent[1] forElement: lent[0]];
+  TRReturn(lent, doc);
   return ok;
 }
 
@@ -8307,23 +8331,15 @@ BOOL TRRestyleForVars(NSView *view, NSError **error)
   TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
   TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
   if (e == nil || doc == nil) return YES;
-  BOOL shared = NO;
-  for (TRMarkupElement *p = e; p != nil; p = p.parent)
-    if ([p.name isEqualToString: @"template"]) shared = YES;
-  if (!shared)
+  if (![e tr_isInTemplate])
     {
       /* Rows built later are under it too: it keeps them. */
       [doc tr_setBoundProperties: TRBindingVars(view) forElement: e];
       [doc tr_compiledStylesChanged];
     }
-  NSMutableArray *lent = [NSMutableArray array];
-  for (NSView *p = [view superview]; p != nil; p = [p superview])
-    {
-      NSArray *was = TRLendVars(p, doc);
-      if (was) [lent addObject: was];
-    }
+  NSArray *lent = TRLendAround(view, doc);
   BOOL ok = TRRestyleTree(view, doc, YES, error);
-  for (NSArray *was in [lent reverseObjectEnumerator]) [doc tr_setBoundProperties: was[1] forElement: was[0]];
+  for (NSArray *was in lent) TRReturn(was, doc);
   return ok;
 }
 
@@ -8362,12 +8378,21 @@ BOOL TRRestyleForVars(NSView *view, NSError **error)
   if (has == enabled) return YES;
   if (enabled) [classes addObject: name];
   else [classes removeObject: name];
+  /* A <template>'s copies are all built from its one element: this view
+     gets its own, or every row (and every later one) took the class. */
+  if ([e tr_shared] == nil && [e tr_isInTemplate])
+    {
+      e = [e tr_copyForOneView];
+      objc_setAssociatedObject(view, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
   [e tr_setClassAttribute: [classes count] ? [classes componentsJoinedByString: @" "] : nil];
   [doc tr_forgetCachedStyles];
-  [doc tr_compiledStylesChanged];   /* a list with no rows now builds them later */
+  if (![e tr_isInTemplate]) [doc tr_compiledStylesChanged];   /* a list with no rows now builds them later */
+  NSArray *lent = TRLendAround(view, doc);
   NSError *err = nil;
   if (!TRRestyleTree(view, doc, NO, &err))
     NSLog(@"Trellis: restyling after a class change: %@", [err localizedDescription]);
+  for (NSArray *was in lent) TRReturn(was, doc);
   return YES;
 }
 

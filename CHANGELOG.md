@@ -3,7 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## 0.13.7 (unreleased)
+## Unreleased (dev/0.13)
+
+- **New: `TRTabView`** (TRTabView.h, code API only, no markup element yet): a row of tabs above a content area, each tab holding a view the app gives it. The others are hidden, not removed, so a text view keeps its text, selection and scroll across switches. Tabs are as wide as their titles between `minimumTabWidth` and `maximumTabWidth`. What doesn't fit goes to an overflow button whose menu lists every tab, and the selected tab always shows. Other features: an optional "+" button, close buttons that ask the delegate first, Left/Right/Home/End and Delete in the strip, the shortcut modifier with PageUp/PageDown from inside, and keyboard focus remembered per tab. It draws with the `--tr-*` tokens. It lays out when sized with `-setFrame:` (as a `TRBoxView` sizes it) and never frames an app's view to empty bounds.
+
+## 0.13.7 (2026-12-29)
 
 On v0.13.6: fixes only, for apps' reports. No new API.
 

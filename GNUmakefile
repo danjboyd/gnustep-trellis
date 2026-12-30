@@ -73,10 +73,11 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRTableView.m \
 	Source/View/TRSwitch.m \
 	Source/View/TRWrapButton.m \
-	Source/View/TRToggleButton.m
+	Source/View/TRToggleButton.m \
+	Source/View/TRTabView.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -411,6 +412,8 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyboard-sweep.m -o obj/gui-tests/keyboard-sweep $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-cache.m -o obj/gui-tests/label-cache $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-veil.m -o obj/gui-tests/canvas-veil $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-view.m -o obj/gui-tests/tab-view $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-setframe.m -o obj/gui-tests/tab-setframe $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
 	@export LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH; status=0; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/size-for-width > obj/gui-tests/hook.log 2>&1 || status=1; \
@@ -709,6 +712,18 @@ check-gui:: all
 	  grep -E "^FAIL|OK$$" obj/gui-tests/headless-tmpdir.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-veil > obj/gui-tests/canvas-veil.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/canvas-veil.log | grep -E "^FAIL|CANVASVEIL"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-view 2>&1 | head -c 20000 > obj/gui-tests/tab-view.log; \
+	  grep -q "^TABVIEW OK" obj/gui-tests/tab-view.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/tab-view.log | grep -E "^FAIL|^UNSUPPORTED|^TABVIEW"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-view -GSTheme Adwaita 2>&1 | head -c 20000 > obj/gui-tests/tab-view-adwaita.log; \
+	  grep -q "^TABVIEW OK" obj/gui-tests/tab-view-adwaita.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/tab-view-adwaita.log | grep -E "^FAIL|^UNSUPPORTED|^TABVIEW"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-setframe 2>&1 | head -c 20000 > obj/gui-tests/tab-setframe.log; \
+	  grep -q "^TABSETFRAME OK" obj/gui-tests/tab-setframe.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/tab-setframe.log | grep -E "^FAIL|^UNSUPPORTED|^TABSETFRAME"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-setframe -GSTheme Adwaita 2>&1 | head -c 20000 > obj/gui-tests/tab-setframe-adwaita.log; \
+	  grep -q "^TABSETFRAME OK" obj/gui-tests/tab-setframe-adwaita.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/tab-setframe-adwaita.log | grep -E "^FAIL|^UNSUPPORTED|^TABSETFRAME"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/label-cache > obj/gui-tests/label-cache.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/label-cache.log | grep -E "^FAIL|LABELCACHE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-overlay > obj/gui-tests/focus-ring-overlay.log 2>&1 || status=1; \

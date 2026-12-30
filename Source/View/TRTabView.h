@@ -1,0 +1,114 @@
+/* TRTabView.h - tabs inside a view: a strip and the selected tab's view
+
+   A row of tabs above a content area. Each tab holds a view the app
+   gives it; the selected one shows, the others are hidden but kept in
+   place, so a text view keeps its text, selection and scroll position
+   across switches. Code API only (no markup element yet): put it in a
+   document with -[TRBoxView addSubview:style:].
+
+     TRTabView *tabs = [[TRTabView alloc] initWithFrame: NSZeroRect];
+     tabs.delegate = self;
+     [tabs addTabWithIdentifier: @"c1" title: @"Parser" view: chatView1 closable: YES];
+     [box addSubview: tabs style: @"flex-grow: 1"];
+
+   The strip:
+   - Tabs are as wide as their titles, between minimumTabWidth and
+     maximumTabWidth, shrinking toward the minimum when space is short.
+     When even that doesn't fit, the tabs that don't go to an overflow
+     button ("..."), whose menu lists every tab; the selected tab always
+     shows in the strip.
+   - showsAddButton adds a "+" at the end, which asks the delegate
+     (-tabViewAddTab:).
+   - A closable tab shows a close button when it's selected, when the
+     pointer is over it, and on any tab wide enough for it. Closing asks
+     the delegate first (-tabView:shouldCloseTabWithIdentifier:); a NO
+     leaves everything as it was. Closing an inactive tab doesn't change
+     the selection or move the keyboard.
+   - Keyboard: the strip is one Tab stop. Left and Right select the
+     previous and next tab (mirrored right to left), Home and End the
+     ends; Delete or Backspace closes the selected tab if it's closable.
+     The default shortcut modifier (Command, Ctrl on GNUstep) with
+     PageUp/PageDown selects the previous or next tab from anywhere
+     inside the view.
+   - Focus: each tab remembers what had the keyboard inside it; a click
+     on a tab gives the keyboard back to that, else to the tab view's
+     first key view. Keyboard selection in the strip keeps the keyboard
+     in the strip. A keyboard left in a view that closes moves to the
+     newly selected tab, else to the strip, else to the window.
+   - Colours are Trellis's tokens (--tr-text, --tr-muted, --tr-accent,
+     --tr-border, --tr-hover-fill, --tr-pressed-fill), so the strip
+     follows the theme and its light or dark appearance.
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import <AppKit/AppKit.h>
+#import "TRViewMeasure.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+@class TRTabView;
+
+@protocol TRTabViewDelegate <NSObject>
+@optional
+/* After the selection changes (a click, a key, the overflow menu, code,
+   or a close that selected a neighbour). */
+- (void)tabView:(TRTabView *)tabView didSelectTabWithIdentifier:(NSString *)identifier;
+/* Before a tab closes (its close button, Delete, -closeTabWithIdentifier:).
+   NO keeps it, and nothing changes. Not asked by -removeTabWithIdentifier:. */
+- (BOOL)tabView:(TRTabView *)tabView shouldCloseTabWithIdentifier:(NSString *)identifier;
+/* After a tab closed; its view is out of the tab view. */
+- (void)tabView:(TRTabView *)tabView didCloseTabWithIdentifier:(NSString *)identifier view:(NSView *)view;
+/* The "+" button. The delegate adds the tab (and usually selects it). */
+- (void)tabViewAddTab:(TRTabView *)tabView;
+@end
+
+@interface TRTabView : NSView <TRSizeForWidth>
+
+@property (nonatomic, weak, nullable) id<TRTabViewDelegate> delegate;
+
+/* Tabs, in order. */
+@property (nonatomic, readonly) NSArray<NSString *> *tabIdentifiers;
+- (void)addTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view closable:(BOOL)closable;
+/* index clamped to the tabs' count. A repeated identifier is ignored. */
+- (void)insertTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
+                       closable:(BOOL)closable atIndex:(NSUInteger)index;
+/* Removes it without asking the delegate. Its view leaves the tab view. */
+- (void)removeTabWithIdentifier:(NSString *)identifier;
+/* As the close button does: asks the delegate. YES if it closed. */
+- (BOOL)closeTabWithIdentifier:(NSString *)identifier;
+
+- (nullable NSString *)titleForTabWithIdentifier:(NSString *)identifier;
+- (void)setTitle:(NSString *)title forTabWithIdentifier:(NSString *)identifier;
+- (nullable NSView *)viewForTabWithIdentifier:(NSString *)identifier;
+
+/* nil when there are no tabs. The first tab added is selected. */
+@property (nonatomic, readonly, nullable) NSString *selectedIdentifier;
+- (void)selectTabWithIdentifier:(NSString *)identifier;
+
+@property (nonatomic) BOOL showsAddButton;             /* default NO */
+@property (nonatomic) CGFloat minimumTabWidth;         /* default 96 */
+@property (nonatomic) CGFloat maximumTabWidth;         /* default 200 */
+
+/* The strip as laid out now: which tabs it shows (the rest are in the
+   overflow menu), and the rects of a tab, its close button and the
+   buttons, in this view's coordinates (NSZeroRect when not shown). */
+@property (nonatomic, readonly) NSArray<NSString *> *shownTabIdentifiers;
+@property (nonatomic, readonly) NSArray<NSString *> *overflowTabIdentifiers;
+- (NSRect)rectForTabWithIdentifier:(NSString *)identifier;
+- (NSRect)closeButtonRectForTabWithIdentifier:(NSString *)identifier;
+@property (nonatomic, readonly) NSRect addButtonRect;
+@property (nonatomic, readonly) NSRect overflowButtonRect;
+/* The overflow button's menu: every tab, the selected one checked;
+   choosing one selects it. nil when nothing overflows. */
+- (nullable NSMenu *)overflowMenu;
+
+/* The strip (the Tab stop) and the area the selected view fills. */
+@property (nonatomic, readonly) NSView *tabStrip;
+@property (nonatomic, readonly) NSView *contentView;
+@property (nonatomic, readonly) CGFloat stripHeight;
+
+@end
+
+NS_ASSUME_NONNULL_END

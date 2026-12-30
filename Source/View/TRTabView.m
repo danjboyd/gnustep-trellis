@@ -1,0 +1,704 @@
+/* TRTabView.m - tabs inside a view (local prototype on 0.13.7).
+
+   Copyright (C) 2026 Dan Boyd
+   Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
+*/
+
+#import "TRTabView.h"
+#import "TRBoxView.h"
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+#endif
+
+/* ---- One tab --------------------------------------------------------- */
+
+@interface TRTabItem : NSObject
+@property (nonatomic, copy) NSString *identifier;
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic, strong) NSView *view;
+@property (nonatomic) BOOL closable;
+/* What had the keyboard inside this tab when it was last left. */
+@property (nonatomic, weak) NSResponder *lastResponder;
+/* Layout, in the strip's coordinates. */
+@property (nonatomic) NSRect frame;
+@property (nonatomic) NSRect closeFrame;
+@property (nonatomic) BOOL shown;
+@end
+
+@implementation TRTabItem
+@end
+
+/* ---- The strip ------------------------------------------------------- */
+
+@interface TRTabView ()
+- (NSArray<TRTabItem *> *)tr_items;
+- (TRTabItem *)tr_selectedItem;
+- (NSRect)tr_addFrame;
+- (NSRect)tr_overflowFrame;
+- (void)tr_selectItem:(TRTabItem *)item byClick:(BOOL)click;
+- (void)tr_selectOffset:(NSInteger)delta;
+- (void)tr_selectEnd:(BOOL)last;
+- (void)tr_addPressed;
+- (void)tr_overflowPressedWithEvent:(NSEvent *)event;
+- (void)tr_layout;
+@end
+
+@interface TRTabStripView : NSView
+{
+@public
+  __weak TRTabView *_owner;
+  __weak TRTabItem *_hover;
+  BOOL _hoverClose, _hoverAdd, _hoverOverflow;
+  NSTrackingRectTag _tracking;
+}
+@end
+
+static NSColor *TRTabToken(NSString *name, NSColor *fallback)
+{
+  NSColor *c = TRColorFromCSS([NSString stringWithFormat: @"var(%@)", name]);
+  return c ?: fallback;
+}
+
+static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont systemFontSize]]; }
+
+@implementation TRTabStripView
+
+- (BOOL)isFlipped { return YES; }
+/* A Tab stop, but a click doesn't take the keyboard: the window makes a
+   clicked view first responder before its -mouseDown: (libs-gui
+   NSWindow.m, as AppKit), which would take it from the chat a close
+   button or "+" leaves alone. A click on a tab gives it to the tab. */
+- (BOOL)acceptsFirstResponder
+{
+  NSEvent *e = [NSApp currentEvent];
+  if ([e type] == NSEventTypeLeftMouseDown && [e window] == [self window]) return NO;
+  return [[_owner tr_items] count] > 0;
+}
+- (BOOL)canBecomeKeyView { return [[_owner tr_items] count] > 0 && ![self isHiddenOrHasHiddenAncestor] && [self window] != nil; }
+- (BOOL)becomeFirstResponder { [self setNeedsDisplay: YES]; return YES; }
+- (BOOL)resignFirstResponder { [self setNeedsDisplay: YES]; return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { (void)e; return YES; }
+
+/* Hover: a tracking rect over the strip (libs-gui has no
+   NSTrackingArea). Entering and leaving update it; moving within the
+   strip does where the window sends mouse-moved events. */
+- (void)tr_resetTracking
+{
+  if (_tracking) { [self removeTrackingRect: _tracking]; _tracking = 0; }
+  if ([self window] != nil && !NSIsEmptyRect([self bounds]))
+    _tracking = [self addTrackingRect: [self bounds] owner: self userData: NULL assumeInside: NO];
+}
+- (void)viewDidMoveToWindow { [super viewDidMoveToWindow]; [self tr_resetTracking]; }
+- (void)setFrame:(NSRect)f { [super setFrame: f]; [self tr_resetTracking]; }
+- (void)viewWillMoveToWindow:(NSWindow *)w
+{
+  if (_tracking && w != [self window]) { [self removeTrackingRect: _tracking]; _tracking = 0; }
+  [super viewWillMoveToWindow: w];
+}
+
+- (void)tr_hoverAt:(NSPoint)p
+{
+  TRTabItem *h = nil;
+  for (TRTabItem *it in [_owner tr_items]) if (it.shown && NSPointInRect(p, it.frame)) h = it;
+  BOOL hc = h != nil && NSPointInRect(p, h.closeFrame);
+  BOOL ha = NSPointInRect(p, [self convertRect: [_owner tr_addFrame] fromView: _owner]);
+  BOOL ho = NSPointInRect(p, [self convertRect: [_owner tr_overflowFrame] fromView: _owner]);
+  if (h != _hover || hc != _hoverClose || ha != _hoverAdd || ho != _hoverOverflow)
+    {
+      _hover = h; _hoverClose = hc; _hoverAdd = ha; _hoverOverflow = ho;
+      [_owner tr_layout];   /* a hovered tab shows its close button */
+      [self setNeedsDisplay: YES];
+    }
+}
+
+- (void)mouseMoved:(NSEvent *)e { [self tr_hoverAt: [self convertPoint: [e locationInWindow] fromView: nil]]; }
+- (void)mouseEntered:(NSEvent *)e
+{
+  (void)e;
+  [self tr_hoverAt: [self convertPoint: [[self window] mouseLocationOutsideOfEventStream] fromView: nil]];
+}
+- (void)mouseExited:(NSEvent *)e { (void)e; [self tr_hoverAt: NSMakePoint(-1e6, -1e6)]; }
+
+- (void)mouseDown:(NSEvent *)e
+{
+  NSPoint p = [self convertPoint: [e locationInWindow] fromView: nil];
+  if (NSPointInRect(p, [self convertRect: [_owner tr_addFrame] fromView: _owner])) { [_owner tr_addPressed]; return; }
+  if (NSPointInRect(p, [self convertRect: [_owner tr_overflowFrame] fromView: _owner])) { [_owner tr_overflowPressedWithEvent: e]; return; }
+  for (TRTabItem *it in [[_owner tr_items] copy])
+    {
+      if (!it.shown || !NSPointInRect(p, it.frame)) continue;
+      if (NSPointInRect(p, it.closeFrame)) { [_owner closeTabWithIdentifier: it.identifier]; return; }
+      [_owner tr_selectItem: it byClick: YES];
+      return;
+    }
+}
+
+- (void)keyDown:(NSEvent *)e
+{
+  NSString *s = [e charactersIgnoringModifiers];
+  unichar c = [s length] ? [s characterAtIndex: 0] : 0;
+  BOOL rtl = [_owner tr_isRightToLeft];
+  switch (c)
+    {
+      case NSLeftArrowFunctionKey: [_owner tr_selectOffset: rtl ? 1 : -1]; return;
+      case NSRightArrowFunctionKey: [_owner tr_selectOffset: rtl ? -1 : 1]; return;
+      case NSHomeFunctionKey: [_owner tr_selectEnd: NO]; return;
+      case NSEndFunctionKey: [_owner tr_selectEnd: YES]; return;
+      case NSDeleteFunctionKey: case 0x7f: case 0x08:
+        {
+          TRTabItem *sel = [_owner tr_selectedItem];
+          if (sel.closable) [_owner closeTabWithIdentifier: sel.identifier];
+          return;
+        }
+      default: break;
+    }
+  [super keyDown: e];
+}
+
+- (void)tr_drawGlyphX:(NSRect)r colour:(NSColor *)c
+{
+  NSRect g = NSInsetRect(r, NSWidth(r) / 2 - 4, NSHeight(r) / 2 - 4);
+  NSBezierPath *p = [NSBezierPath bezierPath];
+  [p moveToPoint: NSMakePoint(NSMinX(g), NSMinY(g))]; [p lineToPoint: NSMakePoint(NSMaxX(g), NSMaxY(g))];
+  [p moveToPoint: NSMakePoint(NSMaxX(g), NSMinY(g))]; [p lineToPoint: NSMakePoint(NSMinX(g), NSMaxY(g))];
+  [p setLineWidth: 1.5]; [p setLineCapStyle: NSRoundLineCapStyle];
+  [c set]; [p stroke];
+}
+
+- (void)tr_drawGlyphPlus:(NSRect)r colour:(NSColor *)c
+{
+  NSPoint m = NSMakePoint(NSMidX(r), NSMidY(r));
+  NSBezierPath *p = [NSBezierPath bezierPath];
+  [p moveToPoint: NSMakePoint(m.x - 5, m.y)]; [p lineToPoint: NSMakePoint(m.x + 5, m.y)];
+  [p moveToPoint: NSMakePoint(m.x, m.y - 5)]; [p lineToPoint: NSMakePoint(m.x, m.y + 5)];
+  [p setLineWidth: 1.5]; [p setLineCapStyle: NSRoundLineCapStyle];
+  [c set]; [p stroke];
+}
+
+- (void)tr_drawGlyphMore:(NSRect)r colour:(NSColor *)c
+{
+  [c set];
+  for (int i = -1; i <= 1; i++)
+    [[NSBezierPath bezierPathWithOvalInRect: NSMakeRect(NSMidX(r) + i * 5 - 1.5, NSMidY(r) - 1.5, 3, 3)] fill];
+}
+
+- (void)tr_fillRounded:(NSRect)r colour:(NSColor *)c
+{
+  [c set];
+  [[NSBezierPath bezierPathWithRoundedRect: r xRadius: 6 yRadius: 6] fill];
+}
+
+- (void)drawRect:(NSRect)dirty
+{
+  (void)dirty;
+  NSRect b = [self bounds];
+  NSColor *text = TRTabToken(@"--tr-text", [NSColor controlTextColor]);
+  NSColor *muted = TRTabToken(@"--tr-muted", [NSColor disabledControlTextColor]);
+  NSColor *accent = TRTabToken(@"--tr-accent", [NSColor selectedControlColor]);
+  NSColor *border = TRTabToken(@"--tr-border", [NSColor gridColor]);
+  NSColor *hover = TRTabToken(@"--tr-hover-fill", [[NSColor controlTextColor] colorWithAlphaComponent: 0.07]);
+  NSColor *pressed = TRTabToken(@"--tr-pressed-fill", [[NSColor controlTextColor] colorWithAlphaComponent: 0.16]);
+
+  [border set];
+  NSRectFill([self centerScanRect: NSMakeRect(0, NSMaxY(b) - 1, NSWidth(b), 1)]);
+
+  TRTabItem *sel = [_owner tr_selectedItem];
+  NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
+  [ps setLineBreakMode: NSLineBreakByTruncatingTail];
+  NSFont *font = TRTabFont();
+  for (TRTabItem *it in [_owner tr_items])
+    {
+      if (!it.shown) continue;
+      NSRect f = it.frame;
+      BOOL selected = it == sel;
+      if (selected) [self tr_fillRounded: NSInsetRect(f, 2, 4) colour: pressed];
+      else if (it == _hover) [self tr_fillRounded: NSInsetRect(f, 2, 4) colour: hover];
+      if (selected)
+        {
+          [accent set];
+          NSRectFill([self centerScanRect: NSMakeRect(NSMinX(f) + 8, NSMaxY(b) - 3, NSWidth(f) - 16, 3)]);
+        }
+      NSRect close = it.closeFrame;
+      CGFloat start = NSMinX(f) + 12, end = NSMaxX(f) - 12;
+      if (!NSIsEmptyRect(close))
+        {
+          if ([_owner tr_isRightToLeft]) start = NSMaxX(close) + 4; else end = NSMinX(close) - 4;
+        }
+      NSDictionary *attrs = @{ NSFontAttributeName: font, NSForegroundColorAttributeName: selected ? text : muted,
+                               NSParagraphStyleAttributeName: ps };
+      CGFloat lh = ceil([font ascender] - [font descender]);
+      NSRect tr = NSMakeRect(start, NSMidY(f) - lh / 2, MAX(0, end - start), lh);
+      [it.title drawInRect: tr withAttributes: attrs];
+      if (!NSIsEmptyRect(close))
+        {
+          if (it == _hover && _hoverClose) [self tr_fillRounded: close colour: hover];
+          [self tr_drawGlyphX: close colour: selected ? text : muted];
+        }
+      if (selected && [[self window] firstResponder] == self)
+        {
+          NSRect ring = NSInsetRect(f, 3, 5);
+#ifdef GNUSTEP
+          [[GSTheme theme] drawFocusFrame: ring view: self];
+#else
+          [NSGraphicsContext saveGraphicsState];
+          NSSetFocusRingStyle(NSFocusRingOnly);
+          [[NSBezierPath bezierPathWithRoundedRect: ring xRadius: 5 yRadius: 5] fill];
+          [NSGraphicsContext restoreGraphicsState];
+#endif
+        }
+    }
+  NSRect add = [self convertRect: [_owner tr_addFrame] fromView: _owner];
+  if (!NSIsEmptyRect(add))
+    {
+      if (_hoverAdd) [self tr_fillRounded: NSInsetRect(add, 2, 4) colour: hover];
+      [self tr_drawGlyphPlus: add colour: muted];
+    }
+  NSRect more = [self convertRect: [_owner tr_overflowFrame] fromView: _owner];
+  if (!NSIsEmptyRect(more))
+    {
+      if (_hoverOverflow) [self tr_fillRounded: NSInsetRect(more, 2, 4) colour: hover];
+      [self tr_drawGlyphMore: more colour: muted];
+    }
+}
+
+@end
+
+/* ---- The tab view ---------------------------------------------------- */
+
+@implementation TRTabView
+{
+  BOOL _inLayout;                      /* tr_layout is running (frame writes may come back to it) */
+  NSSize _laidOutSize;                 /* the bounds size tr_layout last laid out */
+  NSMutableArray<TRTabItem *> *_items;
+  TRTabItem *_selected;
+  TRTabStripView *_strip;
+  NSView *_content;
+  NSRect _addFrame, _overflowFrame;   /* strip coordinates */
+}
+
+- (instancetype)initWithFrame:(NSRect)frame
+{
+  if ((self = [super initWithFrame: frame]) == nil) return nil;
+  _items = [NSMutableArray array];
+  _minimumTabWidth = 96;
+  _maximumTabWidth = 200;
+  _strip = [[TRTabStripView alloc] initWithFrame: NSZeroRect];
+  _strip->_owner = self;
+  _content = [[NSView alloc] initWithFrame: NSZeroRect];
+  [self addSubview: _strip];
+  [self addSubview: _content];
+  if ([_strip respondsToSelector: @selector(setAccessibilityRole:)])
+    [_strip performSelector: @selector(setAccessibilityRole:) withObject: @"AXTabGroup"];
+  [self tr_layout];
+  return self;
+}
+
+- (BOOL)isFlipped { return YES; }
+- (NSView *)tabStrip { return _strip; }
+- (NSView *)contentView { return _content; }
+- (NSArray<TRTabItem *> *)tr_items { return _items; }
+- (TRTabItem *)tr_selectedItem { return _selected; }
+- (NSRect)tr_addFrame { return [self convertRect: _addFrame fromView: _strip]; }
+- (NSRect)tr_overflowFrame { return [self convertRect: _overflowFrame fromView: _strip]; }
+
+- (CGFloat)stripHeight
+{
+  return ceil(MAX(30.0, [NSFont systemFontSize] * 2 + 6));
+}
+
+- (NSSize)trellisSizeForWidth:(CGFloat)width { return NSMakeSize(width, [self stripHeight]); }
+
+- (TRTabItem *)tr_item:(NSString *)identifier
+{
+  for (TRTabItem *it in _items) if ([it.identifier isEqualToString: identifier]) return it;
+  return nil;
+}
+
+- (NSArray<NSString *> *)tabIdentifiers { return [_items valueForKey: @"identifier"]; }
+- (NSString *)selectedIdentifier { return _selected.identifier; }
+- (NSString *)titleForTabWithIdentifier:(NSString *)identifier { return [self tr_item: identifier].title; }
+- (NSView *)viewForTabWithIdentifier:(NSString *)identifier { return [self tr_item: identifier].view; }
+
+- (NSArray<NSString *> *)shownTabIdentifiers
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (TRTabItem *it in _items) if (it.shown) [out addObject: it.identifier];
+  return out;
+}
+
+- (NSArray<NSString *> *)overflowTabIdentifiers
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (TRTabItem *it in _items) if (!it.shown) [out addObject: it.identifier];
+  return out;
+}
+
+- (NSRect)rectForTabWithIdentifier:(NSString *)identifier
+{
+  TRTabItem *it = [self tr_item: identifier];
+  return it.shown ? [self convertRect: it.frame fromView: _strip] : NSZeroRect;
+}
+
+- (NSRect)closeButtonRectForTabWithIdentifier:(NSString *)identifier
+{
+  TRTabItem *it = [self tr_item: identifier];
+  return it.shown && !NSIsEmptyRect(it.closeFrame) ? [self convertRect: it.closeFrame fromView: _strip] : NSZeroRect;
+}
+
+- (NSRect)addButtonRect { return NSIsEmptyRect(_addFrame) ? NSZeroRect : [self tr_addFrame]; }
+- (NSRect)overflowButtonRect { return NSIsEmptyRect(_overflowFrame) ? NSZeroRect : [self tr_overflowFrame]; }
+
+- (void)setShowsAddButton:(BOOL)shows { _showsAddButton = shows; [self tr_layout]; }
+- (void)setMinimumTabWidth:(CGFloat)w { _minimumTabWidth = MAX(24, w); [self tr_layout]; }
+- (void)setMaximumTabWidth:(CGFloat)w { _maximumTabWidth = MAX(_minimumTabWidth, w); [self tr_layout]; }
+
+/* ---- Adding and removing ---- */
+
+- (void)addTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view closable:(BOOL)closable
+{
+  [self insertTabWithIdentifier: identifier title: title view: view closable: closable atIndex: [_items count]];
+}
+
+- (void)insertTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
+                       closable:(BOOL)closable atIndex:(NSUInteger)index
+{
+  if (identifier == nil || view == nil || [self tr_item: identifier] != nil) return;
+  TRTabItem *it = [TRTabItem new];
+  it.identifier = identifier;
+  it.title = title ?: @"";
+  it.view = view;
+  it.closable = closable;
+  [_items insertObject: it atIndex: MIN(index, [_items count])];
+  /* Framed to the content only once it has a size: framing an app's view
+     (a scrolled chat) to an empty rect reflows it to nothing and clamps
+     its scroll; a group not laid out yet leaves the view's frame alone. */
+  [self tr_frameTabView: view];
+  [view setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
+  [view setHidden: YES];
+  [_content addSubview: view];
+  if (_selected == nil) [self tr_show: it];
+  [self tr_layout];
+}
+
+/* The keyboard is inside this view (a field editor counts as its field). */
+static BOOL TRFocusInside(NSWindow *w, NSView *v)
+{
+  id fr = [w firstResponder];
+  if ([fr isKindOfClass: [NSText class]] && [(NSText *)fr isFieldEditor] && [[(NSText *)fr delegate] isKindOfClass: [NSView class]])
+    fr = [(NSText *)fr delegate];
+  return v != nil && [fr isKindOfClass: [NSView class]] && [(NSView *)fr isDescendantOf: v];
+}
+
+- (void)removeTabWithIdentifier:(NSString *)identifier
+{
+  TRTabItem *it = [self tr_item: identifier];
+  if (it == nil) return;
+  NSWindow *w = [self window];
+  BOOL focusInView = TRFocusInside(w, it.view);
+  BOOL focusInStrip = [w firstResponder] == _strip;
+  NSUInteger i = [_items indexOfObjectIdenticalTo: it];
+  TRTabItem *next = nil;
+  if (it == _selected && [_items count] > 1)
+    next = i + 1 < [_items count] ? _items[i + 1] : _items[i - 1];
+  /* The keyboard leaves the view before it goes, so nothing holds an
+     editor in a view outside the window. */
+  if (focusInView) [w makeFirstResponder: nil];
+  [_items removeObjectAtIndex: i];
+  [it.view removeFromSuperview];
+  [it.view setHidden: NO];
+  if (it == _selected)
+    {
+      _selected = nil;
+      if (next) [self tr_show: next];
+    }
+  [self tr_layout];
+  if (focusInView || (focusInStrip && [_items count] == 0))
+    {
+      BOOL given = NO;
+      if (next) given = [self tr_giveKeyboardTo: next];
+      if (!given && [_items count] > 0) given = [w makeFirstResponder: _strip];
+      if (!given) [w makeFirstResponder: nil];
+    }
+  if (next && [_delegate respondsToSelector: @selector(tabView:didSelectTabWithIdentifier:)])
+    [_delegate tabView: self didSelectTabWithIdentifier: next.identifier];
+}
+
+- (BOOL)closeTabWithIdentifier:(NSString *)identifier
+{
+  TRTabItem *it = [self tr_item: identifier];
+  if (it == nil || !it.closable) return NO;
+  if ([_delegate respondsToSelector: @selector(tabView:shouldCloseTabWithIdentifier:)]
+      && ![_delegate tabView: self shouldCloseTabWithIdentifier: identifier])
+    return NO;
+  NSView *v = it.view;
+  NSString *ident = [it.identifier copy];
+  [self removeTabWithIdentifier: identifier];
+  if ([_delegate respondsToSelector: @selector(tabView:didCloseTabWithIdentifier:view:)])
+    [_delegate tabView: self didCloseTabWithIdentifier: ident view: v];
+  return YES;
+}
+
+- (void)setTitle:(NSString *)title forTabWithIdentifier:(NSString *)identifier
+{
+  TRTabItem *it = [self tr_item: identifier];
+  if (it == nil) return;
+  it.title = title ?: @"";
+  [self tr_layout];
+}
+
+/* ---- Selection ---- */
+
+/* Hides the old view and shows the new one; no keyboard change. */
+- (void)tr_show:(TRTabItem *)it
+{
+  if (it == _selected) return;
+  NSWindow *w = [self window];
+  if (_selected != nil)
+    {
+      id fr = [w firstResponder];
+      if (TRFocusInside(w, _selected.view)) _selected.lastResponder = fr;
+      [_selected.view setHidden: YES];
+    }
+  _selected = it;
+  [self tr_frameTabView: it.view];
+  [it.view setHidden: NO];
+  [_strip setNeedsDisplay: YES];
+}
+
+/* The keyboard to what had it inside the tab, else its first key view. */
+- (BOOL)tr_giveKeyboardTo:(TRTabItem *)it
+{
+  NSWindow *w = [self window];
+  if (w == nil || it.view == nil) return NO;
+  NSResponder *r = it.lastResponder;
+  if ([r isKindOfClass: [NSView class]] && [(NSView *)r isDescendantOf: it.view] && [w makeFirstResponder: r]) return YES;
+  NSMutableArray *queue = [NSMutableArray arrayWithObject: it.view];
+  while ([queue count])
+    {
+      NSView *v = queue[0];
+      [queue removeObjectAtIndex: 0];
+      if ([v acceptsFirstResponder] && ![v isHiddenOrHasHiddenAncestor]) return [w makeFirstResponder: v];
+      [queue addObjectsFromArray: [v subviews]];
+    }
+  return NO;
+}
+
+- (void)tr_selectItem:(TRTabItem *)it byClick:(BOOL)click
+{
+  if (it == nil) return;
+  NSWindow *w = [self window];
+  BOOL focusWasInside = TRFocusInside(w, _selected.view);
+  BOOL changed = it != _selected;
+  [self tr_show: it];
+  [self tr_layout];
+  if (click) [self tr_giveKeyboardTo: it];
+  else if (focusWasInside && changed && ![self tr_giveKeyboardTo: it]) [w makeFirstResponder: _strip];
+  if (changed && [_delegate respondsToSelector: @selector(tabView:didSelectTabWithIdentifier:)])
+    [_delegate tabView: self didSelectTabWithIdentifier: it.identifier];
+}
+
+- (void)selectTabWithIdentifier:(NSString *)identifier
+{
+  [self tr_selectItem: [self tr_item: identifier] byClick: NO];
+}
+
+- (void)tr_selectOffset:(NSInteger)delta
+{
+  NSUInteger n = [_items count];
+  if (n == 0) return;
+  NSUInteger i = _selected ? [_items indexOfObjectIdenticalTo: _selected] : 0;
+  NSUInteger j = (NSUInteger)(((NSInteger)i + delta % (NSInteger)n + (NSInteger)n) % (NSInteger)n);
+  [self tr_selectItem: _items[j] byClick: NO];
+}
+
+- (void)tr_selectEnd:(BOOL)last
+{
+  if ([_items count]) [self tr_selectItem: last ? [_items lastObject] : _items[0] byClick: NO];
+}
+
+/* The shortcut modifier with PageUp/PageDown, from anywhere inside. */
+- (BOOL)performKeyEquivalent:(NSEvent *)e
+{
+  NSEventModifierFlags m = [e modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagShift
+                                                | NSEventModifierFlagOption | NSEventModifierFlagControl);
+  NSString *s = [e charactersIgnoringModifiers];
+  unichar c = [s length] ? [s characterAtIndex: 0] : 0;
+  NSWindow *w = [self window];
+  if (m == NSEventModifierFlagCommand && (c == NSPageUpFunctionKey || c == NSPageDownFunctionKey)
+      && [_items count] > 1 && (TRFocusInside(w, self) || [w firstResponder] == _strip))
+    {
+      [self tr_selectOffset: c == NSPageUpFunctionKey ? -1 : 1];
+      return YES;
+    }
+  return [super performKeyEquivalent: e];
+}
+
+- (void)tr_addPressed
+{
+  if ([_delegate respondsToSelector: @selector(tabViewAddTab:)]) [_delegate tabViewAddTab: self];
+}
+
+- (NSMenu *)overflowMenu
+{
+  if (NSIsEmptyRect(_overflowFrame)) return nil;
+  NSMenu *menu = [[NSMenu alloc] initWithTitle: @""];
+  [menu setAutoenablesItems: NO];
+  for (TRTabItem *it in _items)
+    {
+      NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle: it.title action: @selector(tr_overflowChose:) keyEquivalent: @""];
+      [mi setTarget: self];
+      [mi setRepresentedObject: it.identifier];
+      [mi setState: it == _selected ? NSControlStateValueOn : NSControlStateValueOff];
+      [mi setEnabled: YES];
+      [menu addItem: mi];
+    }
+  return menu;
+}
+
+- (void)tr_overflowChose:(NSMenuItem *)mi
+{
+  TRTabItem *it = [self tr_item: [mi representedObject]];
+  if (it) [self tr_selectItem: it byClick: YES];
+}
+
+- (void)tr_overflowPressedWithEvent:(NSEvent *)e
+{
+  NSMenu *menu = [self overflowMenu];
+  if (menu) [NSMenu popUpContextMenu: menu withEvent: e forView: _strip];
+}
+
+/* ---- Layout ---- */
+
+- (void)setFrameSize:(NSSize)size
+{
+  [super setFrameSize: size];
+  [self tr_layoutIfSizeChanged];
+}
+
+/* GNUstep's -setFrame: doesn't go through -setFrameSize: (Cocoa's does):
+   a size change is laid out here; once, on either runtime. */
+- (void)setFrame:(NSRect)frame
+{
+  [super setFrame: frame];
+  [self tr_layoutIfSizeChanged];
+}
+
+- (void)tr_layoutIfSizeChanged
+{
+  if (_inLayout || NSEqualSizes([self bounds].size, _laidOutSize)) return;
+  [self tr_layout];
+}
+
+/* A tab's view takes the content's bounds, unless they're empty. */
+- (void)tr_frameTabView:(NSView *)v
+{
+  NSRect cb = [_content bounds];
+  if (NSWidth(cb) < 1 || NSHeight(cb) < 1) return;
+  if (!NSEqualRects([v frame], cb)) [v setFrame: cb];
+}
+
+- (void)layout
+{
+  [super layout];
+  [self tr_layout];
+}
+
+- (CGFloat)tr_naturalWidth:(TRTabItem *)it
+{
+  CGFloat w = ceil([it.title sizeWithAttributes: @{ NSFontAttributeName: TRTabFont() }].width) + 24 + (it.closable ? 20 : 0);
+  return MIN(_maximumTabWidth, MAX(_minimumTabWidth, w));
+}
+
+- (void)tr_layout
+{
+  if (_inLayout) return;
+  NSRect b = [self bounds];
+  /* Not sized yet (a group just made, before its area lays it out):
+     nothing is framed to an empty rect. */
+  if (NSWidth(b) < 1 || NSHeight(b) < 1)
+    {
+      /* Forget the last size, so the next real size lays out even if it
+         is the same one (a tab added meanwhile has no place yet). */
+      _laidOutSize = NSZeroSize;
+      return;
+    }
+  _inLayout = YES;
+  _laidOutSize = b.size;
+  CGFloat H = [self stripHeight];
+  [_strip setFrame: NSMakeRect(0, 0, NSWidth(b), MIN(H, NSHeight(b) > 0 ? MAX(H, 0) : H))];
+  [_content setFrame: NSMakeRect(0, H, NSWidth(b), MAX(0, NSHeight(b) - H))];
+  if (_selected) [self tr_frameTabView: _selected.view];
+
+  CGFloat W = NSWidth(b), pad = 4, button = H - 4;
+  CGFloat addW = _showsAddButton ? button : 0;
+  CGFloat avail = MAX(0, W - 2 * pad - addW);
+  NSUInteger n = [_items count];
+  CGFloat widths[n ? n : 1];
+  CGFloat sum = 0;
+  for (NSUInteger i = 0; i < n; i++) { widths[i] = [self tr_naturalWidth: _items[i]]; sum += widths[i]; }
+  BOOL overflow = n > 0 && n * _minimumTabWidth > avail;
+  if (!overflow && sum > avail)
+    {
+      /* Shrink toward the minimum, evenly. */
+      for (int round = 0; round < 8 && sum > avail + 0.5; round++)
+        {
+          NSUInteger shrinkable = 0;
+          for (NSUInteger i = 0; i < n; i++) if (widths[i] > _minimumTabWidth) shrinkable++;
+          if (shrinkable == 0) break;
+          CGFloat each = (sum - avail) / shrinkable;
+          sum = 0;
+          for (NSUInteger i = 0; i < n; i++)
+            {
+              if (widths[i] > _minimumTabWidth) widths[i] = MAX(_minimumTabWidth, widths[i] - each);
+              sum += widths[i];
+            }
+        }
+      for (NSUInteger i = 0; i < n; i++) widths[i] = floor(widths[i]);
+    }
+  for (TRTabItem *it in _items) it.shown = !overflow;
+  if (overflow)
+    {
+      CGFloat avail2 = MAX(0, avail - button);
+      NSUInteger k = MAX((NSUInteger)1, (NSUInteger)floor(avail2 / _minimumTabWidth));
+      if (k > n) k = n;
+      for (NSUInteger i = 0; i < k; i++) _items[i].shown = YES;
+      if (_selected && !_selected.shown)
+        {
+          _items[k - 1].shown = NO;
+          _selected.shown = YES;
+        }
+      CGFloat each = floor(MIN(_maximumTabWidth, MAX(MIN(_minimumTabWidth, avail2), avail2 / k)));
+      for (NSUInteger i = 0; i < n; i++) widths[i] = each;
+    }
+  CGFloat x = pad;
+  TRTabStripView *s = _strip;
+  for (NSUInteger i = 0; i < n; i++)
+    {
+      TRTabItem *it = _items[i];
+      if (!it.shown) { it.frame = NSZeroRect; it.closeFrame = NSZeroRect; continue; }
+      it.frame = NSMakeRect(x, 0, widths[i], H);
+      BOOL showClose = it.closable && (it == _selected || it == s->_hover || widths[i] >= 80);
+      it.closeFrame = showClose ? NSMakeRect(NSMaxX(it.frame) - 8 - 18, floor((H - 18) / 2), 18, 18) : NSZeroRect;
+      x += widths[i];
+    }
+  _overflowFrame = overflow ? NSMakeRect(x, 2, button, button) : NSZeroRect;
+  if (overflow) x += button;
+  _addFrame = _showsAddButton ? NSMakeRect(x, 2, button, button) : NSZeroRect;
+  if ([self tr_isRightToLeft])
+    {
+      for (TRTabItem *it in _items)
+        {
+          if (!it.shown) continue;
+          NSRect f = it.frame, c = it.closeFrame;
+          f.origin.x = W - NSMaxX(f);
+          if (!NSIsEmptyRect(c)) c.origin.x = NSMinX(f) + 8;
+          it.frame = f; it.closeFrame = c;
+        }
+      if (!NSIsEmptyRect(_overflowFrame)) _overflowFrame.origin.x = W - NSMaxX(_overflowFrame);
+      if (!NSIsEmptyRect(_addFrame)) _addFrame.origin.x = W - NSMaxX(_addFrame);
+    }
+  [_strip setNeedsDisplay: YES];
+  _inLayout = NO;
+}
+
+@end

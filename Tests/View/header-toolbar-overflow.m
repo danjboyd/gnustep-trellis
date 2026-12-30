@@ -36,8 +36,9 @@
    and Adwaita).
    Logged, not asserted (the contract is under review): at W1, N1, W2 and
    W3 the reported search presentation beside the field's item in
-   visibleItems, whether the field shows, its window, and where
-   -showSearch: went (W1, N1; W2 and W3 by their W checks).
+   visibleItems, whether the field shows, its window, where -showSearch:
+   went (W1, N1; W2 and W3 by their W checks), and the toolbar overflow
+   menu's entry for the search with the action it would send (not invoked).
    B  fallback, with a theme that doesn't host the header (both runs): at
       1200 and at 760 (after N1's first panel round, so P1w is checked on
       the first lending), exactly one bar: -placement is the toolbar, the
@@ -58,6 +59,7 @@
    Whether GNUstep's own overflow menu reaches a view item is not
    tested (unknown). Prints HEADERTOOLBAR OK. */
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #ifdef GNUSTEP
@@ -258,6 +260,19 @@ static void Presentation(const char *step, int width, TRWindowHeader *hdr, NSVie
   printf("     %s %d presentation: searchPresentation %ld; field's item in visibleItems %d; field shown %d; field window %s; panel shown %d\n",
          step, width, (long)[hdr searchPresentation], ItemOf(field) != nil && ToolbarShows(field), Shown(field),
          fw == nil ? "none" : (fw == gW ? "main" : "other"), [hdr searchShown]);
+  /* The toolbar's own overflow route for the search, as its clipped-items
+     menu would build it (not invoked): the entry's title, and the action
+     and target the press would send. */
+  NSToolbarItem *it = ItemOf(field);
+  NSMenuItem *mi = it ? [it menuFormRepresentation] : nil;
+  const char *src = mi ? "its own" : "none";
+#ifdef GNUSTEP
+  if (it && !mi && [it respondsToSelector: @selector(_defaultMenuFormRepresentation)])
+    { mi = [it performSelector: @selector(_defaultMenuFormRepresentation)]; src = mi ? "default" : "none"; }
+#endif
+  printf("     %s %d overflow route: menu entry %s \"%s\"; item action %s, target %s, enabled %d\n", step, width, src,
+         mi ? [[mi title] UTF8String] : "", it && [it action] ? sel_getName([it action]) : "(none)",
+         it && [it target] ? object_getClassName([it target]) : "(none)", it ? [it isEnabled] : 0);
   fflush(stdout);
 }
 

@@ -236,6 +236,10 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/math-functions.m \
 	  -o obj/math-functions -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/math-functions
+	@echo "== pixel-grid rounding stays inside the root's real bounds"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/round-within.m \
+	  -o obj/round-within -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/round-within
 	@echo "== logical sides in styles"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/logical-style.m \
 	  -o obj/logical-style -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
@@ -452,6 +456,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-keys.m -o obj/gui-tests/virtual-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-scroller-width.m -o obj/gui-tests/virtual-scroller-width $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-autohide-fit.m -o obj/gui-tests/virtual-autohide-fit $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/field-edge-scale.m -o obj/gui-tests/field-edge-scale $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-scroller-explicit.m -o obj/gui-tests/virtual-scroller-explicit $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table.m -o obj/gui-tests/table $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
@@ -863,6 +868,14 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit-11x.log | grep -E "^FAIL|VAUTOHIDE"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-autohide-fit -GSScaleFactor 1.33 > obj/gui-tests/virtual-autohide-fit-133x.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit-133x.log | grep -E "^FAIL|VAUTOHIDE"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/field-edge-scale > obj/gui-tests/field-edge-scale.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/field-edge-scale.log | grep -E "^FAIL|FIELDEDGE"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/field-edge-scale -GSScaleFactor 1.25 > obj/gui-tests/field-edge-scale-125x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/field-edge-scale-125x.log | grep -E "^FAIL|FIELDEDGE"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/field-edge-scale -GSScaleFactor 1.5 > obj/gui-tests/field-edge-scale-15x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/field-edge-scale-15x.log | grep -E "^FAIL|FIELDEDGE"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/field-edge-scale -GSScaleFactor 2 > obj/gui-tests/field-edge-scale-2x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/field-edge-scale-2x.log | grep -E "^FAIL|FIELDEDGE"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-autohide-fit -GSScaleFactor 1.75 > obj/gui-tests/virtual-autohide-fit-175x.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit-175x.log | grep -E "^FAIL|VAUTOHIDE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-rtl > obj/gui-tests/split-rtl.log 2>&1 || status=1; \

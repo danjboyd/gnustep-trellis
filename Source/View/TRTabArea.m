@@ -494,8 +494,9 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
       if ([g isHidden]) continue;   /* zoomed away */
       NSRect f = [g frame];
       if (!NSPointInRect(p, f)) continue;
-      /* A group with its strip hidden takes a tab on its top 30 points. */
-      NSRect strip = NSMakeRect(NSMinX(f), NSMinY(f), NSWidth(f), g.stripCollapsed ? 30 : [g stripHeight]);
+      /* A group with its strip hidden has no strip to drop on: only its
+         edges take a tab. */
+      NSRect strip = NSMakeRect(NSMinX(f), NSMinY(f), NSWidth(f), [g stripHeight]);
       if (NSPointInRect(p, strip))
         {
           if ([[g tabIdentifiers] containsObject: ident]) return NO;
@@ -565,6 +566,57 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 
 /* For tests: where the mark is now (empty when none). */
 - (NSRect)tr_dropMarkFrame { return [_mark superview] ? [_mark frame] : NSZeroRect; }
+
+/* ---- A drag from outside (a canvas child, a list row) ---- */
+
+- (BOOL)showDropOfIdentifier:(NSString *)identifier atWindowPoint:(NSPoint)p
+{
+  NSRect old = _hint, r = NSZeroRect;
+  BOOL ok = identifier != nil
+    && [self tr_landingAt: [self convertPoint: p fromView: nil] forTab: identifier group: NULL edge: NULL rect: &r];
+  _hint = ok ? r : NSZeroRect;
+  if (!NSEqualRects(old, _hint)) [self tr_showMark];
+  return ok;
+}
+
+- (void)hideDrop
+{
+  if (NSIsEmptyRect(_hint)) return;
+  _hint = NSZeroRect;
+  [self tr_showMark];
+}
+
+- (BOOL)dropTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
+                     closable:(BOOL)closable atWindowPoint:(NSPoint)p
+{
+  [self hideDrop];
+  TRTabView *g = nil;
+  NSRectEdge edge = 0;
+  if (identifier == nil
+      || ![self tr_landingAt: [self convertPoint: p fromView: nil] forTab: identifier group: &g edge: &edge rect: NULL])
+    return NO;
+  TRTabView *src = [self groupForTabWithIdentifier: identifier];
+  if (src == nil && view == nil) return NO;
+  [self tr_noteWillChange];
+  TRTabView *dst = g;
+  if ((NSInteger)edge != -1)
+    {
+      dst = [self tr_splitLeaf: [self tr_leafForGroup: g] edge: edge];
+      [self tr_layout];
+    }
+  if (src != nil)
+    [self tr_moveTab: identifier from: src to: dst atIndex: [[dst tabIdentifiers] count]];
+  else
+    {
+      [self tr_closableRecord][identifier] = @(closable);
+      [dst addTabWithIdentifier: identifier title: title view: view closable: closable];
+      [dst selectTabWithIdentifier: identifier];
+      _focused = dst;
+      [self tr_layout];
+    }
+  [self tr_noteChange];
+  return YES;
+}
 
 - (BOOL)tr_tabView:(TRTabView *)tabView dropTab:(NSString *)identifier atWindowPoint:(NSPoint)point
 {

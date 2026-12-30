@@ -130,6 +130,20 @@ NS_ASSUME_NONNULL_BEGIN
    a tab of that group). One will-change and one did-change. */
 @property (nonatomic, copy, nullable) NSString *zoomedTabIdentifier;
 
+/* Since 0.14.2. A drag that began outside the area (a canvas child, a list
+   row), p in window coordinates. identifier is what would be added (or
+   moved, if the area has it), for the may-move check. Shows the same mark
+   a tab's drag shows; YES if a drop there would be taken. A group whose
+   strip is hidden takes a drop on its edges only. */
+- (BOOL)showDropOfIdentifier:(NSString *)identifier atWindowPoint:(NSPoint)p;
+/* Takes the mark away (the drag was cancelled, or left the area). */
+- (void)hideDrop;
+/* The drop: into the group, or the new group, the mark showed; a tab the
+   area already has is moved there (view and title are then ignored).
+   One will-change and one did-change; NO and nothing changes elsewhere. */
+- (BOOL)dropTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(nullable NSView *)view
+                     closable:(BOOL)closable atWindowPoint:(NSPoint)p;
+
 @property (nonatomic, readonly) NSDictionary<NSString *, id> *layoutState;
 - (BOOL)restoreLayoutState:(NSDictionary<NSString *, id> *)state;
 

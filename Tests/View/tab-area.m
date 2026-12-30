@@ -18,8 +18,10 @@
       N3 adding into a group or beside a tab, one will/did each; N4 a
       tab's look makes room and survives moves and restores; attention
       clears on select; N5 zoom: fills, others hidden, saved, restored,
-      ends when the group goes; N8 setFrame: lays out, zoomed and not, with
-      one frame change and no re-add while zoomed (all since 0.14.2);
+      ends when the group goes; N7 a drop from outside: the mark, a
+      hidden-strip group's edges only, add, move, nowhere; N8 setFrame: lays
+      out, zoomed and not, with one frame change and no re-add while zoomed
+      (all since 0.14.2);
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
       group on its left; the emptied group goes and its space with it;
@@ -110,6 +112,8 @@ static NSView *Hit(NSPoint windowPoint);
 
 /* The area's drag hooks (what TRTabView calls while a tab is dragged off
    its strip), and the mark it shows. */
+@interface TRTabArea (TestDrag2)
+@end
 @interface TRTabArea (TestDrag)
 - (void)tr_tabView:(TRTabView *)t dragTab:(NSString *)i overWindowPoint:(NSPoint)p;
 - (BOOL)tr_tabView:(TRTabView *)t dropTab:(NSString *)i atWindowPoint:(NSPoint)p;
@@ -498,6 +502,53 @@ static void Extras(void)
   allShown = YES;
   for (TRTabView *x in [a groups]) if ([x isHidden]) allShown = NO;
   Expect("N5: removing the zoomed group's tabs ends the zoom", [a zoomedTabIdentifier] == nil && allShown);
+
+  /* N7: a drop from outside the area. Groups now: tbl (strip hidden) and
+     the others; put a known shape first. */
+  {
+    while ([[a groups] count] > 0 && [[a tabIdentifiers] count] > 0)
+      for (NSString *i in [[a tabIdentifiers] copy]) [a removeTabWithIdentifier: i];
+    [a addTabWithIdentifier: @"tbl" title: @"Table" view: Chat(@"t") closable: NO];
+    [a setStripHidden: YES forTabWithIdentifier: @"tbl"];
+    [a addTabWithIdentifier: @"q1" title: @"Card 1" view: Chat(@"q1") closable: YES besideTab: @"tbl" edge: NSMaxXEdge];
+    Pump();
+    TRTabView *tg = [a groupForTabWithIdentifier: @"tbl"], *qg = [a groupForTabWithIdentifier: @"q1"];
+    NSRect tf = [tg frame], qf = [qg frame];
+    NSPoint mid = [a convertPoint: NSMakePoint(NSMidX(tf), NSMidY(tf)) toView: nil];
+    NSPoint top = [a convertPoint: NSMakePoint(NSMidX(tf), NSMinY(tf) + 10) toView: nil];
+    NSPoint bottomEdge = [a convertPoint: NSMakePoint(NSMidX(tf), NSMaxY(tf) - 10) toView: nil];
+    NSPoint qstrip = [a convertPoint: NSMakePoint(NSMidX(qf), NSMinY(qf) + qg.stripHeight / 2) toView: nil];
+    BOOL sMid = [a showDropOfIdentifier: @"n1" atWindowPoint: mid];
+    BOOL sTop = [a showDropOfIdentifier: @"n1" atWindowPoint: top];
+    NSRect topMark = [a tr_dropMarkFrame];
+    printf("     N7 middle %d, top %d (mark %s)\n", sMid, sTop, [NSStringFromRect(topMark) UTF8String]);
+    Expect("N7: the hidden-strip table takes no drop in its middle; its top edge offers a new group above",
+           !sMid && sTop && NSMaxY(topMark) <= NSMidY(tf) + 1);
+    [a hideDrop];
+    Expect("N7: hideDrop takes the mark away", NSIsEmptyRect([a tr_dropMarkFrame]));
+    BOOL sq = [a showDropOfIdentifier: @"n1" atWindowPoint: qstrip];
+    NSRect qm = [a tr_dropMarkFrame];
+    Expect("N7: over a strip, the insertion bar", sq && NSWidth(qm) <= 4 && NSWidth(qm) > 0);
+    d.will = d.did = 0;
+    BOOL dr = [a dropTabWithIdentifier: @"n1" title: @"Card 9" view: Chat(@"n1") closable: YES atWindowPoint: qstrip];
+    Pump();
+    Expect("N7: the drop adds it to that group, in front, mark gone; one will and one did",
+           dr && [a groupForTabWithIdentifier: @"n1"] == qg && [qg.selectedIdentifier isEqual: @"n1"]
+           && NSIsEmptyRect([a tr_dropMarkFrame]) && d.will == 1 && d.did == 1);
+    NSUInteger before = [[a groups] count];
+    d.will = d.did = 0;
+    BOOL dm = [a dropTabWithIdentifier: @"n1" title: @"ignored" view: nil closable: YES atWindowPoint: bottomEdge];
+    Pump();
+    TRTabView *ng = [a groupForTabWithIdentifier: @"n1"];
+    Expect("N7: an identifier the area has is moved: a new group below the table; one will and one did",
+           dm && [[a groups] count] == before + 1 && ng != qg && NSMinY([ng frame]) > NSMinY([tg frame])
+           && [[ng titleForTabWithIdentifier: @"n1"] isEqual: @"Card 9"] && d.will == 1 && d.did == 1);
+    tf = [[a groupForTabWithIdentifier: @"tbl"] frame];   /* smaller now: n1 went below it */
+    mid = [a convertPoint: NSMakePoint(NSMidX(tf), NSMidY(tf)) toView: nil];
+    d.will = d.did = 0;
+    Expect("N7: nowhere to land: NO, nothing changes",
+           ![a dropTabWithIdentifier: @"n2" title: @"x" view: Chat(@"x") closable: YES atWindowPoint: mid]
+           && [a groupForTabWithIdentifier: @"n2"] == nil && d.will == 0 && d.did == 0);
 
   /* N8: -setFrame: lays the area out (GNUstep doesn't route it through
      -setFrameSize:), zoomed and not; while zoomed, a layout gives the

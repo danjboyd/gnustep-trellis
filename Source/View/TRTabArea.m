@@ -603,21 +603,15 @@ static const CGFloat kTRMinPane = 80;
   return YES;
 }
 
-/* Builds the tree from a checked state, with the area's own tabs. */
-- (TRTabAreaNode *)tr_buildNode:(NSDictionary *)d tabs:(NSMutableDictionary *)tabs
+/* Builds the tree from a checked state; the groups get their tabs later
+   (into `fill`, as [leaf, its node]), once the tree is laid out, so no
+   view is framed in a group that has no size yet. */
+- (TRTabAreaNode *)tr_buildNode:(NSDictionary *)d fill:(NSMutableArray *)fill
 {
   if (d[@"tabs"] != nil)
     {
       TRTabAreaNode *leaf = [self tr_newLeaf];
-      for (NSString *ident in d[@"tabs"])
-        {
-          NSDictionary *t = tabs[ident];
-          if (t == nil) continue;
-          [leaf.group addTabWithIdentifier: ident title: t[@"title"] view: t[@"view"] closable: [t[@"closable"] boolValue]];
-          [tabs removeObjectForKey: ident];
-        }
-      if (d[@"selected"] && [[leaf.group tabIdentifiers] containsObject: d[@"selected"]])
-        [leaf.group selectTabWithIdentifier: d[@"selected"]];
+      [fill addObject: @[ leaf, d ]];
       return leaf;
     }
   TRTabAreaNode *split = [TRTabAreaNode new];
@@ -628,7 +622,7 @@ static const CGFloat kTRMinPane = 80;
   NSUInteger i = 0;
   for (NSDictionary *k in d[@"children"])
     {
-      TRTabAreaNode *c = [self tr_buildNode: k tabs: tabs];
+      TRTabAreaNode *c = [self tr_buildNode: k fill: fill];
       c.parent = split;
       [split.children addObject: c];
       [split.fractions addObject: fr[i++]];
@@ -664,8 +658,24 @@ static const CGFloat kTRMinPane = 80;
       for (NSString *ident in [[g tabIdentifiers] copy]) [g removeTabWithIdentifier: ident];
       [g removeFromSuperview];
     }
-  _root = [self tr_buildNode: state[@"root"] tabs: tabs];
+  NSMutableArray *fill = [NSMutableArray array];
+  _root = [self tr_buildNode: state[@"root"] fill: fill];
   _root.parent = nil;
+  [self tr_layout];   /* every new group has its size before it gets a view */
+  for (NSArray *f in fill)
+    {
+      TRTabAreaNode *leaf = f[0];
+      NSDictionary *d = f[1];
+      for (NSString *ident in d[@"tabs"])
+        {
+          NSDictionary *t = tabs[ident];
+          if (t == nil) continue;
+          [leaf.group addTabWithIdentifier: ident title: t[@"title"] view: t[@"view"] closable: [t[@"closable"] boolValue]];
+          [tabs removeObjectForKey: ident];
+        }
+      if (d[@"selected"] && [[leaf.group tabIdentifiers] containsObject: d[@"selected"]])
+        [leaf.group selectTabWithIdentifier: d[@"selected"]];
+    }
   /* Tabs the state didn't list: the first group, in their order. */
   TRTabView *first = [[self groups] firstObject];
   for (NSString *ident in order)

@@ -199,10 +199,12 @@ static BOOL gTraceReset = NO;
   NSRect b = [cv bounds], f = [sv frame];
   NSView *sup = [sv superview];
   id fr = [[sv window] firstResponder];
-  printf("     trace c2 [%s] %s: clip (%.1f,%.1f %.1fx%.1f) sv frame (%.1f,%.1f %.1fx%.1f) in %s%s, doc %.1fx%.1f, window %s, keyboard %s\n",
+  NSRect supB = sup ? [sup bounds] : NSZeroRect;
+  printf("     trace c2 [%s] %s: clip (%.1f,%.1f %.1fx%.1f) sv frame (%.1f,%.1f %.1fx%.1f) in %s (bounds %.1fx%.1f)%s, doc %.1fx%.1f, window %s, keyboard %s\n",
          gPhase, [[n name] isEqualToString: NSViewBoundsDidChangeNotification] ? "clip bounds" : "frame",
          NSMinX(b), NSMinY(b), NSWidth(b), NSHeight(b), NSMinX(f), NSMinY(f), NSWidth(f), NSHeight(f),
-         sup ? [NSStringFromClass([sup class]) UTF8String] : "nil", sup && [sup isHiddenOrHasHiddenAncestor] ? " (hidden)" : "",
+         sup ? [NSStringFromClass([sup class]) UTF8String] : "nil", NSWidth(supB), NSHeight(supB),
+         sup && [sup isHiddenOrHasHiddenAncestor] ? " (hidden)" : "",
          NSWidth([[sv documentView] frame]), NSHeight([[sv documentView] frame]), [sv window] ? "yes" : "nil",
          fr == gTV[@"c2"] ? "c2's text" : (fr ? [NSStringFromClass([fr class]) UTF8String] : "nil"));
   if (!gTraceReset && NSMinY(b) < 1 && strcmp(gPhase, "setup") != 0)
@@ -345,12 +347,16 @@ int main(void)
       [gW makeFirstResponder: gTV[@"c2"]];
       gDel.changes = 0;
       gPhase = "S1 move (removal, attachment, layout)";
+      printf("     S1 before: source group content bounds %s\n", [NSStringFromRect([[g0 contentView] bounds]) UTF8String]);
       Mark("S1 move begins");
       BOOL s1 = [gA moveTabWithIdentifier: @"c2" toNewGroupBeside: @"c1" edge: NSMaxXEdge];
       Mark("S1 move returned");
       gPhase = "S1 pump (run loop, display)";
       Pump();
       Mark("S1 pump done");
+      for (TRTabView *g in [gA groups])
+        printf("     S1 group %s: frame %s, content bounds %s\n", [[[g tabIdentifiers] componentsJoinedByString: @","] UTF8String],
+               [NSStringFromRect([g frame]) UTF8String], [NSStringFromRect([[g contentView] bounds]) UTF8String]);
       gPhase = "after S1";
       Show("S1 c2 beside c1, right");
       NSArray *gs = [gA groups];

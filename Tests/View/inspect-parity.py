@@ -17,6 +17,7 @@ headless = os.path.join(root, 'scripts', 'run-headless.sh')
 files = sorted(os.path.join(d, f) for top in ('dogfood', 'Examples')
                for d, _, fs in os.walk(top) for f in fs if f.endswith('.trellis'))
 fails = checked = 0
+first_miss = None
 with tempfile.TemporaryDirectory() as tmp:
     for f in files:
         out = subprocess.run(['timeout', '120', headless, 'obj/gui-tests/inspect-dump', f] + WIDTHS,
@@ -33,9 +34,12 @@ with tempfile.TemporaryDirectory() as tmp:
         for w in WIDTHS:
             j = os.path.join(tmp, 'f.json')
             if os.path.exists(j): os.remove(j)
-            subprocess.run(['timeout', '120', headless, 'obj/trellis-render', f, '--width', w,
-                            '--height', '900', '--json', j], capture_output=True, text=True, env=env)
+            r = subprocess.run(['timeout', '120', headless, 'obj/trellis-render', f, '--width', w,
+                               '--height', '900', '--json', j], capture_output=True, text=True, env=env)
             if not os.path.exists(j):
+                if first_miss is None:   # kept to say why, if nothing gets checked
+                    tail = [l for l in (r.stdout + r.stderr).splitlines() if '_NET_WORKAREA' not in l][-3:]
+                    first_miss = (f, w, r.returncode, tail)
                 continue   # the tool can't render it either (a load error): nothing to compare
             cli = sorted((x['rule'], x['message']) for x in json.load(open(j))['lint'])
             checked += 1
@@ -48,5 +52,10 @@ with tempfile.TemporaryDirectory() as tmp:
                     for x in sorted(set(mine) ^ set(cli))[:3]:
                         print('   ', x)
 print('checked %d screen widths in %d files' % (checked, len(files)))
+if not checked and first_miss:
+    f, w, rc, tail = first_miss
+    print('INSPECTPARITY: trellis-render wrote no JSON for %s @%s (rc=%d)' % (f, w, rc))
+    for l in tail:
+        print('INSPECTPARITY:     ' + l)
 print('INSPECTPARITY FAIL' if fails or not checked else 'INSPECTPARITY OK')
 sys.exit(1 if fails or not checked else 0)

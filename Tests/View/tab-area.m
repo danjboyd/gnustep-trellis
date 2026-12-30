@@ -180,6 +180,42 @@ static NSString *Snap(NSString *i)
 }
 static NSMutableDictionary<NSString *, NSString *> *gBase;
 
+/* A boundary, flushed, so a hang shows where it was. */
+static void Mark(const char *what) { printf("     -- %s\n", what); fflush(stdout); }
+
+/* Trace (diagnostic): c2's clip bounds and scroll view frame as they
+   change, with where the scroll view is, the document size and the first
+   responder; the first change of the clip's y to 0 also prints its call
+   stack. Product code is untouched. */
+static const char *gPhase = "setup";
+static BOOL gTraceReset = NO;
+@interface Tracer : NSObject
+@end
+@implementation Tracer
+- (void)changed:(NSNotification *)n
+{
+  NSScrollView *sv = gSV[@"c2"];
+  NSClipView *cv = [sv contentView];
+  NSRect b = [cv bounds], f = [sv frame];
+  NSView *sup = [sv superview];
+  id fr = [[sv window] firstResponder];
+  printf("     trace c2 [%s] %s: clip (%.1f,%.1f %.1fx%.1f) sv frame (%.1f,%.1f %.1fx%.1f) in %s%s, doc %.1fx%.1f, window %s, keyboard %s\n",
+         gPhase, [[n name] isEqualToString: NSViewBoundsDidChangeNotification] ? "clip bounds" : "frame",
+         NSMinX(b), NSMinY(b), NSWidth(b), NSHeight(b), NSMinX(f), NSMinY(f), NSWidth(f), NSHeight(f),
+         sup ? [NSStringFromClass([sup class]) UTF8String] : "nil", sup && [sup isHiddenOrHasHiddenAncestor] ? " (hidden)" : "",
+         NSWidth([[sv documentView] frame]), NSHeight([[sv documentView] frame]), [sv window] ? "yes" : "nil",
+         fr == gTV[@"c2"] ? "c2's text" : (fr ? [NSStringFromClass([fr class]) UTF8String] : "nil"));
+  if (!gTraceReset && NSMinY(b) < 1 && strcmp(gPhase, "setup") != 0)
+    {
+      gTraceReset = YES;
+      printf("     trace c2 FIRST RESET TO 0 [%s]; call stack:\n", gPhase);
+      for (NSString *l in [NSThread callStackSymbols]) printf("       %s\n", [l UTF8String]);
+    }
+  fflush(stdout);
+}
+@end
+static Tracer *gTracer;
+
 /* Groups as "c1,c3|c2" with each group's selection starred. */
 static NSString *Shape(void)
 {
@@ -213,13 +249,17 @@ static void Show(const char *step)
 static void Invariants(const char *step)
 {
   char what[200];
+  char mk[64]; snprintf(mk, sizeof mk, "%s invariants begin", step); Mark(mk);
   BOOL text = YES, sel = YES, scroll = YES, once = YES;
   for (NSString *i in [[gTV allKeys] sortedArrayUsingSelector: @selector(compare:)])
     {
       BOOL t = [[gTV[i] string] isEqualToString: gText[i]];
       BOOL s = NSEqualRanges([gTV[i] selectedRange], [gSel[i] rangeValue]);
       BOOL y = fabs(ScrollY(i) - [gScroll[i] doubleValue]) < 1;
+      char m[64];
+      snprintf(m, sizeof m, "%s %s lookup begins", step, [i UTF8String]); Mark(m);
       NSString *now = Snap(i);
+      snprintf(m, sizeof m, "%s %s lookup ends", step, [i UTF8String]); Mark(m);
       BOOL same = [now isEqualToString: gBase[i]];
       printf("     %s %s: %s%s%s%s%s\n", step, [i UTF8String], [now UTF8String], same ? " (as before S1)" : " (CHANGED since before S1)",
              t ? "" : " [text differs]", s ? "" : " [selection differs]", y ? "" : " [scroll differs]");
@@ -245,6 +285,7 @@ static void Invariants(const char *step)
                             && ![(NSView *)fr isHiddenOrHasHiddenAncestor]);
   snprintf(what, sizeof what, "%s T: the keyboard is on the window or a shown view", step);
   Expect(what, valid);
+  snprintf(mk, sizeof mk, "%s invariants end", step); Mark(mk);
 }
 
 int main(void)
@@ -282,6 +323,13 @@ int main(void)
           k++;
         }
       Show("setup");
+      gTracer = [Tracer new];
+      [[gSV[@"c2"] contentView] setPostsBoundsChangedNotifications: YES];
+      [gSV[@"c2"] setPostsFrameChangedNotifications: YES];
+      [[NSNotificationCenter defaultCenter] addObserver: gTracer selector: @selector(changed:)
+                                                   name: NSViewBoundsDidChangeNotification object: [gSV[@"c2"] contentView]];
+      [[NSNotificationCenter defaultCenter] addObserver: gTracer selector: @selector(changed:)
+                                                   name: NSViewFrameDidChangeNotification object: gSV[@"c2"]];
       gBase = [NSMutableDictionary dictionary];
       for (NSString *i in ids) gBase[i] = Snap(i);
       for (NSString *i in ids)
@@ -296,8 +344,14 @@ int main(void)
       [g0 selectTabWithIdentifier: @"c2"];
       [gW makeFirstResponder: gTV[@"c2"]];
       gDel.changes = 0;
+      gPhase = "S1 move (removal, attachment, layout)";
+      Mark("S1 move begins");
       BOOL s1 = [gA moveTabWithIdentifier: @"c2" toNewGroupBeside: @"c1" edge: NSMaxXEdge];
+      Mark("S1 move returned");
+      gPhase = "S1 pump (run loop, display)";
       Pump();
+      Mark("S1 pump done");
+      gPhase = "after S1";
       Show("S1 c2 beside c1, right");
       NSArray *gs = [gA groups];
       Expect("S1: two groups side by side; c2 selected in the right one; its text view keeps the keyboard; told once",
@@ -305,6 +359,28 @@ int main(void)
              && [[gs[1] tabIdentifiers] isEqualToArray: @[ @"c2" ]] && NSMinX([gs[1] frame]) > NSMaxX([gs[0] frame]) - 1
              && fabs(NSMinY([gs[0] frame]) - NSMinY([gs[1] frame])) < 1 && [gW firstResponder] == gTV[@"c2"] && gDel.changes == 1);
       Invariants("S1");
+
+      /* X0 control: c4 (scrolled to 1000) into the existing right group and
+         back, by the API; its scroll is compared, then the shape put back. */
+      {
+        NSString *sh0 = Shape();
+        CGFloat y0 = ScrollY(@"c4");
+        Mark("X0 move c4 to the existing right group");
+        [gA moveTabWithIdentifier: @"c4" toGroupOfTab: @"c2" atIndex: NSUIntegerMax];
+        Pump();
+        CGFloat y1 = ScrollY(@"c4");
+        Mark("X0 move c4 back");
+        [gA moveTabWithIdentifier: @"c4" toGroupOfTab: @"c1" atIndex: NSUIntegerMax];
+        Pump();
+        CGFloat y2 = ScrollY(@"c4");
+        printf("     X0 c4 scroll: before %.1f, in the right group %.1f, back %.1f; shape %s -> %s\n", y0, y1, y2,
+               [sh0 UTF8String], [Shape() UTF8String]);
+        Expect("X0 control: moving into an existing group and back keeps c4's scroll", fabs(y1 - y0) < 1 && fabs(y2 - y0) < 1);
+        [g0 selectTabWithIdentifier: @"c3"];   /* the selection S1 left in the left group */
+        [gW makeFirstResponder: gTV[@"c2"]];
+        Pump();
+        Expect("X0: the shape and keyboard are as after S1", [Shape() isEqualToString: sh0] && [gW firstResponder] == gTV[@"c2"]);
+      }
 
       /* S2 */
       BOOL s2 = [gA moveTabWithIdentifier: @"c3" toNewGroupBeside: @"c2" edge: NSMaxYEdge];
@@ -424,7 +500,11 @@ int main(void)
       NSPoint r0 = NSMakePoint(NSMinX(t2) + 12, NSMidY(t2));
       Drag(r0, @[ [NSValue valueWithPoint: NSMakePoint(r0.x, r0.y + 60)], [NSValue valueWithPoint: NSMakePoint(20, 250)] ], YES);
       Show("D2 cancelled");
-      Expect("D2: Escape: nothing moves, nobody told", [Shape() isEqualToString: before] && gDel.changes == 0);
+      NSString *(^bare)(NSString *) = ^NSString *(NSString *s) { return [s stringByReplacingOccurrencesOfString: @"*" withString: @""]; };
+      Expect("D2: Escape: the groups and their order are as before", [bare(Shape()) isEqualToString: bare(before)]);
+      Expect("D2: Escape: no move notice", gDel.changes == 0);
+      Expect("D2: the press selected c2 in its group (as a click does)", [[gA groupForTabWithIdentifier: @"c2"].selectedIdentifier isEqual: @"c2"]);
+      Expect("D2: after Escape the keyboard is in c2's text view", [gW firstResponder] == gTV[@"c2"]);
       Invariants("D2");
 
       /* L1 */
@@ -464,7 +544,9 @@ int main(void)
       [gA moveTabWithIdentifier: @"c1" toGroupOfTab: @"c3" atIndex: 0];
       [gA moveTabWithIdentifier: @"c4" toGroupOfTab: @"c3" atIndex: 0];
       Show("L1 changed");
+      Mark("L1 restore begins");
       BOOL r1 = [back isKindOfClass: [NSDictionary class]] && [gA restoreLayoutState: back];   /* the decoded state */
+      Mark("L1 restore returned");
       Pump();
       Show("L1 restored");
       NSDictionary *again = [gA layoutState];
@@ -474,7 +556,9 @@ int main(void)
       /* A malformed member (NSNull among a group's tabs): NO, nothing changes. */
       NSString *sh = Shape();
       int ch = gDel.changes;
+      Mark("L1 malformed input begins");
       BOOL nul = [gA restoreLayoutState: @{ @"version": @1, @"root": @{ @"tabs": @[ @"c1", [NSNull null] ] } }];
+      Mark("L1 malformed input returned");
       Pump();
       Expect("L1: a state with NSNull among the tabs returns NO and changes nothing",
              !nul && [Shape() isEqualToString: sh] && gDel.changes == ch);

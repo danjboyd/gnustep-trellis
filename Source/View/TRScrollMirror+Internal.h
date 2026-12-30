@@ -72,7 +72,13 @@ static inline void TRMirrorScrollPartsIfRightToLeft(NSScrollView *sv)
 /* Before -setDocumentView:. */
 static inline void TRUsePixelClipView(NSScrollView *sv)
 {
+  /* A new clip view draws its background: keep what the scroll view was
+     set to (a <scroll> is transparent unless it has a background). */
+  BOOL draws = [sv drawsBackground];
+  NSColor *bg = [sv backgroundColor];
   [sv setContentView: [[TRClipView alloc] initWithFrame: [[sv contentView] frame]]];
+  if (bg) [sv setBackgroundColor: bg];
+  [sv setDrawsBackground: draws];
   /* gnustep-gui adds a new scroller to the view only from
      -setHasVerticalScroller: (and horizontal): say it again. */
   BOOL hv = [sv hasVerticalScroller], hh = [sv hasHorizontalScroller];

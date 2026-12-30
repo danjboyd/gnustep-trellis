@@ -354,6 +354,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-anchor.m -o obj/gui-tests/canvas-anchor $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-zoom.m -o obj/gui-tests/canvas-zoom $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-contexts.m -o obj/gui-tests/icon-contexts $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/leaf-restyle.m -o obj/gui-tests/leaf-restyle $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-virtual.m -o obj/gui-tests/canvas-virtual $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-redraw.m -o obj/gui-tests/canvas-redraw $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring.m -o obj/gui-tests/focus-ring $(GUI_TEST_LIBS)
@@ -603,6 +604,10 @@ check-gui:: all
 	  grep -E "^FAIL|ICONCONTEXTS|Segmentation" obj/gui-tests/icon-contexts.log; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/icon-contexts -GSTheme Adwaita > obj/gui-tests/icon-contexts-adwaita.log 2>&1 || status=1; \
 	  grep -E "^FAIL|ICONCONTEXTS|Segmentation" obj/gui-tests/icon-contexts-adwaita.log; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/leaf-restyle > obj/gui-tests/leaf-restyle.log 2>&1 || status=1; \
+	  grep -E "^FAIL|LEAFRESTYLE|Segmentation" obj/gui-tests/leaf-restyle.log; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/leaf-restyle -GSTheme Adwaita > obj/gui-tests/leaf-restyle-adwaita.log 2>&1 || status=1; \
+	  grep -E "^FAIL|LEAFRESTYLE|Segmentation" obj/gui-tests/leaf-restyle-adwaita.log; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-zoom > obj/gui-tests/canvas-zoom.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/canvas-zoom.log; then echo "CANVASZOOM FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/canvas-zoom.log | grep -E "^FAIL|CANVASZOOM"; \

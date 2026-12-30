@@ -779,11 +779,25 @@ static NSFont *TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSIntege
   return nil;
 }
 
+/* A leaf style changes the control's own look: what it names becomes
+   what a later box style puts back when it names neither, and what it
+   doesn't name stays as it is (a colour alone keeps a class's font size;
+   a template's root keeps its style through its first layout in a box). */
 static void TRApplyLeafStyleImpl(NSView *view, NSString *declarations)
 {
   TRStyle *st = [TRStyle new];
   if ([declarations length]) [st applyDeclarations: declarations error: NULL];
-  TRApplyTextStyle(view, st.otherDeclarations);
+  NSDictionary *d = st.otherDeclarations;
+  id baseFont = objc_getAssociatedObject(view, &kTRBaseFontKey);
+  id baseColor = objc_getAssociatedObject(view, &kTRBaseTextColorKey);
+  objc_setAssociatedObject(view, &kTRBaseFontKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  objc_setAssociatedObject(view, &kTRBaseTextColorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  TRApplyTextStyle(view, d);
+  BOOL namesFont = d[@"font-size"] != nil || d[@"font-weight"] != nil || d[@"font-style"] != nil
+                   || d[@"font-family"] != nil;
+  objc_setAssociatedObject(view, &kTRBaseFontKey, namesFont ? nil : baseFont, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  objc_setAssociatedObject(view, &kTRBaseTextColorKey, d[@"color"] != nil ? nil : baseColor,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 /* CSS line-height for a font size: a number multiplies it, px is

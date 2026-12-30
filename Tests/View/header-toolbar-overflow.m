@@ -33,6 +33,13 @@
    The theme in effect is printed; with -GSTheme NAME the run fails unless
    NAME (a bundle) is the theme that loaded (theme fallback runs: built in
    and Adwaita).
+   B  fallback, with a theme that doesn't host the header (both runs): at
+      1200 and at 760, exactly one bar: -placement is the toolbar, the
+      window's toolbar is the header's and shows, the window offers no
+      title-bar header view, and no header control is also in the window's
+      content; the search is reachable: at 1200 inline in the toolbar, at
+      760 inline, its button or the toolbar's overflow, and -showSearch:
+      gives a field (the toolbar's or the panel's) the keyboard.
    At W2 and W3 (after a panel round):
    F1 the field shows in the toolbar again;
    F2 it is usable there: focused, typed text reaches it.
@@ -237,6 +244,39 @@ static const char *WinName(NSWindow *w, NSWindow *panel)
   return w == gW ? "main" : w == nil ? "none" : w == panel ? "panel" : "other";
 }
 
+/* B: one usable bar with no theme hosting the header, and the search
+   reachable (see the header comment). */
+static void Bar(const char *step, int width, TRWindowHeader *hdr, NSView *root, NSView *field, NSArray<NSView *> *controls, BOOL wide)
+{
+  char what[200];
+  NSToolbar *tb = [gW toolbar];
+  BOOL themeOffer = [gW respondsToSelector: NSSelectorFromString(@"setGSThemeTitlebarHeaderView:")];
+  BOOL dup = NO;
+  for (NSView *c in controls) if ([c isDescendantOf: root]) dup = YES;
+  TRHeaderSearchPresentation sp = [hdr searchPresentation];
+  printf("     %s %d B: placement %ld; toolbar %s%s; theme title-bar offer %s; a control also in the content %s; search presentation %ld\n",
+         step, width, (long)[hdr placement], tb == nil ? "none" : (tb == [hdr toolbar] ? "the header's" : "another"),
+         tb && [tb isVisible] ? ", shown" : "", themeOffer ? "yes" : "no", dup ? "yes" : "no", (long)sp);
+  fflush(stdout);
+  snprintf(what, sizeof what, "%s %d B: exactly one bar: the header's toolbar, shown; no title-bar offer; no control also in the content", step, width);
+  Expect(what, [hdr placement] == TRHeaderPlacementToolbar && tb != nil && tb == [hdr toolbar] && [tb isVisible] && !themeOffer && !dup);
+  snprintf(what, sizeof what, "%s %d B: the search is reachable (%s)", step, width, wide ? "inline" : "inline, its button or the overflow");
+  Expect(what, wide ? sp == TRHeaderSearchInline
+                    : (sp == TRHeaderSearchInline || sp == TRHeaderSearchButton || sp == TRHeaderSearchOverflow));
+  NSView *body = FindIn(root, @"body");
+  [gW makeFirstResponder: body];
+  [hdr showSearch: nil];
+  Settle();
+  NSWindow *fw = [field window];
+  BOOL panel = [hdr searchShown];
+  snprintf(what, sizeof what, "%s %d B: -showSearch: gives the search field the keyboard (%s)", step, width, panel ? "in the panel" : "in the toolbar");
+  Expect(what, fw != nil && Responder(fw) == field && (panel ? fw != gW : fw == gW));
+  if (panel)   /* the button's toggle closes it, as in PanelRound */
+    { [hdr performSelector: @selector(tr_searchButtonPressed:) withObject: nil]; Settle(); }
+  [gW makeFirstResponder: body];
+  Settle();
+}
+
 static void PanelRound(const char *step, TRWindowHeader *hdr, NSView *field, NSView *body)
 {
   char what[200];
@@ -378,6 +418,7 @@ int main(void)
       }
 #endif
 
+      Bar("W1", 1200, hdr, root, field, controls, YES);
       TabWalk("W1", 1200, body, controls);
       Expect("W1 1200: the search field shows in the toolbar", Shown(field));
       [gW makeFirstResponder: body];
@@ -386,6 +427,7 @@ int main(void)
       Expect("W1 1200 W: -showSearch: focuses the field in the toolbar, no panel", ![hdr searchShown] && Responder(gW) == field);
 
       ResizeKeepsFocus("N1", 760, title);
+      Bar("N1", 760, hdr, root, field, controls, NO);
       TabWalk("N1", 760, body, controls);
       PanelRound("N1", hdr, field, body);
       TabWalk("N1 after the panel", 760, body, controls);

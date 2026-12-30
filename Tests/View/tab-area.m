@@ -48,7 +48,23 @@ static void Expect(const char *what, BOOL ok)
 
 @interface KeyWindow : NSWindow
 @end
+static BOOL gRecordEvents = NO;   /* D2: print each event the window dispatches */
 @implementation KeyWindow
+- (void)sendEvent:(NSEvent *)e
+{
+  if (gRecordEvents)
+    {
+      NSView *hit = nil;
+      if ([e type] == NSEventTypeLeftMouseDown || [e type] == NSEventTypeLeftMouseUp || [e type] == NSEventTypeLeftMouseDragged)
+        hit = [[self contentView] hitTest: [[self contentView] convertPoint: [e locationInWindow] fromView: nil]];
+      id fr = [self firstResponder];
+      printf("     D2 event: type %lu at (%.1f,%.1f); hit %s; first responder %s\n", (unsigned long)[e type],
+             [e locationInWindow].x, [e locationInWindow].y, hit ? [NSStringFromClass([hit class]) UTF8String] : "-",
+             fr ? [NSStringFromClass([fr class]) UTF8String] : "nil");
+      fflush(stdout);
+    }
+  [super sendEvent: e];
+}
 - (BOOL)isKeyWindow { return YES; }
 - (BOOL)canBecomeKeyWindow { return YES; }
 @end
@@ -504,7 +520,25 @@ int main(void)
       TRTabView *gx = [gA groupForTabWithIdentifier: @"c2"];
       NSRect t2 = [gx convertRect: [gx rectForTabWithIdentifier: @"c2"] toView: gA];
       NSPoint r0 = NSMakePoint(NSMinX(t2) + 12, NSMidY(t2));
+      {
+        NSRect sf = [gx convertRect: [[gx tabStrip] frame] fromView: gx];
+        NSView *hit = [[gW contentView] hitTest: [[gW contentView] convertPoint: r0 fromView: gA]];
+        NSRect ov = [gx overflowButtonRect];
+        printf("     D2 before: c2's group %s; strip %s; shown %s; overflow %s; overflow rect %s; c2 tab rect in group %s, in area %s; press %s; hit %s%s\n",
+               [NSStringFromRect([gx frame]) UTF8String], [NSStringFromRect(sf) UTF8String],
+               [[[gx shownTabIdentifiers] componentsJoinedByString: @","] UTF8String],
+               [[[gx overflowTabIdentifiers] componentsJoinedByString: @","] UTF8String], [NSStringFromRect(ov) UTF8String],
+               [NSStringFromRect([gx rectForTabWithIdentifier: @"c2"]) UTF8String], [NSStringFromRect(t2) UTF8String],
+               [NSStringFromPoint(r0) UTF8String], hit ? [NSStringFromClass([hit class]) UTF8String] : "nil",
+               hit == [gx tabStrip] ? " (c2's group's strip)" : "");
+        fflush(stdout);
+        Expect("D2 pre: c2's tab is shown with a non-empty rect, and the press point hits its group's strip outside the overflow button",
+               [[gx shownTabIdentifiers] containsObject: @"c2"] && !NSIsEmptyRect(t2) && NSPointInRect(r0, t2)
+               && hit == [gx tabStrip] && !NSPointInRect([gA convertPoint: r0 toView: gx], ov));
+      }
+      gRecordEvents = YES;
       Drag(r0, @[ [NSValue valueWithPoint: NSMakePoint(r0.x, r0.y + 60)], [NSValue valueWithPoint: NSMakePoint(20, 250)] ], YES);
+      gRecordEvents = NO;
       Show("D2 cancelled");
       NSString *(^bare)(NSString *) = ^NSString *(NSString *s) { return [s stringByReplacingOccurrencesOfString: @"*" withString: @""]; };
       Expect("D2: Escape: the groups and their order are as before", [bare(Shape()) isEqualToString: bare(before)]);

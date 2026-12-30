@@ -33,6 +33,16 @@
 #import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
+/* The window's device pixels per point: GNUstep reports -GSScaleFactor
+   as the user-space scale (its backing scale stays 1). */
+static CGFloat TestScale(NSWindow *w)
+{
+#ifdef GNUSTEP
+  return [w userSpaceScaleFactor];
+#else
+  return [w backingScaleFactor];
+#endif
+}
 
 static int gFail = 0, gSetup = 0;
 static void Expect(BOOL ok, NSString *what)
@@ -47,7 +57,7 @@ static BOOL Setup(BOOL ok, NSString *what)
   if (!ok) { printf("SETUP FAIL %s\n", [what UTF8String]); fflush(stdout); gSetup++; }
   return ok;
 }
-enum { Assert = 0, Observe = 1, TextControl = 2 };
+enum { Assert = 0, Observe = 1, TextControl = 2, FitOnly = 3 };
 
 static TRBoxView *Load(NSString *markup)
 {
@@ -91,20 +101,20 @@ static const CGFloat X0 = 10.25;   /* a fractional pixel phase for both roots */
 static void Case(NSWindow *w, NSString *element, NSString *what, CGFloat width, int mode)
 {
   NSView *content = [w contentView];
-  CGFloat scale = [w backingScaleFactor];
+  CGFloat scale = TestScale(w);
   for (NSView *s in [[content subviews] copy]) [s removeFromSuperview];
 
   /* Under test: a parent exactly `width` wide (it clips what it holds),
      the root filling it, the control filling the root. */
   NSView *parent = [[NSView alloc] initWithFrame: NSMakeRect(X0, 100, width, 40)];
   TRBoxView *root = Load([NSString stringWithFormat:
-    @"<row style=\"flex-grow: 1; background-color: #ffffff\">%@</row>",
+    @"<row style=\"flex-grow: 1; background-color: #2060c0\">%@</row>",
     [element stringByReplacingOccurrencesOfString: @"$STYLE" withString: @"flex-grow: 1"]]);
   if (root == nil) { if (mode == Observe) printf("obs  %s: did not load\n", [what UTF8String]); else Setup(NO, [NSString stringWithFormat: @"%@: did not load", what]); return; }
   [root setFrame: [parent bounds]];
   [parent addSubview: root];
   [content addSubview: parent];
-  [root layoutSubtreeIfNeeded];
+  [root layoutTrellis];
   NSView *ctl = Find(root, @"c");
   if (ctl == nil) { if (mode == Observe) printf("obs  %s: no control\n", [what UTF8String]); else Setup(NO, [NSString stringWithFormat: @"%@: no control", what]); return; }
   NSRect r = TestRectIn(root, ctl);
@@ -113,16 +123,25 @@ static void Case(NSWindow *w, NSString *element, NSString *what, CGFloat width, 
      a root 20pt wider, so nothing clips its right edge. */
   NSView *rparent = [[NSView alloc] initWithFrame: NSMakeRect(X0, 20, width + 20, 40)];
   TRBoxView *rroot = Load([NSString stringWithFormat:
-    @"<row style=\"flex-grow: 1; background-color: #ffffff\">%@</row>",
+    @"<row style=\"flex-grow: 1; background-color: #2060c0\">%@</row>",
     [element stringByReplacingOccurrencesOfString: @"$STYLE"
                                        withString: [NSString stringWithFormat: @"flex-grow: 0; flex-shrink: 0; width: %.17gpx", (double)NSWidth(r)]]]);
   if (rroot == nil) { if (mode != Observe) Setup(NO, [NSString stringWithFormat: @"%@: the reference did not load", what]); return; }
   [rroot setFrame: [rparent bounds]];
   [rparent addSubview: rroot];
   [content addSubview: rparent];
-  [rroot layoutSubtreeIfNeeded];
+  [rroot layoutTrellis];
   NSView *rctl = Find(rroot, @"c");
   if (rctl == nil) { if (mode != Observe) Setup(NO, [NSString stringWithFormat: @"%@: no reference control", what]); return; }
+  /* The reference takes the control's exact width: a width that ends
+     between two device pixels (the fix keeps a field at its root's real
+     edge) can't be asked for in markup, where it would be rounded. The
+     reference root is 20pt wider, so nothing clips it. */
+  {
+    NSRect rf = [rctl frame];
+    rf.size.width = NSWidth([ctl frame]);
+    [rctl setFrame: rf];
+  }
   NSRect rr = TestRectIn(rroot, rctl);
 
   [content display];
@@ -146,9 +165,21 @@ static void Case(NSWindow *w, NSString *element, NSString *what, CGFloat width, 
   NSInteger ry0 = H - (NSInteger)((NSMaxY(rinWin) - NSHeight(rinWin) / 4) * k), ry1 = H - 1 - (NSInteger)((NSMinY(rinWin) + NSHeight(rinWin) / 4) * k);
   NSInteger bx = (NSInteger)floor((X0 - 4) * k);   /* the window's background, left of both roots */
   CGFloat ink[3], ref[3], bg[3];
-  Column(rep, cx, y0, y1, ink);
-  Column(rep, rcx, ry0, ry1, ref);
   Column(rep, bx, ry0, ry1, bg);
+  /* The control's outermost drawn column: a theme may draw its edge a
+     pixel or two inside the frame (GNUstep's default theme does at 1x, and
+     its search field leaves more). So the rightmost reference column
+     within the last few device pixels that is ink, and the same offset in
+     the control under test. */
+  NSInteger d = 0, dmax = (NSInteger)ceil(3 * k);
+  for (d = 0; d <= dmax; d++)
+    {
+      Column(rep, rcx - d, ry0, ry1, ref);
+      if (Dist(ref, bg) >= 0.15) break;
+    }
+  if (d > dmax) d = 0, Column(rep, rcx, ry0, ry1, ref);
+  cx -= d; rcx -= d;
+  Column(rep, cx, y0, y1, ink);
 
   NSString *tag = [NSString stringWithFormat: @"%@ at %gx, root %.17g", what, scale, (double)width];
   printf("     %s: frame ends at %.17g (reference %.17g); columns %ld / %ld; ink %.3f %.3f %.3f, reference %.3f %.3f %.3f, background %.3f %.3f %.3f\n",
@@ -157,6 +188,17 @@ static void Case(NSWindow *w, NSString *element, NSString *what, CGFloat width, 
   if (mode == Observe)
     {
       printf("obs  %s: ink matches the reference %d\n", [tag UTF8String], Dist(ink, ref) <= 0.08);
+      return;
+    }
+  if (mode == FitOnly)
+    {
+      /* A control whose theme may draw no right edge (GNUstep's default
+         search field draws none): its frame must fit; the ink is recorded. */
+      Expect(NSMaxX(r) <= width + 0.001 / scale, [NSString stringWithFormat: @"FIT %@: the frame ends inside the root", tag]);
+      if (Dist(ref, bg) >= 0.15)
+        Expect(Dist(ink, ref) <= 0.08, [NSString stringWithFormat: @"INK %@: the outermost drawn column is drawn as the reference's", tag]);
+      else
+        printf("obs  %s: the theme draws no right edge; ink not compared\n", [tag UTF8String]);
       return;
     }
   if (mode == TextControl)
@@ -176,10 +218,10 @@ static void Case(NSWindow *w, NSString *element, NSString *what, CGFloat width, 
       || !Setup(fabs(phase - rphase) <= 0.001,
                 [NSString stringWithFormat: @"%@: pixel phase %.4f vs reference %.4f", tag, phase, rphase])
       || !Setup(Dist(ref, bg) >= 0.15,
-                [NSString stringWithFormat: @"%@: the reference column is not ink (distance from background %.3f)", tag, Dist(ref, bg)]))
+                [NSString stringWithFormat: @"%@: no reference column within %ld device px of the edge is ink (distance from background %.3f)", tag, (long)dmax, Dist(ref, bg)]))
     return;
   Expect(NSMaxX(r) <= width + 0.001 / scale, [NSString stringWithFormat: @"FIT %@: the frame ends inside the root", tag]);
-  Expect(Dist(ink, ref) <= 0.08, [NSString stringWithFormat: @"INK %@: the last column inside the frame is drawn as the reference's", tag]);
+  Expect(Dist(ink, ref) <= 0.08, [NSString stringWithFormat: @"INK %@: the outermost drawn column is drawn as the reference's", tag]);
 }
 
 int main(void)
@@ -191,12 +233,12 @@ int main(void)
                                                 styleMask: NSWindowStyleMaskBorderless
                                                   backing: NSBackingStoreBuffered defer: NO];
       [w setReleasedWhenClosed: NO];
-      [w setBackgroundColor: [NSColor whiteColor]];
+      [w setBackgroundColor: [NSColor colorWithCalibratedRed: 0.125 green: 0.376 blue: 0.753 alpha: 1]];   /* blue (#2060c0): a theme's grey bezel edges, light or dark, all count as ink against it */
       [w orderFront: nil];
       id asked = [[NSUserDefaults standardUserDefaults] objectForKey: @"GSScaleFactor"];
       CGFloat requested = asked ? [asked doubleValue] : 1.0;
-      printf("     scale requested %g, observed %g\n", requested, [w backingScaleFactor]);
-      if (!Setup(fabs(requested - [w backingScaleFactor]) <= 0.001, @"the window's scale is the one requested"))
+      printf("     scale requested %g, observed %g\n", requested, TestScale(w));
+      if (!Setup(fabs(requested - TestScale(w)) <= 0.001, @"the window's scale is the one requested"))
         {
           printf("FIELDEDGE SETUP FAIL (%d setup)\n", gSetup);
           return 2;
@@ -205,7 +247,7 @@ int main(void)
       for (size_t i = 0; i < sizeof widths / sizeof widths[0]; i++)
         {
           Case(w, @"<field id=\"c\" no-outlet=\"yes\" style=\"$STYLE\"/>", @"field", widths[i], Assert);
-          Case(w, @"<field id=\"c\" no-outlet=\"yes\" kind=\"search\" style=\"$STYLE\"/>", @"search field", widths[i], Assert);
+          Case(w, @"<field id=\"c\" no-outlet=\"yes\" kind=\"search\" style=\"$STYLE\"/>", @"search field", widths[i], FitOnly);
           Case(w, @"<popup id=\"c\" no-outlet=\"yes\" items=\"One, Two\" style=\"$STYLE\"/>", @"popup", widths[i], Observe);
           Case(w, @"<label id=\"c\" no-outlet=\"yes\" style=\"$STYLE\">Nothing waiting on you</label>", @"borderless text (label)", widths[i], TextControl);
         }

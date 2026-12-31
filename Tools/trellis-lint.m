@@ -19,6 +19,7 @@
 #import "TRArguments.h"
 #import "TRLint.h"
 #import "TRMarkup.h"
+#import "TRGradient.h"
 #import "TRMarkup+Internal.h"
 #import "TRStyle.h"
 #import "TRElementSchema.h"
@@ -732,6 +733,8 @@ static void TRLintAnimations(TRMarkupDocument *doc, NSString *path)
     }
 }
 
+static NSSet *TRKnownElements(void);
+
 static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
 {
   NSSet *unsupported = TRUnsupportedProperties();
@@ -743,6 +746,26 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
       static NSSet *boxes;
       if (boxes == nil) boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"nav-stack", @"nav-page", nil]
                                   setByAddingObjectsFromSet: TRRoleElementNames()];
+      /* A gradient or a material: what's wrong with it, and where only a
+         colour can be drawn. */
+      NSMutableArray *backs = [NSMutableArray array];
+      for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+        for (NSString *decl in [m.declarations componentsSeparatedByString: @";"])
+          {
+            NSString *t = [decl stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            for (NSString *p in @[ @"background:", @"background-color:" ])
+              if ([[t lowercaseString] hasPrefix: p])
+                [backs addObject: TRValueWithProperties([t substringFromIndex: [p length]], [doc customPropertiesForElement: e]) ?: @""];
+          }
+      for (NSString *b in [NSOrderedSet orderedSetWithArray: backs])
+        {
+          NSString *at = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+          NSString *why = TRBackgroundProblem(b);
+          if (why) TRReport(at, @"error", @"background", why);
+          else if (TRIsGradient(b) && ([@[ @"canvas", @"split" ] containsObject: e.name]
+                                       || (![boxes containsObject: e.name] && ![e.name isEqualToString: @"popover"] && [TRKnownElements() containsObject: e.name])))
+            TRReport(at, @"warning", @"background", [NSString stringWithFormat: @"<%@> draws no gradient: put it on a <box> around, or give it a colour", e.name]);
+        }
       /* z-index (0.14) orders a <canvas>'s children; elsewhere it does nothing. */
       BOOL canvasChild = e.parent != nil && [e.parent.name isEqualToString: @"canvas"];
       for (NSString *k in [[TRAllDecls(doc, e) allKeys] sortedArrayUsingSelector: @selector(compare:)])

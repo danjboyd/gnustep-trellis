@@ -23,6 +23,7 @@
 #import "TRSwitch.h"
 #import "TRValueControls.h"
 #import "TRDatePicker+Internal.h"
+#import "TRBackground.h"
 #import "TRWrapButton.h"
 #import "TRToggleButton.h"
 #import "TRPopover+Internal.h"
@@ -290,16 +291,19 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   if (n == nil) return;
   NSDictionary *d = n.style.otherDeclarations;
   CGFloat bw = [n layoutBorderForEdge: TREdgeTop];
-  NSString *radius = d[@"border-radius"], *bg = d[@"background-color"] ?: d[@"background"];
+  NSString *radius = d[@"border-radius"];
+  TRBackground *back = [TRBackground of: d];
   NSString *bc = d[@"border-color"] ?: d[@"border-top-color"];
   NSRect r = [self bounds];
   CGFloat rad = MIN(MAX(0, [radius doubleValue]), MIN(NSWidth(r), NSHeight(r)) / 2);
-  NSColor *fill = bg ? TRColorFromCSS(bg) : nil;
+  NSColor *fill = back.colour ? TRColorFromCSS(back.colour) : nil;
+  NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect: r xRadius: rad yRadius: rad];
   if (fill)
     {
       [fill set];
-      [[NSBezierPath bezierPathWithRoundedRect: r xRadius: rad yRadius: rad] fill];
+      [shape fill];
     }
+  if (back.gradient) [back drawGradientInPath: shape rect: r flipped: [self isFlipped]];
   NSColor *stroke = bc ? TRColorFromCSS(bc) : nil;
   if (bw > 0 && stroke)
     {
@@ -406,7 +410,8 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
   /* The chrome under everything, over the whole view, when the style
      has a border or a radius to draw. */
   TRNode *sn = [self tr_styleNode];
-  BOOL styled = sn != nil && ([sn layoutBorderForEdge: TREdgeTop] > 0 || sn.style.otherDeclarations[@"border-radius"] != nil);
+  BOOL styled = sn != nil && ([sn layoutBorderForEdge: TREdgeTop] > 0 || sn.style.otherDeclarations[@"border-radius"] != nil
+                               || [TRBackground of: sn.style.otherDeclarations].gradient != nil);
   if (styled && _chrome == nil)
     {
       _chrome = [[TRScrollChrome alloc] initWithFrame: [self bounds]];

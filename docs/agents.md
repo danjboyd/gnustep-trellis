@@ -150,6 +150,19 @@ the user's settings. trellis-render refuses to run without it.
     menu's item is what makes it work.
   - Put the commands somewhere visible as well: nobody can see that a
     context menu is there. Lint has `menu`: no such menu, one nobody opens.
+- **Gradients** (since 0.20): `background: linear-gradient(to right,
+  var(--brand), transparent)`, on a box, a role or a `<scroll>`. An angle
+  (`90deg`, `0.25turn`), `to` a side or a corner, or nothing for downwards;
+  stops at a percentage or in px, two places for a band. `background-color`
+  shows under it, so give one for text to read on. It doesn't move in a
+  `transition`: change the opacity of a box over it. Not here: radial and
+  conic ones, layers, a place between two colours.
+- **Materials** (since 0.20): `background: -tr-material(sidebar)` for a
+  surface that should look as the theme's do: `window`, `content`,
+  `sidebar`, `inspector`, `header`, `card` or `popover`. The pack says how
+  in `<kind element="material" name="sidebar">`: `background`,
+  `background-color`, or `-tr-theme-style` for the theme to draw it. Nothing
+  behind is blurred. A control takes only its colour.
 - **A small form in a pop-over** (since 0.20): `<popover anchor="rename"
   keyboard="yes">` around a field and a button, shown with `-show` from the
   anchor's action. The keyboard goes to its first text field, or with none

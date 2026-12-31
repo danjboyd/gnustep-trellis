@@ -1302,6 +1302,15 @@ static NSString *const kTRFallbackRoles =
   @"<kind element=\"label\" name=\"dim\">color: var(--tr-muted)</kind>\n"
   /* A focused action row (keyboard): an inset ring, so nothing moves. */
   @"<kind element=\"list-row\" name=\"focus\">outline: 2px solid var(--tr-accent); outline-offset: -2px</kind>\n"
+  /* background: -tr-material(name): flat here; a pack may give one a
+     gradient or, with -tr-theme-style, the theme's own surface. */
+  @"<kind element=\"material\" name=\"window\">background: var(--tr-window)</kind>\n"
+  @"<kind element=\"material\" name=\"content\">background: var(--tr-content)</kind>\n"
+  @"<kind element=\"material\" name=\"sidebar\">background: var(--tr-sidebar)</kind>\n"
+  @"<kind element=\"material\" name=\"inspector\">background: var(--tr-inspector)</kind>\n"
+  @"<kind element=\"material\" name=\"header\">background: var(--tr-window)</kind>\n"
+  @"<kind element=\"material\" name=\"card\">background: var(--tr-surface)</kind>\n"
+  @"<kind element=\"material\" name=\"popover\">background: var(--tr-surface)</kind>\n"
   /* <date-picker> on GNUstep (TRDatePicker.m): the field, a part, and the
      part the keyboard is in. */
   @"<kind element=\"date-picker\" name=\"default\">background-color: Canvas; color: CanvasText; border: 1px solid var(--tr-border); border-radius: var(--tr-radius-s); padding: 1px 3px 1px 6px</kind>\n"

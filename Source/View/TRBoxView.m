@@ -20,6 +20,8 @@
 #import "TRContextMenu+Internal.h"
 #import "TRDrag+Internal.h"
 #import "TRDatePicker.h"
+#import "TRBackground.h"
+#import "TRGradient.h"
 #import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
@@ -356,6 +358,8 @@ NSColor *TRColorFromCSS(NSString *css)
       if (missing != nil || [v rangeOfString: @"var("].location != NSNotFound) return nil;
       return TRColorFromCSS(v);
     }
+  /* A material, where only a colour will do (a control, a canvas). */
+  if (TRMaterialIn(css)) return [[TRBackground of: @{ @"background": css }] middle];
   /* -tr-system(key[, fallback]): a colour from the System colour list by
      its key (case kept), where the theme defines it, else the fallback.
      Packs use it for colours that follow light, dark and high contrast. */
@@ -1163,9 +1167,10 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
     }
   if ([view isKindOfClass: [NSScrollView class]])
     {
-      NSString *bg = decls[@"background-color"] ?: decls[@"background"];
-      NSColor *c = bg ? TRColorFromCSS(bg) : nil;
-      if (c)
+      TRBackground *back = [TRBackground of: decls];
+      NSColor *c = back.colour ? TRColorFromCSS(back.colour) : nil;
+      if (back.gradient) [(NSScrollView *)view setDrawsBackground: NO];   /* both drawn under it (TRScrollChrome) */
+      else if (c)
         {
           [(NSScrollView *)view setBackgroundColor: c];
           [(NSScrollView *)view setDrawsBackground: YES];
@@ -1741,11 +1746,13 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
 {
   if (st == nil || st.display == TRDisplayContents) return NO;
   NSDictionary *d = st.otherDeclarations;
-  NSString *bg = d[@"background-color"] ?: d[@"background"];
-  if (bg == nil || [d[@"border-radius"] doubleValue] != 0) return NO;
+  if ((d[@"background-color"] == nil && d[@"background"] == nil) || [d[@"border-radius"] doubleValue] != 0) return NO;
+  TRBackground *back = [TRBackground of: d];
+  if (back.surface) return NO;   /* the theme's shape */
   for (NSString *k in @[ @"border-top-left-radius", @"border-top-right-radius", @"border-bottom-right-radius", @"border-bottom-left-radius" ])
     if ([d[k] doubleValue] != 0) return NO;
-  NSColor *c = TRColorFromCSS(bg);
+  NSColor *c = back.colour ? TRColorFromCSS(back.colour) : nil;
+  if (back.gradient && [c alphaComponent] < 1) c = [back middle];   /* 1 only when every stop's is */
   if (c == nil) return NO;
 #ifdef GNUSTEP
   NSColor *rgb = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
@@ -3278,8 +3285,7 @@ NSColor *TRColourBehind(NSView *v)
       if ([a isKindOfClass: [TRBoxView class]])
         {
           NSDictionary *d = [(TRBoxView *)a tr_paint];
-          NSString *bg = d[@"background-color"] ?: d[@"background"];
-          NSColor *c = bg ? TRColorFromCSS(bg) : nil;
+          NSColor *c = d[@"background-color"] || d[@"background"] ? [[TRBackground of: d] middle] : nil;
           if (c && [c alphaComponent] >= 0.99) return c;
         }
       else if ([a respondsToSelector: @selector(backgroundColor)] && ![a isKindOfClass: [NSControl class]])
@@ -5622,7 +5628,7 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
 - (void)drawBoxInRect:(NSRect)dirty
 {
   NSDictionary *d = [self tr_paint];
-  NSString *bg = d[@"background-color"] ?: d[@"background"];
+  TRBackground *back = d[@"background-color"] || d[@"background"] ? [TRBackground of: d] : nil;
   NSString *bc = d[@"border-color"];
   CGFloat bw = [_node layoutBorderForEdge: TREdgeTop];
   NSRect r = [self bounds];
@@ -5637,7 +5643,7 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
   for (int k = 0; k < 4; k++)
     radii[k] = d[cornerKeys[k]] ? MIN(MAX(0, [d[cornerKeys[k]] doubleValue]), MIN(NSWidth(r), NSHeight(r)) / 2) : radius;
 #ifdef GNUSTEP
-  NSString *surface = d[@"-tr-theme-style"];
+  NSString *surface = d[@"-tr-theme-style"] ?: back.surface;
   if ([surface length])
     {
       id theme = [GSTheme theme];
@@ -5647,19 +5653,20 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
           BOOL drawn = [(id<TRThemeSurface>)theme drawTrellisSurfaceStyle: surface inPath: TRCornerPath(r, radii)
                                                                     frame: r view: self];
           [NSGraphicsContext restoreGraphicsState];
-          if (drawn) bg = nil;
+          if (drawn) back = nil;
         }
     }
 #endif
-  if (bg)
+  if (back.colour)
     {
-      NSColor *c = TRPaintColor(bg);
+      NSColor *c = TRPaintColor(back.colour);
       if (c)
         {
           [c set];
           [TRCornerPath(r, radii) fill];
         }
     }
+  if (back.gradient) [back drawGradientInPath: TRCornerPath(r, radii) rect: r flipped: [self isFlipped]];
   NSString *seps = d[@"-tr-separators"];
   if ([seps length]) [self tr_drawSeparators: seps];
   /* Per-side widths, colours and styles (border-right: ... and friends). */

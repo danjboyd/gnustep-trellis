@@ -6,6 +6,7 @@
 
 #import "TRWrapButton.h"
 #import "TRInspect.h"
+#import "TRBackground.h"
 #import "TRBoxView.h"
 #import "TRViewMeasure.h"
 #import "TRLoader.h"
@@ -118,8 +119,8 @@ static NSDictionary *TRDumpView(NSView *v, TRNode *node)
         d[@"overflow"] = ov == TROverflowHidden ? @"hidden" : (ov == TROverflowScroll ? @"scroll" : @"auto");
       NSArray *m = node.matchedConditions;
       if ([m count]) d[@"container"] = @{@"matched": m};
-      NSString *bg = node.style.otherDeclarations[@"background-color"] ?: node.style.otherDeclarations[@"background"];
-      NSString *hex = bg ? TRHexOfColor(TRColorFromCSS(bg)) : nil;
+      NSDictionary *o = node.style.otherDeclarations;
+      NSString *hex = o[@"background-color"] || o[@"background"] ? TRHexOfColor([[TRBackground of: o] middle]) : nil;
       if (hex) d[@"background"] = hex;
     }
   /* Text drawn straight onto the parent's background (labels, check boxes,

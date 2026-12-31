@@ -1,0 +1,4 @@
+<column style="--brand: #3050c0; background: -tr-material(sidebar)">
+  <box style="height: 40px; background: linear-gradient(to right, var(--brand), rgba(48, 80, 192, 0.2) 60%, transparent)"/>
+  <box style="height: 40px; background-color: #ffffff; background: linear-gradient(0.25turn, #ff0000 0 50%, #0000ff 50% 100%)"/>
+</column>

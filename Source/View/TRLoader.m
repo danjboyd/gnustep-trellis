@@ -2822,6 +2822,19 @@ NSArray<NSString *> *TRActionBarTones(void)
   return @[ @"neutral", @"info", @"accent", @"success", @"warning", @"error", @"draft", @"attention" ];
 }
 
+/* key= as AppKit has it. The mask is always set: gnustep-gui's buttons
+   start with none, though it documents Command, and a bare "s" would
+   press them. Command, never Control: the user's defaults say which keys
+   those are. */
+static NSString *TRKeyFromMarkup(NSString *text, NSEventModifierFlags *mask, NSString **why)
+{
+  TRKeyModifiers m = 0;
+  NSString *k = TRParseKey(text, &m, why);
+  *mask = ((m & TRKeyShift) ? NSEventModifierFlagShift : 0) | ((m & TRKeyAlt) ? NSEventModifierFlagOption : 0)
+        | ((m & TRKeyCommand) ? NSEventModifierFlagCommand : 0);
+  return k;
+}
+
 @implementation TRActionBar
 {
   NSArray<NSDictionary *> *_items;   /* title, image, action, arg, enabled, primary */
@@ -3087,6 +3100,12 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
   if ([self trellisOpenOverflowMenu] != nil && [event type] == NSKeyDown) return [self tr_menuTakesKey: event];
+  /* key= (0.18), in the bar or under More alike. */
+  NSEventModifierFlags all = NSEventModifierFlagShift | NSEventModifierFlagControl
+                           | NSEventModifierFlagOption | NSEventModifierFlagCommand;
+  for (NSDictionary *it in _items)
+    if (it[@"key"] && [[event charactersIgnoringModifiers] isEqualToString: it[@"key"]]
+        && ([event modifierFlags] & all) == [it[@"key-mask"] unsignedIntegerValue] && [self tr_sendItem: it]) return YES;
   return [super performKeyEquivalent: event];
 }
 
@@ -3187,6 +3206,15 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
   return [self tr_setValue: [arg copy] forKey: @"arg" action: action index: NSNotFound];
 }
 
+- (BOOL)tr_sendItem:(NSDictionary *)it
+{
+  if (![it[@"enabled"] boolValue] || [it[@"action"] length] == 0) return NO;
+  TRSetActionArgument(self, it[@"arg"]);
+  [NSApp sendAction: NSSelectorFromString(it[@"action"]) to: _owner from: self];
+  TRSetActionArgument(self, nil);
+  return YES;
+}
+
 - (void)trellisActivateSegment:(NSInteger)segment
 {
   /* GNUstep's momentary tracking leaves the segment selected: clear it
@@ -3198,11 +3226,7 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
   if (segment < 0) return;
   if ((NSUInteger)segment < [_shown count])
     {
-      NSDictionary *it = _items[[_shown[(NSUInteger)segment] unsignedIntegerValue]];
-      if (![it[@"enabled"] boolValue] || [it[@"action"] length] == 0) return;
-      TRSetActionArgument(self, it[@"arg"]);
-      [NSApp sendAction: NSSelectorFromString(it[@"action"]) to: _owner from: self];
-      TRSetActionArgument(self, nil);
+      [self tr_sendItem: _items[[_shown[(NSUInteger)segment] unsignedIntegerValue]]];
       return;
     }
   if (_menu == nil || segment != [self segmentCount] - 1) return;
@@ -5992,6 +6016,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"button"] && [a[@"kind"] isEqualToString: @"menu"])
     {
+      if (a[@"key"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<button kind=\"menu\">: key= is for a button with an action");
+          return nil;
+        }
       /* A menu button (Adwaita's MenuButton, WinUI's DropDownButton, a
          pull-down on macOS): its <item>s are commands, each with its own
          action=; <separator/> between groups (aimanager-next: an ask's ⋯). */
@@ -6183,6 +6212,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             }
         }
       if (TRYes(a[@"default"])) [b setKeyEquivalent: @"\r"];
+      if (a[@"key"])
+        {
+          NSEventModifierFlags mask = 0;
+          NSString *why = nil, *key = [n isEqualToString: @"button"] ? TRKeyFromMarkup(a[@"key"], &mask, &why) : nil;
+          if (key == nil)
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@>: %@", n, why ?: @"key= is for <button>");
+              return nil;
+            }
+          [b setKeyEquivalent: key];
+          [b setKeyEquivalentModifierMask: mask];
+        }
       v = b;
     }
   else if ([n isEqualToString: @"popup"])
@@ -6259,6 +6300,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (act) it[@"action"] = act;
           if (ca[@"arg"]) it[@"arg"] = ca[@"arg"];
           if (ca[@"tooltip"]) it[@"tooltip"] = ca[@"tooltip"];
+          if (ca[@"key"])
+            {
+              NSEventModifierFlags mask = 0;
+              NSString *why = nil, *key = TRKeyFromMarkup(ca[@"key"], &mask, &why);
+              if (key == nil)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<button>: %@", why);
+                  return nil;
+                }
+              it[@"key"] = key;
+              it[@"key-mask"] = @(mask);
+            }
           it[@"enabled"] = @(!ca[@"enabled"] || TRYes(ca[@"enabled"]));
           it[@"primary"] = @(k != nil);
           if (ca[@"tone"])

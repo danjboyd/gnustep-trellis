@@ -20,7 +20,7 @@ design around something.
 
 The examples are checked: `make check` lints each one
 (`scripts/check-parity-doc.sh`) and the view test parity-doc loads it. "Since" is the version it came with, where that's 0.13 or
-later. 0.15 to 0.17 aren't released yet.
+later. 0.15 to 0.18 aren't released yet.
 
 ## Layout
 
@@ -87,6 +87,7 @@ later. 0.15 to 0.17 aren't released yet.
 | `Image`, with an image from the model | `<image name=>` or `src=`; `bind=` for an `NSImage` | `<image bind="photo" a11y-label="Photo" style="width: 64px; height: 64px"/>` | |
 | `Button`, `role:`, `.buttonStyle` | `kind="primary"`, `"flat"`, `"destructive"`; `confirm=` asks first | `<button kind="destructive" confirm="Delete 3 messages?" action="delete:">Delete</button>` | 0.13 |
 | `.keyboardShortcut(.defaultAction)`, `.cancelAction` | `kind="primary"` in `<form-actions>` or a `<dialog>`: Return and Escape | `<form-actions><button action="cancel:">Cancel</button><button kind="primary" action="save:">Save</button></form-actions>` | 0.13 |
+| `.keyboardShortcut("s")` | `key="s"`, with Command; `key="shift+s"`, `key="f5"` | `<button key="s" action="save:">Save</button>` | 0.18 |
 | `ControlGroup` | `<action-bar>`: what doesn't fit goes in a menu | `<action-bar><button kind="primary" action="reply:">Reply</button><button action="archive:">Archive</button></action-bar>` | 0.14 |
 | `Menu` | `<button kind="menu">` | `<button kind="menu" title="More"><item action="rename:">Rename</item><separator/><item action="remove:">Remove</item></button>` | 0.13 |
 | `Toggle` | `<checkbox>`, `<switch>` in a `<switch-row>`, `<button checked=>` | `<switch-row title="Notify me" bind-value="notifies"><switch/></switch-row>` | 0.13 |
@@ -175,7 +176,6 @@ several apps.
 | **`.draggable`, `.dropDestination`, `.onMove`** | AppKit's dragging in a view of your own. Only `<canvas>` lets its children be dragged |
 | **`.onTapGesture` on any view, long press, swipe actions** | `<list-row action=>`, a `<table>`, or a `<button>`: they work from the keyboard too |
 | **`@FocusState`, `:focus`** | `-makeFirstResponder:` with an outlet; `tabindex=` for the order. The theme draws the focus ring |
-| **`.keyboardShortcut` with any key** | The app's main menu, or `-setKeyEquivalent:` on the button in code. `key=` on a `<nav-item>` only shows the text |
 | **`.help` (tooltips) on any view** | `-setToolTip:` in code |
 | **`Stepper`, `DatePicker`, `ColorPicker`** | AppKit's own: `<view type="NSStepper">`, `NSDatePicker`, `NSColorWell`, with an outlet. `bind-value=` doesn't reach them |
 

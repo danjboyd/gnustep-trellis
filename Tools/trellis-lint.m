@@ -465,6 +465,51 @@ static void TRLintRegions(TRMarkupDocument *doc, NSString *path)
     }
 }
 
+/* key= on a <button> (0.18): a key, one button each, not one that editing
+   text needs, and something to do. */
+static void TRLintKeys(TRMarkupDocument *doc, NSString *path)
+{
+  NSMutableDictionary *seen = [NSMutableDictionary dictionary];
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSString *k = e.attributes[@"key"];
+      if (k == nil || ![e.name isEqualToString: @"button"]) continue;
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      NSString *why = nil;
+      TRKeyModifiers m = 0;
+      NSString *key = TRParseKey(k, &m, &why);
+      if (key == nil) { TRReport(where, @"error", @"key", why); continue; }
+      BOOL inDialog = NO, repeated = NO;
+      TRMarkupElement *component = nil;
+      for (TRMarkupElement *p = e.parent; p; p = p.parent)
+        {
+          if ([p.name isEqualToString: @"dialog"]) inDialog = YES;
+          if ([p.name isEqualToString: @"template"] || [p.name isEqualToString: @"each"]) repeated = YES;
+          if ([p.name isEqualToString: @"component"]) component = p;
+        }
+      if (e.attributes[@"action"] == nil && !inDialog)
+        TRReport(where, @"error", @"key", [NSString stringWithFormat: @"key=\"%@\" on a <button> with no action=", k]);
+      if (repeated)
+        TRReport(where, @"warning", @"key", [NSString stringWithFormat:
+          @"key=\"%@\" on a button that's repeated: only the first one gets it", k]);
+      if (m == TRKeyCommand && [key length] == 1 && [@"cvxaz" rangeOfString: key].location != NSNotFound)
+        TRReport(where, @"warning", @"key", [NSString stringWithFormat:
+          @"key=\"%@\": the button takes it before a text field can (copy, paste, cut, select all, undo)", k]);
+      /* One of <if> and <else> is there at a time, and a dialog has its
+         own window. */
+      if (inDialog || component) continue;
+      NSString *same = [NSString stringWithFormat: @"%lu %@", (unsigned long)m, key];
+      TRMarkupElement *first = seen[same];
+      if (first == nil) { seen[same] = e; continue; }
+      BOOL either = NO;
+      for (TRMarkupElement *p = e; p; p = p.parent)
+        if ([p.name isEqualToString: @"else"] || [p.name isEqualToString: @"if"]) either = YES;
+      if (!either)
+        TRReport(where, @"error", @"key", [NSString stringWithFormat:
+          @"key=\"%@\" is the button's on line %lu too: only the first one gets it", k, (unsigned long)first.line]);
+    }
+}
+
 static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
 {
   BOOL library = [doc.root.name isEqualToString: @"components"];
@@ -977,6 +1022,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintTemplateStructural(doc, path);
   TRLintStateBindings(doc, path);
   TRLintRegions(doc, path);
+  TRLintKeys(doc, path);
   if (header == nil) return;
   NSMutableSet *outlets = [NSMutableSet set], *actions = [NSMutableSet set];
   NSString *cls = nil;

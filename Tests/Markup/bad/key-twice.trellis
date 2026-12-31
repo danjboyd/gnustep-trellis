@@ -1,0 +1,3 @@
+<!-- expect: is the button's on line 2 too -->
+<row><button key="s" action="save:">Save</button>
+<button key="S" action="send:">Send</button></row>

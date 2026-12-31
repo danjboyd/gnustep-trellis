@@ -94,6 +94,20 @@ the user's settings. trellis-render refuses to run without it.
   rename the id rather than let the loader hand that method a view.
 - **Actions:** `action="compose:"` sends `compose:` to the owner, which
   must implement it.
+- **Shortcuts: `key=` on a `<button>`** (since 0.18):
+  `<button key="s" action="save:">Save</button>`.
+  - A character, or `backspace`, `delete`, `up`, `down`, `left`, `right`,
+    `home`, `end`, `page-up` or `page-down`, goes with Command: the key the
+    user's settings make Command, which is often Ctrl on GNUstep.
+    `return`, `escape` and `f1` to `f12` work alone;
+    `command+return` asks for both. `shift+s` and `alt+s` add those keys.
+  - It works from anywhere in the window, in a `<window-header>` and in an
+    `<action-bar>` (under More too). A hidden or disabled button doesn't act.
+  - A button gets its key before a text field does, so leave c, v, x, a and
+    z to editing. Lint has `key`: an unknown key, one used twice, one with
+    no `action=`, one of those five.
+  - Nothing on the button shows its key. It goes before the main menu's
+    item with the same key.
 - **Flat buttons:** `<button bordered="no">` draws the title only (chips
   on a coloured bar); `color:` colours a button's title. Setting the
   title later in code drops the colour: set `attributedTitle` instead.

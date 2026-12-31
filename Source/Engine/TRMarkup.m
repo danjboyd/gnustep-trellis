@@ -1102,6 +1102,54 @@ BOOL TRIsBindingPath(NSString *text)
   return YES;
 }
 
+NSString *TRParseKey(NSString *text, TRKeyModifiers *modifiers, NSString **why)
+{
+  static NSDictionary *names;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    /* AppKit's function key characters, which the engine doesn't import. */
+    NSMutableDictionary *d = [@{ @"return": @"\r", @"escape": @"\e",
+      @"backspace": @"\x7f", @"delete": [NSString stringWithFormat: @"%C", (unichar)0xF728],
+      @"up": [NSString stringWithFormat: @"%C", (unichar)0xF700], @"down": [NSString stringWithFormat: @"%C", (unichar)0xF701],
+      @"left": [NSString stringWithFormat: @"%C", (unichar)0xF702], @"right": [NSString stringWithFormat: @"%C", (unichar)0xF703],
+      @"home": [NSString stringWithFormat: @"%C", (unichar)0xF729], @"end": [NSString stringWithFormat: @"%C", (unichar)0xF72B],
+      @"page-up": [NSString stringWithFormat: @"%C", (unichar)0xF72C], @"page-down": [NSString stringWithFormat: @"%C", (unichar)0xF72D],
+    } mutableCopy];
+    for (int i = 1; i <= 12; i++) d[[NSString stringWithFormat: @"f%d", i]] = [NSString stringWithFormat: @"%C", (unichar)(0xF704 + i - 1)];
+    names = d;
+  });
+  NSString *rest = [text lowercaseString];
+  TRKeyModifiers m = 0;
+  NSDictionary *prefixes = @{ @"shift+": @(TRKeyShift), @"alt+": @(TRKeyAlt), @"command+": @(TRKeyCommand) };
+  for (BOOL more = YES; more; )
+    {
+      more = NO;
+      for (NSString *p in prefixes)
+        if ([rest hasPrefix: p] && [rest length] > [p length])
+          { m |= [prefixes[p] unsignedIntegerValue]; rest = [rest substringFromIndex: [p length]]; more = YES; }
+    }
+  NSString *key = names[rest];
+  unichar c = [rest length] == 1 ? [rest characterAtIndex: 0] : 0;
+  BOOL letter = c >= 'a' && c <= 'z';
+  if (key == nil && c > ' ' && c < 0x7f) key = letter && (m & TRKeyShift) ? [rest uppercaseString] : rest;
+  if (key == nil)
+    {
+      if (why) *why = [NSString stringWithFormat: @"key=\"%@\": a character, return, escape, backspace, delete, up, down, left, right, "
+                                                  @"home, end, page-up, page-down or f1 to f12, after shift+, alt+ or command+", text];
+      return nil;
+    }
+  /* What shift makes of another character depends on the keyboard. */
+  if (c != 0 && !letter && (m & TRKeyShift))
+    {
+      if (why) *why = [NSString stringWithFormat: @"key=\"%@\": shift+ goes with a letter or a named key; write the character itself", text];
+      return nil;
+    }
+  BOOL alone = [rest isEqualToString: @"return"] || [rest isEqualToString: @"escape"] || ([rest hasPrefix: @"f"] && c == 0);
+  if (!alone) m |= TRKeyCommand;
+  if (modifiers) *modifiers = m;
+  return key;
+}
+
 NSString *TRRegionProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;

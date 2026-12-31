@@ -4323,7 +4323,8 @@ static NSButton *TRFindReturnButton(NSView *v)
       if ([s isKindOfClass: [NSButton class]])
         {
           NSButton *b = (NSButton *)s;
-          if ([[b keyEquivalent] isEqualToString: @"\r"] && [b isEnabled]) return b;
+          if ([[b keyEquivalent] isEqualToString: @"\r"] && ([b keyEquivalentModifierMask] & NSEventModifierFlagCommand) == 0
+              && [b isEnabled]) return b;   /* not command+return */
           continue;
         }
       NSButton *b = TRFindReturnButton(s);
@@ -4398,8 +4399,8 @@ void TRRefreshVeils(NSView *v)
 #endif
 }
 
-/* Native header items' key equivalents (header-items="native"): their
-   buttons live in no view tree, and the header view is hidden, so the root
+/* Header items' key equivalents: their buttons live in the toolbar or
+   (header-items="native") in no view tree, and the header view is hidden, so the root
    box offers the key to its headers before its subviews. */
 static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
 {
@@ -4418,9 +4419,14 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
       NSMutableArray *headers = [NSMutableArray array];
       TRCollectHeaders(self, headers, 0);
       for (TRWindowHeader *h in headers)
-        if ([h tr_performNativeKeyEquivalent: event]) return YES;
+        if ([h tr_performItemKeyEquivalent: event]) return YES;
     }
-  return [super performKeyEquivalent: event];
+  /* What's hidden isn't offered keys: a button that bind-hidden= hides
+     doesn't act. */
+  if ([self isHidden]) return NO;
+  for (NSView *s in [[self subviews] copy])
+    if (![s isHidden] && [s performKeyEquivalent: event]) return YES;
+  return NO;
 }
 
 - (void)recalculateTrellisKeyViewLoop

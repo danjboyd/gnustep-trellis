@@ -98,6 +98,14 @@ TR_EXTERN BOOL TRIsBindingPath(NSString *text);
    (0.15): the elements with a value, a plain key path, no bind= or
    format= beside it. */
 TR_EXTERN NSString * _Nullable TRBindValueProblem(TRMarkupElement *element);
+/* key= on a <button> (0.18): "s", "shift+s", "f5", "command+return".
+   The key equivalent (an upper-case letter with shift) and the modifiers;
+   nil and why when it isn't one. Command goes with everything but
+   return, escape and f1 to f12, which work alone. */
+typedef NS_OPTIONS(NSUInteger, TRKeyModifiers) {
+  TRKeyShift = 1, TRKeyAlt = 2, TRKeyCommand = 4
+};
+TR_EXTERN NSString * _Nullable TRParseKey(NSString *text, TRKeyModifiers * _Nullable modifiers, NSString * _Nullable * _Nullable why);
 #define TR_BIND_VAR_SHARED "bind-var= can't be used inside a component; put it on the element around the component's use, or in a <template>"
 /* <if>, <else> or <each> (0.15), and what's wrong with one, or nil. */
 TR_EXTERN BOOL TRIsRegionName(NSString *name);

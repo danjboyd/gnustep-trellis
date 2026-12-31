@@ -3,6 +3,12 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.18)
+
+- **Added:** `key="s"` on a `<button>`: a keyboard shortcut, with Command unless it's `return`, `escape` or a function key; `shift+`, `alt+` and `command+` add those. In a `<window-header>` and an `<action-bar>` (under More too) as well. trellis-lint: `key`. docs/agents.md, "Shortcuts". Test button-key.
+- **Behaviour change:** a hidden button, or one in a hidden box, no longer acts on its key equivalent under GNUstep, as on macOS. So Return and Escape don't press a hidden primary or cancel button.
+- **Fixed:** the key equivalent of a button in a `<window-header>` worked only with `header-items="native"`: the toolbar isn't in the content view, which is all that's asked for keys. Tests button-key, header.
+
 ## Unreleased (0.17)
 
 - **Added:** container query units: `cqw`, `cqh`, `cqi`, `cqb`, `cqmin` and `cqmax` in any length, `calc()` and `clamp()` too. A container sized by its own content in them stops after 8 passes and is logged once. trellis-lint: `container-units`. docs/agents.md section 3. Tests container-units.

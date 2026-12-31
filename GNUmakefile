@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.14.1
+VERSION = 0.14.3
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 
@@ -203,6 +203,7 @@ check:: all
 	@bash scripts/check-dispatch-include.sh
 	@bash scripts/check-volatile-domain.sh
 	@bash scripts/check-sources.sh
+	@bash scripts/check-version.sh
 	@echo "== engine cases"
 	@$(CASE_RUNNER) Tests/Engine/cases
 	@echo "== virtual layout"

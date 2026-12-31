@@ -141,8 +141,22 @@ conformance-record: all
 VIEW_TESTS := $(filter-out preview-open-file inspect-dump,$(basename $(notdir $(wildcard Tests/View/*.m))))
 TIMEOUT    := perl -e 'alarm shift; exec @ARGV or die'
 
+# The session the view tests run in, checked first (Tests/Mac/preflight.m):
+# a main screen, a window that becomes key, a synthetic click that reaches a
+# button, a private pasteboard. If it fails, check-view runs no case, lists
+# every one as NOT_RUN_ENVIRONMENT and fails: an unusable session is never
+# a pass or a skip.
+PREFLIGHT = mkdir -p $(B)/view-tests && $(CC) $(CFLAGS) Tests/Mac/preflight.m -framework AppKit -o $(B)/view-tests/preflight \
+  && { $(TIMEOUT) 60 $(B)/view-tests/preflight > $(B)/view-tests/preflight.log 2>&1; rc=$$?; cat $(B)/view-tests/preflight.log; \
+       [ $$rc -eq 0 ] || { echo "preflight: exit $$rc"; false; }; }
+preflight:
+	@$(PREFLIGHT)
+
 check-view: gui
 	@mkdir -p $(B)/view-tests
+	@( $(PREFLIGHT) ) || { \
+	  for t in $(VIEW_TESTS); do echo "$$t: NOT_RUN_ENVIRONMENT"; done; \
+	  echo "CHECKVIEW FAIL (the session failed its preflight; no case ran)"; exit 1; }
 	@for t in $(VIEW_TESTS); do \
 	  $(CC) $(CFLAGS) -Wno-deprecated-declarations -ISource/View -ITools Tests/View/$$t.m -framework AppKit \
 	    -L$(B) -lTrellis -lTrellisEngine -Wl,-rpath,$(CURDIR)/$(B) -o $(B)/view-tests/$$t || exit 1; \
@@ -196,4 +210,4 @@ check-importers:
 
 clean:
 	rm -rf $(B)
-.PHONY: all gui gui-bench check check-view check-preview check-reference check-migration check-html-parity check-importers conformance-record clean
+.PHONY: all gui gui-bench check check-view preflight check-preview check-reference check-migration check-html-parity check-importers conformance-record clean

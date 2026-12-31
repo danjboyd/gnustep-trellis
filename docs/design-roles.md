@@ -223,6 +223,24 @@ Escape or another window taking the keyboard closes it, and
 `-[TRWindowHeader showSearch:]` opens it (Ctrl+K). The default, `field`,
 keeps the field in the header.
 
+#### Motion tokens
+
+Since 0.16. A pack sets them in its `<theme-tokens>`; stylesheets and
+`-animate:changes:completion:` can use them all.
+
+| token | default | what in Trellis reads it |
+|---|---|---|
+| `--tr-motion-fast` | `120ms` | nothing; for colours and hovers in stylesheets |
+| `--tr-motion` | `200ms` | a `<disclosure>` or folding list opening and closing; a `<split>`'s folded pane sliding in |
+| `--tr-motion-slow` | `240ms` | a pane sheet opening; closing takes 19/24 of it (190 ms) and moving between cards 26/24 (260 ms) |
+| `--tr-motion-curve` | `ease-out` | nothing: Trellis's own motions keep their curves |
+
+- `0s` is no motion. A value that isn't a time counts as the default.
+- Reduced motion goes before every value: nothing moves then, whatever a
+  pack says.
+- A page that sets one of these in its own styles changes it for its styles
+  only: Trellis's own motions, and `animate:`, read the pack's.
+
 A pack is three things, keyed by theme name:
 
 1. **A components library:** `roles.trellis`, components-as-data, one
@@ -447,7 +465,7 @@ sheet.delegate = self;   /* paneSheetShouldClose:, paneSheetDidClose:, paneSheet
 - The content is inset by `--tr-sheet-inset` (24px) and fills a pane
   narrower than `--tr-sheet-fill-below` (640px); `contentFrame` says where.
   It follows the pane as the window resizes.
-- It opens from a view (morph, 240 ms) and closes back to where that view
+- It opens from a view (morph, `--tr-motion-slow`: 240 ms) and closes back to where that view
   is by then (190 ms), or without a morph when it's gone or off screen;
   sideways replacement slides (260 ms). Under reduced motion, or with
   `animated: NO` (restoring), it swaps at once.

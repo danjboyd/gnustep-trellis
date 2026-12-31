@@ -61,7 +61,7 @@ runner (`trellis-case`) reads both.
 - **Grid** properties (`display: "grid"`, `gridTemplateColumns`,
   `gridTemplateAreas`, `gridColumn`, …) use the same CSS value syntax.
   Line names (`"[a] 100px [b]"`, `gridColumn: "a / b"`) work; subgrid
-  is not supported: mark such cases with `"requires": ["subgrid"]`.
+  works too (since 0.17).
 - **Positioning:** an absolutely positioned child is placed against its
   parent's padding box (Yoga semantics), whatever the parent's `position`.
   WPT imports should give the container `position:relative`, which makes

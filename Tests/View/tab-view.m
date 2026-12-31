@@ -114,7 +114,9 @@ static void Click(NSRect r)   /* r in the tab view's coordinates */
                               windowNumber: [gW windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
   NSEvent *u = [NSEvent mouseEventWithType: NSEventTypeLeftMouseUp location: p modifierFlags: 0 timestamp: ++gStamp
                               windowNumber: [gW windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 0];
-  Deliver(d);
+  /* Both queued before either is delivered, as a real click arrives: a
+     press on a tab waits in the strip's drag loop for its release. */
+  [NSApp postEvent: d atStart: NO];
   Deliver(u);
 }
 

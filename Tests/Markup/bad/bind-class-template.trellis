@@ -1,2 +1,0 @@
-<!-- expect: error [binding] bind-class= can't be used inside a <template> -->
-<column><virtual items="rows" template="r"><template id="r"><row bind-class="on: picked"/></template></virtual></column>

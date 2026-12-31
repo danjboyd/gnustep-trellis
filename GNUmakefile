@@ -56,6 +56,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRInspect.m \
 	Source/View/TRElementRegistry.m \
 	Source/View/TRBinding.m \
+	Source/View/TRRegion.m \
 	Source/View/TRTelemetry.m \
 	Source/View/TRIcon.m \
 	Source/View/TRTextArea.m \
@@ -370,6 +371,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/bind-state.m -o obj/gui-tests/bind-state $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/bind-value.m -o obj/gui-tests/bind-value $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/bind-var.m -o obj/gui-tests/bind-var $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/if-each.m -o obj/gui-tests/if-each $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icons.m -o obj/gui-tests/icons $(GUI_TEST_LIBS)
@@ -628,6 +630,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/bind-var > obj/gui-tests/bind-var.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/bind-var.log; then echo "BINDVAR FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/bind-var.log | grep -E "^FAIL|BINDVAR"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/if-each > obj/gui-tests/if-each.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/if-each.log; then echo "IFEACH FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/if-each.log | grep -E "^FAIL|IFEACH"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/swap > obj/gui-tests/swap.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/swap.log; then echo "SWAP FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/swap.log | grep -E "^FAIL|SWAP"; \

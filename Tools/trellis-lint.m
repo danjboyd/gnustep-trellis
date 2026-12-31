@@ -367,7 +367,7 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
   /* Roles (0.13) are boxes their pack builds. */
-  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", nil]
+  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", @"if", @"else", @"each", nil]
                    setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])
     {
@@ -441,6 +441,29 @@ static void TRLintTemplateStructural(TRMarkupDocument *doc, NSString *path)
 /* bind-class=, bind-state= and bind-enabled= (0.15): their syntax, a
    bind-class where the loader refuses it, and :state(name) rules no
    bind-state= in the document sets (a warning: code can set one). */
+/* <if>, <else> and <each> (0.15): in the right place, and an <each> with
+   something to type in says which copy is whose. */
+static BOOL TRHasEditable(TRMarkupElement *e)
+{
+  for (TRMarkupElement *c in e.children)
+    if ([@[ @"field", @"textarea", @"tokens" ] containsObject: c.name] || TRHasEditable(c)) return YES;
+  return NO;
+}
+
+static void TRLintRegions(TRMarkupDocument *doc, NSString *path)
+{
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      if (!TRIsRegionName(e.name)) continue;
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      NSString *why = TRRegionProblem(e);
+      if (why) TRReport(where, @"error", @"region", why);
+      else if ([e.name isEqualToString: @"each"] && e.attributes[@"key"] == nil && TRHasEditable(e))
+        TRReport(where, @"warning", @"each-key", @"<each> with something to type in needs key=: without it, new objects "
+                                                 @"for the same items build new views, and typed text is lost");
+    }
+}
+
 static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
 {
   BOOL library = [doc.root.name isEqualToString: @"components"];
@@ -458,10 +481,7 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
           if (list == nil) TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"%@=: %@", k, why]);
           if (states) for (NSArray *p in list) [set addObject: p[0]];
           if (states) continue;
-          BOOL inTemplate = library;
-          for (TRMarkupElement *p = e.parent; p != nil; p = p.parent)
-            if ([p.name isEqualToString: @"template"]) inTemplate = YES;
-          if (inTemplate) TRReport(where, @"error", @"binding", @TR_BIND_CLASS_SHARED);
+          if (library) TRReport(where, @"error", @"binding", @TR_BIND_CLASS_SHARED);
         }
       NSString *vp = e.attributes[@"bind-value"] ? TRBindValueProblem(e) : nil;
       if (vp) TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-value=: %@", vp]);
@@ -519,7 +539,7 @@ static NSSet *TRKnownElements(void)
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
-    @"table", @"table-column", @"rich-text",
+    @"table", @"table-column", @"rich-text", @"if", @"else", @"each",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   return [known setByAddingObjectsFromSet: TRRoleElementNames()];
 }
@@ -667,7 +687,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
       TRMarkupElement *scope = nil;
       for (TRMarkupElement *p = e.parent; p; p = p.parent)
-        if ([p.name isEqualToString: @"template"] || [p.name isEqualToString: @"component"]) { scope = p; break; }
+        if ([p.name isEqualToString: @"template"] || [p.name isEqualToString: @"component"] || [p.name isEqualToString: @"each"]) { scope = p; break; }
       if (scope == nil)
         for (NSString *k in doc.templates)
           for (TRMarkupElement *p = e; p; p = p.parent)
@@ -774,6 +794,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintElements(doc, path);
   TRLintTemplateStructural(doc, path);
   TRLintStateBindings(doc, path);
+  TRLintRegions(doc, path);
   if (header == nil) return;
   NSMutableSet *outlets = [NSMutableSet set], *actions = [NSMutableSet set];
   NSString *cls = nil;
@@ -786,9 +807,9 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
     }
   for (TRMarkupElement *e in [doc allElements])
     {
-      BOOL inTemplate = NO;
+      BOOL inTemplate = NO;   /* an <each>'s ids aren't outlets either */
       for (TRMarkupElement *p = e; p; p = p.parent)
-        if ([p.name isEqualToString: @"template"]) inTemplate = YES;
+        if ([p.name isEqualToString: @"template"] || [p.name isEqualToString: @"each"]) inTemplate = YES;
       for (TRMarkupElement *t in [doc.templates allValues])
         for (TRMarkupElement *p = e; p; p = p.parent) if (p == t) inTemplate = YES;
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];

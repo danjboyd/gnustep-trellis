@@ -6,6 +6,7 @@
 
 #import "TRTableView.h"
 #import "TRBinding.h"
+#import "TRRegion.h"
 #import "TRSwitch.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -200,20 +201,29 @@ static void TRSetHidden(NSView *v, BOOL hide)
 }
 @end
 
-static void TRObserve(NSView *v, id context, NSString *path, void (^apply)(NSView *))
+id TRBindingWatch(NSView *v, id context, NSString *path, void (^apply)(NSView *))
 {
   id target = nil, fixed = nil;
   NSString *tp = nil;
   BOOL isFixed = NO;
   TRResolve(context, path, &target, &tp, &fixed, &isFixed);
-  if (isFixed || target == nil || [tp length] == 0) return;
+  if (isFixed || target == nil || [tp length] == 0) return nil;
   TRBindingObserver *o = [TRBindingObserver new];
   o->view = v;
   o->target = target;
   o->path = [tp copy];
   o->apply = [apply copy];
   @try { [target addObserver: o forKeyPath: tp options: 0 context: NULL]; }
-  @catch (NSException *x) { return; }
+  @catch (NSException *x) { return nil; }
+  return o;
+}
+
+id TRBindingValue(id context, NSString *path) { return TRCurrentValue(context, path); }
+
+static void TRObserve(NSView *v, id context, NSString *path, void (^apply)(NSView *))
+{
+  id o = TRBindingWatch(v, context, path, apply);
+  if (o == nil) return;
   NSMutableArray *list = objc_getAssociatedObject(v, &kTRBindingObserversKey);
   if (list == nil)
     {
@@ -221,6 +231,34 @@ static void TRObserve(NSView *v, id context, NSString *path, void (^apply)(NSVie
       objc_setAssociatedObject(v, &kTRBindingObserversKey, list, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
   [list addObject: o];
+}
+
+void TRBindingForget(NSArray *views)
+{
+  for (NSView *v in views)
+    {
+      objc_setAssociatedObject(v, &kTRBindingObserversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      [TRBindingSlots(v) forget];
+    }
+}
+
+/* ---- <if> and <each> (0.15) ---- */
+
+void TRBindingRecordSlots(NSView *view, TRSlotList *slots)
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(view, &kTRBindingSpecKey);
+  if (spec) spec[@"slots"] = slots;
+  else TRBindingRecord(view, [@{ @"slots": slots } mutableCopy]);
+}
+
+TRSlotList *TRBindingSlots(NSView *view)
+{
+  return view ? ((NSDictionary *)objc_getAssociatedObject(view, &kTRBindingSpecKey))[@"slots"] : nil;
+}
+
+void TRBindingActivateSlots(NSArray *views)
+{
+  for (NSView *v in views) [TRBindingSlots(v) bindTo: nil observe: NO];
 }
 
 /* ---- Lists ---- */
@@ -953,6 +991,7 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
 {
   TRApplyFlags(v, spec, context, observe);
   TRApplyVars(v, spec, context, observe);
+  [(TRSlotList *)spec[@"slots"] bindTo: context observe: observe];
   if (spec[@"bind-value"])
     {
       TRBindValue(v, spec, context, observe);
@@ -1038,13 +1077,13 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
     }
 }
 
-void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner)
+void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner, BOOL observe)
 {
   if (context == nil) return;
   for (NSView *v in views)
     {
       NSDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
-      if (spec) TRApplySpec(v, spec, context, registry, YES, owner);
+      if (spec) TRApplySpec(v, spec, context, registry, observe, owner);
     }
 }
 
@@ -1052,7 +1091,10 @@ void TRBindingApplyOnce(NSView *root, id context, TRElementRegistry *registry)
 {
   NSDictionary *spec = objc_getAssociatedObject(root, &kTRBindingSpecKey);
   if (spec) TRApplySpec(root, spec, context, registry, NO, nil);
-  for (NSView *c in [root subviews]) TRBindingApplyOnce(c, context, registry);
+  /* What an <if> or <each> built has been bound by it. */
+  NSArray *built = [TRBindingSlots(root) builtViews];
+  for (NSView *c in [[root subviews] copy])
+    if (built == nil || [built indexOfObjectIdenticalTo: c] == NSNotFound) TRBindingApplyOnce(c, context, registry);
   if ([root isKindOfClass: [NSScrollView class]] && [(NSScrollView *)root documentView])
     TRBindingApplyOnce([(NSScrollView *)root documentView], context, registry);
 }

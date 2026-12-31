@@ -36,7 +36,12 @@ TR_ASSUME_NONNULL_BEGIN
 /* A <template>'s views share its elements, so a class set on one view
    (0.14.2) goes on the view's own copy: the element alone, its parent and
    children the shared ones, and tr_shared the element it copies. */
-- (BOOL)tr_isInTemplate;
+- (BOOL)tr_isInTemplate;   /* or in an <each>, whose copies share too */
+/* Positional selectors (:first-child) in a box with <if> or <each> in it
+   (0.15) count the elements of the views it has now; nil: the markup's. */
+- (nullable NSArray<TRMarkupElement *> *)tr_liveChildren;
+- (void)tr_setLiveChildren:(nullable NSArray<TRMarkupElement *> *)elements;
+- (nullable TRMarkupElement *)tr_styleParent;   /* the parent, past <if> and <each> */
 - (TRMarkupElement *)tr_copyForOneView;
 - (nullable TRMarkupElement *)tr_shared;
 /* Replaces the class attribute (nil removes it). The caller then asks
@@ -56,6 +61,8 @@ TR_ASSUME_NONNULL_BEGIN
 - (void)tr_setBoundProperties:(nullable NSDictionary<NSString *, NSString *> *)values forElement:(TRMarkupElement *)element;
 - (nullable NSDictionary<NSString *, NSString *> *)tr_boundPropertiesForElement:(TRMarkupElement *)element;
 /* A style compiled for a template's copies holds for one generation. */
+- (BOOL)tr_hasRegions;           /* an <if> or <each> somewhere */
+- (BOOL)tr_hasPositionalRules;   /* :first-child and such */
 - (NSUInteger)tr_styleGeneration;
 - (void)tr_compiledStylesChanged;
 /* A rule for the element, or its style=, has a var(). */
@@ -77,13 +84,16 @@ TR_EXTERN BOOL TRIsStateName(NSString *name);
 TR_EXTERN BOOL TRIsClassName(NSString *name);
 /* bind-enabled='s value: a key path, or "!path". */
 TR_EXTERN BOOL TRIsBindingPath(NSString *text);
-#define TR_BIND_CLASS_SHARED "bind-class= can't be used inside a <template> or a component: every copy shares " \
+#define TR_BIND_CLASS_SHARED "bind-class= can't be used inside a component: every use shares " \
   "the element's classes; use bind-state= and :state(name)"
 /* Why an element can't have the bind-value= it has, or nil if it can
    (0.15): the elements with a value, a plain key path, no bind= or
    format= beside it. */
 TR_EXTERN NSString * _Nullable TRBindValueProblem(TRMarkupElement *element);
 #define TR_BIND_VAR_SHARED "bind-var= can't be used inside a component; put it on the element around the component's use, or in a <template>"
+/* <if>, <else> or <each> (0.15), and what's wrong with one, or nil. */
+TR_EXTERN BOOL TRIsRegionName(NSString *name);
+TR_EXTERN NSString * _Nullable TRRegionProblem(TRMarkupElement *element);
 /* The states Trellis sets itself: hover, pressed, focus-within, checked. */
 TR_EXTERN NSSet<NSString *> *TRReservedStates(void);
 

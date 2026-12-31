@@ -16,6 +16,7 @@
 #import "TRViewMeasure.h"
 #import "TRAppKitCompat.h"
 #import "TRBinding.h"
+#import "TRRegion.h"
 #import "TRTelemetry.h"
 #import "TRIcon.h"
 #import "TRTextArea.h"
@@ -3428,6 +3429,15 @@ static NSString *TRCodeToken(NSString *name)
    each element's selector matching and CSS parsing is done once and kept:
    later copies get a copy of the parsed style. Keyed weakly by element,
    so a reloaded document starts afresh. */
+/* Lines up with TROutletMatchForOwner: the outlet for an id let go. */
+void TRClearOutlet(id owner, NSView *view)
+{
+  NSString *ident = [view identifier];
+  if (owner == nil || [ident length] == 0 || TROutletMatchForOwner(owner, ident) != TROutletMatchOutlet) return;
+  @try { if ([owner valueForKey: ident] == view) [owner setValue: nil forKey: ident]; }
+  @catch (NSException *x) { }
+}
+
 @interface TRCompiledStyle : NSObject
 {
 @public
@@ -3444,6 +3454,7 @@ static NSString *TRCodeToken(NSString *name)
 @end
 
 static int gTRCompilingTemplate = 0;
+int gTRInEach = 0;   /* building an <each>'s content (TRRegion.m): ids there aren't outlets */
 
 /* The options of the load in progress (main thread only), and the schema
    to check each element against (nil: no registry and no allow-list,
@@ -3609,7 +3620,18 @@ static void TRCheckAllowedNames(NSSet *allowed, TRElementRegistry *registry)
 
 /* Runs block with the options of a load in place (nested loads restore
    the outer ones). */
-static id TRWithLoadOptions(TRLoadOptions *options, id (^block)(void))
+/* For TRRegion.m. */
+TRLoadOptions *TRCurrentLoadOptions(void) { return gTRLoadOptions; }
+BOOL TRLoadBindsOutlets(TRLoadOptions *options)
+{
+  return options == nil || (!options->_componentBody && options.bindsOutlets);
+}
+NSError *TRRegionError(TRMarkupDocument *doc, TRMarkupElement *e, NSString *why)
+{
+  return TRLoadErrorOfKind(doc, e, @"region", @"%@", why);
+}
+
+id TRWithLoadOptions(TRLoadOptions *options, id (^block)(void))
 {
   TRLoadOptions *outerOptions = gTRLoadOptions;
   TRElementSchema *outerSchema = gTRLoadSchema;
@@ -4394,6 +4416,14 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   NSString *text = [e text];
   NSView *v = nil;
   BOOL container = NO;
+
+  if (TRIsRegionName(n))
+    {
+      /* A box's children loop takes the ones it can hold. */
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"region", @"%@", TRRegionProblem(e)
+        ?: [NSString stringWithFormat: @"<%@> can't be used here; put a <column> or a <row> around it", n]);
+      return nil;
+    }
 
   /* App-defined elements and the allow-list (TRLoadOptions). */
   NSDictionary *props = nil;
@@ -6746,7 +6776,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (a[@"bind-class"])
         {
           classList = TRParseBindingList(a[@"bind-class"], TRBindingNamesClasses, &why);
-          if (classList && (gTRCompilingTemplate || (gTRLoadOptions != nil && gTRLoadOptions->_componentBody)))
+          if (classList && gTRLoadOptions != nil && gTRLoadOptions->_componentBody)
             {
               if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%s", TR_BIND_CLASS_SHARED);
               return nil;
@@ -6829,7 +6859,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Outlet (not for ids inside a component's body: each use would
      overwrite the last). */
-  if (ident && owner != nil && !TRYes(a[@"no-outlet"])
+  if (ident && owner != nil && !TRYes(a[@"no-outlet"]) && !gTRInEach
       && !(gTRLoadOptions != nil && (gTRLoadOptions->_componentBody || !gTRLoadOptions.bindsOutlets)))
     {
       TROutletMatch m = TROutletMatchForOwner(owner, ident);
@@ -6859,26 +6889,23 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
                     : ([v isKindOfClass: [TRPopover class]] ? [(TRPopover *)v contentBox]
                        : ([v isKindOfClass: [TRPreview class]] ? [(TRPreview *)v contentBox] : nil)));
   if (box)
-    for (TRMarkupElement *c in e.children)
-      {
-        if (registeredElement && [c.name isEqualToString: @"fallback"]) continue;   /* the error boundary's */
-        NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
-        if (cv == nil) return nil;
-        [box addSubview: cv];
-        NSString *h = c.attributes[@"hidden"];
-        if (h)
-          {
-            /* HTML-style: a bare hidden (or hidden="hidden") hides too. */
-            BOOL hide = NO;
-            if (!TRFlag(h, @"hidden", &hide))
-              {
-                if (error) *error = TRLoadError(doc, c, @"hidden=\"%@\": use yes or no", h);
-                return nil;
-              }
-            [box setHidden: hide forSubview: cv];
-          }
-        if (![self applyStylesOf: c toView: cv inBox: box document: doc error: error]) return nil;
-      }
+    {
+      TRSlotList *slots = nil;   /* with <if> or <each> in it */
+      for (TRMarkupElement *c in e.children) if (TRIsRegionName(c.name)) { slots = [[TRSlotList alloc] initWithView: v box: box]; break; }
+      for (TRMarkupElement *c in e.children)
+        {
+          if (registeredElement && [c.name isEqualToString: @"fallback"]) continue;   /* the error boundary's */
+          if (TRIsRegionName(c.name))
+            {
+              if (![slots addRegionFor: c document: doc owner: owner error: error]) return nil;
+              continue;
+            }
+          NSView *cv = [self tr_addChild: c toBox: box document: doc owner: owner error: error];
+          if (cv == nil) return nil;
+          [slots addView: cv];
+        }
+      if (slots) TRBindingRecordSlots(v, slots);
+    }
   /* disabled: a control, or every control inside a container (like an
      HTML fieldset), after the children exist. */
   NSString *dis = a[@"disabled"];
@@ -6893,6 +6920,29 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (off) [v tr_setControlsEnabled: NO];
     }
   return v;
+}
+
+/* Builds one child into a box, last, with its hidden= and its style. */
++ (NSView *)tr_addChild:(TRMarkupElement *)c toBox:(TRBoxView *)box
+               document:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error
+{
+  NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
+  if (cv == nil) return nil;
+  [box addSubview: cv];
+  NSString *h = c.attributes[@"hidden"];
+  if (h)
+    {
+      /* HTML-style: a bare hidden (or hidden="hidden") hides too. */
+      BOOL hide = NO;
+      if (!TRFlag(h, @"hidden", &hide))
+        {
+          if (error) *error = TRLoadError(doc, c, @"hidden=\"%@\": use yes or no", h);
+          return nil;
+        }
+      [box setHidden: hide forSubview: cv];
+    }
+  if (![self applyStylesOf: c toView: cv inBox: box document: doc error: error]) return nil;
+  return cv;
 }
 
 + (BOOL)applyStylesOf:(TRMarkupElement *)e toView:(NSView *)v inBox:(TRBoxView *)box
@@ -7247,7 +7297,9 @@ void TRUpdateThemeTokens(void)
     {
       NSArray *bound = TRBindingEndLoad(outerBindings);
       if (box != nil && options.dataContext != nil)
-        TRBindingActivate(bound, options.dataContext, options.registry, owner);
+        TRBindingActivate(bound, options.dataContext, options.registry, owner, YES);
+      else if (box != nil)
+        TRBindingActivateSlots(bound);   /* <if test="!x"> and <else> show without data */
       if (box != nil && options.interactionObserver != nil && !options->_componentBody)
         TRTelemetryStart(box, options.interactionObserver, options.documentIdentifier ?: [doc name]);
     }
@@ -8261,9 +8313,22 @@ static NSArray *TRLend(NSView *v, TRMarkupDocument *doc)
   if (e == nil || objc_getAssociatedObject(v, &kTRSourceDocumentKey) != doc) return nil;
   TRMarkupElement *shared = own ?: e;
   NSDictionary *vars = TRBindingVars(v), *had = [doc tr_boundPropertiesForElement: shared] ?: @{};
-  if (own == nil && (vars == nil || [had isEqual: vars])) return nil;
-  NSArray *was = @[ shared, shared.attributes[@"class"] ?: [NSNull null], had ];
+  NSArray *live = [TRBindingSlots(v) liveElements];
+  if (own == nil && live == nil && (vars == nil || [had isEqual: vars])) return nil;
+  id null = [NSNull null];
+  TRMarkupElement *up = own ? [own tr_styleParent] : nil;
+  NSArray *beside = [up tr_liveChildren];
+  NSArray *was = @[ shared, shared.attributes[@"class"] ?: null, had, [shared tr_liveChildren] ?: null, up ?: null, beside ?: null ];
   if (own) [shared tr_setClassAttribute: e.attributes[@"class"]];
+  if (live) [shared tr_setLiveChildren: live];
+  NSUInteger at = beside ? [beside indexOfObjectIdenticalTo: e] : NSNotFound;
+  if (at != NSNotFound)
+    {
+      /* Its content sees the shared element: that one is in its place. */
+      NSMutableArray *m = [beside mutableCopy];
+      m[at] = shared;
+      [up tr_setLiveChildren: m];
+    }
   [doc tr_setBoundProperties: vars ?: had forElement: shared];
   return was;
 }
@@ -8271,22 +8336,38 @@ static NSArray *TRLend(NSView *v, TRMarkupDocument *doc)
 static void TRReturn(NSArray *was, TRMarkupDocument *doc)
 {
   if (was == nil) return;
-  id cls = was[1] == [NSNull null] ? nil : was[1];
+  id null = [NSNull null];
+  id cls = was[1] == null ? nil : was[1];
   TRMarkupElement *e = was[0];
   if (cls != e.attributes[@"class"]) [e tr_setClassAttribute: cls];
+  [e tr_setLiveChildren: was[3] == null ? nil : was[3]];
+  if (was[5] != null) [(TRMarkupElement *)was[4] tr_setLiveChildren: was[5]];
   [doc tr_setBoundProperties: was[2] forElement: e];
 }
 
-/* What the views around one lend, outermost last (to return in order). */
-static NSArray *TRLendAround(NSView *view, TRMarkupDocument *doc)
+/* What the views around one lend, the outermost first (each finds itself
+   in the one around it), and giving it back the other way. */
+NSArray *TRLendAround(NSView *view, TRMarkupDocument *doc)
 {
-  NSMutableArray *lent = [NSMutableArray array];
-  for (NSView *p = [view superview]; p != nil; p = [p superview])
+  NSMutableArray *up = [NSMutableArray array], *lent = [NSMutableArray array];
+  for (NSView *p = [view superview]; p != nil; p = [p superview]) [up addObject: p];
+  for (NSView *p in [up reverseObjectEnumerator])
     {
       NSArray *was = TRLend(p, doc);
       if (was) [lent insertObject: was atIndex: 0];
     }
   return lent;
+}
+
+void TRReturnAll(NSArray *lent, TRMarkupDocument *doc)
+{
+  for (NSArray *was in lent) TRReturn(was, doc);
+}
+
+TRMarkupElement *TRSourceElement(NSView *v) { return objc_getAssociatedObject(v, &kTRSourceElementKey); }
+void TRSetSourceElement(NSView *v, TRMarkupElement *e)
+{
+  objc_setAssociatedObject(v, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 /* Runs the cascade again for every view under (and including) v that
@@ -8326,6 +8407,18 @@ static BOOL TRRestyleTree(NSView *v, TRMarkupDocument *doc, BOOL varsOnly, NSErr
   return ok;
 }
 
+/* A box's views changed places (<if>, <each>): :first-child and such. */
+void TRRestylePlaces(NSView *view, TRMarkupDocument *doc)
+{
+  NSArray *lent = TRLendAround(view, doc), *mine = TRLend(view, doc);
+  NSError *err = nil;
+  BOOL ok = YES;
+  for (NSView *s in [[view subviews] copy]) if (!TRRestyleTree(s, doc, NO, &err)) ok = NO;
+  TRReturn(mine, doc);
+  TRReturnAll(lent, doc);
+  if (!ok) NSLog(@"Trellis: restyling after a change of children: %@", [err localizedDescription]);
+}
+
 BOOL TRRestyleForVars(NSView *view, NSError **error)
 {
   TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
@@ -8339,7 +8432,7 @@ BOOL TRRestyleForVars(NSView *view, NSError **error)
     }
   NSArray *lent = TRLendAround(view, doc);
   BOOL ok = TRRestyleTree(view, doc, YES, error);
-  for (NSArray *was in lent) TRReturn(was, doc);
+  TRReturnAll(lent, doc);
   return ok;
 }
 
@@ -8392,7 +8485,7 @@ BOOL TRRestyleForVars(NSView *view, NSError **error)
   NSError *err = nil;
   if (!TRRestyleTree(view, doc, NO, &err))
     NSLog(@"Trellis: restyling after a class change: %@", [err localizedDescription]);
-  for (NSArray *was in lent) TRReturn(was, doc);
+  TRReturnAll(lent, doc);
   return YES;
 }
 

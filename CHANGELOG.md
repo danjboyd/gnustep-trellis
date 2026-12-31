@@ -10,7 +10,8 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** `-[TRBoxView animate:changes:completion:]`: animates what a block changes, colours and places, without a `transition` in the styles. docs/agents.md section 3. Test animate-changes.
 - **Added:** `@keyframes` and `animation` (with its longhands): colours, `opacity` and radii, on boxes and on text. No timer runs for an animation nobody sees. trellis-lint: `animation`. docs/agents.md section 3. Test keyframes.
 - **Added:** `color(srgb r g b / a)` as a colour.
-- **Fixed:** nothing glided in a `<scroll>`: `-tr-layout-transition` there, and a size with `transition`, jumped. Test transition.
+- **Behaviour change:** `-tr-layout-transition` works in a `<scroll>`. What's in one used to jump there; it glides now, as anywhere else. Test transition.
+- **Added:** `view-transition-name` (a name, or `auto`), for `-animate:changes:completion:`: a view that comes fades in, one that leaves fades out, and one that another takes the name of grows into it. trellis-lint: `transition-name`. docs/agents.md section 3. Test named-motion.
 - **Changed:** a layout that moves nothing (a label's new text of the same size) no longer cuts a glide short.
 
 ## Unreleased (0.15)

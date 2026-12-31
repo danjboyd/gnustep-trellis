@@ -10,6 +10,7 @@
 #include <dispatch/dispatch.h>
 
 BOOL gTRTransitionsSeen = NO;
+BOOL gTRNamesSeen = NO;
 
 @implementation TRTransitionItem
 @end
@@ -469,3 +470,5 @@ NSArray *TRAnimationItems(NSDictionary *decls)
   if ([cache count] < 512) cache[key] = out;
   return [out count] ? out : nil;
 }
+
+BOOL TRTransitionNameIsValid(NSString *value) { return TRIsAnimationName(TRTrim(value)); }

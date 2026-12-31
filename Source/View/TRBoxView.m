@@ -13,6 +13,7 @@
 #import "TRPopover.h"
 #import "TRTransition.h"
 #import "TRPaintMotion.h"
+#import "TRNamedMotion.h"
 #import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
@@ -2204,6 +2205,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   TRGivenMotion *_givenRun;        /* ...the call it has something on the way for */
   TRGivenMotion *_changing;        /* the window's outermost: the call whose block runs */
   BOOL _givenGlide;                /* places are on the way for it */
+  TRNamedMotion *_named;           /* the outermost: pictures of named views, for it */
   BOOL _marksLater;                /* tr_drawAgainWhenSeen is under way */
   TRBoxVeil *_veil;                /* GNUstep: opacity on the box */
   NSString *_hoverPopover;         /* hover-popover=: the <popover>'s id */
@@ -2816,7 +2818,7 @@ static void TREachRoot(NSView *v, void (^work)(TRBoxView *root))
 
 - (BOOL)tr_movesGiven
 {
-  if (_givenGlide) return YES;
+  if (_givenGlide || _named) return YES;
   for (TRPaintMotion *m in _motions) if ([m movesGiven]) return YES;
   return NO;
 }
@@ -2829,6 +2831,8 @@ static void TREachRoot(NSView *v, void (^work)(TRBoxView *root))
   if (run == nil) return;
   BOOL moves = [self tr_movesGiven];
   if (moves && [_animationTimer armed]) return;
+  [_named stop];
+  _named = nil;
   [run left: self there: arrived && !moves];   /* still moving with no timer: nobody sees it */
 }
 
@@ -2857,7 +2861,10 @@ static void TREachRoot(NSView *v, void (^work)(TRBoxView *root))
     if (first || r->_shown == nil) [r layoutTrellis];
     else [r layoutTrellisIfNeeded];
     [r->_givenRun over: NO];
+    [r->_named stop];
+    r->_named = nil;
   });
+  TRNamedMotion *named = given->duration + given->delay > 0 && ![[self class] reducesMotion] ? [TRNamedMotion before: top] : nil;
   TRGivenMotion *run = [TRGivenMotion new];
   run->item = given;
   run->top = top;
@@ -2877,6 +2884,13 @@ static void TREachRoot(NSView *v, void (^work)(TRBoxView *root))
     {
       gTRGiven = nil;
       top->_changing = nil;
+    }
+  if (named != nil && [named after: top timing: given at: TRAnimationNow()])
+    {
+      top->_named = named;
+      top->_givenRun = run;
+      [run->moving addObject: top];
+      [top tr_startAnimationTimer];
     }
   for (TRBoxView *r in [run->moving allObjects]) [r tr_checkGiven: YES];
   if ([[run->moving allObjects] count] == 0) [run over: YES];
@@ -2925,7 +2939,8 @@ static void TREachRoot(NSView *v, void (^work)(TRBoxView *root))
 - (BOOL)tr_paintMovesAt:(NSTimeInterval)clock
 {
   NSWindow *w = [self window];
-  if (_motions == nil || ![w isVisible] || [w isMiniaturized] || [self isHiddenOrHasHiddenAncestor]) return NO;
+  if ((_motions == nil && _named == nil) || ![w isVisible] || [w isMiniaturized] || [self isHiddenOrHasHiddenAncestor]) return NO;
+  if (_named) return YES;
   for (TRPaintMotion *m in _motions)
     if ([m movesAt: clock] && ![m->view isHiddenOrHasHiddenAncestor]) return YES;
   return NO;
@@ -2974,7 +2989,7 @@ static void TREachRoot(NSView *v, void (^work)(TRBoxView *root))
     }
   /* One timer for the root, as fast as what moves most often needs. */
   NSTimeInterval clock = TRAnimationNow();
-  BOOL fast = _animations != nil;
+  BOOL fast = _animations != nil || _named != nil;
   for (TRPaintMotion *m in _motions)
     if (!fast && [m movesFastAt: clock] && ![m->view isHiddenOrHasHiddenAncestor]) fast = YES;
   double every = fast ? 1.0 / 60 : 1.0 / 30;
@@ -3092,6 +3107,7 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
 - (void)tr_animationFrame
 {
   NSTimeInterval clock = TRAnimationNow();
+  if (_named && ![_named stepAt: clock]) _named = nil;
   if (_motions) [self tr_stepPaintAt: clock everything: NO];
   if (_animations == nil)
     {
@@ -3211,7 +3227,7 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
 /* The box's own style changed: what it paints, and maybe its opacity. */
 /* The colour a box is drawn over: the nearest opaque background behind
    it (a box's, a canvas's), else the window's. */
-static NSColor *TRColourBehind(NSView *v)
+NSColor *TRColourBehind(NSView *v)
 {
   for (NSView *a = [v superview]; a != nil; a = [a superview])
     {
@@ -4372,7 +4388,7 @@ void TRRefreshVeils(NSView *v)
   if ([self window] != nil && _colourGeneration != gTRColourGeneration) TRRefreshColours(self);
   if ([self window] != nil) TRRefreshVeils(self);
   if ([self window] != nil) [self tr_syncDefaultButton];
-  if ([self window] == nil) [_givenRun left: self there: NO];
+  if ([self window] == nil) { [_named stop]; _named = nil; [_givenRun left: self there: NO]; }
   if ([self window] != nil && gTRTransitionsSeen && ![self isNestedBox]) [self scheduleLayout];   /* its animations start */
 #ifdef GNUSTEP
   if (_tracksStates) [self tr_updateHoverTracking];

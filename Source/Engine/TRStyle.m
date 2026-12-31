@@ -632,6 +632,7 @@ static NSSet *TRVisualProperties(void)
       @"animation", @"animation-name", @"animation-duration", @"animation-timing-function", @"animation-delay",
       @"animation-iteration-count", @"animation-direction", @"animation-fill-mode", @"animation-play-state",
       @"transition", @"transition-property", @"transition-duration", @"transition-timing-function", @"transition-delay",
+      @"view-transition-name",
       @"-tr-layout-transition", @"-tr-separators", @"-tr-tint", @"-tr-hatch", @"-tr-pulse", @"-tr-theme-style", @"-tr-max-lines", nil];
   });
   return set;
@@ -1291,6 +1292,13 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
           NSString *vals[4] = { tl, tr, br, bl };
           for (int i = 0; i < 4; i++) _other[corners[i]] = vals[i];
         }
+      return YES;
+    }
+  if ([p isEqualToString: @"view-transition-name"])
+    {
+      if (!TRTransitionNameIsValid(v)) return NO;
+      _other[p] = v;
+      gTRNamesSeen = YES;
       return YES;
     }
   if ([p isEqualToString: @"transition"] || [p isEqualToString: @"animation"])

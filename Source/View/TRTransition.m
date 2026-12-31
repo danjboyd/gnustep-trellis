@@ -6,6 +6,7 @@
 
 #import "TRTransition.h"
 #import "TRBoxView.h"
+#import "TRNamedMotion.h"
 
 #ifdef GNUSTEP
 #define TRTransitionOver NSCompositeSourceOver
@@ -84,6 +85,8 @@ static NSBitmapImageRep *TRPicture(NSView *v, NSView *other)
 #endif
   return rep;
 }
+
+NSBitmapImageRep *TRViewPicture(NSView *v) { return TRPicture(v, nil); }
 
 /* A view's rect in the overlay's coordinates (the window's content view). */
 static NSRect TRRectIn(NSView *overlay, NSView *v)

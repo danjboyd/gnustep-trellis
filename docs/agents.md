@@ -371,8 +371,22 @@ font has one (nothing otherwise); in runs it slants if there is none.
   - `completion` comes later, once: YES when everything is there (in the next
     turn under reduced motion, or with nothing to move), NO when another call
     or a layout that moves something cut it short, or nobody can see it.
-  - A call inside the block is part of the outer one, with its time. A view an
-    `<if>` removes just goes.
+  - A call inside the block is part of the outer one, with its time.
+  - **Views that come and go: `view-transition-name`.** Without one, a view an
+    `<if>` or `<each>` brings is just there, and one it takes away just goes.
+
+    ```css
+    .row { view-transition-name: auto; }          /* fades in and out */
+    .card, .detail { view-transition-name: card; }  /* one grows into the other */
+    ```
+
+    `auto` goes by the view itself. With a name, a new view that has the name
+    of one that went grows out of its place. A name on two views at once
+    counts for neither (lint: `transition-name`, for a name in an `<each>` or
+    `<template>`). A view's `@starting-style` goes before its fading in. What's
+    inside a named view that takes part moves with it. The pictures are only
+    drawn over the real views, which have the mouse and the keyboard all along;
+    resizing the window ends them. Outside this call the name does nothing.
   - Prefer `transition` in the stylesheet for what always moves, a hover or a
     selection. This is for a change that should move only sometimes.
 - **Animations: `@keyframes`** (since 0.16), as in CSS:

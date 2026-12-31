@@ -53,6 +53,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRCanvasView.m \
 	Source/View/TRTransition.m \
 	Source/View/TRPaintMotion.m \
+	Source/View/TRNamedMotion.m \
 	Source/View/TRPaneSheet.m \
 	Source/View/TRSplitView.m \
 	Source/View/TRInspect.m \
@@ -379,6 +380,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transition.m -o obj/gui-tests/transition $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyframes.m -o obj/gui-tests/keyframes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/animate-changes.m -o obj/gui-tests/animate-changes $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/named-motion.m -o obj/gui-tests/named-motion $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icons.m -o obj/gui-tests/icons $(GUI_TEST_LIBS)
@@ -652,6 +654,11 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/animate-changes > obj/gui-tests/animate-changes.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/animate-changes.log; then echo "ANIMATECHANGES FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/animate-changes.log | grep -E "^FAIL|ANIMATECHANGES"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/named-motion > obj/gui-tests/named-motion.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/named-motion.log; then echo "NAMEDMOTION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/named-motion.log | grep -E "^FAIL|NAMEDMOTION"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/named-motion -GSScaleFactor 1.5 > obj/gui-tests/named-motion-15x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/named-motion-15x.log | grep -E "^FAIL|NAMEDMOTION" | sed 's/^/1.5x: /'; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/transition > obj/gui-tests/transition.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/transition.log; then echo "CSSTRANSITION FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/transition.log | grep -E "^FAIL|CSSTRANSITION"; \

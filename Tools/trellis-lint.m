@@ -508,6 +508,27 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
         @":state(%@): no bind-state= in this document sets it (fine if your code does)", u[0]]);
 }
 
+/* view-transition-name (0.16): one name for all the copies of a view. */
+static void TRLintTransitionNames(TRMarkupDocument *doc, NSString *path)
+{
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      BOOL copies = NO;
+      for (TRMarkupElement *a = e.parent; a != nil; a = a.parent)
+        if ([@[ @"each", @"template" ] containsObject: a.name]) copies = YES;
+      if (!copies) continue;
+      for (TRMatchedDeclarations *m in [doc rawDeclarationsForElement: e])
+        {
+          NSString *v = TRMotionDeclarations(m.declarations)[@"view-transition-name"];
+          if (v == nil || [@[ @"auto", @"none" ] containsObject: [v lowercaseString]]
+              || [v rangeOfString: @"var("].location != NSNotFound || [v rangeOfString: @"{"].location != NSNotFound) continue;
+          TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"warning", @"transition-name",
+            [NSString stringWithFormat: @"<%@> view-transition-name: %@ is the same for every copy, so none moves by it; use auto, or a var() set with bind-var=", e.name, v]);
+          break;
+        }
+    }
+}
+
 /* animation (0.16): names with no @keyframes, and frames that say what
    can't be painted between. */
 static void TRLintAnimations(TRMarkupDocument *doc, NSString *path)
@@ -867,6 +888,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintPhysicalAlign(doc, path);
   TRLintUnsupported(doc, path);
   TRLintAnimations(doc, path);
+  TRLintTransitionNames(doc, path);
   TRLintElements(doc, path);
   TRLintTemplateStructural(doc, path);
   TRLintStateBindings(doc, path);

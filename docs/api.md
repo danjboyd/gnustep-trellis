@@ -108,7 +108,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 | `TRRichLabel` (since 0.4): `linkTarget`, `clickedLink`, `-setTrellisRuns:`, `-trellisRuns`, `-plainText`, `-trellisRebuildRichText`, `-linkIndexAtPoint:`, `-activateLinkAtCharacterIndex:`, `-rectForLinkAtRun:` | TRLoader.h | The view a `<label>`/`<text>` with inline markup creates. |
 | `-[TRMarkupElement content]` (since 0.4) | TRMarkup.h | Text pieces and child elements in document order. |
 | `-[TRBoxView layoutTrellisAnimated]`, `isAnimatingLayout`, `+reducesMotion`, `+setReducesMotionOverride:`, `+setAnimationTimeOverride:`, `-stepLayoutAnimation` (since 0.4) | TRBoxView.h | Layout transitions: animate a layout explicitly, and the reduce-motion setting they honour. |
-| `-[TRBoxView animate:changes:completion:]` (since 0.16) | TRBoxView.h | Animates what the block changes in this window: colours, opacity, radii and places, without a `transition` in the styles. The completion comes later, once. docs/agents.md section 3. |
+| `-[TRBoxView animate:changes:completion:]` (since 0.16) | TRBoxView.h | Animates what the block changes in this window: colours, opacity, radii and places, without a `transition` in the styles, and what comes and goes by `view-transition-name`. The completion comes later, once. docs/agents.md section 3. |
 | `TRUpdateThemeTokens` (since 0.4) | TRLoader.h | Sets the built-in tokens' metrics from the running theme (loading a document does it). |
 | `TRApplyLeafStyle` (since 0.4) | TRBoxView.h | Text and colour declarations on a control outside any box. |
 | `TRSegmentedControl` (since 0.5): `selectedTitles` | TRLoader.h | `<segmented>`: equal segments sized for the longest label. |

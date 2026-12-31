@@ -31,6 +31,9 @@ BOOL TRTimingFromString(NSString *s, TRTiming *out);
 /* YES once a style in this process had a transition: without one, nobody
    has to look for them. */
 extern BOOL gTRTransitionsSeen;
+/* ...and view-transition-name in one. */
+extern BOOL gTRNamesSeen;
+BOOL TRTransitionNameIsValid(NSString *value);
 
 /* `transition` as its four longhands' values, nil when it isn't valid. */
 NSDictionary<NSString *, NSString *> *TRTransitionLonghands(NSString *value);

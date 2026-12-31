@@ -3,6 +3,13 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.5 (unreleased)
+
+- **Security: a typed password no longer carries over to the next screen.** `+replaceBox:withDocument:` carried a `secure="yes"` field's text over by id like any other field's, so a lock screen whose password field had the same id came up already holding the password. The field starts empty now; a bound one follows the model as before. A half-typed password is lost when the screen is replaced under it. Test swap.
+- **Security (GNUstep):** a label set to an empty value kept its last text in memory until it was next laid out and drawn, which in a closed dialog is never. It's dropped at once now. Test label-ellipsis.
+- **Security:** layout kept the text of a password field as of the last layout, to see changes by and to measure with, so a password stayed in memory after its field was emptied in a closed dialog. It holds none of a secure field's text now. Test label-ellipsis.
+- **Security (GNUstep):** after a document was replaced, or its box left the window, the window kept its first text field, and what was typed in it, as its `initialFirstResponder`. It lets go of it now, and the next document's field takes its place. An app's own choice is kept as before. Test launch-focus.
+
 ## 0.14.4 (2026-12-31)
 
 - **Faster (GNUstep, aimanager-chat; since v0.13.4):** a resize step of a long `<scroll scrollbar="auto">` under a theme with always-shown scroll bars laid its content out six times: at each layout once for nothing, once at the full width to see whether the bar is needed, and once beside it. It is three now: the first is gone, and the answer is kept while the content, the scroll's size and the containers around it are the same. 300 chat entries: 91 ms a step before, 73 now, 65 with `scrollbar="always"`. When the bar shows hasn't changed. Tests speed-ids (auto against always) and scroll-overlay (step by step over the fit line, in both directions).

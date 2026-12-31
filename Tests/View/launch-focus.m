@@ -88,6 +88,51 @@ int main(void)
       [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.2]];
       Expect("an app's own initialFirstResponder is kept", [w3 initialFirstResponder] == bb);
       [w3 close];
+      /* A box that goes takes its field out of the window's start too, and
+         the next one gives it its own: as the window's content, inside a
+         plain view, and with nothing to focus in between. */
+      for (int plain = 0; plain < 2; plain++)
+        {
+          __weak NSView *oldField = nil;
+          TRBoxView *box = nil;
+          NSWindow *w4 = nil;
+          BOOL began = NO;
+          TRMarkupDocument *(^D)(NSString *) = ^TRMarkupDocument *(NSString *x) {
+            return [TRMarkupDocument documentWithString: x name: @"r.trellis" error: NULL];
+          };
+          @autoreleasepool
+            {
+              TRBoxView *r4 = nil;
+              w4 = Show(@"<column><field id=\"one\" no-outlet=\"yes\" style=\"width: 200px\"/></column>", &r4);
+              if (plain)
+                {
+                  NSView *holder = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 400, 200)];
+                  [w4 setContentView: holder];
+                  [holder addSubview: r4];
+                  [r4 layoutTrellis];
+                }
+              oldField = [TRLoader viewWithIdentifier: @"one" inView: r4];
+              began = oldField != nil && [w4 initialFirstResponder] == oldField;
+              box = [TRLoader replaceBox: r4 withDocument: D(@"<column><label>Nothing to type in</label></column>") owner: nil options: nil error: NULL];
+              r4 = nil;
+            }
+          for (int i = 0; i < 3; i++) @autoreleasepool { [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]]; }
+          printf("     plain %d: began at the field %d, field still there %d\n", plain, began, oldField != nil);
+          Expect("a replaced document's field goes with it", began && box != nil && oldField == nil);
+          Expect("...and nothing has the focus", Focused(w4) == nil || Focused(w4) == box);
+          TRBoxView *next = [TRLoader replaceBox: box withDocument: D(@"<column><button no-outlet=\"yes\">Go</button><field id=\"two\" no-outlet=\"yes\"/></column>")
+                                           owner: nil options: nil error: NULL];
+          Expect("...the next document's field is where the window starts",
+                 next != nil && [w4 initialFirstResponder] == [TRLoader viewWithIdentifier: @"two" inView: next]);
+          /* Out of the window and back in: the same start again. */
+          NSView *sup = [next superview];
+          [next removeFromSuperview];
+          Expect("...a box taken out isn't the start any more", [w4 initialFirstResponder] != [TRLoader viewWithIdentifier: @"two" inView: next]);
+          [sup addSubview: next];
+          [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.1]];
+          Expect("...and put back, it is again", [w4 initialFirstResponder] == [TRLoader viewWithIdentifier: @"two" inView: next]);
+          [w4 close];
+        }
 #else
       Expect("GNUstep only (AppKit picks the initial focus itself)", YES);
 #endif

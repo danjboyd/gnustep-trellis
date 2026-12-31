@@ -4202,6 +4202,10 @@ static void TRAlignEntryRowLabels(NSView *group)
 + (void)_setFontFlipHack:(BOOL)flip;
 @end
 
+@interface TRBoxView (TRForgetText)   /* TRBoxView.m */
+- (void)tr_forgetTextOf:(NSView *)view;
+@end
+
 @interface TRLabelCell : NSTextFieldCell
 {
   NSTextStorage *_trStorage;
@@ -4220,6 +4224,8 @@ static void TRAlignEntryRowLabels(NSView *group)
   NSRect _trForFrame, _trTitleRect;
   BOOL _trTitleValid;
   __unsafe_unretained id _trTheme;   /* compared only */
+@public
+  __weak NSView *_trLabel;   /* -controlView is nil until the first drawing */
 }
 @end
 
@@ -4233,6 +4239,7 @@ static void TRAlignEntryRowLabels(NSView *group)
   *(void **)(void *)&c->_trStorage = NULL; *(void **)(void *)&c->_trLayout = NULL;
   *(void **)(void *)&c->_trContainer = NULL; *(void **)(void *)&c->_trString = NULL;
   *(void **)(void *)&c->_trFont = NULL; *(void **)(void *)&c->_trColor = NULL;
+  *(void **)(void *)&c->_trLabel = NULL;
   c->_trValid = NO; c->_trTitleValid = NO;
   return c;
 }
@@ -4260,9 +4267,21 @@ static BOOL TRScreenFontsNow(void)
 - (void)tr_invalidateText { _trValid = NO; _trTitleValid = NO; }
 /* The text last laid out for drawing (tests). */
 - (NSString *)trellisDrawnString { return _trValid ? [[_trStorage string] copy] : nil; }
-- (void)setStringValue:(NSString *)s { [super setStringValue: s]; [self tr_invalidateText]; }
-- (void)setObjectValue:(id)o { [super setObjectValue: o]; [self tr_invalidateText]; }
-- (void)setAttributedStringValue:(NSAttributedString *)a { [super setAttributedStringValue: a]; [self tr_invalidateText]; }
+/* A new value. An empty one lets go of the last text here: drawing it
+   never gets to the layout below, and a closed dialog is neither drawn
+   nor laid out again. */
+- (void)tr_valueChanged
+{
+  [self tr_invalidateText];
+  if ([[self stringValue] length] > 0) return;
+  NSView *label = _trLabel, *box = [label superview];
+  if ([box isKindOfClass: [TRBoxView class]]) [(TRBoxView *)box tr_forgetTextOf: label];
+  _trStorage = nil; _trLayout = nil; _trContainer = nil;
+  _trString = nil;
+}
+- (void)setStringValue:(NSString *)s { [super setStringValue: s]; [self tr_valueChanged]; }
+- (void)setObjectValue:(id)o { [super setObjectValue: o]; [self tr_valueChanged]; }
+- (void)setAttributedStringValue:(NSAttributedString *)a { [super setAttributedStringValue: a]; [self tr_valueChanged]; }
 - (void)setFont:(NSFont *)f { [super setFont: f]; [self tr_invalidateText]; }
 - (void)setTextColor:(NSColor *)c { [super setTextColor: c]; [self tr_invalidateText]; }
 - (void)setAlignment:(NSTextAlignment)a { [super setAlignment: a]; [self tr_invalidateText]; }
@@ -4504,7 +4523,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 {
   NSTextField *f = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
 #ifdef GNUSTEP
-  [f setCell: [[TRLabelCell alloc] initTextCell: @""]];
+  TRLabelCell *cell = [[TRLabelCell alloc] initTextCell: @""];
+  cell->_trLabel = f;
+  [f setCell: cell];
 #endif
   [f setStringValue: text ?: @""];
   [f setEditable: NO];
@@ -7740,6 +7761,14 @@ void TRUpdateThemeTokens(void)
 
 /* ---- Swap in place ---- */
 
+/* A field whose typed text goes to the one with its id in the next
+   version. A secure field starts empty there. */
+static BOOL TRFieldCarriesText(NSView *v)
+{
+  return [v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable]
+    && ![v isKindOfClass: [NSSecureTextField class]];
+}
+
 /* moved: keep="yes" views, those the new tree takes over and those it leaves
    parked. They stay the same views, so nothing of theirs is saved or put back: ids are only unique
    within one document, and an application's own content in two kept views may
@@ -7771,7 +7800,7 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state, NSSet *moved)
           s[@"state"] = @([(NSButton *)v state]);
 #endif
         }
-      else if ([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
+      else if (TRFieldCarriesText(v))
         s[@"text"] = [(NSTextField *)v stringValue] ?: @"";
       else if ([v isKindOfClass: [TRTokenField class]])
         {
@@ -7843,7 +7872,7 @@ static void TRRestoreState(NSView *v, NSDictionary *state, NSSet *moved)
         [(NSSlider *)v setDoubleValue: [s[@"double"] doubleValue]];
       else if (s[@"state"] && [v isKindOfClass: [NSButton class]])
         [(NSButton *)v setState: [s[@"state"] integerValue]];
-      else if (s[@"text"] && [v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
+      else if (s[@"text"] && TRFieldCarriesText(v))
         [(NSTextField *)v setStringValue: s[@"text"]];
       else if (s[@"tokens"] && [v isKindOfClass: [TRTokenField class]])
         {

@@ -4,6 +4,7 @@
    time counts for nothing, and reduced motion goes before them all.
    Prints MOTIONTOKENS OK. */
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>   /* sel_isEqual on Cocoa */
 #import "TRBoxView.h"
 #import "TRBoxView+Testing.h"
 #import "TRBoxView+Internal.h"

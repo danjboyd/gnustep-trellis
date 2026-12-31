@@ -311,7 +311,7 @@ static void ExpectError(const char *what, NSString *body, NSString *want)
 }
 
 /* In a component a prop can't be written; its provider's object can. */
-static void Component(void)
+static void ComponentProps(void)   /* not Component: a macOS type */
 {
   TRElementRegistry *r = [TRElementRegistry new];
   NSError *err = nil;
@@ -346,7 +346,7 @@ int main(void)
     Controls();
     EntryRow();
     Rows();
-    Component();
+    ComponentProps();
     ExpectError("a label has no value to write", @"<label bind-value=\"subject\"/>", @"no value to write");
     ExpectError("a negated path", @"<checkbox title=\"x\" bind-value=\"!urgent\"/>", @"isn't a key path");
     ExpectError("bind= beside it", @"<field bind=\"subject\" bind-value=\"subject\"/>", @"one-way form");

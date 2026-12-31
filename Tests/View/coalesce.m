@@ -123,17 +123,23 @@ static void Drawn(void)
 @end
 
 static NSMutableString *gLog;
+#ifdef GNUSTEP
 static void Collect(NSString *s) { [gLog appendString: s]; }
+#endif
 
 static void NilAtFirst(void)
 {
   Half *m = [Half new];
   gLog = [NSMutableString string];
-  NSLog_printf_handler *was = _NSLog_printf_handler;
+#ifdef GNUSTEP
+  NSLog_printf_handler *was = _NSLog_printf_handler;   /* GNUstep's hook; Cocoa has none */
   _NSLog_printf_handler = Collect;
+#endif
   TRBoxView *b = Load(@"<box id=\"v\" class=\"v\" bind-var=\"--w: child.w; --h: h\" bind-class=\"tall: child.tall; wide: !child.on\"/>", m);
   Turn();
+#ifdef GNUSTEP
   _NSLog_printf_handler = was;
+#endif
   Expect("nil at first: the stylesheet's own values", Near(Wd(b, @"v"), 20) && Near(Ht(b, @"v"), 44) == NO && Near(Ht(b, @"v"), 10));
   if ([gLog length]) printf("     logged: %s\n", [gLog UTF8String]);
   Expect("...with nothing logged", [gLog length] == 0);

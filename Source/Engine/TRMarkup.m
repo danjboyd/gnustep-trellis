@@ -42,6 +42,7 @@ NSString *const TRMarkupErrorKindKey = @"kind";
   NSArray *_live;               /* with <if>/<each> in it: the elements of the views its box has now */
   BOOL _classSet;               /* its class= was changed after parsing, from: */
   NSString *_classWritten;      /* ...nil if it had none */
+  __weak TRMarkupElement *_standsFor;   /* a <nav-page>'s copy: the one among its siblings */
   TRMarkupElement *_shared;     /* one view's own copy of a template's element: the shared one */
 }
 @end
@@ -233,7 +234,8 @@ static BOOL TRPseudoMatches(TRPseudo *p, TRMarkupElement *e)
      root in a slot: then it counts as its use site among the slot's. */
   TRMarkupElement *up = TRStyleParent(e);
   NSArray *sibs = up ? (up->_live ?: up->_children) : @[e];
-  TRMarkupElement *me = e->_shared ?: e;
+  TRMarkupElement *stands = e->_standsFor;
+  TRMarkupElement *me = e->_shared ?: stands ?: e;
   if (up != nil && up->_live != nil && [up->_live indexOfObjectIdenticalTo: e] != NSNotFound) me = e;
   if (e->_parent == nil && e->_hostSiblings != nil && e->_hostUse != nil)
     {
@@ -2199,6 +2201,19 @@ static TRMarkupElement *TRElementAsWritten(TRMarkupElement *e, TRMarkupElement *
   return c;
 }
 
+- (TRMarkupElement *)tr_copyForPage:(TRMarkupElement *)e
+{
+  TRMarkupElement *c = TRElementAsWritten(e, e->_parent);
+  c->_standsFor = e;
+  return c;
+}
+- (void)tr_forgetCopy:(TRMarkupElement *)copy
+{
+  NSMutableArray *all = [NSMutableArray array];
+  TRCollectElements(copy, all);
+  for (TRMarkupElement *e in all) [_boundProperties removeObjectForKey: e];
+  [self tr_forgetCachedStyles];
+}
 - (TRMarkupDocument *)tr_loadedFrom { return _loadedFrom; }
 - (TRMarkupDocument *)tr_documentForLoad
 {

@@ -16,6 +16,7 @@
 
 #import "TRNode+Internal.h"
 #import "TRGrid.h"
+#include <dispatch/dispatch.h>   /* base 1.32's Foundation.h doesn't */
 #include <stdlib.h>
 
 /* ------------------------------------------------------------------ */

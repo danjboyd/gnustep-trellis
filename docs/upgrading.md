@@ -114,6 +114,8 @@ in [agents.md](agents.md) section 3):
 - **Tooltips Trellis sets itself** (a `<table>`'s headings, `<tokens>`, a
   header's icon buttons) are read with `tr_toolTip`. `-toolTip` is empty for
   them now. (Tried.) `-setToolTip:` on your own views works as it did.
+- **A command in an `<action-bar>` with both a title and `tooltip=`** shows
+  the tooltip. It showed the title.
 - **`bind-state="focus: ..."`** and `focus-within`, new in 0.15, are refused:
   Trellis sets those states. Use another name.
 

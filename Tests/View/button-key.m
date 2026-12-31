@@ -1,6 +1,8 @@
 /* key= on <button> (0.18, headless): the key equivalent and its
    modifiers, always Command where it needs one; hidden and disabled
    buttons; an <action-bar>'s commands, under More too; load errors.
+   And keys typed: sent to the window as the application does, with
+   nothing being edited and in a field.
    Prints BUTTON-KEY OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -55,6 +57,20 @@ static NSString *Press(unichar c, NSEventModifierFlags m)
   if (took != ([s length] > 0)) return [NSString stringWithFormat: @"%@ (took %d)", s, took];
   return s;
 }
+
+/* What typing it sends: through -[NSWindow keyDown:], where gnustep-gui
+   tries a key no view took again with Command. AppKit doesn't. */
+static NSString *Type(unichar c, NSEventModifierFlags m)
+{
+  [gOwner.sent removeAllObjects];
+  [NSApp sendEvent: Event(c, m)];
+  return [gOwner.sent componentsJoinedByString: @", "];
+}
+#ifdef GNUSTEP
+#define RETRIED(WHAT) WHAT
+#else
+#define RETRIED(WHAT) @""
+#endif
 
 static NSString *LoadError(NSString *src)
 {
@@ -116,11 +132,19 @@ int main(void)
       Expect("a function key works alone", [Press(NSF5FunctionKey, NSEventModifierFlagFunction) isEqual: @"reload"]);
       Expect("command+return: not Return alone", [Press('\r', cmd) isEqual: @"go"] && [Press('\r', 0) isEqual: @""]);
 
+      [gWin makeFirstResponder: nil];
+      Expect("typed with nothing being edited: Command and the letter", [Type('s', cmd) isEqual: @"save"]);
+      Expect("...the letter alone, which gnustep-gui tries with Command too", [Type('s', 0) isEqual: RETRIED(@"save")]);
+      Expect("...so Delete, Alt and Return", [Type(NSDeleteFunctionKey, NSEventModifierFlagFunction) isEqual: RETRIED(@"archive m1")]
+             && [Type('f', alt) isEqual: RETRIED(@"find")] && [Type('\r', 0) isEqual: RETRIED(@"go")]);
+      Expect("...a key nothing has", [Type('q', 0) isEqual: @""]);
+
       NSTextField *f = (NSTextField *)[TRLoader viewWithIdentifier: @"f" inView: b];
       [gWin makeFirstResponder: f];
       [gOwner.sent removeAllObjects];
       [NSApp sendEvent: Event('s', 0)];
       Expect("typing the letter in a field types it", [[[f currentEditor] string] isEqual: @"s"] && [gOwner.sent count] == 0);
+      Expect("...Delete too", [Type(NSDeleteFunctionKey, NSEventModifierFlagFunction) isEqual: @""]);
       Expect("Command with it still saves from there", [Press('s', cmd) isEqual: @"save"]);
 
       model.on = NO;

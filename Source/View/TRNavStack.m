@@ -28,6 +28,7 @@ NSTimeInterval TRMotionTime(NSString *token, NSTimeInterval fallback);
 @public
   TRMarkupElement *element;
   id item;                   /* nil for the root */
+  TRMarkupElement *built;    /* its own copy of the element, which its classes are on */
   NSView *view;              /* once it's been shown */
   NSArray *bound;            /* its views with bindings; the root's are the load's */
   id titleWatch;
@@ -228,11 +229,12 @@ static void TRClearOutletsUnder(id owner, NSView *v)
   id owner = _owner, context = [self tr_contextOf: p];
   NSMutableArray *outer = TRBindingBeginLoad();
   NSArray *lent = TRLendAround(_stage, _doc);
+  p->built = [_doc tr_copyForPage: p->element];
   @try
     {
       p->view = TRWithLoadOptions(_options, ^id {
         NSError *e1 = nil;
-        NSView *v = [TRLoader tr_addChild: p->element toBox: self->_stage document: self->_doc owner: owner error: &e1];
+        NSView *v = [TRLoader tr_addChild: p->built toBox: self->_stage document: self->_doc owner: owner error: &e1];
         err = e1;
         return v;
       });
@@ -265,6 +267,8 @@ static void TRClearOutletsUnder(id owner, NSView *v)
   [v removeFromSuperview];
   id owner = _owner;
   if (owner != nil && TRLoadBindsOutlets(_options)) TRClearOutletsUnder(owner, v);
+  if (p->built) [_doc tr_forgetCopy: p->built];
+  p->built = nil;
   p->view = nil;
   p->bound = nil;
 }

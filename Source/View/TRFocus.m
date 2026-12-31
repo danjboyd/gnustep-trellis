@@ -11,6 +11,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRBinding.h"
+#include <dispatch/dispatch.h>   /* base 1.32's Foundation.h doesn't */
 
 TRMarkupElement *TRSourceElement(NSView *view);   /* TRLoader.m */
 

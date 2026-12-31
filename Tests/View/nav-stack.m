@@ -2,7 +2,8 @@
    code, the button and the keys; a setter that keeps the page; what a
    covered page keeps; a popped one freed; one slide a turn, and a push
    during one; replacing the path, unknown pages, right-to-left, bar="no",
-   load errors. Prints NAVSTACK OK. */
+   one kind of page open twice, each with its own classes
+   and values; load errors. Prints NAVSTACK OK. */
 #import <AppKit/AppKit.h>
 #import "TestControls.h"
 #import "TRBoxView.h"
@@ -20,7 +21,7 @@ static void Expect(const char *what, BOOL ok)
 }
 
 @interface Item : NSObject
-@property (nonatomic, copy) NSString *kind, *name;
+@property (nonatomic, copy) NSString *kind, *name, *kind2;   /* kind2: a width */
 @property (nonatomic) BOOL late;
 @end
 @implementation Item
@@ -283,6 +284,52 @@ static void Others(void)
   m.path = @[];
 }
 
+/* A project in a project: one <nav-page>, two pages of it. */
+static CGFloat Wide(NSString *text, NSString *ident)
+{
+  for (NSView *page in [[(NSView *)[TRLoader viewWithIdentifier: ident inView: gRoot] superview] superview].subviews)
+    if ([[(NSTextField *)[TRLoader viewWithIdentifier: @"p" inView: page] stringValue] isEqual: text])
+      return NSWidth([[TRLoader viewWithIdentifier: ident inView: page] frame]);
+  return -1;
+}
+
+static BOOL Widths(NSString *ident, CGFloat one, CGFloat two)
+{
+  [TRLoader applyPendingBindings];
+  [gRoot layoutTrellis];
+  CGFloat a = Wide(@"One", ident), b = Wide(@"Two", ident);
+  if (fabs(a - one) < 0.51 && fabs(b - two) < 0.51) return YES;
+  printf("     %s: %g %g, not %g %g\n", [ident UTF8String], a, b, one, two);
+  return NO;
+}
+
+static void Twice(void)
+{
+  Model *m = [Model new];
+  Load(m, @"<style>.b { height: 5px; width: 50px } .late { width: 200px } .v { width: var(--w) } nav-page:nth-child(2) .n { width: 33px }</style>"
+    @"<column><nav-stack id=\"nav\" no-outlet=\"yes\" bind-path=\"path\" page=\"kind\"><nav-page name=\"home\"><label>x</label></nav-page>"
+    @"<nav-page name=\"project\" style=\"align-items: flex-start\"><label id=\"p\" no-outlet=\"yes\" bind=\"name\"/>"
+    @"<box id=\"c\" no-outlet=\"yes\" class=\"b\" bind-class=\"late: late\"/><box id=\"v\" no-outlet=\"yes\" class=\"v\" style=\"--w: 1px\" bind-var=\"--w: kind2\"/>"
+    @"<box id=\"n\" no-outlet=\"yes\" class=\"b n\"/></nav-page></nav-stack></column>");
+  Item *one = I(@"project", @"One"), *two = I(@"project", @"Two");
+  one.late = YES; one.kind2 = @"30px"; two.kind2 = @"60px";
+  m.path = @[ one ];
+  [TRLoader applyPendingBindings];
+  m.path = @[ one, two ];
+  Expect("one kind of page twice: a class of the first's", Widths(@"c", 200, 50));
+  Expect("...a value each", Widths(@"v", 30, 60));
+  Expect("...both in the page's place among the pages", Widths(@"n", 33, 33));
+  two.late = YES; one.late = NO;
+  Expect("...the other way round", Widths(@"c", 50, 200));
+  two.kind2 = @"70px";
+  Expect("...a new value in the second", Widths(@"v", 30, 70));
+  m.path = @[ one ];
+  [TRLoader applyPendingBindings];
+  m.path = @[ one, I(@"project", @"Two") ];
+  Expect("...and one opened later starts as the markup says", Widths(@"c", 50, 50));
+  [gWindow close];
+}
+
 static NSString *LoadError(NSString *in)
 {
   NSError *err = nil;
@@ -311,6 +358,7 @@ int main(void)
       [NSApplication sharedApplication];
       Basics();
       Others();
+      Twice();
       Errors();
       printf(gFail ? "NAVSTACK FAIL (%d)\n" : "NAVSTACK OK\n", gFail);
     }

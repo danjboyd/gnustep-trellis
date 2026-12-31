@@ -32,6 +32,10 @@ TR_ASSUME_NONNULL_BEGIN
    values are kept on the elements, which rows built later see as their
    ancestors, so two loads can't share them. */
 - (TRMarkupDocument *)tr_documentForLoad;
+/* An element of its own, in the same place, for a <nav-page> that can be
+   open more than once; and when that's gone, what's kept for it. */
+- (TRMarkupElement *)tr_copyForPage:(TRMarkupElement *)element;
+- (void)tr_forgetCopy:(TRMarkupElement *)copy;
 - (nullable TRMarkupDocument *)tr_loadedFrom;   /* the one a copy is of */
 @end
 

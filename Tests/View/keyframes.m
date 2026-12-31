@@ -26,6 +26,14 @@ static NSView *V(NSView *r, NSString *i) { return [TRLoader viewWithIdentifier: 
 static void At(TRBoxView *b, double t) { [TRBoxView setAnimationTimeOverride: @(t)]; [b stepLayoutAnimation]; }
 static void Settle(TRBoxView *b) { [b setNeedsTrellisLayout]; [b layoutTrellisAnimated]; }
 static void Turn(void) { [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.03]]; }
+/* Turns until the timer is on: when the window system says a window is
+   back is its own business. */
+static BOOL Armed(TRBoxView *b)
+{
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 5];
+  while (![b tr_animationTimerArmed] && [until timeIntervalSinceNow] > 0) Turn();
+  return [b tr_animationTimerArmed];
+}
 static void Flip(TRBoxView *b, NSView *v, NSString *c, BOOL on)
 {
   [(TRBoxView *)[v superview] setTrellisClass: c enabled: on forSubview: v];
@@ -130,7 +138,7 @@ static void Unseen(void)
   Turn();
   [w orderFront: nil];
   Turn();
-  Expect("...back by itself", [b tr_animationTimerArmed]);
+  Expect("...back by itself", Armed(b));
   [w orderOut: nil];
   At(b, 102.5);
   Turn();
@@ -140,7 +148,7 @@ static void Unseen(void)
   Expect("...nor after a draw and a layout there", ![b tr_animationTimerArmed]);
   [w orderFront: nil];
   Turn();   /* nothing asks for a redraw but the window */
-  Expect("...and on when it's back", [b tr_animationTimerArmed]);
+  Expect("...and on when it's back", Armed(b));
   [w close];
 }
 

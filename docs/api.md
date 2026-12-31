@@ -153,6 +153,13 @@ of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
 `-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
 Every public header is annotated for nullability.
 
+## Since 0.21 (draft)
+
+| API | Header | What |
+|---|---|---|
+| `transform: scale() rotate()`, `transform-origin` | - | Paint only: frames, clicks and focus go by where the view is on GNUstep. **A view with one is drawn above everything else in its tree of boxes** (a window's, a scroll's, a list row's), whatever comes after it, and may reach out of its own box; an `overflow` other than `visible` clips it. The outermost box of a tree takes none, and a box's shadow stays where the box is. docs/agents.md section 5 |
+| `TRLintRuleTransformCovers` (`transform-covers`) | TRLint.h | Such a view covers a later sibling |
+
 ## Since 0.20 (draft)
 
 | Symbol | Header | Notes |

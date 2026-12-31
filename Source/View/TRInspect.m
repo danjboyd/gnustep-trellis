@@ -120,6 +120,8 @@ static NSDictionary *TRDumpView(NSView *v, TRNode *node)
       NSArray *m = node.matchedConditions;
       if ([m count]) d[@"container"] = @{@"matched": m};
       NSDictionary *o = node.style.otherDeclarations;
+      if (o[@"transform"]) d[@"transform"] = o[@"transform"];
+      if (o[@"transform"] && o[@"transform-origin"]) d[@"transformOrigin"] = o[@"transform-origin"];
       NSString *hex = o[@"background-color"] || o[@"background"] ? TRHexOfColor([[TRBackground of: o] middle]) : nil;
       if (hex) d[@"background"] = hex;
     }

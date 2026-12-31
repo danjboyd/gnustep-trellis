@@ -7,18 +7,19 @@
 
 #import "TRPaintMotion.h"
 #import "TRBoxView.h"
+#import "TRTransform.h"
 
-enum { ChBackground, ChColor, ChBorder, ChOutline = ChBorder + 4, ChOpacity, ChRadius, ChCount = ChRadius + 4 };
+enum { ChBackground, ChColor, ChBorder, ChOutline = ChBorder + 4, ChOpacity, ChTransform, ChRadius, ChCount = ChRadius + 4 };
 
 static NSString *const kNames[ChCount] = {
   @"background-color", @"color", @"border-left-color", @"border-top-color", @"border-right-color", @"border-bottom-color",
-  @"outline-color", @"opacity", @"border-top-left-radius", @"border-top-right-radius", @"border-bottom-right-radius",
+  @"outline-color", @"opacity", @"transform", @"border-top-left-radius", @"border-top-right-radius", @"border-bottom-right-radius",
   @"border-bottom-left-radius" };
 
 typedef struct {
   BOOL on;
   BOOL given;           /* by -animate:changes:, not the style */
-  double from[4], to[4];        /* a colour: red, green, blue (times alpha), alpha */
+  double from[4], to[4];        /* a colour: red, green, blue (times alpha), alpha; a transform: its scales and degrees */
   double back[4];               /* where a change of mind would go back to */
   double part;                  /* 1, or how much of the way a turned one has */
   double start, duration;       /* start is after the delay */
@@ -77,6 +78,13 @@ static BOOL TRPartsOf(NSDictionary *d, int ch, double out[4])
   if (ch >= ChRadius) { out[0] = MAX(0, [d[kNames[ch]] ?: d[@"border-radius"] doubleValue]); return YES; }
   if (ch == ChOpacity) { NSString *o = d[@"opacity"]; out[0] = o ? MAX(0, MIN(1, [o doubleValue])) : 1; return YES; }
   NSString *css = d[kNames[ch]];
+  if (ch == ChTransform)
+    {
+      TRTransform t = { 1, 1, 0 };
+      if (css && !TRTransformFromString(css, &t, NULL)) return NO;
+      out[0] = t.scaleX; out[1] = t.scaleY; out[2] = t.degrees;
+      return YES;
+    }
   NSColor *none = nil;
   if (ch == ChBackground)
     {
@@ -107,6 +115,7 @@ static NSString *TRPartsText(int ch, const double v[4])
 {
   if (ch >= ChRadius) return [NSString stringWithFormat: @"%.3fpx", MAX(0, v[0])];
   if (ch == ChOpacity) return [NSString stringWithFormat: @"%.4f", MAX(0, MIN(1, v[0]))];
+  if (ch == ChTransform) return TRTransformText((TRTransform){ v[0], v[1], v[2] });
   /* A curve may go past its ends. */
   double a = MAX(0, MIN(1, v[3])), k = a > 0.0001 ? 1 / a : 0;
   return [NSString stringWithFormat: @"color(srgb %.5f %.5f %.5f / %.5f)", MAX(0, MIN(1, v[0] * k)), MAX(0, MIN(1, v[1] * k)),

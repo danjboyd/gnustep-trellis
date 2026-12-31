@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.21)
+
+- **Added:** `transform: rotate(5deg) scale(1.05)` with `transform-origin`, in styles, `transition`, `@keyframes`, `@starting-style` and `-animate:changes:completion:`. It's paint only: the layout, the mouse and the keyboard go by where the view is. A view with one is drawn above all the others in its tree; lint `transform-covers` says when that covers a later sibling. docs/agents.md section 5. Test transform.
+
 ## Unreleased (0.20)
 
 - **Added:** drag and drop within a window. `drag-action="dragged:"` on a `<button>`, `<row>`, `<column>` or `<box>` sends a `TRDrag` as a drag begins, changes, ends or is cancelled, with the element's argument, the point in the window and the modifier keys. `draggable="card"` gives an element a kind, and `drop-action="dropped:" drop-types="card"` on another takes it. `reorder-action="moved:"` on an `<each>`, `<virtual>` or `<outline>` with `key=` lets a person move its rows with the mouse, or with Option (Alt) and an arrow; the app changes its model. A drag starts 4 points from the press, and then no click is sent. Escape cancels it, and so does its element or row going away. trellis-lint: `drag`. docs/agents.md, "Dragging". Test drag.

@@ -4,6 +4,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRTransform.h"
 #import "TRMotion.h"
 #import "TRStyle+Internal.h"
 #import "TRRecentCache+Internal.h"
@@ -707,7 +708,7 @@ static NSSet *TRVisualProperties(void)
       @"animation", @"animation-name", @"animation-duration", @"animation-timing-function", @"animation-delay",
       @"animation-iteration-count", @"animation-direction", @"animation-fill-mode", @"animation-play-state",
       @"transition", @"transition-property", @"transition-duration", @"transition-timing-function", @"transition-delay",
-      @"view-transition-name",
+      @"view-transition-name", @"transform", @"transform-origin",
       @"-tr-layout-transition", @"-tr-separators", @"-tr-tint", @"-tr-hatch", @"-tr-pulse", @"-tr-theme-style", @"-tr-max-lines", nil];
   });
   return set;
@@ -1494,6 +1495,12 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
       if (!TRTransitionNameIsValid(v)) return NO;
       _other[p] = v;
       gTRNamesSeen = YES;
+      return YES;
+    }
+  if ([p isEqualToString: @"transform"] || [p isEqualToString: @"transform-origin"])
+    {
+      _other[p] = v;
+      gTRTransformsSeen = YES;
       return YES;
     }
   if ([p isEqualToString: @"transition"] || [p isEqualToString: @"animation"])

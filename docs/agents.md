@@ -539,6 +539,23 @@ font has one (nothing otherwise); in runs it slants if there is none.
   - On GNUstep a box's `opacity` is a veil in the colour behind it, so a fade
     over a picture isn't exact.
   - Lint: `transition` for a property with no values between.
+- **`transform`: turned and scaled** (since 0.21): `transform: rotate(-3deg)
+  scale(1.05)`, about the middle or `transform-origin`.
+
+  ```css
+  .card { transition: transform 150ms ease-out; }
+  .card:hover { transform: scale(1.02); }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  ```
+
+  - Paint only. Nothing beside it moves, and a click lands where the view
+    is, not where it's drawn. So keep a turn or a scale of something with
+    controls small.
+  - It's drawn above all the others in its window, scroll or list row,
+    out of its own box too. Lint `transform-covers` says when that covers a
+    later sibling. Its shadow stays behind, and the outermost box takes none.
+  - `scale(x, y)` with two numbers goes after `rotate()`. No `translate()`
+    (use `inset` or a margin), `skew()`, `matrix()` or 3D.
 - **One change, animated from code** (since 0.16):
 
   ```objc

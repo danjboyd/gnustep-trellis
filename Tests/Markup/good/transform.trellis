@@ -1,0 +1,1 @@
+<column><style>.a { transition: transform 200ms; } .a:hover { transform: rotate(3deg) scale(1.02); } @keyframes turn { to { transform: rotate(1turn); } } .b { animation: turn 2s linear infinite; }</style><box class="a" style="transform-origin: top left"/><box class="b"/></column>

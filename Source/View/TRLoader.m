@@ -25,6 +25,7 @@
 #import "TRDatePicker+Internal.h"
 #import "TRBackground.h"
 #import "TRAsyncImage.h"
+#import "TRTransformOverlay.h"
 #import "TRWrapButton.h"
 #import "TRToggleButton.h"
 #import "TRPopover+Internal.h"
@@ -1430,7 +1431,9 @@ static IMP gTRWindowMakeFirstResponder, gTRViewSetHidden, gTRViewSetNeedsDisplay
 static void TRViewSetNeedsDisplayInRect(id self, SEL _cmd, NSRect r)
 {
   ((void (*)(id, SEL, NSRect))gTRViewSetNeedsDisplayInRect)(self, _cmd, r);
-  if (gTRRingsShown == 0 || NSIsEmptyRect(r) || ![NSThread isMainThread]) return;
+  if (NSIsEmptyRect(r) || ![NSThread isMainThread]) return;
+  if (gTRTransformOverlays > 0) TRTransformMarked(self, r);
+  if (gTRRingsShown == 0) return;
   NSWindow *w = [(NSView *)self window];
   TRFocusRingView *ring = w ? [gTRFocusRings objectForKey: w] : nil;
   NSView *t = ring ? ring->target : nil;

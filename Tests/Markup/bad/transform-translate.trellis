@@ -1,0 +1,2 @@
+<!-- expect: translate() isn't here -->
+<column><box style="transform: translate(4px)"/></column>

@@ -101,6 +101,7 @@ later. 0.15 and later aren't released yet.
 | `DragGesture` | `drag-action=`: began, changed, ended, cancelled | `<button drag-action="dragged:" arg="a1">Agent</button>` | 0.20 |
 | `Stepper` | `<stepper>`, beside what shows the number | `<row style="align-items: center"><label bind="count"/><stepper min="0" max="10" bind-value="count" a11y-label="Count"/></row>` | 0.20 |
 | `AsyncImage` | `<image src="https://...">` or `bind-src=`, with `placeholder=`, `:state(loading)`, `:state(failed)`; the app allows https with `loadsRemoteImages` | `<column><image bind-src="photo" a11y-label="Photo" placeholder="none.png" style="width: 40px; height: 40px"/></column>` | 0.20 |
+| `.scaleEffect`, `.rotationEffect` | `transform: scale() rotate()`, `transform-origin`; clicks go by where the view is | `<column><box style="width: 40px; height: 40px; transform: rotate(5deg) scale(1.1)"/></column>` | 0.21 |
 | `LinearGradient` | `background: linear-gradient(...)` | `<column><box style="height: 40px; background: linear-gradient(to right, #3050c0, transparent)"/></column>` | 0.20 |
 | `.background(.regularMaterial)` | `background: -tr-material(name)`; the theme's pack says how it looks | `<column style="background: -tr-material(sidebar)"><label>Places</label></column>` | 0.20 |
 | `DatePicker` | `<date-picker>`; `show="time"` or `"date-time"` | `<date-picker show="date-time" min="2026-01-01" bind-value="starts" a11y-label="Starts"/>` | 0.20 |
@@ -205,7 +206,6 @@ several apps.
 |---|---|
 | **`Shape`, `Path`, `Canvas` to draw in, Swift Charts** | A view of your own with `-drawRect:`, sized by `-trellisSizeForWidth:` |
 | **`RadialGradient`, `AngularGradient`, `.blur`, `.mask`** | An image, or a view of your own. A material (`-tr-material()`) blurs nothing |
-| **`.scaleEffect`, `.rotationEffect`** | None: Trellis has no `transform` |
 | **`.spring`** | `cubic-bezier()` |
 | **`.contentTransition`** (rolling numbers) | None |
 

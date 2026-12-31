@@ -13,6 +13,7 @@
 #import "TRPopover.h"
 #import "TRTransition.h"
 #import "TRPaintMotion.h"
+#import "TRTransformOverlay.h"
 #import "TRNamedMotion.h"
 #import "TRLayoutAction.h"
 #import "TRToolTip.h"
@@ -2192,6 +2193,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSMapTable *_shown;                       /* view -> TRStyle, a copy */
   NSDictionary *_paint;
   NSMutableArray<TRPaintMotion *> *_motions;
+  TRTransformOverlay *_turned;    /* a tree root: what draws its views with a transform */
   NSMapTable *_glideFrom;                   /* view -> where the running glide began */
   NSHashTable *_glideViews;                 /* the views whose own style asks for the next one */
   TRTransitionItem *_glide;
@@ -2977,13 +2979,76 @@ static void TREachRoot(NSView *v, void (^work)(TRBoxView *root))
     {
       NSDictionary *own = (v == self ? _node : [holder nodeForSubview: v]).style.otherDeclarations;
       if (box) [(TRBoxView *)v tr_setPaint: nil]; else TRApplyTextStyle(v, own);
+      if (v != self) [self tr_turn: v style: own];
       return NO;
     }
   NSDictionary *now = (v == self ? _node : [holder nodeForSubview: v]).style.otherDeclarations;
   NSDictionary *d = [m declarations: now at: clock];
   if (box) [(TRBoxView *)v tr_setPaint: d];
   else TRApplyTextStyle(v, d ?: now);
+  if (v != self) [self tr_turn: v style: d ?: now];
   return ![m isEmpty];
+}
+
+- (TRTransformOverlay *)tr_turnedOverlay { return _turned; }
+
+/* transform: the overlay above everything in this tree, under its veil. */
+- (void)tr_showTurned
+{
+  if (_turned == nil) _turned = [[TRTransformOverlay alloc] initWithFrame: [self bounds]];
+#ifndef GNUSTEP
+  return;      /* it sets layers, and isn't shown */
+#endif
+  [_turned setFrame: [self bounds]];
+  NSArray *subs = [self subviews];
+  NSUInteger i = [subs count];
+  while (i > 0 && [subs[i - 1] conformsToProtocol: @protocol(TRUnmanagedSubview)] && subs[i - 1] != _turned) i--;
+  if (i > 0 && subs[i - 1] == _turned) return;
+  if (i < [subs count]) [self addSubview: _turned positioned: NSWindowBelow relativeTo: subs[i]];
+  else [self addSubview: _turned positioned: NSWindowAbove relativeTo: nil];
+}
+
+- (void)tr_hideTurned
+{
+  if (_turned == nil) return;
+  [_turned setAll: @[]];
+  [_turned removeFromSuperview];
+  _turned = nil;
+  [self setNeedsDisplay: YES];
+}
+
+- (void)tr_turn:(NSView *)v style:(NSDictionary *)d
+{
+  if (!gTRTransformsSeen) return;
+  TRTransformed *o = [v isHiddenOrHasHiddenAncestor] ? nil : [TRTransformed view: v style: d];
+  if (o == nil && _turned == nil) return;
+  if (_turned == nil) [self tr_showTurned];
+  [_turned set: o for: v];
+  if ([_turned count] == 0) [self tr_hideTurned];
+}
+
+- (void)tr_collectTurned:(NSMutableArray *)out
+{
+  for (TRNode *c in _node.children)
+    {
+      NSView *v = c.context;
+      if (v == nil || [v isHidden] || c.hidden || c.style.display == TRDisplayNone) continue;
+      BOOL box = [v isKindOfClass: [TRBoxView class]];
+      TRTransformed *o = [TRTransformed view: v style: box ? [(TRBoxView *)v tr_paint] : c.style.otherDeclarations];
+      if (o) [out addObject: o];
+      if (box) [(TRBoxView *)v tr_collectTurned: out];
+    }
+}
+
+/* After a layout: the views that have one now, and where they are. */
+- (void)tr_syncTurned
+{
+  if (!gTRTransformsSeen) return;
+  NSMutableArray *all = [NSMutableArray array];
+  [self tr_collectTurned: all];
+  if ([all count] == 0) { [self tr_hideTurned]; return; }
+  [self tr_showTurned];
+  [_turned setAll: all];
 }
 
 /* Whether any of them still changes by itself, in a window that shows. */
@@ -4195,6 +4260,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   _glideViews = nil;
   if (gTRLayoutActions) TRLayoutActionPlaced(self, [self frame]);   /* the outermost, or a pane */
   if (gTRToolTips) TRToolTipPlaced(self);
+  [self tr_syncTurned];
   if (_motions)
     {
       [self tr_stepPaintAt: TRAnimationNow() everything: YES];

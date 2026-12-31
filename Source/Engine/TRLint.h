@@ -37,6 +37,9 @@ TR_EXTERN TRLintRule const TRLintRuleOverflow;
 TR_EXTERN TRLintRule const TRLintRuleOffscreen;
 TR_EXTERN TRLintRule const TRLintRuleLowContrast;
 TR_EXTERN TRLintRule const TRLintRuleTouchTarget;
+/* A view with a transform is drawn over a later sibling it reaches, which
+   without one would be over it. Since 0.21. */
+TR_EXTERN TRLintRule const TRLintRuleTransformCovers;
 /* A <split> pane with a margin, which the split ignores (since 0.13). */
 TR_EXTERN TRLintRule const TRLintRuleSplitPaneMargin;
 /* A shown <split> pane that got no room (since 0.13.1). */

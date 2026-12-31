@@ -257,7 +257,7 @@ TRMotionKind TRMotionKindOf(NSString *p)
     paint = [NSSet setWithObjects: @"background", @"background-color", @"color", @"opacity", @"outline", @"outline-color",
       @"border-color", @"border-left-color", @"border-top-color", @"border-right-color", @"border-bottom-color",
       @"border-radius", @"border-top-left-radius", @"border-top-right-radius", @"border-bottom-right-radius",
-      @"border-bottom-left-radius", @"border", @"border-left", @"border-top", @"border-right", @"border-bottom", nil];
+      @"border-bottom-left-radius", @"border", @"border-left", @"border-top", @"border-right", @"border-bottom", @"transform", nil];
     layout = [NSSet setWithObjects: @"width", @"height", @"min-width", @"min-height", @"max-width", @"max-height",
       @"inline-size", @"block-size", @"min-inline-size", @"min-block-size", @"max-inline-size", @"max-block-size",
       @"flex", @"flex-basis", @"flex-grow", @"flex-shrink", @"gap", @"row-gap", @"column-gap", @"inset", @"left", @"top",

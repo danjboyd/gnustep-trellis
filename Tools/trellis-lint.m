@@ -20,6 +20,7 @@
 #import "TRLint.h"
 #import "TRMarkup.h"
 #import "TRGradient.h"
+#import "TRTransform.h"
 #import "TRMarkup+Internal.h"
 #import "TRStyle.h"
 #import "TRElementSchema.h"
@@ -720,7 +721,7 @@ static void TRLintAnimations(TRMarkupDocument *doc, NSString *path)
         }
       if ([said count])
         TRReport([NSString stringWithFormat: @"%@:%@", path, frames[name][2]], @"warning", @"animation", [NSString stringWithFormat:
-          @"@keyframes %@: %@ does nothing there: only colours, opacity and border-radius do", name,
+          @"@keyframes %@: %@ does nothing there: only colours, opacity, border-radius and transform do", name,
           [[[said allObjects] sortedArrayUsingSelector: @selector(compare:)] componentsJoinedByString: @", "]]);
     }
   for (TRMarkupElement *e in [doc allElements])
@@ -748,6 +749,23 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
       static NSSet *boxes;
       if (boxes == nil) boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"nav-stack", @"nav-page", nil]
                                   setByAddingObjectsFromSet: TRRoleElementNames()];
+      /* transform: what's wrong with one. */
+      for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+        for (NSString *decl in [m.declarations componentsSeparatedByString: @";"])
+          {
+            NSString *t = [decl stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]], *why = nil;
+            if ([[t lowercaseString] hasPrefix: @"transform-origin:"])
+              {
+                NSString *o = TRValueWithProperties([t substringFromIndex: 17], [doc customPropertiesForElement: e]);
+                if (o && !TRTransformOrigin(o, 1, 1, NULL, NULL))
+                  TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"error", @"transform",
+                           [NSString stringWithFormat: @"transform-origin:%@: one or two of left, right, top, bottom, center, px and %%", o]);
+              }
+            if (![[t lowercaseString] hasPrefix: @"transform:"]) continue;
+            NSString *v = TRValueWithProperties([t substringFromIndex: 10], [doc customPropertiesForElement: e]);
+            if (v && !TRTransformFromString([v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]], NULL, &why))
+              TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"error", @"transform", why);
+          }
       /* A gradient or a material: what's wrong with it, and where only a
          colour can be drawn. */
       NSMutableArray *backs = [NSMutableArray array];
@@ -795,7 +813,7 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
       for (TRTransitionItem *it in TRTransitionItems(moves))
         if (![it->property isEqualToString: @"all"] && TRMotionKindOf(it->property) == TRMotionNone)
           TRReport(where, @"warning", @"transition", [NSString stringWithFormat:
-            @"<%@> transition: %@ changes at once: colours, opacity, border-radius, sizes, margins, padding, gaps and insets have values between",
+            @"<%@> transition: %@ changes at once: colours, opacity, border-radius, transform, sizes, margins, padding, gaps and insets have values between",
             e.name, it->property]);
       if ([found count] == 0) continue;
       TRReport(where, @"warning", @"unsupported", [NSString stringWithFormat:

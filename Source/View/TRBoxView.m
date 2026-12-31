@@ -1748,6 +1748,8 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
    narrow a popup goes. */
 extern BOOL TRCellWrapsText(NSCell *cell);
 extern CGFloat TRPopUpMinWidth(NSPopUpButtonCell *cell, CGFloat natural);
+/* ...and the room text takes, its indents included. */
+extern NSSize TRTextSize(NSAttributedString *as, CGFloat width);
 
 - (TRSize)sizeOfCell:(NSCell *)cell available:(TRSize)available widthMode:(TRMeasureMode)wm
 {
@@ -1768,10 +1770,9 @@ extern CGFloat TRPopUpMinWidth(NSPopUpButtonCell *cell, CGFloat natural);
           NSAttributedString *as = [cell attributedStringValue];
           if ([as length] > 0)
             {
-              NSRect one = [as boundingRectWithSize: NSMakeSize(100000, 100000)
-                                            options: NSStringDrawingUsesLineFragmentOrigin];
-              _insets = NSMakeSize(MAX(0, _natural.width - ceil(NSWidth(one))),
-                                   MAX(0, _natural.height - ceil(NSHeight(one))));
+              NSSize one = TRTextSize(as, 100000);
+              _insets = NSMakeSize(MAX(0, _natural.width - ceil(one.width)),
+                                   MAX(0, _natural.height - ceil(one.height)));
               _text = as;
             }
         }
@@ -1785,14 +1786,13 @@ extern CGFloat TRPopUpMinWidth(NSPopUpButtonCell *cell, CGFloat natural);
         if (textW >= _spans[i].lo && textW <= _spans[i].hi) { hit = i; break; }
       if (hit < 0)
         {
-          NSRect r = [_text boundingRectWithSize: NSMakeSize(textW, 100000)
-                                         options: NSStringDrawingUsesLineFragmentOrigin];
+          NSSize r = TRTextSize(_text, textW);
           int n = MIN(_spanCount, 7);
           memmove(&_spans[1], &_spans[0], n * sizeof(_spans[0]));
-          _spans[0].lo = NSWidth(r);
+          _spans[0].lo = r.width;
           _spans[0].hi = textW;
-          _spans[0].size = NSMakeSize(MIN(ceil(NSWidth(r)) + _insets.width, _natural.width),
-                                      ceil(NSHeight(r)) + _insets.height);
+          _spans[0].size = NSMakeSize(MIN(ceil(r.width) + _insets.width, _natural.width),
+                                      ceil(r.height) + _insets.height);
           _spanCount = n + 1;
           hit = 0;
         }

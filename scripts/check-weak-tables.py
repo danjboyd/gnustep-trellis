@@ -14,8 +14,10 @@ entry is the runtime's weak reference record, not the object. Measured with
   enumerating the strong side of a map                    ok          ok
   lookup, count, add, remove, removeAll                   ok          ok
 
-libs-base master reads the slot properly since 7aefe057dd (2026-07-27).
-Until the oldest base Trellis supports has that, walk with allObjects.
+libs-base has fixed this since 7aefe057dd (2026-07-27; its parent still
+crashes), but for one case: for-in over a map with strong keys and weak values
+still hands out the keys of freed values, and looking one up inside the loop
+crashed on master at 7a3506e7c0 (2026-12-31). So walk with allObjects.
 
 A line that is safe (it walks the strong side) says why:
     /* weak-table ok: the values are strong */

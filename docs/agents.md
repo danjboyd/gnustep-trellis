@@ -700,6 +700,9 @@ up to 1.31.1, `for (x in table)` over an `NSHashTable` or `NSMapTable` with a
 weak side can crash once a member has been freed, and `anyObject`, an enumerator
 over the weak side, or `dictionaryRepresentation` with weak keys crashes even
 when nothing has. Looking up, counting, adding and removing are safe, and so is
-enumerating a map's strong side. GNUstep's master has the fix (libs-base
-7aefe057dd, July 2026); keep to `allObjects` until the oldest base you support
-has it. In Trellis's own code `make check` refuses the others.
+enumerating a map's strong side. GNUstep's master has fixed most of this
+(libs-base 7aefe057dd, July 2026), but not `for (key in map)` over strong keys
+and weak values: that still hands out the keys of freed values. Keep to
+`allObjects` until the oldest base you support has the fix; for such a map, use
+`[[map keyEnumerator] allObjects]`. In Trellis's own code `make check` refuses
+the unsafe walks.

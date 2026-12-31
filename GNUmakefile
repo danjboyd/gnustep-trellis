@@ -72,6 +72,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRSlider.m \
 	Source/View/TRTableView.m \
 	Source/View/TRSwitch.m \
+	Source/View/TRSurfaceStyle.m \
 	Source/View/TRWrapButton.m \
 	Source/View/TRToggleButton.m \
 	Source/View/TRTabView.m \
@@ -79,6 +80,7 @@ libTrellis_OBJC_FILES = \
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
 libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h TRTabArea.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRSurfaceStyle.h TRWrapButton.h TRGesture.h TRTabView.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -192,6 +194,8 @@ check:: all
 	@for p in Resources/Packs/*/roles.trellis; do $(LINT) $$p > obj/pack-lint.log 2>&1 || { cat obj/pack-lint.log; echo "PACKLINT FAIL: $$p"; exit 1; }; done
 	@$(LINT) Tests/Markup/role-packs/bad-pack.trellis > obj/pack-lint.log 2>&1 && { echo "PACKLINT FAIL: a bad pack linted clean"; exit 1; } || true
 	@grep -q "4 error(s)" obj/pack-lint.log || { cat obj/pack-lint.log; echo "PACKLINT FAIL: the bad pack's four mistakes"; exit 1; }
+	@$(LINT) Tests/Markup/role-packs/newer-pack.trellis > obj/pack-lint.log 2>&1 || { cat obj/pack-lint.log; echo "PACKLINT FAIL: a pack with a newer Trellis's names has errors"; exit 1; }
+	@test "$$(grep -c 'pack-unknown' obj/pack-lint.log)" = 4 || { cat obj/pack-lint.log; echo "PACKLINT FAIL: a newer pack's four unknown names should be warnings"; exit 1; }
 	@echo "PACKLINT OK"
 	@echo "== pkg-config: install to a scratch folder, build from the .pc flags"
 	@scripts/check-pkgconfig.sh
@@ -411,6 +415,18 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/flat-press.m -o obj/gui-tests/flat-press $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-bench.m -o obj/gui-tests/canvas-bench $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header.m -o obj/gui-tests/header $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-bar.m -o obj/gui-tests/header-bar $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-kinds.m -o obj/gui-tests/header-kinds $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-overflow.m -o obj/gui-tests/header-overflow $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-narrow.m -o obj/gui-tests/header-narrow $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-keep-primaries.m -o obj/gui-tests/header-keep-primaries $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-search-shrink.m -o obj/gui-tests/header-search-shrink $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-search-overflow.m -o obj/gui-tests/header-search-overflow $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-search-keys.m -o obj/gui-tests/header-search-keys $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-presentation.m -o obj/gui-tests/header-presentation $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-overflow-route.m -o obj/gui-tests/header-overflow-route $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-scroll.m -o obj/gui-tests/focus-scroll $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/surface-style.m -o obj/gui-tests/surface-style $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast.m -o obj/gui-tests/toast $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/toast-overpaint.m -o obj/gui-tests/toast-overpaint $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog.m -o obj/gui-tests/dialog $(GUI_TEST_LIBS)
@@ -469,6 +485,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-setframe.m -o obj/gui-tests/tab-setframe $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-area.m -o obj/gui-tests/tab-area $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-reorder.m -o obj/gui-tests/tab-reorder $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/pack-newer.m -o obj/gui-tests/pack-newer $(GUI_TEST_LIBS)
 	@echo "== view checks (headless)"
 	@export LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH; status=0; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/size-for-width > obj/gui-tests/hook.log 2>&1 || status=1; \
@@ -731,6 +748,39 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/disabled > obj/gui-tests/disabled.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/disabled.log; then echo "DISABLED FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/disabled.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-bar > obj/gui-tests/header-bar.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-bar.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-kinds > obj/gui-tests/header-kinds.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-kinds.log | grep -E "^FAIL|HEADERKINDS"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-overflow > obj/gui-tests/header-overflow.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-overflow.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-narrow > obj/gui-tests/header-narrow.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-narrow.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-keep-primaries > obj/gui-tests/header-keep-primaries.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-keep-primaries.log | grep -E "^FAIL|HEADERKEEP"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-search-shrink > obj/gui-tests/header-search-shrink.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-search-shrink.log | grep -E "^FAIL|HEADERSHRINK"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-search-overflow > obj/gui-tests/header-search-overflow.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-search-overflow.log | grep -E "^FAIL|HEADERSEARCHMENU"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-search-keys > obj/gui-tests/header-search-keys.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-search-keys.log | grep -E "^FAIL|^UNSUP|HEADERSEARCHKEYS"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-search-keys -GSScaleFactor 2 > obj/gui-tests/header-search-keys-2x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-search-keys-2x.log | grep -E "^FAIL|^UNSUP|HEADERSEARCHKEYS"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-search-keys -GSScaleFactor 1.5 > obj/gui-tests/header-search-keys-15x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-search-keys-15x.log | grep -E "^FAIL|^UNSUP|HEADERSEARCHKEYS"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-presentation > obj/gui-tests/header-presentation.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-presentation.log | grep -E "^FAIL|HEADERPRESENTATION"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-presentation -GSScaleFactor 2 > obj/gui-tests/header-presentation-2x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-presentation-2x.log | grep -E "^FAIL|HEADERPRESENTATION"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-presentation -GSScaleFactor 1.5 > obj/gui-tests/header-presentation-15x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-presentation-15x.log | grep -E "^FAIL|HEADERPRESENTATION"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-overflow-route > obj/gui-tests/header-overflow-route.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-overflow-route.log | grep -E "^FAIL|HEADEROVERFLOWROUTE"; \
+	  grep -q '^HEADEROVERFLOWROUTE OK' obj/gui-tests/header-overflow-route.log || status=1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-scroll > obj/gui-tests/focus-scroll.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/focus-scroll.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/surface-style > obj/gui-tests/surface-style.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/surface-style.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/fold-slide > obj/gui-tests/fold-slide.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/fold-slide.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/dialog-transient > obj/gui-tests/dialog-transient.log 2>&1 || status=1; \
@@ -931,6 +981,9 @@ check-gui:: all
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-reorder 2>&1 | head -c 30000 > obj/gui-tests/tab-reorder.log; \
 	  grep -q "^TABREORDER OK" obj/gui-tests/tab-reorder.log || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/tab-reorder.log | grep -E "^FAIL|^UNSUPPORTED|^TABREORDER"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/pack-newer 2>&1 | head -c 20000 > obj/gui-tests/pack-newer.log; \
+	  grep -q "^PACKNEWER OK" obj/gui-tests/pack-newer.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/pack-newer.log | grep -E "^FAIL|^UNSUPPORTED|^PACKNEWER"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-setframe 2>&1 | head -c 20000 > obj/gui-tests/tab-setframe.log; \
 	  grep -q "^TABSETFRAME OK" obj/gui-tests/tab-setframe.log || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/tab-setframe.log | grep -E "^FAIL|^UNSUPPORTED|^TABSETFRAME"; \

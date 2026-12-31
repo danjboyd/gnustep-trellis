@@ -1402,6 +1402,62 @@ void TRFocusRingRedrawOver(NSView *v)
    -makeFirstResponder: and the hiding of the view it's on too. */
 static IMP gTRWindowMakeFirstResponder, gTRViewSetHidden, gTRViewSetNeedsDisplayInRect;
 
+/* Keyboard focus follows into view (aimanager-next-windows: Tab went to a
+   card's run buttons scrolled out of sight, and nothing moved). Set while
+   the window moves along the key-view loop (Tab, Shift-Tab): only then
+   does a new first responder scroll into view; a click or the app's own
+   -makeFirstResponder: scrolls nothing. */
+static int gTRKeyViewMove;
+static IMP gTRSelectNext, gTRSelectPrevious, gTRSelectFollowing, gTRSelectPreceding;
+static void TRSelectNext(id self, SEL _cmd, id sender)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, id))gTRSelectNext)(self, _cmd, sender); gTRKeyViewMove--; }
+static void TRSelectPrevious(id self, SEL _cmd, id sender)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, id))gTRSelectPrevious)(self, _cmd, sender); gTRKeyViewMove--; }
+static void TRSelectFollowing(id self, SEL _cmd, NSView *v)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, NSView *))gTRSelectFollowing)(self, _cmd, v); gTRKeyViewMove--; }
+static void TRSelectPreceding(id self, SEL _cmd, NSView *v)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, NSView *))gTRSelectPreceding)(self, _cmd, v); gTRKeyViewMove--; }
+
+/* The control and its ring, with 8pt round them, into view in every scroll
+   it's in, innermost first, each only as far as needed. A scroll made
+   here isn't Trellis's own, so a follow="end" scroll stops following. */
+static void TRScrollFocusIntoView(NSView *v)
+{
+  if (v == nil || [v window] == nil) return;
+  NSRect r = [v bounds];
+  if ([v superview]) r = NSUnionRect(r, [v convertRect: TRFocusRingFrame(v) fromView: [v superview]]);
+  r = NSInsetRect(r, -8, -8);
+  for (NSView *a = [v superview]; a != nil; a = [a superview])
+    {
+      if (![a isKindOfClass: [NSClipView class]]) continue;
+      NSClipView *cv = (NSClipView *)a;
+      NSView *doc = [cv documentView];
+      if (doc == nil || !(v == doc || [v isDescendantOf: doc])) continue;
+      /* A virtual box brings its focused item in itself, item by item;
+         scrolling further realizes others under its Tab walk. */
+      static Class virt;
+      if (virt == Nil) virt = NSClassFromString(@"TRVirtualBox");
+      if (virt != Nil && [[cv superview] isKindOfClass: virt]) continue;
+      NSRect b = [cv bounds], want = [cv convertRect: r fromView: v], df = [doc frame];
+      NSPoint p = b.origin;
+      /* The near edge wins when it can't all fit. */
+      if (NSMaxX(want) > NSMaxX(b)) p.x += NSMaxX(want) - NSMaxX(b);
+      if (NSMinX(want) < p.x) p.x = NSMinX(want);
+      if (NSMaxY(want) > p.y + NSHeight(b)) p.y = NSMaxY(want) - NSHeight(b);
+      if (NSMinY(want) < p.y) p.y = NSMinY(want);
+      /* In range: the content's start to its end less the viewport. */
+      p.x = MAX(NSMinX(df), MIN(p.x, NSMaxX(df) - NSWidth(b)));
+      p.y = MAX(NSMinY(df), MIN(p.y, NSMaxY(df) - NSHeight(b)));
+      /* Less than a point is rounding (a fractional scale), not out of view. */
+      if (fabs(p.x - b.origin.x) < 1) p.x = b.origin.x;
+      if (fabs(p.y - b.origin.y) < 1) p.y = b.origin.y;
+      if (NSEqualPoints(p, b.origin)) continue;
+      [cv scrollToPoint: p];
+      if ([[cv superview] isKindOfClass: [NSScrollView class]])
+        [(NSScrollView *)[cv superview] reflectScrolledClipView: cv];
+    }
+}
+
 /* gnustep-gui redraws an opaque view alone, not the siblings over it: a
    view inside the focused one that repainted itself (Mail's message
    view, reaching the edge of a focused box) covered the ring there, the
@@ -1422,6 +1478,11 @@ static void TRViewSetNeedsDisplayInRect(id self, SEL _cmd, NSRect r)
 static BOOL TRWindowMakeFirstResponder(id self, SEL _cmd, NSResponder *r)
 {
   BOOL ok = ((BOOL (*)(id, SEL, NSResponder *))gTRWindowMakeFirstResponder)(self, _cmd, r);
+  /* Not the field editor a text field puts in (that would scroll the
+     field's own text): the field itself comes through here first. */
+  if (ok && gTRKeyViewMove > 0 && [r isKindOfClass: [NSView class]]
+      && !([r isKindOfClass: [NSText class]] && [(NSText *)r isFieldEditor]))
+    TRScrollFocusIntoView((NSView *)r);
   if ([gTRFocusRings objectForKey: self] != nil || [self isKeyWindow]) TRUpdateFocusRing(self);
   return ok;
 }
@@ -1444,6 +1505,17 @@ static void TRViewSetHidden(id self, SEL _cmd, BOOL hidden)
   Method mfr = class_getInstanceMethod([NSWindow class], @selector(makeFirstResponder:));
   if (mfr && gTRWindowMakeFirstResponder == NULL)
     gTRWindowMakeFirstResponder = method_setImplementation(mfr, (IMP)TRWindowMakeFirstResponder);
+  struct { SEL sel; IMP *orig; IMP repl; } km[] = {
+    { @selector(selectNextKeyView:), &gTRSelectNext, (IMP)TRSelectNext },
+    { @selector(selectPreviousKeyView:), &gTRSelectPrevious, (IMP)TRSelectPrevious },
+    { @selector(selectKeyViewFollowingView:), &gTRSelectFollowing, (IMP)TRSelectFollowing },
+    { @selector(selectKeyViewPrecedingView:), &gTRSelectPreceding, (IMP)TRSelectPreceding },
+  };
+  for (size_t i = 0; i < sizeof km / sizeof km[0]; i++)
+    {
+      Method m = class_getInstanceMethod([NSWindow class], km[i].sel);
+      if (m && *km[i].orig == NULL) *km[i].orig = method_setImplementation(m, km[i].repl);
+    }
   Method sh = class_getInstanceMethod([NSView class], @selector(setHidden:));
   if (sh && gTRViewSetHidden == NULL) gTRViewSetHidden = method_setImplementation(sh, (IMP)TRViewSetHidden);
   Method nd = class_getInstanceMethod([NSView class], @selector(setNeedsDisplayInRect:));
@@ -4310,6 +4382,14 @@ static BOOL TRScreenFontsNow(void)
 @end
 #endif
 
+/* The name of an icon-only More menu that has none of its own: the
+   string the action bar's More segment uses, looked up in Trellis's
+   Localizable.strings when an app or bundle supplies one. */
+static NSString *TRHeaderMoreName(void)
+{
+  return [[NSBundle bundleForClass: [TRWindowHeader class]] localizedStringForKey: @"More" value: @"More" table: nil];
+}
+
 @implementation TRLoader
 
 /* The element's white-space, as its unconditional rules and style set it
@@ -5973,6 +6053,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         {
           NSImage *img = TRIconSharedImage(a[@"icon"], 16, TRIconRightToLeft(e));
           if (img) [[mb itemAtIndex: 0] setImage: img];
+          /* Which icon (a header's more menu hosts the overflow). */
+          [[mb itemAtIndex: 0] setRepresentedObject: [@"tr-icon:" stringByAppendingString: a[@"icon"]]];
           /* Icon only: the icon alone, as GNOME's and WinUI's icon menu
              buttons (no title, no arrow). */
           if ([a[@"title"] ?: text ?: @"" length] == 0)
@@ -7280,7 +7362,9 @@ void TRUpdateThemeTokens(void)
       [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
       [wrap addSubview: cv];
       if (![self applyStylesOf: c toView: cv inBox: wrap document: doc error: error]) return nil;
-      if (isSearch && [[TRRolePack headerSearchForActiveTheme] isEqualToString: @"button"])
+      NSString *hsMode = isSearch ? [TRRolePack headerSearchForActiveTheme] : nil;
+      BOOL hsAuto = [hsMode isEqualToString: @"auto"] && [c.attributes[@"slot"] isEqualToString: @"center"];
+      if (isSearch && ([hsMode isEqualToString: @"button"] || hsAuto))
         {
           /* A search button in the field's place; the field (still the
              app's outlet, same action and bindings) opens under it. */
@@ -7298,8 +7382,20 @@ void TRUpdateThemeTokens(void)
           TRBoxView *bw = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 40, 30)];
           [bw setStyleDeclarations: @"flex-direction: row; align-items: center"];
           [bw addSubview: sb];
-          if ([hcss length]) [bw setStyleDeclarations: TRResolveVars(hcss, doc, c) forSubview: sb];
+          /* A pack can style the folded search button on its own (since
+             0.14.2; cromatic-theme): <kind element="header-button"
+             name="search">, over the header-button look. */
+          NSString *scss = TRKindCSS(@"header-button", @"search");
+          NSString *sbord = TRKindDirective(@"header-button", @"search", @"bordered");
+          if (sbord) [sb setBordered: TRYes(sbord)];
+          NSString *both = [hcss length] && [scss length] ? [NSString stringWithFormat: @"%@;%@", hcss, scss] : ([scss length] ? scss : hcss);
+          if ([both length]) [bw setStyleDeclarations: TRResolveVars(both, doc, c) forSubview: sb];
+          [sb tr_setAccessibilityLabel: @"Search"];
           [h addItem: bw kind: @"search-button" slot: c.attributes[@"slot"]];
+          if (!hsAuto) continue;
+          /* auto: the field is an item too; the header bar shows whichever fits. */
+          h.searchAuto = YES;
+          [h addItem: wrap kind: @"search" slot: c.attributes[@"slot"]];
           continue;
         }
       if ([cv isKindOfClass: [NSButton class]])
@@ -7326,10 +7422,21 @@ void TRUpdateThemeTokens(void)
           if ([hcss length]) [wrap setStyleDeclarations: TRResolveVars(hcss, doc, c) forSubview: cv];
         }
       NSString *slot = c.attributes[@"slot"];
-      if (slot && ![slot isEqualToString: @"end"])
+      if (slot && ![@[ @"title", @"start", @"center", @"end" ] containsObject: slot])
         {
-          if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"slot=\"%@\" in <window-header>: use end", slot);
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"slot=\"%@\" in <window-header>: use title, start, center or end", slot);
           return nil;
+        }
+      /* An icon-only More menu with no name of the author's (title,
+         a11y-label, tooltip): "More", its accessible name and tooltip,
+         as the action bar's own More segment. */
+      if ([c.attributes[@"icon"] isEqualToString: @"more"] && [cv isKindOfClass: [NSPopUpButton class]]
+          && [[cv tr_accessibilityLabel] length] == 0 && [[cv toolTip] length] == 0 && [c.attributes[@"title"] length] == 0
+          && ([(NSPopUpButton *)cv numberOfItems] == 0 || [[[(NSPopUpButton *)cv itemAtIndex: 0] title] length] == 0))
+        {
+          NSString *more = TRHeaderMoreName();
+          [cv tr_setAccessibilityLabel: more];
+          [cv setToolTip: more];
         }
       [h addItem: wrap kind: isSearch ? @"search" : isSwitcher ? @"view-switcher" : (c.attributes[@"kind"] ?: @"secondary") slot: slot];
     }

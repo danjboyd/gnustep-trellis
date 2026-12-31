@@ -506,15 +506,30 @@ static void TRLintRolePack(TRMarkupDocument *doc, NSString *path)
                   @"<theme-tokens>: %@ has no value (the loader drops it)", d[0]]);
             }
         }
+      if ([c.name isEqualToString: @"inherit"])
+        for (NSString *r in [[NSString stringWithFormat: @"%@,%@", c.attributes[@"roles"] ?: @"", c.attributes[@"role"] ?: @""]
+                              componentsSeparatedByString: @","])
+          {
+            NSString *t = [r stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if ([t length] && ![TRRoleElementNames() containsObject: t])
+              TRReport(where, @"warning", @"pack-unknown", [NSString stringWithFormat:
+                @"<inherit> names \"%@\", not a role in this Trellis: the loader skips it", t]);
+          }
       if ([c.name isEqualToString: @"kind"] && (![c.attributes[@"element"] length] || ![c.attributes[@"name"] length]))
         TRReport(where, @"error", @"role-pack",
                  @"<kind> needs element= and name= (<kind element=\"button\" name=\"primary\">declarations</kind>)");
       if ([c.name isEqualToString: @"component"])
         {
           NSString *n = c.attributes[@"name"] ?: @"";
-          if (![TRRoleElementNames() containsObject: n])
-            TRReport(where, @"error", @"role-pack", [NSString stringWithFormat:
-              @"<component name=\"%@\"> in a role pack: not a role (trellis-lint --print-roles lists them)", n]);
+          if ([n length] == 0)
+            TRReport(where, @"error", @"role-pack", @"<component> in a role pack needs name=");
+          else if (![TRRoleElementNames() containsObject: n])
+            {
+              /* The loader skips it and loads the rest (since 0.14.2). */
+              TRReport(where, @"warning", @"pack-unknown", [NSString stringWithFormat:
+                @"<component name=\"%@\">: not a role in this Trellis, so the loader skips it (trellis-lint --print-roles lists them)", n]);
+              continue;
+            }
           NSMutableArray *stack = [NSMutableArray arrayWithArray: c.children];
           while ([stack count])
             {
@@ -602,8 +617,26 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRMarkupDocument *doc = [TRMarkupDocument documentWithContentsOfFile: path error: &err];
   if (doc == nil)
     {
-      TRReport(path, @"error", @"syntax", [err localizedDescription]);
-      return;
+      /* A role pack that names a property or --tr-* token this Trellis
+         doesn't know still loads, without it (TRReadablePackSource): a
+         warning per name, then the rest is checked. */
+      NSString *source = [NSString stringWithContentsOfFile: path encoding: NSUTF8StringEncoding error: NULL];
+      NSMutableArray<NSString *> *skipped = [NSMutableArray array];
+      if (source && [source rangeOfString: @"<components"].location != NSNotFound)
+        {
+          NSString *readable = TRReadablePackSource(source, path, skipped);
+          NSError *e2 = nil;
+          if ([skipped count]) doc = [TRMarkupDocument documentWithString: readable name: path error: &e2];
+          if (doc)
+            for (NSString *what in skipped)
+              TRReport(path, @"warning", @"pack-unknown", [NSString stringWithFormat:
+                @"%@ isn't known to this Trellis: the loader drops what uses it and loads the rest of the pack", what]);
+        }
+      if (doc == nil)
+        {
+          TRReport(path, @"error", @"syntax", [err localizedDescription]);
+          return;
+        }
     }
   /* Ids are unique per scope: the main tree, and each template or pack
      component (their copies are separate trees). A component is a scope

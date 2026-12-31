@@ -1,0 +1,2 @@
+<!-- expect: with no action= -->
+<row><button key="s">Save</button></row>

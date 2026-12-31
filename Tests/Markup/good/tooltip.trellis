@@ -1,0 +1,1 @@
+<column><button action="go:" tooltip="Send it now">Send</button><each items="rows" key="id"><row bind-tooltip="why"><label bind="name"/></row></each></column>

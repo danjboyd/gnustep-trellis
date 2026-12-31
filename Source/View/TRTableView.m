@@ -181,10 +181,9 @@ static NSString *TRCellStyle(TRTableColumn *c)
              tooltip and the accessible name. */
           TRIconImageView *ic = [[TRIconImageView alloc] initWithFrame: NSMakeRect(0, 0, 14, 14)];
           ic.iconName = c.iconName;
-          [ic setToolTip: c.title];
           ic.tr_accessibilityLabel = c.title;
           [hc addSubview: ic style: @"width: 14px; height: 14px; flex-shrink: 0"];
-          [hc setToolTip: c.title];
+          hc.tr_toolTip = c.title;
           t = nil;
         }
       [t setFont: [NSFont boldSystemFontOfSize: [NSFont smallSystemFontSize]]];
@@ -202,7 +201,7 @@ static NSString *TRCellStyle(TRTableColumn *c)
           __weak TRTableView *weakSelf = self;
           NSString *ident = c.identifier;
           [hc tr_setClickTarget: nil handler: ^{ [weakSelf tr_headerClicked: ident]; }];
-          if ([c.iconName length] == 0) [hc setToolTip: [NSString stringWithFormat: @"Sort by %@", c.title]];
+          if ([c.iconName length] == 0) hc.tr_toolTip = [NSString stringWithFormat: @"Sort by %@", c.title];
         }
       [_header addSubview: hc style: nil];
     }
@@ -496,6 +495,14 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 }
 
 - (id)focusedKey { return _focusKey; }
+
+/* The row the keyboard is on, for its context menu (TRContextMenu.m). */
+- (NSView *)tr_keyboardRowView
+{
+  NSInteger r = [self tr_rowOfKey: _focusKey];
+  if (r == NSNotFound) r = [self selectedRow];
+  return r == NSNotFound ? nil : [self.bodyView viewForItemAtIndex: r];
+}
 
 - (NSArray *)selectedKeys
 {

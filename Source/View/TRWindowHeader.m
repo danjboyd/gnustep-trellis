@@ -574,11 +574,11 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   _installed = nil;
 }
 
-/* A native item's button isn't in the window's view tree, so its key
-   equivalent comes through the document's root box (TRBoxView
+/* Its items' key equivalents. A native item's button isn't in the
+   window's view tree, so its key equivalent comes through the document's root box (TRBoxView
    -performKeyEquivalent:): this header view is hidden, and AppKit offers
    hidden views none. */
-- (BOOL)tr_performNativeKeyEquivalent:(NSEvent *)event
+- (BOOL)tr_performItemKeyEquivalent:(NSEvent *)event
 {
   NSUInteger mask = NSEventModifierFlagShift | NSEventModifierFlagControl
                   | NSEventModifierFlagOption | NSEventModifierFlagCommand;
@@ -594,6 +594,13 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
           return YES;
         }
     }
+  /* The others are in the toolbar or the title bar: in the window, but
+     not in its content view, which is all that's asked. */
+  NSView *content = [_installed contentView];
+  if (content != nil)
+    for (NSView *item in [_items copy])
+      if ([item window] == _installed && ![item isDescendantOf: content]
+          && [item performKeyEquivalent: event]) return YES;
   return NO;
 }
 
@@ -629,7 +636,8 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       [it setTarget: relay];
       [it setAction: @selector(press:)];
       [it setEnabled: [nb isEnabled]];
-      if ([[nb toolTip] length]) [it setToolTip: [nb toolTip]];
+      NSString *tip = [nb tr_toolTip] ?: [nb toolTip];
+      if ([tip length]) [it setToolTip: tip];
       if ([it respondsToSelector: @selector(setVisibilityPriority:)] && [_kinds[i] isEqualToString: @"primary"])
         [it setVisibilityPriority: NSToolbarItemVisibilityPriorityHigh];
       return it;

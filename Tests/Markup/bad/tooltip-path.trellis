@@ -1,0 +1,2 @@
+<!-- expect: use a key path -->
+<column><label bind-tooltip="!done">x</label></column>

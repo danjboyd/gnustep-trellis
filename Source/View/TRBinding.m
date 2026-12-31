@@ -6,6 +6,7 @@
 
 #import "TRTableView.h"
 #import "TRBinding.h"
+#import "TRFocus.h"
 #import "TRRegion.h"
 #import "TRElementSchema.h"
 #import "TRMarkup+Internal.h"
@@ -591,6 +592,7 @@ static void TRSetBoundEnabled(NSView *v, BOOL on)
   h->off = !on;
   if (on) TRHoldGiveBack(h, nil);
   else TRHoldControlsIn(h, v);
+  if (on && gTRFocusWanted) TRFocusSoon([v window]);
 }
 
 void TRBindingWillMove(NSView *view)
@@ -691,7 +693,7 @@ static void TRUpdateClasses(NSView *v, id context)
 
 /* The state goes on the node that styles the view: its box's node for
    it, or its own as a root (a row). */
-static void TRSetBoundState(NSView *v, NSString *name, BOOL on)
+void TRSetBoundState(NSView *v, NSString *name, BOOL on)
 {
   NSView *sup = [v superview];
   TRBoxView *box = nil;
@@ -1213,6 +1215,25 @@ static void TRBindValue(NSView *v, NSDictionary *spec, id context, BOOL observe)
   });
 }
 
+BOOL TRBindingWrite(id context, NSString *path, id value)
+{
+  id target = nil, fixed = nil;
+  NSString *tp = nil;
+  BOOL isFixed = NO;
+  TRResolve(context, path, &target, &tp, &fixed, &isFixed);
+  if (isFixed || target == nil) return NO;
+  @try { [target setValue: value forKeyPath: tp]; }
+  @catch (NSException *x)
+    {
+      static NSMutableSet *told;
+      if (told == nil) told = [NSMutableSet set];
+      if (![told containsObject: path]) NSLog(@"Trellis: \"%@\": %@", path, [x reason]);
+      [told addObject: path];
+      return NO;
+    }
+  return YES;
+}
+
 BOOL TRBindingPathIsFixed(id context, NSString *path)
 {
   id target = nil, fixed = nil;
@@ -1228,6 +1249,25 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
 {
   TRApplyFlags(v, spec, context, observe);
   TRApplyVars(v, spec, context, observe);
+  NSString *tip = spec[@"bind-tooltip"];
+  if (tip)
+    {
+      __weak id weakContext = context;
+      void (^set)(NSView *) = ^(NSView *view) {
+        id t = TRCurrentValue(weakContext, tip);
+        [view tr_setToolTip: t == nil || t == [NSNull null] ? nil : [t description]];
+      };
+      set(v);
+      if (observe) TRObserve(v, context, tip, set);
+    }
+  if (spec[@"bind-focus"] && observe)
+    {
+      TRFocusBinding *f = spec[@"focus"];
+      if (f == nil) ((NSMutableDictionary *)spec)[@"focus"] = f = [[TRFocusBinding alloc] initWithView: v path: spec[@"bind-focus"]];
+      __weak TRFocusBinding *weakFocus = f;
+      [f bindTo: context];
+      TRObserve(v, context, spec[@"bind-focus"], ^(NSView *view) { (void)view; [weakFocus modelChanged]; });
+    }
   [(TRSlotList *)spec[@"slots"] bindTo: context observe: observe];
   if (spec[@"bind-value"])
     {

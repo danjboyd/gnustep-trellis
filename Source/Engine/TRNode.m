@@ -58,6 +58,7 @@
 {
   if ((self = [super init]) != nil)
     {
+      _matchedWidth = NAN;
       _style = [[TRStyle alloc] init];
       _style.owner = self;
       _children = [NSMutableArray array];

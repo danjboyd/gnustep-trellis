@@ -68,6 +68,7 @@ typedef struct {
   TRStyle *_baseStyle;            /* the style without conditional overlays */
   NSMutableArray *_conditions;    /* TRCondition objects, in order */
   uint64_t _matchedMask;
+  TRFloat _matchedWidth;          /* the container's width _matchedMask was worked out at; NAN: never */
   NSMutableSet *_states;          /* "(-tr-state: X)" conditions match these */
   TRFloat _zoom;                  /* as a root: the scale "(min-scale:)" conditions see (0 = 1) */
 }
@@ -154,6 +155,7 @@ TRSize TRLayoutNode(TRNode *node, TRFloat aw, TRFloat ah,
 /* Re-evaluates container queries after a layout pass; YES if any node's
    effective style changed (and so another pass is needed). */
 BOOL TRApplyContainerQueries(TRNode *root);
+BOOL TRSetStyleKeepingMatches(TRNode *n, TRStyle *style);
 
 void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale);
 /* The stamp of the layout running on this thread (one tree per thread). */

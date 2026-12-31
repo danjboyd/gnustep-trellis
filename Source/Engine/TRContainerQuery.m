@@ -223,33 +223,47 @@ static TRFloat TRZoomOf(TRNode *n)
   return r->_zoom > 0 ? r->_zoom : 1;
 }
 
+/* What *n's conditions match now, and the container width they saw. */
+static uint64_t TRMatchMask(TRNode *n, TRNode *root, TRFloat *width)
+{
+  TRNode *c = TRFindContainer(n, root);
+  TRFloat w = c->_rawFrame.width - c->_lpad[TREdgeLeft] - c->_lpad[TREdgeRight]
+            - c->_lborder[TREdgeLeft] - c->_lborder[TREdgeRight];
+  uint64_t mask = 0;
+  for (NSUInteger i = 0; i < [n->_conditions count]; i++)
+    {
+      TRCondition *cd = n->_conditions[i];
+      BOOL m = cd->state ? [n->_states containsObject: cd->state]
+                           && ((isnan(cd->min) && isnan(cd->max)) || TRConditionMatches(cd, w))
+                         : TRConditionMatches(cd, w);
+      if (m && (!isnan(cd->zoomMin) || !isnan(cd->zoomMax))) m = TRZoomMatches(cd, TRZoomOf(n));
+      if (m) mask |= (1ULL << i);
+    }
+  *width = w;
+  return mask;
+}
+
+/* The style with the matched conditions' declarations over it. */
+static void TROverlayMatches(TRNode *n, uint64_t mask)
+{
+  n->_matchedMask = mask;
+  TRStyle *st = [n->_baseStyle copy];
+  for (NSUInteger i = 0; i < [n->_conditions count]; i++)
+    if (mask & (1ULL << i))
+      [st applyDeclarations: ((TRCondition *)n->_conditions[i])->declarations error: NULL];
+  st.owner = n;
+  n->_style = st;
+}
+
 static BOOL TRApply(TRNode *n, TRNode *root)
 {
   BOOL changed = NO;
   if (n->_conditions != nil)
     {
-      TRNode *c = TRFindContainer(n, root);
-      TRFloat w = c->_rawFrame.width - c->_lpad[TREdgeLeft] - c->_lpad[TREdgeRight]
-                - c->_lborder[TREdgeLeft] - c->_lborder[TREdgeRight];
-      uint64_t mask = 0;
-      for (NSUInteger i = 0; i < [n->_conditions count]; i++)
-        {
-          TRCondition *cd = n->_conditions[i];
-          BOOL m = cd->state ? [n->_states containsObject: cd->state]
-                               && ((isnan(cd->min) && isnan(cd->max)) || TRConditionMatches(cd, w))
-                             : TRConditionMatches(cd, w);
-          if (m && (!isnan(cd->zoomMin) || !isnan(cd->zoomMax))) m = TRZoomMatches(cd, TRZoomOf(n));
-          if (m) mask |= (1ULL << i);
-        }
+      uint64_t mask = TRMatchMask(n, root, &n->_matchedWidth);
       if (mask != n->_matchedMask)
         {
-          n->_matchedMask = mask;
-          TRStyle *st = [n->_baseStyle copy];
-          for (NSUInteger i = 0; i < [n->_conditions count]; i++)
-            if (mask & (1ULL << i))
-              [st applyDeclarations: ((TRCondition *)n->_conditions[i])->declarations error: NULL];
-          st.owner = n;
-          n->_style = st;
+          TROverlayMatches(n, mask);
           [n markDirty];
           changed = YES;
         }
@@ -262,4 +276,22 @@ static BOOL TRApply(TRNode *n, TRNode *root)
 BOOL TRApplyContainerQueries(TRNode *root)
 {
   return TRApply(root, root);
+}
+
+/* A new style for a node between layouts. While its container is as wide
+   as when its conditions were matched, and they match the same, they are
+   laid over the new style now, so it can be compared with the old one: YES.
+   Otherwise they wait for the next layout, as after -setStyle:, and it's NO. */
+BOOL TRSetStyleKeepingMatches(TRNode *n, TRStyle *style)
+{
+  uint64_t was = n->_matchedMask;
+  n.style = style;
+  if (n->_conditions == nil) return YES;
+  if (isnan(n->_matchedWidth)) return NO;
+  TRNode *top = n;
+  while (top->_parent != nil) top = top->_parent;
+  TRFloat w = NAN;
+  if (TRMatchMask(n, top, &w) != was || fabs(w - n->_matchedWidth) >= 0.0001) return NO;
+  if (was != 0) TROverlayMatches(n, was);
+  return YES;
 }

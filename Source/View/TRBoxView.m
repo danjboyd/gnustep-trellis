@@ -3320,11 +3320,16 @@ static void TRSyncScrollMeasure(TRNode *n, NSView *view)
 {
   TRNode *n = [self nodeForSubview: view];
   if (n == nil) return;
-  n.style = style;
+  /* As in -setStyleDeclarations:forSubview:, a look that only paints
+     differently (a row selected: its colours) needs no layout. */
+  NSString *before = [self layoutPending] ? nil : TRLayoutText(n.style);
+  if (before == nil) n.style = style;
+  else if (!TRSetStyleKeepingMatches(n, style)) before = nil;
   TRApplyTextStyle(view, n.style.otherDeclarations);
   TRNoteTextStyle(self, view, n.style);
   TRSyncScrollMeasure(n, view);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
+  if (before != nil && [TRLayoutText(n.style) isEqualToString: before]) return;
   [_signatures removeObjectForKey: view];
   [self scheduleLayout];
 }

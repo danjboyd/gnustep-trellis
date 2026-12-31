@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.2 (unreleased)
+
+- **Faster:** a box finds a subview's node where it found the last one, in place of a copy and a scan of all of them on each call. Boxes with many subviews load and change faster. Test node-lookup.
+
 ## 0.14.1 (2026-12-30)
 
 On v0.14.0: apps' reports and small additions. Nothing removed or renamed.

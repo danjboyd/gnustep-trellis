@@ -93,6 +93,20 @@
   [self markDirty];
 }
 
+- (TRNode *)tr_childWithContext:(id)context near:(NSUInteger *)at
+{
+  NSUInteger n = [_children count], from = *at < n ? *at : 0;
+  for (NSUInteger k = 0; k < n; k++)
+    {
+      NSUInteger i = from + k < n ? from + k : from + k - n;
+      TRNode *c = _children[i];
+      if (c->_context != context) continue;
+      *at = i;
+      return c;
+    }
+  return nil;
+}
+
 - (NSArray<TRNode *> *)children
 {
   return [_children copy];

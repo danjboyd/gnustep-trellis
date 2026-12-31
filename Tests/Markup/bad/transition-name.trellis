@@ -1,0 +1,2 @@
+<!-- expect: error -->
+<column><row style="view-transition-name: 7 up"/></column>

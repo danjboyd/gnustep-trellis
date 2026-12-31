@@ -5,11 +5,16 @@
 */
 
 #import "TRTableView.h"
+#import "TROutlineView+Internal.h"
+#import "TRNavStack+Internal.h"
 #import "TRBinding.h"
+#import "TRFocus.h"
 #import "TRRegion.h"
 #import "TRElementSchema.h"
 #import "TRMarkup+Internal.h"
 #import "TRSwitch.h"
+#import "TRValueControls.h"
+#import "TRDatePicker.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import <objc/runtime.h>
@@ -260,7 +265,18 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
       TRInvalidate(v);
       return;
     }
-  if ([v isKindOfClass: [NSSlider class]] || [v isKindOfClass: [NSProgressIndicator class]])
+  if ([v conformsToProtocol: @protocol(TRDatePicking)])
+    {
+      [(id<TRDatePicking>)v setDateValue: [value isKindOfClass: [NSDate class]] ? value : [NSDate date]];
+      return;
+    }
+  if ([v isKindOfClass: [NSColorWell class]])
+    {
+      NSColor *c = [value isKindOfClass: [NSColor class]] ? value : [NSColor clearColor];
+      if (![[(NSColorWell *)v color] isEqual: c]) [(NSColorWell *)v setColor: c];
+      return;
+    }
+  if ([v isKindOfClass: [NSSlider class]] || [v isKindOfClass: [NSStepper class]] || [v isKindOfClass: [NSProgressIndicator class]])
     {
       double d = [value respondsToSelector: @selector(doubleValue)] ? [value doubleValue] : 0;
       [(id)v setDoubleValue: d];
@@ -461,9 +477,31 @@ static NSString *TRAttrEscape(NSString *s)
 }
 @end
 
+/* <virtual items= key=> (0.20): with keys, a reload keeps each item's view. */
+@interface TRBoundKeyedListSource : TRBoundListSource
+{
+@public
+  NSString *keyPath;
+}
+@end
+@implementation TRBoundKeyedListSource
+- (id)virtualBox:(TRVirtualBox *)box keyForItemAtIndex:(NSInteger)i
+{
+  (void)box;
+  return i >= 0 && i < (NSInteger)[items count] ? TRKeyPathValue(items[(NSUInteger)i], keyPath) : nil;
+}
+@end
+
 static void TRBindList(TRVirtualBox *vb, NSDictionary *spec, id context, TRElementRegistry *registry, id owner)
 {
-  TRBoundListSource *src = [TRBoundListSource new];
+  TRBoundListSource *src;
+  if ([spec[@"key"] length])
+    {
+      TRBoundKeyedListSource *keyed = [TRBoundKeyedListSource new];
+      keyed->keyPath = spec[@"key"];
+      src = keyed;
+    }
+  else src = [TRBoundListSource new];
   src->registry = registry;
   src->owner = owner;
   NSString *tpl = spec[@"template"];
@@ -591,6 +629,7 @@ static void TRSetBoundEnabled(NSView *v, BOOL on)
   h->off = !on;
   if (on) TRHoldGiveBack(h, nil);
   else TRHoldControlsIn(h, v);
+  if (on && gTRFocusWanted) TRFocusSoon([v window]);
 }
 
 void TRBindingWillMove(NSView *view)
@@ -691,7 +730,7 @@ static void TRUpdateClasses(NSView *v, id context)
 
 /* The state goes on the node that styles the view: its box's node for
    it, or its own as a root (a row). */
-static void TRSetBoundState(NSView *v, NSString *name, BOOL on)
+void TRSetBoundState(NSView *v, NSString *name, BOOL on)
 {
   NSView *sup = [v superview];
   TRBoxView *box = nil;
@@ -999,6 +1038,13 @@ static BOOL TRSameValue(id a, id b)
       return [[sc cell] trackingMode] == NSSegmentSwitchTrackingSelectAny ? on : [on firstObject];
     }
   if ([v isKindOfClass: [NSSlider class]]) return @([(NSSlider *)v doubleValue]);
+  if ([v isKindOfClass: [NSStepper class]])
+    {
+      double d = [(NSStepper *)v doubleValue];
+      return d == floor(d) && fabs(d) < 1e15 ? @((long long)d) : @(d);
+    }
+  if ([v conformsToProtocol: @protocol(TRDatePicking)]) return [(id<TRDatePicking>)v dateValue];
+  if ([v isKindOfClass: [NSColorWell class]]) return [(NSColorWell *)v color];
   if ([v isKindOfClass: [NSButton class]])
     {
       BOOL on = TRButtonIsOn((NSButton *)v);
@@ -1213,6 +1259,25 @@ static void TRBindValue(NSView *v, NSDictionary *spec, id context, BOOL observe)
   });
 }
 
+BOOL TRBindingWrite(id context, NSString *path, id value)
+{
+  id target = nil, fixed = nil;
+  NSString *tp = nil;
+  BOOL isFixed = NO;
+  TRResolve(context, path, &target, &tp, &fixed, &isFixed);
+  if (isFixed || target == nil) return NO;
+  @try { [target setValue: value forKeyPath: tp]; }
+  @catch (NSException *x)
+    {
+      static NSMutableSet *told;
+      if (told == nil) told = [NSMutableSet set];
+      if (![told containsObject: path]) NSLog(@"Trellis: \"%@\": %@", path, [x reason]);
+      [told addObject: path];
+      return NO;
+    }
+  return YES;
+}
+
 BOOL TRBindingPathIsFixed(id context, NSString *path)
 {
   id target = nil, fixed = nil;
@@ -1222,13 +1287,66 @@ BOOL TRBindingPathIsFixed(id context, NSString *path)
   return isFixed;
 }
 
+/* ---- bind-expanded= (0.19) ---- */
+
+/* The model's collection of open keys, both ways: the person's change is
+   written as the kind it was, an NSSet or an NSArray (an NSArray for nil,
+   which goes in a property list). */
+static void TRBindExpanded(TROutlineView *ov, NSString *path, id context)
+{
+  __weak id weakContext = context;
+  __weak TROutlineView *weakView = ov;
+  __block BOOL writing = NO;
+  void (^show)(void) = ^{
+    id v = TRCurrentValue(weakContext, path);
+    weakView.expandedKeys = [v isKindOfClass: [NSArray class]] ? [NSSet setWithArray: v] : [v isKindOfClass: [NSSet class]] ? v : [NSSet set];
+  };
+  show();
+  TRObserve(ov, context, path, ^(NSView *view) { (void)view; if (!writing) show(); });
+  ov.tr_expandedByUser = ^(id key, BOOL open) {
+    id was = TRCurrentValue(weakContext, path);
+    id now = [was isKindOfClass: [NSSet class]] || [was isKindOfClass: [NSArray class]] ? [was mutableCopy] : [NSMutableArray array];
+    if (!open) [now removeObject: key];
+    else if (![now containsObject: key]) [now addObject: key];
+    writing = YES;
+    BOOL ok = TRBindingWrite(weakContext, path, [now copy]);
+    writing = NO;
+    if (ok) show();   /* what the setter made of it */
+  };
+}
+
 /* ---- Activation ---- */
 
 static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegistry *registry, BOOL observe, id owner)
 {
   TRApplyFlags(v, spec, context, observe);
   TRApplyVars(v, spec, context, observe);
+  NSString *tip = spec[@"bind-tooltip"];
+  if (tip)
+    {
+      __weak id weakContext = context;
+      void (^set)(NSView *) = ^(NSView *view) {
+        id t = TRCurrentValue(weakContext, tip);
+        [view tr_setToolTip: t == nil || t == [NSNull null] ? nil : [t description]];
+      };
+      set(v);
+      if (observe) TRObserve(v, context, tip, set);
+    }
+  if (spec[@"bind-focus"] && observe)
+    {
+      TRFocusBinding *f = spec[@"focus"];
+      if (f == nil) ((NSMutableDictionary *)spec)[@"focus"] = f = [[TRFocusBinding alloc] initWithView: v path: spec[@"bind-focus"]];
+      __weak TRFocusBinding *weakFocus = f;
+      [f bindTo: context];
+      TRObserve(v, context, spec[@"bind-focus"], ^(NSView *view) { (void)view; [weakFocus modelChanged]; });
+    }
   [(TRSlotList *)spec[@"slots"] bindTo: context observe: observe];
+  if ([v isKindOfClass: [TRNavStack class]])
+    {
+      [(TRNavStack *)v tr_bindTo: context path: spec[@"bind-path"] observe: observe];
+      if (observe && spec[@"bind-path"])
+        TRObserve(v, context, spec[@"bind-path"], ^(NSView *view) { [(TRNavStack *)view tr_modelChanged]; });
+    }
   if (spec[@"bind-value"])
     {
       TRBindValue(v, spec, context, observe);
@@ -1252,6 +1370,8 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
     }
   if (spec[@"items"] && [v isKindOfClass: [TRTableView class]])
     {
+      if (spec[@"bind-expanded"] && observe && [v isKindOfClass: [TROutlineView class]])
+        TRBindExpanded((TROutlineView *)v, spec[@"bind-expanded"], context);
       TRTableView *tv = (TRTableView *)v;
       id iv = TRCurrentValue(context, spec[@"items"]);
       tv.items = [iv isKindOfClass: [NSArray class]] ? iv : @[];

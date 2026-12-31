@@ -1,0 +1,2 @@
+<!-- expect: it needs top: 0 -->
+<column><virtual items="r"><template id="t"><row class="s"><label bind="n"/></row></template></virtual><style>.s { position: sticky }</style></column>

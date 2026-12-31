@@ -636,10 +636,12 @@ static NSUInteger TRContainerWidths(TRNode *n)
      width and draws the scroller over it. The style is read once, while
      the scroller is still on: a scroll view without one always has the
      full width. Legacy scrollers keep their column and stay on (turning
-     them off would change the content width). */
+     them off would change the content width). Not before the scroll has
+     room: its content is 0 x 0 while its frame has no height (a view that
+     lays out before it has a frame), which isn't a column's doing. */
   CGFloat insL, insR, insLo, insHi;
   [self tr_insetsLeft: &insL right: &insR low: &insLo high: &insHi];
-  if (_overlay < 0 && [self hasVerticalScroller] && [self frame].size.width > 0)
+  if (_overlay < 0 && [self hasVerticalScroller] && [self frame].size.width > 0 && cs.width > 0 && cs.height > 0)
     _overlay = fabs(cs.width + insL + insR - [self frame].size.width) < 0.5 ? 1 : 0;
 #endif
   /* A scroll view narrower than a legacy scroller: GNUstep's content
@@ -1193,6 +1195,14 @@ static BOOL TRThemeDrewFocusRing(NSView *target, NSRect frame)
   return drawn;
 }
 #endif
+/* CSS's :focus-visible, libadwaita's rule too: the ring is for whoever
+   works from the keyboard. The focus moved by a click (in a segmented
+   control, a table), or by the action a click sent (gnustep-gui gives a
+   clicked button no focus itself), puts the window here; moved by a key,
+   or a key that moves within a control, takes it out. Moved by code at
+   any other time (an answer from the network), it stays as it was. */
+static NSHashTable *gTRFocusedByMouse;
+static BOOL TRFocusIsVisible(NSWindow *w) { return ![gTRFocusedByMouse containsObject: w]; }
 static NSUInteger gTRRingsShown;   /* rings in a view tree (none: no work on each redraw) */
 @implementation TRFocusRingView
 - (NSView *)hitTest:(NSPoint)p { return nil; }
@@ -1396,7 +1406,7 @@ void TRUpdateFocusRing(NSWindow *w)
   TRFocusRingView *ring = [gTRFocusRings objectForKey: w];
   id fr = [w isKeyWindow] ? [w firstResponder] : nil;
   NSView *v = ([fr isKindOfClass: [NSView class]] && [(NSView *)fr superview] != nil && ![(NSView *)fr isHiddenOrHasHiddenAncestor]
-               && TRWantsFocusRing(fr)) ? fr : nil;
+               && TRFocusIsVisible(w) && TRWantsFocusRing(fr)) ? fr : nil;
   if (v == nil)
     {
       if ([ring superview])
@@ -1452,7 +1462,20 @@ void TRFocusRingRedrawOver(NSView *v)
 @interface TRFocusRingWatcher : NSObject
 @end
 @implementation TRFocusRingWatcher
-- (void)update:(NSNotification *)n { TRUpdateFocusRing([n object]); }
+- (void)update:(NSNotification *)n
+{
+  NSWindow *w = [n object];
+  /* An arrow in a control that was clicked (a table's row, a segment). */
+  NSEvent *e = TRFocusIsVisible(w) ? nil : [NSApp currentEvent];
+  if (e != nil && [e type] == NSKeyDown && [e window] == w && [[e charactersIgnoringModifiers] length] == 1)
+    switch ([[e charactersIgnoringModifiers] characterAtIndex: 0])
+      {
+        case NSUpArrowFunctionKey: case NSDownArrowFunctionKey: case NSLeftArrowFunctionKey: case NSRightArrowFunctionKey:
+        case NSHomeFunctionKey: case NSEndFunctionKey: case NSPageUpFunctionKey: case NSPageDownFunctionKey:
+          [gTRFocusedByMouse removeObject: w];
+      }
+  TRUpdateFocusRing(w);
+}
 @end
 
 /* NSWindowDidUpdate comes after events only: focus moved, or the focused
@@ -1537,6 +1560,16 @@ static void TRViewSetNeedsDisplayInRect(id self, SEL _cmd, NSRect r)
 }
 static BOOL TRWindowMakeFirstResponder(id self, SEL _cmd, NSResponder *r)
 {
+  id was = [(NSWindow *)self firstResponder];
+  NSEvent *e = [NSApp currentEvent];
+  NSEventType t = e != nil && [e window] == self ? [e type] : 0;
+  /* Before the views are told, and draw themselves focused. */
+  if (gTRKeyViewMove > 0 || (r != was && t == NSKeyDown)) [gTRFocusedByMouse removeObject: self];
+  else if (r != was && (t == NSLeftMouseDown || t == NSLeftMouseUp || t == NSRightMouseDown || t == NSOtherMouseDown))
+    {
+      if (gTRFocusedByMouse == nil) gTRFocusedByMouse = [NSHashTable weakObjectsHashTable];
+      [gTRFocusedByMouse addObject: self];
+    }
   BOOL ok = ((BOOL (*)(id, SEL, NSResponder *))gTRWindowMakeFirstResponder)(self, _cmd, r);
   /* Not the field editor a text field puts in (that would scroll the
      field's own text): the field itself comes through here first. */
@@ -1811,7 +1844,7 @@ static BOOL TRPressShownAbove(NSView *v)
      showsFirstResponder for the first responder of the key window;
      the theme's ring is drawn by the -drawWithFrame: this replaces. */
   if (!_hidesFocusRing && [self showsFirstResponder] && [self isEnabled]
-      && view != nil && [[view window] firstResponder] == view
+      && view != nil && [[view window] firstResponder] == view && TRFocusIsVisible([view window])
       && !TRThemeDrewFocusRing(view, frame))
     {
       NSColor *accent = TRColorFromCSS(@"AccentColor") ?: [NSColor keyboardFocusIndicatorColor];
@@ -3590,6 +3623,9 @@ static NSString *TRCodeToken(NSString *name)
 @end
 
 static int gTRCompilingTemplate = 0;
+/* The owner a template is being copied for (+instantiateTemplate:...): the
+   target of its actions, not the holder of its ids as outlets. */
+static __unsafe_unretained id gTRTemplateOwner = nil;
 
 /* The options of the load in progress (main thread only), and the schema
    to check each element against (nil: no registry and no allow-list,
@@ -6935,7 +6971,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Outlet (not for ids inside a component's body: each use would
      overwrite the last). */
-  if (ident && owner != nil && !TRYes(a[@"no-outlet"])
+  if (ident && owner != nil && owner != gTRTemplateOwner && !TRYes(a[@"no-outlet"])
       && !(gTRLoadOptions != nil && (gTRLoadOptions->_componentBody || !gTRLoadOptions.bindsOutlets)))
     {
       TROutletMatch m = TROutletMatchForOwner(owner, ident);
@@ -8177,8 +8213,17 @@ static void TRWarnMissingIcon(NSString *name)
                                      doc.name, templateId]}];
       return nil;
     }
-  (void)owner;
-  return [self instantiateTemplateElement: t ofDocument: doc error: error];
+  if (owner == nil) return [self instantiateTemplateElement: t ofDocument: doc error: error];
+  NSError *err = nil;
+  NSView *v = [self tr_copyOfTemplate: t document: doc owner: owner error: &err];
+  if (v != nil) return v;
+  /* Before 0.14.6 the owner wasn't used: a template it can't answer for
+     still loads, with its actions going up the responder chain. */
+  v = [self instantiateTemplateElement: t ofDocument: doc error: error];
+  if (v != nil)
+    NSLog(@"Trellis: template \"%@\": its actions go up the responder chain, not to %@: %@",
+          templateId, NSStringFromClass([owner class]), [err localizedDescription]);
+  return v;
 }
 
 /* A copy of a <template> element's one child (top-level, or inside a
@@ -8186,17 +8231,25 @@ static void TRWarnMissingIcon(NSString *name)
 + (NSView *)instantiateTemplateElement:(TRMarkupElement *)t ofDocument:(TRMarkupDocument *)doc
                                  error:(NSError **)error
 {
+  return [self tr_copyOfTemplate: t document: doc owner: nil error: error];
+}
+
++ (NSView *)tr_copyOfTemplate:(TRMarkupElement *)t document:(TRMarkupDocument *)doc
+                        owner:(id)owner error:(NSError **)error
+{
   TRMarkupElement *e = t.children[0];
   NSView *v = nil;
   BOOL styled = NO;
   gTRCompilingTemplate++;
+  __unsafe_unretained id outer = gTRTemplateOwner;
+  gTRTemplateOwner = owner;
   TRLoadOptions *options = gTRLoadOptions ?: objc_getAssociatedObject(doc, &kTRDocumentOptionsKey);
   __block NSError *err = nil;
   @try
     {
       v = TRWithLoadOptions(options, ^id {
         NSError *e1 = nil;
-        NSView *made = [self viewForElement: e document: doc owner: nil error: &e1];
+        NSView *made = [self viewForElement: e document: doc owner: owner error: &e1];
         BOOL ok = made != nil && (![made isKindOfClass: [TRBoxView class]]
                                   || [self applyStylesOf: e toView: made inBox: nil document: doc error: &e1]);
         err = e1;
@@ -8207,6 +8260,7 @@ static void TRWarnMissingIcon(NSString *name)
   @finally
     {
       gTRCompilingTemplate--;
+      gTRTemplateOwner = outer;
     }
   if (v == nil && error) *error = err;
   if (v == nil || !styled) return nil;

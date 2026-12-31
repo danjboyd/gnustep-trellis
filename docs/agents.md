@@ -105,7 +105,7 @@ the user's settings. trellis-render refuses to run without it.
   Tab stop; Left and Right move a mark between enabled segments (Home
   and End to the ends), Space, Return and Enter press the marked one
   (as they press a focused button), and other keys (an app's own) go on
-  up the responder chain. The focus ring
+  up the responder chain. The focus ring (keyboard focus only)
   goes round the marked segment; a theme reads `trellisFocusedSegment`. Segments share the width equally and the
   control asks for room for its longest label. In code it's a
   `TRSegmentedControl`: `selectedTitles` reads and sets the selection; in

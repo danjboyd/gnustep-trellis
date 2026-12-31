@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.14.5
+VERSION = 0.14.6
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 
@@ -362,6 +362,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/state-tokens.m -o obj/gui-tests/state-tokens $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/trellis-class.m -o obj/gui-tests/trellis-class $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/row-class.m -o obj/gui-tests/row-class $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/template-owner.m -o obj/gui-tests/template-owner $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-restyle.m -o obj/gui-tests/virtual-restyle $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/node-lookup.m -o obj/gui-tests/node-lookup $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/row-component.m -o obj/gui-tests/row-component $(GUI_TEST_LIBS)
@@ -510,6 +511,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table.m -o obj/gui-tests/table $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-quiet.m -o obj/gui-tests/focus-ring-quiet $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-visible.m -o obj/gui-tests/focus-visible $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyboard-sweep.m -o obj/gui-tests/keyboard-sweep $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-cache.m -o obj/gui-tests/label-cache $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-veil.m -o obj/gui-tests/canvas-veil $(GUI_TEST_LIBS)
@@ -569,6 +571,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/row-class > obj/gui-tests/row-class.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/row-class.log; then echo "ROWCLASS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/row-class.log | grep -E "^FAIL|ROWCLASS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/template-owner > obj/gui-tests/template-owner.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/template-owner.log; then echo "TEMPLATEOWNER FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/template-owner.log | grep -E "^FAIL|TEMPLATEOWNER"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/virtual-restyle > obj/gui-tests/virtual-restyle.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/virtual-restyle.log; then echo "VIRTUALRESTYLE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-restyle.log | grep -E "^FAIL|VIRTUALRESTYLE"; \
@@ -1002,6 +1007,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/split-edge-line.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-quiet > obj/gui-tests/focus-ring-quiet.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-quiet.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-visible > obj/gui-tests/focus-visible.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/focus-visible.log | grep -E "^FAIL|FOCUSVISIBLE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/keyboard-sweep > obj/gui-tests/keyboard-sweep.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/keyboard-sweep.log | tail -1; \
 	  bash Tests/Scripts/have-theme.sh; have=$$?; \

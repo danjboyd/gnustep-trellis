@@ -3,6 +3,12 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.6 (unreleased)
+
+- **Fixed:** `+[TRLoader instantiateTemplate:ofDocument:owner:error:]` ignored its owner, so a button or switch in the copy had an action and no target. The owner is their target now, as in a loaded document. Ids in a template still aren't outlets. Without an owner, or with one that doesn't answer all of the template's actions (logged), they go up the responder chain as before; so do the rows of a `<virtual>`. Test template-owner. (not yet run on macOS)
+- **Fixed (GNUstep, themes with overlay scrollers such as Adwaita):** a `<scroll>` first laid out before it had a height kept its scroll bar for good, also with content that fits. Which kind of scroller the theme draws was settled then, from a content size of 0 x 0. It's settled now once the scroll has room (aimanager-chat). Test scroll-overlay.
+- **Changed (GNUstep):** the focus ring shows only for keyboard focus, as in libadwaita and CSS's `:focus-visible`. Tab, Shift-Tab, or an arrow in a control that was clicked shows it; a click that moves the focus, or whose action does, hides it until then. A flat button's own ring does the same, and a theme's `-drawTrellisFocusRingForView:inFrame:view:` is asked only when a ring is due. Test focus-visible.
+
 ## 0.14.5 (2026-12-31)
 
 - **Fixed (macOS; trellis-conformance):** the AppKit library didn't compile on macOS from v0.13.4 to v0.14.4, so none of those releases could be built there. Shared code used names declared only for GNUstep (the id index, the click repairs, the segment drawing order, a key-loop protocol) and the canvas view's runtime import. `Tests/Scripts/cocoa-guards.py`, now in `make check`, fails when shared code leans on a GNUstep-only declaration. Three view tests compile on Cocoa now as well. The GUI suite hasn't run on macOS yet.

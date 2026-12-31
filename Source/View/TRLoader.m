@@ -4353,19 +4353,21 @@ static BOOL TRScreenFontsNow(void)
 - (NSString *)trellisDrawnString { return _trValid ? [[_trStorage string] copy] : nil; }
 /* A new value. An empty one lets go of the last text here: drawing it
    never gets to the layout below, and a closed dialog is neither drawn
-   nor laid out again. */
-- (void)tr_valueChanged
+   nor laid out again. Told whether it's empty, not asking -stringValue:
+   while the label's text is selected (a field editor), that has the control
+   validate, which sets the value again, and round it goes. */
+- (void)tr_valueChangedToEmpty:(BOOL)empty
 {
   [self tr_invalidateText];
-  if ([[self stringValue] length] > 0) return;
+  if (!empty) return;
   NSView *label = _trLabel, *box = [label superview];
   if ([box isKindOfClass: [TRBoxView class]]) [(TRBoxView *)box tr_forgetTextOf: label];
   _trStorage = nil; _trLayout = nil; _trContainer = nil;
   _trString = nil;
 }
-- (void)setStringValue:(NSString *)s { [super setStringValue: s]; [self tr_valueChanged]; }
-- (void)setObjectValue:(id)o { [super setObjectValue: o]; [self tr_valueChanged]; }
-- (void)setAttributedStringValue:(NSAttributedString *)a { [super setAttributedStringValue: a]; [self tr_valueChanged]; }
+- (void)setStringValue:(NSString *)s { [super setStringValue: s]; [self tr_valueChangedToEmpty: [s length] == 0]; }
+- (void)setObjectValue:(id)o { [super setObjectValue: o]; [self tr_valueChangedToEmpty: o == nil || ([o respondsToSelector: @selector(length)] && [o length] == 0)]; }
+- (void)setAttributedStringValue:(NSAttributedString *)a { [super setAttributedStringValue: a]; [self tr_valueChangedToEmpty: [a length] == 0]; }
 - (void)setFont:(NSFont *)f { [super setFont: f]; [self tr_invalidateText]; }
 - (void)setTextColor:(NSColor *)c { [super setTextColor: c]; [self tr_invalidateText]; }
 - (void)setAlignment:(NSTextAlignment)a { [super setAlignment: a]; [self tr_invalidateText]; }

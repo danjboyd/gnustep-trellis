@@ -77,11 +77,23 @@ NS_ASSUME_NONNULL_BEGIN
    -moveTabWithIdentifier:toIndex:): its new index. Not sent for a drag
    Escape cancelled, or one that ended where it began. */
 - (void)tabView:(TRTabView *)tabView didMoveTabWithIdentifier:(NSString *)identifier toIndex:(NSUInteger)index;
+/* Since 0.14.2. Before a move changes the order (a key, code, or a drag at
+   the moment the tab first leaves its place): once per move. A drag that
+   then ends where it began, or that Escape cancels, still ends with
+   -tabView:didMoveTabWithIdentifier:toIndex: (its first index), so a
+   will is always followed by a did. */
+- (void)tabView:(TRTabView *)tabView willMoveTabWithIdentifier:(NSString *)identifier;
+/* Since 0.14.2. A double click on a tab (not its close button). */
+- (void)tabView:(TRTabView *)tabView didDoubleClickTabWithIdentifier:(NSString *)identifier;
+/* Since 0.14.2. The menu for a right click (Ctrl-click on macOS) on a tab;
+   nil: none. The selection doesn't change. */
+- (nullable NSMenu *)tabView:(TRTabView *)tabView menuForTabWithIdentifier:(NSString *)identifier;
 @end
 
 /* How one tab looks beyond its title (since 0.14.2). Colours are token
    names ("--card-blue" or "--tr-accent"), so the role pack decides; a name
-   the pack doesn't define draws nothing. */
+   the pack doesn't define draws nothing. A fallback after a comma is used
+   where the pack lacks the token: "--tr-state-info, #1c71d8". */
 @interface TRTabAppearance : NSObject <NSCopying>
 /* The selected tab is filled with it; the others get a 2 pt line on top. */
 @property (nonatomic, copy, nullable) NSString *tint;
@@ -92,6 +104,14 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic) NSInteger trailingCount;
 /* A Trellis icon name after the title ("pencil", "flag"). */
 @property (nonatomic, copy, nullable) NSString *trailingIcon;
+/* The text colour on the tint (since 0.14.2): the selected tab's title,
+   badge, close button and icon, and an unselected tab's badge. nil: the
+   selected text colour. */
+@property (nonatomic, copy, nullable) NSString *tintText;
+/* The count's fill and text ("--tr-state-error"); nil: a quiet fill in the
+   text colour. */
+@property (nonatomic, copy, nullable) NSString *countTint;
+@property (nonatomic, copy, nullable) NSString *countText;
 @end
 
 @interface TRTabView : NSView <TRSizeForWidth>
@@ -165,6 +185,10 @@ NS_ASSUME_NONNULL_BEGIN
    key or -closeTabWithIdentifier:) or dragged. */
 - (void)setStripHidden:(BOOL)flag forTabWithIdentifier:(NSString *)identifier;
 - (BOOL)stripHiddenForTabWithIdentifier:(NSString *)identifier;
+/* Since 0.14.2. A tab's tooltip (nil: none). A middle click on a tab
+   closes it as its close button does. */
+- (void)setToolTip:(nullable NSString *)toolTip forTabWithIdentifier:(NSString *)identifier;
+- (nullable NSString *)toolTipForTabWithIdentifier:(NSString *)identifier;
 /* YES while the strip takes no room (see above). */
 @property (nonatomic, readonly) BOOL stripCollapsed;
 /* The app's view at the strip's trailing end (a "..." or enlarge button);

@@ -78,6 +78,11 @@ NS_ASSUME_NONNULL_BEGIN
    once per group when it's made, or for every group when the delegate is
    set (since 0.14.2). nil: none. */
 - (nullable NSView *)tabArea:(TRTabArea *)area accessoryViewForGroup:(TRTabView *)group;
+/* As TRTabViewDelegate's, for a tab in any group (since 0.14.2): the
+   selection changed in a group (a click, a key, the menu, code). */
+- (void)tabArea:(TRTabArea *)area didSelectTabWithIdentifier:(NSString *)identifier;
+- (void)tabArea:(TRTabArea *)area didDoubleClickTabWithIdentifier:(NSString *)identifier;
+- (nullable NSMenu *)tabArea:(TRTabArea *)area menuForTabWithIdentifier:(NSString *)identifier;
 @end
 
 @interface TRTabArea : NSView
@@ -122,6 +127,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setAppearance:(nullable TRTabAppearance *)appearance forTabWithIdentifier:(NSString *)identifier;
 - (void)setNeedsAttention:(BOOL)flag forTabWithIdentifier:(NSString *)identifier;
 - (void)setStripHidden:(BOOL)flag forTabWithIdentifier:(NSString *)identifier;
+- (void)setToolTip:(nullable NSString *)toolTip forTabWithIdentifier:(NSString *)identifier;
 
 /* Since 0.14.2. Enlarge: the group of this tab fills the area; the others
    stay alive (views, drafts, scroll) and hidden. nil puts them back.

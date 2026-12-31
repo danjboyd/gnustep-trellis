@@ -202,8 +202,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 {
   TRTabView *g = [self groupForTabWithIdentifier: identifier];
   if (g == nil) return NO;
-  [self tr_noteWillChange];
-  return [g closeTabWithIdentifier: identifier];
+  return [g closeTabWithIdentifier: identifier];   /* will-change comes from the close question */
 }
 
 - (void)removeTabWithIdentifier:(NSString *)identifier
@@ -267,12 +266,14 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   TRTabAppearance *ap = [src appearanceForTabWithIdentifier: identifier];
   BOOL attn = [src needsAttentionForTabWithIdentifier: identifier];
   BOOL hid = [src stripHiddenForTabWithIdentifier: identifier];
+  NSString *tip = [src toolTipForTabWithIdentifier: identifier];
   [src removeTabWithIdentifier: identifier];
   [dst insertTabWithIdentifier: identifier title: title view: view closable: closable
                        atIndex: MIN(index, [[dst tabIdentifiers] count])];
   if (ap) [dst setAppearance: ap forTabWithIdentifier: identifier];
   if (hid) [dst setStripHidden: YES forTabWithIdentifier: identifier];
   if (attn) [dst setNeedsAttention: YES forTabWithIdentifier: identifier];
+  if (tip) [dst setToolTip: tip forTabWithIdentifier: identifier];
   [dst selectTabWithIdentifier: identifier];
   if (keyboardWithIt && [had isKindOfClass: [NSView class]] && [(NSView *)had isDescendantOf: view])
     [w makeFirstResponder: had];
@@ -641,16 +642,18 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 
 - (void)tabView:(TRTabView *)t didSelectTabWithIdentifier:(NSString *)i
 {
-  (void)i;
   if ([self tr_groupWithKeyboard] == t) _focused = t;
+  if ([_delegate respondsToSelector: @selector(tabArea:didSelectTabWithIdentifier:)])
+    [_delegate tabArea: self didSelectTabWithIdentifier: i];
 }
 
 - (BOOL)tabView:(TRTabView *)t shouldCloseTabWithIdentifier:(NSString *)i
 {
   (void)t;
-  if ([_delegate respondsToSelector: @selector(tabArea:shouldCloseTabWithIdentifier:)])
-    return [_delegate tabArea: self shouldCloseTabWithIdentifier: i];
-  return YES;
+  BOOL ok = ![_delegate respondsToSelector: @selector(tabArea:shouldCloseTabWithIdentifier:)]
+            || [_delegate tabArea: self shouldCloseTabWithIdentifier: i];
+  if (ok) [self tr_noteWillChange];
+  return ok;
 }
 
 - (void)tabView:(TRTabView *)t didCloseTabWithIdentifier:(NSString *)i view:(NSView *)v
@@ -666,6 +669,31 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 {
   _focused = t;
   if ([_delegate respondsToSelector: @selector(tabArea:addTabInGroup:)]) [_delegate tabArea: self addTabInGroup: t];
+}
+
+- (void)tabView:(TRTabView *)t willMoveTabWithIdentifier:(NSString *)i
+{
+  (void)t; (void)i;
+  [self tr_noteWillChange];
+}
+
+- (void)tabView:(TRTabView *)t didDoubleClickTabWithIdentifier:(NSString *)i
+{
+  (void)t;
+  if ([_delegate respondsToSelector: @selector(tabArea:didDoubleClickTabWithIdentifier:)])
+    [_delegate tabArea: self didDoubleClickTabWithIdentifier: i];
+}
+
+- (NSMenu *)tabView:(TRTabView *)t menuForTabWithIdentifier:(NSString *)i
+{
+  (void)t;
+  return [_delegate respondsToSelector: @selector(tabArea:menuForTabWithIdentifier:)]
+    ? [_delegate tabArea: self menuForTabWithIdentifier: i] : nil;
+}
+
+- (void)setToolTip:(NSString *)toolTip forTabWithIdentifier:(NSString *)identifier
+{
+  [[self groupForTabWithIdentifier: identifier] setToolTip: toolTip forTabWithIdentifier: identifier];
 }
 
 - (void)tabView:(TRTabView *)t didMoveTabWithIdentifier:(NSString *)i toIndex:(NSUInteger)n
@@ -882,6 +910,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 - (void)tr_reapply:(NSDictionary *)t to:(TRTabView *)g identifier:(NSString *)ident state:(NSDictionary *)state
 {
   if (t[@"appearance"]) [g setAppearance: t[@"appearance"] forTabWithIdentifier: ident];
+  if (t[@"toolTip"]) [g setToolTip: t[@"toolTip"] forTabWithIdentifier: ident];
   NSArray *sh = state[@"stripHidden"];
   BOOL hid = sh ? [sh containsObject: ident] : [t[@"hidden"] boolValue];
   if (hid) [g setStripHidden: YES forTabWithIdentifier: ident];
@@ -919,6 +948,8 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
                                      @"hidden": @([g stripHiddenForTabWithIdentifier: ident]) } mutableCopy];
         TRTabAppearance *ap = [g appearanceForTabWithIdentifier: ident];
         if (ap) t[@"appearance"] = ap;
+        NSString *tip = [g toolTipForTabWithIdentifier: ident];
+        if (tip) t[@"toolTip"] = tip;
         tabs[ident] = t;
         [order addObject: ident];
       }

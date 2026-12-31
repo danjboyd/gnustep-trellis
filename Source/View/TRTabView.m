@@ -29,6 +29,7 @@
 @property (nonatomic) BOOL attention;
 @property (nonatomic) BOOL stripHidden;
 @property (nonatomic, copy) TRTabAppearance *appearance;
+@property (nonatomic, copy) NSString *toolTip;
 @end
 
 @implementation TRTabItem
@@ -39,6 +40,7 @@
 {
   TRTabAppearance *c = [[TRTabAppearance allocWithZone: zone] init];
   c.tint = _tint; c.leadingBadge = _leadingBadge; c.trailingCount = _trailingCount; c.trailingIcon = _trailingIcon;
+  c.tintText = _tintText; c.countTint = _countTint; c.countText = _countText;
   return c;
 }
 - (BOOL)isEqual:(id)o
@@ -46,7 +48,10 @@
   if (![o isKindOfClass: [TRTabAppearance class]]) return NO;
   TRTabAppearance *a = o;
   return (_tint == a.tint || [_tint isEqual: a.tint]) && (_leadingBadge == a.leadingBadge || [_leadingBadge isEqual: a.leadingBadge])
-         && _trailingCount == a.trailingCount && (_trailingIcon == a.trailingIcon || [_trailingIcon isEqual: a.trailingIcon]);
+         && _trailingCount == a.trailingCount && (_trailingIcon == a.trailingIcon || [_trailingIcon isEqual: a.trailingIcon])
+         && (_tintText == a.tintText || [_tintText isEqual: a.tintText])
+         && (_countTint == a.countTint || [_countTint isEqual: a.countTint])
+         && (_countText == a.countText || [_countText isEqual: a.countText]);
 }
 - (NSUInteger)hash { return [_tint hash] ^ [_leadingBadge hash] ^ (NSUInteger)_trailingCount ^ [_trailingIcon hash]; }
 @end
@@ -68,7 +73,10 @@
 - (void)tr_moveSelectedBy:(NSInteger)delta;
 - (void)tr_moveSelectedToEnd:(BOOL)last;
 - (void)tr_notifyMovedIdentifier:(NSString *)identifier toIndex:(NSUInteger)index;
+- (void)tr_notifyWillMoveIdentifier:(NSString *)identifier;
 - (nullable id)tr_dropTarget;
+- (void)tr_doubleClicked:(NSString *)identifier;
+- (nullable NSMenu *)tr_menuForIdentifier:(NSString *)identifier;
 @end
 
 /* What a TRTabArea answers for a tab dragged off its group's strip and
@@ -93,6 +101,9 @@
 #endif
 
 @interface TRTabStripView : NSView
+- (void)tr_resetToolTips;
+@end
+@interface TRTabStripView ()
 {
 @public
   __weak TRTabView *_owner;
@@ -248,14 +259,62 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   NSPoint p = [self convertPoint: [e locationInWindow] fromView: nil];
   if (NSPointInRect(p, [self convertRect: [_owner tr_addFrame] fromView: _owner])) { [_owner tr_addPressed]; return; }
   if (NSPointInRect(p, [self convertRect: [_owner tr_overflowFrame] fromView: _owner])) { [_owner tr_overflowPressedWithEvent: e]; return; }
+#ifndef GNUSTEP
+  if ([e modifierFlags] & NSEventModifierFlagControl) { [self rightMouseDown: e]; return; }   /* Ctrl-click: the menu */
+#endif
   for (TRTabItem *it in [[_owner tr_items] copy])
     {
       if (!it.shown || !NSPointInRect(p, it.frame)) continue;
       if (NSPointInRect(p, it.closeFrame)) { [_owner closeTabWithIdentifier: it.identifier]; return; }
+      if ([e clickCount] == 2) { [_owner tr_doubleClicked: [it.identifier copy]]; return; }
       [_owner tr_selectItem: it byClick: YES];
-      if ([_owner allowsReordering] && [[_owner tr_items] count] > 1 && !it.stripHidden) [self tr_trackDrag: it from: e];
+      /* A sole tab drags too where it can go somewhere (into another
+         group of an area); a strip-hidden one never does. */
+      BOOL canDrag = [[_owner tr_items] count] > 1 || [_owner tr_dropTarget] != nil;
+      if ([_owner allowsReordering] && canDrag && !it.stripHidden) [self tr_trackDrag: it from: e];
       return;
     }
+}
+
+- (TRTabItem *)tr_itemAt:(NSPoint)p
+{
+  for (TRTabItem *it in [_owner tr_items]) if (it.shown && NSPointInRect(p, it.frame)) return it;
+  return nil;
+}
+
+/* A middle click closes the tab under it, as its close button does. */
+- (void)otherMouseDown:(NSEvent *)e
+{
+  if ([e buttonNumber] != 2) { [super otherMouseDown: e]; return; }
+  TRTabItem *it = [self tr_itemAt: [self convertPoint: [e locationInWindow] fromView: nil]];
+  if (it) [_owner closeTabWithIdentifier: it.identifier];
+}
+
+- (NSMenu *)menuForEvent:(NSEvent *)e
+{
+  TRTabItem *it = [self tr_itemAt: [self convertPoint: [e locationInWindow] fromView: nil]];
+  return it ? [_owner tr_menuForIdentifier: [it.identifier copy]] : nil;
+}
+
+- (void)rightMouseDown:(NSEvent *)e
+{
+  NSMenu *m = [self menuForEvent: e];
+  if (m) [NSMenu popUpContextMenu: m withEvent: e forView: self];
+  else [super rightMouseDown: e];
+}
+
+/* Tooltips: one rect per shown tab with one, asked by point. */
+- (void)tr_resetToolTips
+{
+  [self removeAllToolTips];
+  for (TRTabItem *it in [_owner tr_items])
+    if (it.shown && [it.toolTip length]) [self addToolTipRect: it.frame owner: self userData: NULL];
+}
+
+- (NSString *)view:(NSView *)view stringForToolTip:(NSToolTipTag)tag point:(NSPoint)point userData:(void *)data
+{
+  (void)view; (void)tag; (void)data;
+  return [self tr_itemAt: point].toolTip ?: @"";
 }
 
 /* Dragging a tab along the strip: past a neighbour's middle, it takes
@@ -266,7 +325,8 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 {
   NSPoint start = [self convertPoint: [down locationInWindow] fromView: nil];
   NSUInteger origin = [[_owner tr_items] indexOfObjectIdenticalTo: it];
-  BOOL dragging = NO, cancelled = NO, detached = NO;
+  BOOL dragging = NO, cancelled = NO, detached = NO, willSent = NO;
+  NSString *ident = [it.identifier copy];
   id target = [_owner tr_dropTarget];
   NSPoint last = [down locationInWindow];
   for (;;)
@@ -314,18 +374,26 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
           if (at == NSNotFound && (rtl ? p.x > mid : p.x < mid)) at = k;
         }
       if (at == NSNotFound) at = lastShown == NSNotFound ? [others count] : lastShown + 1;
-      if (at != [items indexOfObjectIdenticalTo: it]) [_owner tr_moveItem: it toIndex: at notify: NO];
+      if (at != [items indexOfObjectIdenticalTo: it])
+        {
+          if (!willSent) { willSent = YES; [_owner tr_notifyWillMoveIdentifier: ident]; }
+          [_owner tr_moveItem: it toIndex: at notify: NO];
+        }
     }
   if (detached) [target tr_tabView: _owner dragTab: nil overWindowPoint: NSZeroPoint];   /* clears its hint */
   NSUInteger now = [[_owner tr_items] indexOfObjectIdenticalTo: it];
-  if (cancelled) { if (now != origin) [_owner tr_moveItem: it toIndex: origin notify: NO]; return; }
-  if (detached) { [target tr_tabView: _owner dropTab: it.identifier atWindowPoint: last]; return; }
+  if (cancelled || detached)
+    {
+      if (now != origin) [_owner tr_moveItem: it toIndex: origin notify: NO];
+      if (willSent) [_owner tr_notifyMovedIdentifier: ident toIndex: origin];   /* back as it was: closes the will */
+      if (detached && !cancelled) [target tr_tabView: _owner dropTab: ident atWindowPoint: last];   /* Escape drops nothing */
+      return;
+    }
   /* The tab is already where the drag left it (moved without notice on
      the way): tell the delegate once, against where it started. */
-  if (dragging && now != origin && now != NSNotFound)
+  if (dragging && willSent && now != NSNotFound)
     {
       TRTabView *owner = _owner;           /* identifier and index taken before the callback */
-      NSString *ident = [it.identifier copy];
       [owner tr_notifyMovedIdentifier: ident toIndex: now];
     }
 }
@@ -460,7 +528,8 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
           [indicator set];
           NSRectFill([self centerScanRect: NSMakeRect(NSMinX(f) + 8, NSMaxY(b) - 3, NSWidth(f) - 16, 3)]);
         }
-      NSColor *fg = selected ? selText : tabText;
+      NSColor *onTint = [ap.tintText length] ? TRColorFromCSS([NSString stringWithFormat: @"var(%@)", ap.tintText]) : nil;
+      NSColor *fg = selected ? ((tint && onTint) ? onTint : selText) : tabText;
       NSRect close = it.closeFrame;
       CGFloat start = NSMinX(f) + 12, end = NSMaxX(f) - 12;
       if (!NSIsEmptyRect(close))
@@ -482,7 +551,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
           CGFloat bw = TRTabBadgeWidth(ap.leadingBadge);
           NSRect br = NSMakeRect(rtl ? end - bw : start, mid - 8, bw, 16);
           [self tr_drawBadge: ap.leadingBadge in: br fill: (selected || !tint) ? [fg colorWithAlphaComponent: 0.14] : tint
-                        text: (selected || !tint) ? fg : selText];
+                        text: (selected || !tint) ? fg : (onTint ?: selText)];
           if (rtl) end -= bw + 6; else start += bw + 6;
         }
       if (ap.trailingCount > 0)
@@ -490,7 +559,9 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
           NSString *n = [NSString stringWithFormat: @"%ld", (long)ap.trailingCount];
           CGFloat bw = TRTabBadgeWidth(n);
           NSRect br = NSMakeRect(rtl ? start : end - bw, mid - 8, bw, 16);
-          [self tr_drawBadge: n in: br fill: [fg colorWithAlphaComponent: 0.14] text: fg];
+          NSColor *cf = [ap.countTint length] ? TRColorFromCSS([NSString stringWithFormat: @"var(%@)", ap.countTint]) : nil;
+          NSColor *ct = [ap.countText length] ? TRColorFromCSS([NSString stringWithFormat: @"var(%@)", ap.countText]) : nil;
+          [self tr_drawBadge: n in: br fill: cf ?: [fg colorWithAlphaComponent: 0.14] text: ct ?: fg];
           if (rtl) start += bw + 6; else end -= bw + 6;
         }
       if ([ap.trailingIcon length])
@@ -797,6 +868,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
   NSUInteger to = MIN(index, [_items count] - 1);
   if (to != from)
     {
+      if (notify) [self tr_notifyWillMoveIdentifier: [it.identifier copy]];
       [_items removeObjectAtIndex: from];
       [_items insertObject: it atIndex: to];
       [self tr_layout];
@@ -813,6 +885,34 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
   if ([d respondsToSelector: @selector(tabView:didMoveTabWithIdentifier:toIndex:)])
     [d tabView: self didMoveTabWithIdentifier: identifier toIndex: index];
 }
+
+- (void)tr_notifyWillMoveIdentifier:(NSString *)identifier
+{
+  id<TRTabViewDelegate> d = _delegate;
+  if ([d respondsToSelector: @selector(tabView:willMoveTabWithIdentifier:)]) [d tabView: self willMoveTabWithIdentifier: identifier];
+}
+
+- (void)tr_doubleClicked:(NSString *)identifier
+{
+  id<TRTabViewDelegate> d = _delegate;
+  if ([d respondsToSelector: @selector(tabView:didDoubleClickTabWithIdentifier:)]) [d tabView: self didDoubleClickTabWithIdentifier: identifier];
+}
+
+- (NSMenu *)tr_menuForIdentifier:(NSString *)identifier
+{
+  id<TRTabViewDelegate> d = _delegate;
+  return [d respondsToSelector: @selector(tabView:menuForTabWithIdentifier:)] ? [d tabView: self menuForTabWithIdentifier: identifier] : nil;
+}
+
+- (void)setToolTip:(NSString *)toolTip forTabWithIdentifier:(NSString *)identifier
+{
+  TRTabItem *it = [self tr_item: identifier];
+  if (it == nil) return;
+  it.toolTip = toolTip;
+  [_strip tr_resetToolTips];
+}
+
+- (NSString *)toolTipForTabWithIdentifier:(NSString *)identifier { return [self tr_item: identifier].toolTip; }
 
 - (void)moveTabWithIdentifier:(NSString *)identifier toIndex:(NSUInteger)index
 {
@@ -1144,6 +1244,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
       if (!NSIsEmptyRect(_overflowFrame)) _overflowFrame.origin.x = W - NSMaxX(_overflowFrame);
       if (!NSIsEmptyRect(_addFrame)) _addFrame.origin.x = W - NSMaxX(_addFrame);
     }
+  [_strip tr_resetToolTips];
   [_strip setNeedsDisplay: YES];
   _inLayout = NO;
 }

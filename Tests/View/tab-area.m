@@ -21,7 +21,9 @@
       ends when the group goes; N7 a drop from outside: the mark, a
       hidden-strip group's edges only, add, move, nowhere; N8 setFrame: lays
       out, zoomed and not, with one frame change and no re-add while zoomed
-      (all since 0.14.2);
+      (all since 0.14.2); N9 a sole tab drags to another group, will
+      before a reorder and a strip close, double click, menu, didSelect,
+      middle click, tooltips, tintText and count colours, a tint fallback;
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
       group on its left; the emptied group goes and its space with it;
@@ -382,6 +384,19 @@ static NSView *Chat(NSString *name)
   return [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
 }
 
+@interface SevenDel : NSObject <TRTabAreaDelegate>
+@property (nonatomic) int will, did;
+@property (nonatomic) BOOL willBeforeDid;
+@property (nonatomic, copy) NSString *doubled, *selected;
+@end
+@implementation SevenDel
+- (void)tabAreaLayoutWillChange:(TRTabArea *)a { (void)a; _will++; _willBeforeDid = _did == 0; }
+- (void)tabAreaLayoutDidChange:(TRTabArea *)a { (void)a; _did++; }
+- (void)tabArea:(TRTabArea *)a didDoubleClickTabWithIdentifier:(NSString *)i { (void)a; _doubled = i; }
+- (void)tabArea:(TRTabArea *)a didSelectTabWithIdentifier:(NSString *)i { (void)a; _selected = i; }
+- (NSMenu *)tabArea:(TRTabArea *)a menuForTabWithIdentifier:(NSString *)i { (void)a; return [[NSMenu alloc] initWithTitle: i]; }
+@end
+
 @interface FrameCount : NSObject
 @property (nonatomic) int count;
 - (void)changed:(NSNotification *)n;
@@ -549,6 +564,7 @@ static void Extras(void)
     Expect("N7: nowhere to land: NO, nothing changes",
            ![a dropTabWithIdentifier: @"n2" title: @"x" view: Chat(@"x") closable: YES atWindowPoint: mid]
            && [a groupForTabWithIdentifier: @"n2"] == nil && d.will == 0 && d.did == 0);
+  }
 
   /* N8: -setFrame: lays the area out (GNUstep doesn't route it through
      -setFrameSize:), zoomed and not; while zoomed, a layout gives the
@@ -592,6 +608,107 @@ static void Extras(void)
     Pump();
     Expect("N8: unzoomed after a resize: the groups share 700", fabs(NSMaxX([[z groupForTabWithIdentifier: @"z2"] frame]) - 700) < 1
            && NSWidth([[z groupForTabWithIdentifier: @"z1"] frame]) < 360);
+  }
+
+  /* N9: the seven (aimanager-next 9010353) and will-change for a reorder. */
+  {
+    TRTabArea *b = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 500)];
+    [gW setContentView: b];
+    SevenDel *sd = [SevenDel new];
+    b.delegate = sd;
+    [b addTabWithIdentifier: @"s1" title: @"One" view: Chat(@"s1") closable: YES];
+    [b addTabWithIdentifier: @"s2" title: @"Two" view: Chat(@"s2") closable: YES besideTab: @"s1" edge: NSMaxXEdge];
+    [b addTabWithIdentifier: @"s3" title: @"Three" view: Chat(@"s3") closable: YES inGroupOfTab: @"s2"];
+    Pump();
+    TRTabView *ga = [b groupForTabWithIdentifier: @"s1"], *gb = [b groupForTabWithIdentifier: @"s2"];
+    NSView *sa = [ga tabStrip], *sb = [gb tabStrip];
+
+    /* 1: a group's only tab drags to another group's strip; its group goes. */
+    NSRect r1 = [sa convertRect: [ga rectForTabWithIdentifier: @"s1"] fromView: ga];
+    NSPoint from = [sa convertPoint: NSMakePoint(NSMidX(r1), NSMidY(r1)) toView: nil];
+    NSRect bs = [gb convertRect: [sb frame] toView: nil];
+    NSPoint to = NSMakePoint(NSMaxX(bs) - 60, NSMidY(bs));
+    sd.will = sd.did = 0;
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, NSMakePoint(from.x + 30, from.y + 40)) atStart: NO];
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, to) atStart: NO];
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseUp, to) atStart: NO];
+    [sa mouseDown: Mouse(NSEventTypeLeftMouseDown, from)];
+    Pump();
+    printf("     N9 sole drag: s1 in %s; groups %lu; will %d did %d\n", [b groupForTabWithIdentifier: @"s1"] == gb ? "the other group" : "?",
+           (unsigned long)[[b groups] count], sd.will, sd.did);
+    Expect("N9: a group's only tab drags into another group, its group goes; one will, one did",
+           [b groupForTabWithIdentifier: @"s1"] == gb && [[b groups] count] == 1 && sd.will == 1 && sd.did == 1);
+
+    /* will-change before a reorder by key or code; did after. */
+    sd.will = sd.did = 0;
+    [gb moveTabWithIdentifier: @"s1" toIndex: 0];
+    Expect("N9: a reorder sends will first, then did, once each", sd.will == 1 && sd.did == 1 && sd.willBeforeDid);
+    /* A close from the strip (×): will, then did. */
+    sd.will = sd.did = 0;
+    BOOL cl = [gb closeTabWithIdentifier: @"s3"];
+    Expect("N9: a close from the strip sends will and did once each", cl && sd.will == 1 && sd.did == 1);
+
+    /* 4: double click; 6: the menu; didSelect. */
+    [b addTabWithIdentifier: @"s4" title: @"Four" view: Chat(@"s4") closable: YES inGroupOfTab: @"s1"];
+    Pump();
+    NSRect r4 = [sb convertRect: [gb rectForTabWithIdentifier: @"s4"] fromView: gb];
+    NSPoint p4 = [sb convertPoint: NSMakePoint(NSMidX(r4), NSMidY(r4)) toView: nil];
+    NSEvent *dbl = [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: p4 modifierFlags: 0 timestamp: ++gStamp
+                                  windowNumber: [gW windowNumber] context: nil eventNumber: 0 clickCount: 2 pressure: 1];
+    [sb mouseDown: dbl];
+    Expect("N9: a double click reaches the area's delegate with the tab", [sd.doubled isEqual: @"s4"]);
+    NSString *selBefore = gb.selectedIdentifier;
+    NSRect r1b = [sb convertRect: [gb rectForTabWithIdentifier: @"s1"] fromView: gb];
+    NSPoint p1 = [sb convertPoint: NSMakePoint(NSMidX(r1b), NSMidY(r1b)) toView: nil];
+    NSEvent *rc = [NSEvent mouseEventWithType: NSEventTypeRightMouseDown location: p1 modifierFlags: 0 timestamp: ++gStamp
+                                 windowNumber: [gW windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+    NSMenu *m = [sb menuForEvent: rc];
+    Expect("N9: a right click asks for that tab's menu; the selection stays",
+           m != nil && [[m title] isEqual: @"s1"] && [gb.selectedIdentifier isEqual: selBefore]);
+    sd.selected = nil;
+    [gb selectTabWithIdentifier: @"s1"];
+    Expect("N9: the area tells its delegate of a selection", [sd.selected isEqual: @"s1"]);
+
+    /* 5: a middle click closes, as the close button does. */
+    NSEvent *mid = [NSEvent mouseEventWithType: NSEventTypeOtherMouseDown location: p4 modifierFlags: 0 timestamp: ++gStamp
+                                  windowNumber: [gW windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+    printf("     N9 middle click: synthetic buttonNumber %ld\n", (long)[mid buttonNumber]);
+    if ([mid buttonNumber] == 2)
+      {
+        [sb otherMouseDown: mid];
+        Expect("N9: a middle click closes the tab under it", [b groupForTabWithIdentifier: @"s4"] == nil);
+      }
+    else
+      printf("obs  N9: the synthetic event has no button number 2 here; middle click not driven\n");
+
+    /* 7: tooltips travel; 2/3: the new appearance fields compare and copy. */
+    [b setToolTip: @"5 · Parallax effect" forTabWithIdentifier: @"s2"];
+    [b moveTabWithIdentifier: @"s2" toNewGroupBeside: @"s1" edge: NSMinYEdge];
+    Pump();
+    NSString *tipMoved = [[b groupForTabWithIdentifier: @"s2"] toolTipForTabWithIdentifier: @"s2"];
+    [b restoreLayoutState: [b layoutState]];
+    Pump();
+    Expect("N9: a tooltip stays through a move and a restore", [tipMoved isEqual: @"5 · Parallax effect"]
+           && [[[b groupForTabWithIdentifier: @"s2"] toolTipForTabWithIdentifier: @"s2"] isEqual: @"5 · Parallax effect"]);
+    TRTabAppearance *ap1 = [TRTabAppearance new], *ap2;
+    ap1.tint = @"--tr-state-info, #1c71d8"; ap1.tintText = @"--tr-accent-text, #ffffff";
+    ap1.trailingCount = 1; ap1.countTint = @"--tr-state-error, #c01c28"; ap1.countText = @"--x, #ffffff";
+    ap2 = [ap1 copy];
+    ap2.countTint = @"--other";
+    Expect("N9: tintText, countTint and countText copy and compare", [[ap1 copy] isEqual: ap1] && ![ap2 isEqual: ap1]);
+    [b setAppearance: ap1 forTabWithIdentifier: @"s1"];
+    TRTabView *g1 = [b groupForTabWithIdentifier: @"s1"];
+    [g1 selectTabWithIdentifier: @"s1"];
+    Pump();
+    NSView *st = [g1 tabStrip];
+    NSRect rr = [st convertRect: [g1 rectForTabWithIdentifier: @"s1"] fromView: g1];
+    NSBitmapImageRep *rep = [st bitmapImageRepForCachingDisplayInRect: [st bounds]];
+    [st cacheDisplayInRect: [st bounds] toBitmapImageRep: rep];
+    CGFloat k = [rep pixelsWide] / MAX(1.0, NSWidth([st bounds]));
+    NSColor *fill = [[rep colorAtX: (NSInteger)((NSMinX(rr) + 4) * k) y: (NSInteger)(NSMidY(rr) * k)] colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]];
+    printf("     N9 tinted fill %.2f %.2f %.2f (fallback #1c71d8)\n", [fill redComponent], [fill greenComponent], [fill blueComponent]);
+    Expect("N9: a tint with a fallback colour fills the selected tab with it where the pack lacks the token",
+           fill && [fill blueComponent] > 0.7 && [fill redComponent] < 0.3);
   }
 
   /* N6: the pack's --tr-tab-* tokens: height and the selected fill. */

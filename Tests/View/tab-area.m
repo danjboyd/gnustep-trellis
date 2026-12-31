@@ -23,7 +23,8 @@
       out, zoomed and not, with one frame change and no re-add while zoomed
       (all since 0.14.2); N9 a sole tab drags to another group, will
       before a reorder and a strip close, double click, menu, didSelect,
-      middle click, tooltips, tintText and count colours, a tint fallback;
+      middle click, tooltips, tintText and count colours, a tint fallback; N10 the theme tab hook,
+      --tr-tab-strip-gap, --tr-state-NAME-text;
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
       group on its left; the emptied group goes and its space with it;
@@ -57,6 +58,9 @@
    Prints TABAREA OK. */
 #import <AppKit/AppKit.h>
 #import "TRTabArea.h"
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSTheme.h>
+#endif
 #import "TRRoles.h"
 
 static int gFail = 0;
@@ -384,6 +388,29 @@ static NSView *Chat(NSString *name)
   return [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
 }
 
+#ifdef GNUSTEP
+/* N10: a theme that draws tabs, as a category so the running theme
+   answers; off unless gThemeTabs. */
+static BOOL gThemeTabs;
+static NSMutableArray<NSDictionary *> *gThemeCalls;
+@interface GSTheme (TabHookTest)
+- (BOOL)drawTrellisTabStyle:(NSString *)style frame:(NSRect)frame state:(NSDictionary *)state view:(NSView *)view;
+@end
+@implementation GSTheme (TabHookTest)
+- (BOOL)drawTrellisTabStyle:(NSString *)style frame:(NSRect)frame state:(NSDictionary *)state view:(NSView *)view
+{
+  (void)view;
+  if (!gThemeTabs) return NO;
+  NSMutableDictionary *d = [state mutableCopy];
+  d[@"style"] = style; d[@"frame"] = [NSValue valueWithRect: frame];
+  [gThemeCalls addObject: d];
+  [[NSColor colorWithCalibratedRed: 0 green: 1 blue: 0 alpha: 1] set];
+  NSRectFill(frame);
+  return YES;
+}
+@end
+#endif
+
 @interface SevenDel : NSObject <TRTabAreaDelegate>
 @property (nonatomic) int will, did;
 @property (nonatomic) BOOL willBeforeDid;
@@ -710,6 +737,91 @@ static void Extras(void)
     Expect("N9: a tint with a fallback colour fills the selected tab with it where the pack lacks the token",
            fill && [fill blueComponent] > 0.7 && [fill redComponent] < 0.3);
   }
+
+#ifdef GNUSTEP
+  /* N10: --tr-tab-theme-style hands each tab's background to the theme;
+     --tr-tab-strip-gap 0 joins the selected tab to the content;
+     --tr-state-NAME-text colours a state tint's selected text. */
+  {
+    NSError *err = nil;
+    TRRolePack *pk = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"></components>" name: @"tabhook" error: &err];
+    [pk setValue: @"TestTab" forThemeToken: @"--tr-tab-theme-style"];
+    NSString *themeName = [TRRolePack activeThemeName];
+    [TRRolePack registerPack: pk forTheme: themeName];
+    TRTabView *t = [[TRTabView alloc] initWithFrame: NSMakeRect(0, 0, 400, 200)];
+    [gW setContentView: t];
+    [t addTabWithIdentifier: @"h1" title: @"One" view: Chat(@"h1") closable: NO];
+    [t addTabWithIdentifier: @"h2" title: @"Two" view: Chat(@"h2") closable: NO];
+    [t addTabWithIdentifier: @"h3" title: @"Three" view: Chat(@"h3") closable: NO];
+    TRTabAppearance *ap = [TRTabAppearance new];
+    ap.tint = @"--tr-state-info, #1c71d8";
+    [t setAppearance: ap forTabWithIdentifier: @"h3"];
+    [t selectTabWithIdentifier: @"h2"];
+    Pump();
+    NSView *strip = [t tabStrip];
+    NSColor *(^px)(CGFloat, CGFloat) = ^NSColor *(CGFloat x, CGFloat y) {
+      NSBitmapImageRep *rep = [strip bitmapImageRepForCachingDisplayInRect: [strip bounds]];
+      [strip cacheDisplayInRect: [strip bounds] toBitmapImageRep: rep];
+      CGFloat k = [rep pixelsWide] / MAX(1.0, NSWidth([strip bounds]));
+      return [[rep colorAtX: (NSInteger)(x * k) y: (NSInteger)(y * k)] colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]];
+    };
+    NSRect r2 = [strip convertRect: [t rectForTabWithIdentifier: @"h2"] fromView: t];
+    gThemeTabs = YES; gThemeCalls = [NSMutableArray array];
+    [strip display];
+    NSColor *c = px(NSMinX(r2) + 3, NSMidY(r2));
+    NSColor *under = px(NSMidX(r2), NSMaxY([strip bounds]) - 0.5);
+    NSDictionary *c1 = nil, *c2 = nil, *c3 = nil;
+    for (NSDictionary *d in gThemeCalls)
+      {
+        NSRect f = [d[@"frame"] rectValue];
+        if (NSMidX(f) < NSMinX(r2)) c1 = d; else if (NSMidX(f) > NSMaxX(r2)) c3 = d; else c2 = d;
+      }
+    printf("     N10 theme calls %lu; selected tab pixel %.2f %.2f %.2f; under it %.2f %.2f %.2f\n", (unsigned long)[gThemeCalls count],
+           [c redComponent], [c greenComponent], [c blueComponent], [under redComponent], [under greenComponent], [under blueComponent]);
+    Expect("N10: the theme is asked once per shown tab with the style, whole frames and the state",
+           [gThemeCalls count] >= 3 && [c2[@"style"] isEqual: @"TestTab"] && [c2[@"selected"] boolValue] && ![c1[@"selected"] boolValue]
+           && [c1[@"first"] boolValue] && ![c2[@"first"] boolValue] && [c3[@"last"] boolValue] && c3[@"tint"] != nil && c1[@"tint"] == nil
+           && fabs(NSHeight([c2[@"frame"] rectValue]) - NSHeight([strip bounds])) < 1.5);
+    Expect("N10: what the theme drew stays (no flat fill over it), down to the strip's edge",
+           c && [c greenComponent] > 0.9 && [c redComponent] < 0.1 && under && [under greenComponent] > 0.9);
+    gThemeTabs = NO;
+    [strip display];
+    c = px(NSMinX(r2) + 3, NSMidY(r2));
+    Expect("N10: a theme answering NO gets the flat drawing", c && [c greenComponent] < 0.6);
+
+    /* gap 0, no theme hook: the selected fill reaches the strip's edge. */
+    [pk setValue: @"" forThemeToken: @"--tr-tab-theme-style"];
+    [pk setValue: @"0" forThemeToken: @"--tr-tab-strip-gap"];
+    [pk setValue: @"#ff0000" forThemeToken: @"--tr-tab-selected-fill"];
+    [pk setValue: @"#ff00ff" forThemeToken: @"--tr-state-info-text"];
+    [TRRolePack registerPack: pk forTheme: themeName];
+    [strip display];
+    under = px(NSMinX(r2) + 5, NSMaxY([strip bounds]) - 0.5);   /* left of the indicator (8 pt in) */
+    NSColor *corner = px(NSMinX(r2) + 3, NSMaxY([strip bounds]) - 1.5);
+    printf("     N10 gap 0: under the selected tab %.2f %.2f %.2f; bottom corner %.2f %.2f %.2f\n",
+           [under redComponent], [under greenComponent], [under blueComponent], [corner redComponent], [corner greenComponent], [corner blueComponent]);
+    Expect("N10: --tr-tab-strip-gap 0: the selected tab covers the hairline, square at the bottom",
+           under && [under redComponent] > 0.8 && [under greenComponent] < 0.25 && corner && [corner redComponent] > 0.8 && [corner greenComponent] < 0.25);
+
+    /* --tr-state-info-text on the selected tinted tab's title. */
+    [t selectTabWithIdentifier: @"h3"];
+    [strip display];
+    NSRect r3 = [strip convertRect: [t rectForTabWithIdentifier: @"h3"] fromView: t];
+    NSBitmapImageRep *rep = [strip bitmapImageRepForCachingDisplayInRect: [strip bounds]];
+    [strip cacheDisplayInRect: [strip bounds] toBitmapImageRep: rep];
+    CGFloat k = [rep pixelsWide] / MAX(1.0, NSWidth([strip bounds]));
+    int magenta = 0;
+    for (CGFloat x = NSMinX(r3) + 8; x < NSMaxX(r3) - 8; x += 0.5)
+      for (CGFloat y = NSMinY(r3) + 6; y < NSMaxY(r3) - 6; y += 0.5)
+        {
+          NSColor *q = [[rep colorAtX: (NSInteger)(x * k) y: (NSInteger)(y * k)] colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]];
+          if ([q redComponent] > 0.6 && [q blueComponent] > 0.6 && [q greenComponent] < 0.35) magenta++;
+        }
+    printf("     N10 state text: %d magenta-ish samples in the title\n", magenta);
+    Expect("N10: a state tint's selected title takes --tr-state-NAME-text", magenta > 4);
+    [TRRolePack registerPack: nil forTheme: themeName];
+  }
+#endif
 
   /* N6: the pack's --tr-tab-* tokens: height and the selected fill. */
   {

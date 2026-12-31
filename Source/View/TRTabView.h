@@ -61,6 +61,20 @@ NS_ASSUME_NONNULL_BEGIN
 
 @class TRTabView;
 
+/* A theme that draws tabs (since 0.14.2; GNUstep; cromatic-theme). With
+   --tr-tab-theme-style: NAME in the active pack, a GSTheme answering this
+   is asked to draw each tab's background: frame is the whole tab, from
+   the strip's top to its bottom edge (the strip is flipped); state has
+   "selected", "hover", "attention", "first", "last" (NSNumber BOOLs) and
+   "tint" (NSColor, absent when the tab has none). YES: Trellis skips its
+   fill, tint line, selection indicator and the strip's hairline under
+   the selected tab, and draws the title, badge, count, icon, close button
+   and attention dot over it. NO, or no method: the flat drawing. */
+@protocol TRThemeTab
+- (BOOL)drawTrellisTabStyle:(NSString *)style frame:(NSRect)frame
+                      state:(NSDictionary *)state view:(NSView *)view;
+@end
+
 @protocol TRTabViewDelegate <NSObject>
 @optional
 /* After the selection changes (a click, a key, the overflow menu, code,

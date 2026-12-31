@@ -134,6 +134,19 @@ static NSString *TRTabRaw(NSString *name)
   return [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
 }
 
+/* The selected tab's text on a "--tr-state-NAME[, #fallback]" tint with
+   no tintText: the pack's --tr-state-NAME-text, else nil (since 0.14.2;
+   cromatic-theme). */
+static NSColor *TRTabStateText(NSString *tint)
+{
+  NSString *name = [[[tint componentsSeparatedByString: @","] firstObject]
+                     stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+  if (![name hasPrefix: @"--tr-state-"]) return nil;
+  NSString *key = [name stringByAppendingString: @"-text"];
+  if ([TRRolePack themeTokensForActiveTheme][key] == nil) return nil;
+  return TRColorFromCSS([NSString stringWithFormat: @"var(%@)", key]);
+}
+
 /* gnustep-gui 0.32.0 has no -isTemplate (macOS and newer libs-gui do):
    asked only where the image answers it. */
 @protocol TRTabTemplateQuery
@@ -500,11 +513,22 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   NSColor *attention = TRTabToken2(@"--tr-tab-attention", @"--tr-accent", accent);
   NSColor *closeHover = TRTabToken2(@"--tr-tab-close-hover-fill", @"--tr-hover-fill", hover);
   CGFloat radius = TRTabLength(@"--tr-tab-radius", 6);
-
-  [border set];
-  NSRectFill([self centerScanRect: NSMakeRect(0, NSMaxY(b) - 1, NSWidth(b), 1)]);
+  CGFloat gap = MAX(0, MIN(TRTabLength(@"--tr-tab-strip-gap", 4), 12));
+  NSString *themeStyle = TRTabRaw(@"--tr-tab-theme-style");
+  id theme = nil;
+#ifdef GNUSTEP
+  if ([themeStyle length] && ![themeStyle isEqualToString: @"none"]
+      && [[GSTheme theme] respondsToSelector: @selector(drawTrellisTabStyle:frame:state:view:)])
+    theme = [GSTheme theme];
+#endif
 
   TRTabItem *sel = [_owner tr_selectedItem];
+  /* The strip's hairline; a tab reaching the bottom edge (gap 0, or a
+     theme drawing its whole frame) covers it, joining the content. */
+  [border set];
+  NSRectFill([self centerScanRect: NSMakeRect(0, NSMaxY(b) - 1, NSWidth(b), 1)]);
+  TRTabItem *firstShown = nil, *lastShown = nil;
+  for (TRTabItem *x in [_owner tr_items]) if (x.shown) { if (firstShown == nil) firstShown = x; lastShown = x; }
   NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
   [ps setLineBreakMode: NSLineBreakByTruncatingTail];
   NSFont *font = TRTabFont();
@@ -517,20 +541,42 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
       TRTabAppearance *ap = it.appearance;
       NSColor *tint = [ap.tint length] ? TRColorFromCSS([NSString stringWithFormat: @"var(%@)", ap.tint]) : nil;
       NSRect body = NSInsetRect(f, 2, 4);
-      if (selected) [self tr_fillRounded: body colour: tint ?: pressed radius: radius];
+      if (selected && gap < 4) body.size.height += 4 - gap;   /* flipped: grows toward the content */
+      BOOL themed = NO;
+#ifdef GNUSTEP
+      if (theme)
+        {
+          NSMutableDictionary *st = [NSMutableDictionary dictionaryWithObjectsAndKeys:
+            @(selected), @"selected", @(it == _hover), @"hover", @(it.attention), @"attention",
+            @(it == firstShown), @"first", @(it == lastShown), @"last", nil];
+          if (tint) st[@"tint"] = tint;
+          themed = [(id<TRThemeTab>)theme drawTrellisTabStyle: themeStyle frame: f state: st view: self];
+        }
+#endif
+      if (themed) ;
+      else if (selected)
+        {
+          [self tr_fillRounded: body colour: tint ?: pressed radius: radius];
+          if (gap == 0 && radius > 0)   /* square where it joins the content */
+            {
+              [tint ?: pressed set];
+              NSRectFillUsingOperation(NSMakeRect(NSMinX(body), NSMaxY(body) - radius, NSWidth(body), radius), TR_OP_OVER);
+            }
+        }
       else if (it == _hover) [self tr_fillRounded: body colour: hover radius: radius];
       else if (idle) [self tr_fillRounded: body colour: idle radius: radius];
-      if (!selected && tint)
+      if (!themed && !selected && tint)
         {
           [tint set];
           NSRectFill([self centerScanRect: NSMakeRect(NSMinX(body) + 2, NSMinY(body), NSWidth(body) - 4, 2)]);
         }
-      if (selected && indicator && !tint)
+      if (selected && indicator && !tint && !themed)
         {
           [indicator set];
           NSRectFill([self centerScanRect: NSMakeRect(NSMinX(f) + 8, NSMaxY(b) - 3, NSWidth(f) - 16, 3)]);
         }
       NSColor *onTint = [ap.tintText length] ? TRColorFromCSS([NSString stringWithFormat: @"var(%@)", ap.tintText]) : nil;
+      if (onTint == nil && tint) onTint = TRTabStateText(ap.tint);
       NSColor *fg = selected ? ((tint && onTint) ? onTint : selText) : tabText;
       NSRect close = it.closeFrame;
       CGFloat start = NSMinX(f) + 12, end = NSMaxX(f) - 12;

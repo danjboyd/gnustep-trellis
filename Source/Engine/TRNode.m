@@ -140,6 +140,14 @@
   [self markDirty];
 }
 
+- (void)tr_orderChildren:(NSArray<TRNode *> *)order
+{
+  NSAssert([order count] == [_children count], @"the same children in another order");
+  if ([_children isEqualToArray: order]) return;
+  [_children setArray: order];
+  [self markDirty];
+}
+
 - (void)removeAllChildren
 {
   for (TRNode *c in _children) c->_parent = nil;

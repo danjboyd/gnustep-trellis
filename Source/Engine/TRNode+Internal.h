@@ -73,6 +73,8 @@ typedef struct {
    leaves the index it found: callers go through a box in order, and a
    scan from the start each time was half the load of a box of 200. */
 - (TRNode *)tr_childWithContext:(id)context near:(NSUInteger *)at;
+/* The same children in another order. */
+- (void)tr_orderChildren:(NSArray<TRNode *> *)order;
 @end
 
 /* Out of the layout: hidden, or display: none. */

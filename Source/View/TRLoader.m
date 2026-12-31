@@ -3659,6 +3659,27 @@ static NSString *TRAllowedActionList(void)
   return [[[[gTRLoadOptions allowedActions] allObjects] sortedArrayUsingSelector: @selector(compare:)]
            componentsJoinedByString: @", "];
 }
+/* The items' actions: allowed here, and the owner's. */
+static BOOL TRMenuActionsAllowed(TRMarkupElement *menu, TRMarkupDocument *doc, id owner, NSError **error)
+{
+  for (TRMarkupElement *c in menu.children)
+    {
+      NSString *act = c.attributes[@"action"];
+      if (act == nil) continue;
+      if (!TRActionAllowed(act))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@' is not allowed here (allowed: %@)", act, TRAllowedActionList());
+          return NO;
+        }
+      if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(act)])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@': %@ does not implement -%@",
+                                                act, NSStringFromClass([owner class]), act);
+          return NO;
+        }
+    }
+  return YES;
+}
 static int gTRComponentDepth = 0;
 static BOOL gTRBoundaryActive = NO;
 static BOOL gTRSchemaSkipFallbackCheck = NO;
@@ -7160,22 +7181,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           if (error) *error = TRLoadErrorOfKind(doc, menu ?: e, @"prop", @"%@", why);
           return nil;
         }
-      for (TRMarkupElement *c in menu.children)
-        {
-          NSString *act = c.attributes[@"action"];
-          if (act == nil) continue;
-          if (!TRActionAllowed(act))
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@' is not allowed here (allowed: %@)", act, TRAllowedActionList());
-              return nil;
-            }
-          if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(act)])
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@': %@ does not implement -%@",
-                                                    act, NSStringFromClass([owner class]), act);
-              return nil;
-            }
-        }
+      if (!TRMenuActionsAllowed(menu, doc, owner, error)) return nil;
       TRContextMenuSet(v, menu, owner);
     }
 
@@ -7409,6 +7415,8 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
                   if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"%@", why);
                   return nil;
                 }
+              /* Code may open it, for an owner of its own (0.22). */
+              if (!TRMenuActionsAllowed(c, doc, nil, error)) return nil;
               continue;
             }
           if (TRIsRegionName(c.name))
@@ -9036,6 +9044,17 @@ void TRTemplateForView(NSView *v, TRMarkupElement * __strong *t, TRMarkupDocumen
   *doc = own;
 }
 
+TRMarkupElement *TRMenuForCode(NSString *ident, NSView *view)
+{
+  for (NSView *v = view; v != nil; v = [v superview])
+    {
+      TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
+      TRMarkupDocument *doc = objc_getAssociatedObject(v, &kTRSourceDocumentKey);
+      TRMarkupElement *m = e && doc ? TRMenuNamed(ident, e, doc) : nil;
+      if (m) return m;
+    }
+  return nil;
+}
 TRMarkupElement *TRSourceElement(NSView *v) { return objc_getAssociatedObject(v, &kTRSourceElementKey); }
 void TRSetSourceElement(NSView *v, TRMarkupElement *e)
 {

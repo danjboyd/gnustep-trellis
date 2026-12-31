@@ -186,6 +186,12 @@ the user's settings. trellis-render refuses to run without it.
     menu's item is what makes it work.
   - Put the commands somewhere visible as well: nobody can see that a
     context menu is there. Lint has `menu`: no such menu, one nobody opens.
+  - From code (since 0.22), for a button of your own or a place that was
+    clicked: `[TRContextMenu openMenu: m fromView: button]`, or
+    `openMenu:atPoint:inView:`. It opens below, or above when there's no
+    room, whole on the screen, and takes the arrow keys, Return and Escape.
+    `m` is any NSMenu; `+menuWithIdentifier:forView:owner:argument:` makes
+    one from a `<menu>` in the markup.
 - **Pictures from an address or the model** (since 0.20):
   `<image bind-src="person.photo" placeholder="person.png" a11y-label="Photo"/>`, or
   `src="https://..."`. The value is an address, a path (beside the document

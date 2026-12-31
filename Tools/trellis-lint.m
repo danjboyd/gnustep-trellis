@@ -484,7 +484,7 @@ static void TRLintMenus(TRMarkupDocument *doc, NSString *path)
       NSString *why = TRMenuProblem(e);
       if (why) TRReport(where, @"error", @"menu", why);
       else if (![used containsObject: e.attributes[@"id"]])
-        TRReport(where, @"warning", @"menu", [NSString stringWithFormat: @"no element has menu=\"%@\"", e.attributes[@"id"]]);
+        TRReport(where, @"warning", @"menu", [NSString stringWithFormat: @"no element has menu=\"%@\" (fine if your code opens it)", e.attributes[@"id"]]);
     }
 }
 

@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.2 (unreleased)
+
+- **Fixed:** a component in a `<virtual>`'s row or a `<table>`'s cell: `bind=`, `bind-hidden=` and `format=` in its body were given the row's item, so a `title` prop showed the item's `title`. They read the component's props and provided object again; what's in its slots reads the item. If an app relied on the old behaviour: a component's prop now wins over the item's key of the same name; to show the item's, put a bound label in a slot, or name the component itself as the `template=`, whose props come from the item. Test row-component.
+
 ## 0.14.1 (2026-12-30)
 
 On v0.14.0: apps' reports and small additions. Nothing removed or renamed.

@@ -235,6 +235,11 @@ int TRMathSlotsInUse(void)
   @synchronized ([TRStyle class]) { return TRMathCount - (int)[gTRMathFree count]; }
 }
 
+int TRMathTextsKnown(void)
+{
+  @synchronized ([TRStyle class]) { return (int)[[[gTRMathByText keyEnumerator] allObjects] count]; }
+}
+
 /* Takes the node, or frees it when the text has an entry. -1: no room. */
 static int TRMathIntern(TRMathNode *node, NSString *src)
 {

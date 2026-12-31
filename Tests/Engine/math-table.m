@@ -5,7 +5,7 @@
 #import <Foundation/Foundation.h>
 #import "TrellisEngine.h"
 
-extern int TRMathSlotsInUse(void);
+extern int TRMathSlotsInUse(void), TRMathTextsKnown(void);
 static int failures = 0;
 static void check(BOOL ok, NSString *what)
 {
@@ -27,7 +27,7 @@ static double Width(TRNode *root, TRNode *n, double w)
 
 int main(void)
 {
-  int before = TRMathSlotsInUse();
+  int before = TRMathSlotsInUse(), texts = TRMathTextsKnown();
   @autoreleasepool
     {
       TRNode *a = [TRNode nodeWithStyle: @"width: min(50%, 300px); height: clamp(10px, 5%, 40px)" children: nil];
@@ -58,6 +58,7 @@ int main(void)
       check([mine.cssText rangeOfString: @"max(10%, 2000px)"].location != NSNotFound, @"...which says what it has");
     }
   check(TRMathSlotsInUse() - before <= 2, @"none once the styles are gone, but the first two, kept parsed");
+  check(TRMathTextsKnown() - texts <= 2, [NSString stringWithFormat: @"...nor their texts (%d)", TRMathTextsKnown() - texts]);
 
   @autoreleasepool
     {

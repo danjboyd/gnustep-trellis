@@ -6,6 +6,7 @@
 */
 
 #import "TRVirtualBox.h"
+#import "TRBinding.h"
 #import "TRPress.h"
 #import "TRTableView+Internal.h"
 #import "TRMarkup+Internal.h"
@@ -561,7 +562,9 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   _reloads++;
   if ([self hasKeys] && _batchDepth == 0 && !_updating)
     {
-      [self reloadKeyed];
+      gTRListUpdates++;
+      @try { [self reloadKeyed]; }
+      @finally { gTRListUpdates--; }
       [self updateAccessibility];
       return;
     }
@@ -779,7 +782,9 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
 {
   if (_updating) return;
   TR_TRACE_BEGIN("VirtualUpdate", trace);
-  [self updateItemsWithAnchor: anchor use: use];
+  gTRListUpdates++;
+  @try { [self updateItemsWithAnchor: anchor use: use]; }
+  @finally { gTRListUpdates--; }
   if (gTRScrollActions) TRScrollActionMoved(self);
   TR_TRACE_END("VirtualUpdate", trace);
 }

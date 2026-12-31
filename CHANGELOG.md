@@ -15,6 +15,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Changed:** a `bind-hidden=` that isn't a key path or a condition (`bind-hidden="a b"`) is a load error with the column, and lint's. It was silently false before. The wording of the errors for the other four changed too.
 - **Less memory:** a bare `TRBoxView` takes 4.4 KB instead of 6.7, and a `<row>` with one label 26.7 KB instead of 35.6 (Linux, libobjc2). A box makes its four view tables, and a style its right-to-left half, when they're first needed, and a document loaded without options no longer gets an empty association (6.7 KB). Test footprint holds the figures under a ceiling.
 - **Docs:** docs/api.md lists a known limit on GNUstep/X11: files can't be dragged to or from another application.
+- **Fixed:** an `<outline>` whose open item got new children raised an exception when the list was reloaded again in the same turn (another item opened, say): a row's layout ran the pending reload in the middle of the list's own. A list now finishes placing its rows first. Test outline. (not yet run on macOS)
 
 ## Unreleased (0.21)
 

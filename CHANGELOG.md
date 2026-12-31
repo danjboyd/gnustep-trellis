@@ -22,6 +22,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** `+replaceBox:withDocument:` dropped a field's typed text (and other carried-over state) when the field's only binding was `bind-hidden=`. Only `bind=` and `items=` say the model has the value.
 - **Fixed:** `-setTrellisClass:enabled:forSubview:` built a 140 KB character set at each call.
 - **Fixed:** one `TRMarkupDocument` loaded more than once: a class or value from `bind-class=`, `bind-var=` or `-setTrellisClass:enabled:forSubview:` in one of the loads changed the others, or was lost. Each load has its own now, and starts with the classes the markup has, not those an earlier one was left with. Test load-twice.
+- **Faster:** an `<each>` whose items change order, or get one more, takes time by their number, not its square: about 7 ms for 2,000 rows (190 before). Test each-order.
 
 ## 0.14.2 (unreleased)
 

@@ -199,6 +199,7 @@ check:: all
 	@echo "== pkg-config: install to a scratch folder, build from the .pc flags"
 	@scripts/check-pkgconfig.sh
 	@bash scripts/check-dispatch-include.sh
+	@bash scripts/check-volatile-domain.sh
 	@echo "== engine cases"
 	@$(CASE_RUNNER) Tests/Engine/cases
 	@echo "== virtual layout"

@@ -92,7 +92,7 @@ int main(void)
     {
       [NSApplication sharedApplication];
       NSError *pe = nil;
-      [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"narrow"} forName: NSArgumentDomain];
+      [[NSUserDefaults standardUserDefaults] removeVolatileDomainForName: NSArgumentDomain]; [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"narrow"} forName: NSArgumentDomain];
       TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
         @"<components roles-version=\"%ld\" header-search=\"auto\"></components>", (long)TRRolesVersion] name: @"narrow" error: &pe];
       [TRRolePack registerPack: pk forTheme: [TRRolePack activeThemeName]];

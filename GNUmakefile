@@ -33,6 +33,7 @@ libTrellisEngine_OBJC_FILES = \
 	Source/Engine/TRNode.m \
 	Source/Engine/TRLayout.m \
 	Source/Engine/TRContainerQuery.m \
+	Source/Engine/TRRecentCache.m \
 	Source/Engine/TRLint.m \
 	Source/Engine/TRMarkup.m \
 	Source/Engine/TRGrid.m \
@@ -249,6 +250,14 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/subgrid.m \
 	  -o obj/subgrid -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/subgrid
+	@echo "== min() and the like: kept while a style has them"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/math-table.m \
+	  -o obj/math-table -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/math-table
+	@echo "== the caches have a limit"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/recent-cache.m \
+	  -o obj/recent-cache -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/recent-cache
 	@echo "== pixel-grid rounding stays inside the root's real bounds"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/round-within.m \
 	  -o obj/round-within -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)

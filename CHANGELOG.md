@@ -43,6 +43,8 @@ version may change the API listed in docs/api.md, and says so here.
 ## 0.14.2 (unreleased)
 
 - **Fixed:** `-setTrellisClass:enabled:forSubview:` on a view inside one copy of a `<template>` (a `<virtual>`'s row) changed the class for every other copy, and rows built later started with it. A class now belongs to the view it was set on; a class on the page around the list still reaches every row. Known limit: outside a template, two views loaded from one `TRMarkupDocument` object still share classes; parse the document once per view. Test row-class.
+- **Fixed:** each new value of a `min()`, `max()` or `clamp()` with a percentage (`width: min(50%, 301px)`, then `302px`, from code or `bind-var=`) was kept for good, and slowed the next one down: 9 µs for the first, 214 µs after 47,000. An expression now goes with the last style that has it. Test math-table.
+- **Fixed:** the caches of parsed styles, parsed stylesheets and tinted icons have a limit that holds: the last 512, 64 and 256. On GNUstep each different style set from code (`width: 301px`, then `302px`) was kept for good, about 2.2 KB each. Test recent-cache.
 
 ## 0.14.1 (2026-12-30)
 

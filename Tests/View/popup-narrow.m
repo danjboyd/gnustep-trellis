@@ -34,6 +34,17 @@ static NSPopUpButton *Popup(NSString *items, CGFloat width, NSString *rowStyle)
   return (NSPopUpButton *)[TRLoader viewWithIdentifier: @"p" inView: b];
 }
 
+#ifdef GNUSTEP
+/* A theme's popup: a wide arrow image at the end, and a title rect inset
+   by 26 (Cromatica's, which then draws the title from 12). Stands in for
+   the cell Trellis gives a <popup>; NSPopUpButtonCell's own rects are
+   swapped so Trellis's -titleRectForBounds: runs on top of them. */
+static NSRect ThemeTitleRect(id self, SEL _cmd, NSRect r)
+{ return NSMakeRect(NSMinX(r) + 26, NSMinY(r), MAX(0, NSWidth(r) - 26), NSHeight(r)); }
+static NSRect ThemeImageRect(id self, SEL _cmd, NSRect r)
+{ return NSMakeRect(NSMaxX(r) - 34, NSMinY(r), 34, NSHeight(r)); }
+#endif
+
 int main(void)
 {
   @autoreleasepool
@@ -107,6 +118,26 @@ int main(void)
         NSRect stock = ((NSRect (*)(id, SEL, NSRect))plain)(pc, @selector(titleRectForBounds:), r);
         printf("     no image: title area %g, NSPopUpButtonCell's %g\n", NSWidth(mine), NSWidth(stock));
         Expect("with no image beside it, the title area isn't cut short", NSWidth(mine) + 0.5 >= NSWidth(stock));
+      }
+      /* A wide arrow and an inset title (mail-client, under Cromatica):
+         "Dock: Auto" fits its popup and drew as "Dock: ...". */
+      {
+        NSPopUpButton *dp = Popup(@"Dock: Auto, Dock: Below, Dock: Right", 900, @"gap: 6px");
+        NSPopUpButtonCell *pc = [dp cell];
+        Class c = [NSPopUpButtonCell class];
+        SEL ts = @selector(titleRectForBounds:), is = @selector(imageRectForBounds:);
+        Method tm = class_getInstanceMethod(c, ts), im = class_getInstanceMethod(c, is);
+        IMP t0 = method_getImplementation(tm), i0 = method_getImplementation(im);
+        class_replaceMethod(c, ts, (IMP)ThemeTitleRect, method_getTypeEncoding(tm));
+        class_replaceMethod(c, is, (IMP)ThemeImageRect, method_getTypeEncoding(im));
+        NSSize n = [pc cellSize];
+        NSRect at = NSMakeRect(0, 0, n.width, n.height), tight = NSMakeRect(0, 0, n.width - 20, n.height);
+        NSRect full = [pc titleRectForBounds: at], less = [pc titleRectForBounds: tight];
+        class_replaceMethod(c, ts, t0, method_getTypeEncoding(tm));
+        class_replaceMethod(c, is, i0, method_getTypeEncoding(im));
+        printf("     wide arrow, inset title: natural %g, title area %g; 20 narrower: %g\n", n.width, NSWidth(full), NSWidth(less));
+        Expect("at its natural width a popup keeps the theme's title area", fabs(NSWidth(full) - (n.width - 26)) < 0.5);
+        Expect("narrower than that, the title ends before the arrow", NSMaxX(less) <= n.width - 20 - 34 - 3.5);
       }
 #endif
       NSPopUpButton *cut = Popup(longItems, 200, @"gap: 6px");

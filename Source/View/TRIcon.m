@@ -7,6 +7,7 @@
 #import "TRIcon.h"
 #import "TRRecentCache+Internal.h"
 #import <objc/runtime.h>
+#include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
 #endif
@@ -26,6 +27,7 @@ typedef NS_ENUM(int, TRIconKind) {
   TRIconSidebarShow,
   TRIconBold, TRIconItalic, TRIconUnderline, TRIconListBullet, TRIconListNumbered, TRIconLink, TRIconQuote,
   TRIconGrid, TRIconList, TRIconFilter, TRIconPicture, TRIconOpenMenu, TRIconFlag, TRIconCopy,
+  TRIconPencil,
   TRIconCount
 };
 
@@ -34,7 +36,8 @@ static NSString *const kTRIconNames[TRIconCount] = {
   @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
   @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show",
   @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote",
-  @"grid", @"list", @"filter", @"image", @"open-menu", @"flag", @"copy"
+  @"grid", @"list", @"filter", @"image", @"open-menu", @"flag", @"copy",
+  @"pencil"
 };
 
 static NSString *const kTRIconSymbolic[TRIconCount] = {
@@ -48,7 +51,9 @@ static NSString *const kTRIconSymbolic[TRIconCount] = {
   @"view-grid-symbolic", @"view-list-symbolic", @"funnel-symbolic", @"image-x-generic-symbolic", @"open-menu-symbolic",
   /* A flag (needs attention): GNOME's theme names it so; else the vector. */
   @"flag-outline-thin-symbolic",
-  @"edit-copy-symbolic"
+  @"edit-copy-symbolic",
+  /* Edit (Card Table's Draw). */
+  @"document-edit-symbolic"
 };
 
 static int TRIconKindForName(NSString *name)
@@ -227,6 +232,17 @@ static void TRPolyline(NSBezierPath *p, int n, const CGFloat *xy)
         [p appendBezierPathWithArcWithCenter: NSMakePoint(11.75, 11.75) radius: 1.5 startAngle: 90 endAngle: 0 clockwise: YES];
         [p lineToPoint: NSMakePoint(13.25, 5.75)];
         break;
+      case TRIconPencil:
+        {
+          /* A pencil at 45 degrees: the body, the cut point, a band at the
+             eraser end (edit). */
+          /* Outline: tip at (2.5, 2.5); the body runs up and right. */
+          const CGFloat o[] = { 2.5, 2.5, 3.25, 5.75, 11, 13.5, 13.5, 11, 5.75, 3.25, 2.5, 2.5 };
+          TRPolyline(p, 6, o);
+          TRLine(p, 3.25, 5.75, 5.75, 3.25);   /* where the cut point starts */
+          TRLine(p, 9.5, 12, 12, 9.5);         /* the band by the end */
+          break;
+        }
       case TRIconOpenMenu:
         TRLine(p, 3, 4, 13, 4); TRLine(p, 3, 8, 13, 8); TRLine(p, 3, 12, 13, 12); break;
       case TRIconSidebarShow:

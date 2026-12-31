@@ -4,7 +4,9 @@
    new one; at a scale factor its height is a fraction of a point
    (44.03pt at 2x), and each swap left the content half a point to a
    point shorter and the window a pixel shorter: a view switcher in the
-   header crept up the window at every screen change. Prints
+   header crept up the window at every screen change. Nor may the window
+   be seen to shrink and grow back, where libs-gui moves it there over a
+   fraction of a second. Prints
    HEADERREPLACE OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -59,12 +61,16 @@ int main(void)
       NSSize content0 = [[w contentView] frame].size;
       NSRect frame0 = [w frame];
       printf("     first: window %s, content %s\n", [NSStringFromRect(frame0) UTF8String], [NSStringFromSize(content0) UTF8String]);
-      CGFloat worstContent = 0, worstFrame = 0;
+      CGFloat worstContent = 0, worstFrame = 0, worstOnTheWay = 0;
       for (int i = 1; i <= 6; i++)
         {
           TRMarkupDocument *d = [TRMarkupDocument documentWithString: Doc(i) name: @"h.trellis" error: &err];
           [TRLoader replaceBox: (TRBoxView *)[w contentView] withDocument: d owner: nil options: nil error: &err];
-          Pump(0.15);
+          for (int t = 0; t < 15; t++)
+            {
+              worstOnTheWay = MAX(worstOnTheWay, fabs(NSHeight([w frame]) - NSHeight(frame0)));
+              Pump(0.02);
+            }
           NSSize c = [[w contentView] frame].size;
           NSRect f = [w frame];
           worstContent = MAX(worstContent, fabs(c.height - content0.height));
@@ -73,6 +79,7 @@ int main(void)
         }
       Expect("six replacements: the content keeps its height", worstContent < 0.25);
       Expect("...and the window its height and place", worstFrame < 0.5);
+      Expect("...all the way through", worstOnTheWay < 0.5);
       [w close];
       if (gFail == 0) printf("HEADERREPLACE OK\n");
     }

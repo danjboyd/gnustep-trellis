@@ -8,6 +8,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB. */
 #import "TRAsyncImage.h"
 #import "TRBoxView.h"
+#include <dispatch/dispatch.h>
 
 void TRSetBoundState(NSView *v, NSString *name, BOOL on);   /* TRBinding.m */
 

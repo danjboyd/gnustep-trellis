@@ -377,6 +377,9 @@ int main(void)
         NSArray *v6 = [b6 trellisVisibleTitles];
         printf("     priority at %g: %s + More[%s]\n", w3 + 10, [Join(v6) UTF8String], [Join([b6 trellisOverflowTitles]) UTF8String]);
         Expect("priority=\"1\" keeps Done visible while others go to More", [v6 containsObject: @"Done"] && [[b6 trellisOverflowTitles] count] > 0);
+        NSArray *equal = [v6 subarrayWithRange: NSMakeRange(0, MAX([v6 count], 1u) - 1)];
+        Expect("...the others, of equal priority, in order from the first", [equal count] > 0
+               && [equal isEqual: [@[ @"Reply", @"Reply all", @"Forward", @"Needs me" ] subarrayWithRange: NSMakeRange(0, [equal count])]]);
         Expect("...in markup order", [v6 count] < 2 || [v6 indexOfObject: @"Done"] == [v6 count] - 1 || ![v6 containsObject: @"Move"]);
         Expect("More takes more-tone= (attention)", tones && [[b6 trellisToneForSegment: [b6 segmentCount] - 1] isEqual: @"attention"]);
         NSString *te = LoadError(@"<action-bar><button action=\"reply:\" tone=\"petrol\">R</button></action-bar>");

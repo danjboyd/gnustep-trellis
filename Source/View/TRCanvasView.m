@@ -14,6 +14,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
+#import <objc/runtime.h>   /* associated objects, on Cocoa too */
 
 #ifdef GNUSTEP
 #define TRCanvasSourceOver NSCompositeSourceOver

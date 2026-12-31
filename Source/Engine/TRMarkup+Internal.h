@@ -76,6 +76,9 @@ TR_ASSUME_NONNULL_BEGIN
 - (BOOL)tr_usesProperty:(NSString *)name;
 @end
 
+/* var()s replaced from these properties; nil when one is missing. */
+NSString *_Nullable TRValueWithProperties(NSString *value, NSDictionary<NSString *, NSString *> *properties);
+
 /* bind-class= and bind-state= (0.15): "name: key.path; other: !path" as
    @[name, path, @negate] in order, or nil and why it doesn't parse.
    bind-var='s names are custom properties, and it has no !path. */

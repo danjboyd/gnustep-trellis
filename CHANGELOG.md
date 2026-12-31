@@ -12,6 +12,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** `color(srgb r g b / a)` as a colour.
 - **Behaviour change:** `-tr-layout-transition` works in a `<scroll>`. What's in one used to jump there; it glides now, as anywhere else. Test transition.
 - **Added:** `view-transition-name` (a name, or `auto`), for `-animate:changes:completion:`: a view that comes fades in, one that leaves fades out, and one that another takes the name of grows into it. trellis-lint: `transition-name`. docs/agents.md section 3. Test named-motion.
+- **Added:** motion tokens: `--tr-motion-fast` (120ms), `--tr-motion` (200ms), `--tr-motion-slow` (240ms) and `--tr-motion-curve` (`ease-out`). A pack's `<theme-tokens>` can set them; disclosures, folded panes and pane sheets take their times from them (the defaults are what they were). `-animate:changes:completion:` takes them in `var()`. docs/design-roles.md. Test motion-tokens.
 - **Changed:** a layout that moves nothing (a label's new text of the same size) no longer cuts a glide short.
 
 ## Unreleased (0.15)

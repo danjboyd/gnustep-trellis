@@ -2839,7 +2839,8 @@ static void TREachRoot(NSView *v, void (^work)(TRBoxView *root))
 - (void)animate:(NSString *)timing changes:(void (^)(void))changes completion:(void (^)(BOOL finished))completion
 {
   NSAssert([NSThread isMainThread], @"animate:changes:completion: is for the main thread");
-  TRTransitionItem *given = TRTransitionFromTiming(timing);
+  NSString *time = TRValueWithThemeTokens(timing);
+  TRTransitionItem *given = time ? TRTransitionFromTiming(time) : nil;
   if (given == nil)
     [NSException raise: NSInvalidArgumentException
                 format: @"-animate:changes:completion: takes a time, a curve and a delay (\"250ms ease-out\"), not '%@'", timing];

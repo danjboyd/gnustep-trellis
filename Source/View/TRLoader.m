@@ -3786,9 +3786,8 @@ static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
 - (void)toggle:(id)sender;
 @end
 
-/* A state change the user makes (a disclosure opening): 200 ms, ease-out,
-   about libadwaita's and WinUI's expander. */
-static const NSTimeInterval TRStateChangeDuration = 0.2;
+/* A state change the user makes (a disclosure opening) takes --tr-motion,
+   ease-out: 200 ms, about libadwaita's and WinUI's expander. */
 
 @interface TRBoxView (TRStateMotion)
 - (void)tr_animateNextLayoutFor:(NSTimeInterval)seconds;
@@ -3805,7 +3804,7 @@ static const NSTimeInterval TRStateChangeDuration = 0.2;
   if (key) [[NSUserDefaults standardUserDefaults] setBool: !open forKey: key];
   /* What's below slides to its new place (GNOME and WinUI animate an
      expander); reduced motion makes it jump. */
-  [r tr_animateNextLayoutFor: TRStateChangeDuration];
+  [r tr_animateNextLayoutFor: TRMotionTime(@"--tr-motion", 0.2)];
   TRApplyFold(r, toggle, body, prop, openWhenYes, !open);
   if (action) [NSApp sendAction: action to: owner from: r];
 }

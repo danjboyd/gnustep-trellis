@@ -363,7 +363,8 @@ font has one (nothing otherwise); in runs it slants if there is none.
   - It's as if every view in the window said `transition: all 250ms ease-out`
     for that change: colours, opacity, radii and places, with bindings, `<if>`
     and `<each>` included, and what's in a `<scroll>`. Any box in the window
-    can be asked. The text is a time, a curve and a delay.
+    can be asked. The text is a time, a curve and a delay, or the theme's:
+    `@"var(--tr-motion) var(--tr-motion-curve)"`.
   - What was changed before the call is taken up first, without the motion.
     The block's changes are laid out when the call returns.
   - A view's own `transition` goes before it, property by property.
@@ -492,6 +493,11 @@ font has one (nothing otherwise); in runs it slants if there is none.
   - spacing and corners: `--tr-space-xs` (2px), `-s` (4), `-m` (8),
     `-l` (12), `-xl` (20); `--tr-radius-s` (4), `--tr-radius` (6),
     `--tr-radius-l` (10);
+  - motion (since 0.16): `--tr-motion-fast` (120ms), `--tr-motion` (200ms),
+    `--tr-motion-slow` (240ms) and `--tr-motion-curve` (`ease-out`):
+    `transition: background-color var(--tr-motion-fast) var(--tr-motion-curve)`.
+    A pack sets them, and Trellis's own motion follows
+    (docs/design-roles.md, "Motion tokens");
   - colours (aliases of the system colours above): `--tr-text`,
     `--tr-surface`, `--tr-window`, `--tr-content` (the main work area;
     `--tr-window` until a theme sets it; since 0.14), `--tr-inspector`

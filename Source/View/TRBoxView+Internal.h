@@ -14,6 +14,12 @@ TR_ASSUME_NONNULL_BEGIN
    weight: CSS weight in GNUstep's 0-15 scale, or 0. */
 NSFont *_Nullable TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weight);
 
+/* TRRoles.m: a value with the active theme's tokens in its var()s, nil
+   when one is missing; and the time a motion token says, in seconds
+   (`fallback` when it isn't a time). Reduced motion is the caller's. */
+NSString *_Nullable TRValueWithThemeTokens(NSString *value);
+NSTimeInterval TRMotionTime(NSString *token, NSTimeInterval fallback);
+
 @interface TRBoxView (TRTransitions)
 /* The next layout of this tree shows each style at once: its row was
    filled for another item. */

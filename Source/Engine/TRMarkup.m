@@ -467,6 +467,11 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
   return out;
 }
 
+NSString *TRValueWithProperties(NSString *value, NSDictionary *properties)
+{
+  return TRSubstituteVars(value, properties, 0, NULL);
+}
+
 /* An element's custom properties with its bind-var= values over them. A
    copy per element was a third of the load of a page of bound views: a
    theme has over a hundred tokens. */
@@ -592,6 +597,10 @@ static NSSet<NSString *> *gThemeTokenNames;
     @"--tr-action-bar-item-padding": @"12px",
     @"--tr-action-bar-seam": @"0px",
     @"--tr-radius-s": @"4px", @"--tr-radius": @"6px", @"--tr-radius-l": @"10px",
+    /* Motion (0.16): the times Trellis's own motion takes (TRMotionTime),
+       and what styles and -animate:changes:completion: can use. */
+    @"--tr-motion-fast": @"120ms", @"--tr-motion": @"200ms", @"--tr-motion-slow": @"240ms",
+    @"--tr-motion-curve": @"ease-out",
     @"--tr-text": @"CanvasText", @"--tr-surface": @"Canvas", @"--tr-window": @"-tr-window-background",
     @"--tr-muted": @"GrayText", @"--tr-border": @"-tr-separator", @"--tr-accent": @"AccentColor",
     @"--tr-accent-text": @"AccentColorText", @"--tr-link": @"LinkText", @"--tr-danger": @"-tr-error",

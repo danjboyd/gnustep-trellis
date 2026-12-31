@@ -247,19 +247,22 @@ void TRTelemetryStart(NSView *root, id<TRInteractionObserver> observer, NSString
 - (void)tr_relay:(id)sender
 {
   [NSApp sendAction: action to: target from: sender];
-  TRTelemetrySession *s = TRSessionForView(sender);
-  NSString *i = TRIdOf(sender);
-  if (s && i)
-    {
-      NSString *name = NSStringFromSelector(action);
-      NSString *arg = [sender tr_actionArgument];
-      [s emit: TRInteractionAction element: i configure: ^(TRInteraction *e) {
-        e->_action = name;
-        e->_argument = [arg copy];
-      }];
-    }
+  TRTelemetryAction(sender, action);
 }
 @end
+
+void TRTelemetryAction(NSView *sender, SEL action)
+{
+  TRTelemetrySession *s = TRSessionForView(sender);
+  NSString *i = TRIdOf(sender);
+  if (s == nil || i == nil) return;
+  NSString *name = NSStringFromSelector(action);
+  NSString *arg = [sender tr_actionArgument];
+  [s emit: TRInteractionAction element: i configure: ^(TRInteraction *e) {
+    e->_action = name;
+    e->_argument = [arg copy];
+  }];
+}
 
 void TRTelemetryRelayAction(NSControl *c)
 {

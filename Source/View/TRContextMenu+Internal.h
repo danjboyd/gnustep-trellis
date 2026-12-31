@@ -15,6 +15,9 @@ BOOL TRContextMenuFromKey(NSEvent *event, NSWindow *window);
 /* The open one (GNUstep: AppKit's takes its keys itself) takes them all. */
 BOOL TRContextMenuTakesKey(NSEvent *event, NSWindow *window);
 void TRContextMenuClose(void);
+/* The key of the row a view is in (an <each key=>'s, a <virtual>'s), as
+   an action's argument. */
+NSString *TRContextMenuRowKey(NSView *view);
 
 #ifdef GNUSTEP
 /* A menu opened as a pull-down, driven by keys: gnustep-gui's menus follow

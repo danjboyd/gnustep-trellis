@@ -1,0 +1,2 @@
+<!-- expect: warning [press] <box action> has no name for assistive apps -->
+<column><box action="open:" style="width: 20px; height: 20px"/></column>

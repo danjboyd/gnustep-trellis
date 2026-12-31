@@ -6,6 +6,7 @@
 */
 
 #import "TRVirtualBox.h"
+#import "TRPress.h"
 #import "TRTableView+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRLayoutAction.h"
@@ -359,7 +360,10 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
      its key) a transition runs. */
   if ([v isKindOfClass: [TRBoxView class]]
       && !([self hasKeys] && [[_keyOfView objectForKey: v] isEqual: [self keyAt: i]]))
-    [(TRBoxView *)v tr_jumpNextTransitions];
+    {
+      [(TRBoxView *)v tr_jumpNextTransitions];
+      if (gTRPresses) TRSwipeCloseIn(v);
+    }
   [_dataSource virtualBox: self configureView: v atIndex: i];
   if ([self hasKeys])
     {

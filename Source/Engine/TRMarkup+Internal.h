@@ -131,6 +131,11 @@ TR_EXTERN NSDate * _Nullable TRDateFromMarkup(NSString *text);
 TR_EXTERN NSInteger TRDaysIn(NSInteger month, NSInteger year);
 /* draggable=, drop-types= and reorder-action=, on any element. */
 TR_EXTERN NSString * _Nullable TRDragProblem(TRMarkupElement *e);
+/* Whether it can be pressed (0.21): action= or long-press-action= on a box,
+   a label or an image, or <swipe-actions> in a box. And what's wrong with
+   them, on any element. */
+TR_EXTERN BOOL TRPresses(TRMarkupElement *e);
+TR_EXTERN NSString * _Nullable TRPressProblem(TRMarkupElement *e);
 /* ...or a <nav-stack> or <nav-page>. */
 TR_EXTERN NSString * _Nullable TRNavProblem(TRMarkupElement *e);
 /* position: sticky (0.19), on the root of a list's <template>: its items

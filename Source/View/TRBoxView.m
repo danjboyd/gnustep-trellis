@@ -14,6 +14,7 @@
 #import "TRTransition.h"
 #import "TRPaintMotion.h"
 #import "TRRollingCell.h"
+#import "TRPress.h"
 #import "TRTransformOverlay.h"
 #import "TRNamedMotion.h"
 #import "TRLayoutAction.h"
@@ -200,6 +201,14 @@ static void TRSetAccessibilityRoleImpl(NSView *view, NSString *role)
       TRSendBool(view, @"setAccessibilityElement:", YES);
       TRSendObject(view, @"setAccessibilityRole:", @"AXGroup");   /* NSAccessibilityGroupRole */
     }
+}
+
+/* What the loader gives an element with action=, as TRPress.m has it. */
+void TRSetAccessibilityButton(NSView *view)
+{
+  objc_setAssociatedObject(view, &kTRA11yRoleKey, @"button", OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  TRSendBool(view, @"setAccessibilityElement:", YES);
+  TRSendObject(view, @"setAccessibilityRole:", @"AXButton");
 }
 
 static NSString *TRAccessibilityRoleImpl(NSView *view)
@@ -1523,7 +1532,7 @@ static NSMutableDictionary<NSString *, TRDeadlineClock *> *gTRClocks;
 @end
 
 @implementation TRRearmTimer
-static TRRearmTimer *TRRearmTimerMake(id target, SEL action, NSArray *modes)
+TRRearmTimer *TRRearmTimerMake(id target, SEL action, NSArray *modes)
 {
   TRRearmTimer *t = [TRRearmTimer new];
   t->_target = target;
@@ -2293,6 +2302,10 @@ static void TRRefreshColours(NSView *v)
 /* A switch-row's click target: what -hitTest: hands on (below). */
 - (NSView *)tr_clickTargetHit:(NSView *)hit
 {
+  /* An element with an action of its own in here keeps its clicks. */
+  if (gTRPresses)
+    for (NSView *v = hit; v != self && v != nil; v = [v superview])
+      if ([v conformsToProtocol: @protocol(TRPressing)] && [v acceptsFirstResponder]) return hit;
   /* A pan by dragging: plain boxes, text and images inside the box are
      its background, and the box takes the click itself, so the drag's
      events keep coming here when the app replaces its children mid-drag
@@ -2401,6 +2414,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
 - (void)mouseDown:(NSEvent *)event
 {
   TRContextMenuClose();
+  if (gTRPresses) TRSwipeCloseOthers(self);
   if (gTRDrags) TRDragPress(self, event);
 #ifndef GNUSTEP
   /* A Ctrl-click is a right click; not under GNUstep, where Ctrl is
@@ -4381,9 +4395,10 @@ void TRCollectEnableable(NSView *view, NSMutableArray *out)
   if ([view conformsToProtocol: @protocol(TRDatePicking)]) { [out addObject: view]; return; }
   if ([view isKindOfClass: [NSControl class]])
     {
-      if (!TRIsLabelField(view)) [out addObject: view];
+      if (!TRIsLabelField(view) || (gTRPresses && [view conformsToProtocol: @protocol(TRPressing)])) [out addObject: view];
       return;
     }
+  if ([view isKindOfClass: [TRActionBox class]]) [out addObject: view];
   if ([view isKindOfClass: [TRVirtualBox class]]) return;
   NSArray *kids;
   if ([view isKindOfClass: [NSScrollView class]])
@@ -5891,6 +5906,7 @@ static char kTRRightToLeftKey;
 - (NSView *)tr_accessibilityTitleView { return TRAccessibilityTitleViewImpl(self); }
 - (void)tr_setAccessibilityTitleView:(NSView *)view { TRSetAccessibilityTitleViewImpl(self, view); }
 - (TRAccessibilityRoleName)tr_accessibilityRole { return TRAccessibilityRoleImpl(self); }
+- (NSArray<NSString *> *)tr_accessibilityActions { return TRActionNames(self); }
 - (void)tr_setAccessibilityRole:(TRAccessibilityRoleName)role { TRSetAccessibilityRoleImpl(self, role); }
 - (void)tr_setControlsEnabled:(BOOL)enabled { TRSetEnabledImpl(self, enabled); }
 - (void)tr_applyLeafStyle:(NSString *)declarations { TRApplyLeafStyleImpl(self, declarations); }

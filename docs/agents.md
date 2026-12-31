@@ -120,6 +120,42 @@ the user's settings. trellis-render refuses to run without it.
   Trellis lays out: under gnustep-gui it covers only the size the view had
   then. Don't put anything there that's needed: nobody can read it from the
   keyboard, and a button with only an icon still wants its `a11y-label=`.
+- **Pressing what isn't a control** (since 0.21): `action=` on a `<row>`,
+  `<column>`, `<box>`, `<label>`, `<text>` or `<image>`.
+
+  ```xml
+  <each items="messages" key="id">
+    <row action="open:" long-press-action="rename:" long-press-title="Rename">
+      <label bind="subject"/>
+      <swipe-actions><button action="remove:">Delete</button></swipe-actions>
+    </row>
+  </each>
+  ```
+
+  - **Use a `<button>` where one will do,** and a `<table>` for rows that are
+    picked. This is for a card, a thumbnail, a row that opens.
+  - **Keys:** it's a Tab stop with a focus ring; Space, Return and Enter send
+    the action. It's a button to assistive apps, named by its text or its
+    `a11y-label=`. A control inside keeps its own clicks and keys, but a
+    screen reader may not reach it: lint warns.
+  - **Which one:** `[sender tr_actionArgument]` is the element's `arg=`,
+    else its `data-key=`, else its row's key. As with a button, a
+    `<virtual>`'s rows send up the responder chain.
+  - `:hover` and `:active` style a box. A label or an image has none of its
+    own: put one in a box for that.
+  - **`long-press-action=`** is sent after half a second held still. Nobody
+    finds that by looking, so it needs `long-press-title=`, its name in the
+    context menu, and Option-Return does it from the keyboard. Only while
+    the element itself has the keyboard: in a text field inside it,
+    Option-Return is the field's own.
+  - **`<swipe-actions>`** in a `<row>`, `<column>` or `<box>` holds
+    `<button>`s that show when it's pulled aside, with two fingers or by
+    dragging: `edge="trailing"` (the default), `edge="leading"`, or one of
+    each. They're in its context menu too, after its own `menu=`, and
+    that's how the keyboard gets to them (Menu key, Shift+F10). One is open
+    at a time; a click elsewhere, Escape or a button's action closes it.
+    Pulling all the way does nothing by itself. A row that's dragged
+    (`drag-action=`, `reorder-action=`) opens by scrolling only.
 - **Context menus: `<menu>` and `menu=`** (since 0.18):
 
   ```xml

@@ -1,0 +1,2 @@
+<!-- expect: warning [press] <row action> has a <button> in it -->
+<column><row action="open:"><label>Ada</label><button action="remove:">Delete</button></row></column>

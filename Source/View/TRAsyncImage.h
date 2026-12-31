@@ -9,8 +9,9 @@
 */
 
 #import <AppKit/AppKit.h>
+#import "TRPress.h"
 
-@interface TRAsyncImageView : NSImageView
+@interface TRAsyncImageView : TRActionImage
 /* Before the first -tr_setSource:. */
 @property (nonatomic, copy) NSString *directory;      /* a relative path's: the document's */
 @property (nonatomic) BOOL allowsRemote;              /* TRLoadOptions.loadsRemoteImages */

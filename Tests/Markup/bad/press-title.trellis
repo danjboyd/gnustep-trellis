@@ -1,0 +1,2 @@
+<!-- expect: needs long-press-title= -->
+<column><row long-press-action="rename:"><label>Ada</label></row></column>

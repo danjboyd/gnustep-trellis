@@ -10,6 +10,7 @@
 #import "TRLoader.h"
 #import "TRVirtualBox.h"
 #import "TRTableView.h"
+#import "TRPress.h"
 
 BOOL gTRContextMenus = NO;
 
@@ -54,9 +55,9 @@ static NSString *TRKeyText(id key)
   return key == nil || [key isKindOfClass: [NSString class]] ? key : [key description];
 }
 
-static NSString *TRArgumentFor(NSView *holder, NSView *clicked)
+NSString *TRContextMenuRowKey(NSView *clicked)
 {
-  NSString *arg = [holder tr_actionArgument] ?: [holder tr_dataValueForName: @"key"];
+  NSString *arg = nil;
   for (NSView *v = clicked; arg == nil && v != nil; v = [v superview])
     {
       arg = TRKeyText(TREachKeyForView(v));
@@ -69,6 +70,11 @@ static NSString *TRArgumentFor(NSView *holder, NSView *clicked)
   return arg;
 }
 
+static NSString *TRArgumentFor(NSView *holder, NSView *clicked)
+{
+  return [holder tr_actionArgument] ?: [holder tr_dataValueForName: @"key"] ?: TRContextMenuRowKey(clicked);
+}
+
 @implementation TRContextMenu
 
 + (NSView *)clickedView { return gClicked; }
@@ -77,15 +83,23 @@ static NSString *TRArgumentFor(NSView *holder, NSView *clicked)
 {
   NSView *holder = TRMenuHolder(view);
   TRMenuUse *u = holder ? [gUses objectForKey: holder] : nil;
-  if (u == nil) return nil;
+  NSArray *more = TRPressMenuItems(view);
+  if (u == nil && [more count] == 0) return nil;
   gClicked = view;
-  NSString *arg = TRArgumentFor(holder, view);
   NSMenu *m = [[NSMenu alloc] initWithTitle: @""];
+  if (u == nil)
+    {
+      for (NSMenuItem *mi in more) [m addItem: mi];
+      return m;
+    }
+  NSString *arg = TRArgumentFor(holder, view);
   for (NSMenuItem *mi in TRMenuItemsFrom(u->element, u->owner))
     {
       if ([mi representedObject] == nil && ![mi isSeparatorItem]) [mi setRepresentedObject: arg];
       [m addItem: mi];
     }
+  if ([more count]) [m addItem: [NSMenuItem separatorItem]];
+  for (NSMenuItem *mi in more) [m addItem: mi];
   return m;
 }
 

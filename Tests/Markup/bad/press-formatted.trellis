@@ -1,0 +1,2 @@
+<!-- expect: with formatted text can't be pressed -->
+<column><label action="open:">a <b>b</b></label></column>

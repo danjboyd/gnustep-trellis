@@ -1457,6 +1457,72 @@ NSString *TROutlineProblem(TRMarkupElement *e)
   return nil;
 }
 
+/* Why a label can't be: it's another view, with clicks of its own. */
+static NSString *TRUnpressable(TRMarkupElement *e)
+{
+  if ([e.attributes[@"icon"] length]) return @"with an icon";
+  if (e.attributes[@"editable"] && ![e.attributes[@"editable"] isEqualToString: @"no"]) return @"that's edited";
+  return [e.children count] ? @"with formatted text" : nil;
+}
+
+BOOL TRPresses(TRMarkupElement *e)
+{
+  static NSArray *boxes, *all;
+  if (boxes == nil)
+    {
+      boxes = @[ @"row", @"column", @"box" ];
+      all = [boxes arrayByAddingObjectsFromArray: @[ @"label", @"text", @"image" ]];
+    }
+  if ((e.attributes[@"action"] || e.attributes[@"long-press-action"]) && [all containsObject: e.name])
+    return [boxes containsObject: e.name] || TRUnpressable(e) == nil;
+  if ([boxes containsObject: e.name]) for (TRMarkupElement *c in e.children) if ([c.name isEqualToString: @"swipe-actions"]) return YES;
+  return NO;
+}
+
+static BOOL TRHasTitle(TRMarkupElement *b)
+{
+  return [b.attributes[@"title"] length] || [b.attributes[@"a11y-label"] length] || b.attributes[@"bind"] != nil
+    || [[[b text] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length];
+}
+
+NSString *TRPressProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  BOOL box = [@[ @"row", @"column", @"box" ] containsObject: e.name];
+  if (a[@"long-press-title"] && a[@"long-press-action"] == nil) return @"long-press-title= names long-press-action=, which isn't here";
+  if (a[@"long-press-action"])
+    {
+      if (!box && ![@[ @"label", @"text", @"image" ] containsObject: e.name])
+        return [NSString stringWithFormat: @"long-press-action= is for <row>, <column>, <box>, <label>, <text> and <image>, not <%@>", e.name];
+      if ([[a[@"long-press-title"] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length] == 0)
+        return @"long-press-action= needs long-press-title=, its name in the context menu (\"Rename\")";
+    }
+  if (box && a[@"pan-action"] && TRPresses(e))
+    return @"pan-action= takes the drags and clicks: put action=, long-press-action= or <swipe-actions> on another element";
+  /* A label edited in place has an action= of its own, for the edit. */
+  NSString *un = [@[ @"label", @"text" ] containsObject: e.name] ? TRUnpressable(e) : nil;
+  if (un && (a[@"long-press-action"] || (a[@"action"] && a[@"editable"] == nil)))
+    return [NSString stringWithFormat: @"a <%@> %@ can't be pressed: put the action on a <box> around it", e.name, un];
+  if ([e.name isEqualToString: @"swipe-actions"])
+    {
+      if (![@[ @"row", @"column", @"box" ] containsObject: e.parent.name ?: @""]) return @"<swipe-actions> goes directly in a <row>, <column> or <box>";
+      NSString *edge = a[@"edge"] ?: @"trailing";
+      if (![@[ @"leading", @"trailing" ] containsObject: edge]) return [NSString stringWithFormat: @"<swipe-actions edge=\"%@\">: leading or trailing", edge];
+      for (TRMarkupElement *c in e.parent.children)
+        if (c != e && [c.name isEqualToString: @"swipe-actions"] && [(c.attributes[@"edge"] ?: @"trailing") isEqualToString: edge])
+          return [NSString stringWithFormat: @"two <swipe-actions> on the %@ edge", edge];
+      if ([e.children count] == 0) return @"<swipe-actions> is empty: give it <button>s";
+      for (TRMarkupElement *b in e.children)
+        {
+          if (![b.name isEqualToString: @"button"] || [b.attributes[@"kind"] isEqualToString: @"menu"])
+            return [NSString stringWithFormat: @"<swipe-actions> holds plain <button>s, not <%@%@>", b.name, [b.attributes[@"kind"] isEqualToString: @"menu"] ? @" kind=\"menu\"" : @""];
+          if (b.attributes[@"action"] == nil) return @"a <button> in <swipe-actions> needs action=";
+          if (!TRHasTitle(b)) return @"a <button> in <swipe-actions> needs a title or an a11y-label=: the context menu shows it";
+        }
+    }
+  return nil;
+}
+
 NSString *TRNavProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
@@ -1983,6 +2049,9 @@ static NSString *TRElementDefaults(NSString *name)
       @"canvas": @"flex: 1; min-height: 0; min-width: 0",
       @"split": @"flex: 1; min-height: 0; min-width: 0; align-self: stretch",
       @"progress": @"min-height: 16px; min-width: 60px",
+      /* Beside its row, just past the edge (TRPress.m). */
+      @"swipe-actions": @"flex-direction: row; align-items: center; gap: 4px; padding: 0 4px; position: absolute; "
+                        @"top: 0; bottom: 0; inset-inline-start: 100%",
       @"image": @"min-width: 16px; min-height: 16px",
     };
   });
@@ -2116,6 +2185,8 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
      style; WinUITheme's ProgressRing), not a 60px bar. */
   if ([e->_name isEqualToString: @"progress"] && [[e->_attributes[@"spinner"] lowercaseString] isEqualToString: @"yes"])
     def = @"width: 32px; height: 32px; min-width: 16px; min-height: 16px";
+  if ([e->_name isEqualToString: @"swipe-actions"] && [e->_attributes[@"edge"] isEqualToString: @"leading"])
+    def = [def stringByReplacingOccurrencesOfString: @"inset-inline-start" withString: @"inset-inline-end"];
   if (def)
     {
       TRMatchedDeclarations *m = [TRMatchedDeclarations new];

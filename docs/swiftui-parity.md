@@ -101,6 +101,8 @@ later. 0.15 and later aren't released yet.
 | `DragGesture` | `drag-action=`: began, changed, ended, cancelled | `<button drag-action="dragged:" arg="a1">Agent</button>` | 0.20 |
 | `Stepper` | `<stepper>`, beside what shows the number | `<row style="align-items: center"><label bind="count"/><stepper min="0" max="10" bind-value="count" a11y-label="Count"/></row>` | 0.20 |
 | `AsyncImage` | `<image src="https://...">` or `bind-src=`, with `placeholder=`, `:state(loading)`, `:state(failed)`; the app allows https with `loadsRemoteImages` | `<column><image bind-src="photo" a11y-label="Photo" placeholder="none.png" style="width: 40px; height: 40px"/></column>` | 0.20 |
+| `.onTapGesture`, `.onLongPressGesture` | `action=`, `long-press-action=` on a box, a label or an image; from the keyboard too | `<row action="open:" long-press-action="rename:" long-press-title="Rename"><label>Ada</label></row>` | 0.21 |
+| `.swipeActions` | `<swipe-actions>` in a row; in its context menu too. No full swipe | `<row><label>Ada</label><swipe-actions><button action="remove:">Delete</button></swipe-actions></row>` | 0.21 |
 | `.contentTransition(.numericText())` | `-tr-content-transition: numeric` on a `<label>` | `<label style="-tr-content-transition: numeric 250ms">41</label>` | 0.21 |
 | `.spring(duration:bounce:)` | `-tr-spring(0.3)` as the curve; the time is when it's over, where SwiftUI's goes on | `<column><style>.k { transition: transform 500ms -tr-spring(0.3); } .k:hover { transform: scale(1.1); }</style><box class="k" style="width: 40px; height: 40px"/></column>` | 0.21 |
 | `.scaleEffect`, `.rotationEffect` | `transform: scale() rotate()`, `transform-origin`; clicks go by where the view is | `<column><box style="width: 40px; height: 40px; transform: rotate(5deg) scale(1.1)"/></column>` | 0.21 |
@@ -191,7 +193,6 @@ several apps.
 | SwiftUI | Meanwhile |
 |---|---|
 | **Drags to another window or app** (`Transferable`) | AppKit's dragging in a view of your own |
-| **`.onTapGesture` on any view, long press, swipe actions** | `<list-row action=>`, a `<table>`, or a `<button>`: they work from the keyboard too |
 | **`DatePicker`'s calendar, `MultiDatePicker`** | `<date-picker>` steps and types a date; no month to pick from, and no ranges |
 
 **Structure**

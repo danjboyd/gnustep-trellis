@@ -307,6 +307,9 @@ TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleGrid;    /* set by TR
     TR_SWIFT_NAME(trellisAccessibilityTitleView);
 @property (nonatomic, copy, nullable, setter=tr_setAccessibilityRole:) TRAccessibilityRoleName tr_accessibilityRole
     TR_SWIFT_NAME(trellisAccessibilityRole);
+/* What else can be done with it (since 0.21), by name: its long press and
+   its swipe's buttons. Cocoa: accessibilityCustomActions. */
+@property (nonatomic, readonly, copy) NSArray<NSString *> *tr_accessibilityActions TR_SWIFT_NAME(trellisAccessibilityActions);
 /* Enables or disables this control, or every control inside this view
    (markup: disabled); see TRSetEnabled above for what is searched. */
 - (void)tr_setControlsEnabled:(BOOL)enabled TR_SWIFT_NAME(trellisSetControlsEnabled(_:));

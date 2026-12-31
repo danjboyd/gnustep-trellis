@@ -9,6 +9,10 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** `-tr-spring` and `-tr-spring(0.3)` wherever a curve goes: `transition`, `animation`, `-animate:changes:completion:`, `-tr-layout-transition` and the packs' `--tr-motion-curve`. The number is the bounce. The time written is when it's over. A painted value sent elsewhere on its way keeps its speed. docs/agents.md section 5. Test spring.
 - **Changed:** in `-animate:changes:completion:`, a `cubic-bezier()` that goes past its end now does so for a view that grows into another by `view-transition-name`. It stopped at the end before.
 - **Added:** `-tr-content-transition: numeric 250ms` on a `<label>`: when its number changes, the digits that differ roll, up when it grew and down when it shrank. The value, the size and the accessible text are new at once. docs/agents.md section 5. Test rolling-numbers.
+- **Added:** `action=` on `<row>`, `<column>`, `<box>`, `<label>`, `<text>` and `<image>`: a click, Space or Return sends it. The element is a Tab stop with a focus ring and a button to assistive apps. `bind-enabled=` and `disabled` hold it. docs/agents.md section 3. Test press.
+- **Added:** `long-press-action=` with `long-press-title=` on the same elements: held for half a second, Option-Return, or its item in the context menu.
+- **Added:** `<swipe-actions edge="trailing">` in a row: its buttons show when the row is pulled aside by two fingers or by dragging, and are in the row's context menu. `NSView.tr_accessibilityActions` lists them with the long press.
+- **Changed:** `action=` on a `<label>`, `<text>` or `<image>` was taken and never sent. It's sent now. On a label with an icon or with formatted text it still does nothing, and lint says so: put it on a `<box>` around it. A label edited in place keeps its own `action=`.
 
 ## Unreleased (0.20)
 

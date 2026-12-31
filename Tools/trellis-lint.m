@@ -280,7 +280,7 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
             || [@[ @"yes", @"true", @"on", @"1", @"no", @"false", @"off", @"0" ] containsObject: l];
           if (!known)
             TRReport(where, @"error", @"disabled", [NSString stringWithFormat: @"disabled=\"%@\": use yes or no", dis]);
-          else if ([@[ @"label", @"text", @"image", @"spacer", @"separator", @"progress" ] containsObject: e.name])
+          else if (!TRPresses(e) && [@[ @"label", @"text", @"image", @"spacer", @"separator", @"progress" ] containsObject: e.name])
             TRReport(where, @"warning", @"disabled", [NSString stringWithFormat:
               @"<%@ disabled> has no effect: only controls (and containers of them) can be disabled", e.name]);
         }
@@ -370,7 +370,7 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
   /* Roles (0.13) are boxes their pack builds. */
-  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", @"nav-stack", @"nav-page", @"if", @"else", @"each", @"menu", nil]
+  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", @"nav-stack", @"nav-page", @"swipe-actions", @"if", @"else", @"each", @"menu", nil]
                    setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])
     {
@@ -532,6 +532,46 @@ static void TRLintKeys(TRMarkupDocument *doc, NSString *path)
     }
 }
 
+static BOOL TRSaysText(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  if ([a[@"a11y-label"] length]) return YES;
+  if ([@[ @"label", @"text" ] containsObject: e.name] && (a[@"bind"] || [a[@"text"] length]
+      || [[[e text] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length] || [e.children count])) return YES;
+  for (TRMarkupElement *c in e.children) if (![c.name isEqualToString: @"swipe-actions"] && TRSaysText(c)) return YES;
+  return NO;
+}
+
+/* A control inside something that is one itself. */
+static TRMarkupElement *TRControlIn(TRMarkupElement *e)
+{
+  static NSSet *controls;
+  if (controls == nil)
+    controls = [NSSet setWithObjects: @"button", @"checkbox", @"radio", @"switch", @"popup", @"segmented", @"slider", @"stepper", @"color-well",
+                                      @"date-picker", @"field", @"textarea", @"tokens", @"a", nil];
+  for (TRMarkupElement *c in e.children)
+    {
+      if ([c.name isEqualToString: @"swipe-actions"] || [c.name isEqualToString: @"menu"]) continue;
+      if ([controls containsObject: c.name] || (c.attributes[@"action"] && TRPresses(c))) return c;
+      TRMarkupElement *in = TRControlIn(c);
+      if (in) return in;
+    }
+  return nil;
+}
+
+/* action= on what isn't a control. */
+static void TRLintPressed(TRMarkupElement *e, NSString *where)
+{
+  if ([e.attributes[@"role"] length]) return;
+  if (![e.name isEqualToString: @"image"] && !TRSaysText(e))      /* an image is asked for its own above */
+    TRReport(where, @"warning", @"press", [NSString stringWithFormat:
+      @"<%@ action> has no name for assistive apps: add a11y-label=\"...\", or a <label> in it", e.name]);
+  TRMarkupElement *c = TRControlIn(e);
+  if (c) TRReport(where, @"warning", @"press", [NSString stringWithFormat:
+    @"<%@ action> has a <%@> in it (line %lu): it's one button to a screen reader, which may not reach the one inside. "
+    @"Put the action on what's beside it, or offer the inner one in the menu= too", e.name, c.name, (unsigned long)c.line]);
+}
+
 static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
 {
   BOOL library = [doc.root.name isEqualToString: @"components"];
@@ -582,6 +622,9 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
           NSString *problem = TROutlineProblem(e);
           if (problem) TRReport(where, @"error", @"outline", problem);
         }
+      NSString *press = TRPressProblem(e);
+      if (press) TRReport(where, @"error", @"press", press);
+      else if (e.attributes[@"action"] && TRPresses(e)) TRLintPressed(e, where);
       if ([e.name isEqualToString: @"nav-stack"] || [e.name isEqualToString: @"nav-page"])
         {
           NSString *problem = TRNavProblem(e);
@@ -841,7 +884,7 @@ static NSSet *TRKnownElements(void)
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"stepper", @"color-well", @"date-picker", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
-    @"table", @"table-column", @"outline", @"nav-stack", @"nav-page", @"rich-text", @"if", @"else", @"each", @"menu",
+    @"table", @"table-column", @"outline", @"nav-stack", @"nav-page", @"rich-text", @"swipe-actions", @"if", @"else", @"each", @"menu",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   return [known setByAddingObjectsFromSet: TRRoleElementNames()];
 }
@@ -1148,7 +1191,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
       if (ident && !inTemplate && ![e.name isEqualToString: @"menu"] && ![noOutlet isEqualToString: @"yes"] && ![outlets containsObject: ident])
         TRReport(where, @"error", @"outlet", [NSString stringWithFormat:
           @"id '%@' has no matching outlet in %@ (%@)", ident, cls, header]);
-      for (NSString *k in @[@"action", @"zoom-action", @"pan-action", @"layout-action", @"scroll-action", @"drag-action", @"drop-action", @"reorder-action"])
+      for (NSString *k in @[@"action", @"zoom-action", @"pan-action", @"long-press-action", @"layout-action", @"scroll-action", @"drag-action", @"drop-action", @"reorder-action"])
         {
           NSString *action = e.attributes[k];
           if (action && ![actions containsObject: action])

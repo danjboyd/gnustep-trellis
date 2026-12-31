@@ -27,6 +27,7 @@
 #import "TRAsyncImage.h"
 #import "TRTransformOverlay.h"
 #import "TRRollingCell.h"
+#import "TRPress.h"
 #import "TRWrapButton.h"
 #import "TRToggleButton.h"
 #import "TRPopover+Internal.h"
@@ -1339,7 +1340,7 @@ static BOOL TRWantsFocusRing(NSView *v)
   if ([v isKindOfClass: [TRStepper class]] || [v isKindOfClass: [TRColorWell class]]) return YES;
   if ([v isKindOfClass: [TRTableView class]]) return YES;
   if (TRIsSwitch(v)) return YES;
-  if ([v isKindOfClass: [TRBoxView class]]) return [v acceptsFirstResponder];   /* an action row */
+  if ([v isKindOfClass: [TRBoxView class]] || [v conformsToProtocol: @protocol(TRPressing)]) return [v acceptsFirstResponder];   /* an action row */
   return NO;
 }
 
@@ -4462,9 +4463,12 @@ static NSString *TRPreformattedText(TRMarkupElement *e, BOOL collapseSpaces)
   return [lines componentsJoinedByString: @"\n"];
 }
 
-static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
+void TRSetAccessibilityButton(NSView *view);   /* TRBoxView.m */
+TRMarkupElement *TRSourceElement(NSView *view);
+
+static NSTextField *TRMakeLabelOf(Class class, NSString *text, BOOL wraps)
 {
-  NSTextField *f = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+  NSTextField *f = [[class alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
 #ifdef GNUSTEP
   [f setCell: [[TRLabelCell alloc] initTextCell: @""]];
 #else
@@ -4482,6 +4486,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   [[f cell] setLineBreakMode: wraps ? NSLineBreakByWordWrapping : NSLineBreakByTruncatingTail];
   return f;
 }
+static NSTextField *TRMakeLabel(NSString *text, BOOL wraps) { return TRMakeLabelOf([NSTextField class], text, wraps); }
 
 /* Builds the view for one element (and its subtree). */
 BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e, TRMarkupDocument *doc, id owner, NSError **error)
@@ -5294,9 +5299,9 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       else v = [TRNavStack tr_stackFor: e document: doc owner: owner error: error];
       if (v == nil) return nil;
     }
-  else if ([n isEqualToString: @"column"] || [n isEqualToString: @"row"] || [n isEqualToString: @"box"])
+  else if ([n isEqualToString: @"column"] || [n isEqualToString: @"row"] || [n isEqualToString: @"box"] || [n isEqualToString: @"swipe-actions"])
     {
-      v = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+      v = [[(TRPresses(e) ? [TRActionBox class] : [TRBoxView class]) alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
       container = YES;
     }
   else if ([n isEqualToString: @"scroll"])
@@ -5962,7 +5967,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           v = el;
         }
       else
-        v = TRMakeLabel(body, wrapsL);
+        v = TRMakeLabelOf(TRPresses(e) ? [TRActionLabel class] : [NSTextField class], body, wrapsL);
     }
   else if ([n isEqualToString: @"popover"])
     {
@@ -6585,7 +6590,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           return nil;
         }
       BOOL later = a[@"bind-src"] != nil || (a[@"src"] && TRImageSourceIsAddress(a[@"src"]));
-      NSImageView *iv = [[(later ? [TRAsyncImageView class] : [NSImageView class]) alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+      NSImageView *iv = [[(later ? [TRAsyncImageView class] : TRPresses(e) ? [TRActionImage class] : [NSImageView class]) alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       NSImage *img = nil;
       if (later)
         {
@@ -6881,6 +6886,39 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       [(id)v setAction: psel];
       action = nil;
     }
+  /* On what isn't a control (0.21): TRPress.h. */
+  {
+    /* Before 0.21 a label took any action= and never sent it: a document
+       that has one still loads, and lint says it does nothing. */
+    BOOL idle = action && !TRPresses(e) && a[@"long-press-action"] == nil && [v isKindOfClass: [NSTextField class]];
+    NSString *why = idle ? nil : TRPressProblem(e);
+    if (why)
+      {
+        if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
+        return nil;
+      }
+    if (TRPresses(e) && [v conformsToProtocol: @protocol(TRPressing)])
+      {
+        TRPress *p = [(id<TRPressing>)v tr_press];
+        p->target = owner;
+        p->chain = owner == nil;
+        gTRPresses = gTRContextMenus = YES;
+        if (action)
+          {
+            if (!TROwnerHasAction(action, @"action", e, doc, owner, error)) return nil;
+            p->action = NSSelectorFromString(action);
+            action = nil;
+            if (role == nil) TRSetAccessibilityButton(v);
+          }
+        if (a[@"long-press-action"])
+          {
+            if (!TROwnerHasAction(a[@"long-press-action"], @"long-press-action", e, doc, owner, error)) return nil;
+            p->longPress = NSSelectorFromString(a[@"long-press-action"]);
+            p->longPressTitle = [a[@"long-press-title"] copy];
+          }
+        if ([v isKindOfClass: [TRActionBox class]]) TRRegisterStateKinds((TRBoxView *)v, n, doc, e);
+      }
+  }
   if (action)
     {
       if (![v isKindOfClass: [NSControl class]])
@@ -7245,6 +7283,13 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           [slots addView: cv];
         }
       if (slots) TRBindingRecordSlots(v, slots);
+      if ([v isKindOfClass: [TRActionBox class]])
+        for (NSView *s in [[v subviews] copy])
+          {
+            TRMarkupElement *se = TRSourceElement(s);
+            if ([se.name isEqualToString: @"swipe-actions"])
+              [(TRActionBox *)v tr_addSwipe: (TRBoxView *)s leading: [se.attributes[@"edge"] isEqualToString: @"leading"]];
+          }
     }
   /* disabled: a control, or every control inside a container (like an
      HTML fieldset), after the children exist. */

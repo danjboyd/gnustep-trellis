@@ -94,6 +94,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRBackground.m \
 	Source/View/TRTransformOverlay.m \
 	Source/View/TRRollingCell.m \
+	Source/View/TRPress.m \
 	Source/View/TRAsyncImage.m \
 	Source/View/TRWrapButton.m \
 	Source/View/TRToggleButton.m \
@@ -387,6 +388,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transform.m -o obj/gui-tests/transform $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/spring.m -o obj/gui-tests/spring $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rolling-numbers.m -o obj/gui-tests/rolling-numbers $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/press.m -o obj/gui-tests/press $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/value-controls.m -o obj/gui-tests/value-controls $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/drag.m -o obj/gui-tests/drag $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/each-order.m -o obj/gui-tests/each-order $(GUI_TEST_LIBS)
@@ -621,6 +623,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/rolling-numbers > obj/gui-tests/rolling-numbers.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/rolling-numbers.log; then echo "ROLLINGNUMBERS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rolling-numbers.log | grep -E "^FAIL|ROLLINGNUMBERS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/press > obj/gui-tests/press.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/press.log; then echo "PRESS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/press.log | grep -E "^FAIL|PRESS"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/value-controls > obj/gui-tests/value-controls.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/value-controls.log; then echo "VALUECONTROLS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/value-controls.log | grep -E "^FAIL|VALUECONTROLS"; \

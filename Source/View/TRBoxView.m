@@ -1072,8 +1072,9 @@ static void TRApplyFieldChrome(NSTextField *f, NSDictionary *decls)
    before their box is in the tree, when their direction isn't known. */
 static void TRApplyDirectionalAlignment(NSTextField *f, TRNode *node, TRStyle *st)
 {
-  NSString *ta = st.otherDeclarations[@"text-align"];
   BOOL rtl = node.layoutDirection == TRDirectionRTL;
+  if (!rtl && !TRStyleAlignsText(st)) return;
+  NSString *ta = st.otherDeclarations[@"text-align"];
   NSTextAlignment cur = [f alignment], want;
   if (ta == nil)
     {
@@ -2901,9 +2902,9 @@ static NSInteger gTRVeils;   /* live veils: TRRefreshVeils walks nothing while t
 
 /* Shadows that spill past their painter (see -tr_drawChildShadows). */
 static NSHashTable *gTRSpillingShadows;
+static NSMutableArray *gTRShadowsPlaced;   /* the running layout's: boxes it placed that have a shadow */
 static BOOL TRHasShadow(TRBoxView *b);
 static void TRNoteShadowSpill(TRBoxView *k);
-static void TRNoteShadowSpills(TRBoxView *b);
 
 - (void)trellisStyleDidChange
 {
@@ -3550,8 +3551,12 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
     }
   TRCheckMainThread("-layoutTrellis");
   TR_TRACE_BEGIN("Layout", trace);
+  /* A layout inside this one (a scroll's content) keeps its own list. */
+  NSMutableArray *outerShadows = gTRShadowsPlaced, *shadows = [NSMutableArray array];
+  gTRShadowsPlaced = shadows;
   [self layoutRoot];
-  TRNoteShadowSpills(self);
+  gTRShadowsPlaced = outerShadows;
+  for (TRBoxView *k in shadows) TRNoteShadowSpill(k);
   TR_TRACE_END("Layout", trace);
 }
 
@@ -4133,7 +4138,9 @@ static NSUInteger gTRAppliedStamp = 0;
          from the parent and never this node, so it always looks
          unchanged; skipping it left children added later (a token
          field's chips, in an entry-row) at their first frames. */
-      if ([v isKindOfClass: [TRBoxView class]]
+      BOOL isBox = [v isKindOfClass: [TRBoxView class]];
+      if (isBox && TRStyleCastsShadow(st)) [gTRShadowsPlaced addObject: v];   /* one that loses it: -trellisStyleDidChange */
+      if (isBox
           && !(!hidden && wasShown && gTRSkipUnchangedApply && st.display != TRDisplayContents
                && TRNodeSubtreeUnchangedSinceStamp(c, gTRAppliedStamp)))
         [(TRBoxView *)v applyFramesInheriting: transition easing: easing];
@@ -4619,17 +4626,6 @@ static void TRNoteShadowSpill(TRBoxView *k)
     }
   if (gTRSpillingShadows == nil) gTRSpillingShadows = [NSHashTable weakObjectsHashTable];
   [gTRSpillingShadows addObject: k];
-}
-
-static void TRNoteShadowSpills(TRBoxView *b)
-{
-  for (NSView *s in [b subviews])
-    {
-      if (![s isKindOfClass: [TRBoxView class]]) continue;
-      TRBoxView *k = (TRBoxView *)s;
-      if (TRHasShadow(k) || [gTRSpillingShadows containsObject: k]) TRNoteShadowSpill(k);
-      TRNoteShadowSpills(k);
-    }
 }
 
 /* Paints k's shadow in `in`, outside k, and outside `skip` (in `in`'s

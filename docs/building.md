@@ -59,6 +59,16 @@ GUI runs (`trellis-render`, `make check-gui`) go through
 `scripts/run-headless.sh`, which uses a private Xvfb display and a private
 `GNUSTEP_HOME`, so they never touch your real defaults or display.
 
+### Before a release
+
+1. `make check` and `make check-gui` pass on the commit to be tagged.
+2. `scripts/speed-against-release.sh` passes: a resize step of 300 chat
+   entries takes no more than 1.05 times as long as in the last release.
+   It builds that release's tag in a scratch folder and takes about two
+   minutes. Run it with nothing else going on, and again before believing
+   a small excess. It isn't part of `make check`. Another release to
+   compare with: `scripts/speed-against-release.sh v0.14.2`.
+
 ## macOS
 
 Plain Apple clang (Command Line Tools); no Xcode project or GNUstep needed:

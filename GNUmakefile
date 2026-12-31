@@ -467,6 +467,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled.m -o obj/gui-tests/disabled $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/direction.m -o obj/gui-tests/direction $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rtl-mirror.m -o obj/gui-tests/rtl-mirror $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/placed-notes.m -o obj/gui-tests/placed-notes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rtl-scroller.m -o obj/gui-tests/rtl-scroller $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-pixel-grid.m -o obj/gui-tests/scroll-pixel-grid $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-follow-end.m -o obj/gui-tests/scroll-follow-end $(GUI_TEST_LIBS)
@@ -861,6 +862,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/direction.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/rtl-mirror > obj/gui-tests/rtl-mirror.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rtl-mirror.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/placed-notes > obj/gui-tests/placed-notes.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/placed-notes.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/rtl-scroller > obj/gui-tests/rtl-scroller.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rtl-scroller.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-pixel-grid > obj/gui-tests/scroll-pixel-grid.log 2>&1 || status=1; \

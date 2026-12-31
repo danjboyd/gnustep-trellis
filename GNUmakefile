@@ -194,6 +194,7 @@ check:: all
 	@echo "PACKLINT OK"
 	@echo "== pkg-config: install to a scratch folder, build from the .pc flags"
 	@scripts/check-pkgconfig.sh
+	@bash scripts/check-dispatch-include.sh
 	@echo "== engine cases"
 	@$(CASE_RUNNER) Tests/Engine/cases
 	@echo "== virtual layout"

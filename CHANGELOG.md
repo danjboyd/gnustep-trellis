@@ -9,6 +9,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** after `-setTrellisClass:enabled:forSubview:` on something around a `<virtual>`, rows it had put aside for reuse, and new rows of a list that was empty at the time, had the old classes' styles. Test virtual-restyle.
 - **Faster:** a box finds a subview's node where it found the last one, in place of a copy and a scan of all of them on each call. Boxes with many subviews load and change faster. Test node-lookup.
 - **Fixed:** a component in a `<virtual>`'s row or a `<table>`'s cell: `bind=`, `bind-hidden=` and `format=` in its body were given the row's item, so a `title` prop showed the item's `title`. They read the component's props and provided object again; what's in its slots reads the item. If an app relied on the old behaviour: a component's prop now wins over the item's key of the same name; to show the item's, put a bound label in a slot, or name the component itself as the `template=`, whose props come from the item. Test row-component.
+- **Fixed (winuitheme; gnustep-base 1.32):** TRIcon.m and TRNotifications.m call `dispatch_once` without including `<dispatch/dispatch.h>`, which gnustep-base 1.32 no longer pulls in, so Trellis 0.14.0 and 0.14.1 didn't build there. Both include it now. Test check-dispatch-include.sh (make check) finds any source that uses libdispatch without the include.
 
 ## 0.14.1 (2026-12-30)
 

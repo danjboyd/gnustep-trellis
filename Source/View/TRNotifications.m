@@ -2,6 +2,7 @@
 
 #import "TRNotifications.h"
 #import <AppKit/AppKit.h>
+#include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static NSString *gTRAppName, *gTRDesktopEntry;
 static NSMutableDictionary<NSString *, NSNumber *> *gTRServerIds;   /* app id -> server id */

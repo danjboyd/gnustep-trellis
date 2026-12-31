@@ -180,6 +180,13 @@ TR_MAIN_THREAD
    for them) are parked, alive, until a later version has the element
    again (the same instance moves back in) or the app drops them (since
    0.13.4). */
+/* The <state>s of a component's use (since 0.15), given the view it was
+   built as: read and set them with KVC, follow them with KVO. A value is
+   checked as bind-value= checks it, and one that isn't of the state's
+   type raises (ask first with -validateValue:forKey:error:). nil for
+   any other view, and for a component with no <state>. */
++ (nullable id)stateOfComponent:(NSView *)view;
+
 /* Changes that bindings hold for the end of the turn of the run loop
    (bind-class=, bind-var=, <if> and <each>), now: for code that changes
    the model and needs the views or their layout right after. On the main

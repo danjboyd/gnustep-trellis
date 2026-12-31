@@ -11,6 +11,15 @@
 #import "TRElementRegistry.h"
 #import "TRVirtualBox.h"
 
+@class TRProp;
+/* One use's <state>s (0.15): any KVC and KVO client's, with each value
+   of its state's type. */
+@interface TRComponentState : NSObject
+- (void)tr_add:(NSString *)name type:(TRProp *)type value:(id)value;
+- (void)tr_startFor:(id)item;
+@property (nonatomic, readonly) NSDictionary<NSString *, id> *tr_values;
+@end
+
 /* The context bindings inside a component see: its props first, then
    what the registry's context provider returned for this use. */
 @interface TRComponentDataContext : NSObject
@@ -18,6 +27,7 @@
 @public
   NSDictionary *props;
   id provided;
+  TRComponentState *state;   /* its <state>s (0.15), or nil */
 }
 @end
 
@@ -90,3 +100,14 @@ void TRBindingDidMove(NSView *view);
 BOOL TRBindingIsBound(NSView *view);
 /* Truthiness for bind-hidden. */
 BOOL TRBindingTruthy(id value);
+
+@interface TRElementRegistry (TRComponentStates)
+/* A use's states as they start, nil if the component has none, or the
+   error of a default a prop made wrong. */
+- (TRComponentState *)tr_newStateForComponent:(NSString *)name props:(NSDictionary *)props error:(NSError **)error;
+@end
+
+/* TRLoader.m: the states of the component a view was built as, or nil. */
+TRComponentState *TRStateOfUse(NSView *view);
+/* YES while a component's body is being built (not its slots' content). */
+BOOL TRLoadIsComponentBody(void);

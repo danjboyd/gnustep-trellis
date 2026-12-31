@@ -1,0 +1,1 @@
+<column><each items="rows" key="id"><x-panel title="a"/></each><virtual items="rows" template="x-row" style="flex: 1"/></column>

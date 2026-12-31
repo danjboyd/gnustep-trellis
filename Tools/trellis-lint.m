@@ -551,7 +551,7 @@ static NSSet *TRKnownElements(void)
 static void TRLintRolePack(TRMarkupDocument *doc, NSString *path)
 {
   NSSet *top = [NSSet setWithObjects: @"kind", @"component", @"theme-tokens", @"inherit", @"style", nil];
-  NSSet *known = [TRKnownElements() setByAddingObjectsFromArray: @[ @"slot", @"prop", @"fallback" ]];
+  NSSet *known = [TRKnownElements() setByAddingObjectsFromArray: @[ @"slot", @"prop", @"state", @"fallback" ]];
   for (TRMarkupElement *c in doc.root.children)
     {
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)c.line, (unsigned long)c.column];
@@ -582,6 +582,11 @@ static void TRLintRolePack(TRMarkupDocument *doc, NSString *path)
       if ([c.name isEqualToString: @"component"])
         {
           NSString *n = c.attributes[@"name"] ?: @"";
+          TRMarkupElement *bad = nil;
+          NSString *why = TRComponentStates(c, NULL, &bad);
+          if (why)
+            TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)(bad ?: c).line, (unsigned long)(bad ?: c).column],
+                     @"error", @"component", why);
           if (TRIsRegionName(n))
             TRReport(where, @"error", @"region", [NSString stringWithFormat:
               @"<component name=\"%@\">: <%@> is a built-in element since 0.15; rename the component", n, n]);
@@ -730,10 +735,24 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
           else
             [ids addObject: c.attributes[@"id"]];
         }
-      if ([ids count] == 0)
-        TRReport(where, @"error", @"virtual", @"<virtual> has no <template>");
       NSString *t = e.attributes[@"template"];
-      if (t && ![ids containsObject: t])
+      /* template= may name a registered component, a row being one use. */
+      BOOL component = t != nil && ![ids containsObject: t] && gSchema.elements[t] != nil;
+      if ([ids count] == 0 && !component)
+        TRReport(where, @"error", @"virtual", @"<virtual> has no <template>");
+      NSMutableArray *in = [NSMutableArray arrayWithArray: e.children];
+      NSString *stateful = component && [gSchema tr_hasState: t] ? t : nil;
+      while (stateful == nil && [in count])
+        {
+          TRMarkupElement *c = [in lastObject];
+          [in removeLastObject];
+          [in addObjectsFromArray: c.children];
+          if ([gSchema tr_hasState: c.name]) stateful = c.name;
+        }
+      if (stateful)
+        TRReport(where, @"warning", @"row-state", [NSString stringWithFormat:
+          @"<%@> has <state>, which a <virtual>'s row loses when it scrolls away: keep it in the item, or use <each key=>", stateful]);
+      if (t && !component && ![ids containsObject: t])
         TRReport(where, @"error", @"virtual", [NSString stringWithFormat: @"template=\"%@\" is not one of its <template>s", t]);
       NSString *layout = e.attributes[@"layout"];
       if (layout && ![layout isEqualToString: @"list"] && ![layout isEqualToString: @"grid"])

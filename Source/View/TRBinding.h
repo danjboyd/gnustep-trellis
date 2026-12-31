@@ -38,6 +38,14 @@ void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, 
 void TRBindingApplyOnce(NSView *root, id context, TRElementRegistry *registry);
 /* YES if a path names a component's prop, which nothing can write. */
 BOOL TRBindingPathIsFixed(id context, NSString *path);
+/* A view's bind-var= values now (0.15), or nil. */
+NSDictionary<NSString *, NSString *> *TRBindingVars(NSView *view);
+/* TRLoader.m: a view's bind-var= values changed. Styles it and what's in
+   it again; NO if a style didn't parse with them. */
+BOOL TRRestyleForVars(NSView *view, NSError **error);
+@interface TRVirtualBox (TRSpareViews)
+- (void)tr_dropSpareViews;
+@end
 /* Around moving a live view to another tree (replaceBox's keep="yes"):
    the bind-enabled= containers it leaves give its controls back, those it
    joins take them. */

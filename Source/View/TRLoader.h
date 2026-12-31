@@ -69,7 +69,10 @@ TR_MAIN_THREAD
    an <entry-row> around it shows the error. docs/agents.md, section 5,
    lists what each control writes. The control's own action is sent after
    the write; code that sets its target or action after loading takes the
-   writes' place, so name the action in the markup. */
+   writes' place, so name the action in the markup.
+   bind-var="--fill: job.percent" sets custom properties, for var(--fill)
+   in the element's styles and its content's; changes in one turn of the
+   run loop restyle once, at its end. */
 @property (nonatomic, strong, nullable) id dataContext;
 /* Telemetry (since 0.13; TRInteraction.h): told about actions, focus,
    scrolling and visibility for the elements with an id. Held weakly.

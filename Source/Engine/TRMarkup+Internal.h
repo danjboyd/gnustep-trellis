@@ -45,12 +45,26 @@ TR_ASSUME_NONNULL_BEGIN
 /* Forget the custom properties worked out per element, after an
    element's classes changed. */
 - (void)tr_forgetCachedStyles;
+/* bind-var= (0.15): custom properties an element has over its own rules'
+   until set again (nil or empty: none). They inherit as declared ones. */
+- (void)tr_setBoundProperties:(nullable NSDictionary<NSString *, NSString *> *)values forElement:(TRMarkupElement *)element;
+- (nullable NSDictionary<NSString *, NSString *> *)tr_boundPropertiesForElement:(TRMarkupElement *)element;
+/* A style compiled for a template's copies holds for one generation. */
+- (NSUInteger)tr_styleGeneration;
+- (void)tr_compiledStylesChanged;
+/* A rule for the element, or its style=, has a var(). */
+- (BOOL)tr_elementUsesVars:(TRMarkupElement *)element;
+/* Something in the document has var(name). */
+- (BOOL)tr_usesProperty:(NSString *)name;
 @end
 
 /* bind-class= and bind-state= (0.15): "name: key.path; other: !path" as
    @[name, path, @negate] in order, or nil and why it doesn't parse.
-   states: names are state names (:state(name)), else class names. */
-TR_EXTERN NSArray<NSArray *> * _Nullable TRParseBindingList(NSString *text, BOOL states, NSString * _Nullable * _Nullable why);
+   bind-var='s names are custom properties, and it has no !path. */
+typedef NS_ENUM(NSInteger, TRBindingNames) {
+  TRBindingNamesClasses = 0, TRBindingNamesStates, TRBindingNamesProperties
+};
+TR_EXTERN NSArray<NSArray *> * _Nullable TRParseBindingList(NSString *text, TRBindingNames names, NSString * _Nullable * _Nullable why);
 /* Lower-case letters, digits and '-', starting with a letter. */
 TR_EXTERN BOOL TRIsStateName(NSString *name);
 /* What -setTrellisClass: takes: letters, digits, '-' and '_'. */
@@ -63,6 +77,7 @@ TR_EXTERN BOOL TRIsBindingPath(NSString *text);
    (0.15): the elements with a value, a plain key path, no bind= or
    format= beside it. */
 TR_EXTERN NSString * _Nullable TRBindValueProblem(TRMarkupElement *element);
+#define TR_BIND_VAR_SHARED "bind-var= can't be used inside a component; put it on the element around the component's use, or in a <template>"
 /* The states Trellis sets itself: hover, pressed, focus-within, checked. */
 TR_EXTERN NSSet<NSString *> *TRReservedStates(void);
 

@@ -620,6 +620,37 @@ it a row. Lint reports this as `stretched`.
   - A `<virtual>`'s row writes to its own item. Scrolling writes nothing.
   - Not for a component's props (nothing can write those), `!path`, or
     with `format=`: load errors, and lint's `binding`.
+- **Values for the stylesheet: `bind-var="--name: key.path; ..."`** (since
+  0.15; any element, `<virtual>` rows too). It sets custom properties from
+  the data context, for `var(--name)` in the element's styles and its
+  content's. Use it for amounts and colours that come from data, in place
+  of `-setStyleDeclarations:` from code.
+
+  ```xml
+  <row class="track" bind-var="--fill: job.percent; --tint: job.colour">
+    <row class="bar"/>
+  </row>
+  <style>
+    .track { --fill: 0; }
+    .bar { width: calc(var(--fill) * 1%); height: 6px; background-color: var(--tint, #3584e4); }
+  </style>
+  ```
+
+  - A number goes in as plain digits: the unit is the stylesheet's
+    (`calc(var(--fill) * 1%)`). A string goes in as it is (`12px`,
+    `#ff0000`), an NSColor as a CSS colour.
+  - nil, or a missing key, gives the stylesheet's own value back, so
+    declare a default or give `var()` a fallback; the parser asks for one.
+  - A string with `;`, `{`, `}`, `/*`, a backslash, `url(`, `var(`,
+    `calc(` or `expression` isn't used, nor is a value that doesn't parse
+    where a rule uses it: each key path is logged once.
+  - Changes in one turn of the run loop restyle once, at its end. Only
+    views whose rules have a `var()` are styled again; those lose what
+    `-setStyleDeclarations:forSubview:` set on them.
+  - Not inside a component (a load error): bind it on the element around.
+    A component's own rules don't see the page's properties.
+  - For yes or no, use `bind-state=`: it's cheaper.
+  - Lint: `binding`, and `var-unused` (no style here has `var(--name)`).
 
 - **Long lists and walls (hundreds of items or more): `<virtual>`.** Only
   the items on screen get views, so 10,000 rows cost what 30 do. Each

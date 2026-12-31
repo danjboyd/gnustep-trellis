@@ -530,7 +530,7 @@ int main(void)
       const char *sc = getenv("TRSCALE");
       NSMutableDictionary *args = [NSMutableDictionary dictionaryWithObject: @"a11y" forKey: @"TrellisRolePack"];
       if (sc && *sc) args[@"GSScaleFactor"] = [NSString stringWithUTF8String: sc];
-      [[NSUserDefaults standardUserDefaults] setVolatileDomain: args forName: NSArgumentDomain];
+      [[NSUserDefaults standardUserDefaults] removeVolatileDomainForName: NSArgumentDomain]; [[NSUserDefaults standardUserDefaults] setVolatileDomain: args forName: NSArgumentDomain];
       [NSApplication sharedApplication];
       [NSApp finishLaunching];
       NSError *pe = nil;

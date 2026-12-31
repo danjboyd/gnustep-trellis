@@ -54,7 +54,7 @@ int main(void)
       Expect("an unknown kind is nil", [TRSurfaceStyle styleForElement: @"message" kind: @"nonesuch"] == nil);
 
       /* 2. A theme's pack overrides it. */
-      [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"chat"} forName: NSArgumentDomain];
+      [[NSUserDefaults standardUserDefaults] removeVolatileDomainForName: NSArgumentDomain]; [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"chat"} forName: NSArgumentDomain];
       NSError *err = nil;
       TRRolePack *p = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
         @"<components roles-version=\"%ld\"><theme-tokens>--tr-chat-tint: #3366cc;</theme-tokens>"

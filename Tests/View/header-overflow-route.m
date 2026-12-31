@@ -299,7 +299,7 @@ int main(void)
       NSMutableDictionary *args = [NSMutableDictionary dictionaryWithDictionary:
         [[NSUserDefaults standardUserDefaults] volatileDomainForName: NSArgumentDomain] ?: @{}];
       args[@"TrellisRolePack"] = @"route";
-      [[NSUserDefaults standardUserDefaults] setVolatileDomain: args forName: NSArgumentDomain];
+      [[NSUserDefaults standardUserDefaults] removeVolatileDomainForName: NSArgumentDomain]; [[NSUserDefaults standardUserDefaults] setVolatileDomain: args forName: NSArgumentDomain];
       [NSApplication sharedApplication];
       [NSApp finishLaunching];
 #ifdef GNUSTEP

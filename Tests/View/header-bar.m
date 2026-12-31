@@ -265,7 +265,7 @@ int main(void)
          becomes the search button below its room, then the primary goes
          icon-only; nothing is dropped; wide again, all back. */
       {
-        [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"narrow"} forName: NSArgumentDomain];
+        [[NSUserDefaults standardUserDefaults] removeVolatileDomainForName: NSArgumentDomain]; [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"narrow"} forName: NSArgumentDomain];
         NSError *pe = nil;
         TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
           @"<components roles-version=\"%ld\" header-search=\"auto\"></components>", (long)TRRolesVersion] name: @"narrow" error: &pe];

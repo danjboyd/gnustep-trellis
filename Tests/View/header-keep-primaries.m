@@ -143,7 +143,7 @@ int main(void)
       [NSApplication sharedApplication];
       gWindows = [NSMutableArray array];
       NSError *pe = nil;
-      [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"keep"} forName: NSArgumentDomain];
+      [[NSUserDefaults standardUserDefaults] removeVolatileDomainForName: NSArgumentDomain]; [[NSUserDefaults standardUserDefaults] setVolatileDomain: @{@"TrellisRolePack": @"keep"} forName: NSArgumentDomain];
       TRRolePack *pk = [TRRolePack packWithComponentsString: [NSString stringWithFormat:
         @"<components roles-version=\"%ld\" header-search=\"auto\"></components>", (long)TRRolesVersion] name: @"keep" error: &pe];
       if (pk == nil) printf("     pack: %s\n", [[pe localizedDescription] UTF8String]);

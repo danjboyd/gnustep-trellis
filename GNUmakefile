@@ -57,6 +57,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRPaintMotion.m \
 	Source/View/TRNamedMotion.m \
 	Source/View/TRLayoutAction.m \
+	Source/View/TRContextMenu.m \
 	Source/View/TRScrolling.m \
 	Source/View/TRPaneSheet.m \
 	Source/View/TRSplitView.m \
@@ -85,7 +86,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRTabView.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h TRScrolling.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h TRScrolling.h TRContextMenu.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -406,6 +407,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyframes.m -o obj/gui-tests/keyframes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/parity-doc.m -o obj/gui-tests/parity-doc $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/button-key.m -o obj/gui-tests/button-key $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/context-menu.m -o obj/gui-tests/context-menu $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/animate-changes.m -o obj/gui-tests/animate-changes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/named-motion.m -o obj/gui-tests/named-motion $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/motion-tokens.m -o obj/gui-tests/motion-tokens $(GUI_TEST_LIBS)
@@ -689,6 +691,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/button-key > obj/gui-tests/button-key.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/button-key.log; then echo "BUTTON-KEY FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/button-key.log | grep -E "^FAIL|BUTTON-KEY"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/context-menu > obj/gui-tests/context-menu.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/context-menu.log; then echo "CONTEXT-MENU FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/context-menu.log | grep -E "^FAIL|CONTEXT-MENU"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/animate-changes > obj/gui-tests/animate-changes.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/animate-changes.log; then echo "ANIMATECHANGES FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/animate-changes.log | grep -E "^FAIL|ANIMATECHANGES"; \

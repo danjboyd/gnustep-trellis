@@ -368,7 +368,7 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
   /* Roles (0.13) are boxes their pack builds. */
-  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", @"if", @"else", @"each", nil]
+  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", @"if", @"else", @"each", @"menu", nil]
                    setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])
     {
@@ -462,6 +462,26 @@ static void TRLintRegions(TRMarkupDocument *doc, NSString *path)
       else if ([e.name isEqualToString: @"each"] && e.attributes[@"key"] == nil && TRHasEditable(e))
         TRReport(where, @"warning", @"each-key", @"<each> with something to type in needs key=: without it, new objects "
                                                  @"for the same items build new views, and typed text is lost");
+    }
+}
+
+/* <menu> and menu= (0.18): the menu's there, right, and used. */
+static void TRLintMenus(TRMarkupDocument *doc, NSString *path)
+{
+  NSMutableSet *used = [NSMutableSet set];
+  for (TRMarkupElement *e in [doc allElements])
+    if (e.attributes[@"menu"]) [used addObject: e.attributes[@"menu"]];
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      NSString *m = e.attributes[@"menu"];
+      if (m && TRMenuNamed(m, e, doc) == nil)
+        TRReport(where, @"error", @"menu", [NSString stringWithFormat: @"menu=\"%@\": no <menu> here has that id", m]);
+      if (![e.name isEqualToString: @"menu"]) continue;
+      NSString *why = TRMenuProblem(e);
+      if (why) TRReport(where, @"error", @"menu", why);
+      else if (![used containsObject: e.attributes[@"id"]])
+        TRReport(where, @"warning", @"menu", [NSString stringWithFormat: @"no element has menu=\"%@\"", e.attributes[@"id"]]);
     }
 }
 
@@ -740,7 +760,7 @@ static NSSet *TRKnownElements(void)
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
-    @"table", @"table-column", @"rich-text", @"if", @"else", @"each",
+    @"table", @"table-column", @"rich-text", @"if", @"else", @"each", @"menu",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   return [known setByAddingObjectsFromSet: TRRoleElementNames()];
 }
@@ -1023,6 +1043,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintStateBindings(doc, path);
   TRLintRegions(doc, path);
   TRLintKeys(doc, path);
+  TRLintMenus(doc, path);
   if (header == nil) return;
   NSMutableSet *outlets = [NSMutableSet set], *actions = [NSMutableSet set];
   NSString *cls = nil;
@@ -1043,7 +1064,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
       NSString *ident = [e identifier];
       NSString *noOutlet = e.attributes[@"no-outlet"];
-      if (ident && !inTemplate && ![noOutlet isEqualToString: @"yes"] && ![outlets containsObject: ident])
+      if (ident && !inTemplate && ![e.name isEqualToString: @"menu"] && ![noOutlet isEqualToString: @"yes"] && ![outlets containsObject: ident])
         TRReport(where, @"error", @"outlet", [NSString stringWithFormat:
           @"id '%@' has no matching outlet in %@ (%@)", ident, cls, header]);
       for (NSString *k in @[@"action", @"zoom-action", @"pan-action", @"layout-action", @"scroll-action"])

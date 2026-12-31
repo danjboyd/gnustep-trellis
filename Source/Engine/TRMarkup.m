@@ -1150,6 +1150,47 @@ NSString *TRParseKey(NSString *text, TRKeyModifiers *modifiers, NSString **why)
   return key;
 }
 
+static TRMarkupElement *TRMenuIn(TRMarkupElement *e, NSString *ident)
+{
+  if ([e.name isEqualToString: @"menu"]) return [e.attributes[@"id"] isEqualToString: ident] ? e : nil;
+  for (TRMarkupElement *c in e.children)
+    {
+      TRMarkupElement *m = TRMenuIn(c, ident);
+      if (m) return m;
+    }
+  return nil;
+}
+
+TRMarkupElement *TRMenuNamed(NSString *ident, TRMarkupElement *from, TRMarkupDocument *doc)
+{
+  TRMarkupElement *top = from;
+  while (top.parent) top = top.parent;
+  TRMarkupElement *m = TRMenuIn(top, ident);
+  return m ?: (doc.root ? TRMenuIn(doc.root, ident) : nil);
+}
+
+NSString *TRMenuProblem(TRMarkupElement *e)
+{
+  if ([e.attributes[@"id"] length] == 0) return @"<menu> needs an id=, for menu= to name";
+  for (NSString *k in e.attributeOrder)
+    if (![k isEqualToString: @"id"]) return [NSString stringWithFormat: @"<menu> doesn't take %@=", k];
+  if (![@[ @"column", @"row", @"box" ] containsObject: e.parent.name ?: @""])
+    return @"<menu> goes directly in a <column>, <row> or <box>";
+  BOOL any = NO;
+  for (TRMarkupElement *c in e.children)
+    {
+      if ([c.name isEqualToString: @"separator"]) continue;
+      if (![c.name isEqualToString: @"item"])
+        return [NSString stringWithFormat: @"<menu> holds <item>s and <separator/>s, not <%@>", c.name];
+      any = YES;
+      if (c.attributes[@"action"] == nil && ![c.attributes[@"enabled"] isEqualToString: @"no"])
+        return @"an <item> in a <menu> needs action= (or enabled=\"no\")";
+      NSString *why = nil;
+      if (c.attributes[@"key"] && TRParseKey(c.attributes[@"key"], NULL, &why) == nil) return why;
+    }
+  return any ? nil : @"<menu> has no <item>s";
+}
+
 NSString *TRRegionProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;

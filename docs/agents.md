@@ -108,6 +108,36 @@ the user's settings. trellis-render refuses to run without it.
     no `action=`, one of those five.
   - Nothing on the button shows its key. It goes before the main menu's
     item with the same key.
+- **Context menus: `<menu>` and `menu=`** (since 0.18):
+
+  ```xml
+  <column>
+    <menu id="rowMenu">
+      <item action="open:">Open</item>
+      <separator/>
+      <item action="remove:" icon="close">Remove</item>
+    </menu>
+    <table items="projects" key="id" menu="rowMenu">…</table>
+  </column>
+  ```
+
+  - `<menu>` goes directly in a `<column>`, `<row>` or `<box>` and takes no
+    space. Any element opens it with `menu="rowMenu"`: on a right click (a
+    Ctrl-click too on macOS), or with the Menu key or Shift+F10 while the
+    keyboard is there. The nearest element with a `menu=` has it.
+  - **Which one was clicked:** `[sender tr_actionArgument]` is the item's
+    `arg=`; without one, the element's `arg=` or `data-key=`, or else the
+    row's key (`<table key=>`, `<each key=>`, a `<virtual>` with item keys).
+    `+[TRContextMenu clickedView]` is the view itself. A right click in a
+    `<table>` leaves the selection as it was.
+  - An `<item>` takes `action=`, `arg=`, `icon=`, `title=`, `enabled="no"`
+    and `key=`. The owner's `-validateMenuItem:` turns items off as the
+    menu opens; compare actions with `sel_isEqual()`, as GNUstep's
+    selectors aren't unique.
+  - `key=` only shows a shortcut there. A `<button key=>` or the main
+    menu's item is what makes it work.
+  - Put the commands somewhere visible as well: nobody can see that a
+    context menu is there. Lint has `menu`: no such menu, one nobody opens.
 - **Flat buttons:** `<button bordered="no">` draws the title only (chips
   on a coloured bar); `color:` colours a button's title. Setting the
   title later in code drops the colour: set `attributedTitle` instead.

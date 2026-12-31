@@ -90,6 +90,7 @@ later. 0.15 to 0.18 aren't released yet.
 | `.keyboardShortcut("s")` | `key="s"`, with Command; `key="shift+s"`, `key="f5"` | `<button key="s" action="save:">Save</button>` | 0.18 |
 | `ControlGroup` | `<action-bar>`: what doesn't fit goes in a menu | `<action-bar><button kind="primary" action="reply:">Reply</button><button action="archive:">Archive</button></action-bar>` | 0.14 |
 | `Menu` | `<button kind="menu">` | `<button kind="menu" title="More"><item action="rename:">Rename</item><separator/><item action="remove:">Remove</item></button>` | 0.13 |
+| `.contextMenu` | `menu="ID"`, naming a `<menu>` | `<column><menu id="rowMenu"><item action="remove:">Remove</item></menu><row menu="rowMenu" arg="a"><label>One</label></row></column>` | 0.18 |
 | `Toggle` | `<checkbox>`, `<switch>` in a `<switch-row>`, `<button checked=>` | `<switch-row title="Notify me" bind-value="notifies"><switch/></switch-row>` | 0.13 |
 | `Picker` | `<popup>`, `<segmented>`, `<radio>` | `<popup a11y-label="Colour" bind-value="draft.colour"><item value="r">Red</item><item value="g">Green</item></popup>` | 0.15 |
 | `TextField`, `SecureField`, `.searchable` | `<field>`, `secure="yes"`, `kind="search"` | `<field secure="yes" placeholder="Password"/>` | |
@@ -172,7 +173,6 @@ several apps.
 
 | SwiftUI | Meanwhile |
 |---|---|
-| **`.contextMenu`** | Set the view's `menu` in code, through an outlet; or a `<button kind="menu">`, which can be found |
 | **`.draggable`, `.dropDestination`, `.onMove`** | AppKit's dragging in a view of your own. Only `<canvas>` lets its children be dragged |
 | **`.onTapGesture` on any view, long press, swipe actions** | `<list-row action=>`, a `<table>`, or a `<button>`: they work from the keyboard too |
 | **`@FocusState`, `:focus`** | `-makeFirstResponder:` with an outlet; `tabindex=` for the order. The theme draws the focus ring |

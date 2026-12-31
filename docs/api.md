@@ -157,6 +157,7 @@ Every public header is annotated for nullability.
 
 | Symbol | Header | Notes |
 |---|---|---|
+| `<menu id="m">` and `menu="m"` on any element; `TRContextMenu` (`+clickedView`, `+menuForView:`) | TRContextMenu.h | Context menus, from the mouse and the keyboard. docs/agents.md, "Context menus" |
 | `key="s"` on `<button>`, in an `<action-bar>` too | TRLoader.h | The button's key equivalent, with Command except for `return`, `escape` and `f1` to `f12`. docs/agents.md, "Shortcuts" |
 
 ## Since 0.15 (draft)

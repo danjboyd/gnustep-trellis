@@ -27,6 +27,7 @@
 #import "TRMarkup+Internal.h"
 #import "TRBoxView+Internal.h"
 #import "TRLayoutAction.h"
+#import "TRContextMenu+Internal.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
 #import "TRWindowHeader.h"
@@ -3070,13 +3071,6 @@ static NSFont *TRActionBarBold(NSFont *f)
 }
 
 #ifdef GNUSTEP
-static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
-{
-  if (i <= 0 || i >= [m numberOfItems]) return NO;   /* 0: a pull-down's hidden title */
-  NSMenuItem *mi = [m itemAtIndex: i];
-  return ![mi isSeparatorItem] && [mi isEnabled];
-}
-
 - (void)tr_openOverflowFromKeyboard:(NSInteger)segment
 {
   [self tr_closeOverflow];
@@ -3113,26 +3107,12 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
 {
   NSMenu *m = [self trellisOpenOverflowMenu];
   if (m == nil) { _morePopUp = nil; return NO; }
-  NSMenuView *mv = (NSMenuView *)[m menuRepresentation];
-  NSString *cs = [event charactersIgnoringModifiers];
-  unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
-  NSInteger n = [m numberOfItems], i = [mv highlightedItemIndex];
-  if (c == NSUpArrowFunctionKey || c == NSDownArrowFunctionKey || c == NSHomeFunctionKey || c == NSEndFunctionKey)
-    {
-      if (c == NSHomeFunctionKey) { i = 0; c = NSDownArrowFunctionKey; }
-      else if (c == NSEndFunctionKey) { i = n; c = NSUpArrowFunctionKey; }
-      NSInteger step = c == NSDownArrowFunctionKey ? 1 : -1;
-      if (i < 0 && step < 0) i = n;
-      for (NSInteger j = i + step; j >= 0 && j < n; j += step)
-        if (TRMenuChoosable(m, j)) { [mv setHighlightedItemIndex: j]; break; }
-    }
-  else if (c == NSCarriageReturnCharacter || c == NSEnterCharacter || c == NSNewlineCharacter || c == ' ')
+  NSInteger chosen = TRMenuKey(m, event);
+  if (chosen != NSNotFound)
     {
       [self tr_closeOverflow];
-      if (TRMenuChoosable(m, i)) [m performActionForItemAtIndex: i];
+      if (chosen > 0) [m performActionForItemAtIndex: chosen];
     }
-  else if (c == 0x1b)
-    [self tr_closeOverflow];
   /* Any other key: swallowed while the menu is open. */
   return YES;
 }
@@ -4363,6 +4343,37 @@ static BOOL TRScreenFontsNow(void)
 }
 @end
 #endif
+
+/* The items of a <menu>, made as it opens. What's wrong with them was
+   found when the element that names it was loaded. */
+NSArray<NSMenuItem *> *TRMenuItemsFrom(TRMarkupElement *menu, id owner)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (TRMarkupElement *c in menu.children)
+    {
+      if ([c.name isEqualToString: @"separator"]) { [out addObject: [NSMenuItem separatorItem]]; continue; }
+      NSDictionary *a = c.attributes;
+      BOOL off = a[@"enabled"] && !TRYes(a[@"enabled"]);
+      NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle: a[@"title"] ?: [c text] ?: @""
+                                                  action: off ? NULL : NSSelectorFromString(a[@"action"]) keyEquivalent: @""];
+      [mi setTarget: owner];
+      [mi setEnabled: !off];
+      if (a[@"arg"]) [mi setRepresentedObject: a[@"arg"]];
+      if (a[@"key"])
+        {
+          NSEventModifierFlags mask = 0;
+          NSString *key = TRKeyFromMarkup(a[@"key"], &mask, NULL);
+          if (key) { [mi setKeyEquivalent: key]; [mi setKeyEquivalentModifierMask: mask]; }
+        }
+      if ([a[@"icon"] length])
+        {
+          NSImage *img = TRIconSharedImage(a[@"icon"], 16, TRIconRightToLeft(c));
+          if (img) [mi setImage: img];
+        }
+      [out addObject: mi];
+    }
+  return out;
+}
 
 @implementation TRLoader
 
@@ -6826,6 +6837,35 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       gb.gestureTarget = owner;
     }
 
+  /* menu= (0.18), on any element: TRContextMenu.h. */
+  if (a[@"menu"])
+    {
+      TRMarkupElement *menu = TRMenuNamed(a[@"menu"], e, doc);
+      NSString *why = menu ? TRMenuProblem(menu) : [NSString stringWithFormat: @"menu=\"%@\": no <menu> here has that id", a[@"menu"]];
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, menu ?: e, @"prop", @"%@", why);
+          return nil;
+        }
+      for (TRMarkupElement *c in menu.children)
+        {
+          NSString *act = c.attributes[@"action"];
+          if (act == nil) continue;
+          if (!TRActionAllowed(act))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@' is not allowed here (allowed: %@)", act, TRAllowedActionList());
+              return nil;
+            }
+          if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(act)])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@': %@ does not implement -%@",
+                                                    act, NSStringFromClass([owner class]), act);
+              return nil;
+            }
+        }
+      TRContextMenuSet(v, menu, owner);
+    }
+
   /* layout-action= (0.17), on any element; scroll-action= on what scrolls. */
   for (NSString *k in @[ @"layout-action", @"scroll-action" ])
     {
@@ -6979,6 +7019,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       for (TRMarkupElement *c in e.children)
         {
           if (registeredElement && [c.name isEqualToString: @"fallback"]) continue;   /* the error boundary's */
+          if ([c.name isEqualToString: @"menu"])
+            {
+              /* No view: built as it opens (TRContextMenu.m). */
+              NSString *why = TRMenuProblem(c);
+              if (why)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"%@", why);
+                  return nil;
+                }
+              continue;
+            }
           if (TRIsRegionName(c.name))
             {
               if (![slots addRegionFor: c document: doc owner: owner error: error]) return nil;

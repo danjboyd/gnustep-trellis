@@ -15,6 +15,7 @@
 #import "TRPaintMotion.h"
 #import "TRNamedMotion.h"
 #import "TRLayoutAction.h"
+#import "TRContextMenu+Internal.h"
 #import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
@@ -2348,11 +2349,32 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
             }
         }
     }
+  if (TRContextMenuFromKey(event, [self window])) return;
   [super keyDown: event];
+}
+
+/* menu= (0.18): the nearest one of what was clicked, up to this box; what
+   isn't found goes on to the box around it. */
+- (NSMenu *)menuForEvent:(NSEvent *)event
+{
+  if (gTRContextMenus)
+    {
+      TRContextMenuClose();
+      NSView *hit = [self hitTest: [[self superview] ?: self convertPoint: [event locationInWindow] fromView: nil]];
+      NSMenu *m = [TRContextMenu menuForView: hit ?: self];
+      if (m) return m;
+    }
+  return [super menuForEvent: event];
 }
 
 - (void)mouseDown:(NSEvent *)event
 {
+  TRContextMenuClose();
+#ifndef GNUSTEP
+  /* A Ctrl-click is a right click; not under GNUstep, where Ctrl is
+     often what Command is. */
+  if (([event modifierFlags] & NSEventModifierFlagControl) && [self menuForEvent: event]) { [self rightMouseDown: event]; return; }
+#endif
 #ifdef GNUSTEP
   {
     extern BOOL TRPressAlreadyReleased(NSEvent *down);
@@ -4414,6 +4436,7 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
 
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
+  if (TRContextMenuTakesKey(event, [self window])) return YES;
   if ([self superview] == nil || ![[self superview] isKindOfClass: [TRBoxView class]])
     {
       NSMutableArray *headers = [NSMutableArray array];

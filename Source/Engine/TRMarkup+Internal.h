@@ -106,6 +106,10 @@ typedef NS_OPTIONS(NSUInteger, TRKeyModifiers) {
   TRKeyShift = 1, TRKeyAlt = 2, TRKeyCommand = 4
 };
 TR_EXTERN NSString * _Nullable TRParseKey(NSString *text, TRKeyModifiers * _Nullable modifiers, NSString * _Nullable * _Nullable why);
+/* <menu> (0.18): what's wrong with one, or nil; and the one a menu=
+   names, in the element's own tree, else in the document. */
+TR_EXTERN NSString * _Nullable TRMenuProblem(TRMarkupElement *menu);
+TR_EXTERN TRMarkupElement * _Nullable TRMenuNamed(NSString *ident, TRMarkupElement *from, TRMarkupDocument * _Nullable document);
 #define TR_BIND_VAR_SHARED "bind-var= can't be used inside a component; put it on the element around the component's use, or in a <template>"
 /* <if>, <else> or <each> (0.15), and what's wrong with one, or nil. */
 TR_EXTERN BOOL TRIsRegionName(NSString *name);

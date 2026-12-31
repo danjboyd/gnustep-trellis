@@ -1,0 +1,5 @@
+<column>
+  <menu id="rowMenu"><item action="open:" key="command+return">Open</item><separator/><item action="remove:">Remove</item></menu>
+  <each items="rows" key="id"><row menu="rowMenu"><label bind="name"/></row></each>
+  <virtual items="rows"><template id="t"><row menu="rowMenu"><label bind="name"/></row></template></virtual>
+</column>

@@ -497,6 +497,14 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 
 - (id)focusedKey { return _focusKey; }
 
+/* The row the keyboard is on, for its context menu (TRContextMenu.m). */
+- (NSView *)tr_keyboardRowView
+{
+  NSInteger r = [self tr_rowOfKey: _focusKey];
+  if (r == NSNotFound) r = [self selectedRow];
+  return r == NSNotFound ? nil : [self.bodyView viewForItemAtIndex: r];
+}
+
 - (NSArray *)selectedKeys
 {
   NSMutableArray *a = [NSMutableArray arrayWithCapacity: [_selection count]];

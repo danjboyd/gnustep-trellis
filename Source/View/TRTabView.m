@@ -74,6 +74,7 @@
 - (void)tr_moveSelectedToEnd:(BOOL)last;
 - (void)tr_notifyMovedIdentifier:(NSString *)identifier toIndex:(NSUInteger)index;
 - (void)tr_notifyWillMoveIdentifier:(NSString *)identifier;
+- (void)tr_notifyMoveEndedUnmoved:(NSString *)identifier;
 - (nullable id)tr_dropTarget;
 - (void)tr_doubleClicked:(NSString *)identifier;
 - (nullable NSMenu *)tr_menuForIdentifier:(NSString *)identifier;
@@ -385,7 +386,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   if (cancelled || detached)
     {
       if (now != origin) [_owner tr_moveItem: it toIndex: origin notify: NO];
-      if (willSent) [_owner tr_notifyMovedIdentifier: ident toIndex: origin];   /* back as it was: closes the will */
+      if (willSent) [_owner tr_notifyMoveEndedUnmoved: ident];   /* back as it was: closes the will, no move */
       if (detached && !cancelled) [target tr_tabView: _owner dropTab: ident atWindowPoint: last];   /* Escape drops nothing */
       return;
     }
@@ -394,7 +395,8 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   if (dragging && willSent && now != NSNotFound)
     {
       TRTabView *owner = _owner;           /* identifier and index taken before the callback */
-      [owner tr_notifyMovedIdentifier: ident toIndex: now];
+      if (now == origin) [owner tr_notifyMoveEndedUnmoved: ident];
+      else [owner tr_notifyMovedIdentifier: ident toIndex: now];
     }
 }
 
@@ -890,6 +892,12 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
 {
   id<TRTabViewDelegate> d = _delegate;
   if ([d respondsToSelector: @selector(tabView:willMoveTabWithIdentifier:)]) [d tabView: self willMoveTabWithIdentifier: identifier];
+}
+
+- (void)tr_notifyMoveEndedUnmoved:(NSString *)identifier
+{
+  id<TRTabViewDelegate> d = _delegate;
+  if ([d respondsToSelector: @selector(tabView:didCancelMoveTabWithIdentifier:)]) [d tabView: self didCancelMoveTabWithIdentifier: identifier];
 }
 
 - (void)tr_doubleClicked:(NSString *)identifier

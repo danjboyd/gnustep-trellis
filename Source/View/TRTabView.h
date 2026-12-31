@@ -79,10 +79,14 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)tabView:(TRTabView *)tabView didMoveTabWithIdentifier:(NSString *)identifier toIndex:(NSUInteger)index;
 /* Since 0.14.2. Before a move changes the order (a key, code, or a drag at
    the moment the tab first leaves its place): once per move. A drag that
-   then ends where it began, or that Escape cancels, still ends with
-   -tabView:didMoveTabWithIdentifier:toIndex: (its first index), so a
-   will is always followed by a did. */
+   then ends where it began, or that Escape cancels or that leaves the
+   strip, ends with -tabView:didCancelMoveTabWithIdentifier: instead of
+   -tabView:didMoveTabWithIdentifier:toIndex:, so every will is followed
+   by exactly one of the two, and didMove still means the order changed. */
 - (void)tabView:(TRTabView *)tabView willMoveTabWithIdentifier:(NSString *)identifier;
+/* Since 0.14.2. A move announced by willMove didn't happen: the order is
+   as before. */
+- (void)tabView:(TRTabView *)tabView didCancelMoveTabWithIdentifier:(NSString *)identifier;
 /* Since 0.14.2. A double click on a tab (not its close button). */
 - (void)tabView:(TRTabView *)tabView didDoubleClickTabWithIdentifier:(NSString *)identifier;
 /* Since 0.14.2. The menu for a right click (Ctrl-click on macOS) on a tab;

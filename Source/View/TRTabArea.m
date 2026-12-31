@@ -677,6 +677,13 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   [self tr_noteWillChange];
 }
 
+/* Closes the will-change; the layout is as it was. */
+- (void)tabView:(TRTabView *)t didCancelMoveTabWithIdentifier:(NSString *)i
+{
+  (void)t; (void)i;
+  [self tr_noteChange];
+}
+
 - (void)tabView:(TRTabView *)t didDoubleClickTabWithIdentifier:(NSString *)i
 {
   (void)t;

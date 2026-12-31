@@ -59,15 +59,19 @@ static void Expect(const char *what, BOOL ok)
 @end
 
 @interface Del : NSObject <TRTabViewDelegate>
-@property (nonatomic, strong) NSMutableArray<NSString *> *moves;
+@property (nonatomic, strong) NSMutableArray<NSString *> *moves, *ends;
 @end
 @implementation Del
-- (instancetype)init { if ((self = [super init])) _moves = [NSMutableArray array]; return self; }
+- (instancetype)init { if ((self = [super init])) { _moves = [NSMutableArray array]; _ends = [NSMutableArray array]; } return self; }
 - (void)tabView:(TRTabView *)t didMoveTabWithIdentifier:(NSString *)i toIndex:(NSUInteger)n
 {
   (void)t;
   [_moves addObject: [NSString stringWithFormat: @"%@->%lu", i, (unsigned long)n]];
 }
+/* Since 0.14.2: will and cancel go in their own list, so "moves" stays
+   the moves that happened. */
+- (void)tabView:(TRTabView *)t willMoveTabWithIdentifier:(NSString *)i { (void)t; [_ends addObject: [@"will " stringByAppendingString: i]]; }
+- (void)tabView:(TRTabView *)t didCancelMoveTabWithIdentifier:(NSString *)i { (void)t; [_ends addObject: [@"cancel " stringByAppendingString: i]]; }
 @end
 
 static KeyWindow *gW;
@@ -287,12 +291,14 @@ int main(void)
 
       /* D2: drag c2 all the way left, then Escape. */
       [gDel.moves removeAllObjects];
+      [gDel.ends removeAllObjects];
       NSArray *before = [gT tabIdentifiers];
       NSRect r2 = [gT rectForTabWithIdentifier: @"c2"];
       CGFloat g2 = NSMinX(r2) + 12;
       Drag(g2, NSMidY(r2), @[ @(g2 - 8), @(NSMinX([gT rectForTabWithIdentifier: @"c3"]) + 4), @(6) ], YES);
       Show("D2 cancelled drag");
       Expect("D2: Escape puts it back; nobody is told", [[gT tabIdentifiers] isEqualToArray: before] && [gDel.moves count] == 0);
+      Expect("D2: its will is closed by a cancel (since 0.14.2)", [gDel.ends isEqualToArray: @[ @"will c2", @"cancel c2" ]]);
       Invariants("D2");
 
       /* D3: a 3 pt drag. */
@@ -306,6 +312,7 @@ int main(void)
 
       /* D4: drag c4 past its neighbour and back to where it began. */
       [gDel.moves removeAllObjects];
+      [gDel.ends removeAllObjects];
       before = [gT tabIdentifiers];
       NSString *firstId = before[0];
       NSRect rf = [gT rectForTabWithIdentifier: firstId], rn = [gT rectForTabWithIdentifier: before[1]];
@@ -314,6 +321,8 @@ int main(void)
       Show("D4 drag out and back");
       Expect("D4: a drag that ends where it began moves nothing; nobody is told",
              [[gT tabIdentifiers] isEqualToArray: before] && [gDel.moves count] == 0);
+      Expect("D4: its will is closed by a cancel (since 0.14.2)",
+             [gDel.ends isEqualToArray: @[ [@"will " stringByAppendingString: firstId], [@"cancel " stringByAppendingString: firstId] ]]);
       Invariants("D4");
 
       /* L1 */

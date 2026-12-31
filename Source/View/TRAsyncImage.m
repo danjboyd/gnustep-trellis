@@ -226,7 +226,7 @@ static BOOL TRMayFetch(NSURL *u)
           @try { reps = [NSBitmapImageRep imageRepsWithData: bytes]; }
           @catch (NSException *x) { reps = nil; }
         }
-      if ([reps count] == 0 || [reps[0] pixelsWide] <= 0 || [reps[0] pixelsHigh] <= 0) reps = nil;
+      if ([reps count] == 0 || [(NSImageRep *)reps[0] pixelsWide] <= 0 || [(NSImageRep *)reps[0] pixelsHigh] <= 0) reps = nil;
     }
   dispatch_async(dispatch_get_main_queue(), ^{ [self done: reps]; });
 }

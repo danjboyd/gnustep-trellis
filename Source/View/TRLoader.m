@@ -53,12 +53,12 @@
 #import <objc/runtime.h>
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
-static BOOL TRIconRightToLeft(TRMarkupElement *e);
 static int TRExplicitDirection(TRMarkupElement *e);
 #ifndef _WIN32
 #include <dlfcn.h>
 #endif   /* on Windows, GNUstep's headers bring in <windows.h> */
 #endif
+static BOOL TRIconRightToLeft(TRMarkupElement *e);   /* both platforms */
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -846,6 +846,14 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
   if (any) [root tr_setTracksInteractionStates: YES];
 }
 
+#ifndef GNUSTEP
+/* Cocoa delivers the activating click, and a press before its release:
+   nothing for the GNUstep repairs below to do (TRActionBar's -mouseDown: asks). */
+BOOL TRAppJustActivated(void) { return NO; }
+BOOL TRPressAlreadyReleased(NSEvent *down) { (void)down; return NO; }
+void TRConsumeLooseRelease(void) {}
+#endif
+
 #ifdef GNUSTEP
 /* The click that activates the app (into one of its windows from
    another app) doesn't press a button: the press reached the button while
@@ -1087,6 +1095,9 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
   else if ([c action]) [NSApp sendAction: [c action] to: [c target] from: keep];
 }
 
+#endif /* GNUSTEP */
+
+/* The id index below is the same on Cocoa; the GNUstep-only code goes on after it. */
 /* Changes to any view tree, for the id index (viewWithIdentifier:inView:). */
 static NSUInteger gTRViewTreeGeneration = 1;
 static char kTRIdIndexKey, kTRIdIndexedAuxKey;
@@ -1148,6 +1159,7 @@ static void TRIndexViews(NSView *root, NSMutableDictionary *map)
   else subs = [root subviews];
   for (NSView *v in subs) TRIndexViews(v, map);
 }
+#ifdef GNUSTEP
 
 @implementation NSButton (TRFirstMouse)
 + (void)load
@@ -2635,6 +2647,11 @@ static NSColor *TRPrimarySegmentTextColor(NSSegmentedCell *cell, NSInteger seg)
   [text drawInRect: frame withAttributes: attributes];
 }
 @end
+#endif
+
+#ifndef GNUSTEP
+/* Cocoa draws a segmented control in order: a segment draws as itself. */
+static NSInteger TRSegmentIndexForDrawing(NSView *view, NSInteger seg) { (void)view; return seg; }
 #endif
 
 /* A <button> with drag-action= or draggable=. */

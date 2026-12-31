@@ -15,6 +15,7 @@
 */
 
 #import <Foundation/Foundation.h>
+#import "TRMotion.h"
 #import "TRArguments.h"
 #import "TRLint.h"
 #import "TRMarkup.h"
@@ -367,7 +368,7 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
   /* Roles (0.13) are boxes their pack builds. */
-  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", @"if", @"else", @"each", nil]
+  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", @"if", @"else", @"each", @"menu", nil]
                    setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])
     {
@@ -464,6 +465,71 @@ static void TRLintRegions(TRMarkupDocument *doc, NSString *path)
     }
 }
 
+/* <menu> and menu= (0.18): the menu's there, right, and used. */
+static void TRLintMenus(TRMarkupDocument *doc, NSString *path)
+{
+  NSMutableSet *used = [NSMutableSet set];
+  for (TRMarkupElement *e in [doc allElements])
+    if (e.attributes[@"menu"]) [used addObject: e.attributes[@"menu"]];
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      NSString *m = e.attributes[@"menu"];
+      if (m && TRMenuNamed(m, e, doc) == nil)
+        TRReport(where, @"error", @"menu", [NSString stringWithFormat: @"menu=\"%@\": no <menu> here has that id", m]);
+      if (![e.name isEqualToString: @"menu"]) continue;
+      NSString *why = TRMenuProblem(e);
+      if (why) TRReport(where, @"error", @"menu", why);
+      else if (![used containsObject: e.attributes[@"id"]])
+        TRReport(where, @"warning", @"menu", [NSString stringWithFormat: @"no element has menu=\"%@\"", e.attributes[@"id"]]);
+    }
+}
+
+/* key= on a <button> (0.18): a key, one button each, not one that editing
+   text needs, and something to do. */
+static void TRLintKeys(TRMarkupDocument *doc, NSString *path)
+{
+  NSMutableDictionary *seen = [NSMutableDictionary dictionary];
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSString *k = e.attributes[@"key"];
+      if (k == nil || ![e.name isEqualToString: @"button"]) continue;
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      NSString *why = nil;
+      TRKeyModifiers m = 0;
+      NSString *key = TRParseKey(k, &m, &why);
+      if (key == nil) { TRReport(where, @"error", @"key", why); continue; }
+      BOOL inDialog = NO, repeated = NO;
+      TRMarkupElement *component = nil;
+      for (TRMarkupElement *p = e.parent; p; p = p.parent)
+        {
+          if ([p.name isEqualToString: @"dialog"]) inDialog = YES;
+          if ([p.name isEqualToString: @"template"] || [p.name isEqualToString: @"each"]) repeated = YES;
+          if ([p.name isEqualToString: @"component"]) component = p;
+        }
+      if (e.attributes[@"action"] == nil && !inDialog)
+        TRReport(where, @"error", @"key", [NSString stringWithFormat: @"key=\"%@\" on a <button> with no action=", k]);
+      if (repeated)
+        TRReport(where, @"warning", @"key", [NSString stringWithFormat:
+          @"key=\"%@\" on a button that's repeated: only the first one gets it", k]);
+      if (m == TRKeyCommand && [key length] == 1 && [@"cvxaz" rangeOfString: key].location != NSNotFound)
+        TRReport(where, @"warning", @"key", [NSString stringWithFormat:
+          @"key=\"%@\": the button takes it before a text field can (copy, paste, cut, select all, undo)", k]);
+      /* One of <if> and <else> is there at a time, and a dialog has its
+         own window. */
+      if (inDialog || component) continue;
+      NSString *same = [NSString stringWithFormat: @"%lu %@", (unsigned long)m, key];
+      TRMarkupElement *first = seen[same];
+      if (first == nil) { seen[same] = e; continue; }
+      BOOL either = NO;
+      for (TRMarkupElement *p = e; p; p = p.parent)
+        if ([p.name isEqualToString: @"else"] || [p.name isEqualToString: @"if"]) either = YES;
+      if (!either)
+        TRReport(where, @"error", @"key", [NSString stringWithFormat:
+          @"key=\"%@\" is the button's on line %lu too: only the first one gets it", k, (unsigned long)first.line]);
+    }
+}
+
 static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
 {
   BOOL library = [doc.root.name isEqualToString: @"components"];
@@ -496,6 +562,9 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
             if (![doc tr_usesProperty: p[0]])
               TRReport(where, @"warning", @"var-unused", [NSString stringWithFormat: @"bind-var= sets %@, but no style here has var(%@)", p[0], p[0]]);
         }
+      NSString *tip = e.attributes[@"bind-tooltip"];
+      if (tip && (!TRIsBindingPath(tip) || [tip hasPrefix: @"!"]))
+        TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-tooltip=\"%@\": use a key path", tip]);
       NSString *en = e.attributes[@"bind-enabled"];
       if (en && !TRIsBindingPath(en))
         TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-enabled=\"%@\": use a key path, or !path", en]);
@@ -505,6 +574,139 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
     if (![set containsObject: u[0]])
       TRReport([NSString stringWithFormat: @"%@:%@", path, u[1]], @"warning", @"state-unset", [NSString stringWithFormat:
         @":state(%@): no bind-state= in this document sets it (fine if your code does)", u[0]]);
+}
+
+/* All an element's declarations by name, the last one said. */
+static NSDictionary *TRLintDeclared(TRMarkupDocument *doc, TRMarkupElement *e)
+{
+  NSMutableDictionary *d = [NSMutableDictionary dictionary];
+  for (TRMatchedDeclarations *m in [doc declarationsForElement: e]) [d addEntriesFromDictionary: TRMotionDeclarations(m.declarations)];
+  return d;
+}
+
+/* cqw and its kin (0.17), in a container that takes its width from what's
+   in it: in a row, with no width or flex of its own. */
+static void TRLintContainerUnits(TRMarkupDocument *doc, NSString *path)
+{
+  NSRegularExpression *unit = [NSRegularExpression regularExpressionWithPattern: @"(?<![\\w.#-])[-+]?[\\d.]+cq(min|max|w|i)(?![\\w-])"
+                                                                        options: NSRegularExpressionCaseInsensitive error: NULL];
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSDictionary *own = TRLintDeclared(doc, e);
+      NSString *with = nil;
+      for (NSString *p in [[own allKeys] sortedArrayUsingSelector: @selector(compare:)])
+        if ([unit firstMatchInString: own[p] options: 0 range: NSMakeRange(0, [own[p] length])]) { with = p; break; }
+      if (with == nil) continue;
+      TRMarkupElement *c = e.parent;
+      NSDictionary *d = nil;
+      for (; c != nil; c = c.parent)
+        {
+          d = TRLintDeclared(doc, c);
+          if (d[@"container-type"] && ![d[@"container-type"] isEqualToString: @"normal"]) break;
+        }
+      if (c == nil || c.parent == nil) continue;
+      NSString *way = TRLintDeclared(doc, c.parent)[@"flex-direction"];
+      if (way ? ![way hasPrefix: @"row"] : ![c.parent.name isEqualToString: @"row"]) continue;
+      BOOL sized = NO;
+      for (NSString *p in @[ @"width", @"inline-size", @"flex", @"flex-basis", @"flex-grow" ]) if (d[p]) sized = YES;
+      if (sized) continue;
+      TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"warning", @"container-units",
+        [NSString stringWithFormat: @"<%@> %@: %@ is part of its container's width, and <%@> on line %lu has none of its own; give it a width or flex-grow",
+          e.name, with, own[with], c.name, (unsigned long)c.line]);
+    }
+}
+
+/* Anchor positioning (0.17): a name no anchor-name in the document says,
+   on an element or in a rule for a class that isn't on one yet. */
+static void TRLintAnchors(TRMarkupDocument *doc, NSString *path)
+{
+  NSRegularExpression *names = [NSRegularExpression regularExpressionWithPattern: @"--[\\w-]+" options: 0 error: NULL];
+  NSRegularExpression *by = [NSRegularExpression regularExpressionWithPattern: @"anchor(?:-size)?\\(\\s*(--[\\w-]+)" options: NSRegularExpressionCaseInsensitive error: NULL];
+  NSRegularExpression *rule = [NSRegularExpression regularExpressionWithPattern: @"anchor-name\\s*:\\s*([^;}\"']*)" options: NSRegularExpressionCaseInsensitive error: NULL];
+  NSMutableSet *there = [NSMutableSet set];
+  void (^add)(NSString *) = ^(NSString *v) {
+    for (NSTextCheckingResult *m in [names matchesInString: v options: 0 range: NSMakeRange(0, [v length])]) [there addObject: [v substringWithRange: [m range]]];
+  };
+  NSString *text = [NSString stringWithContentsOfFile: path encoding: NSUTF8StringEncoding error: NULL] ?: @"";
+  text = [text stringByReplacingOccurrencesOfString: @"(?s)<!--.*?-->|/\\*.*?\\*/" withString: @"" options: NSRegularExpressionSearch range: NSMakeRange(0, [text length])];
+  for (NSTextCheckingResult *m in [rule matchesInString: text options: 0 range: NSMakeRange(0, [text length])]) add([text substringWithRange: [m rangeAtIndex: 1]]);
+  /* One made at run time could be any. */
+  if ([text rangeOfString: @"anchor-name:\\s*[^;}\"']*(var\\(|\\{)" options: NSRegularExpressionSearch].location != NSNotFound) return;
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSString *v = TRLintDeclared(doc, e)[@"anchor-name"];
+      if (v) add(v);
+    }
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSDictionary *own = TRLintDeclared(doc, e);
+      NSMutableSet *said = [NSMutableSet set];
+      for (NSString *p in [[own allKeys] sortedArrayUsingSelector: @selector(compare:)])
+        {
+          NSString *v = own[p];
+          NSMutableArray *used = [NSMutableArray array];
+          if ([p isEqualToString: @"position-anchor"] && [v hasPrefix: @"--"]) [used addObject: v];
+          for (NSTextCheckingResult *m in [by matchesInString: v options: 0 range: NSMakeRange(0, [v length])]) [used addObject: [v substringWithRange: [m rangeAtIndex: 1]]];
+          for (NSString *n in used)
+            {
+              if ([there containsObject: n] || [said containsObject: n]) continue;
+              [said addObject: n];
+              TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"warning", @"anchor-name",
+                [NSString stringWithFormat: @"<%@> %@: nothing in this document has anchor-name: %@", e.name, p, n]);
+            }
+        }
+    }
+}
+
+/* view-transition-name (0.16): one name for all the copies of a view. */
+static void TRLintTransitionNames(TRMarkupDocument *doc, NSString *path)
+{
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      BOOL copies = NO;
+      for (TRMarkupElement *a = e.parent; a != nil; a = a.parent)
+        if ([@[ @"each", @"template" ] containsObject: a.name]) copies = YES;
+      if (!copies) continue;
+      for (TRMatchedDeclarations *m in [doc rawDeclarationsForElement: e])
+        {
+          NSString *v = TRMotionDeclarations(m.declarations)[@"view-transition-name"];
+          if (v == nil || [@[ @"auto", @"none" ] containsObject: [v lowercaseString]]
+              || [v rangeOfString: @"var("].location != NSNotFound || [v rangeOfString: @"{"].location != NSNotFound) continue;
+          TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"warning", @"transition-name",
+            [NSString stringWithFormat: @"<%@> view-transition-name: %@ is the same for every copy, so none moves by it; use auto, or a var() set with bind-var=", e.name, v]);
+          break;
+        }
+    }
+}
+
+/* animation (0.16): names with no @keyframes, and frames that say what
+   can't be painted between. */
+static void TRLintAnimations(TRMarkupDocument *doc, NSString *path)
+{
+  NSDictionary *frames = [doc tr_keyframes];
+  for (NSString *name in [[frames allKeys] sortedArrayUsingSelector: @selector(compare:)])
+    {
+      NSMutableSet *said = [NSMutableSet set];
+      for (TRKeyframe *k in TRKeyframesNamed(name, frames[name][0]))
+        {
+          for (NSString *p in k->names)
+            if (TRMotionKindOf(p) == TRMotionLayout || (TRMotionKindOf(p) == TRMotionNone && ![p hasPrefix: @"animation-"])) [said addObject: p];
+        }
+      if ([said count])
+        TRReport([NSString stringWithFormat: @"%@:%@", path, frames[name][2]], @"warning", @"animation", [NSString stringWithFormat:
+          @"@keyframes %@: %@ does nothing there: only colours, opacity and border-radius do", name,
+          [[[said allObjects] sortedArrayUsingSelector: @selector(compare:)] componentsJoinedByString: @", "]]);
+    }
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSMutableSet *missing = [NSMutableSet set];
+      for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+        for (NSString *n in TRAnimationNames(TRMotionDeclarations(m.declarations)))
+          if (frames[n] == nil) [missing addObject: n];
+      for (NSString *n in [[missing allObjects] sortedArrayUsingSelector: @selector(compare:)])
+        TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"warning", @"animation",
+          [NSString stringWithFormat: @"<%@> animation: no @keyframes %@ in this document", e.name, n]);
+    }
 }
 
 static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
@@ -524,8 +726,30 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
         if ([unsupported containsObject: k] || ([k isEqualToString: @"box-shadow"] && ![boxes containsObject: e.name])
             || ([k isEqualToString: @"z-index"] && !canvasChild))
           [found addObject: k];
-      if ([found count] == 0) continue;
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      NSMutableDictionary *moves = [TRAllDecls(doc, e) mutableCopy];
+      if (moves[@"transition"])
+        {
+          NSMutableDictionary *l = [(TRTransitionLonghands(moves[@"transition"]) ?: @{}) mutableCopy];
+          [l addEntriesFromDictionary: moves];
+          moves = l;
+        }
+      BOOL starts = NO, goes = TRTransitionItems(moves) != nil;
+      for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+        {
+          if (m.condition == nil) continue;
+          if ([m.condition rangeOfString: @"-tr-starting"].location != NSNotFound) starts = YES;
+          else if ([m.declarations rangeOfString: @"transition"].location != NSNotFound) goes = YES;
+        }
+      if (starts && !goes)
+        TRReport(where, @"warning", @"transition", [NSString stringWithFormat:
+          @"<%@> has an @starting-style and no transition: it does nothing", e.name]);
+      for (TRTransitionItem *it in TRTransitionItems(moves))
+        if (![it->property isEqualToString: @"all"] && TRMotionKindOf(it->property) == TRMotionNone)
+          TRReport(where, @"warning", @"transition", [NSString stringWithFormat:
+            @"<%@> transition: %@ changes at once: colours, opacity, border-radius, sizes, margins, padding, gaps and insets have values between",
+            e.name, it->property]);
+      if ([found count] == 0) continue;
       TRReport(where, @"warning", @"unsupported", [NSString stringWithFormat:
         @"<%@> %@ %@ accepted but not applied by Trellis yet: %@ no effect", e.name,
         [found componentsJoinedByString: @", "], [found count] > 1 ? @"are" : @"is",
@@ -539,7 +763,7 @@ static NSSet *TRKnownElements(void)
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
-    @"table", @"table-column", @"rich-text", @"if", @"else", @"each",
+    @"table", @"table-column", @"rich-text", @"if", @"else", @"each", @"menu",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   return [known setByAddingObjectsFromSet: TRRoleElementNames()];
 }
@@ -813,10 +1037,16 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintLeafBoxStyles(doc, path);
   TRLintPhysicalAlign(doc, path);
   TRLintUnsupported(doc, path);
+  TRLintAnimations(doc, path);
+  TRLintTransitionNames(doc, path);
+  TRLintContainerUnits(doc, path);
+  TRLintAnchors(doc, path);
   TRLintElements(doc, path);
   TRLintTemplateStructural(doc, path);
   TRLintStateBindings(doc, path);
   TRLintRegions(doc, path);
+  TRLintKeys(doc, path);
+  TRLintMenus(doc, path);
   if (header == nil) return;
   NSMutableSet *outlets = [NSMutableSet set], *actions = [NSMutableSet set];
   NSString *cls = nil;
@@ -837,10 +1067,10 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
       NSString *ident = [e identifier];
       NSString *noOutlet = e.attributes[@"no-outlet"];
-      if (ident && !inTemplate && ![noOutlet isEqualToString: @"yes"] && ![outlets containsObject: ident])
+      if (ident && !inTemplate && ![e.name isEqualToString: @"menu"] && ![noOutlet isEqualToString: @"yes"] && ![outlets containsObject: ident])
         TRReport(where, @"error", @"outlet", [NSString stringWithFormat:
           @"id '%@' has no matching outlet in %@ (%@)", ident, cls, header]);
-      for (NSString *k in @[@"action", @"zoom-action", @"pan-action"])
+      for (NSString *k in @[@"action", @"zoom-action", @"pan-action", @"layout-action", @"scroll-action"])
         {
           NSString *action = e.attributes[k];
           if (action && ![actions containsObject: action])

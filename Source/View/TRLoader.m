@@ -26,6 +26,8 @@
 #import "TRPopover+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRBoxView+Internal.h"
+#import "TRLayoutAction.h"
+#import "TRContextMenu+Internal.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
 #import "TRWindowHeader.h"
@@ -547,6 +549,7 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
   [self layoutContentNow];
   [self tr_keepEnd];
   _layingOut = NO;
+  if (gTRScrollActions) TRScrollActionMoved(self);
 }
 
 /* Follow the end: how far the visible part is from it, and back to it. */
@@ -587,6 +590,7 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
 - (void)reflectScrolledClipView:(NSClipView *)cv
 {
   [super reflectScrolledClipView: cv];
+  if (gTRScrollActions && !_layingOut) TRScrollActionMoved(self);
   if (!_follows || _ownScroll || _layingOut || _inSetFrame || cv != [self contentView]) return;
   [self tr_setFollowing: [self tr_distanceFromEnd] <= 24];
 }
@@ -2834,6 +2838,19 @@ NSArray<NSString *> *TRActionBarTones(void)
   return @[ @"neutral", @"info", @"accent", @"success", @"warning", @"error", @"draft", @"attention" ];
 }
 
+/* key= as AppKit has it. The mask is always set: gnustep-gui's buttons
+   start with none, though it documents Command, and a bare "s" would
+   press them. Command, never Control: the user's defaults say which keys
+   those are. */
+static NSString *TRKeyFromMarkup(NSString *text, NSEventModifierFlags *mask, NSString **why)
+{
+  TRKeyModifiers m = 0;
+  NSString *k = TRParseKey(text, &m, why);
+  *mask = ((m & TRKeyShift) ? NSEventModifierFlagShift : 0) | ((m & TRKeyAlt) ? NSEventModifierFlagOption : 0)
+        | ((m & TRKeyCommand) ? NSEventModifierFlagCommand : 0);
+  return k;
+}
+
 @implementation TRActionBar
 {
   NSArray<NSDictionary *> *_items;   /* title, image, action, arg, enabled, primary */
@@ -2958,7 +2975,7 @@ static NSFont *TRActionBarBold(NSFont *f)
       [self setImage: img forSegment: s];
       [self setWidth: [self tr_widthOfTitle: title image: img] + (s < count - 1 ? seam : 0) forSegment: s];
       [self setEnabled: [it[@"enabled"] boolValue] forSegment: s];
-      if (tips) [cell setToolTip: ([title length] ? title : it[@"tooltip"]) forSegment: s];
+      if (tips) [cell setToolTip: it[@"tooltip"] ?: title forSegment: s];
     }
   _menu = nil;
   if (more)
@@ -3069,13 +3086,6 @@ static NSFont *TRActionBarBold(NSFont *f)
 }
 
 #ifdef GNUSTEP
-static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
-{
-  if (i <= 0 || i >= [m numberOfItems]) return NO;   /* 0: a pull-down's hidden title */
-  NSMenuItem *mi = [m itemAtIndex: i];
-  return ![mi isSeparatorItem] && [mi isEnabled];
-}
-
 - (void)tr_openOverflowFromKeyboard:(NSInteger)segment
 {
   [self tr_closeOverflow];
@@ -3099,6 +3109,12 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
   if ([self trellisOpenOverflowMenu] != nil && [event type] == NSKeyDown) return [self tr_menuTakesKey: event];
+  /* key= (0.18), in the bar or under More alike. */
+  NSEventModifierFlags all = NSEventModifierFlagShift | NSEventModifierFlagControl
+                           | NSEventModifierFlagOption | NSEventModifierFlagCommand;
+  for (NSDictionary *it in _items)
+    if (it[@"key"] && [[event charactersIgnoringModifiers] isEqualToString: it[@"key"]]
+        && ([event modifierFlags] & all) == [it[@"key-mask"] unsignedIntegerValue] && [self tr_sendItem: it]) return YES;
   return [super performKeyEquivalent: event];
 }
 
@@ -3106,26 +3122,12 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
 {
   NSMenu *m = [self trellisOpenOverflowMenu];
   if (m == nil) { _morePopUp = nil; return NO; }
-  NSMenuView *mv = (NSMenuView *)[m menuRepresentation];
-  NSString *cs = [event charactersIgnoringModifiers];
-  unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
-  NSInteger n = [m numberOfItems], i = [mv highlightedItemIndex];
-  if (c == NSUpArrowFunctionKey || c == NSDownArrowFunctionKey || c == NSHomeFunctionKey || c == NSEndFunctionKey)
-    {
-      if (c == NSHomeFunctionKey) { i = 0; c = NSDownArrowFunctionKey; }
-      else if (c == NSEndFunctionKey) { i = n; c = NSUpArrowFunctionKey; }
-      NSInteger step = c == NSDownArrowFunctionKey ? 1 : -1;
-      if (i < 0 && step < 0) i = n;
-      for (NSInteger j = i + step; j >= 0 && j < n; j += step)
-        if (TRMenuChoosable(m, j)) { [mv setHighlightedItemIndex: j]; break; }
-    }
-  else if (c == NSCarriageReturnCharacter || c == NSEnterCharacter || c == NSNewlineCharacter || c == ' ')
+  NSInteger chosen = TRMenuKey(m, event);
+  if (chosen != NSNotFound)
     {
       [self tr_closeOverflow];
-      if (TRMenuChoosable(m, i)) [m performActionForItemAtIndex: i];
+      if (chosen > 0) [m performActionForItemAtIndex: chosen];
     }
-  else if (c == 0x1b)
-    [self tr_closeOverflow];
   /* Any other key: swallowed while the menu is open. */
   return YES;
 }
@@ -3199,6 +3201,15 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
   return [self tr_setValue: [arg copy] forKey: @"arg" action: action index: NSNotFound];
 }
 
+- (BOOL)tr_sendItem:(NSDictionary *)it
+{
+  if (![it[@"enabled"] boolValue] || [it[@"action"] length] == 0) return NO;
+  TRSetActionArgument(self, it[@"arg"]);
+  [NSApp sendAction: NSSelectorFromString(it[@"action"]) to: _owner from: self];
+  TRSetActionArgument(self, nil);
+  return YES;
+}
+
 - (void)trellisActivateSegment:(NSInteger)segment
 {
   /* GNUstep's momentary tracking leaves the segment selected: clear it
@@ -3210,11 +3221,7 @@ static BOOL TRMenuChoosable(NSMenu *m, NSInteger i)
   if (segment < 0) return;
   if ((NSUInteger)segment < [_shown count])
     {
-      NSDictionary *it = _items[[_shown[(NSUInteger)segment] unsignedIntegerValue]];
-      if (![it[@"enabled"] boolValue] || [it[@"action"] length] == 0) return;
-      TRSetActionArgument(self, it[@"arg"]);
-      [NSApp sendAction: NSSelectorFromString(it[@"action"]) to: _owner from: self];
-      TRSetActionArgument(self, nil);
+      [self tr_sendItem: _items[[_shown[(NSUInteger)segment] unsignedIntegerValue]]];
       return;
     }
   if (_menu == nil || segment != [self segmentCount] - 1) return;
@@ -3801,9 +3808,8 @@ static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
 - (void)toggle:(id)sender;
 @end
 
-/* A state change the user makes (a disclosure opening): 200 ms, ease-out,
-   about libadwaita's and WinUI's expander. */
-static const NSTimeInterval TRStateChangeDuration = 0.2;
+/* A state change the user makes (a disclosure opening) takes --tr-motion,
+   ease-out: 200 ms, about libadwaita's and WinUI's expander. */
 
 @interface TRBoxView (TRStateMotion)
 - (void)tr_animateNextLayoutFor:(NSTimeInterval)seconds;
@@ -3820,7 +3826,7 @@ static const NSTimeInterval TRStateChangeDuration = 0.2;
   if (key) [[NSUserDefaults standardUserDefaults] setBool: !open forKey: key];
   /* What's below slides to its new place (GNOME and WinUI animate an
      expander); reduced motion makes it jump. */
-  [r tr_animateNextLayoutFor: TRStateChangeDuration];
+  [r tr_animateNextLayoutFor: TRMotionTime(@"--tr-motion", 0.2)];
   TRApplyFold(r, toggle, body, prop, openWhenYes, !open);
   if (action) [NSApp sendAction: action to: owner from: r];
 }
@@ -4352,6 +4358,37 @@ static BOOL TRScreenFontsNow(void)
 }
 @end
 #endif
+
+/* The items of a <menu>, made as it opens. What's wrong with them was
+   found when the element that names it was loaded. */
+NSArray<NSMenuItem *> *TRMenuItemsFrom(TRMarkupElement *menu, id owner)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (TRMarkupElement *c in menu.children)
+    {
+      if ([c.name isEqualToString: @"separator"]) { [out addObject: [NSMenuItem separatorItem]]; continue; }
+      NSDictionary *a = c.attributes;
+      BOOL off = a[@"enabled"] && !TRYes(a[@"enabled"]);
+      NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle: a[@"title"] ?: [c text] ?: @""
+                                                  action: off ? NULL : NSSelectorFromString(a[@"action"]) keyEquivalent: @""];
+      [mi setTarget: owner];
+      [mi setEnabled: !off];
+      if (a[@"arg"]) [mi setRepresentedObject: a[@"arg"]];
+      if (a[@"key"])
+        {
+          NSEventModifierFlags mask = 0;
+          NSString *key = TRKeyFromMarkup(a[@"key"], &mask, NULL);
+          if (key) { [mi setKeyEquivalent: key]; [mi setKeyEquivalentModifierMask: mask]; }
+        }
+      if ([a[@"icon"] length])
+        {
+          NSImage *img = TRIconSharedImage(a[@"icon"], 16, TRIconRightToLeft(c));
+          if (img) [mi setImage: img];
+        }
+      [out addObject: mi];
+    }
+  return out;
+}
 
 @implementation TRLoader
 
@@ -6005,6 +6042,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"button"] && [a[@"kind"] isEqualToString: @"menu"])
     {
+      if (a[@"key"])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<button kind=\"menu\">: key= is for a button with an action");
+          return nil;
+        }
       /* A menu button (Adwaita's MenuButton, WinUI's DropDownButton, a
          pull-down on macOS): its <item>s are commands, each with its own
          action=; <separator/> between groups (aimanager-next: an ask's ⋯). */
@@ -6196,6 +6238,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
             }
         }
       if (TRYes(a[@"default"])) [b setKeyEquivalent: @"\r"];
+      if (a[@"key"])
+        {
+          NSEventModifierFlags mask = 0;
+          NSString *why = nil, *key = [n isEqualToString: @"button"] ? TRKeyFromMarkup(a[@"key"], &mask, &why) : nil;
+          if (key == nil)
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@>: %@", n, why ?: @"key= is for <button>");
+              return nil;
+            }
+          [b setKeyEquivalent: key];
+          [b setKeyEquivalentModifierMask: mask];
+        }
       v = b;
     }
   else if ([n isEqualToString: @"popup"])
@@ -6272,6 +6326,18 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if (act) it[@"action"] = act;
           if (ca[@"arg"]) it[@"arg"] = ca[@"arg"];
           if (ca[@"tooltip"]) it[@"tooltip"] = ca[@"tooltip"];
+          if (ca[@"key"])
+            {
+              NSEventModifierFlags mask = 0;
+              NSString *why = nil, *key = TRKeyFromMarkup(ca[@"key"], &mask, &why);
+              if (key == nil)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<button>: %@", why);
+                  return nil;
+                }
+              it[@"key"] = key;
+              it[@"key-mask"] = @(mask);
+            }
           it[@"enabled"] = @(!ca[@"enabled"] || TRYes(ca[@"enabled"]));
           it[@"primary"] = @(k != nil);
           if (ca[@"tone"])
@@ -6631,6 +6697,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Accessibility. label-for is resolved once the whole tree exists. */
   if (a[@"a11y-label"]) [v tr_setAccessibilityLabel: a[@"a11y-label"]];
+  if (a[@"tooltip"]) [v tr_setToolTip: a[@"tooltip"]];
   NSString *role = a[@"role"];
   if (role)
     {
@@ -6786,6 +6853,61 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       gb.gestureTarget = owner;
     }
 
+  /* menu= (0.18), on any element: TRContextMenu.h. */
+  if (a[@"menu"])
+    {
+      TRMarkupElement *menu = TRMenuNamed(a[@"menu"], e, doc);
+      NSString *why = menu ? TRMenuProblem(menu) : [NSString stringWithFormat: @"menu=\"%@\": no <menu> here has that id", a[@"menu"]];
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, menu ?: e, @"prop", @"%@", why);
+          return nil;
+        }
+      for (TRMarkupElement *c in menu.children)
+        {
+          NSString *act = c.attributes[@"action"];
+          if (act == nil) continue;
+          if (!TRActionAllowed(act))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@' is not allowed here (allowed: %@)", act, TRAllowedActionList());
+              return nil;
+            }
+          if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(act)])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@': %@ does not implement -%@",
+                                                    act, NSStringFromClass([owner class]), act);
+              return nil;
+            }
+        }
+      TRContextMenuSet(v, menu, owner);
+    }
+
+  /* layout-action= (0.17), on any element; scroll-action= on what scrolls. */
+  for (NSString *k in @[ @"layout-action", @"scroll-action" ])
+    {
+      NSString *la = a[k];
+      if (la == nil) continue;
+      BOOL scroll = [k isEqualToString: @"scroll-action"];
+      if (scroll && ![v isKindOfClass: [TRScrollBox class]] && ![v isKindOfClass: [TRVirtualBox class]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"<%@> has no scroll-action: put it on a <scroll> or a <virtual>", n);
+          return nil;
+        }
+      if (!TRActionAllowed(la))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@' is not allowed here (allowed: %@)", k, la, TRAllowedActionList());
+          return nil;
+        }
+      if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(la)])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@': %@ does not implement -%@",
+                                                k, la, NSStringFromClass([owner class]), la);
+          return nil;
+        }
+      if (scroll) TRScrollActionSet((NSScrollView *)v, NSSelectorFromString(la), owner);
+      else TRLayoutActionSet(v, NSSelectorFromString(la), owner);
+    }
+
   /* Bindings: recorded now, bound to the data context once loaded. */
   NSArray *classList = nil, *stateList = nil, *varList = nil;
   if (a[@"bind-class"] || a[@"bind-state"] || a[@"bind-enabled"] || a[@"bind-var"])
@@ -6826,6 +6948,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
     }
+  if (a[@"bind-tooltip"] && (!TRIsBindingPath(a[@"bind-tooltip"]) || [a[@"bind-tooltip"] hasPrefix: @"!"]))
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-tooltip=: use a key path");
+      return nil;
+    }
   NSView *valueView = nil;   /* what bind-value= reads and writes */
   if (a[@"bind-value"])
     {
@@ -6833,7 +6960,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (why == nil && gTRLoadOptions.dataContext != nil && TRBindingPathIsFixed(gTRLoadOptions.dataContext, a[@"bind-value"]))
         why = [NSString stringWithFormat: @"\"%@\" is one of the component's props, which nothing can write", a[@"bind-value"]];
       valueView = [n isEqualToString: @"switch-row"] ? [[self tr_allViewsOfClass: [TRSwitch class] in: v] firstObject] : v;
-      if (why == nil && valueView == nil) why = @"the pack's switch-row has no switch";
+      if (why == nil && valueView == nil) why = @"put a <switch/> in the <switch-row>";
       if (why)
         {
           if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-value=: %@", why);
@@ -6842,7 +6969,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (valueView != v)
         TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
     }
-  if (a[@"bind"] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+  if (a[@"bind"] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
       || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"]) && a[@"items"]))
     {
       if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
@@ -6851,7 +6978,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"format", @"items", @"template"])
+      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"format", @"items", @"template"])
         if (a[k]) spec[k] = a[k];
       if (classList) spec[@"bind-class"] = classList;
       if (stateList) spec[@"bind-state"] = stateList;
@@ -6913,6 +7040,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       for (TRMarkupElement *c in e.children)
         {
           if (registeredElement && [c.name isEqualToString: @"fallback"]) continue;   /* the error boundary's */
+          if ([c.name isEqualToString: @"menu"])
+            {
+              /* No view: built as it opens (TRContextMenu.m). */
+              NSString *why = TRMenuProblem(c);
+              if (why)
+                {
+                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"%@", why);
+                  return nil;
+                }
+              continue;
+            }
           if (TRIsRegionName(c.name))
             {
               if (![slots addRegionFor: c document: doc owner: owner error: error]) return nil;
@@ -7474,7 +7612,7 @@ void TRUpdateThemeTokens(void)
           [sb setTitle: @"Search"];
           NSImage *img = TRIconImage(@"search", 16, NO);
           if (img) { [sb setImage: img]; [sb setImagePosition: NSImageOnly]; }
-          [sb setToolTip: @"Search"];
+          sb.tr_toolTip = @"Search";
           [sb setBezelStyle: NSBezelStyleRounded];
           [sb setIdentifier: @"tr-header-search-button"];
           NSString *hcss = TRKindCSS(@"header-button", @"secondary");
@@ -7502,7 +7640,7 @@ void TRUpdateThemeTokens(void)
                 {
                   /* Icon-only (GNOME's flat header buttons): the label becomes the tooltip. */
                   [hb setImagePosition: NSImageOnly];
-                  if ([[hb toolTip] length] == 0 && [[hb title] length]) [hb setToolTip: [hb title]];
+                  if (hb.tr_toolTip == nil && c.attributes[@"bind-tooltip"] == nil && [[hb title] length]) hb.tr_toolTip = [hb title];
                 }
             }
           NSString *hbord = TRKindDirective(@"header-button", hk, @"bordered");

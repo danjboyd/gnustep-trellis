@@ -397,6 +397,6 @@ for `.trellis` files. Its rules:
    flow.
 2. `box-sizing` defaults to `border-box`, as a deliberate departure from
    CSS. WPT imports set `content-box` explicitly. **Implemented.**
-3. No subgrid in v1.1. Grid comes first; subgrid in v1.2 if form label
-   columns need it (`max-content` tracks cover most of that).
+3. Subgrid: **implemented** in 0.17, in both axes. An axis whose direction
+   differs from the parent grid's keeps its own tracks.
 4. Windows/MSYS2 comes after v1.

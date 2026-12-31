@@ -1,0 +1,2 @@
+<!-- expect: has no <item>s -->
+<column><menu id="rows"><separator/></menu><row menu="rows"/></column>

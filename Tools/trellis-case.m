@@ -203,7 +203,6 @@ static NSSet *TRDefaultUnsupported(void)
     @"display-table",            /* display: table and its parts */
     @"overflow-axis",            /* overflow-x differs from overflow-y */
     @"flex-wrap-balance",        /* css-flexbox-2 flex-wrap: balance */
-    @"subgrid",
     @"grid-lanes",               /* display: grid-lanes (masonry) */
     @"display-inline-grid",
     @"position-sticky",

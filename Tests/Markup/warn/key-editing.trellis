@@ -1,0 +1,2 @@
+<!-- expect: before a text field can -->
+<row><button key="c" action="copyLink:">Copy link</button></row>

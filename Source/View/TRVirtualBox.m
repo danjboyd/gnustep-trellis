@@ -6,7 +6,9 @@
 */
 
 #import "TRVirtualBox.h"
+#import "TRLayoutAction.h"
 #include "TRTrace.h"
+#import "TRBoxView+Internal.h"
 #import "TRStyle+Internal.h"   /* grid placement text (Trellis-internal) */
 #import "TRLoader.h"
 #import "TRViewMeasure.h"
@@ -338,6 +340,11 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 
 - (void)tr_configure:(NSView *)v atIndex:(NSInteger)i
 {
+  /* For another item its looks are there at once; for the same one (by
+     its key) a transition runs. */
+  if ([v isKindOfClass: [TRBoxView class]]
+      && !([self hasKeys] && [[_keyOfView objectForKey: v] isEqual: [self keyAt: i]]))
+    [(TRBoxView *)v tr_jumpNextTransitions];
   [_dataSource virtualBox: self configureView: v atIndex: i];
   if ([self hasKeys])
     {
@@ -650,6 +657,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   if (_updating) return;
   TR_TRACE_BEGIN("VirtualUpdate", trace);
   [self updateItemsWithAnchor: anchor use: use];
+  if (gTRScrollActions) TRScrollActionMoved(self);
   TR_TRACE_END("VirtualUpdate", trace);
 }
 

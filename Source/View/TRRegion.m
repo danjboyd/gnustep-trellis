@@ -468,3 +468,28 @@ static void TRClearOutletsIn(id owner, NSView *v)
   TRRegionUpdateEnd();
 }
 @end
+
+/* ---- Context menus ---- */
+
+static id TRKeyInSlots(TRSlotList *list, NSView *view)
+{
+  for (TRSlot *s in list->_slots)
+    for (TRRegionEntry *e in s->region != nil ? s->region->entries : @[])
+      {
+        id inner = TRKeyInSlots(e->content, view);
+        if (inner) return inner;
+        if (s->region->element.attributes[@"key"] == nil) continue;
+        NSMutableArray *views = [NSMutableArray array];
+        [e->content collectViews: views built: NO];
+        if ([views containsObject: view]) return e->key;
+      }
+  return nil;
+}
+
+id TREachKeyForView(NSView *view)
+{
+  NSView *box = [view superview];
+  TRSlotList *list = box ? TRBindingSlots(box) : nil;
+  if (list == nil && box != nil) list = TRBindingSlots([[box superview] superview]);   /* a <scroll>'s content box */
+  return list ? TRKeyInSlots(list, view) : nil;
+}

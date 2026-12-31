@@ -3,6 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.7 (unreleased)
+
+- **Fixed (PerformanceDashboard):** a field that had the keyboard when its box was hidden (`bind-hidden=`, `hidden`, `display: none`) didn't get it back when the box showed again, and what was typed then was lost. It has it again, with its selection, unless something else has taken it since. Test hide-show. (not yet run on macOS)
+- **Fixed (PerformanceDashboard):** a `<view type="NSTextView">` shrank to its text, one line, after an edit or when its box was hidden and shown, and grew past its box with a lot of it. One the layout gives a height, by its style or by stretching it, keeps that height: Trellis turns its `verticallyResizable` off, so an app that moves it into a scroll view of its own has to turn it on again. One the layout gives none sizes itself, as before. (not yet run on macOS)
+
 ## 0.14.6 (unreleased)
 
 - **Fixed:** `+[TRLoader instantiateTemplate:ofDocument:owner:error:]` ignored its owner, so a button or switch in the copy had an action and no target. The owner is their target now, as in a loaded document. Ids in a template still aren't outlets. Without an owner, or with one that doesn't answer all of the template's actions (logged), they go up the responder chain as before; so do the rows of a `<virtual>`. Test template-owner. (not yet run on macOS)

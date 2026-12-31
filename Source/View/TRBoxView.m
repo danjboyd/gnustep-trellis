@@ -1389,6 +1389,18 @@ static NSUInteger gTRKeyLoopInLayout;
    (main thread only). */
 static __unsafe_unretained TRBoxView *gTRLayingOutRoot;
 
+/* What had the keyboard when a layout hid it, and what was selected in its
+   field editor (location NSNotFound: not a field). */
+@interface TRHiddenFocus : NSObject
+{
+@public
+  __weak NSView *view;
+  NSRange selection;
+}
+@end
+@implementation TRHiddenFocus
+@end
+
 @interface TRWeakView : NSObject
 {
 @public
@@ -2170,6 +2182,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   BOOL _returnWasInside;         /* ...as last put to the window */
 #endif
   TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
+  TRHiddenFocus *_hiddenFocus;   /* a root's: had the keyboard when a layout hid it */
   BOOL _tearingDown;
   TRLayoutTrigger *_trigger;
   TRRearmTimer *_deferTimer;      /* a burst's layout at the frame deadline */
@@ -3426,6 +3439,24 @@ static NSView *TRFocusedViewIn(NSView *box)
   return fr;
 }
 
+/* The keyboard back to a view that lost it by being hidden, now that it
+   shows, with the selection its field had. Only while nothing else has
+   taken it: the window has it, as it did when nothing else could. */
+- (void)tr_restoreHiddenFocus
+{
+  NSView *v = _hiddenFocus->view;
+  NSWindow *w = [self window];
+  if (v != nil && [v window] == w && [v isDescendantOf: self] && [v isHiddenOrHasHiddenAncestor]) return;
+  NSRange sel = _hiddenFocus->selection;
+  _hiddenFocus = nil;
+  if (v == nil || w == nil || [v window] != w || ![v isDescendantOf: self]) return;
+  if ([w firstResponder] != nil && [w firstResponder] != w) return;
+  if (![v acceptsFirstResponder] || ![w makeFirstResponder: v]) return;
+  if (sel.location == NSNotFound || ![v respondsToSelector: @selector(currentEditor)]) return;
+  NSText *ed = [(NSControl *)v currentEditor];
+  if (ed != nil && NSMaxRange(sel) <= [[ed string] length]) [ed setSelectedRange: sel];
+}
+
 - (TRBoxView *)rootBox
 {
   TRBoxView *b = self;
@@ -3682,8 +3713,11 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
      loop as it stood before (or to the window when none is left). */
   NSView *focused = TRFocusedViewIn(self);
   NSMutableArray *focusChain = nil;
+  NSRange selection = NSMakeRange(NSNotFound, 0);   /* its field editor's */
   if (focused != nil)
     {
+      id ed = [[self window] firstResponder];
+      if (ed != focused) selection = [(NSText *)ed selectedRange];
       focusChain = [NSMutableArray array];
       NSView *v = [focused nextKeyView];
       for (int i = 0; v != nil && v != focused && i < 256; i++, v = [v nextKeyView])
@@ -3770,6 +3804,13 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
           { target = v; break; }
       [[self window] makeFirstResponder: target];
     }
+  if (focused != nil && [focused isHiddenOrHasHiddenAncestor])
+    {
+      _hiddenFocus = [TRHiddenFocus new];
+      _hiddenFocus->view = focused;
+      _hiddenFocus->selection = selection;
+    }
+  else if (_hiddenFocus != nil) [self tr_restoreHiddenFocus];
 }
 
 /* ---- Keyboard focus order ---- */
@@ -4322,6 +4363,11 @@ static NSUInteger gTRAppliedStamp = 0;
                   root->_collectedEasing = easing;
                 }
             }
+          /* A text view (<view type="NSTextView">) sizes itself to its text,
+             between layouts: a height it's given is the layout's, as a
+             textarea's is. One with none measures 0, and goes on doing so. */
+          if (NSHeight(nf) > 0 && [v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isVerticallyResizable])
+            [(NSTextView *)v setVerticallyResizable: NO];
           [v setFrame: nf];
           if ([v isKindOfClass: [NSTextField class]]) TRApplyDirectionalAlignment((NSTextField *)v, c, st);
           else if ([v isKindOfClass: [NSButton class]]) TRApplyDirectionalIcon((NSButton *)v, c);

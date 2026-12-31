@@ -8735,6 +8735,10 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
       if ([[stand identifier] length] && ![[kept identifier] isEqualToString: [stand identifier]])
         [kept setIdentifier: [stand identifier]];
       NSView *sup = [stand superview];
+      /* It's this version's from now on: styled by its rules, and the old
+         document can go. */
+      TRMarkupElement *from = TRSourceElement(stand);
+      TRMarkupDocument *fromDoc = TRSourceDocument(stand);
       BOOL done = NO;
       TRBindingWillMove(kept);
       if ([sup isKindOfClass: [TRBoxView class]]) done = [(TRBoxView *)sup tr_exchangeSubview: stand withView: kept];
@@ -8750,6 +8754,11 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
       if (!done)
         for (TRSplitView *sv in [self tr_allViewsOfClass: [TRSplitView class] in: box])
           if ([sv tr_exchangePane: stand withView: kept]) { done = YES; break; }
+      if (done)
+        {
+          TRSetSourceElement(kept, from);
+          TRSetSourceDocument(kept, fromDoc);
+        }
       TRBindingDidMove(kept);
       if (done) [gTRKeptViews addObject: kept];
     }

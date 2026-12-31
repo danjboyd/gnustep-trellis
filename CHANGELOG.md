@@ -10,6 +10,8 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** once an app had added a plain box, or a label, in front of a role's own parts (a `<list-row>`'s), `-tr_setRoleValues:` said YES and left some of the role's texts as they were, or wrote one into the app's label: the app's view was taken for the part. Only what the role was built with counts as one now. Test role-added-view.
 - **Fixed (aimanager-next):** dragging a group's only tab beside another group in a `TRTabArea` marked half of that group as it was. Its old group goes with it and the others grow, so the tab landed in a larger place than the mark. The mark is now worked out on a copy of the layout and is exactly the new group. Test tab-area U3c.
 - **Fixed (aimanager-next):** a `TRTabArea`'s drop mark went behind what it marks. A canvas whose child is dragged draws at every step, over the mark, and only the part of it over the tabs showed. What it lies on is now drawn whole at each step, the mark last. Test tab-area N7b.
+- **Test harness:** two runs of `scripts/run-headless.sh` could be given one virtual display when they shared /tmp but not a network namespace (a sandbox), and the first to finish took the other's display along: a test that was killed that way said nothing. X's own lock file decides now. `scripts/check-run-headless.sh` tries that case too.
+- **Test harness:** `make check` refuses code that walks a weak NSHashTable or NSMapTable other than by `allObjects`: gnustep-base up to 1.31.1 can crash on it. Trellis had no such walk. `scripts/check-weak-tables.py`.
 
 ## 0.14.2 (2026-12-31)
 

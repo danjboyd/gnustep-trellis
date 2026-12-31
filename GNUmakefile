@@ -207,6 +207,7 @@ check:: all
 	@bash scripts/check-volatile-domain.sh
 	@bash scripts/check-sources.sh
 	@bash scripts/check-version.sh
+	@python3 -I scripts/check-weak-tables.py
 	@echo "== engine cases"
 	@$(CASE_RUNNER) Tests/Engine/cases
 	@echo "== virtual layout"

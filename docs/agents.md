@@ -694,3 +694,15 @@ width it gets; `action=` receives link clicks (`clickedLink`). Trellis
 renders no Markdown itself: the app makes the string. Without it, a custom view is measured by its intrinsic content
 size (or its frame). Outlets bind by KVC, so an `IBOutlet` ivar `_title` serves
 `id="title"`, and lint accepts it.
+
+**Weak tables on GNUstep: walk them with `allObjects` only.** On gnustep-base
+up to 1.31.1, `for (x in table)` over an `NSHashTable` or `NSMapTable` with a
+weak side can crash once a member has been freed, and `anyObject`, an enumerator
+over the weak side, or `dictionaryRepresentation` with weak keys crashes even
+when nothing has. Looking up, counting, adding and removing are safe, and so is
+enumerating a map's strong side. GNUstep's master has fixed most of this
+(libs-base 7aefe057dd, July 2026), but not `for (key in map)` over strong keys
+and weak values: that still hands out the keys of freed values. Keep to
+`allObjects` until the oldest base you support has the fix; for such a map, use
+`[[map keyEnumerator] allObjects]`. In Trellis's own code `make check` refuses
+the unsafe walks.

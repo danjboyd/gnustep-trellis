@@ -988,9 +988,11 @@ static void Extras(void)
     TRTabArea *z = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 300)];
     [gW setContentView: z];
     z.loneTabFillsStrip = YES;
+    z.showsOverflowCount = YES;
     [z addTabWithIdentifier: @"l1" title: @"One" view: Chat(@"l1") closable: YES];
     TRTabView *g = [z groups][0];
     NSView *end = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 60, 24)];
+    Expect("N15 a group gets the area's showsOverflowCount", g.showsOverflowCount);
     g.accessoryView = end;
     TRTabAppearance *ap = [TRTabAppearance new];
     ap.tint = @"--tr-state-info";

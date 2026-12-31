@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.6 (unreleased)
+
+- **Added (aimanager-next):** `showsOverflowCount` on `TRTabView` and `TRTabArea` (off by default): the button for the tabs that don't fit reads "3 more" in place of the three dots, so it can stand beside an app's own "…" menu. It's as wide as the longest number it may have to show, so the tabs don't move with the count; where one tab and the words don't both fit, it's the dots. Its menu's title says "3 more tabs". `overflowTitle` is what it reads. Test tab-view, part M (not yet run on macOS).
+
 ## 0.14.5 (2026-12-31)
 
 - **Fixed (macOS; trellis-conformance):** the AppKit library didn't compile on macOS from v0.13.4 to v0.14.4, so none of those releases could be built there. Shared code used names declared only for GNUstep (the id index, the click repairs, the segment drawing order, a key-loop protocol) and the canvas view's runtime import. `Tests/Scripts/cocoa-guards.py`, now in `make check`, fails when shared code leans on a GNUstep-only declaration. Three view tests compile on Cocoa now as well. The GUI suite hasn't run on macOS yet.

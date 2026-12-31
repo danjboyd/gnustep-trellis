@@ -526,6 +526,13 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   [c set]; [p stroke];
 }
 
+- (void)tr_drawOverflowTitle:(NSString *)s in:(NSRect)r colour:(NSColor *)c
+{
+  NSDictionary *a = @{ NSFontAttributeName: TRTabFont(), NSForegroundColorAttributeName: c };
+  NSSize z = [s sizeWithAttributes: a];
+  [s drawAtPoint: NSMakePoint(floor(NSMidX(r) - z.width / 2), floor(NSMidY(r) - z.height / 2)) withAttributes: a];
+}
+
 - (void)tr_drawGlyphMore:(NSRect)r colour:(NSColor *)c
 {
   [c set];
@@ -726,7 +733,9 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   if (!NSIsEmptyRect(more))
     {
       if (_hoverOverflow) [self tr_fillRounded: NSInsetRect(more, 2, 4) colour: hover];
-      [self tr_drawGlyphMore: more colour: muted];
+      NSString *title = [_owner overflowTitle];
+      if (title) [self tr_drawOverflowTitle: title in: more colour: muted];
+      else [self tr_drawGlyphMore: more colour: muted];
     }
 }
 
@@ -743,6 +752,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   TRTabStripView *_strip;
   NSView *_content;
   NSRect _addFrame, _overflowFrame;   /* strip coordinates */
+  BOOL _overflowCounted;               /* the overflow button is wide enough for its words */
   TRTabGroupFrame *_corners;           /* an area's rounded group, else nil */
   __weak id _dropTarget;               /* a TRTabArea (TRTabArea.m) */
 }
@@ -940,6 +950,27 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 
 - (NSRect)addButtonRect { return NSIsEmptyRect(_addFrame) ? NSZeroRect : [self tr_addFrame]; }
 - (NSRect)overflowButtonRect { return NSIsEmptyRect(_overflowFrame) ? NSZeroRect : [self tr_overflowFrame]; }
+
+/* The number in the app's language; `whole` with the word for tabs, for
+   someone who doesn't see where it stands. */
+static NSString *TRTabMoreText(NSUInteger n, BOOL whole)
+{
+  NSString *key = whole ? (n == 1 ? @"%lu more tab" : @"%lu more tabs") : @"%lu more";
+  NSString *f = [[NSBundle bundleForClass: [TRTabView class]] localizedStringForKey: key value: key table: @"Trellis"];
+  return [NSString stringWithFormat: f, (unsigned long)n];
+}
+
+- (NSString *)overflowTitle
+{
+  return _overflowCounted && !NSIsEmptyRect(_overflowFrame) ? TRTabMoreText([[self overflowTabIdentifiers] count], NO) : nil;
+}
+
+- (void)setShowsOverflowCount:(BOOL)flag
+{
+  if (_showsOverflowCount == flag) return;
+  _showsOverflowCount = flag;
+  [self tr_relayoutStrip];
+}
 
 - (void)setLoneTabFillsStrip:(BOOL)flag
 {
@@ -1260,7 +1291,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
 - (NSMenu *)overflowMenu
 {
   if (NSIsEmptyRect(_overflowFrame)) return nil;
-  NSMenu *menu = [[NSMenu alloc] initWithTitle: @""];
+  NSMenu *menu = [[NSMenu alloc] initWithTitle: _showsOverflowCount ? TRTabMoreText([[self overflowTabIdentifiers] count], YES) : @""];
   [menu setAutoenablesItems: NO];
   for (TRTabItem *it in _items)
     {
@@ -1382,9 +1413,20 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
       for (NSUInteger i = 0; i < n; i++) widths[i] = floor(widths[i]);
     }
   for (TRTabItem *it in _items) { it.shown = !overflow; it.alone = NO; it.reserved = 0; }
+  CGFloat more = button;
+  _overflowCounted = NO;
   if (overflow)
     {
-      CGFloat avail2 = MAX(0, avail - button);
+      if (_showsOverflowCount)
+        {
+          /* As wide as the most it may have to say, so that the words don't
+             decide how many tabs fit, and the number doesn't move them. */
+          NSUInteger most = 0;
+          for (NSUInteger m = n - 1; m > 0; m /= 10) most = most * 10 + 8;
+          CGFloat w = ceil([TRTabMoreText(most, NO) sizeWithAttributes: @{ NSFontAttributeName: TRTabFont() }].width) + 16;
+          if (w > button && n > 1 && avail - w >= _minimumTabWidth) { more = w; _overflowCounted = YES; }
+        }
+      CGFloat avail2 = MAX(0, avail - more);
       NSUInteger k = MAX((NSUInteger)1, (NSUInteger)floor(avail2 / _minimumTabWidth));
       if (k > n) k = n;
       for (NSUInteger i = 0; i < k; i++) _items[i].shown = YES;
@@ -1422,8 +1464,8 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
       if (it.closable) endPad = 8 + 18 + pad;
       x = MAX(0, W - endPad - accW - addW);
     }
-  _overflowFrame = overflow ? NSMakeRect(x, 2, button, button) : NSZeroRect;
-  if (overflow) x += button;
+  _overflowFrame = overflow ? NSMakeRect(x, 2, more, button) : NSZeroRect;
+  if (overflow) x += more;
   _addFrame = _showsAddButton ? NSMakeRect(x, 2, button, button) : NSZeroRect;
   if (_accessoryView)
     {

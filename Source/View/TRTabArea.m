@@ -271,6 +271,7 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
   g.delegate = self;
   g.showsAddButton = YES;
   g.loneTabFillsStrip = _loneTabFillsStrip;
+  g.showsOverflowCount = _showsOverflowCount;
   [g tr_setDropTarget: self];
   n.group = g;
   [self addSubview: g];
@@ -352,6 +353,12 @@ static const CGFloat kTROutline = 2;
 {
   _loneTabFillsStrip = flag;
   for (TRTabView *g in [self groups]) g.loneTabFillsStrip = flag;
+}
+
+- (void)setShowsOverflowCount:(BOOL)flag
+{
+  _showsOverflowCount = flag;
+  for (TRTabView *g in [self groups]) g.showsOverflowCount = flag;
 }
 
 static NSColor *TRAreaRingColour(void)

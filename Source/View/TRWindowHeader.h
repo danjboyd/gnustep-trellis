@@ -64,9 +64,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (IBAction)showSearch:(nullable id)sender;
 /* Whether the search panel is open. */
 @property (nonatomic, readonly) BOOL searchShown;
-/* Presses the native toolbar item (header-items="native") whose button
-   has this key equivalent; the document's root box asks. */
-- (BOOL)tr_performNativeKeyEquivalent:(NSEvent *)event;
+/* Presses the item in the toolbar or title bar whose button has this key
+   equivalent; the document's root box asks. */
+- (BOOL)tr_performItemKeyEquivalent:(NSEvent *)event;
 /* Right to left (dir="rtl" on the header or an ancestor, or an rtl
    language): the bar is mirrored, its leading items on the right and the
    primary on the left. Set before the header goes up. */

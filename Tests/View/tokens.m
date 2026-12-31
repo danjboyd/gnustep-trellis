@@ -147,7 +147,7 @@ int main(void)
       owner.popover = (TRPopover *)Find(box, @"sug");
       Expect("<tokens> is a TRTokenField; bind= gives 2 chips holding the exact strings",
              [to isKindOfClass: [TRTokenField class]] && Chips(to) == 2 && [[to tokens] isEqual: owner.recipients]
-             && [[[to subviews][0] toolTip] isEqual: owner.recipients[0]]);
+             && [[[to subviews][0] tr_toolTip] isEqual: owner.recipients[0]]);
       {
         /* Per-token avatar colour from the owner. */
         TRBoxView *adaChip = [to subviews][1], *doeChip = [to subviews][0];

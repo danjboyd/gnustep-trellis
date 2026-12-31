@@ -1,0 +1,2 @@
+<!-- expect: warning [animation] <box> animation: no @keyframes spin in this document -->
+<column><box style="height: 9px; animation: spin 1s infinite"/></column>

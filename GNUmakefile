@@ -217,6 +217,10 @@ CASE_RUNNER = $(PRIVATE) ./obj/trellis-case
 check:: all
 	@python3 -I scripts/embed-packs.py --check
 	@! grep -rn 'forMode: *NSRunLoopCommonModes' Source Tools || { echo "NSRunLoopCommonModes: the distributions' gnustep-base never fires those timers; add the timer per mode"; exit 1; }
+	@echo "== Makefile.macos builds the same view sources as this makefile"
+	@sed -n '/^libTrellis_OBJC_FILES/,/^$$/p' GNUmakefile | grep -oE 'Source/View/[A-Za-z+_]+\.m' | sort > obj/srcs-gnustep.txt
+	@grep '^VIEW_SRC' Makefile.macos | grep -oE 'Source/View/[A-Za-z+_]+\.m' | sort > obj/srcs-macos.txt
+	@cmp -s obj/srcs-gnustep.txt obj/srcs-macos.txt || { echo "Makefile.macos VIEW_SRC and libTrellis_OBJC_FILES differ (< only here, > only in Makefile.macos):"; diff obj/srcs-gnustep.txt obj/srcs-macos.txt; exit 1; }
 	@echo "== role packs lint clean (a <components> root is linted as a pack)"
 	@for p in Resources/Packs/*/roles.trellis; do $(LINT) $$p > obj/pack-lint.log 2>&1 || { cat obj/pack-lint.log; echo "PACKLINT FAIL: $$p"; exit 1; }; done
 	@$(LINT) Tests/Markup/role-packs/bad-pack.trellis > obj/pack-lint.log 2>&1 && { echo "PACKLINT FAIL: a bad pack linted clean"; exit 1; } || true

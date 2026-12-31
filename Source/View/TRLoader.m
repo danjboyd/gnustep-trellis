@@ -21,6 +21,7 @@
 #import "TRIcon.h"
 #import "TRTextArea.h"
 #import "TRSwitch.h"
+#import "TRValueControls.h"
 #import "TRWrapButton.h"
 #import "TRToggleButton.h"
 #import "TRPopover+Internal.h"
@@ -1326,6 +1327,7 @@ static BOOL TRWantsFocusRing(NSView *v)
       return [c isBordered] || TRToggleKind(v) != 0;
     }
   if ([v isKindOfClass: [NSSegmentedControl class]] || [v isKindOfClass: [NSSlider class]]) return YES;
+  if ([v isKindOfClass: [TRStepper class]] || [v isKindOfClass: [TRColorWell class]]) return YES;
   if ([v isKindOfClass: [TRTableView class]]) return YES;
   if (TRIsSwitch(v)) return YES;
   if ([v isKindOfClass: [TRBoxView class]]) return [v acceptsFirstResponder];   /* an action row */
@@ -6587,6 +6589,33 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (a[@"value"]) [s setDoubleValue: [a[@"value"] doubleValue]];
       v = s;
     }
+  else if ([n isEqualToString: @"stepper"])
+    {
+      NSString *why = TRStepperProblem(e);
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
+          return nil;
+        }
+      TRStepper *s = [[TRStepper alloc] initWithFrame: NSMakeRect(0, 0, 19, 28)];   /* TRValueControls.h */
+      if (a[@"min"]) [s setMinValue: [a[@"min"] doubleValue]];
+      if (a[@"max"]) [s setMaxValue: [a[@"max"] doubleValue]];
+      if (a[@"step"]) [s setIncrement: [a[@"step"] doubleValue]];
+      [s setDoubleValue: a[@"value"] ? [a[@"value"] doubleValue] : MAX(0, [s minValue])];
+      v = s;
+    }
+  else if ([n isEqualToString: @"color-well"])
+    {
+      TRColorWell *cw = [[TRColorWell alloc] initWithFrame: NSMakeRect(0, 0, 44, 24)];
+      NSColor *c = a[@"value"] ? TRColorFromCSS(a[@"value"]) : nil;
+      if (a[@"value"] && c == nil)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<color-well value=\"%@\">: not a colour", a[@"value"]);
+          return nil;
+        }
+      if (c) [cw setColor: c];
+      v = cw;
+    }
   else if ([n isEqualToString: @"progress"])
     {
       NSProgressIndicator *p = [[NSProgressIndicator alloc] initWithFrame: NSMakeRect(0, 0, 100, 16)];
@@ -8062,6 +8091,10 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state)
         s[@"segment"] = @([(NSSegmentedControl *)v selectedSegment]);
       else if ([v isKindOfClass: [NSSlider class]])
         s[@"double"] = @([(NSSlider *)v doubleValue]);
+      else if ([v isKindOfClass: [NSStepper class]])
+        s[@"double"] = @([(NSStepper *)v doubleValue]);
+      else if ([v isKindOfClass: [TRColorWell class]])
+        s[@"colour"] = [(NSColorWell *)v color];
       else if ([v isKindOfClass: [NSButton class]])
         {
 #ifdef GNUSTEP
@@ -8142,6 +8175,10 @@ static void TRRestoreState(NSView *v, NSDictionary *state)
         }
       else if (s[@"double"] && [v isKindOfClass: [NSSlider class]])
         [(NSSlider *)v setDoubleValue: [s[@"double"] doubleValue]];
+      else if (s[@"double"] && [v isKindOfClass: [NSStepper class]])
+        [(NSStepper *)v setDoubleValue: [s[@"double"] doubleValue]];
+      else if (s[@"colour"] && [v isKindOfClass: [TRColorWell class]])
+        [(NSColorWell *)v setColor: s[@"colour"]];
       else if (s[@"state"] && [v isKindOfClass: [NSButton class]])
         [(NSButton *)v setState: [s[@"state"] integerValue]];
       else if (s[@"text"] && [v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])

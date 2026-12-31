@@ -1317,7 +1317,7 @@ NSString *TRBindValueProblem(TRMarkupElement *e)
   NSDictionary *a = e.attributes;
   NSString *n = e.name, *p = a[@"bind-value"];
   NSArray *with = @[ @"field", @"textarea", @"tokens", @"checkbox", @"radio", @"switch", @"switch-row", @"slider",
-                     @"popup", @"segmented", @"view-switcher" ];
+                     @"stepper", @"color-well", @"popup", @"segmented", @"view-switcher" ];
   if (![with containsObject: n] && !([n isEqualToString: @"button"] && a[@"checked"]))
     return [NSString stringWithFormat: @"<%@> has no value to write (it's for %@ and <button checked=>; bind= shows one)", n,
                                        [with componentsJoinedByString: @", "]];
@@ -1337,6 +1337,21 @@ NSString *TRBindFocusProblem(TRMarkupElement *e)
   if ([p hasPrefix: @"!"] || !TRIsBindingPath(p)) return [NSString stringWithFormat: @"\"%@\" isn't a key path", p];
   for (TRMarkupElement *x = e.parent; x != nil; x = x.parent)
     if ([x.name isEqualToString: @"template"]) return @"a <template>'s rows are used again; put it around the list";
+  return nil;
+}
+
+NSString *TRStepperProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  for (NSString *k in @[ @"min", @"max", @"step", @"value" ])
+    {
+      if (a[k] == nil) continue;
+      double d = 0;
+      NSScanner *sc = [NSScanner scannerWithString: a[k]];
+      if (![sc scanDouble: &d] || ![sc isAtEnd]) return [NSString stringWithFormat: @"<stepper %@=\"%@\">: not a number", k, a[k]];
+    }
+  if (a[@"step"] && [a[@"step"] doubleValue] <= 0) return @"<stepper step=>: more than 0";
+  if (a[@"min"] && a[@"max"] && [a[@"min"] doubleValue] >= [a[@"max"] doubleValue]) return @"<stepper>: min= is less than max=";
   return nil;
 }
 

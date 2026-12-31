@@ -6,6 +6,8 @@ version may change the API listed in docs/api.md, and says so here.
 ## Unreleased (0.20)
 
 - **Added:** drag and drop within a window. `drag-action="dragged:"` on a `<button>`, `<row>`, `<column>` or `<box>` sends a `TRDrag` as a drag begins, changes, ends or is cancelled, with the element's argument, the point in the window and the modifier keys. `draggable="card"` gives an element a kind, and `drop-action="dropped:" drop-types="card"` on another takes it. `reorder-action="moved:"` on an `<each>`, `<virtual>` or `<outline>` with `key=` lets a person move its rows with the mouse, or with Option (Alt) and an arrow; the app changes its model. A drag starts 4 points from the press, and then no click is sent. Escape cancels it, and so does its element or row going away. trellis-lint: `drag`. docs/agents.md, "Dragging". Test drag.
+- **Added:** `<stepper min= max= step=>` and `<color-well>`, with `bind-value=` (a number on the step, an NSColor), `bind-enabled=` and `action=`. Under GNUstep they take the keyboard, which its own don't: the arrows, Home and End step a stepper, and Space or Return opens the colour panel. trellis-lint: `stepper`. Test value-controls.
+- **Changed:** `stepper` and `color-well` are built-in element names now: an app that registered an element with one of them has to rename it.
 - **Added:** `key="path"` on a `<virtual items=>`: a reload keeps each item's view, focus and place, as with a data source's `-virtualBox:keyForItemAtIndex:`.
 - **Changed:** `drag-action`, `draggable`, `drop-action` and `drop-types` are attributes every element takes now: an app that registered a prop of one of those names has to rename it. Trellis sets the states `dragging` and `drop-target` itself.
 

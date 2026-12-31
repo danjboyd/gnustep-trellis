@@ -79,6 +79,7 @@ the user's settings. trellis-render refuses to run without it.
 - **Elements:** `column`, `row`, `box`, `scroll`, `label`, `text` (a
   wrapping label), `field`, `button`, `checkbox`, `radio`, `popup` (with
   `<item>` children or `items="A, B"`), `image`, `slider`, `progress`,
+  `stepper` and `color-well` (since 0.20: `<stepper min="0" max="10" step="0.5"/>`),
   `separator`, `spacer`, `segmented` (since 0.5), `split` (resizable
   panes, since 0.5), `virtual`, `canvas` (children placed by hand at
   `left`/`top` under a pan/zoom camera, since 0.14), `switch` (on/off, `state="yes"`, since 0.13;
@@ -1020,6 +1021,8 @@ it a row. Lint reports this as `stretched`.
   | `<checkbox>`, `<switch>`, `<switch-row>`, `<button checked=>` | a BOOL (NSNumber) | the click |
   | `<radio>` | its `value=`, else its title; give the group one path | turned on |
   | `<slider>` | a double | its action |
+  | `<stepper>` | a number, on its step | its action |
+  | `<color-well>` | an NSColor | its action, as the panel changes |
   | `<popup>`, `<segmented>`, `<view-switcher>` | the item's `value=`, else its title | the choice |
   | `<segmented tracking="any">` | an array of those | each click |
 

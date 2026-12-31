@@ -13,6 +13,7 @@
 #import "TRElementSchema.h"
 #import "TRMarkup+Internal.h"
 #import "TRSwitch.h"
+#import "TRValueControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import <objc/runtime.h>
@@ -263,7 +264,13 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
       TRInvalidate(v);
       return;
     }
-  if ([v isKindOfClass: [NSSlider class]] || [v isKindOfClass: [NSProgressIndicator class]])
+  if ([v isKindOfClass: [NSColorWell class]])
+    {
+      NSColor *c = [value isKindOfClass: [NSColor class]] ? value : [NSColor clearColor];
+      if (![[(NSColorWell *)v color] isEqual: c]) [(NSColorWell *)v setColor: c];
+      return;
+    }
+  if ([v isKindOfClass: [NSSlider class]] || [v isKindOfClass: [NSStepper class]] || [v isKindOfClass: [NSProgressIndicator class]])
     {
       double d = [value respondsToSelector: @selector(doubleValue)] ? [value doubleValue] : 0;
       [(id)v setDoubleValue: d];
@@ -1025,6 +1032,12 @@ static BOOL TRSameValue(id a, id b)
       return [[sc cell] trackingMode] == NSSegmentSwitchTrackingSelectAny ? on : [on firstObject];
     }
   if ([v isKindOfClass: [NSSlider class]]) return @([(NSSlider *)v doubleValue]);
+  if ([v isKindOfClass: [NSStepper class]])
+    {
+      double d = [(NSStepper *)v doubleValue];
+      return d == floor(d) && fabs(d) < 1e15 ? @((long long)d) : @(d);
+    }
+  if ([v isKindOfClass: [NSColorWell class]]) return [(NSColorWell *)v color];
   if ([v isKindOfClass: [NSButton class]])
     {
       BOOL on = TRButtonIsOn((NSButton *)v);

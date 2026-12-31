@@ -1156,8 +1156,9 @@ it a row. Lint reports this as `stretched`.
     leading edge, so `align=` moves only its heading.
   - **Sorting** (since 0.23) is `<table>`'s: `sort-key=` on a column,
     `sort=`, `sort-direction=`, `sorts="app"`, `sort-action=`. The items
-    under each parent are sorted among themselves. It isn't for a tree
-    with `reorder-action=`; the two together are a load error.
+    under each parent are sorted among themselves. With
+    `reorder-action=` it's a load error: a sorted row has no place of its
+    own to be dragged to. Drop one of the two.
   - `selection-fallback="parent"` (since 0.23): when the selected item goes
     away, the nearest one it was in that's still there is selected.
     Without it nothing is. Like any change from code it doesn't send

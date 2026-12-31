@@ -3,6 +3,7 @@
    fixed clock; under reduced motion it jumps; the window's own layouts
    (a resize) still don't animate. Prints DISCMOTION OK. */
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>   /* sel_isEqual on Cocoa */
 #import "TRBoxView.h"
 #import "TRBoxView+Testing.h"
 #import "TRLoader.h"

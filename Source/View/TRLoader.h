@@ -85,6 +85,12 @@ TR_MAIN_THREAD
    agent-written screen whose ids are slots) with itself as the target of
    actions. */
 @property (nonatomic) BOOL bindsOutlets;
+/* YES: an <image src=> or bind-src= with an https address is fetched
+   (since 0.20). NO by default: then it has its placeholder and the state
+   :state(failed). For a document you didn't write, remember that fetching
+   tells a server that it's being looked at. Holds inside components, <each>
+   and lists. */
+@property (nonatomic) BOOL loadsRemoteImages;
 /* The document id events carry (default: the document's name). */
 @property (nonatomic, copy, nullable) NSString *documentIdentifier;
 @property (nonatomic, readonly, copy) NSArray<NSError *> *boundaryErrors;

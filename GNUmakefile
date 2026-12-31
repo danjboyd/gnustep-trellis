@@ -90,6 +90,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRValueControls.m \
 	Source/View/TRDatePicker.m \
 	Source/View/TRBackground.m \
+	Source/View/TRAsyncImage.m \
 	Source/View/TRWrapButton.m \
 	Source/View/TRToggleButton.m \
 	Source/View/TRTabView.m
@@ -378,6 +379,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/date-picker.m -o obj/gui-tests/date-picker $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popover-keyboard.m -o obj/gui-tests/popover-keyboard $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/gradients.m -o obj/gui-tests/gradients $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/async-images.m -o obj/gui-tests/async-images $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/value-controls.m -o obj/gui-tests/value-controls $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/drag.m -o obj/gui-tests/drag $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/each-order.m -o obj/gui-tests/each-order $(GUI_TEST_LIBS)
@@ -600,6 +602,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/gradients > obj/gui-tests/gradients.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/gradients.log; then echo "GRADIENTS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/gradients.log | grep -E "^FAIL|GRADIENTS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/async-images > obj/gui-tests/async-images.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/async-images.log; then echo "ASYNCIMAGES FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/async-images.log | grep -E "^FAIL|ASYNCIMAGES"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/value-controls > obj/gui-tests/value-controls.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/value-controls.log; then echo "VALUECONTROLS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/value-controls.log | grep -E "^FAIL|VALUECONTROLS"; \

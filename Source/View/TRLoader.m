@@ -24,6 +24,7 @@
 #import "TRValueControls.h"
 #import "TRDatePicker+Internal.h"
 #import "TRBackground.h"
+#import "TRAsyncImage.h"
 #import "TRWrapButton.h"
 #import "TRToggleButton.h"
 #import "TRPopover+Internal.h"
@@ -3606,6 +3607,7 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
   id _dataContext;
   __weak id<TRInteractionObserver> _interactionObserver;
   NSString *_documentIdentifier;
+  BOOL _remoteImages;
   BOOL _noOutlets;       /* bindsOutlets, inverted so the default is YES */
 @public
   BOOL _componentBody;   /* loading a component's body: ids are not outlets */
@@ -3623,6 +3625,8 @@ static TRCompiledStyle *TRCompiledStyleFor(TRMarkupElement *e, TRMarkupDocument 
 - (BOOL)isolatesElementErrors { return _isolates; }
 - (void)setIsolatesElementErrors:(BOOL)f { _isolates = f; }
 - (NSArray *)boundaryErrors { return [_boundaryErrors copy] ?: @[]; }
+- (BOOL)loadsRemoteImages { return _remoteImages; }
+- (void)setLoadsRemoteImages:(BOOL)f { _remoteImages = f; }
 - (BOOL)bindsOutlets { return !_noOutlets; }
 - (void)setBindsOutlets:(BOOL)f { _noOutlets = !f; }
 
@@ -6006,6 +6010,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
               return nil;
             }
           [pop trellisSetRowComponent: tpl registry: reg owner: [gTRLoadOptions trellisInspecting] ? nil : owner];
+          [pop tr_setLoadsRemoteImages: gTRLoadOptions.loadsRemoteImages];
         }
       v = pop;
     }
@@ -6566,9 +6571,27 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
     }
   else if ([n isEqualToString: @"image"])
     {
-      NSImageView *iv = [[NSImageView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+      NSString *why = TRImageProblem(e);
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
+          return nil;
+        }
+      BOOL later = a[@"bind-src"] != nil || (a[@"src"] && TRImageSourceIsAddress(a[@"src"]));
+      NSImageView *iv = [[(later ? [TRAsyncImageView class] : [NSImageView class]) alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       NSImage *img = nil;
-      if (a[@"src"])
+      if (later)
+        {
+          TRAsyncImageView *av = (TRAsyncImageView *)iv;
+          NSString *ph = a[@"placeholder"];
+          if ([ph length]) img = [[NSImage alloc] initWithContentsOfFile: TRImagePath(doc, ph)] ?: [NSImage imageNamed: ph];
+          av.placeholder = img;
+          av.directory = [doc.name stringByDeletingLastPathComponent];
+          av.allowsRemote = gTRLoadOptions.loadsRemoteImages;
+          av.loads = ![gTRLoadOptions trellisInspecting];
+          av.firstSource = a[@"src"];
+        }
+      else if (a[@"src"])
         {
           NSString *path = TRImagePath(doc, a[@"src"]);
           NSArray *reps = gTRPreloadedImageReps[path];
@@ -7121,7 +7144,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (valueView != v)
         TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
     }
-  if (a[@"bind"] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+  if (a[@"bind"] || [v isKindOfClass: [TRAsyncImageView class]] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
       || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"] || [n isEqualToString: @"outline"]) && a[@"items"])
       || [n isEqualToString: @"nav-stack"])
     {
@@ -7131,8 +7154,9 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"key", @"template", @"bind-expanded", @"bind-path"])
+      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"key", @"template", @"bind-expanded", @"bind-path", @"bind-src"])
         if (a[k]) spec[k] = a[k];
+      if (gTRLoadOptions.loadsRemoteImages) spec[@"remote-images"] = @YES;   /* for rows made from components */
       if (classList) spec[@"bind-class"] = classList;
       if (stateList) spec[@"bind-state"] = stateList;
       if (valueView == v)
@@ -7972,6 +7996,7 @@ void TRStyleHeaderButton(NSButton *hb, NSString *hk, BOOL tip, TRBoxView *box, T
     {
       TRLoadOptions *inner = [TRLoadOptions new];
       inner.registry = registry;          /* components may use components */
+      inner.loadsRemoteImages = gTRLoadOptions.loadsRemoteImages;
       inner.allowedActions = gTRLoadOptions.allowedActions;   /* the document's action allow-list holds inside */
       TRComponentDataContext *dc = [TRComponentDataContext new];
       dc->props = props;

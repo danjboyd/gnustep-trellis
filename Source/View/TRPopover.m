@@ -94,6 +94,7 @@ static char kTROriginalTextColorKey;
   __weak id _rowOwner;
   BOOL _observing;
   BOOL _placing;
+  BOOL _remoteImages;
   NSDate *_pressedAway;   /* closed by a press on its anchor, then */
 }
 
@@ -484,6 +485,8 @@ static NSString *TRPopAttrEscape(NSString *s)
   _rowOwner = owner;
 }
 
+- (void)tr_setLoadsRemoteImages:(BOOL)yes { _remoteImages = yes; }
+
 - (void)trellisSetItems:(NSArray *)items
 {
   _items = [items copy];
@@ -504,6 +507,7 @@ static NSString *TRPopAttrEscape(NSString *s)
       TRMarkupDocument *d = [TRMarkupDocument documentWithString: m name: @"popover-row" error: NULL];
       TRLoadOptions *o = [TRLoadOptions new];
       o.registry = _registry;
+      o.loadsRemoteImages = _remoteImages;
       TRBoxView *row = d ? [TRLoader loadDocument: d owner: _rowOwner options: o error: NULL] : nil;
       if (row) [_contentBox addSubview: row style: @""];
     }

@@ -15,6 +15,7 @@
 #import "TRSwitch.h"
 #import "TRValueControls.h"
 #import "TRDatePicker.h"
+#import "TRAsyncImage.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import <objc/runtime.h>
@@ -408,7 +409,10 @@ TRSlotList *TRBindingSlots(NSView *view)
 void TRBindingActivateSlots(NSArray *views)
 {
   for (NSView *v in views)
-    [(TRSlotList *)((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"slots"] bindTo: nil observe: NO];
+    {
+      [(TRSlotList *)((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"slots"] bindTo: nil observe: NO];
+      if ([v isKindOfClass: [TRAsyncImageView class]]) [(TRAsyncImageView *)v tr_start];
+    }
 }
 
 /* ---- Lists ---- */
@@ -417,6 +421,7 @@ void TRBindingActivateSlots(NSArray *views)
 {
 @public
   NSArray *items;
+  BOOL remoteImages;
   NSString *componentName;     /* rows built from a registered component, props from each item */
   TRElementRegistry *registry;
   id owner;
@@ -468,6 +473,7 @@ static NSString *TRAttrEscape(NSString *s)
       TRMarkupDocument *d = [TRMarkupDocument documentWithString: m name: @"row" error: NULL];
       TRLoadOptions *o = [TRLoadOptions new];
       o.registry = registry;
+      o.loadsRemoteImages = remoteImages;
       TRBoxView *row = d ? [TRLoader loadDocument: d owner: owner options: o error: NULL] : nil;
       if (row && [view isKindOfClass: [TRBoxView class]])
         [(TRBoxView *)view addSubview: row style: @""];
@@ -508,6 +514,7 @@ static void TRBindList(TRVirtualBox *vb, NSDictionary *spec, id context, TREleme
   if (tpl && [registry.elementNames containsObject: tpl])
     {
       src->componentName = tpl;
+      src->remoteImages = [spec[@"remote-images"] boolValue];
       [vb registerViewFactory: ^NSView *{ return [TRBoxView boxWithStyle: @"flex-direction: column"]; }
                       forKind: @"trellis-component-row"];
     }
@@ -1321,6 +1328,18 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
 {
   TRApplyFlags(v, spec, context, observe);
   TRApplyVars(v, spec, context, observe);
+  if ([v isKindOfClass: [TRAsyncImageView class]])
+    {
+      NSString *src = spec[@"bind-src"];
+      if (src == nil) [(TRAsyncImageView *)v tr_start];
+      else
+        {
+          __weak id weakContext = context;
+          void (^load)(NSView *) = ^(NSView *view) { [(TRAsyncImageView *)view tr_setSource: TRCurrentValue(weakContext, src)]; };
+          load(v);
+          if (observe) TRObserve(v, context, src, load);
+        }
+    }
   NSString *tip = spec[@"bind-tooltip"];
   if (tip)
     {

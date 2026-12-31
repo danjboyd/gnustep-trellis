@@ -150,6 +150,24 @@ the user's settings. trellis-render refuses to run without it.
     menu's item is what makes it work.
   - Put the commands somewhere visible as well: nobody can see that a
     context menu is there. Lint has `menu`: no such menu, one nobody opens.
+- **Pictures from an address or the model** (since 0.20):
+  `<image bind-src="person.photo" placeholder="person.png" a11y-label="Photo"/>`, or
+  `src="https://..."`. The value is an address, a path (beside the document
+  if relative) or an NSURL; nil shows the placeholder. It's fetched and
+  decoded off the main thread, and dropped if the view goes or asks for
+  another.
+  - **Allow it:** https needs `options.loadsRemoteImages = YES`. Otherwise,
+    and when nothing usable comes, the placeholder stays and
+    `:state(failed)` matches; meanwhile `:state(loading)` does. A failed one
+    is tried again when it's next asked for. Fetching tells the server the
+    picture is being looked at, so don't allow it for documents you didn't
+    write.
+  - **Give it a width and a height,** or the layout moves as it arrives.
+  - **Limits:** PNG, JPEG or GIF from an address (any kind from a file), 20
+    MB, 50 million pixels. No cookies or passwords are sent, and a redirect
+    must be to https too. The pictures used last are kept in memory, up to
+    32 MB of pixels, and nothing on disk.
+  - A plain `src="logo.png"` is as before: there when the document is.
 - **Gradients** (since 0.20): `background: linear-gradient(to right,
   var(--brand), transparent)`, on a box, a role or a `<scroll>`. An angle
   (`90deg`, `0.25turn`), `to` a side or a corner, or nothing for downwards;

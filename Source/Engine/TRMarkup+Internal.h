@@ -121,6 +121,8 @@ TR_EXTERN NSString * _Nullable TRBindFocusProblem(TRMarkupElement *e);
 /* What's wrong with an <outline>, or nil. */
 TR_EXTERN NSString * _Nullable TROutlineProblem(TRMarkupElement *e);
 TR_EXTERN NSString * _Nullable TRStepperProblem(TRMarkupElement *e);
+/* What's wrong with an <image>'s src=, bind-src= or placeholder=, or nil. */
+TR_EXTERN NSString * _Nullable TRImageProblem(TRMarkupElement *e);
 /* What's wrong with a <popover>'s keyboard=, or nil. */
 TR_EXTERN NSString * _Nullable TRPopoverProblem(TRMarkupElement *e, TRMarkupDocument *doc);
 TR_EXTERN NSString * _Nullable TRDatePickerProblem(TRMarkupElement *e);

@@ -1380,6 +1380,20 @@ NSDate *TRDateFromMarkup(NSString *text)
   return [cal dateFromComponents: c];
 }
 
+NSString *TRImageProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *src = a[@"src"], *path = a[@"bind-src"];
+  if (path && ([path hasPrefix: @"!"] || !TRIsBindingPath(path))) return [NSString stringWithFormat: @"<image bind-src=\"%@\">: use a key path", path];
+  if (path && (src || a[@"name"] || a[@"bind"])) return @"<image bind-src=>: it replaces src=, name= and bind=; use one";
+  NSRange c = src ? [src rangeOfString: @"://"] : NSMakeRange(NSNotFound, 0);
+  if (c.location != NSNotFound && ![@[ @"https", @"file" ] containsObject: [[src substringToIndex: c.location] lowercaseString]])
+    return [NSString stringWithFormat: @"<image src=\"%@\">: an https address, or a file", src];
+  if (a[@"placeholder"] && path == nil && c.location == NSNotFound)
+    return @"<image placeholder=>: only with bind-src= or an https src=; a file is there at once";
+  return nil;
+}
+
 NSString *TRPopoverProblem(TRMarkupElement *e, TRMarkupDocument *doc)
 {
   NSDictionary *a = e.attributes;

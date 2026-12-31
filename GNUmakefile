@@ -482,6 +482,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-pixel-grid.m -o obj/gui-tests/scroll-pixel-grid $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-follow-end.m -o obj/gui-tests/scroll-follow-end $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popup-empty.m -o obj/gui-tests/popup-empty $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popup-arrows.m -o obj/gui-tests/popup-arrows $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-border.m -o obj/gui-tests/scroll-border $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/launch-focus.m -o obj/gui-tests/launch-focus $(GUI_TEST_LIBS)
@@ -900,6 +901,10 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-follow-end.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/popup-empty > obj/gui-tests/popup-empty.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/popup-empty.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/popup-arrows > obj/gui-tests/popup-arrows.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/popup-arrows.log | tail -1; \
+	  TRSCALE=2 timeout 60 scripts/run-headless.sh obj/gui-tests/popup-arrows > obj/gui-tests/popup-arrows-2x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/popup-arrows-2x.log | tail -1; \
 	  timeout 300 scripts/run-headless.sh obj/gui-tests/virtual-bench > obj/gui-tests/vbench.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/vbench.log | tail -3; \
 	  if $(call tr_not_required,APPEARANCE); then { status=0; Tests/View/appearance.sh || status=1; } 2>&1 | sed "s/^/[not required here: APPEARANCE] /"; else \

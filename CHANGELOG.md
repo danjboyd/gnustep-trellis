@@ -7,6 +7,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 - **Fixed:** each new value of a `min()`, `max()` or `clamp()` with a percentage (`width: min(50%, 301px)`, then `302px`, from code or `bind-var=`) was kept for good, and slowed the next one down: 9 µs for the first, 214 µs after 47,000. An expression now goes with the last style that has it. Test math-table.
 - **Fixed:** the caches of parsed styles, parsed stylesheets and tinted icons have a limit that holds: the last 512, 64 and 256. On GNUstep each different style set from code (`width: 301px`, then `302px`) was kept for good, about 2.2 KB each. Test recent-cache.
+- **Fixed:** trellis-gui-bench links on Windows (MinGW needs `-lpthread` for `clock_gettime`), and TRLoader.m builds without warnings: menu items are cast from the `id <NSMenuItem>` gnustep-gui gives.
 
 ## 0.14.1 (2026-12-30)
 

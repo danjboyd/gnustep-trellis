@@ -3960,7 +3960,7 @@ static void TRAlignEntryRowLabels(NSView *group)
 {
   if (i < 0 || i >= [self numberOfItems]) return NO;
   if ([self pullsDown] && i == 0) return NO;
-  NSMenuItem *mi = [self itemAtIndex: i];
+  NSMenuItem *mi = (NSMenuItem *)[self itemAtIndex: i];   /* id <NSMenuItem> in gnustep-gui */
   return ![mi isSeparatorItem] && [mi isEnabled];
 }
 - (void)keyDown:(NSEvent *)ev
@@ -4006,7 +4006,7 @@ static void TRAlignEntryRowLabels(NSView *group)
 @implementation TRMenuButtonCell
 - (NSSize)cellSize
 {
-  NSMenuItem *t = [self numberOfItems] > 0 ? [self itemAtIndex: 0] : nil;
+  NSMenuItem *t = [self numberOfItems] > 0 ? (NSMenuItem *)[self itemAtIndex: 0] : nil;
   if (t == nil) return [super cellSize];
   NSImage *img = [t image];
   /* libs-gui's pull-down cellSize ignores item images. */

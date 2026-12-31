@@ -116,6 +116,8 @@ int main(void)
       Expect("...nor min", m.dose == 0);
       Click(s, NSMakePoint(NSMidX([s bounds]), [s isFlipped] ? 4 : NSHeight([s bounds]) - 4));
       Expect("a click on its top half", m.dose == 0.1 && [[gOwner.heard lastObject] isEqual: @0.1]);
+      for (int i = 0; i < 2; i++) Click(s, NSMakePoint(NSMidX([s bounds]), [s isFlipped] ? 4 : NSHeight([s bounds]) - 4));
+      Expect("...three of them: 0.3 exactly", m.dose == 0.3 && [[gOwner.heard lastObject] isEqual: @0.3]);
       m.dose = 0.5;
       [TRLoader applyPendingBindings];
       Expect("the model's change shows", [s doubleValue] == 0.5);

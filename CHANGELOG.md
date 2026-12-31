@@ -3,6 +3,12 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.20)
+
+- **Added:** drag and drop within a window. `drag-action="dragged:"` on a `<button>`, `<row>`, `<column>` or `<box>` sends a `TRDrag` as a drag begins, changes, ends or is cancelled, with the element's argument, the point in the window and the modifier keys. `draggable="card"` gives an element a kind, and `drop-action="dropped:" drop-types="card"` on another takes it. `reorder-action="moved:"` on an `<each>`, `<virtual>` or `<outline>` with `key=` lets a person move its rows with the mouse, or with Option (Alt) and an arrow; the app changes its model. A drag starts 4 points from the press, and then no click is sent. Escape cancels it, and so does its element or row going away. trellis-lint: `drag`. docs/agents.md, "Dragging". Test drag.
+- **Added:** `key="path"` on a `<virtual items=>`: a reload keeps each item's view, focus and place, as with a data source's `-virtualBox:keyForItemAtIndex:`.
+- **Changed:** `drag-action`, `draggable`, `drop-action` and `drop-types` are attributes every element takes now: an app that registered a prop of one of those names has to rename it. Trellis sets the states `dragging` and `drop-target` itself.
+
 ## Unreleased (0.19)
 
 - **Added:** docs/upgrading.md: from 0.14 to 0.19, what to change and what behaves differently.

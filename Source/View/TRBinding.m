@@ -464,9 +464,31 @@ static NSString *TRAttrEscape(NSString *s)
 }
 @end
 
+/* <virtual items= key=> (0.20): with keys, a reload keeps each item's view. */
+@interface TRBoundKeyedListSource : TRBoundListSource
+{
+@public
+  NSString *keyPath;
+}
+@end
+@implementation TRBoundKeyedListSource
+- (id)virtualBox:(TRVirtualBox *)box keyForItemAtIndex:(NSInteger)i
+{
+  (void)box;
+  return i >= 0 && i < (NSInteger)[items count] ? TRKeyPathValue(items[(NSUInteger)i], keyPath) : nil;
+}
+@end
+
 static void TRBindList(TRVirtualBox *vb, NSDictionary *spec, id context, TRElementRegistry *registry, id owner)
 {
-  TRBoundListSource *src = [TRBoundListSource new];
+  TRBoundListSource *src;
+  if ([spec[@"key"] length])
+    {
+      TRBoundKeyedListSource *keyed = [TRBoundKeyedListSource new];
+      keyed->keyPath = spec[@"key"];
+      src = keyed;
+    }
+  else src = [TRBoundListSource new];
   src->registry = registry;
   src->owner = owner;
   NSString *tpl = spec[@"template"];

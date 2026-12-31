@@ -1279,7 +1279,7 @@ NSString *TRRegionProblem(TRMarkupElement *e)
   NSDictionary *a = e.attributes;
   NSString *n = e.name;
   NSSet *takes = [n isEqualToString: @"if"] ? [NSSet setWithObject: @"test"]
-    : ([n isEqualToString: @"each"] ? [NSSet setWithObjects: @"items", @"key", nil] : [NSSet set]);
+    : ([n isEqualToString: @"each"] ? [NSSet setWithObjects: @"items", @"key", @"reorder-action", nil] : [NSSet set]);
   for (NSString *k in e.attributeOrder)
     if (![takes containsObject: k])
       return [NSString stringWithFormat: @"<%@> has no box and doesn't take %@=; put it on what's inside", n, k];
@@ -1296,6 +1296,7 @@ NSString *TRRegionProblem(TRMarkupElement *e)
       if (a[@"items"] == nil || !TRIsBindingPath(a[@"items"]) || [a[@"items"] hasPrefix: @"!"]) return @"<each> needs items=\"key.path\"";
       if (a[@"key"] && (!TRIsBindingPath(a[@"key"]) || [a[@"key"] hasPrefix: @"!"]))
         return [NSString stringWithFormat: @"key=\"%@\" isn't a key path", a[@"key"]];
+      if (a[@"reorder-action"] && a[@"key"] == nil) return @"reorder-action= names rows by key: give the <each> key=";
     }
   if ([n isEqualToString: @"else"])
     {
@@ -1336,6 +1337,26 @@ NSString *TRBindFocusProblem(TRMarkupElement *e)
   if ([p hasPrefix: @"!"] || !TRIsBindingPath(p)) return [NSString stringWithFormat: @"\"%@\" isn't a key path", p];
   for (TRMarkupElement *x = e.parent; x != nil; x = x.parent)
     if ([x.name isEqualToString: @"template"]) return @"a <template>'s rows are used again; put it around the list";
+  return nil;
+}
+
+NSString *TRDragProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *n = e.name;
+  if (a[@"reorder-action"] && ![@[ @"each", @"virtual", @"outline" ] containsObject: n])
+    return [NSString stringWithFormat: @"reorder-action= is for <each>, <virtual> and <outline>, not <%@>", n];
+  if (a[@"reorder-action"] && [n isEqualToString: @"virtual"] && a[@"items"] && a[@"key"] == nil)
+    return @"reorder-action= names rows by key: give the <virtual> key=";
+  if ([n isEqualToString: @"virtual"] && a[@"key"] && (!TRIsBindingPath(a[@"key"]) || [a[@"key"] hasPrefix: @"!"]))
+    return [NSString stringWithFormat: @"key=\"%@\" isn't a key path", a[@"key"]];
+  NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  NSString *type = a[@"draggable"];
+  if (type && ([type length] == 0 || [type rangeOfCharacterFromSet: space].location != NSNotFound))
+    return [NSString stringWithFormat: @"draggable=\"%@\": one word for the kind of thing it is, which a drop-types= names", type];
+  if (a[@"drop-types"] && a[@"drop-action"] == nil) return @"drop-types= needs drop-action=";
+  if (a[@"drop-types"] && [[a[@"drop-types"] stringByTrimmingCharactersInSet: space] length] == 0)
+    return @"drop-types= is empty: leave it out to take every kind";
   return nil;
 }
 

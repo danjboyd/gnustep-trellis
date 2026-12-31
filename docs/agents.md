@@ -149,6 +149,52 @@ the user's settings. trellis-render refuses to run without it.
     menu's item is what makes it work.
   - Put the commands somewhere visible as well: nobody can see that a
     context menu is there. Lint has `menu`: no such menu, one nobody opens.
+- **Dragging** (since 0.20), within one window. Three attributes, for
+  three jobs:
+
+  ```xml
+  <button drag-action="agentDragged:" arg="a1">Agent one</button>
+
+  <row draggable="card" arg="c1"><label>Fix the roof</label></row>
+  <column drop-action="cardDropped:" drop-types="card" arg="done">…</column>
+
+  <each items="cards" key="id" reorder-action="cardMoved:">
+    <row><label bind="title"/></row>
+  </each>
+  ```
+
+  ```objc
+  - (void)cardMoved:(TRDrag *)d
+  {
+    /* d.key goes before d.beforeKey; nil is the end. */
+  }
+  ```
+
+  - **`drag-action=`** (a `<row>`, `<column>`, `<box>` or `<button>`) only
+    tells you: `phase` is began, changed, ended or cancelled, with
+    `locationInWindow` and `modifierFlags`. You show what you like.
+  - **`draggable="card"`** names the kind of thing it is, in one word. A
+    picture of it follows the pointer, and lists scroll at their edges. A
+    `drop-action=` hears of a drop: `key` is what was dragged, `dropKey`
+    what it was dropped on. Without `drop-types=` it takes every kind.
+  - **`reorder-action=`** (an `<each>`, `<virtual>` or `<outline>` with
+    `key=`) lets a person move its rows. It's sent once, at the end, and
+    not for a row put back where it was. **Trellis moves nothing: change
+    your array.** In an `<outline>`, `parentKey` is the row it goes in, nil
+    at the top level. The rows need a box at their root.
+  - **`key`** is the element's `arg=`, else its `data-key=`, else its row's
+    key. `reorder-action=` always has the row's key.
+  - A drag starts 4 points from the press. Less is a click, and a drag
+    sends none. One that began always ends once: Escape cancels it, and so
+    does its element being replaced, taken out of its list or its document
+    swapped. (Only if the owner itself is gone is nothing sent.)
+  - **Styles:** `:state(dragging)` on what's dragged with `draggable=` or
+    `reorder-action=`, `:state(drop-target)` on what would take it.
+  - **From the keyboard:** rows that can be moved take the keyboard, and
+    Option (Alt) with an arrow moves the one that has it. Give them a
+    `:focus` style. Drops have no keys: offer the same thing in a menu too.
+  - Not here: drags to or from another window or app, several rows at
+    once, a `<table>`'s rows (it sorts them).
 - **Flat buttons:** `<button bordered="no">` draws the title only (chips
   on a coloured bar); `color:` colours a button's title. Setting the
   title later in code drops the colour: set `attributedTitle` instead.

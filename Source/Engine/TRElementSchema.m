@@ -180,7 +180,7 @@ NSSet<NSString *> *TRCommonElementAttributes(void)
     set = [NSSet setWithObjects: @"id", @"class", @"style", @"hidden", @"no-outlet", @"a11y-label",
                                  @"role", @"tabindex", @"label-for", @"disabled", @"dir", @"slot", @"arg",
                                  @"bind", @"bind-hidden", @"bind-invalid",
-                                 @"bind-class", @"bind-state", @"bind-enabled", @"bind-value", @"bind-var", @"format", @"icon", @"layout-action", @"menu", @"tooltip", @"bind-tooltip", @"bind-focus", nil];
+                                 @"bind-class", @"bind-state", @"bind-enabled", @"bind-value", @"bind-var", @"format", @"icon", @"layout-action", @"drag-action", @"draggable", @"drop-action", @"drop-types", @"menu", @"tooltip", @"bind-tooltip", @"bind-focus", nil];
   });
   return set;
 }

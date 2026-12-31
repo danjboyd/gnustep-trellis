@@ -565,6 +565,8 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
       NSString *tip = e.attributes[@"bind-tooltip"];
       if (tip && (!TRIsBindingPath(tip) || [tip hasPrefix: @"!"]))
         TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-tooltip=\"%@\": use a key path", tip]);
+      NSString *drag = TRDragProblem(e);
+      if (drag && !TRIsRegionName(e.name)) TRReport(where, @"error", @"drag", drag);
       if ([e.name isEqualToString: @"outline"])
         {
           NSString *problem = TROutlineProblem(e);
@@ -1085,7 +1087,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
       if (ident && !inTemplate && ![e.name isEqualToString: @"menu"] && ![noOutlet isEqualToString: @"yes"] && ![outlets containsObject: ident])
         TRReport(where, @"error", @"outlet", [NSString stringWithFormat:
           @"id '%@' has no matching outlet in %@ (%@)", ident, cls, header]);
-      for (NSString *k in @[@"action", @"zoom-action", @"pan-action", @"layout-action", @"scroll-action"])
+      for (NSString *k in @[@"action", @"zoom-action", @"pan-action", @"layout-action", @"scroll-action", @"drag-action", @"drop-action", @"reorder-action"])
         {
           NSString *action = e.attributes[k];
           if (action && ![actions containsObject: action])

@@ -121,6 +121,7 @@ void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocu
   NSMutableDictionary *_indexByKey;
   NSMutableDictionary *_heightByKey;
   CGFloat _keyedWidth;
+  NSUInteger _reloads;      /* TRDrag.m: a drag from a list without keys ends with them */
   NSMapTable *_keyOfView;   /* view -> its item's key when last configured */
 }
 
@@ -460,8 +461,11 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   [self updateWithAnchor: a use: an != nil];
 }
 
+- (NSUInteger)tr_reloads { return _reloads; }
+
 - (void)reloadData
 {
+  _reloads++;
   if ([self hasKeys] && _batchDepth == 0 && !_updating)
     {
       [self reloadKeyed];

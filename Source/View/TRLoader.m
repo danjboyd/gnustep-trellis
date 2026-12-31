@@ -28,6 +28,7 @@
 #import "TRBoxView+Internal.h"
 #import "TRLayoutAction.h"
 #import "TRContextMenu+Internal.h"
+#import "TRDrag+Internal.h"
 #import "TRFocus.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
@@ -2493,6 +2494,16 @@ static NSColor *TRPrimarySegmentTextColor(NSSegmentedCell *cell, NSInteger seg)
 @end
 #endif
 
+/* A <button> with drag-action= or draggable=. */
+@interface TRDragButton : NSButton
+@end
+@implementation TRDragButton
+- (void)mouseDown:(NSEvent *)event
+{
+  if (!TRDragButtonPress(self, event)) [super mouseDown: event];
+}
+@end
+
 BOOL TRPressAlreadyReleased(NSEvent *down);
 void TRConsumeLooseRelease(void);
 #ifdef GNUSTEP
@@ -4454,6 +4465,22 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 }
 
 /* Builds the view for one element (and its subtree). */
+BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e, TRMarkupDocument *doc, id owner, NSError **error)
+{
+  if (!TRActionAllowed(action))
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@' is not allowed here (allowed: %@)", attribute, action, TRAllowedActionList());
+      return NO;
+    }
+  if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(action)])
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@': %@ does not implement -%@", attribute, action,
+                                            NSStringFromClass([owner class]), action);
+      return NO;
+    }
+  return YES;
+}
+
 /* selection= and the actions of a <table> or an <outline>. */
 + (BOOL)tr_setUpRowsOf:(TRTableView *)tv from:(TRMarkupElement *)e owner:(id)owner document:(TRMarkupDocument *)doc
                  error:(NSError **)error
@@ -6170,6 +6197,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       BOOL toggle = a[@"checked"] != nil && [n isEqualToString: @"button"];
       NSButton *b = wrapTitle ? [[TRWrapButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
                   : toggle ? [[TRToggleButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
+                  : a[@"drag-action"] || a[@"draggable"] ? [[TRDragButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
                            : [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       BOOL flat = [n isEqualToString: @"button"] && a[@"bordered"] != nil && !TRYes(a[@"bordered"]);
       /* A theme pack's kind may ask for a borderless button. */
@@ -6912,6 +6940,34 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       TRContextMenuSet(v, menu, owner);
     }
 
+  /* drag-action= draggable= drop-action= reorder-action= (0.20): TRDrag.h. */
+  if (a[@"drag-action"] || a[@"draggable"] || a[@"drop-action"] || a[@"drop-types"] || a[@"reorder-action"])
+    {
+      NSString *why = TRDragProblem(e);
+      if (why == nil && (a[@"drag-action"] || a[@"draggable"])
+          && !([v isKindOfClass: [TRBoxView class]] || [v isKindOfClass: [TRDragButton class]] || [v isKindOfClass: [TRToggleButton class]]))
+        why = [NSString stringWithFormat: @"<%@> can't be dragged: put drag-action= or draggable= on a <row>, <column>, <box> or <button>", n];
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
+          return nil;
+        }
+      for (NSString *k in @[ @"drag-action", @"drop-action", @"reorder-action" ])
+        {
+          if (a[k] == nil) continue;
+          if (!TROwnerHasAction(a[k], k, e, doc, owner, error)) return nil;
+          TRDragSetAction(v, k, NSSelectorFromString(a[k]), owner);
+        }
+      if (a[@"draggable"]) TRDragSetType(v, a[@"draggable"]);
+      if (a[@"drop-types"])
+        {
+          NSMutableSet *types = [NSMutableSet setWithArray:
+            [a[@"drop-types"] componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
+          [types removeObject: @""];
+          TRDragSetDropTypes(v, types);
+        }
+    }
+
   /* layout-action= (0.17), on any element; scroll-action= on what scrolls. */
   for (NSString *k in @[ @"layout-action", @"scroll-action" ])
     {
@@ -7020,7 +7076,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"template", @"bind-expanded", @"bind-path"])
+      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"key", @"template", @"bind-expanded", @"bind-path"])
         if (a[k]) spec[k] = a[k];
       if (classList) spec[@"bind-class"] = classList;
       if (stateList) spec[@"bind-state"] = stateList;

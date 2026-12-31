@@ -1,5 +1,6 @@
 /* TRTableView.m - <table>: a header row and a TRVirtualBox of rows. */
 
+#import "TRDrag+Internal.h"
 #import "TRTableView+Internal.h"
 #import "TRVirtualBox.h"
 #import "TRLoader.h"
@@ -37,7 +38,11 @@ static NSString *const kTRRowStyle = @"flex-direction: row; align-items: center;
 @end
 
 @implementation TRTableRowView
-- (void)mouseDown:(NSEvent *)event { [table rowView: self clicked: event]; }
+- (void)mouseDown:(NSEvent *)event 
+{
+  if (gTRDrags) TRDragPress(self, event);
+  [table rowView: self clicked: event];
+}
 @end
 
 @implementation TRTableHeaderView

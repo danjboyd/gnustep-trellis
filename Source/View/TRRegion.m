@@ -10,6 +10,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRDrag+Internal.h"
 #import "TRRegion.h"
 #import "TRLoader.h"
 #import "TRBinding.h"
@@ -26,6 +27,9 @@ void TRClearOutlet(id owner, NSView *view);
 TRLoadOptions *TRCurrentLoadOptions(void);
 NSError *TRRegionError(TRMarkupDocument *doc, TRMarkupElement *e, NSString *why);
 BOOL TRLoadBindsOutlets(TRLoadOptions *options);
+/* TRLoader.m: the action is allowed and the owner has it, or the error. */
+BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e, TRMarkupDocument *doc, id owner, NSError **error);
+
 @interface TRLoader (TRRegionBuilding)
 + (NSView *)tr_addChild:(TRMarkupElement *)c toBox:(TRBoxView *)box
                document:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error;
@@ -164,6 +168,8 @@ static void TRRegionSoon(TRRegion *r)
       ((TRSlot *)[_slots lastObject])->region->orElse = e;   /* TRRegionProblem saw the <if> */
       return YES;
     }
+  NSString *reorder = e.attributes[@"reorder-action"];
+  if (reorder != nil && !TROwnerHasAction(reorder, @"reorder-action", e, doc, owner, error)) return NO;
   TRRegion *r = [TRRegion new];
   r->box = _box;
   r->boxView = _view;
@@ -357,6 +363,8 @@ static void TRClearOutletsIn(id owner, NSView *v)
 {
   TRMarkupElement *from = [key isEqual: @"else"] && orElse ? orElse : element;
   TRBoxView *b = box;
+  static BOOL toldRow;
+  NSString *reorder = element.attributes[@"reorder-action"];
   BOOL each = [element.name isEqualToString: @"each"], positional = [doc tr_hasPositionalRules];
   TRRegionEntry *e = [TRRegionEntry new];
   e->key = key;
@@ -385,6 +393,13 @@ static void TRClearOutletsIn(id owner, NSView *v)
             if (v == nil) { err = e1; return nil; }
             /* Each copy has a place of its own among the box's children. */
             if (each && positional) TRSetSourceElement(v, [TRSourceElement(v) tr_copyForOneView]);
+            if (reorder != nil && [v isKindOfClass: [TRBoxView class]])
+              TRDragSetAction(v, @"reorder-action", NSSelectorFromString(reorder), own);
+            else if (reorder != nil && !toldRow)
+              {
+                toldRow = YES;
+                NSLog(@"Trellis: <each reorder-action=>: a <%@> can't be dragged; put it in a <row>", c.name);
+              }
             [e->content addView: v];
             [views addObject: v];
           }
@@ -470,6 +485,38 @@ static void TRClearOutletsIn(id owner, NSView *v)
 @end
 
 /* ---- Context menus ---- */
+
+/* The <each>'s that a view is in: the innermost with key=. */
+static TRRegion *TREachInSlots(TRSlotList *list, NSView *view)
+{
+  for (TRSlot *s in list->_slots)
+    for (TRRegionEntry *e in s->region != nil ? s->region->entries : @[])
+      {
+        TRRegion *inner = TREachInSlots(e->content, view);
+        if (inner) return inner;
+        if (s->region->element.attributes[@"key"] == nil) continue;
+        NSMutableArray *views = [NSMutableArray array];
+        [e->content collectViews: views built: NO];
+        if ([views containsObject: view]) return s->region;
+      }
+  return nil;
+}
+
+NSArray<NSArray *> *TREachRows(NSView *view)
+{
+  NSView *box = [view superview];
+  TRSlotList *list = box ? TRBindingSlots(box) : nil;
+  if (list == nil && box != nil) list = TRBindingSlots([[box superview] superview]);
+  TRRegion *r = list ? TREachInSlots(list, view) : nil;
+  NSMutableArray *out = [NSMutableArray array];
+  for (TRRegionEntry *e in r != nil ? r->entries : @[])
+    {
+      NSMutableArray *views = [NSMutableArray array];
+      [e->content collectViews: views built: NO];
+      [out addObject: @[ e->key, views ]];
+    }
+  return out;
+}
 
 static id TRKeyInSlots(TRSlotList *list, NSView *view)
 {

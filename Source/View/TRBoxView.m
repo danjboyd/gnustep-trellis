@@ -18,6 +18,7 @@
 #import "TRToolTip.h"
 #import "TRFocus.h"
 #import "TRContextMenu+Internal.h"
+#import "TRDrag+Internal.h"
 #import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
@@ -2283,12 +2284,14 @@ static void TRRefreshColours(NSView *v)
      events keep coming here when the app replaces its children mid-drag
      (they'd go to the removed child). A passive text field would also
      track the click itself. */
-  if (hit != nil && hit != self && _panAction != NULL
-      && objc_getAssociatedObject(self, &kTRClickHandlerKey) == nil
+  BOOL drags = gTRDrags && hit != nil && hit != self && TRDragTakes(self);
+  if (hit != nil && hit != self && (_panAction != NULL || drags)
+      && (drags || objc_getAssociatedObject(self, &kTRClickHandlerKey) == nil)
       && (([hit isKindOfClass: [NSTextField class]] && ![(NSTextField *)hit isEditable] && ![(NSTextField *)hit isSelectable]
            && ![hit isKindOfClass: [TRRichLabel class]])   /* its links keep their clicks */
           || [hit isKindOfClass: [NSImageView class]]
           || ([hit isMemberOfClass: [TRBoxView class]] && ![(TRBoxView *)hit tr_hasGestureActions]
+              && !(gTRDrags && TRDragTakes(hit))
               && objc_getAssociatedObject(hit, &kTRClickHandlerKey) == nil)))
     return self;
   if (hit == nil || objc_getAssociatedObject(self, &kTRClickHandlerKey) == nil) return hit;
@@ -2312,10 +2315,12 @@ static void TRRefreshColours(NSView *v)
   return objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil
       && objc_getAssociatedObject(self, &kTRClickTargetKey) == nil;
 }
-- (BOOL)acceptsFirstResponder { return [self tr_isActionRow] || [super acceptsFirstResponder]; }
+/* So does a row to reorder: Option and an arrow move it. */
+- (BOOL)tr_isKeyRow { return [self tr_isActionRow] || (gTRDrags && TRDragReorders(self)); }
+- (BOOL)acceptsFirstResponder { return [self tr_isKeyRow] || [super acceptsFirstResponder]; }
 - (BOOL)canBecomeKeyView
 {
-  if ([self tr_isActionRow]) return ![self isHiddenOrHasHiddenAncestor] && [self window] != nil;
+  if ([self tr_isKeyRow]) return ![self isHiddenOrHasHiddenAncestor] && [self window] != nil;
   return [super canBecomeKeyView];
 }
 void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
@@ -2325,13 +2330,13 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
 - (BOOL)becomeFirstResponder
 {
   BOOL ok = [super becomeFirstResponder];
-  if (ok && [self tr_isActionRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
+  if (ok && [self tr_isKeyRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
   return ok;
 }
 - (BOOL)resignFirstResponder
 {
   BOOL ok = [super resignFirstResponder];
-  if (ok && [self tr_isActionRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
+  if (ok && [self tr_isKeyRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
   return ok;
 }
 - (void)keyDown:(NSEvent *)event
@@ -2352,6 +2357,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
         }
     }
   if (TRContextMenuFromKey(event, [self window])) return;
+  if (gTRDrags && TRDragMoveKey(self, nil, event)) return;
   [super keyDown: event];
 }
 
@@ -2369,9 +2375,19 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
   return [super menuForEvent: event];
 }
 
+/* A drag took over the press: it's no click. */
+- (void)tr_dragBegan
+{
+  _dragDown = NO;
+  if (!_pressedInside) return;
+  _pressedInside = NO;
+  [self tr_setInteractionState: @"pressed" active: NO];
+}
+
 - (void)mouseDown:(NSEvent *)event
 {
   TRContextMenuClose();
+  if (gTRDrags) TRDragPress(self, event);
 #ifndef GNUSTEP
   /* A Ctrl-click is a right click; not under GNUstep, where Ctrl is
      often what Command is. */
@@ -2420,6 +2436,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
 
 - (void)mouseDragged:(NSEvent *)event
 {
+  if (gTRDrags && (!_dragDown || TRDragTakes(self)) && TRDragMoved(self, event)) return;
   if (!_dragDown && _pressedInside && objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil)
     {
       NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
@@ -4291,7 +4308,7 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
   if ([v isKindOfClass: [TRBoxView class]])
     {
       /* An action row is a stop itself, before the controls inside it. */
-      if ([(TRBoxView *)v tr_isActionRow] && TRTabIndexImpl(v) >= 0) [out addObject: v];
+      if ([(TRBoxView *)v tr_isKeyRow] && TRTabIndexImpl(v) >= 0) [out addObject: v];
       for (TRNode *c in ((TRBoxView *)v).node.children)
         if ([c.context isKindOfClass: [NSView class]]) TRCollectKeyViews(c.context, out);
       return;

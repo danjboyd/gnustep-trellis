@@ -153,6 +153,13 @@ of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
 `-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
 Every public header is annotated for nullability.
 
+## Since 0.20 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `drag-action=`, `draggable=` on a `<row>`, `<column>`, `<box>` or `<button>`; `drop-action=` and `drop-types=` on any element; `reorder-action=` on `<each>`, `<virtual>` and `<outline>`; the actions' sender, `TRDrag` (`phase`, `key`, `tr_actionArgument`, `type`, `locationInWindow`, `startInWindow`, `modifierFlags`, `window`, `view`, `dropView`, `dropKey`, `beforeKey`, `parentKey`) | TRDrag.h | Dragging within a window. docs/agents.md, "Dragging" |
+| `key=` on `<virtual items=>` | (markup) | Names an item: a reload keeps its view |
+
 ## Since 0.19 (draft)
 
 | Symbol | Header | Notes |

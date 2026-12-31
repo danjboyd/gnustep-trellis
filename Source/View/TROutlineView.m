@@ -2,6 +2,7 @@
 
    Copyright (C) 2026 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB. */
+#import "TRDrag+Internal.h"
 #import "TROutlineView+Internal.h"
 #import "TRTableView+Internal.h"
 #import "TRBinding.h"
@@ -254,8 +255,118 @@ static id TRItemValue(id item, NSString *path)
   [self setKey: key expanded: ![self isKeyExpanded: key]];
 }
 
+/* ---- reorder-action= (TRDrag.h) ---- */
+
+- (NSInteger)tr_parentOfRow:(NSInteger)i
+{
+  NSInteger level = [_levels[(NSUInteger)i] integerValue];
+  for (NSInteger j = i - 1; j >= 0; j--)
+    if ([_levels[(NSUInteger)j] integerValue] < level) return j;
+  return NSNotFound;
+}
+
+/* The next row at the same level under the same parent. */
+- (NSInteger)tr_siblingAfterRow:(NSInteger)i
+{
+  NSInteger level = [_levels[(NSUInteger)i] integerValue], n = (NSInteger)[_levels count];
+  for (NSInteger j = i + 1; j < n; j++)
+    {
+      NSInteger l = [_levels[(NSUInteger)j] integerValue];
+      if (l < level) break;
+      if (l == level) return j;
+    }
+  return NSNotFound;
+}
+
+- (NSInteger)tr_siblingBeforeRow:(NSInteger)i
+{
+  NSInteger level = [_levels[(NSUInteger)i] integerValue];
+  for (NSInteger j = i - 1; j >= 0; j--)
+    {
+      NSInteger l = [_levels[(NSUInteger)j] integerValue];
+      if (l < level) break;
+      if (l == level) return j;
+    }
+  return NSNotFound;
+}
+
+- (id)tr_keyOrNil:(NSInteger)i { return i == NSNotFound ? nil : [self tr_keyAtRow: i]; }
+
+/* In the top or bottom quarter of a row that can hold others, before or
+   after it; between them, in it. Half and half for one that can't. After
+   an open row is before its first child. Never in itself. */
+- (TRDragPlace *)tr_dragPlaceForKey:(id)key at:(NSPoint)p
+{
+  NSInteger from = [self tr_rowOfKey: key], at = NSNotFound;
+  if (from == NSNotFound) return nil;
+  __block NSRect r = NSZeroRect;
+  __block NSInteger hit = NSNotFound, last = NSNotFound;
+  __block NSRect lastRect = NSZeroRect;
+  TRVirtualBox *body = self.bodyView;
+  [[body realizedIndexes] enumerateIndexesUsingBlock: ^(NSUInteger i, BOOL *stop) {
+    NSView *v = [body viewForItemAtIndex: (NSInteger)i];
+    if (v == nil || [v isHidden]) return;
+    NSRect q = [v convertRect: [v bounds] toView: nil];
+    if (p.y >= NSMinY(q) && p.y < NSMaxY(q)) { hit = (NSInteger)i; r = q; *stop = YES; }
+    last = (NSInteger)i;
+    lastRect = q;
+  }];
+  at = hit;
+  BOOL below = NO;
+  if (at == NSNotFound)
+    {
+      /* Under the last row: at the end of the top level. */
+      if (last != (NSInteger)[_levels count] - 1 || p.y >= NSMinY(lastRect)) return nil;
+      at = last;
+      r = lastRect;
+      below = YES;
+    }
+  if (at < 0 || at >= (NSInteger)[_levels count]) return nil;
+  TRDragPlace *place = [TRDragPlace new];
+  id over = [self tr_keyAtRow: at];
+  BOOL can = [self tr_canOpen: self.arrangedItems[(NSUInteger)at]], open = can && [_expanded containsObject: over];
+  CGFloat f = (NSMaxY(r) - p.y) / MAX(1, NSHeight(r));
+  NSInteger level = [_levels[(NSUInteger)at] integerValue], parent = [self tr_parentOfRow: at];
+  CGFloat y = NSMaxY(r);
+  if (below) { place->before = nil; parent = NSNotFound; level = 0; y = NSMinY(r); }
+  else if (can && f >= 0.25 && f <= 0.75) { place->inside = YES; parent = at; }
+  else if (f < 0.5) place->before = over;
+  else if (open && at + 1 < (NSInteger)[_levels count] && [_levels[(NSUInteger)at + 1] integerValue] > level)
+    { parent = at; level++; place->before = [self tr_keyAtRow: at + 1]; y = NSMinY(r); }
+  else { place->before = [self tr_keyOrNil: [self tr_siblingAfterRow: at]]; y = NSMinY(r); }
+  /* Not in itself or what's in it, and not where it is. */
+  for (NSInteger j = parent; j != NSNotFound; j = [self tr_parentOfRow: j]) if (j == from) return nil;
+  place->parent = [self tr_keyOrNil: parent];
+  if ([place->before isEqual: key]) return nil;
+  if (!place->inside && parent == [self tr_parentOfRow: from])
+    {
+      id next = [self tr_keyOrNil: [self tr_siblingAfterRow: from]];
+      if (next == place->before || [next isEqual: place->before]) return nil;
+    }
+  if (place->inside) place->mark = r;
+  else
+    {
+      CGFloat in = MIN(_indent * level + 16, NSWidth(r) / 2);
+      place->mark = NSMakeRect(NSMinX(r) + ([self tr_isRightToLeft] ? 0 : in), floor(y) - 1, NSWidth(r) - in, 2);
+    }
+  return place;
+}
+
+- (TRDragPlace *)tr_dragStepForKey:(id)key by:(int)step
+{
+  NSInteger i = [self tr_rowOfKey: key];
+  if (i == NSNotFound) return nil;
+  NSInteger to = step < 0 ? [self tr_siblingBeforeRow: i] : [self tr_siblingAfterRow: i];
+  if (to == NSNotFound) return nil;
+  TRDragPlace *p = [TRDragPlace new];
+  p->before = [self tr_keyOrNil: step < 0 ? to : [self tr_siblingAfterRow: to]];
+  p->parent = [self tr_keyOrNil: [self tr_parentOfRow: i]];
+  return p;
+}
+
 - (void)keyDown:(NSEvent *)event
 {
+  if (gTRDrags && TRDragMoveKey(self, self.focusedKey ?: self.selectedKey, event)) return;
   NSString *cs = [event charactersIgnoringModifiers];
   unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
   NSEventModifierFlags m = [event modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagControl

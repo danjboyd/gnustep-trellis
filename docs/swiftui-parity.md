@@ -20,7 +20,7 @@ design around something.
 
 The examples are checked: `make check` lints each one
 (`scripts/check-parity-doc.sh`) and the view test parity-doc loads it. "Since" is the version it came with, where that's 0.13 or
-later. 0.15 to 0.18 aren't released yet.
+later. 0.15 and later aren't released yet.
 
 ## Layout
 
@@ -96,6 +96,9 @@ later. 0.15 to 0.18 aren't released yet.
 | `@FocusState`, `.focused` | `bind-focus="PATH"`, whose value is an id; `:focus` and `:focus-within` for styles | `<column bind-focus="focused"><field id="name" no-outlet="yes"/><field id="email" no-outlet="yes"/></column>` | 0.18 |
 | `.help` | `tooltip=`, `bind-tooltip=` | `<button action="send:" tooltip="Send it now">Send</button>` | 0.18 |
 | `.contextMenu` | `menu="ID"`, naming a `<menu>` | `<column><menu id="rowMenu"><item action="remove:">Remove</item></menu><row menu="rowMenu" arg="a"><label>One</label></row></column>` | 0.18 |
+| `.draggable`, `.dropDestination` | `draggable=` names a kind; `drop-action=` takes it. In one window | `<row><row draggable="card" arg="c1"><label>One</label></row><column drop-action="dropped:" drop-types="card" arg="bin"><label>Bin</label></column></row>` | 0.20 |
+| `.onMove` | `reorder-action=`, on `<virtual>` and `<outline>` too; Option and an arrow from the keyboard | `<each items="cards" key="id" reorder-action="moved:"><row><label bind="title"/></row></each>` | 0.20 |
+| `DragGesture` | `drag-action=`: began, changed, ended, cancelled | `<button drag-action="dragged:" arg="a1">Agent</button>` | 0.20 |
 | `Toggle` | `<checkbox>`, `<switch>` in a `<switch-row>`, `<button checked=>` | `<switch-row title="Notify me" bind-value="notifies"><switch/></switch-row>` | 0.13 |
 | `Picker` | `<popup>`, `<segmented>`, `<radio>` | `<popup a11y-label="Colour" bind-value="draft.colour"><item value="r">Red</item><item value="g">Green</item></popup>` | 0.15 |
 | `TextField`, `SecureField`, `.searchable` | `<field>`, `secure="yes"`, `kind="search"` | `<field secure="yes" placeholder="Password"/>` | |
@@ -178,7 +181,7 @@ several apps.
 
 | SwiftUI | Meanwhile |
 |---|---|
-| **`.draggable`, `.dropDestination`, `.onMove`** | AppKit's dragging in a view of your own. Only `<canvas>` lets its children be dragged |
+| **Drags to another window or app** (`Transferable`) | AppKit's dragging in a view of your own |
 | **`.onTapGesture` on any view, long press, swipe actions** | `<list-row action=>`, a `<table>`, or a `<button>`: they work from the keyboard too |
 | **`Stepper`, `DatePicker`, `ColorPicker`** | AppKit's own: `<view type="NSStepper">`, `NSDatePicker`, `NSColorWell`, with an outlet. `bind-value=` doesn't reach them |
 

@@ -120,6 +120,8 @@ TR_EXTERN NSString * _Nullable TRParseKey(NSString *text, TRKeyModifiers * _Null
 TR_EXTERN NSString * _Nullable TRBindFocusProblem(TRMarkupElement *e);
 /* What's wrong with an <outline>, or nil. */
 TR_EXTERN NSString * _Nullable TROutlineProblem(TRMarkupElement *e);
+/* draggable=, drop-types= and reorder-action=, on any element. */
+TR_EXTERN NSString * _Nullable TRDragProblem(TRMarkupElement *e);
 /* ...or a <nav-stack> or <nav-page>. */
 TR_EXTERN NSString * _Nullable TRNavProblem(TRMarkupElement *e);
 /* position: sticky (0.19), on the root of a list's <template>: its items

@@ -6,6 +6,7 @@
 
 #import "TRToggleButton.h"
 #import "TRBoxView.h"
+#import "TRDrag+Internal.h"
 #import "TRNode.h"
 
 @protocol TRToggleThemeStyle
@@ -37,7 +38,12 @@ static BOOL TRToggleIsOn(NSButton *b)
 - (void)setObjectValue:(id)value { [super setObjectValue: value]; [self tr_refreshCheckedLook]; }
 - (void)setIntValue:(int)value { [super setIntValue: value]; [self tr_refreshCheckedLook]; }
 - (void)setIntegerValue:(NSInteger)value { [super setIntegerValue: value]; [self tr_refreshCheckedLook]; }
-- (void)mouseDown:(NSEvent *)event { [super mouseDown: event]; [self tr_refreshCheckedLook]; }
+- (void)mouseDown:(NSEvent *)event
+{
+  if (gTRDrags && TRDragButtonPress(self, event)) return;
+  [super mouseDown: event];
+  [self tr_refreshCheckedLook];
+}
 - (void)performClick:(id)sender { [super performClick: sender]; [self tr_refreshCheckedLook]; }
 - (BOOL)sendAction:(SEL)action to:(id)target
 {

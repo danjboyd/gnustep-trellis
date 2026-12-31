@@ -75,15 +75,19 @@ def lines_with_sides(path):
     """[(lineno, code, cocoa_compiles, gnustep_compiles)]"""
     text = strip(open(path, encoding="utf-8", errors="replace").read())
     stack, res = [], []
+    gmacros = {"GNUSTEP"}   # macros defined only where GNUstep compiles (TR_NOTIFICATIONS_DBUS)
     for no, line in enumerate(text.split("\n"), 1):
         t = line.strip()
+        d = re.match(r"#\s*define\s+(\w+)", t)
+        if d and "G" in stack and "C" not in stack:
+            gmacros.add(d.group(1))
         m = re.match(r"#\s*(ifdef|ifndef|if|elif|else|endif)\b(.*)", t)
         if m:
             kw, rest = m.group(1), m.group(2).strip()
             if kw == "ifdef":
-                stack.append("G" if rest == "GNUSTEP" else "B")
+                stack.append("G" if rest in gmacros else "B")
             elif kw == "ifndef":
-                stack.append("C" if rest == "GNUSTEP" else "B")
+                stack.append("C" if rest in gmacros else "B")
             elif kw == "if":
                 stack.append(side_of(rest))
             elif kw in ("else", "elif") and stack:
@@ -140,8 +144,17 @@ def main():
     gnustep_only, cocoa_visible = {}, set()
     defined_gs, defined_cocoa = {}, set()   # functions with a body
     for f, lines in parsed.items():
+        prev = ""
         for i, (no, code, cocoa, gs) in enumerate(lines):
-            for name in declarations(code):
+            names = declarations(code)
+            # A declarator list continued on the next line ("static const T a = 1,\n  b = 2;").
+            if prev.rstrip().endswith(",") and (DECL_PATTERNS[4].match(prev.rstrip()) or prev[:1].isspace()):
+                c = re.match(r"^\s+\**\s*(\w+)\s*(?:\[[^\]]*\])?\s*(?:=[^=]|;|,)", code)
+                if c:
+                    names.add(c.group(1))
+            if code.strip():
+                prev = code
+            for name in names:
                 if cocoa:
                     cocoa_visible.add(name)
                 elif gs:

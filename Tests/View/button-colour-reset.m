@@ -22,10 +22,25 @@ static void Turn(void)
 }
 static NSString *Hex(NSColor *c)
 {
+#ifdef GNUSTEP
   NSColor *r = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+  /* CSS colours are sRGB; macOS's calibrated space is Generic RGB, which
+     read #dd0000 back as #d20005 on trellis-conformance's 12-31 run. */
+  NSColor *r = [c colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
   if (r == nil) return @"(none)";
   return [NSString stringWithFormat: @"#%02x%02x%02x", (int)lround([r redComponent] * 255),
           (int)lround([r greenComponent] * 255), (int)lround([r blueComponent] * 255)];
+}
+/* The control's own colour, made in the space Hex() reads, so it reads back #0000cc on both. */
+static NSColor *AppBlue(void)
+{
+#ifdef GNUSTEP
+  return [NSColor colorWithCalibratedRed: 0 green: 0 blue: 0.8 alpha: 1];
+#else
+  return [NSColor colorWithSRGBRed: 0 green: 0 blue: 0.8 alpha: 1];
+#endif
 }
 static NSView *Find(NSView *v, NSString *ident)
 {
@@ -113,7 +128,7 @@ int main(void)
       /* Control: the app's own coloured attributed title survives restyles that name no colour. */
       NSButton *app = (NSButton *)Find(gRoot, @"app");
       [app setAttributedTitle: [[NSAttributedString alloc] initWithString: @"App title"
-        attributes: @{ NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed: 0 green: 0 blue: 0.8 alpha: 1] }]];
+        attributes: @{ NSForegroundColorAttributeName: AppBlue() }]];
       [gRoot setStyleDeclarations: @"font-weight: bold" forSubview: app error: NULL];
       Settle();
       [gRoot setStyleDeclarations: @"color: initial" forSubview: app error: NULL];

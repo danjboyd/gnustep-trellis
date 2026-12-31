@@ -28,7 +28,13 @@ static void Turn(void)
 }
 static NSString *Hex(NSColor *c)
 {
+#ifdef GNUSTEP
   NSColor *r = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+#else
+  /* CSS colours are sRGB; macOS's calibrated space is Generic RGB. Pixels
+     (PixelsNear) keep their reading, as the 12-29 sRGB fixes found. */
+  NSColor *r = [c colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
   if (r == nil) return @"(none)";
   return [NSString stringWithFormat: @"#%02x%02x%02x", (int)lround([r redComponent] * 255),
           (int)lround([r greenComponent] * 255), (int)lround([r blueComponent] * 255)];

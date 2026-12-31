@@ -216,6 +216,11 @@ static NSString *TRCellStyle(TRTableColumn *c)
   _body.defaultTemplate = kTRRowKind;
   _body.dataSource = self;
   [self addSubview: _body style: @"flex: 1; min-height: 0"];
+  /* In a page the table's frame is set without its own -layoutTrellis, so
+     the scroller's room is found now, at any size that has one. */
+  [_body setFrame: NSMakeRect(0, 0, 100, 100)];
+  [self tr_insetHeader];
+  [_body setFrame: NSZeroRect];
   [self tr_updateArrows];
 }
 
@@ -867,18 +872,21 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
    body shows a vertical scroller (it takes width from the rows only, on
    the right or, in GNUstep's default theme, on the left). */
 
+- (BOOL)tr_insetHeader
+{
+  NSRect clip = [[_body contentView] frame];
+  CGFloat left = MAX(0, NSMinX(clip)), right = MAX(0, NSWidth([_body frame]) - NSMaxX(clip));
+  if (fabs(left - _scrollerInset) <= 0.5 && fabs(right - _scrollerInsetRight) <= 0.5) return NO;
+  _scrollerInset = left;
+  _scrollerInsetRight = right;
+  [_header setStyleDeclarations: [kTRRowStyle stringByAppendingFormat: @"; padding-left: %gpx; padding-right: %gpx",
+                                                                      10 + left, 10 + right]];
+  return YES;
+}
+
 - (void)layoutTrellis
 {
   [super layoutTrellis];
-  NSRect clip = [[_body contentView] frame];
-  CGFloat left = MAX(0, NSMinX(clip)), right = MAX(0, NSWidth([_body frame]) - NSMaxX(clip));
-  if (fabs(left - _scrollerInset) > 0.5 || fabs(right - _scrollerInsetRight) > 0.5)
-    {
-      _scrollerInset = left;
-      _scrollerInsetRight = right;
-      [_header setStyleDeclarations: [kTRRowStyle stringByAppendingFormat: @"; padding-left: %gpx; padding-right: %gpx",
-                                                                          10 + left, 10 + right]];
-      [super layoutTrellis];
-    }
+  if ([self tr_insetHeader]) [super layoutTrellis];
 }
 @end

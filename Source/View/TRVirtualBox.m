@@ -18,6 +18,8 @@
 #import "TRStyle.h"
 
 /* The document view: flipped, so offsets read top-down as in the engine. */
+void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocument * __strong *doc);   /* TRLoader.m */
+
 @interface TRVirtualDocView : NSView
 @end
 @implementation TRVirtualDocView
@@ -245,6 +247,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 {
   NSString *tid = element.attributes[@"id"];
   if (tid == nil) return;
+  TRTemplateForView(self, &element, &doc);
   TRVirtualKind *k = [self addKind: tid];
   k->element = element;
   k->document = doc;

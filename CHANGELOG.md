@@ -68,6 +68,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** `+[TRLoader loadFile:owner:options:error:]`: a file with a data context or a registry. Hot reload loads the changed file with the same options.
 - **Fixed:** `+replaceBox:withDocument:` dropped a field's typed text (and other carried-over state) when the field's only binding was `bind-hidden=`. Only `bind=` and `items=` say the model has the value.
 - **Fixed:** `-setTrellisClass:enabled:forSubview:` built a 140 KB character set at each call.
+- **Fixed:** one `TRMarkupDocument` loaded more than once: a class or value from `bind-class=`, `bind-var=` or `-setTrellisClass:enabled:forSubview:` in one of the loads changed the others, or was lost. Each load has its own now, and starts with the classes the markup has, not those an earlier one was left with. Test load-twice.
 
 ## 0.14.2 (unreleased)
 

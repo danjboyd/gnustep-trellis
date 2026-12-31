@@ -7501,6 +7501,7 @@ void TRUpdateThemeTokens(void)
                       error:(NSError **)error
 {
   TR_TRACE_BEGIN("Load", trace);
+  if (options == nil || !options->_componentBody) doc = [doc tr_documentForLoad];
   /* Template copies made later (a <virtual>'s rows) use these options. */
   objc_setAssociatedObject(doc, &kTRDocumentOptionsKey, options, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   __block NSError *err = nil;
@@ -8645,6 +8646,18 @@ NSArray *TRLendAround(NSView *view, TRMarkupDocument *doc)
 void TRReturnAll(NSArray *lent, TRMarkupDocument *doc)
 {
   for (NSArray *was in lent) TRReturn(was, doc);
+}
+
+/* A top-level template the app registers with a view, from the document
+   it has: the view's own load's, whose values and classes its rows take. */
+void TRTemplateForView(NSView *v, TRMarkupElement * __strong *t, TRMarkupDocument * __strong *doc)
+{
+  TRMarkupDocument *own = objc_getAssociatedObject(v, &kTRSourceDocumentKey);
+  if (*doc == nil || [own tr_loadedFrom] != *doc) return;
+  NSString *name = (*t).attributes[@"id"];
+  if (name == nil || (*doc).templates[name] != *t) return;
+  *t = own.templates[name];
+  *doc = own;
 }
 
 TRMarkupElement *TRSourceElement(NSView *v) { return objc_getAssociatedObject(v, &kTRSourceElementKey); }

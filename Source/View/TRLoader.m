@@ -3590,6 +3590,9 @@ static NSString *TRCodeToken(NSString *name)
 @end
 
 static int gTRCompilingTemplate = 0;
+/* The owner a template is being copied for (+instantiateTemplate:...): the
+   target of its actions, not the holder of its ids as outlets. */
+static __unsafe_unretained id gTRTemplateOwner = nil;
 
 /* The options of the load in progress (main thread only), and the schema
    to check each element against (nil: no registry and no allow-list,
@@ -6935,7 +6938,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Outlet (not for ids inside a component's body: each use would
      overwrite the last). */
-  if (ident && owner != nil && !TRYes(a[@"no-outlet"])
+  if (ident && owner != nil && owner != gTRTemplateOwner && !TRYes(a[@"no-outlet"])
       && !(gTRLoadOptions != nil && (gTRLoadOptions->_componentBody || !gTRLoadOptions.bindsOutlets)))
     {
       TROutletMatch m = TROutletMatchForOwner(owner, ident);
@@ -8177,8 +8180,17 @@ static void TRWarnMissingIcon(NSString *name)
                                      doc.name, templateId]}];
       return nil;
     }
-  (void)owner;
-  return [self instantiateTemplateElement: t ofDocument: doc error: error];
+  if (owner == nil) return [self instantiateTemplateElement: t ofDocument: doc error: error];
+  NSError *err = nil;
+  NSView *v = [self tr_copyOfTemplate: t document: doc owner: owner error: &err];
+  if (v != nil) return v;
+  /* Before 0.14.6 the owner wasn't used: a template it can't answer for
+     still loads, with its actions going up the responder chain. */
+  v = [self instantiateTemplateElement: t ofDocument: doc error: error];
+  if (v != nil)
+    NSLog(@"Trellis: template \"%@\": its actions go up the responder chain, not to %@: %@",
+          templateId, NSStringFromClass([owner class]), [err localizedDescription]);
+  return v;
 }
 
 /* A copy of a <template> element's one child (top-level, or inside a
@@ -8186,17 +8198,25 @@ static void TRWarnMissingIcon(NSString *name)
 + (NSView *)instantiateTemplateElement:(TRMarkupElement *)t ofDocument:(TRMarkupDocument *)doc
                                  error:(NSError **)error
 {
+  return [self tr_copyOfTemplate: t document: doc owner: nil error: error];
+}
+
++ (NSView *)tr_copyOfTemplate:(TRMarkupElement *)t document:(TRMarkupDocument *)doc
+                        owner:(id)owner error:(NSError **)error
+{
   TRMarkupElement *e = t.children[0];
   NSView *v = nil;
   BOOL styled = NO;
   gTRCompilingTemplate++;
+  __unsafe_unretained id outer = gTRTemplateOwner;
+  gTRTemplateOwner = owner;
   TRLoadOptions *options = gTRLoadOptions ?: objc_getAssociatedObject(doc, &kTRDocumentOptionsKey);
   __block NSError *err = nil;
   @try
     {
       v = TRWithLoadOptions(options, ^id {
         NSError *e1 = nil;
-        NSView *made = [self viewForElement: e document: doc owner: nil error: &e1];
+        NSView *made = [self viewForElement: e document: doc owner: owner error: &e1];
         BOOL ok = made != nil && (![made isKindOfClass: [TRBoxView class]]
                                   || [self applyStylesOf: e toView: made inBox: nil document: doc error: &e1]);
         err = e1;
@@ -8207,6 +8227,7 @@ static void TRWarnMissingIcon(NSString *name)
   @finally
     {
       gTRCompilingTemplate--;
+      gTRTemplateOwner = outer;
     }
   if (v == nil && error) *error = err;
   if (v == nil || !styled) return nil;

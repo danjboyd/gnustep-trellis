@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.14.7
+VERSION = 0.14.8
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 
@@ -100,13 +100,18 @@ trellis-gui-bench_TOOL_LIBS = -lTrellis -lTrellisEngine
 trellis-gui-bench_NEEDS_GUI = yes
 # Windows (MSYS2 CLANG64): trellis-render reads the profile folder through
 # shell32 (its isolation check); trellis-bench reads peak memory through psapi.
-# Both libraries use dispatch_once, and a DLL has to name libdispatch.
 ifneq ($(findstring mingw,$(GNUSTEP_TARGET_OS))$(findstring windows,$(GNUSTEP_TARGET_OS)),)
   trellis-render_TOOL_LIBS += -lshell32
   trellis-bench_TOOL_LIBS += -lpsapi -lpthread   # clock_gettime64 is in winpthreads
   trellis-gui-bench_TOOL_LIBS += -lpthread
-  libTrellisEngine_LIBRARIES_DEPEND_UPON += -ldispatch
-  libTrellis_LIBRARIES_DEPEND_UPON += -ldispatch -lpthread   # the frame scheduler's clock_gettime (winpthreads)
+  libTrellis_LIBRARIES_DEPEND_UPON += -lpthread   # the frame scheduler's clock_gettime (winpthreads)
+endif
+# Both libraries use libdispatch, so they name it: GNUstep's own flags did it
+# for them until gnustep-base 1.32, and then a tool didn't link.
+# (On macOS it's part of libSystem.)
+ifeq ($(findstring darwin,$(GNUSTEP_TARGET_OS)),)
+libTrellisEngine_LIBRARIES_DEPEND_UPON += -ldispatch
+libTrellis_LIBRARIES_DEPEND_UPON += -ldispatch
 endif
 
 # --- Trellis Preview app -----------------------------------------------------

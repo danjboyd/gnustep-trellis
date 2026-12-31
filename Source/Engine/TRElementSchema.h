@@ -161,6 +161,12 @@ TR_EXTERN NSDictionary<NSString *, id> * _Nullable TRPropJSONForElement(TRMarkup
 /* The names icon= accepts (since 0.13; drawn by the view layer, TRIcon.h). */
 TR_EXTERN NSArray<NSString *> *TRIconNameList(void);
 
+/* A role pack's source with what this Trellis can't read dropped:
+   declarations naming an unknown property, or using a --tr-* token it
+   doesn't define without a fallback. Each name is added to skipped once
+   (since 0.14.2; trellis-lint reports them as warnings). */
+TR_EXTERN NSString *TRReadablePackSource(NSString *source, NSString *name, NSMutableArray *skipped);
+
 TR_ASSUME_NONNULL_END
 
 #endif

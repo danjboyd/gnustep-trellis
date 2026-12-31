@@ -384,19 +384,36 @@ static void TRTextFieldsIn(NSView *v, NSMutableArray *out)
       TRTextFieldsIn(r, fields);
       for (NSTextField *f in fields)
         {
-          NSColor *orig = objc_getAssociatedObject(f, &kTROriginalTextColorKey);
-          if (orig == nil && [f textColor])
-            {
-              orig = [f textColor];
-              objc_setAssociatedObject(f, &kTROriginalTextColorKey, orig, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            }
+          /* Its own colour, and the one put here last. */
+          NSArray *kept = objc_getAssociatedObject(f, &kTROriginalTextColorKey);
+          NSColor *orig = kept ? kept[0] : [f textColor];
+          if (orig == nil) continue;
           NSColor *c = on && selColor ? selColor : orig;
-          if (c) [f setTextColor: c];
+          objc_setAssociatedObject(f, &kTROriginalTextColorKey, (@[ orig, c ]), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+          [f setTextColor: c];
         }
       [r setNeedsDisplay: YES];
     }
   [_contentBox layoutTrellis];
   if ([self isShown]) [_panel display];
+}
+
+/* The rows have their own styles again (TRLoader.m): a text colour that's
+   not the one last put here is the new one to go back to, and an open
+   pop-over keeps its selection and fits what's in it now. */
+- (void)tr_hostedViewsRestyled
+{
+  NSMutableArray *fields = [NSMutableArray array];
+  for (NSView *r in [self rows]) TRTextFieldsIn(r, fields);
+  for (NSTextField *f in fields)
+    {
+      NSArray *kept = objc_getAssociatedObject(f, &kTROriginalTextColorKey);
+      if (kept != nil && ![[f textColor] isEqual: kept[1]])
+        objc_setAssociatedObject(f, &kTROriginalTextColorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+  if (![self isShown]) return;
+  [self tr_restyleRows];
+  [self tr_place];
 }
 
 - (NSInteger)selectedIndex { return _selectedIndex; }

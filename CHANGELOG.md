@@ -3,6 +3,14 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.7 (unreleased)
+
+- **Fixed (PerformanceDashboard):** a field that had the keyboard when its box was hidden (`bind-hidden=`, `hidden`, `display: none`) didn't get it back when the box showed again, and what was typed then was lost. It has it again, with its selection, unless something else has taken it since. Test hide-show. (not yet run on macOS)
+- **Fixed (PerformanceDashboard):** a `<view type="NSTextView">` shrank to its text, one line, after an edit or when its box was hidden and shown, and grew past its box with a lot of it. One the layout gives a height, by its style or by stretching it, keeps that height: Trellis turns its `verticallyResizable` off, so an app that moves it into a scroll view of its own has to turn it on again. One the layout gives none sizes itself, as before. (not yet run on macOS)
+- **Fixed (GNUstep, aimanager-next):** since 0.14.5, a window restored by its autosave name and then given a size with `-setContentSize:` went back to the restored size at the next document swap, where the theme shows the toolbar in the title bar (Adwaita). Trellis ended a toolbar's move that was never made. It ends one now only when libs-gui is moving the window. Test header-replace.
+- **Fixed (aimanager):** the first document load, and each theme change, dropped the properties of its own an app had set with `+[TRMarkupDocument setBuiltinCustomProperties:]`. They stay now. Setting only its own names before the first load also left Trellis's built-in roles without the tokens they use; Trellis's are now always there under the app's. Test app-properties. (not yet run on macOS)
+- **Changed:** a `--tr-` token an app gave another value with `+setBuiltinCustomProperties:` keeps it when a document loads or the theme changes. It went back to the theme's value before. To give it back to the theme, set the properties again without that token: it has the theme's value at once, and follows later themes. (not yet run on macOS)
+
 ## 0.14.6 (2026-12-31)
 
 - **Fixed (GNUstep, aimanager; since 0.14.5):** a label an app made selectable (`setSelectable: YES`) ran out of stack when the focus left it with its text selected. 0.14.5's change to drop an emptied label's text asked the cell for its `-stringValue`, which, while the label has its field editor, has the control validate and set the value again. The setters now say whether the value is empty. Test selectable-label.

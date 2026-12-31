@@ -28,6 +28,12 @@ TR_ASSUME_NONNULL_BEGIN
                                              error:(NSError **)error;
 @end
 
+@interface TRMarkupDocument (TRInternalTokens)
+/* The theme's tokens, under what an app sets with
+   +setBuiltinCustomProperties:, which doesn't call this. */
++ (void)tr_setThemeTokens:(NSDictionary<NSString *, NSString *> *)tokens;
+@end
+
 /* Classes set from code (0.14, -[TRBoxView setTrellisClass:...]). */
 @interface TRMarkupElement (TRInternalClasses)
 /* YES for an element copied from another (a role's body, a template's

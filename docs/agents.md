@@ -167,6 +167,10 @@ the user's settings. trellis-render refuses to run without it.
   localization lays out rtl by default. Tab order stays document order,
   which is reading order in either direction. Split panes are not
   reordered: the first pane stays on the left.
+- **Hiding what has the keyboard** moves the focus to the next control
+  that shows, or to the window. If it's still with the window when the
+  view shows again, the view gets it back with its selection (since
+  0.14.7).
 - **Return and the primary button:** a button with `default="yes"` takes
   Return. In a document that fills its window (the content view, or all
   there is in it) it does so from anywhere in the window, as in AppKit.

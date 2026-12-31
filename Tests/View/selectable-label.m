@@ -1,7 +1,9 @@
 /* Text selected in a label the app made selectable, then the focus moved on
    (headless; GNUstep): the cell's value is set while the label still has its
    field editor, where -stringValue asks the control to validate, which sets
-   the value again. 0.14.5 went round until the stack ran out.
+   the value again. 0.14.5 went round until the stack ran out. The same for
+   one the app made editable (Workforce), typed in: its value read, set and
+   emptied, then left.
    Prints SELECTABLELABEL OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
@@ -51,6 +53,23 @@ int main(void)
       [a selectText: nil];
       [w makeFirstResponder: b];
       Expect("an empty one too", [[a stringValue] length] == 0);
+
+      [a setEditable: YES];
+      [a setStringValue: @"Some text"];
+      [a selectText: nil];
+      NSTextView *ed = (NSTextView *)[a currentEditor];
+      [ed insertText: @"typed"];
+      Expect("typed in an editable one: read while it's edited", ed != nil && [[a stringValue] isEqualToString: @"typed"]);
+      [a setStringValue: @"set"];
+      Expect("...set", [[a stringValue] isEqualToString: @"set"]);
+      [a setObjectValue: @"object"];
+      Expect("...set as an object", [[a stringValue] isEqualToString: @"object"]);
+      [a setStringValue: @""];
+      Expect("...emptied", [[a stringValue] length] == 0);
+      [a setStringValue: @"kept"];
+      [w makeFirstResponder: b];
+      Expect("...and left", [a currentEditor] == nil && [[a stringValue] isEqualToString: @"kept"]);
+      [w close];
     }
   if (gFail) { printf("%d FAIL\n", gFail); return 1; }
   printf("SELECTABLELABEL OK\n");

@@ -501,9 +501,33 @@ static NSSet<NSString *> *gThemeTokenNames;
   @synchronized ([TRMarkupDocument class]) { return gThemeTokenNames ?: [NSSet set]; }
 }
 
+/* What's under an app's properties: the theme's tokens, once known. */
+static NSDictionary *gBuiltinBase;
++ (void)tr_setThemeTokens:(NSDictionary<NSString *, NSString *> *)tokens
+{
+  NSDictionary *copy = [tokens copy];
+  @synchronized ([TRMarkupDocument class]) { gBuiltinBase = copy; }
+}
+
 + (void)setBuiltinCustomProperties:(NSDictionary<NSString *, NSString *> *)properties
 {
-  NSDictionary *copy = [properties copy];
+  /* Trellis's own are always there: without them its role packs and kinds,
+     read before the theme's tokens are set, lost what uses one. The same
+     dictionary is kept when none is missing (caches go by it). */
+  NSDictionary *base, *copy = [properties copy];
+  @synchronized ([TRMarkupDocument class])
+    {
+      if (gBuiltinBase == nil) gBuiltinBase = [self defaultBuiltinCustomProperties];
+      base = gBuiltinBase;
+    }
+  for (NSString *k in base)
+    if (copy != nil && copy[k] == nil)
+      {
+        NSMutableDictionary *all = [base mutableCopy];
+        [all addEntriesFromDictionary: copy];
+        copy = [all copy];
+        break;
+      }
   @synchronized ([TRMarkupDocument class]) { gBuiltinCustom = copy; }
 }
 

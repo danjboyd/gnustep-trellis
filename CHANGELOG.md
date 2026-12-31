@@ -5,6 +5,9 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.22)
 
+- **Added (aimanager-next, mail-client):** `visible-action="loadMore:"` on any element: the owner hears when it comes into sight in its `<scroll>`, `<virtual>`, `<table>` or `<outline>`, once until it has left it again. `visible-margin="400px"` counts it sooner. Test visible-action.
+- **Added (aimanager-next):** `bind-scroll="path"` on `<scroll>` and `<virtual>`: the place is kept in the model, and gone back to, by row in a list with `key=`. Test visible-action.
+- **Changed:** `visible-action` and `visible-margin` are attributes every element takes now: an app that registered a prop of either name has to rename it.
 - **Added (cocoaterminal, password-manager, aimanager-next):** conditions in the yes/no bindings: `<if test="count > 3 and kind != 'card'">`, and the same in `bind-hidden=`, `bind-enabled=`, `bind-class=` and `bind-state=`. Comparisons, `and`, `or`, `not` and brackets; no arithmetic and no calls. `lt`, `le`, `gt` and `ge` can be written for the signs. Each path named is followed. Tests binding-test, binding-conditions.
 - **Changed:** a `bind-hidden=` that isn't a key path or a condition (`bind-hidden="a b"`) is a load error with the column, and lint's. It was silently false before. The wording of the errors for the other four changed too.
 

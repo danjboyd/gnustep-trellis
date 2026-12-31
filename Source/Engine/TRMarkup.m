@@ -1488,6 +1488,32 @@ NSString *TRVirtualProblem(TRMarkupElement *e)
   return nil;
 }
 
+BOOL TRVisibleMargin(NSString *text, double *margin)
+{
+  NSString *t = [text stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if ([t hasSuffix: @"px"]) t = [t substringToIndex: [t length] - 2];
+  NSScanner *sc = [NSScanner scannerWithString: t];
+  double d = 0;
+  if ([t length] == 0 || ![sc scanDouble: &d] || ![sc isAtEnd] || !(d >= 0 && d < 1e6)) return NO;
+  *margin = d;
+  return YES;
+}
+
+NSString *TRSightProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  double m = 0;
+  if (a[@"visible-margin"] && a[@"visible-action"] == nil) return @"visible-margin= says how near visible-action= counts: there is none here";
+  if (a[@"visible-margin"] && !TRVisibleMargin(a[@"visible-margin"], &m))
+    return [NSString stringWithFormat: @"visible-margin=\"%@\": use a length from 0 up, such as 200px", a[@"visible-margin"]];
+  NSString *p = a[@"bind-scroll"];
+  if (p == nil) return nil;
+  if (![e.name isEqualToString: @"scroll"] && ![e.name isEqualToString: @"virtual"])
+    return [NSString stringWithFormat: @"<%@> has no bind-scroll=: put it on a <scroll> or a <virtual>", e.name];
+  if ([p hasPrefix: @"!"] || !TRIsBindingPath(p)) return [NSString stringWithFormat: @"bind-scroll=\"%@\": use a key path", p];
+  return nil;
+}
+
 NSString *TRDragProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;

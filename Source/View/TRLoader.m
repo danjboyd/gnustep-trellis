@@ -34,6 +34,7 @@
 #import "TRMarkup+Internal.h"
 #import "TRBoxView+Internal.h"
 #import "TRLayoutAction.h"
+#import "TRSight.h"
 #import "TRContextMenu+Internal.h"
 #import "TRDrag+Internal.h"
 #import "TRFocus.h"
@@ -561,6 +562,12 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
       break;
     }
   [super scrollWheel: event];
+}
+
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  if (gTRSights && [self window] != nil) TRSightMoved(self);   /* nothing is in sight before that */
 }
 
 - (void)layoutContent
@@ -7201,7 +7208,18 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
     }
 
   /* layout-action= (0.17), on any element; scroll-action= on what scrolls. */
-  for (NSString *k in @[ @"layout-action", @"scroll-action" ])
+  NSString *sight = TRSightProblem(e);
+  if (sight)
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", sight);
+      return nil;
+    }
+  if (a[@"bind-scroll"] && gTRLoadOptions.dataContext != nil && TRBindingPathIsFixed(gTRLoadOptions.dataContext, a[@"bind-scroll"]))
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-scroll=: \"%@\" is one of the component's props, which nothing can write", a[@"bind-scroll"]);
+      return nil;
+    }
+  for (NSString *k in @[ @"layout-action", @"scroll-action", @"visible-action" ])
     {
       NSString *la = a[k];
       if (la == nil) continue;
@@ -7222,7 +7240,10 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
                                                 k, la, NSStringFromClass([owner class]), la);
           return nil;
         }
-      if (scroll) TRScrollActionSet((NSScrollView *)v, NSSelectorFromString(la), owner);
+      double margin = 0;
+      if (a[@"visible-margin"]) TRVisibleMargin(a[@"visible-margin"], &margin);
+      if ([k isEqualToString: @"visible-action"]) TRVisibleActionSet(v, e, NSSelectorFromString(la), owner, margin);
+      else if (scroll) TRScrollActionSet((NSScrollView *)v, NSSelectorFromString(la), owner);
       else TRLayoutActionSet(v, NSSelectorFromString(la), owner);
     }
 
@@ -7304,7 +7325,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (valueView != v)
         TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
     }
-  if (a[@"bind"] || [v isKindOfClass: [TRAsyncImageView class]] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+  if (a[@"bind"] || [v isKindOfClass: [TRAsyncImageView class]] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-scroll"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
       || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"] || [n isEqualToString: @"outline"]) && a[@"items"])
       || [n isEqualToString: @"nav-stack"])
     {
@@ -7314,7 +7335,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-invalid", @"bind-tooltip", @"bind-focus", @"format", @"items", @"key", @"template", @"bind-expanded", @"bind-path", @"bind-src"])
+      for (NSString *k in @[@"bind", @"bind-invalid", @"bind-tooltip", @"bind-focus", @"bind-scroll", @"format", @"items", @"key", @"template", @"bind-expanded", @"bind-path", @"bind-src"])
         if (a[k]) spec[k] = a[k];
       if (gTRLoadOptions.loadsRemoteImages) spec[@"remote-images"] = @YES;   /* for rows made from components */
       if (hiddenTest) spec[@"bind-hidden"] = hiddenTest;

@@ -3386,6 +3386,8 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
   /* Nodes can outlive the box (a caller may hold _node): their measure
      blocks must not reach the views. */
   for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;   /* weak-table ok: the values are strong */
+  _node->_sourceElement = nil;   /* they go with the view, not with its node */
+  _node->_sourceDocument = nil;
 #ifdef GNUSTEP
   /* libs-gui's -[NSView dealloc] doesn't release the identifier: let it go
      here, for this box and the controls it holds (a box under it does its
@@ -3628,6 +3630,8 @@ static NSString *TRResolveCodeVars(NSString *decls)
 }
 
 void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
+void TRSourceLeavesNode(NSView *v, TRNode *n);   /* TRLoader.m: the markup a view is from */
+void TRSourceJoinsNode(NSView *v, TRNode *n);
 - (void)didAddSubview:(NSView *)view
 {
   TRViewTreeChangedAt(self);
@@ -3657,6 +3661,7 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
       _departedKeyedFrames[key] = [NSValue valueWithRect: [view frame]];
     }
   TRNode *n = [self nodeForSubview: view];
+  if (n != nil && ![view isKindOfClass: [TRBoxView class]]) TRSourceLeavesNode(view, n);
   if (n != nil && n != _exchangeNode) [_node removeChild: n];
   [_signatures removeObjectForKey: view];
   TRTextMeasureCache *tc = [_textCaches objectForKey: view];
@@ -3804,6 +3809,7 @@ static NSInteger TRBoxOrder(id a, id b, void *order)
       if ([ident length]) n.identifier = ident;
     }
   if (reuse == nil) [_node addChild: n];
+  if (![view isKindOfClass: [TRBoxView class]]) TRSourceJoinsNode(view, n);
   if (declarations) [self setStyleDeclarations: declarations forSubview: view];
   else if (reuse == nil && [view isKindOfClass: [NSControl class]]
            && [TRMarkupDocument builtinCustomProperties][@"--tr-font-family"] != nil)

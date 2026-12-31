@@ -247,8 +247,8 @@ static NSDictionary *TRByName(NSArray<TRNamedView *> *list)
       [self stop];
       return NO;
     }
-  double k = MAX(0, MIN(1, TRTimingAt(_item->timing, MAX(0, t))));
-  _overlay->part = k;
+  double k = TRTimingAt(_item->timing, MAX(0, t));    /* a spring goes past the end */
+  _overlay->part = MAX(0, MIN(1, k));
   for (TRNamedPart *p in _overlay->parts)
     {
       [_overlay setNeedsDisplayInRect: NSUnionRect(p->now, p->patched)];
@@ -261,7 +261,7 @@ static NSDictionary *TRByName(NSArray<TRNamedView *> *list)
             {
               NSRect a = p->from, b = p->patched;
               p->now = NSMakeRect(a.origin.x + (b.origin.x - a.origin.x) * k, a.origin.y + (b.origin.y - a.origin.y) * k,
-                                  a.size.width + (b.size.width - a.size.width) * k, a.size.height + (b.size.height - a.size.height) * k);
+                                  MAX(0, a.size.width + (b.size.width - a.size.width) * k), MAX(0, a.size.height + (b.size.height - a.size.height) * k));
             }
         }
       else p->now = p->from;

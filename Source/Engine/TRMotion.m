@@ -23,8 +23,44 @@ static double TRBezierAxis(double a, double b, double s)
   return 3 * r * r * s * a + 3 * r * s * s * b + s * s * s;
 }
 
+/* ---- Springs ----
+   A mass on a damped spring, let go at 0 and drawn to 1: with a damping
+   ratio z = 1 - bounce, x'' = w^2 (1 - x) - 2 z w x'. The time is when it's
+   over: z w is such that a ten-thousandth of the way is left by then (a
+   thousandth with no bounce, which comes in slower), and that is given
+   out along the way, so it ends at 1. */
+#define TR_SPRING_DECAY 9.2335
+
+/* The way and the push at t, before what's left is given out. */
+static void TRSpring(double bounce, double t, double *way, double *push)
+{
+  double z = 1 - bounce, w = TR_SPRING_DECAY / z, fade = exp(-TR_SPRING_DECAY * t);
+  if (z > 0.9999)
+    {
+      *push = t * fade;
+      *way = 1 - fade * (1 + w * t);
+      return;
+    }
+  double wd = w * sqrt(1 - z * z);
+  *push = fade * sin(wd * t) / wd;
+  *way = 1 - fade * (cos(wd * t) + z * w / wd * sin(wd * t));
+}
+
+static double TRSpringAt(TRTiming f, double t, BOOL push)
+{
+  if (!(t > 0) || t >= 1) return push || !(t > 0) ? 0 : 1;
+  double way, speed, endWay, endSpeed;
+  TRSpring(f.bounce, t, &way, &speed);
+  TRSpring(f.bounce, 1, &endWay, &endSpeed);
+  double late = t * t * t * t;
+  return push ? speed - endSpeed * late : way + (1 - endWay) * late;
+}
+
+double TRTimingPush(TRTiming f, double t) { return f.spring != 0 ? TRSpringAt(f, t, YES) : 0; }
+
 double TRTimingAt(TRTiming f, double t)
 {
+  if (f.spring != 0) return TRSpringAt(f, t, NO);
   if (!(t > 0)) return 0;
   if (t >= 1) return 1;
   if (f.x1 == f.y1 && f.x2 == f.y2) return t;
@@ -66,6 +102,13 @@ BOOL TRTimingFromString(NSString *s, TRTiming *out)
     { @"ease-out", { 0, 0, 0.58, 1 } }, { @"ease-in-out", { 0.42, 0, 0.58, 1 } } };
   for (int i = 0; i < 5; i++)
     if ([s isEqualToString: named[i].name]) { if (out) *out = named[i].f; return YES; }
+  if ([s isEqualToString: @"-tr-spring"] || ([s hasPrefix: @"-tr-spring("] && [s hasSuffix: @")"]))
+    {
+      double b = 0;
+      if ([s length] > 10 && (!TRNumberIn([s substringWithRange: NSMakeRange(11, [s length] - 12)], &b) || b < 0 || b >= 1)) return NO;
+      if (out) *out = (TRTiming){ 0, 0, 0, 0, 1, b };
+      return YES;
+    }
   if (![s hasPrefix: @"cubic-bezier("] || ![s hasSuffix: @")"]) return NO;
   NSArray *p = [[s substringWithRange: NSMakeRange(13, [s length] - 14)] componentsSeparatedByString: @","];
   double v[4];

@@ -1690,18 +1690,21 @@ NSTimeInterval TRAnimationClock(void) { return TRAnimationNow(); }
 
 /* -tr-layout-transition: <time> [easing] | none. Returns the duration in
    seconds (0 = none), or -1 when the style doesn't say. */
+static int TREasingOf(TRTiming f);
 static double TRTransitionOf(TRStyle *st, int *easing)
 {
   NSString *v = st.otherDeclarations[@"-tr-layout-transition"];
   if (v == nil) return -1;
   double d = 0;
-  int e = 0;   /* 0 ease-out, 1 linear, 2 ease-in-out */
+  int e = 0;   /* 0 ease-out, 1 linear, 2 ease-in-out, or one of gTRCurves */
+  TRTiming f;
   for (NSString *tok in [v componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]])
     {
       if ([tok hasSuffix: @"ms"]) d = [tok doubleValue] / 1000.0;
       else if ([tok hasSuffix: @"s"]) d = [tok doubleValue];
       else if ([tok isEqualToString: @"linear"]) e = 1;
       else if ([tok isEqualToString: @"ease-in-out"] || [tok isEqualToString: @"ease"]) e = 2;
+      else if ([tok hasPrefix: @"-tr-spring"] && TRTimingFromString(tok, &f)) e = TREasingOf(f);
     }
   if (easing) *easing = e;
   return MAX(d, 0);
@@ -3248,10 +3251,12 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
     {
       NSView *v = a->view;
       if (v == nil) continue;
+      /* A curve that goes past its end: no less than nothing (gnustep-gui
+         sees to that itself, and says so each time). */
       NSRect f = NSMakeRect(a->from.origin.x + (a->to.origin.x - a->from.origin.x) * k,
                             a->from.origin.y + (a->to.origin.y - a->from.origin.y) * k,
-                            a->from.size.width + (a->to.size.width - a->from.size.width) * k,
-                            a->from.size.height + (a->to.size.height - a->from.size.height) * k);
+                            MAX(0, a->from.size.width + (a->to.size.width - a->from.size.width) * k),
+                            MAX(0, a->from.size.height + (a->to.size.height - a->from.size.height) * k));
       [v setFrame: f];
     }
   [self setNeedsDisplay: YES];
@@ -4236,6 +4241,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
               NSValue *was = a->view ? [began objectForKey: a->view] : nil;
               if (was == nil || !NSEqualRects([was rectValue], a->to)) { turned = NO; break; }
             }
+          if (_glide->timing.spring != 0) turned = NO;   /* all of its time, always */
           if (turned) _glidePart = turnedPart;
           duration = _glide->duration * _glidePart;
           delay = _glide->delay < 0 ? _glide->delay * _glidePart : _glide->delay;

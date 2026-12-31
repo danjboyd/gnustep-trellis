@@ -21,6 +21,7 @@ typedef struct {
   BOOL given;           /* by -animate:changes:, not the style */
   double from[4], to[4];        /* a colour: red, green, blue (times alpha), alpha; a transform: its scales and degrees */
   double back[4];               /* where a change of mind would go back to */
+  double speed[4];              /* a spring's at the start, a second */
   double part;                  /* 1, or how much of the way a turned one has */
   double start, duration;       /* start is after the delay */
   TRTiming timing;
@@ -149,7 +150,8 @@ static double TROutput(const TRRun *r, double clock)
 static void TRRunValue(const TRRun *r, double clock, double out[4])
 {
   double k = TROutput(r, clock);
-  for (int i = 0; i < 4; i++) out[i] = r->from[i] + (r->to[i] - r->from[i]) * k;
+  double push = r->duration > 0 ? TRTimingPush(r->timing, (clock - r->start) / r->duration) * r->duration : 0;
+  for (int i = 0; i < 4; i++) out[i] = r->from[i] + (r->to[i] - r->from[i]) * k + r->speed[i] * push;
 }
 
 - (BOOL)movesGiven
@@ -172,8 +174,17 @@ static void TRRunValue(const TRRun *r, double clock, double out[4])
       if (it == nil || !TRPartsOf(now, ch, to)) { r->on = NO; continue; }
       if (r->on && TRSameParts(r->to, to)) continue;   /* still on its way there */
       BOOL turned = NO;
-      double part = 1;
-      if (r->on)
+      double part = 1, speed[4] = { 0, 0, 0, 0 };
+      if (r->on && it->timing.spring != 0)
+        {
+          /* A spring goes on at the speed it's taken over at, in all of
+             its time, wherever it's sent. */
+          double soon = 0.0001, later[4];
+          TRRunValue(r, clock, was);
+          TRRunValue(r, clock + soon, later);
+          if (clock >= r->start) for (int i = 0; i < 4; i++) speed[i] = (later[i] - was[i]) / soon;
+        }
+      else if (r->on)
         {
           TRRunValue(r, clock, was);
           turned = TRSameParts(r->back, to);
@@ -185,7 +196,7 @@ static void TRRunValue(const TRRun *r, double clock, double out[4])
       for (int i = 0; i < 4; i++) back[i] = turned ? r->to[i] : was[i];
       r->on = YES;
       r->given = it == given;
-      for (int i = 0; i < 4; i++) { r->from[i] = was[i]; r->to[i] = to[i]; r->back[i] = back[i]; }
+      for (int i = 0; i < 4; i++) { r->from[i] = was[i]; r->to[i] = to[i]; r->back[i] = back[i]; r->speed[i] = speed[i]; }
       r->part = part;
       r->duration = it->duration * part;
       r->start = clock + (it->delay < 0 ? it->delay * part : it->delay);

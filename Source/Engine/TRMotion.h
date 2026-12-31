@@ -9,13 +9,17 @@
 
 #import <Foundation/Foundation.h>
 
-/* cubic-bezier(x1, y1, x2, y2). */
-typedef struct { double x1, y1, x2, y2; } TRTiming;
+/* cubic-bezier(x1, y1, x2, y2), or a spring (since 0.21) with a bounce from
+   0 (none) to below 1. All doubles: compared byte by byte. */
+typedef struct { double x1, y1, x2, y2; double spring, bounce; } TRTiming;
 
 /* The output (0 at 0, 1 at 1) for a part t of the time. */
 double TRTimingAt(TRTiming f, double t);
-/* linear, ease, ease-in, ease-out, ease-in-out or cubic-bezier(); NO for
-   anything else. */
+/* What a speed at the start adds, at a part t of the time: of a spring,
+   times the speed (per the whole time). 0 at both ends, and for a curve. */
+double TRTimingPush(TRTiming f, double t);
+/* linear, ease, ease-in, ease-out, ease-in-out, cubic-bezier(), -tr-spring
+   or -tr-spring(bounce); NO for anything else. */
 BOOL TRTimingFromString(NSString *s, TRTiming *out);
 
 /* One entry of a transition list. */

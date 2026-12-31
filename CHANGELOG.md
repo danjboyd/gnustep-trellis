@@ -6,6 +6,8 @@ version may change the API listed in docs/api.md, and says so here.
 ## Unreleased (0.21)
 
 - **Added:** `transform: rotate(5deg) scale(1.05)` with `transform-origin`, in styles, `transition`, `@keyframes`, `@starting-style` and `-animate:changes:completion:`. It's paint only: the layout, the mouse and the keyboard go by where the view is. A view with one is drawn above all the others in its tree; lint `transform-covers` says when that covers a later sibling. docs/agents.md section 5. Test transform.
+- **Added:** `-tr-spring` and `-tr-spring(0.3)` wherever a curve goes: `transition`, `animation`, `-animate:changes:completion:`, `-tr-layout-transition` and the packs' `--tr-motion-curve`. The number is the bounce. The time written is when it's over. A painted value sent elsewhere on its way keeps its speed. docs/agents.md section 5. Test spring.
+- **Changed:** in `-animate:changes:completion:`, a `cubic-bezier()` that goes past its end now does so for a view that grows into another by `view-transition-name`. It stopped at the end before.
 
 ## Unreleased (0.20)
 

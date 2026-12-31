@@ -511,6 +511,15 @@ font has one (nothing otherwise); in runs it slants if there is none.
     content is laid out once, at the final size, not at every step.
   - Curves: `ease` (when none is named), `linear`, `ease-in`, `ease-out`,
     `ease-in-out`, `cubic-bezier()`. A second time is the delay. `all` works.
+  - **Springs** (since 0.21): `-tr-spring`, or `-tr-spring(0.3)` with a
+    bounce from 0 to below 1, wherever a curve goes:
+    `transition: transform 500ms -tr-spring(0.3)`. The time is when it's
+    over, and most of the way is behind it long before, so give it about
+    twice an `ease-out`'s. A painted value (`transform`, `opacity`, a colour)
+    sent elsewhere on its way keeps its speed, and takes all of its time
+    again; a glide starts again from rest. Colours and opacity can't go past
+    their ends, so a bounce shows on `transform` and sizes. 0.2 to 0.4 is
+    lively; more is a toy.
   - Turned back halfway (the pointer leaves), it starts from where it is and
     takes only as long as it had come.
   - **`@starting-style`:** where a view starts from when it comes (an `<if>`,

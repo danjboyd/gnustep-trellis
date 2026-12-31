@@ -1,0 +1,1 @@
+<column><style>.a { transition: transform 500ms -tr-spring(0.3), opacity 200ms -tr-spring; } .a:hover { transform: scale(1.1); }</style><box class="a"/></column>

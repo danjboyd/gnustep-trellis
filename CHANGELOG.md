@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.8 (unreleased)
+
+- **Fixed (mail-client):** `-tr_setRoleValues:` dropped the role element's own style: what its `style=` and the document's rules for its classes had set went back to the pack's at the first change, and a class set from code later started from the look before the change. The element's own now stays over the pack's look, as at load. Test role-prop-layout.
+
 ## 0.14.6 (2026-12-31)
 
 - **Fixed (GNUstep, aimanager; since 0.14.5):** a label an app made selectable (`setSelectable: YES`) ran out of stack when the focus left it with its text selected. 0.14.5's change to drop an emptied label's text asked the cell for its `-stringValue`, which, while the label has its field editor, has the control validate and set the value again. The setters now say whether the value is empty. Test selectable-label.

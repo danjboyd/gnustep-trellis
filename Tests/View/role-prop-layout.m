@@ -1,11 +1,13 @@
 /* A role prop that only changes how the role is painted (a row selected:
    its colours) asks for no layout. One that changes its size still does,
    and a container condition matched at the last layout goes on applying.
-   Prints ROLEPROPLAYOUT OK. */
+   The element's own style stays over the pack's look. Prints ROLEPROPLAYOUT OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
+#import "TRNode.h"
+#import "TRStyle.h"
 
 static int gFail = 0;
 static void Expect(NSString *what, BOOL ok)
@@ -100,6 +102,28 @@ int main(void)
       root = Load(&row);
       [row tr_setRoleValue: @"yes" forProp: @"selected"];
       Expect(@"only a larger title: a layout is pending", [root needsTrellisLayout]);
+
+      /* The element's own style, over the pack's look, after a prop too. */
+      UsePack(@".lr { align-items: center; } .lr-yes { background-color: #003366; min-height: 40px; }");
+      NSError *err = nil;
+      root = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+        @"<column><list-row id=\"r\" class=\"msg\" style=\"padding-left: 21px\" no-outlet=\"yes\" title=\"One\" meta=\"9:13\"/></column>"
+        @"<style>.msg { align-items: flex-start; } .tall { min-height: 77px; }</style>" name: @"own.trellis" error: &err] owner: nil options: nil error: &err];
+      row = (TRBoxView *)[TRLoader viewWithIdentifier: @"r" inView: root];
+      [root setFrame: NSMakeRect(0, 0, 400, 100)];
+      [root layoutTrellis];
+      TRNode *(^node)(void) = ^{ return [(TRBoxView *)[row superview] nodeForSubview: row]; };
+      Expect(@"at load: the rule's and the style='s", node().style.alignItems == TRAlignFlexStart && NSMinX([Title(row) frame]) == 21);
+      [row tr_setRoleValue: @"yes" forProp: @"selected"];
+      [root layoutTrellisIfNeeded];
+      Expect(@"after a prop: both stay", node().style.alignItems == TRAlignFlexStart && NSMinX([Title(row) frame]) == 21);
+      Expect(@"...with the pack's new look under them", NSHeight([row frame]) == 40);
+      [root setTrellisClass: @"tall" enabled: YES forSubview: row];
+      [root layoutTrellisIfNeeded];
+      Expect(@"a class set afterwards applies", NSHeight([row frame]) == 77);
+      [root setTrellisClass: @"tall" enabled: NO forSubview: row];
+      [root layoutTrellisIfNeeded];
+      Expect(@"...and, taken away, leaves the selected look, not the first one", NSHeight([row frame]) == 40);
 
       [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
       printf("ROLEPROPLAYOUT %s\n", gFail ? "FAIL" : "OK");

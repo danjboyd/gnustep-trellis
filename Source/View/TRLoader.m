@@ -7347,12 +7347,32 @@ static NSString *TRThemeTokensKey(void)
 #endif
 }
 
+/* The theme's tokens as last set here, and what the app had set over
+   them: its own names, and --tr- ones it gave another value. */
+static NSDictionary *gTRThemeTokensSet, *gTRAppTokens;
+
+/* What the app has set with +setBuiltinCustomProperties:. It may have
+   started from a copy of what was there, so a value that is Trellis's
+   (the last theme's, or the default) isn't the app's. */
+static NSDictionary *TRAppTokensNow(NSDictionary *defaults)
+{
+  NSDictionary *now = [TRMarkupDocument builtinCustomProperties];
+  NSMutableDictionary *app = [NSMutableDictionary dictionary];
+  for (NSString *k in now)
+    {
+      NSString *v = now[k];
+      if ([v isEqual: gTRAppTokens[k]] || (![v isEqual: gTRThemeTokensSet[k]] && ![v isEqual: defaults[k]])) app[k] = v;
+    }
+  return app;
+}
+
 void TRUpdateThemeTokens(void)
 {
   NSString *key = TRThemeTokensKey();
   if (gTRThemeTokensKey != nil && [key isEqualToString: gTRThemeTokensKey]) return;
   gTRThemeTokensKey = key;
   NSMutableDictionary *t = [[TRMarkupDocument defaultBuiltinCustomProperties] mutableCopy];
+  NSDictionary *app = TRAppTokensNow(t);   /* before a pack loads: that sets them for a while */
   t[@"--tr-font-size"] = TRPxString([NSFont systemFontSize]);
   t[@"--tr-small-font-size"] = TRPxString([NSFont smallSystemFontSize]);
   t[@"--tr-label-font-size"] = TRPxString([NSFont labelFontSize]);
@@ -7377,6 +7397,10 @@ void TRUpdateThemeTokens(void)
   /* Before the tokens (whose change drops the cached cascades): @layer
      defaults yields to the new pack's tokens. */
   [TRMarkupDocument setThemeTokenNames: [NSSet setWithArray: [packTokens allKeys]]];
+  gTRThemeTokensSet = [t copy];
+  [TRMarkupDocument tr_setThemeTokens: gTRThemeTokensSet];
+  [t addEntriesFromDictionary: app];
+  gTRAppTokens = app;
   [TRMarkupDocument setBuiltinCustomProperties: t];
 }
 

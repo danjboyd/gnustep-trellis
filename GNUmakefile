@@ -489,6 +489,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-border.m -o obj/gui-tests/scroll-border $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/launch-focus.m -o obj/gui-tests/launch-focus $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hide-show.m -o obj/gui-tests/hide-show $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/app-properties.m -o obj/gui-tests/app-properties $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-return.m -o obj/gui-tests/textarea-return $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-button.m -o obj/gui-tests/menu-button $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popup-narrow.m -o obj/gui-tests/popup-narrow $(GUI_TEST_LIBS)
@@ -1005,6 +1006,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/launch-focus.log | grep -E "^FAIL|LAUNCHFOCUS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/hide-show > obj/gui-tests/hide-show.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/hide-show.log | grep -E "^FAIL|HIDESHOW"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/app-properties > obj/gui-tests/app-properties.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/app-properties.log | grep -E "^FAIL|APPPROPERTIES"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-return > obj/gui-tests/textarea-return.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/textarea-return.log | grep -E "^FAIL|TEXTAREARETURN"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border > obj/gui-tests/scroll-border.log 2>&1 || status=1; \

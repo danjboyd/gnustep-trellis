@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.6 (unreleased)
+
+- **Fixed (GNUstep, password-manager):** Up and Down on a closed `<popup>` moved the hidden menu's highlight, so the keys seemed dead. They open it now, as Space does, with the current item highlighted; nothing changes until an item is chosen, and Escape closes it. While it's open the arrows pass over separators and disabled items, and Home and End work, as in a `kind="menu"` button. Test popup-arrows.
+
 ## 0.14.4 (2026-12-31)
 
 - **Faster (GNUstep, aimanager-chat; since v0.13.4):** a resize step of a long `<scroll scrollbar="auto">` under a theme with always-shown scroll bars laid its content out six times: at each layout once for nothing, once at the full width to see whether the bar is needed, and once beside it. It is three now: the first is gone, and the answer is kept while the content, the scroll's size and the containers around it are the same. 300 chat entries: 91 ms a step before, 73 now, 65 with `scrollbar="always"`. When the bar shows hasn't changed. Tests speed-ids (auto against always) and scroll-overlay (step by step over the fit line, in both directions).

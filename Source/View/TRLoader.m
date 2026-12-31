@@ -4119,9 +4119,34 @@ static void TRAlignEntryRowLabels(NSView *group)
   [super keyDown: ev];
   /* Opened from the keyboard: the first item is highlighted, as GTK and
      WinUI do (libs-gui keeps the last chosen one). */
-  if (!open && [[mv window] isVisible])
+  if (!open && [self pullsDown] && [[mv window] isVisible])
     for (NSInteger j = 0; j < [self numberOfItems]; j++)
       if ([self tr_choosable: j]) { [mv setHighlightedItemIndex: j]; break; }
+}
+#endif
+@end
+
+/* A <popup>. Up and Down open it, like Space, with the current item
+   highlighted: libs-gui moved the hidden menu's highlight and showed
+   nothing. Nothing changes until an item is chosen. */
+@interface TRPopUpButton : TRMenuButton
+@end
+@implementation TRPopUpButton
+#ifdef GNUSTEP
+- (void)keyDown:(NSEvent *)ev
+{
+  NSString *cs = [ev charactersIgnoringModifiers];
+  unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
+  NSMenuView *mv = (NSMenuView *)[[self menu] menuRepresentation];
+  if (![[mv window] isVisible] && (c == NSUpArrowFunctionKey || c == NSDownArrowFunctionKey || c == ' '))
+    {
+      if (![self isEnabled]) return;
+      if ([self numberOfItems] == 0) { NSBeep(); return; }
+      [[self cell] attachPopUpWithFrame: [self bounds] inView: self];
+      [mv setHighlightedItemIndex: [self indexOfSelectedItem]];
+      return;
+    }
+  [super keyDown: ev];
 }
 #endif
 @end
@@ -6288,7 +6313,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
   else if ([n isEqualToString: @"popup"])
     {
-      NSPopUpButton *p = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10) pullsDown: NO];
+      NSPopUpButton *p = [[TRPopUpButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10) pullsDown: NO];
 #ifdef GNUSTEP
       [p setCell: [[TRPopUpButtonCell alloc] initTextCell: @"" pullsDown: NO]];
 #endif

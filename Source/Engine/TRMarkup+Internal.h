@@ -48,6 +48,9 @@ TR_ASSUME_NONNULL_BEGIN
 /* Forget the custom properties worked out per element, after an
    element's classes changed. */
 - (void)tr_forgetCachedStyles;
+/* A style compiled for a template's copies holds for one generation. */
+- (NSUInteger)tr_styleGeneration;
+- (void)tr_compiledStylesChanged;
 @end
 
 /* @layer defaults (0.14): YES when the active pack's kind for an

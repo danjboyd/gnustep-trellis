@@ -349,6 +349,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSString *_owner;
   NSError *_error;
   NSMapTable *_customCache;        /* element -> resolved custom properties */
+  NSUInteger _styleGeneration;     /* goes up when styles compiled from it are out of date */
   NSDictionary *_customCacheTokens;   /* ...made under these built-in tokens */
   NSString *_cascadeKey;           /* a copy: its values in the attributes styles read (nil: not shared) */
   /* Rules by their rightmost compound's id, first class or type, so an
@@ -1605,6 +1606,9 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
 @end
 
 @implementation TRMarkupDocument (TRInternalClasses)
+- (NSUInteger)tr_styleGeneration { return _styleGeneration; }
+- (void)tr_compiledStylesChanged { _styleGeneration++; }
+
 - (void)tr_forgetCachedStyles
 {
   [_customCache removeAllObjects];

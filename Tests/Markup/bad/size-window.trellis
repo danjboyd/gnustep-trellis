@@ -1,0 +1,2 @@
+<!-- expect: error [size-window] size-window= goes on the document's root element -->
+<column><row size-window="height"><label>Name</label></row></column>

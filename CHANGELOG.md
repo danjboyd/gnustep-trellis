@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.22)
 
+- **Added (cocoaterminal):** `size-window="height"` on the document's root element, or `TRBoxView.sizesWindowHeight`: the window is as tall as its content, and follows it with the top edge kept. It waits while the size is being dragged. Test size-window.
 - **Added (aimanager-next):** `+[TRContextMenu openMenu:fromView:]` and `+openMenu:atPoint:inView:` open a menu from code: below, or above when there's no room, whole on the screen, and worked by keys. `+menuWithIdentifier:forView:owner:argument:` makes one from a `<menu>`. Test open-menu.
 - **Changed:** the context menu a key opens stays whole on the screen too, and a `<menu>` that no element names is held to the page's allowed actions when it's loaded.
 - **Added (aimanager-next, mail-client):** `visible-action="loadMore:"` on any element: the owner hears when it comes into sight in its `<scroll>`, `<virtual>`, `<table>` or `<outline>`, once until it has left it again. `visible-margin="400px"` counts it sooner. Test visible-action.

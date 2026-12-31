@@ -1514,6 +1514,15 @@ NSString *TRSightProblem(TRMarkupElement *e)
   return nil;
 }
 
+NSString *TRSizeWindowProblem(TRMarkupElement *e)
+{
+  NSString *v = e.attributes[@"size-window"];
+  if (v == nil) return nil;
+  if (e.parent != nil) return @"size-window= goes on the document's root element";
+  if (![v isEqualToString: @"height"]) return [NSString stringWithFormat: @"size-window=\"%@\": use \"height\"", v];
+  return nil;
+}
+
 NSString *TRDragProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;

@@ -6,6 +6,7 @@
 
 #import "TRMotion.h"
 #import "TRStyle+Internal.h"
+#import "TRRecentCache+Internal.h"
 #import "TRNode.h"
 #import "TRGrid.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
@@ -177,110 +178,115 @@ static double TRMathEvalNode(const TRMathNode *m, double ref)
     }
 }
 
-/* Interned expressions: a TRValue of unit TRUnitMath holds an index into
-   this table. Entries never move (chunks of 256), and one is freed only
-   with the last style that has it, so a lookup needs no lock; the source
-   text is kept for serialisation. */
+/* Expressions: a TRValue of unit TRUnitMath holds an index into this
+   table. An entry is shared by all values of the same text and held by the
+   styles that have one (-_holdMath:); it goes with the last of them, and
+   its index is used again. Entries never move (chunks of 256), so a
+   lookup, which is always for a style that's there, needs no lock. The
+   source text is kept for serialisation. */
 #define TR_MATH_CHUNK 256
 #define TR_MATH_CHUNKS 1024
-typedef struct { TRMathNode *node; char *src; BOOL own; } TRMathEntry;
+typedef struct { TRMathNode *node; char *src; } TRMathEntry;
 static TRMathEntry *TRMathTable[TR_MATH_CHUNKS];
-static int TRMathCount = 0;
-static NSMutableIndexSet *gTRMathFree;   /* slots given back, below TRMathCount */
+static int TRMathCount = 0;                    /* the highest index there has been, and one */
+static NSMutableIndexSet *gTRMathFree;         /* those below it that are free */
 
-/* The slots of one style's expressions with container units in them: their
-   text is another for every size of the container, so they aren't shared by
-   text, and go with the style and its copies. */
-@interface TRMathSlots : NSObject
+@interface TRMathHold : NSObject
 {
 @public
-  NSMutableIndexSet *_slots;
+  int index;
 }
 @end
-@implementation TRMathSlots
+static NSMapTable<NSString *, TRMathHold *> *gTRMathByText;   /* holds weakly */
+
+@implementation TRMathHold
 - (void)dealloc
 {
-  if (_slots == nil) return;
   @synchronized ([TRStyle class])
     {
-      [_slots enumerateIndexesUsingBlock: ^(NSUInteger i, BOOL *stop) {
-        TRMathEntry *e = &TRMathTable[i / TR_MATH_CHUNK][i % TR_MATH_CHUNK];
-        TRMathFree(e->node);
-        free(e->src);
-        e->node = NULL;
-        e->src = NULL;
-      }];
+      TRMathEntry *e = &TRMathTable[index / TR_MATH_CHUNK][index % TR_MATH_CHUNK];
+      NSString *text = [NSString stringWithUTF8String: e->src];
+      /* The text may have another entry by now. */
+      if ([gTRMathByText objectForKey: text] == nil) [gTRMathByText removeObjectForKey: text];
+      TRMathFree(e->node);
+      free(e->src);
+      e->node = NULL;
+      e->src = NULL;
       if (gTRMathFree == nil) gTRMathFree = [NSMutableIndexSet indexSet];
-      [gTRMathFree addIndexes: _slots];
+      [gTRMathFree addIndex: (NSUInteger)index];
     }
 }
 @end
-/* Where the declaration being set on this thread puts its expressions;
-   nil: shared by text. */
-static __thread __unsafe_unretained TRMathSlots *gTRMathSlots;
+
+/* The holds of what's parsed on this thread, for the style being set. */
+static __thread __unsafe_unretained NSMutableArray<TRMathHold *> *gTRMathNew;
+
+/* A hold for good: for a value outside any style. */
+static void TRMathPin(TRMathHold *h)
+{
+  static NSMutableSet *pinned;
+  @synchronized ([TRStyle class])
+    {
+      if (pinned == nil) pinned = [NSMutableSet set];
+      [pinned addObject: h];
+    }
+}
 
 int TRMathSlotsInUse(void)
 {
   @synchronized ([TRStyle class]) { return TRMathCount - (int)[gTRMathFree count]; }
 }
 
-static int TRMathIntern(TRMathNode *node, NSString *src, BOOL *owned)
+int TRMathTextsKnown(void)
 {
-  const char *s = [src UTF8String];
-  int idx = -1;
-  *owned = NO;
+  @synchronized ([TRStyle class]) { return (int)[[[gTRMathByText keyEnumerator] allObjects] count]; }
+}
+
+/* Takes the node, or frees it when the text has an entry. -1: no room. */
+static int TRMathIntern(TRMathNode *node, NSString *src)
+{
+  TRMathHold *h = nil;
   @synchronized ([TRStyle class])
     {
-      for (int i = 0; gTRMathSlots == nil && i < TRMathCount; i++)
+      if (gTRMathByText == nil) gTRMathByText = [NSMapTable strongToWeakObjectsMapTable];
+      h = [gTRMathByText objectForKey: src];
+      if (h != nil) TRMathFree(node);
+      else
         {
-          TRMathEntry *e = &TRMathTable[i / TR_MATH_CHUNK][i % TR_MATH_CHUNK];
-          if (!e->own && e->src && strcmp(e->src, s) == 0) { idx = i; break; }
-        }
-      NSUInteger freed = idx < 0 && gTRMathFree ? [gTRMathFree firstIndex] : NSNotFound;
-      if (freed != NSNotFound)
-        {
-          [gTRMathFree removeIndex: freed];
-          idx = (int)freed;
-          TRMathEntry *e = &TRMathTable[idx / TR_MATH_CHUNK][idx % TR_MATH_CHUNK];
-          e->node = node;
-          e->src = strdup(s);
-          e->own = gTRMathSlots != nil;
-          *owned = YES;
-        }
-      else if (idx < 0 && TRMathCount < TR_MATH_CHUNK * TR_MATH_CHUNKS)
-        {
-          idx = TRMathCount;
+          NSUInteger freed = gTRMathFree ? [gTRMathFree firstIndex] : NSNotFound;
+          int idx = freed != NSNotFound ? (int)freed : TRMathCount;
+          if (idx >= TR_MATH_CHUNK * TR_MATH_CHUNKS) { TRMathFree(node); return -1; }
           if (!TRMathTable[idx / TR_MATH_CHUNK])
             TRMathTable[idx / TR_MATH_CHUNK] = calloc(TR_MATH_CHUNK, sizeof(TRMathEntry));
           TRMathEntry *e = &TRMathTable[idx / TR_MATH_CHUNK][idx % TR_MATH_CHUNK];
           e->node = node;
-          e->src = strdup(s);
-          e->own = gTRMathSlots != nil;
-          *owned = YES;
+          e->src = strdup([src UTF8String]);
+          if (freed != NSNotFound) [gTRMathFree removeIndex: freed];
           /* Publish the entry before the count that makes it visible:
              readers (TRMathEval) don't take the lock. */
-          __atomic_store_n(&TRMathCount, TRMathCount + 1, __ATOMIC_RELEASE);
-        }
-      if (idx >= 0 && gTRMathSlots)
-        {
-          if (gTRMathSlots->_slots == nil) gTRMathSlots->_slots = [NSMutableIndexSet indexSet];
-          [gTRMathSlots->_slots addIndex: (NSUInteger)idx];
+          else __atomic_store_n(&TRMathCount, idx + 1, __ATOMIC_RELEASE);
+          h = [TRMathHold new];
+          h->index = idx;
+          [gTRMathByText setObject: h forKey: src];
         }
     }
-  return idx;
+  if (gTRMathNew) [gTRMathNew addObject: h]; else TRMathPin(h);
+  return h->index;
 }
 
 TRFloat TRMathEval(int index, TRFloat ref)
 {
   if (index < 0 || index >= __atomic_load_n(&TRMathCount, __ATOMIC_ACQUIRE) || isnan(ref))
     return (TRFloat)NAN;
-  return (TRFloat)TRMathEvalNode(TRMathTable[index / TR_MATH_CHUNK][index % TR_MATH_CHUNK].node, ref);
+  const TRMathNode *m = TRMathTable[index / TR_MATH_CHUNK][index % TR_MATH_CHUNK].node;
+  return m ? (TRFloat)TRMathEvalNode(m, ref) : (TRFloat)NAN;
 }
 
 static NSString *TRMathSource(int index)
 {
   if (index < 0 || index >= __atomic_load_n(&TRMathCount, __ATOMIC_ACQUIRE)) return @"";
-  return [NSString stringWithUTF8String: TRMathTable[index / TR_MATH_CHUNK][index % TR_MATH_CHUNK].src];
+  const char *src = TRMathTable[index / TR_MATH_CHUNK][index % TR_MATH_CHUNK].src;
+  return src ? [NSString stringWithUTF8String: src] : @"";
 }
 
 static void TRCalcSkip(const char *s, size_t *i) { while (s[*i] == ' ' || s[*i] == '\t' || s[*i] == '\n') (*i)++; }
@@ -508,9 +514,7 @@ static BOOL TRParseCalc(NSString *t, TRValue *out)
                         componentsJoinedByString: @" "];
       while ([src rangeOfString: @"  "].location != NSNotFound)
         src = [src stringByReplacingOccurrencesOfString: @"  " withString: @" "];
-      BOOL owned;
-      int idx = TRMathIntern(r.node, src, &owned);
-      if (!owned) TRCalcDrop(&r);
+      int idx = TRMathIntern(r.node, src);
       if (idx < 0) return NO;
       TRValue v = { idx, TRUnitMath, 0 };
       *out = v;
@@ -572,12 +576,12 @@ static BOOL TRParseLength(NSString *tok, TRValue *out, BOOL allowAuto, BOOL allo
 BOOL TRLengthNow(NSString *text, TRFloat whole, TRFloat *out)
 {
   /* Not kept: its px are another every time. */
-  __attribute__((objc_precise_lifetime)) TRMathSlots *mine = [TRMathSlots new];
-  __unsafe_unretained TRMathSlots *was = gTRMathSlots;
-  gTRMathSlots = mine;
+  __attribute__((objc_precise_lifetime)) NSMutableArray *mine = [NSMutableArray array];
+  __unsafe_unretained NSMutableArray *was = gTRMathNew;
+  gTRMathNew = mine;
   TRValue v;
   BOOL ok = TRParseLength([text stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]], &v, NO, NO);
-  gTRMathSlots = was;
+  gTRMathNew = was;
   if (ok) *out = v.unit == TRUnitPoint ? v.value : TRValueAt(v, whole);
   return ok;
 }
@@ -764,6 +768,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
 @implementation TRStyle
 {
   NSMutableDictionary<NSString *, NSString *> *_other;
+  NSArray<TRMathHold *> *_math; /* the expressions its values have */
   NSDictionary<NSString *, NSString *> *_otherSnapshot;   /* -otherDeclarations' copy until the next change */
   /* Logical sides (margin-inline-start and so on) map to different
      physical edges in a right-to-left box. _s holds the edges as mapped
@@ -772,7 +777,6 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
      order decides between a logical and a physical side as in CSS. */
   BOOL _hasLogical, _mapRTL, _rtlValid;
   BOOL _touched;                /* anything set since -init (see -applyDeclarations:) */
-  TRMathSlots *_mathSlots;      /* of the declarations in _written, as they are now */
   BOOL _writing;                /* in a declaration that is kept as written, or in one again */
   TRValue _rtlEdges[4][4];      /* margin, padding, border, inset */
   TRStyleStorage _rtlS;         /* _s with _rtlEdges; built on demand */
@@ -819,6 +823,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   TRStyle *c = [[[self class] allocWithZone: zone] init];
   c->_s = _s;
   c->_other = [_other mutableCopy];
+  c->_math = _math;
   c->_gridTemplateColumns = _gridTemplateColumns;
   c->_gridTemplateRows = _gridTemplateRows;
   c->_gridAutoColumns = _gridAutoColumns;
@@ -832,7 +837,6 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   memcpy(c->_rtlEdges, _rtlEdges, sizeof _rtlEdges);
   c->_touched = _touched;   /* a copy of a set style isn't fresh */
   c->_written = [_written mutableCopy];
-  c->_mathSlots = _mathSlots;
   c->_anchor = _anchor;
   c->_cqWidth = _cqWidth;
   c->_cqHeight = _cqHeight;
@@ -897,12 +901,13 @@ const TRStyleStorage *TRStyleStorageForDirection(TRStyle *st, TRDirection dir)
    component made 300 times (cardtable's cards) parsed its declarations
    300 times. Only a style nothing has been set on can take a cached
    result, which is then exactly what parsing would have made. */
-static NSCache *gTRFreshStyles;
+static TRRecentCache *gTRFreshStyles;
 
 - (void)tr_adoptStateOf:(TRStyle *)o
 {
   _s = o->_s;
   _other = [o->_other mutableCopy];
+  _math = o->_math;
   _otherSnapshot = nil;
   _gridTemplateColumns = o->_gridTemplateColumns;
   _gridTemplateRows = o->_gridTemplateRows;
@@ -916,7 +921,6 @@ static NSCache *gTRFreshStyles;
   _hasLogical = o->_hasLogical;
   memcpy(_rtlEdges, o->_rtlEdges, sizeof _rtlEdges);
   _written = [o->_written mutableCopy];
-  _mathSlots = o->_mathSlots;
   _anchor = o->_anchor;
   if (_written && (_cqWidth != o->_cqWidth || _cqHeight != o->_cqHeight))
     [self tr_resolveForContainerWidth: _cqWidth height: _cqHeight];
@@ -928,7 +932,7 @@ static NSCache *gTRFreshStyles;
   if (fresh)
     {
       static dispatch_once_t once;
-      dispatch_once(&once, ^{ gTRFreshStyles = [NSCache new]; [gTRFreshStyles setCountLimit: 512]; });
+      dispatch_once(&once, ^{ gTRFreshStyles = [[TRRecentCache alloc] initWithLimit: 512]; });
       TRStyle *parsed = [gTRFreshStyles objectForKey: declarations];
       if (parsed != nil)
         {
@@ -1014,15 +1018,41 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
   _cqWidth = width;
   _cqHeight = height;
   _writing = YES;
-  /* The old ones go once nothing of this style has them. */
-  __attribute__((objc_precise_lifetime)) TRMathSlots *was = _mathSlots;
-  _mathSlots = [TRMathSlots new];
-  gTRMathSlots = _mathSlots;
   for (NSArray *d in _written)
     [self tr_setCSSValue: TRWithoutContainerUnits(d[1], width, height) forProperty: d[0] error: NULL];
-  gTRMathSlots = nil;
   _writing = NO;
   [self changed];
+}
+
+/* What was parsed for one of its values, with what it had: those that a
+   value still has. */
+- (void)_holdMath:(NSArray<TRMathHold *> *)parsed
+{
+  TRValue all[42];
+  int n = 0;
+  const TRValue own[9] = { _s.flexBasis, _s.width, _s.height, _s.minWidth, _s.minHeight, _s.maxWidth, _s.maxHeight, _s.rowGap, _s.columnGap };
+  for (int i = 0; i < 9; i++) all[n++] = own[i];
+  TRValue ltr[4][4];
+  TRGetEdges(&_s, ltr);
+  for (int i = 0; i < 16; i++) { all[n++] = ltr[i / 4][i % 4]; all[n++] = _rtlEdges[i / 4][i % 4]; }
+  NSMutableArray *keep = [NSMutableArray array];
+  for (NSArray *some in @[ _math ?: @[], parsed ])
+    for (TRMathHold *h in some)
+      for (int i = 0; i < n; i++)
+        if (all[i].unit == TRUnitMath && (int)all[i].value == h->index)
+          {
+            if ([keep indexOfObjectIdenticalTo: h] == NSNotFound) [keep addObject: h];
+            break;
+          }
+  _math = [keep count] ? keep : nil;
+}
+
+/* A value read from outside may outlive the style. */
+- (TRValue)_given:(TRValue)v
+{
+  if (v.unit == TRUnitMath)
+    for (TRMathHold *h in _math) if (h->index == (int)v.value) TRMathPin(h);
+  return v;
 }
 
 - (BOOL)setCSSValue:(id)value forProperty:(NSString *)property error:(NSError **)error
@@ -1030,10 +1060,7 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
   id px = !_writing && [value isKindOfClass: [NSString class]] ? TRWithoutContainerUnits(value, _cqWidth, _cqHeight) : value;
   if (_writing || (px == value && _written == nil)) return [self tr_setCSSValue: value forProperty: property error: error];
   _writing = YES;
-  if (_mathSlots == nil) _mathSlots = [TRMathSlots new];
-  gTRMathSlots = _mathSlots;
   BOOL ok = [self tr_setCSSValue: px forProperty: property error: error];
-  gTRMathSlots = nil;
   _writing = NO;
   if (!ok) return NO;
   /* What's said after one counts over it, so it's kept too. */
@@ -1068,6 +1095,8 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
       TRGetEdges(&_s, _rtlEdges);
       _hasLogical = YES;
     }
+  NSMutableArray *math = [sv rangeOfString: @"("].location != NSNotFound ? [NSMutableArray array] : nil;
+  gTRMathNew = math;
   BOOL ok = YES;
   if (edges && _hasLogical)
     {
@@ -1087,6 +1116,8 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
       _otherSnapshot = nil;
     }
   if (ok) ok = [self _set: p value: value string: sv];
+  gTRMathNew = nil;
+  if ([math count]) [self _holdMath: math];
   if (!ok)
     {
       if (error)
@@ -1639,6 +1670,9 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
 /* ------------------------------------------------------------------ */
 #pragma mark Typed accessors
 
+#define VALUE_ACCESSOR(GETTER, SETTER, FIELD) \
+  - (TRValue)GETTER { return [self _given: _s.FIELD]; } \
+  - (void)SETTER:(TRValue)v { _s.FIELD = v; [self changed]; }
 #define ACCESSOR(TYPE, GETTER, SETTER, FIELD) \
   - (TYPE)GETTER { return _s.FIELD; } \
   - (void)SETTER:(TYPE)v { _s.FIELD = v; [self changed]; }
@@ -1656,30 +1690,31 @@ ACCESSOR(TROverflow, overflow, setOverflow, overflow)
 ACCESSOR(TRBoxSizing, boxSizing, setBoxSizing, boxSizing)
 ACCESSOR(TRFloat, flexGrow, setFlexGrow, flexGrow)
 ACCESSOR(TRFloat, flexShrink, setFlexShrink, flexShrink)
-ACCESSOR(TRValue, flexBasis, setFlexBasis, flexBasis)
-ACCESSOR(TRValue, width, setWidth, width)
-ACCESSOR(TRValue, height, setHeight, height)
-ACCESSOR(TRValue, minWidth, setMinWidth, minWidth)
-ACCESSOR(TRValue, minHeight, setMinHeight, minHeight)
-ACCESSOR(TRValue, maxWidth, setMaxWidth, maxWidth)
-ACCESSOR(TRValue, maxHeight, setMaxHeight, maxHeight)
+VALUE_ACCESSOR(flexBasis, setFlexBasis, flexBasis)
+VALUE_ACCESSOR(width, setWidth, width)
+VALUE_ACCESSOR(height, setHeight, height)
+VALUE_ACCESSOR(minWidth, setMinWidth, minWidth)
+VALUE_ACCESSOR(minHeight, setMinHeight, minHeight)
+VALUE_ACCESSOR(maxWidth, setMaxWidth, maxWidth)
+VALUE_ACCESSOR(maxHeight, setMaxHeight, maxHeight)
 ACCESSOR(TRFloat, aspectRatio, setAspectRatio, aspectRatio)
 ACCESSOR(NSInteger, order, setOrder, order)
 #undef ACCESSOR
+#undef VALUE_ACCESSOR
 
-- (TRValue)marginForEdge:(TREdge)e { return _s.margin[e]; }
+- (TRValue)marginForEdge:(TREdge)e { return [self _given: _s.margin[e]]; }
 - (void)setMargin:(TRValue)v forEdge:(TREdge)e { _s.margin[e] = v; _rtlEdges[0][e] = v; [self changed]; }
-- (TRValue)paddingForEdge:(TREdge)e { return _s.padding[e]; }
+- (TRValue)paddingForEdge:(TREdge)e { return [self _given: _s.padding[e]]; }
 - (void)setPadding:(TRValue)v forEdge:(TREdge)e { _s.padding[e] = v; _rtlEdges[1][e] = v; [self changed]; }
-- (TRValue)borderWidthForEdge:(TREdge)e { return _s.border[e]; }
+- (TRValue)borderWidthForEdge:(TREdge)e { return [self _given: _s.border[e]]; }
 - (void)setBorderWidth:(TRValue)v forEdge:(TREdge)e { _s.border[e] = v; _rtlEdges[2][e] = v; [self changed]; }
-- (TRValue)insetForEdge:(TREdge)e { return _s.inset[e]; }
+- (TRValue)insetForEdge:(TREdge)e { return [self _given: _s.inset[e]]; }
 - (void)setInset:(TRValue)v forEdge:(TREdge)e { _s.inset[e] = v; _rtlEdges[3][e] = v; [self changed]; }
 - (void)setMarginForAllEdges:(TRValue)v { for (int i = 0; i < 4; i++) _s.margin[i] = _rtlEdges[0][i] = v; [self changed]; }
 - (void)setPaddingForAllEdges:(TRValue)v { for (int i = 0; i < 4; i++) _s.padding[i] = _rtlEdges[1][i] = v; [self changed]; }
-- (TRValue)rowGap { return _s.rowGap; }
+- (TRValue)rowGap { return [self _given: _s.rowGap]; }
 - (void)setRowGap:(TRValue)v { _s.rowGap = v; _s.rowGapSet = YES; [self changed]; }
-- (TRValue)columnGap { return _s.columnGap; }
+- (TRValue)columnGap { return [self _given: _s.columnGap]; }
 - (void)setColumnGap:(TRValue)v { _s.columnGap = v; _s.columnGapSet = YES; [self changed]; }
 - (void)setRowAndColumnGap:(TRValue)v { _s.rowGap = _s.columnGap = v; _s.rowGapSet = _s.columnGapSet = YES; [self changed]; }
 - (void)setMargin:(TRValue)v { [self setMarginForAllEdges: v]; }

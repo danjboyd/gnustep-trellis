@@ -6,6 +6,7 @@
 
 #import "TRMotion.h"
 #import "TRMarkup.h"
+#import "TRRecentCache+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRStyle.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
@@ -1333,7 +1334,7 @@ static TRCompound *TRParseCompound(NSString *tok, NSUInteger *a, NSUInteger *b, 
    screen's load time (fun-themes' allocation trace). Rules are read-only
    once made; each document gets its own copies with its own order and
    line numbers. */
-static NSCache *gTRParsedCSS, *gTRParsedFrames;   /* text -> its rules; its @keyframes */
+static TRRecentCache *gTRParsedCSS;   /* text -> @[ its rules, and with any, its @keyframes, where it was ] */
 
 /* The last @keyframes of a name counts. */
 - (void)tr_addKeyframes:(NSDictionary *)frames
@@ -1409,11 +1410,13 @@ static NSCache *gTRParsedCSS, *gTRParsedFrames;   /* text -> its rules; its @key
 - (BOOL)parseCSS:(NSString *)css offset:(NSUInteger)offset condition:(NSString *)cond
 {
   if (cond != nil || [css length] < 2048) return [self tr_parseCSS: css offset: offset condition: cond];
+  NSArray *kept;
   NSArray<TRRule *> *shared;
   @synchronized ([TRMarkupDocument class])
     {
-      if (gTRParsedCSS == nil) { gTRParsedCSS = [NSCache new]; [gTRParsedCSS setCountLimit: 64]; gTRParsedFrames = [NSCache new]; }
-      shared = [gTRParsedCSS objectForKey: css];
+      if (gTRParsedCSS == nil) { gTRParsedCSS = [[TRRecentCache alloc] initWithLimit: 64]; }
+      kept = [gTRParsedCSS objectForKey: css];
+      shared = kept[0];
     }
   if (shared == nil)
     {
@@ -1433,19 +1436,17 @@ static NSCache *gTRParsedCSS, *gTRParsedFrames;   /* text -> its rules; its @key
           p->pos = r->pos - offset;   /* relative to the stylesheet */
           [protos addObject: p];
         }
-      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: protos forKey: [css copy]]; if (frames) [gTRParsedFrames setObject: @[ frames, @(offset) ] forKey: [css copy]]; }
+      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: frames ? @[ protos, frames, @(offset) ] : @[ protos ] forKey: [css copy]]; }
       return YES;
     }
-  NSArray *kept;
-  @synchronized ([TRMarkupDocument class]) { kept = [gTRParsedFrames objectForKey: css]; }
-  if (kept)
+  if ([kept count] > 1)
     {
       NSMutableDictionary *mine = [NSMutableDictionary dictionary];
-      for (NSString *k in kept[0])
+      for (NSString *k in kept[1])
         {
           NSUInteger l, cc;
-          [self lineCol: offset + [kept[0][k][1] unsignedIntegerValue] - [kept[1] unsignedIntegerValue] line: &l col: &cc];
-          mine[k] = @[ kept[0][k][0], kept[0][k][1], @(l) ];
+          [self lineCol: offset + [kept[1][k][1] unsignedIntegerValue] - [kept[2] unsignedIntegerValue] line: &l col: &cc];
+          mine[k] = @[ kept[1][k][0], kept[1][k][1], @(l) ];
         }
       [self tr_addKeyframes: mine];
     }

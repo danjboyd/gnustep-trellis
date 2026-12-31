@@ -315,7 +315,8 @@ static void Reorder(void)
   Drag(Mid(Row(@"k1")), By(Mid(Row(@"k4")), 0, -10));
   Expect("a <virtual>'s row", Said(@"k1 before k5"));
   TRVirtualBox *vb = (TRVirtualBox *)V(@"v");
-  /* Held at the bottom edge until the list has scrolled its row away. */
+  /* Held at the bottom edge until the list has scrolled its row away: a
+     row under a held button keeps its view (0.23; it went before). */
   [gOwner.log removeAllObjects];
   NSRect r = [vb convertRect: [vb bounds] toView: nil];
   NSPoint edge = NSMakePoint(NSMidX(r), NSMinY(r) + 4), from = Mid(Row(@"k1"));
@@ -323,11 +324,12 @@ static void Reorder(void)
   Mouse(NSEventTypeLeftMouseDragged, By(from, 0, -20), 0);
   Mouse(NSEventTypeLeftMouseDragged, edge, 0);
   __block BOOL lost = NO, again = NO;
+  NSView *held = [vb viewForItemAtIndex: 1];
   NSTimer *t = [NSTimer timerWithTimeInterval: 0.05 repeats: YES block: ^(NSTimer *tm) {
     [gWin makeFirstResponder: nil];   /* the row with the keyboard keeps its view */
-    if ([vb viewForItemAtIndex: 1] == nil) lost = YES;
+    if ([vb viewForItemAtIndex: 1] != held) lost = YES;
     for (NSUInteger i = [[vb realizedIndexes] firstIndex]; i != NSNotFound; i = [[vb realizedIndexes] indexGreaterThanIndex: i])
-      if (i != 1 && lost && State([vb viewForItemAtIndex: (NSInteger)i], @"dragging")) again = YES;
+      if (i != 1 && State([vb viewForItemAtIndex: (NSInteger)i], @"dragging")) again = YES;
     if ([vb trellisScrollOffset].y < 600) return;
     [tm invalidate];
     Mouse(NSEventTypeLeftMouseUp, edge, 0);
@@ -335,9 +337,9 @@ static void Reorder(void)
   [[NSRunLoop currentRunLoop] addTimer: t forMode: NSEventTrackingRunLoopMode];
   Pump();
   NSString *said = [gOwner.log firstObject];
-  Expect("held at the edge it scrolls; its own view gone, the drag goes on", lost && [gOwner.log count] == 1 && [said hasPrefix: @"k1 before k"]
+  Expect("held at the edge it scrolls; its row stays, far out of sight, and the drag goes on", held != nil && !lost && [gOwner.log count] == 1 && [said hasPrefix: @"k1 before k"]
          && [[said substringFromIndex: 11] intValue] >= 28);
-  if (!lost || [gOwner.log count] != 1) printf("     lost %d, %s\n", lost, [[gOwner.log description] UTF8String]);
+  if (lost || [gOwner.log count] != 1) printf("     lost %d, %s\n", lost, [[gOwner.log description] UTF8String]);
   Expect("...and no other row has its state", !again);
 
   /* One that runs across (0.21). */

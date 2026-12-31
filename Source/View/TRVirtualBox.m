@@ -18,6 +18,7 @@
 #import "TRViewMeasure.h"
 #import "TRScrollMirror+Internal.h"
 #import "TRStyle.h"
+#include <dispatch/dispatch.h>   /* gnustep-base 1.32 no longer includes it */
 
 /* The document view: flipped, so offsets read top-down as in the engine. */
 void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocument * __strong *doc);   /* TRLoader.m */
@@ -128,11 +129,21 @@ void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocu
   CGFloat _keyedWidth;
   NSUInteger _reloads;      /* TRDrag.m: a drag from a list without keys ends with them */
   NSMapTable *_keyOfView;   /* view -> its item's key when last configured */
+  /* Rows are made once there's a size (-tr_canBuild); where it was
+     scrolled to before that, by key when there are keys. */
+  BOOL _wasInWindow, _scrollWaits;
+  NSInteger _waitingIndex;
+  id _waitingKey;
+  TRVirtualScrollPosition _waitingPosition;
+  /* The row under a held mouse button: kept, as the focused one is. */
+  __weak NSView *_pressed;
+  BOOL _pressEnding;
 }
 
 - (instancetype)initWithMode:(TRVirtualMode)mode
 {
-  if ((self = [super initWithFrame: NSMakeRect(0, 0, 100, 100)]) != nil)
+  /* No size until it's given one, so no rows are made for a guess. */
+  if ((self = [super initWithFrame: NSZeroRect]) != nil)
     {
       _mode = mode;
       _layout = [[TRVirtualLayout alloc] initWithMode: mode];
@@ -766,7 +777,63 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
 - (void)viewDidMoveToWindow
 {
   [super viewDidMoveToWindow];
+  if ([self window] != nil && !_wasInWindow)
+    {
+      _wasInWindow = YES;
+      if (_waitsForWindow) [self updateVirtualContent];
+    }
   if (gTRSights && [self window] != nil) TRSightMoved(self);   /* nothing is in sight before that */
+}
+
+- (void)setWaitsForWindow:(BOOL)waits
+{
+  if (waits == _waitsForWindow) return;
+  _waitsForWindow = waits;
+  if (!waits) [self updateVirtualContent];
+}
+
+/* Is there room to make rows for? */
+- (BOOL)tr_canBuild
+{
+  NSSize cs = [self contentSize];
+  return cs.width > 0 && cs.height > 0 && (_wasInWindow || !_waitsForWindow);
+}
+
+/* ---- A press ----
+   A row that's scrolled away under a held button is kept until the button
+   is up and its event has been handled: the row is where it goes, and a
+   selection dragged out of it past the edge starts there. */
+- (NSView *)hitTest:(NSPoint)p
+{
+  NSView *v = [super hitTest: p];
+  NSEvent *e = [NSApp currentEvent];
+  if (v != nil && e != nil && [e window] == [self window]
+      && ([e type] == NSEventTypeLeftMouseDown || [e type] == NSEventTypeRightMouseDown || [e type] == NSEventTypeOtherMouseDown))
+    for (NSNumber *k in _realized)
+      if ([v isDescendantOf: _realized[k]]) { _pressed = _realized[k]; break; }
+  return v;
+}
+
+- (NSView *)tr_pressedItemView
+{
+  NSView *v = _pressed;
+  if (v == nil) return nil;
+  if ([NSEvent pressedMouseButtons] == 0 && !_pressEnding)
+    {
+      /* Up, but the row may not have had the event yet. */
+      _pressEnding = YES;
+      __weak TRVirtualBox *weakSelf = self;
+      __weak NSView *was = v;
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        TRVirtualBox *s = weakSelf;
+        if (s == nil) return;
+        s->_pressEnding = NO;
+        if (s->_pressed != was || [NSEvent pressedMouseButtons] != 0) return;
+        s->_pressed = nil;
+        [s updateVirtualContent];
+      });
+    }
+  return v;
 }
 
 - (void)updateVirtualContent
@@ -788,6 +855,28 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
 {
   _updating = YES;
   if (_needsReload) [self syncCount];
+  if (![self tr_canBuild])
+    {
+      /* Rows it made before stay, except for items that are gone. */
+      for (NSNumber *k in [_realized allKeys])
+        if ([k integerValue] >= _layout.itemCount)
+          {
+            [self recycleView: _realized[k]];
+            [_realized removeObjectForKey: k];
+          }
+      _updating = NO;
+      return;
+    }
+  if (_scrollWaits)
+    {
+      _scrollWaits = NO;
+      _updating = NO;
+      NSInteger i = _waitingKey ? [self indexOfItemWithKey: _waitingKey] : _waitingIndex;
+      _waitingKey = nil;
+      [self scrollToItemAtIndex: i position: _waitingPosition];
+      _updating = YES;
+      use = NO;
+    }
   NSSize cs = [self contentSize];
   CGFloat along = [self tr_along: cs], across = [self tr_across: cs];
   _layout.width = across;
@@ -808,6 +897,11 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
           NSUInteger i = n < r.length ? r.location + n : (NSUInteger)stuck;
           NSView *v = _realized[@(i)];
           BOOL fresh = (v == nil);
+          /* The rows measured so far may fill it already, where the
+             guesses didn't: the next pass has the range they make. */
+          if (fresh && changed && pass < 2 && n < r.length && _mode == TRVirtualModeList
+              && [self tr_startOf: [self rectOfItem: (NSInteger)i]] > offset + along * (1 + _overscan))
+            break;
           if (fresh)
             {
               v = [self makeViewOfKind: [self kindForItem: (NSInteger)i]];
@@ -838,7 +932,9 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
           if (offset > 0.5) { anchor = [_layout anchorForOffset: offset]; use = YES; }
         }
     }
-  /* Recycle what left the range, except the focused item. */
+  /* Recycle what left the range, except the focused item and one under a
+     held button. */
+  NSView *pressed = [self tr_pressedItemView];
   NSView *focused = [self focusedItemView];
   if (focused != _lastFocused) { _lastFocused = focused; _keyLoopDirty = YES; }
   if (focused != nil) _focusIndex = [self indexOfItemView: focused];
@@ -847,7 +943,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       NSInteger i = [k integerValue];
       if (NSLocationInRange((NSUInteger)i, r) && i < _layout.itemCount) continue;
       NSView *v = _realized[k];
-      if (v == focused && i < _layout.itemCount) continue;
+      if ((v == focused || v == pressed) && i < _layout.itemCount) continue;
       if (i == stuck) continue;
       [self recycleView: v];
       [_realized removeObjectForKey: k];
@@ -1203,11 +1299,20 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
 {
   if (_needsReload) [self syncCount];
   if (index < 0 || index >= _layout.itemCount) return;
+  if (![self tr_canBuild])
+    {
+      _scrollWaits = YES;
+      _waitingIndex = index;
+      _waitingKey = [self hasKeys] ? [self keyAt: index] : nil;
+      _waitingPosition = position;
+      return;
+    }
   NSSize cs = [self contentSize];
   CGFloat along = [self tr_along: cs], across = [self tr_across: cs];
   _layout.width = across;
-  /* Twice: the first pass measures what comes on screen. */
-  for (int pass = 0; pass < 2; pass++)
+  /* At least twice: a pass measures what comes near the screen, which
+     moves the item by what the guesses were off. Then until it's there. */
+  for (int pass = 0; pass < 8; pass++)
     {
       NSRect f = [self rectOfItem: index];
       CGFloat over = [self headerHeightOver: index];
@@ -1222,6 +1327,7 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
           else if ([self tr_endOf: f] > cur + along) y = MIN([self tr_startOf: f] - over, [self tr_endOf: f] - along);
         }
       y = MAX(0, MIN(y, _layout.contentHeight - along));
+      if (pass >= 2 && fabs(y - cur) < 0.5) break;
       [self tr_sizeContent: cs];
       [[self contentView] scrollToPoint: [self tr_pointAt: y]];
       _updating = YES;

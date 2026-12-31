@@ -58,7 +58,8 @@ typedef NS_ENUM(NSInteger, TRVirtualScrollPosition) {
 
    - Only items in the viewport plus `overscan` viewports above and below
      have views. A view that leaves that range goes to a pool per template
-     and is reused; the item holding keyboard focus is never recycled.
+     and is reused; the item holding keyboard focus is never recycled, nor
+     one under a held mouse button (since 0.23).
    - Items are measured when they come on screen: a template's box is laid
      out at its slot width, and the height replaces the estimate. Scroll
      anchoring keeps the item at the top of the viewport still while sizes
@@ -93,6 +94,10 @@ TR_MAIN_THREAD
 - (BOOL)setContainerDeclarations:(NSString *)declarations error:(NSError **)error;
 @property (nonatomic) CGFloat estimatedSize;            /* default 44 */
 @property (nonatomic) CGFloat overscan;                 /* viewports, default 1 */
+/* No rows are made or measured while the list has no width or height; an
+   item scrolled to before that shows once it has (since 0.23). YES: nor
+   before it's in a window the first time (markup: wait-for-window="yes"). */
+@property (nonatomic) BOOL waitsForWindow;
 @property (nonatomic, copy, nullable) NSString *defaultTemplate;
 
 /* Where item views come from: a <template id="..."> of a document (the

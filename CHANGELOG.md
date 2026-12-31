@@ -3,6 +3,12 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.23)
+
+- **Changed:** a `<virtual>` (and a `<table>` or `<outline>`) makes no rows while it has no width or height. It used to start 100 points square and make rows for that before its first layout. An item it's told to scroll to before then shows once it has a size. `wait-for-window="yes"`, or `TRVirtualBox.waitsForWindow`, also waits for the first window. Test virtual-late. (not yet run on macOS)
+- **Added (aimanager-chat):** a row under a held mouse button stays while it's scrolled away, as the focused one does, so its release isn't lost. (not yet run on macOS)
+- **Fixed:** `-scrollToItemAtIndex:position:` stopped short of the item when rows near it were another height than estimated. (not yet run on macOS)
+
 ## Unreleased (0.22)
 
 - **Added (cocoaterminal):** `size-window="height"` on the document's root element, or `TRBoxView.sizesWindowHeight`: the window is as tall as its content, and follows it with the top edge kept. It waits while the size is being dragged. Test size-window.

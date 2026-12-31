@@ -90,6 +90,7 @@ void TRBindingFlush(void);
 void TRRegionUpdateBegin(void);
 void TRRegionUpdateEnd(void);
 @interface TRVirtualBox (TRSpareViews)
+- (BOOL)tr_canBuild;   /* a size, and a window if it waits for one */
 - (void)tr_dropSpareViews;
 @end
 /* Around moving a live view to another tree (replaceBox's keep="yes"):

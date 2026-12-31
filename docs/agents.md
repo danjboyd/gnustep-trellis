@@ -1381,6 +1381,12 @@ it a row. Lint reports this as `stretched`.
   - Keyboard and accessibility come built in: Tab walks the items in
     order and scrolls past the edge; the box is a list or grid with the
     full count.
+  - Rows are made once the list has a size (since 0.23), so an app's
+    configure isn't called at load. `wait-for-window="yes"` waits for its
+    first window too: for rows that need one, or that cost a lot. You can
+    scroll to an item before that; it's there when the rows are.
+  - The row with the keyboard, and one under a held mouse button, stay
+    alive and in place while they're scrolled away.
   - **Sideways: `axis="horizontal"`** (since 0.21), a list that runs from
     left to right:
 

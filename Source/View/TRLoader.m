@@ -5532,6 +5532,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       else if ([e.children count]) vb.defaultTemplate = ((TRMarkupElement *)e.children[0]).attributes[@"id"];
       if (a[@"estimated-size"]) vb.estimatedSize = [a[@"estimated-size"] doubleValue];
       if (a[@"overscan"]) vb.overscan = [a[@"overscan"] doubleValue];
+      if (TRYes(a[@"wait-for-window"])) vb.waitsForWindow = YES;
       NSMutableArray *base = [NSMutableArray array];
       for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
         if (m.condition == nil) [base addObject: m.declarations];

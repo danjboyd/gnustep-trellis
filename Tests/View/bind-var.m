@@ -76,8 +76,15 @@ static NSString *const kPage =
 
 static BOOL Colour(NSView *r, NSString *i, CGFloat red, CGFloat green)
 {
+#ifdef GNUSTEP
   NSColor *c = [[(NSTextField *)V(r, i) textColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
-  return fabs([c redComponent] - red) < 0.02 && fabs([c greenComponent] - green) < 0.02;
+#else
+  /* CSS colours are sRGB; macOS's calibrated space is Generic RGB. */
+  NSColor *c = [[(NSTextField *)V(r, i) textColor] colorUsingColorSpace: [NSColorSpace sRGBColorSpace]];
+#endif
+  BOOL ok = fabs([c redComponent] - red) < 0.02 && fabs([c greenComponent] - green) < 0.02;
+  if (!ok) printf("     colour of %s: r %.3f g %.3f, want r %.3f g %.3f\n", [i UTF8String], [c redComponent], [c greenComponent], red, green);
+  return ok;
 }
 
 static void Values(void)
@@ -86,10 +93,15 @@ static void Values(void)
   NSError *err = nil;
   TRBoxView *b = Load(kPage, m, &err);
   if (b == nil) { printf("     %s\n", [[err localizedDescription] UTF8String]); Expect("loads", NO); return; }
+  printf("     bar %.1f x %.1f, own width %.1f\n", W(b, @"bar"), H(b, @"bar"), W(b, @"own"));
   Expect("nil: the stylesheet's value and the var() fallbacks", Near(W(b, @"bar"), 10) && Near(H(b, @"bar"), 8)
          && Colour(b, @"t", 0, 1) && Near(W(b, @"own"), 30));
   m.percent = @75;
+#ifdef GNUSTEP
   m.tint = [NSColor colorWithCalibratedRed: 1 green: 0 blue: 0 alpha: 1];
+#else
+  m.tint = [NSColor colorWithSRGBRed: 1 green: 0 blue: 0 alpha: 1];   /* read back in sRGB */
+#endif
   m.pad = @"12px";
   m.wide = @"60px";
   Settle(b);

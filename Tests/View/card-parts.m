@@ -181,6 +181,11 @@ static void RunChecks(NSString *packName)
              && [[(NSTextField *)part(@"c-info", @"tr-card-status-text") stringValue] isEqualToString: @"Building"]);
       NSString *a11y = [RoleBox(@"c-info") tr_accessibilityLabel] ?: [Find(gRoot, @"c-info") tr_accessibilityLabel];
       Expect("one accessible name: title, status", [a11y isEqualToString: @"Parser, Building"]);
+      printf("     tone=info: head %s (want #ccd8f6), title %s (want #08245e); strong: head %s (want #11aa11), title %s (want #ffffff)\n",
+             [Hex(TRColorFromCSS(DeclOf(part(@"c-info", @"tr-card-head"), @"background-color") ?: @"transparent")) UTF8String],
+             [Hex([(NSTextField *)part(@"c-info", @"tr-card-title") textColor]) UTF8String],
+             [Hex(TRColorFromCSS(DeclOf(part(@"c-strong", @"tr-card-head"), @"background-color") ?: @"transparent")) UTF8String],
+             [Hex([(NSTextField *)part(@"c-strong", @"tr-card-title") textColor]) UTF8String]);
       Expect("tone=info: the head on the tint, the title in the tint text",
              [Hex(TRColorFromCSS(DeclOf(part(@"c-info", @"tr-card-head"), @"background-color"))) isEqualToString: @"#ccd8f6"]
              && [Hex([(NSTextField *)part(@"c-info", @"tr-card-title") textColor]) isEqualToString: @"#08245e"]);

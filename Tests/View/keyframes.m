@@ -11,6 +11,7 @@
 #import "TRBoxView+Testing.h"
 #import "TRBoxView+Internal.h"
 #import "TRLoader.h"
+#import "TRMarkup+Internal.h"
 #import "TRNode.h"
 
 static int gFail = 0;
@@ -263,6 +264,17 @@ int main(void)
 {
   @autoreleasepool {
     [NSApplication sharedApplication];
+    /* A long stylesheet is parsed once for all its documents. */
+    NSString *pad = [@"" stringByPaddingToLength: 3000 withString: @".some { width: 1px; }\n" startingAtIndex: 0];
+    pad = [pad substringToIndex: [pad rangeOfString: @"}" options: NSBackwardsSearch].location + 1];
+    NSMutableArray *lines = [NSMutableArray array];
+    for (int i = 0; i < 2; i++)
+      {
+        TRMarkupDocument *d = [TRMarkupDocument documentWithString: [NSString stringWithFormat: @"%@<column/><style>%@\n@keyframes blink { 50%% { opacity: 0; } }</style>", i ? @"\n\n" : @"", pad]
+                                                              name: @"long" error: NULL];
+        [lines addObject: [d tr_keyframes][@"blink"][2] ?: @(-1000)];
+      }
+    Expect("a stylesheet parsed before has its @keyframes, on their own line", [lines[0] intValue] > 0 && [lines[1] intValue] == [lines[0] intValue] + 2);
     [TRBoxView setReducesMotionOverride: @NO];
     Frames();
     Unseen();

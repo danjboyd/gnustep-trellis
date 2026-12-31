@@ -13,6 +13,7 @@
 #import "TRBoxView.h"
 #import "TRStyle.h"
 #import "TRNode.h"
+#import "TRNode+Internal.h"
 #import "TRToast.h"
 #import "TRDialog.h"
 #ifdef GNUSTEP
@@ -1003,9 +1004,24 @@ void TRRegisterFocusWithinRoot(TRBoxView *root, NSString *css)
 
 static char kTRRoleNameKey, kTRRolePropsKey;
 
+/* Marks the parts of a role just built, so that views the app adds later
+   aren't taken for them. A slot holds the app's own. */
+static void TRMarkRoleParts(NSView *v)
+{
+  if ([v isKindOfClass: [NSScrollView class]]) { TRMarkRoleParts([(NSScrollView *)v documentView]); return; }
+  if (![v isKindOfClass: [TRBoxView class]]) return;
+  for (NSView *s in [v subviews])
+    {
+      TRNode *n = [(TRBoxView *)v nodeForSubview: s];
+      if (n) n->_rolePart = YES;
+      if (![[s identifier] hasPrefix: @"trslot-"]) TRMarkRoleParts(s);
+    }
+}
+
 /* The loader notes each role it builds: its name and its props as text. */
 void TRRoleNoteLoaded(NSView *v, NSString *name, NSDictionary *props)
 {
+  TRMarkRoleParts(v);
   NSMutableDictionary *text = [NSMutableDictionary dictionary];
   NSDictionary *schema = TRRolePropsSchema().elements[name];
   for (NSString *k in props)
@@ -1062,7 +1078,9 @@ static void TRCopyLook(NSView *old, NSView *fresh)
   /* Pair the role's own parts in order: same class and identifier. A
      child the app added (Mail's absolute click-catcher on each row) has
      no counterpart in the rebuilt role, and is skipped, not a reason to
-     leave the parts unstyled (mail-client). */
+     leave the parts unstyled (mail-client). It may look just like a part
+     (a plain box with no identifier): only what the role was built with
+     is marked as one. */
   NSUInteger next = 0;
   for (NSView *n in ns)
     {
@@ -1070,6 +1088,8 @@ static void TRCopyLook(NSView *old, NSView *fresh)
       for (NSUInteger k = next; k < [os count]; k++)
         {
           NSView *c = os[k];
+          TRNode *cn = [ob nodeForSubview: c];
+          if (cn != nil && !cn->_rolePart) continue;
           NSString *ci = [c identifier], *ni = [n identifier];
           if ([c class] == [n class] && (ci == ni || [ci isEqualToString: ni])) { o = c; next = k + 1; break; }
         }

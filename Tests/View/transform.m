@@ -152,16 +152,15 @@ int main(void)
       Shoot();
       Expect("...and stays over it when that's drawn again", At(140, 135) == 'r' && At(180, 135) == 'b');
 
-      /* The box around it moves: its picture goes along, all of it. */
-      Load([NSString stringWithFormat: @"%@<box id=\"wrap\" no-outlet=\"yes\" style=\"position: absolute; left: 20px; top: 60px; width: 100px; height: 80px\"><box style=\"position: absolute; left: 10px; top: 20px; width: 80px; height: 40px; background-color: #ff0000; transform: rotate(90deg) scale(1.5)\"/></box></box>", BASE]);
+      /* The box around it moves: its picture goes along, all of it, with
+         what was to the left of the box and isn't in where it was. */
+      Load([NSString stringWithFormat: @"%@<box id=\"wrap\" no-outlet=\"yes\" style=\"position: absolute; left: 20px; top: 60px; width: 100px; height: 80px\"><box style=\"position: absolute; left: 10px; top: 20px; width: 80px; height: 40px; background-color: #ff0000; transform: scale(1.5)\"/></box></box>", BASE]);
       Shoot();
-      Expect("reaching far out", At(70, 45) == 'r' && At(70, 155) == 'r');
-      [V(@"wrap") setFrameOrigin: NSMakePoint(160, 60)];
-      [gRoot layoutTrellis];
+      Expect("reaching out on both sides", At(12, 100) == 'r' && At(128, 100) == 'r' && At(8, 100) == 'w');
       [V(@"wrap") setStyleDeclarations: @"left: 160px"];
       [gRoot layoutTrellis];
       Shoot();
-      Expect("the box around it moved: nothing's left behind", At(210, 45) == 'r' && Marks(NSMakeRect(0, 0, 160, 200), 'w') == 160 * 200);
+      Expect("the box around it moved: nothing's left behind", At(152, 100) == 'r' && Marks(NSMakeRect(0, 0, 148, 200), 'w') == 148 * 200);
 
       /* One in another. */
       Load([NSString stringWithFormat: @"%@<box style=\"position: absolute; left: 100px; top: 60px; width: 80px; height: 80px; transform: rotate(90deg)\">"

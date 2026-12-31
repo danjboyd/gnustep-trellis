@@ -25,6 +25,8 @@ version may change the API listed in docs/api.md, and says so here.
 - **Changed (aimanager-next):** the middle of a `TRTabArea` group takes a tab as its strip does, for a tab's own drag and for `-dropTabWithIdentifier:title:view:closable:atWindowPoint:`; the mark covers the whole group. It took nothing before. The outer quarter on each side still makes a new group, and a group whose strip is hidden still takes edges only.
 - **Fixed:** `-[TRTabArea restoreLayoutState:]` keeps each group's saved selection; it re-selected the tab that had the keyboard. `-setFrame:` lays a TRTabArea out on GNUstep (it doesn't go through `-setFrameSize:` there), and an enlarged group is no longer laid out narrow first or re-added at each layout, which took it out of the window and lost the keyboard (test N8).
 - **Fixed:** `-tr-pulse` kept its timer running, 30 wakeups a second, in a hidden tab, a window off screen and a miniaturized one. It now stops there and goes on by itself when it can be seen again. Test pulse-unseen.
+- **Fixed:** each new value of a `min()`, `max()` or `clamp()` with a percentage (`width: min(50%, 301px)`, then `302px`, from code or `bind-var=`) was kept for good, and slowed the next one down: 9 µs for the first, 214 µs after 47,000. An expression now goes with the last style that has it. Test math-table.
+- **Fixed:** the caches of parsed styles, parsed stylesheets and tinted icons have a limit that holds: the last 512, 64 and 256. On GNUstep each different style set from code (`width: 301px`, then `302px`) was kept for good, about 2.2 KB each. Test recent-cache.
 
 ## 0.14.1 (2026-12-30)
 

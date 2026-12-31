@@ -5,6 +5,7 @@
 */
 
 #import "TRMarkup.h"
+#import "TRRecentCache+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRStyle.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
@@ -1120,7 +1121,7 @@ static TRCompound *TRParseCompound(NSString *tok, NSUInteger *a, NSUInteger *b, 
    screen's load time (fun-themes' allocation trace). Rules are read-only
    once made; each document gets its own copies with its own order and
    line numbers. */
-static NSCache *gTRParsedCSS;
+static TRRecentCache *gTRParsedCSS;
 
 - (BOOL)parseCSS:(NSString *)css offset:(NSUInteger)offset condition:(NSString *)cond
 {
@@ -1128,7 +1129,7 @@ static NSCache *gTRParsedCSS;
   NSArray<TRRule *> *shared;
   @synchronized ([TRMarkupDocument class])
     {
-      if (gTRParsedCSS == nil) { gTRParsedCSS = [NSCache new]; [gTRParsedCSS setCountLimit: 64]; }
+      if (gTRParsedCSS == nil) { gTRParsedCSS = [[TRRecentCache alloc] initWithLimit: 64]; }
       shared = [gTRParsedCSS objectForKey: css];
     }
   if (shared == nil)

@@ -68,6 +68,11 @@ TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
 }
 @end
 
+/* min() and the like of px and % held now, by all styles (for tests). */
+TR_EXTERN int TRMathSlotsInUse(void);
+/* ...and the texts they're looked up by: as many. */
+TR_EXTERN int TRMathTextsKnown(void);
+
 TR_ASSUME_NONNULL_END
 
 #endif

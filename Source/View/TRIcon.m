@@ -5,6 +5,7 @@
 */
 
 #import "TRIcon.h"
+#import "TRRecentCache+Internal.h"
 #import <objc/runtime.h>
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 #ifdef GNUSTEP
@@ -490,7 +491,7 @@ static NSUInteger gTRIconMaskBuilds;
    is the shape itself, by name (mail-client: keyed by the representation,
    each rebuilt row made a mask of its own, up to the cache's 256). The
    key adds the tint as resolved and the drawn size. */
-static NSCache *gTRIconMasks;
+static TRRecentCache *gTRIconMasks;
 /* Also TRDrawTemplateTinted's cache key (TRLoader.m; private, not in
    TRIcon.h). */
 id TRIconShapeOwner(NSImage *img);
@@ -671,7 +672,7 @@ static NSString *TRIconTintKey(NSColor *c)
       _mask = mask;
       if (sharedKey)
         {
-          if (gTRIconMasks == nil) { gTRIconMasks = [NSCache new]; [gTRIconMasks setCountLimit: 256]; }
+          if (gTRIconMasks == nil) { gTRIconMasks = [[TRRecentCache alloc] initWithLimit: 256]; }
           [gTRIconMasks setObject: @[ owner, mask ] forKey: sharedKey];
         }
       img = mask;

@@ -88,6 +88,26 @@ static NSString *const kDoc =
   @"<button id=\"newB\" no-outlet=\"yes\" kind=\"primary\">New</button>"
   @"</window-header></column>";
 
+/* A view's bounds in an ancestor's coordinates, from the frames alone.
+   gnustep-gui 0.32.0's -convertRect:toView: ignores the views between
+   when they're in no window (newer libs-gui doesn't); the bars here are
+   often in none. */
+static NSRect RectIn(NSView *v, NSView *ancestor)
+{
+  NSRect r = [v bounds];
+  r.origin = NSZeroPoint;
+  for (NSView *c = v; c != nil && c != ancestor; c = [c superview])
+    {
+      NSView *p = [c superview];
+      if (p == nil) break;
+      NSRect f = [c frame];
+      if ([c isFlipped] != [p isFlipped]) r.origin.y = NSHeight(f) - NSMaxY(r);
+      r.origin.x += NSMinX(f);
+      r.origin.y += NSMinY(f);
+    }
+  return r;
+}
+
 int main(void)
 {
   @autoreleasepool
@@ -158,16 +178,16 @@ int main(void)
                NSHeight([bar frame]) >= NSHeight([nw frame]) && NSWidth([bar frame]) >= NSWidth([back frame]) + NSWidth([view frame]) + NSWidth([nw frame]));
         if (bar == nil || !(back && view && find && nw)) { printf("HEADERBAR FAIL\n"); return 1; }
         [bar setFrame: NSMakeRect(0, 0, 900, 40)];
-        NSRect b = [back convertRect: [back bounds] toView: bar], v = [view convertRect: [view bounds] toView: bar];
-        NSRect f = [find convertRect: [find bounds] toView: bar], n = [nw convertRect: [nw bounds] toView: bar];
+        NSRect b = RectIn(back, bar), v = RectIn(view, bar);
+        NSRect f = RectIn(find, bar), n = RectIn(nw, bar);
         Expect("...start at the leading edge", NSMinX(b) < 12);
         Expect("...center centred in the bar", fabs(NSMidX(v) - 450) <= 1);
         Expect("...the primary at the trailing edge, the search before it", NSMaxX(n) > 888 && NSMaxX(f) <= NSMinX(n));
         Expect("...vertically centred", fabs(NSMidY(n) - 20) <= 1 && fabs(NSMidY(b) - 20) <= 1);
         Expect("...and nothing overlaps", !NSIntersectsRect(b, v) && !NSIntersectsRect(v, f) && !NSIntersectsRect(f, n));
         [bar setFrame: NSMakeRect(0, 0, NSMaxX(b) + NSWidth(v) + NSWidth(f) + NSWidth(n) + 40, 40)];
-        b = [back convertRect: [back bounds] toView: bar]; v = [view convertRect: [view bounds] toView: bar];
-        f = [find convertRect: [find bounds] toView: bar];
+        b = RectIn(back, bar); v = RectIn(view, bar);
+        f = RectIn(find, bar);
         Expect("narrow: the center item moves aside rather than overlap", NSMinX(v) >= NSMaxX(b) && NSMaxX(v) <= NSMinX(f));
         {
           /* Adwaita: the center group's width, and a callback when the natural size changes. */
@@ -236,7 +256,7 @@ int main(void)
           id hb = bar;
           NSArray *rects = [hb respondsToSelector: @selector(controlRects)] ? [hb controlRects] : nil;
           BOOL (*isCtl)(id, SEL, NSPoint) = (BOOL (*)(id, SEL, NSPoint))[hb methodForSelector: @selector(isControlAtPoint:)];
-          NSRect nb = [nw convertRect: [nw bounds] toView: bar];
+          NSRect nb = RectIn(nw, bar);
           Expect("-controlRects: one per item, -isControlAtPoint: YES on the primary, NO on empty space",
                  [rects count] == 4 && isCtl != NULL
                  && isCtl(hb, @selector(isControlAtPoint:), NSMakePoint(NSMidX(nb), NSMidY(nb)))
@@ -256,7 +276,7 @@ int main(void)
         NSView *bar = w.headerView;
         [bar setFrame: NSMakeRect(0, 0, 900, 40)];
         NSView *back = FindIn(bar, @"backB"), *nw = FindIn(bar, @"newB");
-        NSRect b = [back convertRect: [back bounds] toView: bar], n = [nw convertRect: [nw bounds] toView: bar];
+        NSRect b = RectIn(back, bar), n = RectIn(nw, bar);
         Expect("dir=rtl: back at the right edge, the primary at the left", bar && NSMaxX(b) > 888 && NSMinX(n) < 12);
         [w close];
       }

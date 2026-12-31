@@ -168,6 +168,9 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
   return t;
 }
 
+static NSArray<NSString *> *gTRLastPackSkipped;
++ (NSArray<NSString *> *)lastLoadSkipped { return gTRLastPackSkipped ?: @[]; }
+
 + (instancetype)packWithComponentsString:(NSString *)source name:(NSString *)name error:(NSError **)error
 {
   NSDictionary *own = TRPackTokensInSource(source);
@@ -186,26 +189,14 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
   /* The fallback's source is parsed once, shared with the roles' props. */
   TRMarkupDocument *doc = source == TRFallbackRolesSource() ? TRFallbackRolesDocument()
                           : [TRMarkupDocument documentWithString: source name: name error: &err];
-  /* A pack written for a newer Trellis may use a property this one
-     doesn't know: drop it (logged), rather than lose the whole pack. */
-  for (int tries = 0; doc == nil && tries < 32; tries++)
+  /* A pack written for a newer Trellis may use a property or a --tr-*
+     token this one doesn't know: drop what names it (logged once), rather
+     than lose the whole pack (cromatic-theme, 0.14.2). */
+  NSMutableArray<NSString *> *skipped = [NSMutableArray array];
+  if (doc == nil)
     {
-      NSString *msg = [err localizedDescription] ?: @"";
-      NSRange r = [msg rangeOfString: @"unknown property \""];
-      if (r.location == NSNotFound) break;
-      NSUInteger start = NSMaxRange(r);
-      NSRange end = [msg rangeOfString: @"\"" options: 0 range: NSMakeRange(start, [msg length] - start)];
-      if (end.location == NSNotFound) break;
-      NSString *prop = [msg substringWithRange: NSMakeRange(start, end.location - start)];
-      NSLog(@"Trellis: role pack %@: dropping unknown property \"%@\" (written for a newer Trellis?)", name, prop);
-      NSString *pattern = [NSString stringWithFormat: @"%@\\s*:[^;}\"]*;?", [NSRegularExpression escapedPatternForString: prop]];
-      NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern: pattern options: 0 error: NULL];
-      NSString *next = re ? [re stringByReplacingMatchesInString: source options: 0
-                                                           range: NSMakeRange(0, [source length]) withTemplate: @""] : source;
-      if ([next isEqualToString: source]) break;
-      source = next;
-      err = nil;
-      doc = [TRMarkupDocument documentWithString: source name: name error: &err];
+      source = TRReadablePackSource(source, name, skipped);
+      if ([skipped count]) { err = nil; doc = [TRMarkupDocument documentWithString: source name: name error: &err]; }
     }
   if (doc == nil)
     {
@@ -226,13 +217,24 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
       }
     else if ([c.name isEqualToString: @"component"] && ![TRRoleElementNames() containsObject: c.attributes[@"name"] ?: @""])
       {
-        if (error)
-          *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
-            NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu: <component name=\"%@\"> in a role pack: not a role (roles: %@)",
-                                         name, (unsigned long)c.line, c.attributes[@"name"],
-                                         [[[TRRoleElementNames() allObjects] sortedArrayUsingSelector: @selector(compare:)]
-                                           componentsJoinedByString: @", "]]}];
-        return nil;
+        /* A role this Trellis doesn't have (a newer one's): skipped, the
+           rest of the pack loads. An unnamed component is still an error. */
+        NSString *role = c.attributes[@"name"] ?: @"";
+        if ([role length] == 0)
+          {
+            if (error)
+              *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
+                NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu: <component> in a role pack needs name=",
+                                             name, (unsigned long)c.line]}];
+            return nil;
+          }
+        NSLog(@"Trellis: role pack %@:%lu: skipping <component name=\"%@\">: not a role in this Trellis (written for a newer one?)",
+              name, (unsigned long)c.line, role);
+        [skipped addObject: [NSString stringWithFormat: @"component %@", role]];
+        NSString *pat = [NSString stringWithFormat: @"<component\\b[^>]*\\bname\\s*=\\s*\"%@\"[^>]*?(/>|>.*?</component\\s*>)",
+                                                    [NSRegularExpression escapedPatternForString: role]];
+        NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern: pat options: NSRegularExpressionDotMatchesLineSeparators error: NULL];
+        if (re) source = [re stringByReplacingMatchesInString: source options: 0 range: NSMakeRange(0, [source length]) withTemplate: @""];
       }
   /* <kind> elements are the pack's, not components: out before the
      library is registered. */
@@ -293,11 +295,11 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
     }
   if (ra[@"header-search"])
     {
-      if (![@[ @"field", @"button" ] containsObject: ra[@"header-search"]])
+      if (![@[ @"field", @"button", @"auto" ] containsObject: ra[@"header-search"]])
         {
           if (error)
             *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
-              NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@: <components header-search=\"%@\">: use field or button",
+              NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@: <components header-search=\"%@\">: use field, button or auto",
                                            name, ra[@"header-search"]]}];
           return nil;
         }
@@ -321,19 +323,18 @@ static NSDictionary *TRPackTokensInSource(NSString *source)
         {
           if (![TRRoleElementNames() containsObject: r])
             {
-              if (error)
-                *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorBuild userInfo: @{
-                  NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu: inherited role \"%@\": not a role (roles: %@)",
-                                               name, (unsigned long)[src[1] unsignedLongValue], r,
-                                               [[[TRRoleElementNames() allObjects] sortedArrayUsingSelector: @selector(compare:)]
-                                                 componentsJoinedByString: @", "]]}];
-              return nil;
+              /* A newer Trellis's role: nothing to inherit here. */
+              NSLog(@"Trellis: role pack %@:%lu: skipping inherited role \"%@\": not a role in this Trellis (written for a newer one?)",
+                    name, (unsigned long)[src[1] unsignedLongValue], r);
+              [skipped addObject: [NSString stringWithFormat: @"inherit %@", r]];
+              continue;
             }
           if ([p.roleNames containsObject: r])
             NSLog(@"Trellis: role pack %@: <inherit> names %@, which the pack also defines (its own template wins)", name, r);
           [inherited addObject: r];
         }
   p->_inherited = [inherited copy];
+  gTRLastPackSkipped = [skipped copy];
   /* <theme-tokens>--tr-radius: 4px; --tr-space-m: 8px</theme-tokens>: the
      --tr-* values while this pack's theme is active. */
   for (TRMarkupElement *c in doc.root.children)

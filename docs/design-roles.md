@@ -133,7 +133,7 @@ plain GNUstep theme and for any theme without a pack of its own.
 
 | Role | Props | Adwaita | WinUITheme | macOS (Aqua) | Fallback |
 |---|---|---|---|---|---|
-| window-header | title, subtitle; children: buttons, one `field kind=search`, any number of view-switchers (header item kind `view-switcher`; a pack's `header-order` places them, else just before the search) | header bar: title and subtitle centred, primary at the end, search in the bar | title bar text and a CommandBar below it, primary first | unified toolbar with the title and subtitle in the titlebar, primary at the trailing end | a top row: title on the left, buttons on the right |
+| window-header | title, subtitle; children: buttons, one `field kind=search`, any number of view-switchers; `slot="end"` or `slot="center"` on any (header item kind `view-switcher`; a pack's `header-order` places them, else just before the search) | header bar: title and subtitle centred, primary at the end, search in the bar | title bar text and a CommandBar below it, primary first | unified toolbar with the title and subtitle in the titlebar, primary at the trailing end | a top row: title on the left, buttons on the right |
 | button kind | kind (menu: `<item action= arg=>` children and `<separator/>`s, a pull-down), confirm, icon, key, checked (a toggle: AppBarToggleButton on WinUI) | suggested (accent pill), flat, destructive (red), header close | AccentButton, Button or AppBarButton, plain with a confirm flyout | default button (Return), bordered, destructive role | accent, plain, red text |
 | field kind=search | placeholder | search entry | AutoSuggestBox | NSSearchField | search field |
 | nav-sidebar, nav-item | title, icon, badge, badge-kind (neutral; accent: a count that needs attention; warning, error: a count of trouble, since 0.13.1), key, selected, action (any of them changes after load with `-tr_setRoleValue:forProp:`); `key` shows as dim text at the end (Adwaita) or a KeyboardAccelerator (WinUI) | sidebar rows with a count pill | NavigationView pane, InfoBadge | source-list sidebar | a column of rows |
@@ -311,6 +311,52 @@ placed at load time.
 - **Leaving a window:** the placement is removed when the root leaves
   the window or is released. A window holds at most one header. A second
   one is a load error.
+- **Reading where the header went (0.14.2):** `-[TRWindowHeader
+  placement]` is None, Toolbar, Titlebar (the theme took the whole header)
+  or TitleOnly; `-searchPresentation` is Absent, Inline, Button or
+  Overflow. Both are right as soon as the header is in a window, before
+  the window is first shown, and they report what Trellis did, not
+  policy. `TRWindowHeaderPresentationDidChangeNotification` comes once at
+  the end of a turn whose final state differs from the last one posted.
+  The bar-or-toolbar choice holds until the header leaves the window: a
+  live theme change doesn't move it. An app that keeps a reduced header
+  when the theme won't host its tools (AIManager Next) decides once
+  before first show: load, read `placement`, and swap the document if it
+  isn't Titlebar. Where a theme puts a given set of items can depend on
+  the items, so read the state rather than assume it.
+- **The header bar's pack hooks (0.14.2):**
+  - `<kind element="header-button" name="search">` styles the search
+    button that a folded search shows (header-search="button", or
+    "auto" when the field doesn't fit). It is applied over the
+    header-button look, so it only needs to say what differs; its
+    `-tr-bordered` wins too. The button is named Search.
+  - `--tr-header-top-inset` (default 0, at most 40 px): a band at the
+    bar's top that its items keep clear, for a theme whose window
+    resize band runs along the bar (Cromatica: 5). The bar's measures
+    (`-naturalSize`, `-compactSize`, `-minimumSize`) include it. The
+    band and empty bar space are not controls (`-isControlAtPoint:`),
+    and a press there moves the window (`-mouseDownCanMoveWindow`).
+
+### A pack written for a newer Trellis
+
+Since 0.14.2, a pack that names something this Trellis doesn't know
+still loads, without that thing, so a theme can ship ahead of a release:
+
+| what | what the loader does |
+|---|---|
+| an unknown CSS property in a component's style | drops the declaration |
+| a `--tr-*` token this Trellis doesn't define, used without a fallback | drops each declaration that uses it |
+| `<component name=>` that isn't a role here | skips the component |
+| `<inherit roles=>` naming a role it doesn't have | skips that name |
+| a kind name it doesn't use (`<kind element="header-button" name="search">`) | keeps it; nothing reads it (as before) |
+
+Each name is logged once, `+[TRRolePack lastLoadSkipped]` lists them,
+and `trellis-lint` reports each as a `pack-unknown` warning, not an
+error. Still fatal, falling back to the next pack: a file that isn't
+well-formed, `<kind>` without `element=` or `name=`, `<component>`
+without `name=`, an invalid value, and an unknown element in a
+component's body. Write `var(--tr-new-token, fallback)` where an older
+Trellis must keep the declaration.
 
 ### State colours (`--tr-state-*`)
 

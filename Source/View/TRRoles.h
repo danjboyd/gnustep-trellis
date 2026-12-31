@@ -72,8 +72,9 @@ TR_EXTERN NSString * _Nullable TRKindDirective(NSString *element, NSString *kind
 
 TR_MAIN_THREAD
 @interface TRRolePack : NSObject
-/* A components library whose component names are role names (other
-   names are an error). */
+/* A components library whose component names are role names (since
+   0.14.2 another name is skipped and logged, as are unknown properties
+   and --tr-* tokens: +lastLoadSkipped; docs/design-roles.md). */
 + (nullable instancetype)packWithComponentsString:(NSString *)source name:(NSString *)name error:(NSError **)error;
 + (nullable instancetype)packWithComponentsFile:(NSString *)path error:(NSError **)error;
 @property (nonatomic, readonly, copy) NSString *name;
@@ -164,8 +165,9 @@ TR_MAIN_THREAD
 /* inherit-roles="avatar, avatar-group" on <components>, or
    <inherit roles="avatar, avatar-group"/> (after 0.13.3): roles the pack
    leaves to the next pack in the lookup (usually the fallback) on
-   purpose, so a pack test reports them as a choice, not a gap. Unknown
-   role names fail the pack's load. Trellis 0.13.x ignores the attribute
+   purpose, so a pack test reports them as a choice, not a gap. An unknown
+   role name is skipped and logged (since 0.14.2; before, it failed the
+   pack's load). Trellis 0.13.x ignores the attribute
    but rejects the element, so a pack for both uses the attribute. */
 @property (nonatomic, readonly, copy) NSSet<NSString *> *inheritedRoles;
 /* YES when the first of the active theme's packs to say anything about
@@ -193,6 +195,10 @@ TR_MAIN_THREAD
    when it loaded or there is none). Roles then come from the fallback, so
    a test of a pack should fail on this: trellis-render exits 3. */
 + (nullable NSString *)packLoadError;
+/* What the last pack that loaded skipped because this Trellis doesn't
+   know it (since 0.14.2): "property P", "token --tr-T", "component R",
+   "inherit R", each once. Each is also logged. Empty when nothing was. */
++ (NSArray<NSString *> *)lastLoadSkipped;
 /* The lookup order above, for a theme (registered, theme bundle,
    built in, fallback; the ones that exist). */
 + (NSArray<TRRolePack *> *)packsForTheme:(NSString *)themeName;

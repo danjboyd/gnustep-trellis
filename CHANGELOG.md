@@ -16,6 +16,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added (aimanager-next):** a `TRTabArea`'s groups can stand apart and have round corners: `--tr-tab-group-gap` (1px, at most 24), `--tr-tab-group-radius` (0, at most 24) and `--tr-tab-group-behind` (what shows outside the corners; else `--tr-window`). The whole gap drags; a group alone or enlarged has none. The defaults draw as before. Test tab-area N14.
 - **Added (aimanager-next, cromatic-theme):** `loneTabFillsStrip` on `TRTabView` and `TRTabArea` (off by default): a group's only tab is a title bar as wide as its strip, with the same close button, menu and drag. A theme that draws tabs hears the state `alone`. Test tab-area N15.
 - **Fixed (mail-client):** a popup at its natural width was still cut ("Dock: Auto" drew as "Dock: ...") under a theme that draws it in a frame inside the button's own (Cromatica: 126pt of 129pt): the frame was taken for a narrowed popup. The button's own width decides now. Test popup-narrow, also at 2x.
+- **Fixed (aimanager-next):** after a resize, a box could keep its views where the old width had them, buttons past its edge included, until something in it changed. It happened when a view beside it measures itself by laying out a tree of its own: that layout's stamp stayed in place of the outer one's, so what had been laid out before it looked unchanged and its frames weren't applied. Test nested-stamp.
 
 ## 0.14.4 (2026-12-31)
 

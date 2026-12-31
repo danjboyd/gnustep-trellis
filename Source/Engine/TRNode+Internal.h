@@ -173,5 +173,6 @@ TR_EXTERN void TRNodeSetFillsAvailable(TRNode *node, BOOL fills);
    means the same content, also after a layout has cleared isDirty. */
 TR_EXTERN uint32_t TRNodeChangeCount(TRNode *root);
 TR_EXTERN BOOL TRNodeSubtreeUnchangedSinceStamp(TRNode *node, NSUInteger stamp);
-void TRBeginLayoutStamp(void);
+NSUInteger TRBeginLayoutStamp(void);          /* the stamp before it, for -End */
+void TREndLayoutStamp(NSUInteger outer);
 TRFloat TRComputeBaseline(TRNode *node);

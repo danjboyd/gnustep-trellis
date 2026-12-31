@@ -186,10 +186,18 @@ static void TRPlaceContentsNodes(TRNode *node)
 }
 
 /* Layout stamps: each -layoutWithAvailableSize: takes a new one; layout
-   runs one tree per thread, so the current stamp is per thread. */
+   runs one tree per thread, so the current stamp is per thread. A measure
+   block may lay out a tree of its own in the middle of another's layout:
+   the outer one's stamp comes back when it ends. */
 static NSUInteger gTRStampCounter = 0;
 static __thread NSUInteger gTRStamp = 0;
-void TRBeginLayoutStamp(void) { gTRStamp = __atomic_add_fetch(&gTRStampCounter, 1, __ATOMIC_RELAXED); }
+NSUInteger TRBeginLayoutStamp(void)
+{
+  NSUInteger outer = gTRStamp;
+  gTRStamp = __atomic_add_fetch(&gTRStampCounter, 1, __ATOMIC_RELAXED);
+  return outer;
+}
+void TREndLayoutStamp(NSUInteger outer) { gTRStamp = outer; }
 NSUInteger TRCurrentLayoutStamp(void) { return gTRStamp; }
 
 static void TRZeroLayout(TRNode *n)

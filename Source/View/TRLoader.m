@@ -3441,8 +3441,12 @@ static NSString *TRCodeToken(NSString *name)
   [self setAttributedStringValue: out];
 }
 
-/* The layout of the text as the cell draws it (for hit testing). */
+/* The layout of the text as the cell draws it (for hit testing). The
+   storage holds the manager, not the other way round: the caller keeps
+   *storage while it uses the rest. (Tied to the manager instead, the two
+   kept each other: 10 KB left behind by every call.) */
 - (NSLayoutManager *)trellisLayoutWithContainer:(NSTextContainer **)tc origin:(NSPoint *)origin
+                                        storage:(NSTextStorage * __strong *)storage
 {
   NSRect r = [[self cell] titleRectForBounds: [self bounds]];
   NSTextStorage *ts = [[NSTextStorage alloc] initWithAttributedString: [self attributedStringValue]];
@@ -3454,8 +3458,7 @@ static NSString *TRCodeToken(NSString *name)
   [lm glyphRangeForTextContainer: c];
   if (tc) *tc = c;
   if (origin) *origin = r.origin;
-  /* Keep the storage alive with the manager. */
-  objc_setAssociatedObject(lm, &kTRVirtualSampleKey, ts, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  *storage = ts;
   return lm;
 }
 
@@ -3463,7 +3466,8 @@ static NSString *TRCodeToken(NSString *name)
 {
   NSTextContainer *c = nil;
   NSPoint o;
-  NSLayoutManager *lm = [self trellisLayoutWithContainer: &c origin: &o];
+  __attribute__((objc_precise_lifetime)) NSTextStorage *ts = nil;
+  NSLayoutManager *lm = [self trellisLayoutWithContainer: &c origin: &o storage: &ts];
   NSPoint q = NSMakePoint(p.x - o.x, [self isFlipped] ? p.y - o.y : NSMaxY([[self cell] titleRectForBounds: [self bounds]]) - p.y);
   NSRect used = [lm usedRectForTextContainer: c];
   if (!NSPointInRect(q, NSInsetRect(used, -1, -1))) return NSNotFound;
@@ -3491,7 +3495,8 @@ static NSString *TRCodeToken(NSString *name)
   if (want.location == NSNotFound) return NSZeroRect;
   NSTextContainer *c = nil;
   NSPoint o;
-  NSLayoutManager *lm = [self trellisLayoutWithContainer: &c origin: &o];
+  __attribute__((objc_precise_lifetime)) NSTextStorage *ts = nil;
+  NSLayoutManager *lm = [self trellisLayoutWithContainer: &c origin: &o storage: &ts];
   NSRange gr = [lm glyphRangeForCharacterRange: want actualCharacterRange: NULL];
   NSRect r = [lm boundingRectForGlyphRange: gr inTextContainer: c];
   if ([self isFlipped]) return NSOffsetRect(r, o.x, o.y);

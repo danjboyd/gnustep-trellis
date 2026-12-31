@@ -9,6 +9,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Security (GNUstep):** a label set to an empty value kept its last text in memory until it was next laid out and drawn, which in a closed dialog is never. It's dropped at once now. Test label-ellipsis.
 - **Security:** layout kept the text of a password field as of the last layout, to see changes by and to measure with, so a password stayed in memory after its field was emptied in a closed dialog. It holds none of a secure field's text now. Test label-ellipsis.
 - **Security (GNUstep):** after a document was replaced, or its box left the window, the window kept its first text field, and what was typed in it, as its `initialFirstResponder`. It lets go of it now, and the next document's field takes its place. An app's own choice is kept as before. Test launch-focus.
+- **Checks (GNUstep):** a check of `make check-gui` that's killed at its time limit says so and gives its name (`FAIL binding: timed out after 60 s`). It printed nothing before, and only the exit code told. `scripts/run-headless.sh` prints the line for any command that `timeout` ends.
 
 ## 0.14.4 (2026-12-31)
 

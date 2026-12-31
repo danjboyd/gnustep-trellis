@@ -1049,7 +1049,8 @@ it a row. Lint reports this as `stretched`.
     item), or `bind=` alone for a label. `width=` is points or `flex`
     (sharing the rest; `min-width=` a floor); `align=` start, center, end.
   - A click on a column with `sort-key=` sorts by it, again reverses;
-    `sort-action=` tells the app. `sorts="app"`: the app orders `items=`
+    `sort-first="descending"` (since 0.23) begins with the largest, for
+    times and sizes. `sort-action=` tells the app. `sorts="app"`: the app orders `items=`
     (a paged list); the header still shows the sort.
   - `key=` names an item: the selection, focus and scroll stay with it
     through a sort or a refresh. A click selects; Up/Down/Home/End move;
@@ -1152,8 +1153,15 @@ it a row. Lint reports this as `stretched`.
     ```
 
     `autosave=` keeps the widths. The first column always starts at its
-    leading edge, so `align=` moves only its heading. `sort-key=` is an
-    error: it doesn't sort.
+    leading edge, so `align=` moves only its heading.
+  - **Sorting** (since 0.23) is `<table>`'s: `sort-key=` on a column,
+    `sort=`, `sort-direction=`, `sorts="app"`, `sort-action=`. The items
+    under each parent are sorted among themselves. It isn't for a tree
+    with `reorder-action=`; the two together are a load error.
+  - `selection-fallback="parent"` (since 0.23): when the selected item goes
+    away, the nearest one it was in that's still there is selected.
+    Without it nothing is. Like any change from code it doesn't send
+    `selection-action=`; `selectedKey` can be observed.
   - **A key is for the whole tree, not for one parent.** A function called
     from two places is two rows, so its name can't be the key: the second
     would be left out. Give each call its path: `main/draw/blur` and

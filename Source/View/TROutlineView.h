@@ -36,6 +36,10 @@ NS_ASSUME_NONNULL_BEGIN
 /* expandable=: an item's property that says whether it can open. */
 @property (nonatomic, copy, nullable) NSString *expandableKeyPath;
 
+/* selection-fallback="parent" (since 0.23): when the selected row's item
+   goes away, the nearest one it was in that's still there is selected,
+   without selection-action=, as when it's set from code. */
+@property (nonatomic) BOOL selectsParentOfRemoved;
 /* The open items' keys; a key no item has is kept. Setting it doesn't
    write bind-expanded='s model. */
 @property (nonatomic, copy) NSSet *expandedKeys;

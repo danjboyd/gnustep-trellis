@@ -414,8 +414,70 @@ static void Columns(void)
   NSString *col = @"<table-column title=\"A\" bind=\"name\"/>";
   Expect("a column beside a <template> is an error",
          [bad([col stringByAppendingString: @"<template><label bind=\"name\"/></template>"]) rangeOfString: @"not both"].location != NSNotFound);
-  Expect("...and sort-key=, which it doesn't do", [bad(@"<table-column title=\"A\" sort-key=\"name\"/>") rangeOfString: @"doesn't sort"].location != NSNotFound);
   Expect("...and a column with nothing to show", [bad(@"<table-column id=\"x\" title=\"A\"/>") rangeOfString: @"give it a <template>"].location != NSNotFound);
+}
+
+/* A header click sorts the items under each parent among themselves. */
+static NSString *SortSpec(NSString *attrs)
+{
+  return [NSString stringWithFormat:
+    @"<column style=\"width: 400px; height: 300px\">"
+    @"<outline id=\"t\" no-outlet=\"yes\" items=\"folders\" key=\"path\" bind-expanded=\"open\" selection-action=\"picked:\" %@>"
+    @"<table-column id=\"name\" title=\"Name\" sort-key=\"name\" bind=\"name\"/>"
+    @"<table-column id=\"size\" title=\"Size\" width=\"90\" sort-key=\"path\" sort-first=\"descending\" bind=\"path\"/>"
+    @"</outline></column>", attrs];
+}
+
+static void Sorting(void)
+{
+  Owner *o = [Owner new];
+  o.folders = @[ F(@"b", @[ F(@"b/2", nil), F(@"b/10", @[ F(@"b/10/z", nil), F(@"b/10/y", nil) ]) ]), F(@"a", nil), F(@"c", @[ F(@"c/1", nil) ]) ];
+  o.open = [NSSet setWithObjects: @"b", @"b/10", nil];
+  TROutlineView *t = Load(o, SortSpec(@""));
+  Expect("no sort=: the app's order", [Rows(t) isEqual: @"b b/2 b/10 b/10/z b/10/y a c"]);
+  t.selectedKey = @"b/2";
+  [t clickHeaderOfColumn: @"name"]; Turn();
+  Expect("a header sorts each item's children, which stay under it", [Rows(t) isEqual: @"a b b/2 b/10 b/10/y b/10/z c"]);
+  Expect("...their levels too", [t levelOfKey: @"b/10/y"] == 2 && [t levelOfKey: @"c"] == 0);
+  Expect("...the selection stays with its item", [t.selectedKey isEqual: @"b/2"] && t.selectedRow == 2);
+  [t clickHeaderOfColumn: @"name"]; Turn();
+  Expect("...again, reversed", [Rows(t) isEqual: @"c b b/10 b/10/z b/10/y b/2 a"]);
+  [t clickHeaderOfColumn: @"size"]; Turn();
+  Expect("sort-first=\"descending\" begins with the largest", !t.sortAscending && [Rows(t) isEqual: @"c b b/10 b/10/z b/10/y b/2 a"]);
+  [t clickHeaderOfColumn: @"size"]; Turn();
+  Expect("...then the smallest", t.sortAscending && [Rows(t) isEqual: @"a b b/2 b/10 b/10/y b/10/z c"]);
+  [t setKey: @"c" expanded: YES]; Turn();
+  [(Folder *)o.folders[2] setChildren: @[ F(@"c/3", nil), F(@"c/1", nil) ]]; Turn();
+  Expect("new children are sorted in", [Rows(t) isEqual: @"a b b/2 b/10 b/10/y b/10/z c c/1 c/3"]);
+  [gWindow close];
+
+  t = Load(o, SortSpec(@"sort=\"size\""));
+  Expect("sort= goes by sort-first=", !t.sortAscending);
+  [gWindow close];
+  t = Load(o, SortSpec(@"sort=\"size\" sort-direction=\"ascending\""));
+  Expect("...unless sort-direction= is there", t.sortAscending);
+  [gWindow close];
+  t = Load(o, SortSpec(@"sort=\"name\" sorts=\"app\""));
+  Expect("sorts=\"app\": the app's order", [Rows(t) hasPrefix: @"b b/2 b/10 b/10/z"]);
+  [gWindow close];
+
+  /* The selected item goes away. */
+  for (NSString *how in @[ @"", @"selection-fallback=\"parent\"" ])
+    {
+      o = [Owner new];
+      o.folders = Tree();
+      o.open = [NSSet setWithObjects: @"a", @"a/1", nil];
+      t = Load(o, SortSpec(how));
+      t.selectedKey = @"a/1/x";
+      [(Folder *)o.folders[0] setChildren: @[ F(@"a/2", nil) ]]; Turn();
+      if ([how length] == 0) Expect("the selected item gone: nothing is selected", t.selectedKey == nil);
+      else Expect("...or with selection-fallback= the nearest around it, unsent", [t.selectedKey isEqual: @"a"] && o.picks == 0);
+      [gWindow close];
+    }
+  Expect("sort-key= with reorder-action= is an error",
+         [LoadError(SortSpec(@"reorder-action=\"show:\"")) rangeOfString: @"not both"].location != NSNotFound);
+  Expect("...and a sort= no column has", [LoadError(SortSpec(@"sort=\"x\"")) rangeOfString: @"<outline sort"].location != NSNotFound);
+  Expect("...and another selection-fallback=", [LoadError(SortSpec(@"selection-fallback=\"next\"")) rangeOfString: @"parent"].location != NSNotFound);
 }
 
 /* It goes when its window does, with rows open and children watched. */
@@ -450,6 +512,7 @@ int main(void)
       Errors();
       Packed();
       Columns();
+      Sorting();
       Freed();
       printf(gFail ? "OUTLINE FAIL (%d)\n" : "OUTLINE OK\n", gFail);
     }

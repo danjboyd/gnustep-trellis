@@ -4723,6 +4723,38 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
   return YES;
 }
 
+/* sort=, sort-direction=, sorts= and autosave= of a <table> or an <outline>. */
++ (BOOL)tr_setUpSortOf:(TRTableView *)tv from:(TRMarkupElement *)e columns:(NSArray<TRTableColumn *> *)cols
+              document:(TRMarkupDocument *)doc error:(NSError **)error
+{
+  NSDictionary *a = e.attributes;
+  if (a[@"sorts"] && ![@[ @"trellis", @"app" ] containsObject: a[@"sorts"]])
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ sorts=\"%@\">: trellis (the default) or app", e.name, a[@"sorts"]);
+      return NO;
+    }
+  tv.sortsInApp = [a[@"sorts"] isEqualToString: @"app"];
+  if (a[@"sort-direction"] && ![@[ @"ascending", @"descending" ] containsObject: a[@"sort-direction"]])
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ sort-direction=\"%@\">: ascending or descending", e.name, a[@"sort-direction"]);
+      return NO;
+    }
+  NSUInteger at = a[@"sort"] ? [[cols valueForKey: @"identifier"] indexOfObject: a[@"sort"]] : NSNotFound;
+  tv.sortAscending = a[@"sort-direction"] ? [a[@"sort-direction"] isEqualToString: @"ascending"]
+                                          : at == NSNotFound || !cols[at].sortsDescendingFirst;
+  if (a[@"sort"])
+    {
+      if (at == NSNotFound)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ sort=\"%@\">: not one of its columns' ids", e.name, a[@"sort"]);
+          return NO;
+        }
+      tv.sortColumn = a[@"sort"];
+    }
+  if ([a[@"autosave"] length]) tv.autosaveName = a[@"autosave"];   /* after sort=: a kept sort wins */
+  return YES;
+}
+
 /* The <table-column>s of a <table> or an <outline>; nil with *error. */
 + (NSArray<TRTableColumn *> *)tr_columnsOf:(TRMarkupElement *)e document:(TRMarkupDocument *)doc error:(NSError **)error
 {
@@ -4747,6 +4779,12 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       col.title = ca[@"title"] ?: @"";
       col.sortKey = ca[@"sort-key"];
       col.bindKey = ca[@"bind"];
+      if (ca[@"sort-first"] && ![@[ @"ascending", @"descending" ] containsObject: ca[@"sort-first"]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column sort-first=\"%@\">: ascending or descending", ca[@"sort-first"]);
+          return nil;
+        }
+      col.sortsDescendingFirst = [ca[@"sort-first"] isEqualToString: @"descending"];
       if (ca[@"icon"])
         {
           if (TRIconImage(ca[@"icon"], 14, NO) == nil)
@@ -5691,28 +5729,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       TRTableView *tv = [TRTableView tableWithColumns: cols];
       tv.registry = gTRLoadOptions.registry;
       tv.keyPath = a[@"key"];
-      if (a[@"sorts"] && ![@[ @"trellis", @"app" ] containsObject: a[@"sorts"]])
-        {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sorts=\"%@\">: trellis (the default) or app", a[@"sorts"]);
-          return nil;
-        }
-      tv.sortsInApp = [a[@"sorts"] isEqualToString: @"app"];
-      if (a[@"sort-direction"] && ![@[ @"ascending", @"descending" ] containsObject: a[@"sort-direction"]])
-        {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sort-direction=\"%@\">: ascending or descending", a[@"sort-direction"]);
-          return nil;
-        }
-      tv.sortAscending = ![a[@"sort-direction"] isEqualToString: @"descending"];
-      if (a[@"sort"])
-        {
-          if (![[cols valueForKey: @"identifier"] containsObject: a[@"sort"]])
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sort=\"%@\">: not one of its columns' ids", a[@"sort"]);
-              return nil;
-            }
-          tv.sortColumn = a[@"sort"];
-        }
-      if ([a[@"autosave"] length]) tv.autosaveName = a[@"autosave"];   /* after sort=: a kept sort wins */
+      if (![self tr_setUpSortOf: tv from: e columns: cols document: doc error: error]) return nil;
       if (![self tr_setUpRowsOf: tv from: e owner: owner document: doc error: error]) return nil;
       v = tv;
     }
@@ -5732,13 +5749,14 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           NSArray<TRTableColumn *> *cols = [self tr_columnsOf: e document: doc error: error];
           if (cols == nil) return nil;
           ov = [TROutlineView tableWithColumns: cols];
-          if ([a[@"autosave"] length]) ov.autosaveName = a[@"autosave"];
+          if (![self tr_setUpSortOf: ov from: e columns: cols document: doc error: error]) return nil;
         }
       else ov = [TROutlineView outlineWithTemplate: e.children[0] ofDocument: doc];
       ov.registry = gTRLoadOptions.registry;
       ov.keyPath = a[@"key"];
       if (a[@"children"]) ov.childrenKeyPath = a[@"children"];
       ov.expandableKeyPath = a[@"expandable"];
+      ov.selectsParentOfRemoved = [a[@"selection-fallback"] isEqualToString: @"parent"];
       if (![self tr_setUpRowsOf: ov from: e owner: owner document: doc error: error]) return nil;
       v = ov;
     }

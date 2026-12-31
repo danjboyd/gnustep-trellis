@@ -1567,7 +1567,8 @@ NSString *TROutlineProblem(TRMarkupElement *e)
         {
           if (![c.name isEqualToString: @"table-column"])
             return [NSString stringWithFormat: @"<outline> holds <table-column>s or one <template>, not both: there's a <%@>", c.name];
-          if (c.attributes[@"sort-key"]) return @"<outline> doesn't sort: take sort-key= off its <table-column>, and use bind= for its text";
+          if (c.attributes[@"sort-key"] && a[@"reorder-action"])
+            return @"<outline>: sort-key= or reorder-action=, not both: a sorted row has no place of its own";
         }
       if (a[@"autosave"] && [a[@"autosave"] length] == 0) return @"<outline autosave=>: give it a name";
     }
@@ -1575,6 +1576,8 @@ NSString *TROutlineProblem(TRMarkupElement *e)
     return @"<outline> holds one <template> with one child (the row), or <table-column>s";
   if ([a[@"key"] length] == 0)
     return @"<outline> needs key=, the property that names an item: what's open and selected goes by it";
+  if (a[@"selection-fallback"] && ![@[ @"none", @"parent" ] containsObject: a[@"selection-fallback"]])
+    return [NSString stringWithFormat: @"<outline selection-fallback=\"%@\">: none (the default) or parent", a[@"selection-fallback"]];
   NSString *p = a[@"bind-expanded"];
   if (p && ([p hasPrefix: @"!"] || !TRIsBindingPath(p)))
     return [NSString stringWithFormat: @"<outline bind-expanded=\"%@\">: use a key path", p];

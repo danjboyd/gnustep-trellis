@@ -387,15 +387,16 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   return nil;
 }
 
-- (NSArray *)tr_arrange
+- (NSArray *)tr_arrange { return [self tr_sorted: _items]; }
+
+- (NSArray *)tr_sorted:(NSArray *)items
 {
   TRTableColumn *c = _sortColumn ? [self tr_column: _sortColumn] : nil;
-  if (c == nil || [c.sortKey length] == 0 || _sortsInApp) return _items;
+  if (c == nil || [c.sortKey length] == 0 || _sortsInApp || [items count] < 2) return items;
   /* Stable: equal values keep the app's order. */
-  NSMutableArray *idx = [NSMutableArray arrayWithCapacity: [_items count]];
-  for (NSUInteger i = 0; i < [_items count]; i++) [idx addObject: @(i)];
+  NSMutableArray *idx = [NSMutableArray arrayWithCapacity: [items count]];
+  for (NSUInteger i = 0; i < [items count]; i++) [idx addObject: @(i)];
   NSString *key = c.sortKey;
-  NSArray *items = _items;
   TRTableSort by = { items, key, _sortAscending };
   [idx sortUsingFunction: TRCompareRows context: &by];
   NSMutableArray *out = [NSMutableArray arrayWithCapacity: [idx count]];
@@ -461,7 +462,7 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   TRTableColumn *c = [self tr_column: ident];
   if ([c.sortKey length] == 0) return;
   if ([_sortColumn isEqualToString: ident]) _sortAscending = !_sortAscending;
-  else { _sortColumn = [ident copy]; _sortAscending = YES; }
+  else { _sortColumn = [ident copy]; _sortAscending = !c.sortsDescendingFirst; }
   [self tr_updateArrows];
   [self tr_rearrange];
   [self tr_autosave];

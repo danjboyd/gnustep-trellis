@@ -37,6 +37,8 @@
 /* The items as shown: sorted, or a tree's open rows. */
 - (NSArray *)tr_arrange;
 - (void)tr_rearrange;
+/* These in the sort's order; as they are without one, or when the app sorts. */
+- (NSArray *)tr_sorted:(NSArray *)items;
 - (TRTableRowView *)tr_makeRow;
 - (void)tr_styleRow:(TRTableRowView *)row atIndex:(NSInteger)i;
 - (void)tr_restyleVisibleRows;

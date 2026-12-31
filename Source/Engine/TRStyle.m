@@ -178,13 +178,51 @@ static double TRMathEvalNode(const TRMathNode *m, double ref)
 }
 
 /* Interned expressions: a TRValue of unit TRUnitMath holds an index into
-   this table. Entries are never freed or moved (chunks of 256), so a
-   lookup needs no lock; the source text is kept for serialisation. */
+   this table. Entries never move (chunks of 256), and one is freed only
+   with the last style that has it, so a lookup needs no lock; the source
+   text is kept for serialisation. */
 #define TR_MATH_CHUNK 256
 #define TR_MATH_CHUNKS 1024
-typedef struct { TRMathNode *node; char *src; } TRMathEntry;
+typedef struct { TRMathNode *node; char *src; BOOL own; } TRMathEntry;
 static TRMathEntry *TRMathTable[TR_MATH_CHUNKS];
 static int TRMathCount = 0;
+static NSMutableIndexSet *gTRMathFree;   /* slots given back, below TRMathCount */
+
+/* The slots of one style's expressions with container units in them: their
+   text is another for every size of the container, so they aren't shared by
+   text, and go with the style and its copies. */
+@interface TRMathSlots : NSObject
+{
+@public
+  NSMutableIndexSet *_slots;
+}
+@end
+@implementation TRMathSlots
+- (void)dealloc
+{
+  if (_slots == nil) return;
+  @synchronized ([TRStyle class])
+    {
+      [_slots enumerateIndexesUsingBlock: ^(NSUInteger i, BOOL *stop) {
+        TRMathEntry *e = &TRMathTable[i / TR_MATH_CHUNK][i % TR_MATH_CHUNK];
+        TRMathFree(e->node);
+        free(e->src);
+        e->node = NULL;
+        e->src = NULL;
+      }];
+      if (gTRMathFree == nil) gTRMathFree = [NSMutableIndexSet indexSet];
+      [gTRMathFree addIndexes: _slots];
+    }
+}
+@end
+/* Where the declaration being set on this thread puts its expressions;
+   nil: shared by text. */
+static __thread __unsafe_unretained TRMathSlots *gTRMathSlots;
+
+int TRMathSlotsInUse(void)
+{
+  @synchronized ([TRStyle class]) { return TRMathCount - (int)[gTRMathFree count]; }
+}
 
 static int TRMathIntern(TRMathNode *node, NSString *src, BOOL *owned)
 {
@@ -193,9 +231,23 @@ static int TRMathIntern(TRMathNode *node, NSString *src, BOOL *owned)
   *owned = NO;
   @synchronized ([TRStyle class])
     {
-      for (int i = 0; i < TRMathCount; i++)
-        if (strcmp(TRMathTable[i / TR_MATH_CHUNK][i % TR_MATH_CHUNK].src, s) == 0) { idx = i; break; }
-      if (idx < 0 && TRMathCount < TR_MATH_CHUNK * TR_MATH_CHUNKS)
+      for (int i = 0; gTRMathSlots == nil && i < TRMathCount; i++)
+        {
+          TRMathEntry *e = &TRMathTable[i / TR_MATH_CHUNK][i % TR_MATH_CHUNK];
+          if (!e->own && e->src && strcmp(e->src, s) == 0) { idx = i; break; }
+        }
+      NSUInteger freed = idx < 0 && gTRMathFree ? [gTRMathFree firstIndex] : NSNotFound;
+      if (freed != NSNotFound)
+        {
+          [gTRMathFree removeIndex: freed];
+          idx = (int)freed;
+          TRMathEntry *e = &TRMathTable[idx / TR_MATH_CHUNK][idx % TR_MATH_CHUNK];
+          e->node = node;
+          e->src = strdup(s);
+          e->own = gTRMathSlots != nil;
+          *owned = YES;
+        }
+      else if (idx < 0 && TRMathCount < TR_MATH_CHUNK * TR_MATH_CHUNKS)
         {
           idx = TRMathCount;
           if (!TRMathTable[idx / TR_MATH_CHUNK])
@@ -203,10 +255,16 @@ static int TRMathIntern(TRMathNode *node, NSString *src, BOOL *owned)
           TRMathEntry *e = &TRMathTable[idx / TR_MATH_CHUNK][idx % TR_MATH_CHUNK];
           e->node = node;
           e->src = strdup(s);
+          e->own = gTRMathSlots != nil;
           *owned = YES;
           /* Publish the entry before the count that makes it visible:
              readers (TRMathEval) don't take the lock. */
           __atomic_store_n(&TRMathCount, TRMathCount + 1, __ATOMIC_RELEASE);
+        }
+      if (idx >= 0 && gTRMathSlots)
+        {
+          if (gTRMathSlots->_slots == nil) gTRMathSlots->_slots = [NSMutableIndexSet indexSet];
+          [gTRMathSlots->_slots addIndex: (NSUInteger)idx];
         }
     }
   return idx;
@@ -701,6 +759,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
      order decides between a logical and a physical side as in CSS. */
   BOOL _hasLogical, _mapRTL, _rtlValid;
   BOOL _touched;                /* anything set since -init (see -applyDeclarations:) */
+  TRMathSlots *_mathSlots;      /* of the declarations in _written, as they are now */
   BOOL _writing;                /* in a declaration that is kept as written, or in one again */
   TRValue _rtlEdges[4][4];      /* margin, padding, border, inset */
   TRStyleStorage _rtlS;         /* _s with _rtlEdges; built on demand */
@@ -760,6 +819,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   memcpy(c->_rtlEdges, _rtlEdges, sizeof _rtlEdges);
   c->_touched = _touched;   /* a copy of a set style isn't fresh */
   c->_written = [_written mutableCopy];
+  c->_mathSlots = _mathSlots;
   c->_cqWidth = _cqWidth;
   c->_cqHeight = _cqHeight;
   return c;
@@ -842,6 +902,7 @@ static NSCache *gTRFreshStyles;
   _hasLogical = o->_hasLogical;
   memcpy(_rtlEdges, o->_rtlEdges, sizeof _rtlEdges);
   _written = [o->_written mutableCopy];
+  _mathSlots = o->_mathSlots;
   if (_written && (_cqWidth != o->_cqWidth || _cqHeight != o->_cqHeight))
     [self tr_resolveForContainerWidth: _cqWidth height: _cqHeight];
 }
@@ -938,8 +999,13 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
   _cqWidth = width;
   _cqHeight = height;
   _writing = YES;
+  /* The old ones go once nothing of this style has them. */
+  __attribute__((objc_precise_lifetime)) TRMathSlots *was = _mathSlots;
+  _mathSlots = [TRMathSlots new];
+  gTRMathSlots = _mathSlots;
   for (NSArray *d in _written)
     [self tr_setCSSValue: TRWithoutContainerUnits(d[1], width, height) forProperty: d[0] error: NULL];
+  gTRMathSlots = nil;
   _writing = NO;
   [self changed];
 }
@@ -949,7 +1015,10 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
   id px = !_writing && [value isKindOfClass: [NSString class]] ? TRWithoutContainerUnits(value, _cqWidth, _cqHeight) : value;
   if (_writing || (px == value && _written == nil)) return [self tr_setCSSValue: value forProperty: property error: error];
   _writing = YES;
+  if (_mathSlots == nil) _mathSlots = [TRMathSlots new];
+  gTRMathSlots = _mathSlots;
   BOOL ok = [self tr_setCSSValue: px forProperty: property error: error];
+  gTRMathSlots = nil;
   _writing = NO;
   if (!ok) return NO;
   /* What's said after one counts over it, so it's kept too. */

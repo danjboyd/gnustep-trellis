@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.17)
+
+- **Added:** container query units: `cqw`, `cqh`, `cqi`, `cqb`, `cqmin` and `cqmax` in any length, `calc()` and `clamp()` too. A container sized by its own content in them stops after 8 passes and is logged once. trellis-lint: `container-units`. docs/agents.md section 3. Tests container-units.
+
 ## Unreleased (0.16)
 
 - **Added:** CSS `transition` (and its four longhands): colours, `opacity`, `border-radius` and `outline-color` go from one style to the next, whatever changed it (a class, `:hover`, `bind-state=`, a container query, code). On a width, height, margin, padding, gap or inset the box glides to its new frame, and what moves with it goes along. Curves: `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier()`. trellis-lint: `transition`. docs/agents.md section 3. Test transition.

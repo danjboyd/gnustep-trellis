@@ -240,6 +240,10 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/math-functions.m \
 	  -o obj/math-functions -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/math-functions
+	@echo "== container query units"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/container-units.m \
+	  -o obj/container-units -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/container-units
 	@echo "== pixel-grid rounding stays inside the root's real bounds"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/round-within.m \
 	  -o obj/round-within -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
@@ -382,6 +386,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/animate-changes.m -o obj/gui-tests/animate-changes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/named-motion.m -o obj/gui-tests/named-motion $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/motion-tokens.m -o obj/gui-tests/motion-tokens $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/container-units.m -o obj/gui-tests/container-units $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icons.m -o obj/gui-tests/icons $(GUI_TEST_LIBS)
@@ -658,6 +663,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/motion-tokens > obj/gui-tests/motion-tokens.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/motion-tokens.log; then echo "MOTIONTOKENS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/motion-tokens.log | grep -E "^FAIL|MOTIONTOKENS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/container-units > obj/gui-tests/container-units.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/container-units.log; then echo "CQVIEW FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/container-units.log | grep -E "^FAIL|CQVIEW"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/named-motion > obj/gui-tests/named-motion.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/named-motion.log; then echo "NAMEDMOTION FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/named-motion.log | grep -E "^FAIL|NAMEDMOTION"; \

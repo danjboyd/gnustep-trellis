@@ -3411,7 +3411,7 @@ static NSString *TRResolveCodeVars(NSString *decls)
   [self trellisStyleDidChange];
   /* A paint-only change (a background, a border colour) repaints the box
      without a layout. */
-  if (before == nil || _node->_conditions != nil || TRMoves(_node.style) || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
+  if (before == nil || TRNodeVaries(_node) || TRMoves(_node.style) || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
   return ok;
 }
 
@@ -3654,7 +3654,7 @@ static NSInteger TRBoxOrder(id a, id b, void *order)
   TRNoteTextStyle(self, view, n.style);
   TRSyncScrollMeasure(n, view);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
-  if (before == nil || n->_conditions != nil || TRMoves(n.style) || ![TRLayoutText(n.style) isEqualToString: before])
+  if (before == nil || TRNodeVaries(n) || TRMoves(n.style) || ![TRLayoutText(n.style) isEqualToString: before])
     {
       [_signatures removeObjectForKey: view];
       [self scheduleLayout];

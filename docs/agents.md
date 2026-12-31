@@ -468,6 +468,24 @@ font has one (nothing otherwise); in runs it slants if there is none.
   `@container (min-width: 560px) { ... }` and `(max-width: ...)`. The
   condition tests the nearest ancestor with
   `container-type: inline-size`. Put that on your root.
+- **Sizes by the container: `cqi` and its kin** (since 0.17), in any length,
+  `calc()`, `min()`, `max()` and `clamp()` too:
+
+  ```css
+  .card { container-type: inline-size; flex-grow: 1; }
+  .card-title { font-size: clamp(14px, 4cqi, 28px); }   /* 4% of the card's width */
+  ```
+
+  - `cqw` and `cqi`: 1% of the content width of the nearest ancestor with a
+    `container-type`; `cqh` and `cqb`: of the content height of the nearest
+    with `container-type: size`; `cqmin` and `cqmax`: the smaller and the
+    larger of the two. Without such an ancestor, the outermost box counts.
+  - An element is never its own container: put the unit on what's inside.
+  - **Give the container a size of its own** (a width, `flex-grow`, or a
+    column's full width). Trellis has no size containment: a container as
+    wide as content sized by it has no answer. Trellis then stops after 8
+    passes, keeps those sizes and logs the container's name once (lint:
+    `container-units`, for one in a row with no width or flex).
 - **Your look below the theme's (since 0.14):** `@layer defaults { ... }`
   holds rules that sit below the active theme's role pack: after
   Trellis's element defaults, before the pack's `kind=` declarations,

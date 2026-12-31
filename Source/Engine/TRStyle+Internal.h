@@ -65,7 +65,14 @@ TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
   NSArray<NSArray<NSString *> *> *_Nullable _gridTemplateAreas;   /* rows of cell names; "." = empty */
   NSString *_Nullable _gridRowStart, *_Nullable _gridRowEnd;
   NSString *_Nullable _gridColumnStart, *_Nullable _gridColumnEnd;
+  /* cqw and its kin (0.17): the declarations as written, @[property,
+     value], from the first that has one on, and the container's content
+     size their px are for now. nil: no such unit. */
+  NSMutableArray<NSArray *> *_Nullable _written;
+  TRFloat _cqWidth, _cqHeight;
 }
+/* Those declarations again, for another container's size. */
+- (void)tr_resolveForContainerWidth:(TRFloat)width height:(TRFloat)height;
 - (void)tr_shareDeclarationsOf:(TRStyle *)s;
 @end
 

@@ -701,6 +701,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
      order decides between a logical and a physical side as in CSS. */
   BOOL _hasLogical, _mapRTL, _rtlValid;
   BOOL _touched;                /* anything set since -init (see -applyDeclarations:) */
+  BOOL _writing;                /* in a declaration that is kept as written, or in one again */
   TRValue _rtlEdges[4][4];      /* margin, padding, border, inset */
   TRStyleStorage _rtlS;         /* _s with _rtlEdges; built on demand */
 }
@@ -758,6 +759,9 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   c->_hasLogical = _hasLogical;
   memcpy(c->_rtlEdges, _rtlEdges, sizeof _rtlEdges);
   c->_touched = _touched;   /* a copy of a set style isn't fresh */
+  c->_written = [_written mutableCopy];
+  c->_cqWidth = _cqWidth;
+  c->_cqHeight = _cqHeight;
   return c;
 }
 
@@ -837,6 +841,9 @@ static NSCache *gTRFreshStyles;
   _gridColumnEnd = o->_gridColumnEnd;
   _hasLogical = o->_hasLogical;
   memcpy(_rtlEdges, o->_rtlEdges, sizeof _rtlEdges);
+  _written = [o->_written mutableCopy];
+  if (_written && (_cqWidth != o->_cqWidth || _cqHeight != o->_cqHeight))
+    [self tr_resolveForContainerWidth: _cqWidth height: _cqHeight];
 }
 
 - (BOOL)applyDeclarations:(NSString *)declarations error:(NSError **)error
@@ -896,7 +903,62 @@ static NSCache *gTRFreshStyles;
   return [self setCSSValue: value forProperty: property error: error];
 }
 
+/* ---- Container query units (0.17) ---- */
+
+/* A value with its cqw, cqh, cqi, cqb, cqmin and cqmax as px, for a
+   container of this size (writing is horizontal, so cqi is cqw). The same
+   object when it has none. */
+static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
+{
+  if ([v rangeOfString: @"cq" options: NSCaseInsensitiveSearch].location == NSNotFound) return v;
+  static NSRegularExpression *re;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    re = [NSRegularExpression regularExpressionWithPattern: @"(?<![\\w.#-])([-+]?(?:\\d+\\.?\\d*|\\.\\d+))cq(min|max|w|h|i|b)(?![\\w-])"
+                                                   options: NSRegularExpressionCaseInsensitive error: NULL];
+  });
+  NSArray *found = [re matchesInString: v options: 0 range: NSMakeRange(0, [v length])];
+  if ([found count] == 0) return v;
+  NSMutableString *out = [v mutableCopy];
+  for (NSTextCheckingResult *m in [found reverseObjectEnumerator])
+    {
+      NSString *unit = [[v substringWithRange: [m rangeAtIndex: 2]] lowercaseString];
+      TRFloat of = [unit isEqualToString: @"min"] ? MIN(w, h) : [unit isEqualToString: @"max"] ? MAX(w, h)
+        : [unit isEqualToString: @"h"] || [unit isEqualToString: @"b"] ? h : w;
+      /* In thousandths: a printf's %g has the locale's decimal comma. */
+      long long k = llround([[v substringWithRange: [m rangeAtIndex: 1]] doubleValue] * of * 10);
+      [out replaceCharactersInRange: [m range] withString:
+        [NSString stringWithFormat: @"%s%lld.%03lldpx", k < 0 ? "-" : "", llabs(k) / 1000, llabs(k) % 1000]];
+    }
+  return out;
+}
+
+- (void)tr_resolveForContainerWidth:(TRFloat)width height:(TRFloat)height
+{
+  _cqWidth = width;
+  _cqHeight = height;
+  _writing = YES;
+  for (NSArray *d in _written)
+    [self tr_setCSSValue: TRWithoutContainerUnits(d[1], width, height) forProperty: d[0] error: NULL];
+  _writing = NO;
+  [self changed];
+}
+
 - (BOOL)setCSSValue:(id)value forProperty:(NSString *)property error:(NSError **)error
+{
+  id px = !_writing && [value isKindOfClass: [NSString class]] ? TRWithoutContainerUnits(value, _cqWidth, _cqHeight) : value;
+  if (_writing || (px == value && _written == nil)) return [self tr_setCSSValue: value forProperty: property error: error];
+  _writing = YES;
+  BOOL ok = [self tr_setCSSValue: px forProperty: property error: error];
+  _writing = NO;
+  if (!ok) return NO;
+  /* What's said after one counts over it, so it's kept too. */
+  if (_written == nil) _written = [NSMutableArray array];
+  [_written addObject: @[ property, value ]];
+  return YES;
+}
+
+- (BOOL)tr_setCSSValue:(id)value forProperty:(NSString *)property error:(NSError **)error
 {
   _touched = YES;
   /* Custom properties (--name) are resolved by the markup layer; a style

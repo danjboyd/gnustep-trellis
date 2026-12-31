@@ -508,6 +508,46 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
         @":state(%@): no bind-state= in this document sets it (fine if your code does)", u[0]]);
 }
 
+/* All an element's declarations by name, the last one said. */
+static NSDictionary *TRLintDeclared(TRMarkupDocument *doc, TRMarkupElement *e)
+{
+  NSMutableDictionary *d = [NSMutableDictionary dictionary];
+  for (TRMatchedDeclarations *m in [doc declarationsForElement: e]) [d addEntriesFromDictionary: TRMotionDeclarations(m.declarations)];
+  return d;
+}
+
+/* cqw and its kin (0.17), in a container that takes its width from what's
+   in it: in a row, with no width or flex of its own. */
+static void TRLintContainerUnits(TRMarkupDocument *doc, NSString *path)
+{
+  NSRegularExpression *unit = [NSRegularExpression regularExpressionWithPattern: @"(?<![\\w.#-])[-+]?[\\d.]+cq(min|max|w|i)(?![\\w-])"
+                                                                        options: NSRegularExpressionCaseInsensitive error: NULL];
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSDictionary *own = TRLintDeclared(doc, e);
+      NSString *with = nil;
+      for (NSString *p in [[own allKeys] sortedArrayUsingSelector: @selector(compare:)])
+        if ([unit firstMatchInString: own[p] options: 0 range: NSMakeRange(0, [own[p] length])]) { with = p; break; }
+      if (with == nil) continue;
+      TRMarkupElement *c = e.parent;
+      NSDictionary *d = nil;
+      for (; c != nil; c = c.parent)
+        {
+          d = TRLintDeclared(doc, c);
+          if (d[@"container-type"] && ![d[@"container-type"] isEqualToString: @"normal"]) break;
+        }
+      if (c == nil || c.parent == nil) continue;
+      NSString *way = TRLintDeclared(doc, c.parent)[@"flex-direction"];
+      if (way ? ![way hasPrefix: @"row"] : ![c.parent.name isEqualToString: @"row"]) continue;
+      BOOL sized = NO;
+      for (NSString *p in @[ @"width", @"inline-size", @"flex", @"flex-basis", @"flex-grow" ]) if (d[p]) sized = YES;
+      if (sized) continue;
+      TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"warning", @"container-units",
+        [NSString stringWithFormat: @"<%@> %@: %@ is part of its container's width, and <%@> on line %lu has none of its own; give it a width or flex-grow",
+          e.name, with, own[with], c.name, (unsigned long)c.line]);
+    }
+}
+
 /* view-transition-name (0.16): one name for all the copies of a view. */
 static void TRLintTransitionNames(TRMarkupDocument *doc, NSString *path)
 {
@@ -889,6 +929,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintUnsupported(doc, path);
   TRLintAnimations(doc, path);
   TRLintTransitionNames(doc, path);
+  TRLintContainerUnits(doc, path);
   TRLintElements(doc, path);
   TRLintTemplateStructural(doc, path);
   TRLintStateBindings(doc, path);

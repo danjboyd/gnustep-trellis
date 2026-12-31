@@ -1,4 +1,4 @@
-/* TRContainerQuery.m - CSS container queries (width conditions).
+/* TRContainerQuery.m - CSS container queries (width conditions) and units.
 
    Copyright (C) 2026 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
@@ -199,13 +199,14 @@ static BOOL TRIsContainer(TRNode *n)
 
 /* The nearest ancestor with container-type. At the top of a tree the walk
    continues from its containerQueryParent (scrolled content: the
-   scroller's node in the outer tree); without one, the root is used. */
-static TRNode *TRFindContainer(TRNode *n, TRNode *root)
+   scroller's node in the outer tree); without one, the root is used.
+   By height only a container-type: size counts. */
+static TRNode *TRFindContainer(TRNode *n, TRNode *root, BOOL byHeight)
 {
   TRNode *c = n->_parent ? n->_parent : n.containerQueryParent;
   for (int guard = 0; c != nil && guard < 100000; guard++)
     {
-      if (TRIsContainer(c)) return c;
+      if (TRIsContainer(c) && (!byHeight || [[c->_style otherDeclarations][@"container-type"] isEqualToString: @"size"])) return c;
       c = c->_parent ? c->_parent : c.containerQueryParent;
     }
   return root;
@@ -225,14 +226,21 @@ static TRFloat TRZoomOf(TRNode *n)
   return r->_zoom > 0 ? r->_zoom : 1;
 }
 
+static TRFloat TRContentWidth(TRNode *c)
+{
+  return c->_rawFrame.width - c->_lpad[TREdgeLeft] - c->_lpad[TREdgeRight] - c->_lborder[TREdgeLeft] - c->_lborder[TREdgeRight];
+}
+static TRFloat TRContentHeight(TRNode *c)
+{
+  return c->_rawFrame.height - c->_lpad[TREdgeTop] - c->_lpad[TREdgeBottom] - c->_lborder[TREdgeTop] - c->_lborder[TREdgeBottom];
+}
+
 /* The conditions that hold for a node now, a bit each; those of
    @starting-style only when asked for. */
 static uint64_t TRMatchingMask(TRNode *n, TRNode *root, BOOL starting)
 {
   uint64_t mask = 0;
-  TRNode *c = TRFindContainer(n, root);
-  TRFloat w = c->_rawFrame.width - c->_lpad[TREdgeLeft] - c->_lpad[TREdgeRight]
-            - c->_lborder[TREdgeLeft] - c->_lborder[TREdgeRight];
+  TRFloat w = TRContentWidth(TRFindContainer(n, root, NO));
   for (NSUInteger i = 0; i < [n->_conditions count]; i++)
     {
       TRCondition *cd = n->_conditions[i];
@@ -250,6 +258,8 @@ static uint64_t TRMatchingMask(TRNode *n, TRNode *root, BOOL starting)
 static TRStyle *TRStyleForMask(TRNode *n, uint64_t mask)
 {
   TRStyle *st = [n->_baseStyle copy];
+  if (st->_written) [st tr_resolveForContainerWidth: n->_style->_cqWidth height: n->_style->_cqHeight];
+  else { st->_cqWidth = n->_style->_cqWidth; st->_cqHeight = n->_style->_cqHeight; }
   for (NSUInteger i = 0; i < [n->_conditions count]; i++)
     if (mask & (1ULL << i))
       [st applyDeclarations: ((TRCondition *)n->_conditions[i])->declarations error: NULL];
@@ -269,16 +279,66 @@ TRStyle *TRStartingStyle(TRNode *n)
   return mask == n->_matchedMask ? nil : TRStyleForMask(n, mask);
 }
 
-static BOOL TRApply(TRNode *n, TRNode *root)
+static void TRSayUnsettled(TRNode *c)
+{
+  NSString *name = c.identifier ?: c.context ? NSStringFromClass([c.context class]) : @"(no name)";
+  static NSMutableSet *said;
+  @synchronized ([TRCondition class])
+    {
+      if (said == nil) said = [NSMutableSet set];
+      if ([said containsObject: name]) return;
+      [said addObject: name];
+    }
+  NSLog(@"Trellis: container %@ takes its size from content sized in its own cq units, so it doesn't settle; give it a size of its own", name);
+}
+
+void TRRestartContainerUnits(TRNode *n)
+{
+  if (n->_style->_written != nil)
+    {
+      TRStyle *st = [n->_style copy];
+      [st tr_resolveForContainerWidth: 0 height: 0];
+      st.owner = n;
+      n->_style = st;
+      [n markDirty];
+    }
+  for (TRNode *c in n->_children) TRRestartContainerUnits(c);
+}
+
+static BOOL TRApply(TRNode *n, TRNode *root, BOOL last)
 {
   BOOL changed = NO;
-  if (n->_conditions != nil)
+  if (TRNodeVaries(n))
     {
-      uint64_t mask = TRMatchingMask(n, root, NO);
-      if (mask != n->_matchedMask)
+      TRStyle *st = n->_style;
+      if (n->_conditions != nil)
         {
-          n->_matchedMask = mask;
-          TRStyle *st = TRStyleForMask(n, mask);
+          uint64_t mask = TRMatchingMask(n, root, NO);
+          if (mask != n->_matchedMask)
+            {
+              n->_matchedMask = mask;
+              st = TRStyleForMask(n, mask);
+            }
+        }
+      if (st->_written != nil)
+        {
+          TRNode *across = TRFindContainer(n, root, NO), *down = TRFindContainer(n, root, YES);
+          TRFloat w = MAX(0, TRContentWidth(across)), h = MAX(0, TRContentHeight(down));
+          BOOL wider = fabs(w - st->_cqWidth) > 0.01;
+          if (last && (wider || fabs(h - st->_cqHeight) > 0.01))
+            {
+              root->_cqUnsettled = YES;
+              TRSayUnsettled(wider ? across : down);
+            }
+          else if (wider || fabs(h - st->_cqHeight) > 0.01)
+            {
+              /* Another object, as for a condition: the views go by that. */
+              if (st == n->_style) { st = [st copy]; st.owner = nil; }
+              [st tr_resolveForContainerWidth: w height: h];
+            }
+        }
+      if (st != n->_style)
+        {
           st.owner = n;
           n->_style = st;
           [n markDirty];
@@ -286,11 +346,11 @@ static BOOL TRApply(TRNode *n, TRNode *root)
         }
     }
   for (TRNode *child in n->_children)
-    changed |= TRApply(child, root);
+    changed |= TRApply(child, root, last);
   return changed;
 }
 
-BOOL TRApplyContainerQueries(TRNode *root)
+BOOL TRApplyContainerQueries(TRNode *root, BOOL last)
 {
-  return TRApply(root, root);
+  return TRApply(root, root, last);
 }

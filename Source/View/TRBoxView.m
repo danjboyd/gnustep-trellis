@@ -3236,6 +3236,14 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
 - (void)willRemoveSubview:(NSView *)view
 {
   TRViewTreeChangedAt(self);
+  if ([view conformsToProtocol: @protocol(TRUnmanagedSubview)])
+    {
+      /* Never laid out, so nothing to lay out again: an opacity that got
+         to 1 on its way took its veil off, and the layout for that cut
+         short what else was moving. */
+      [super willRemoveSubview: view];
+      return;
+    }
   /* A keyed child leaving: a newcomer with its data-key, in the next
      frame pass, moves from here (an app rebuilding its children). */
   NSString *key = [view tr_dataValueForName: @"key"];

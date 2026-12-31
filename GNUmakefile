@@ -645,7 +645,7 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/action-bar-2x.log | tail -1 | sed 's/^/2x: /'; \
 	  NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/inspect > obj/gui-tests/inspect.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/inspect.log; then echo "INSPECT FAIL: message sent to a freed object"; status=1; fi; \
-	  grep -v _NET_WORKAREA obj/gui-tests/inspect.log | grep -E "^timing|INSPECT"; \
+	  grep -v _NET_WORKAREA obj/gui-tests/inspect.log | grep -E "^FAIL|^timing|INSPECT"; \
 	  if $(call tr_not_required,INSPECTPARITY); then { status=0; python3 -I Tests/View/inspect-parity.py > obj/gui-tests/inspectparity.log 2>&1 || status=1; grep -E "^FAIL|INSPECTPARITY" obj/gui-tests/inspectparity.log; } 2>&1 | sed "s/^/[not required here: INSPECTPARITY] /"; else \
 	  python3 -I Tests/View/inspect-parity.py > obj/gui-tests/inspectparity.log 2>&1 || status=1; \
 	  grep -E "^FAIL|INSPECTPARITY" obj/gui-tests/inspectparity.log; \

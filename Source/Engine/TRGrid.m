@@ -411,8 +411,8 @@ typedef struct {
 typedef struct {
   __unsafe_unretained TRNode *node;
   const TRStyleStorage *s;
-  const TRStyleStorage *os;   /* the style with its size keywords, or NULL */
-  TRStyleStorage kw;          /* s when os is set: keywords measured without an area */
+  BOOL resolved;              /* s has size keywords: kw is it with those measured without an area */
+  TRStyleStorage kw;          /* read either with TRItemStyle(): items move, so nothing points here */
   NSInteger r0, r1, c0, c1;   /* [start, end) track indices */
   double margin[4];
   BOOL marginAuto[4];
@@ -428,6 +428,11 @@ typedef struct {
   double baseAsc;
   BOOL subC, subR;            /* a subgrid along the columns, the rows */
 } TRGridItem;
+
+static inline const TRStyleStorage *TRItemStyle(const TRGridItem *it)
+{
+  return it->resolved ? &it->kw : it->s;
+}
 
 /* A grid's tracks for a subgrid in it (CSS Grid 2, 9), [0] columns and
    [1] rows, along the axes it asks for them. */
@@ -879,24 +884,24 @@ static void TRSizeTracks(TRTrack *tr, NSInteger n, double avail, double gap,
             double minA = minC;
             double mg = columns ? it->margin[TREdgeLeft] + it->margin[TREdgeRight]
                                 : it->margin[TREdgeTop] + it->margin[TREdgeBottom];
-            TRValue autoSize = columns ? it->s->width : it->s->height;
+            TRValue autoSize = columns ? TRItemStyle(it)->width : TRItemStyle(it)->height;
             BOOL sizeAuto = autoSize.unit != TRUnitPoint && !TRIsPct(autoSize.unit);
             if (mk == TRBreadthAuto && (columns ? it->autoMinW : it->autoMinH))
               {
                 /* The content-box part is clamped to the stretch fit (the max
                    less margins, padding and border), which still count. */
                 double fx = TRBreadthFixedValue(t->size.max, avail);
-                double pb = TRGBox(it->s, TRZeroValue(), NAN, columns, NAN);
+                double pb = TRGBox(TRItemStyle(it), TRZeroValue(), NAN, columns, NAN);
                 if (!isnan(fx)) minA = MIN(minC - mg - pb, MAX(0, fx - mg - pb)) + mg + pb;
               }
             else if (mk == TRBreadthAuto && sizeAuto)
               {
                 /* An explicit min-width/height replaces the automatic minimum:
                    the contribution is that size (a border box) plus margins. */
-                TRValue mv = columns ? it->s->minWidth : it->s->minHeight;
-                double mn = TRGBox(it->s, mv, NAN, columns, NAN);
+                TRValue mv = columns ? TRItemStyle(it)->minWidth : TRItemStyle(it)->minHeight;
+                double mn = TRGBox(TRItemStyle(it), mv, NAN, columns, NAN);
                 /* A percentage can't resolve while the tracks are sized: 0. */
-                if (isnan(mn) && TRIsPct(mv.unit)) mn = TRGBox(it->s, TRZeroValue(), NAN, columns, NAN);
+                if (isnan(mn) && TRIsPct(mv.unit)) mn = TRGBox(TRItemStyle(it), TRZeroValue(), NAN, columns, NAN);
                 if (!isnan(mn)) minA = mn + mg;
               }
             if (mk == TRBreadthAuto) t->base = MAX(t->base, minA);
@@ -929,7 +934,7 @@ static void TRSizeTracks(TRTrack *tr, NSInteger n, double avail, double gap,
                   {
                     double mg = columns ? it->margin[TREdgeLeft] + it->margin[TREdgeRight]
                                         : it->margin[TREdgeTop] + it->margin[TREdgeBottom];
-                    double pb = TRGBox(it->s, TRZeroValue(), NAN, columns, NAN);
+                    double pb = TRGBox(TRItemStyle(it), TRZeroValue(), NAN, columns, NAN);
                     minC = MIN(minC - mg - pb, MAX(0, fixedSum - mg - pb)) + mg + pb;
                   }
               }
@@ -1219,7 +1224,7 @@ static NSMutableData *TRTrackItems(TRGridItem *items, NSInteger n, int axis, TRD
     {
       TRGridItem *it = &items[k];
       if (!(axis ? it->subR : it->subC)) { [all appendBytes: it length: sizeof *it]; continue; }
-      const TRStyleStorage *cs = it->os ?: it->s;
+      const TRStyleStorage *cs = it->s;
       TRSubgrid *g = it->node->_subgrid;
       double areaW = widths ? widths[k] : NAN;
       TRGridUp up = { axis, [NSMutableData data] };
@@ -1236,8 +1241,7 @@ static NSMutableData *TRTrackItems(TRGridItem *items, NSInteger n, int axis, TRD
       const double start = TRSubgridEdge(cs, TRStartEdge(axis, dir), areaW), end = TRSubgridEdge(cs, TREndEdge(axis, dir), areaW);
       const double shift = TRSubgridShift(cs, g, axis, NAN);
       TRGridItem empty = *it;
-      empty.os = NULL;
-      empty.s = cs;
+      empty.resolved = NO;
       empty.subC = empty.subR = empty.inBase = NO;
       empty.autoMinW = empty.autoMinH = NO;
       empty.minW = empty.maxW = empty.h = start + end;
@@ -1261,9 +1265,6 @@ static NSMutableData *TRTrackItems(TRGridItem *items, NSInteger n, int axis, TRD
         }
       [all appendData: up.items];
     }
-  /* A style of size keywords is in the item itself, which has moved. */
-  TRGridItem *t = [all mutableBytes];
-  for (NSUInteger j = 0; j < [all length] / sizeof(TRGridItem); j++) if (t[j].os) t[j].s = &t[j].kw;
   return all;
 }
 
@@ -1397,7 +1398,7 @@ static TRSize TRGridRun(TRNode *node, const TRStyleStorage *s, const TRFloat pad
     {
       TRGridItem *it = &items[k];
       const TRStyleStorage *r = TRResolveSizeKeywords(it->node, it->s, &it->kw, NAN, NAN, NAN, NAN, YES, dir);
-      if (r != it->s) { it->os = it->s; it->s = r; }
+      it->resolved = r != it->s;
     }
 
   BOOL colFlow = s->gridAutoFlowColumn;
@@ -1700,7 +1701,7 @@ static TRSize TRGridRun(TRNode *node, const TRStyleStorage *s, const TRFloat pad
   for (NSInteger k = 0; k < n; k++)
     {
       TRGridItem *it = &items[k];
-      const TRStyleStorage *cs = it->s;
+      const TRStyleStorage *cs = TRItemStyle(it);
       for (int e = 0; e < 4; e++)
         {
           it->marginAuto[e] = cs->margin[e].unit == TRUnitAuto;
@@ -1799,7 +1800,7 @@ static TRSize TRGridRun(TRNode *node, const TRStyleStorage *s, const TRFloat pad
       TRGridItem *it = &items[k];
       double areaW = TRSpanSize(colsT, it->c0, it->c1);
       TRStyleStorage kwArea;
-      const TRStyleStorage *cs = it->os ? TRResolveSizeKeywords(it->node, it->os, &kwArea, areaW, NAN, areaW, NAN, YES, dir) : it->s;
+      const TRStyleStorage *cs = it->resolved ? TRResolveSizeKeywords(it->node, it->s, &kwArea, areaW, NAN, areaW, NAN, YES, dir) : it->s;
       double mh = it->margin[TREdgeLeft] + it->margin[TREdgeRight];
       double mv = it->margin[TREdgeTop] + it->margin[TREdgeBottom];
       double sh = TRGBox(cs, cs->height, NAN, NO, NAN);
@@ -1834,7 +1835,7 @@ static TRSize TRGridRun(TRNode *node, const TRStyleStorage *s, const TRFloat pad
   for (NSInteger k = 0; k < n; k++)
     {
       TRGridItem *it = &items[k];
-      const TRStyleStorage *cs = it->s;
+      const TRStyleStorage *cs = TRItemStyle(it);
       TRAlign as = cs->alignSelf == TRAlignAuto ? s->alignItems : cs->alignSelf;
       if (it->subR || as != TRAlignBaseline || it->r1 - it->r0 != 1 || it->marginAuto[TREdgeTop] || it->marginAuto[TREdgeBottom])
         continue;
@@ -1947,7 +1948,7 @@ static TRSize TRGridRun(TRNode *node, const TRStyleStorage *s, const TRFloat pad
           double ax = colsT[it->c0].pos, ay = rowsT[it->r0].pos;
           double areaW = TRSpanSize(colsT, it->c0, it->c1), areaH = TRSpanSize(rowsT, it->r0, it->r1);
           TRStyleStorage kwArea;
-          const TRStyleStorage *cs = it->os ? TRResolveSizeKeywords(it->node, it->os, &kwArea, areaW, areaH, areaW, areaH, YES, dir) : it->s;
+          const TRStyleStorage *cs = it->resolved ? TRResolveSizeKeywords(it->node, it->s, &kwArea, areaW, areaH, areaW, areaH, YES, dir) : it->s;
           double mh = it->margin[TREdgeLeft] + it->margin[TREdgeRight];
           double mv = it->margin[TREdgeTop] + it->margin[TREdgeBottom];
           TRAlign js = TRGJustifySelf(cs, s, dir);

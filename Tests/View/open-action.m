@@ -58,14 +58,16 @@ static void Mouse(NSView *v, NSPoint in, NSInteger clicks)
   Pump();
 }
 
-static void Key(NSString *ch)
+/* Held down: the press, and that many repeats of it. */
+static void Hold(NSString *ch, int repeats)
 {
-  for (int up = 0; up < 2; up++)
-    [NSApp postEvent: [NSEvent keyEventWithType: up ? NSKeyUp : NSKeyDown location: NSZeroPoint modifierFlags: 0
+  for (int i = 0; i < repeats + 2; i++)
+    [NSApp postEvent: [NSEvent keyEventWithType: i == repeats + 1 ? NSKeyUp : NSKeyDown location: NSZeroPoint modifierFlags: 0
                                       timestamp: [NSDate timeIntervalSinceReferenceDate] windowNumber: [gWin windowNumber] context: nil
-                                     characters: ch charactersIgnoringModifiers: ch isARepeat: NO keyCode: 0] atStart: NO];
+                                     characters: ch charactersIgnoringModifiers: ch isARepeat: i > 0 && i <= repeats keyCode: 0] atStart: NO];
   Pump();
 }
+static void Key(NSString *ch) { Hold(ch, 0); }
 
 static void Sent(NSString *what, NSArray *want)
 {
@@ -151,6 +153,8 @@ int main(void)
       Sent(@"Return opens, and doesn't reach the default button", @[ @"open b" ]);
       Key(@"\x03");
       Sent(@"so does Enter", @[ @"open b" ]);
+      Hold(@"\r", 3);
+      Sent(@"held down, it opens once", @[ @"open b" ]);
       Key(@" ");
       Sent(@"Space is a click", @[ @"pick b" ]);
       [gWin makeFirstResponder: V(@"only")];

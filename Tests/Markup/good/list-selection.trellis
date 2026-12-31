@@ -1,0 +1,7 @@
+<column>
+  <virtual items="mail" key="id" selection="multiple" selection-action="picked:">
+    <template id="r"><list-row title="Row" open-action="open:"/></template>
+  </virtual>
+  <row-list selection="single"><list-row title="A" arg="a"/><list-row title="B" data-key="b"/></row-list>
+  <row-list selection="none"><list-row title="C"/></row-list>
+</column>

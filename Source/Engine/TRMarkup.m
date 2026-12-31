@@ -649,6 +649,9 @@ static NSSet<NSString *> *gThemeTokenNames;
     @"--tr-warning-foreground": @"-tr-warning-foreground", @"--tr-success-tint": @"-tr-success-tint",
     @"--tr-error-tint": @"-tr-error-tint", @"--tr-error-border": @"-tr-error-border", @"--tr-warning-tint": @"-tr-warning-tint",
     @"--tr-highlight": @"Highlight", @"--tr-highlight-text": @"HighlightText",
+    /* A sidebar's selected item (unreleased; winuitheme, aimanager-next):
+       the selection's colours until a theme gives a quieter one. */
+    @"--tr-sidebar-selected": @"var(--tr-highlight)", @"--tr-sidebar-selected-text": @"var(--tr-highlight-text)",
     @"--tr-mark": @"Mark",
     /* <canvas> (0.14): selection rings, a drop target, alignment guides,
        the snap grid while dragging. */
@@ -661,6 +664,9 @@ static NSSet<NSString *> *gThemeTokenNames;
        window, a surface or a panel alike; a pack sets its own in
        <theme-tokens>. */
     @"--tr-code-fill": @"-tr-code-fill", @"--tr-mono-font-family": @"monospace",
+    /* The header bar (0.14.2): room at its top that its items keep clear,
+       for a theme whose window resize band runs along it (Cromatica: 5). */
+    @"--tr-header-top-inset": @"0px",
     /* States (0.14): one kind list for tag, card-heading, heading-kind
        and apps. --tr-state-NAME is a solid fill and -text the text on it;
        -tint a pale (translucent) fill and -tint-text the text on that.
@@ -2282,6 +2288,33 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
           m->_declarations = kd;
           /* line 0: Trellis's (the pack's), not the author's, like element defaults */
           [out addObject: m];
+        }
+    }
+  /* Header-only kinds (0.14, cromatic-theme #13925): a search field or a
+     view-switcher written directly in a <window-header> also takes the
+     pack's header-field / header-view-switcher kind of the same name
+     (search; default or scope, scope falling back to default). After the
+     element's own kind, so it wins over it; before the author's rules and
+     style=, which still win. A pack without one changes nothing. */
+  TRMarkupElement *hp = e->_parent;
+  if (gTRKindProvider != nil && hp != nil && [hp->_name isEqualToString: @"window-header"])
+    {
+      NSString *he = nil, *hk = nil;
+      if ([e->_name isEqualToString: @"field"] && [e->_attributes[@"kind"] isEqualToString: @"search"])
+        { he = @"header-field"; hk = @"search"; }
+      else if ([e->_name isEqualToString: @"view-switcher"])
+        { he = @"header-view-switcher"; hk = kind; }   /* default or scope (set above) */
+      if (he != nil && hk != nil)
+        {
+          NSString *hd = gTRKindProvider(he, hk);
+          if ([hd length] == 0 && [he isEqualToString: @"header-view-switcher"] && ![hk isEqualToString: @"default"])
+            hd = gTRKindProvider(he, @"default");
+          if ([hd length])
+            {
+              TRMatchedDeclarations *m = [TRMatchedDeclarations new];
+              m->_declarations = hd;
+              [out addObject: m];
+            }
         }
     }
   /* dir="rtl" (HTML): direction for the element and, by inheritance, its

@@ -295,6 +295,11 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
      title keeps its whole rect: 4px off the end cut a bold "System"
      that fit to "Syst...". */
   if (NSWidth(img) <= 0 || NSMinX(img) <= NSMinX(t)) return t;
+  /* Wide enough for its widest title: nothing to cut. A theme may inset
+     the title rect and draw from further left (Cromatica: a 34pt arrow, a
+     title rect from 26, drawn from 12), so what is left of the rect before
+     the arrow can be too little for a title that fits. */
+  if (NSWidth(r) + 0.5 >= [self cellSize].width) return t;
   CGFloat maxX = NSMinX(img) - 4;
   if (NSMaxX(t) > maxX) t.size.width = MAX(0, maxX - NSMinX(t));
   return t;
@@ -1440,6 +1445,62 @@ void TRFocusRingRedrawOver(NSView *v)
    -makeFirstResponder: and the hiding of the view it's on too. */
 static IMP gTRWindowMakeFirstResponder, gTRViewSetHidden, gTRViewSetNeedsDisplayInRect;
 
+/* Keyboard focus follows into view (aimanager-next-windows: Tab went to a
+   card's run buttons scrolled out of sight, and nothing moved). Set while
+   the window moves along the key-view loop (Tab, Shift-Tab): only then
+   does a new first responder scroll into view; a click or the app's own
+   -makeFirstResponder: scrolls nothing. */
+static int gTRKeyViewMove;
+static IMP gTRSelectNext, gTRSelectPrevious, gTRSelectFollowing, gTRSelectPreceding;
+static void TRSelectNext(id self, SEL _cmd, id sender)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, id))gTRSelectNext)(self, _cmd, sender); gTRKeyViewMove--; }
+static void TRSelectPrevious(id self, SEL _cmd, id sender)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, id))gTRSelectPrevious)(self, _cmd, sender); gTRKeyViewMove--; }
+static void TRSelectFollowing(id self, SEL _cmd, NSView *v)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, NSView *))gTRSelectFollowing)(self, _cmd, v); gTRKeyViewMove--; }
+static void TRSelectPreceding(id self, SEL _cmd, NSView *v)
+{ gTRKeyViewMove++; ((void (*)(id, SEL, NSView *))gTRSelectPreceding)(self, _cmd, v); gTRKeyViewMove--; }
+
+/* The control and its ring, with 8pt round them, into view in every scroll
+   it's in, innermost first, each only as far as needed. A scroll made
+   here isn't Trellis's own, so a follow="end" scroll stops following. */
+static void TRScrollFocusIntoView(NSView *v)
+{
+  if (v == nil || [v window] == nil) return;
+  NSRect r = [v bounds];
+  if ([v superview]) r = NSUnionRect(r, [v convertRect: TRFocusRingFrame(v) fromView: [v superview]]);
+  r = NSInsetRect(r, -8, -8);
+  for (NSView *a = [v superview]; a != nil; a = [a superview])
+    {
+      if (![a isKindOfClass: [NSClipView class]]) continue;
+      NSClipView *cv = (NSClipView *)a;
+      NSView *doc = [cv documentView];
+      if (doc == nil || !(v == doc || [v isDescendantOf: doc])) continue;
+      /* A virtual box brings its focused item in itself, item by item;
+         scrolling further realizes others under its Tab walk. */
+      static Class virt;
+      if (virt == Nil) virt = NSClassFromString(@"TRVirtualBox");
+      if (virt != Nil && [[cv superview] isKindOfClass: virt]) continue;
+      NSRect b = [cv bounds], want = [cv convertRect: r fromView: v], df = [doc frame];
+      NSPoint p = b.origin;
+      /* The near edge wins when it can't all fit. */
+      if (NSMaxX(want) > NSMaxX(b)) p.x += NSMaxX(want) - NSMaxX(b);
+      if (NSMinX(want) < p.x) p.x = NSMinX(want);
+      if (NSMaxY(want) > p.y + NSHeight(b)) p.y = NSMaxY(want) - NSHeight(b);
+      if (NSMinY(want) < p.y) p.y = NSMinY(want);
+      /* In range: the content's start to its end less the viewport. */
+      p.x = MAX(NSMinX(df), MIN(p.x, NSMaxX(df) - NSWidth(b)));
+      p.y = MAX(NSMinY(df), MIN(p.y, NSMaxY(df) - NSHeight(b)));
+      /* Less than a point is rounding (a fractional scale), not out of view. */
+      if (fabs(p.x - b.origin.x) < 1) p.x = b.origin.x;
+      if (fabs(p.y - b.origin.y) < 1) p.y = b.origin.y;
+      if (NSEqualPoints(p, b.origin)) continue;
+      [cv scrollToPoint: p];
+      if ([[cv superview] isKindOfClass: [NSScrollView class]])
+        [(NSScrollView *)[cv superview] reflectScrolledClipView: cv];
+    }
+}
+
 /* gnustep-gui redraws an opaque view alone, not the siblings over it: a
    view inside the focused one that repainted itself (Mail's message
    view, reaching the edge of a focused box) covered the ring there, the
@@ -1462,6 +1523,11 @@ static void TRViewSetNeedsDisplayInRect(id self, SEL _cmd, NSRect r)
 static BOOL TRWindowMakeFirstResponder(id self, SEL _cmd, NSResponder *r)
 {
   BOOL ok = ((BOOL (*)(id, SEL, NSResponder *))gTRWindowMakeFirstResponder)(self, _cmd, r);
+  /* Not the field editor a text field puts in (that would scroll the
+     field's own text): the field itself comes through here first. */
+  if (ok && gTRKeyViewMove > 0 && [r isKindOfClass: [NSView class]]
+      && !([r isKindOfClass: [NSText class]] && [(NSText *)r isFieldEditor]))
+    TRScrollFocusIntoView((NSView *)r);
   if ([gTRFocusRings objectForKey: self] != nil || [self isKeyWindow]) TRUpdateFocusRing(self);
   if (gTRFocusWatched) TRFocusSoon(self);
   return ok;
@@ -1485,6 +1551,17 @@ static void TRViewSetHidden(id self, SEL _cmd, BOOL hidden)
   Method mfr = class_getInstanceMethod([NSWindow class], @selector(makeFirstResponder:));
   if (mfr && gTRWindowMakeFirstResponder == NULL)
     gTRWindowMakeFirstResponder = method_setImplementation(mfr, (IMP)TRWindowMakeFirstResponder);
+  struct { SEL sel; IMP *orig; IMP repl; } km[] = {
+    { @selector(selectNextKeyView:), &gTRSelectNext, (IMP)TRSelectNext },
+    { @selector(selectPreviousKeyView:), &gTRSelectPrevious, (IMP)TRSelectPrevious },
+    { @selector(selectKeyViewFollowingView:), &gTRSelectFollowing, (IMP)TRSelectFollowing },
+    { @selector(selectKeyViewPrecedingView:), &gTRSelectPreceding, (IMP)TRSelectPreceding },
+  };
+  for (size_t i = 0; i < sizeof km / sizeof km[0]; i++)
+    {
+      Method m = class_getInstanceMethod([NSWindow class], km[i].sel);
+      if (m && *km[i].orig == NULL) *km[i].orig = method_setImplementation(m, km[i].repl);
+    }
   Method sh = class_getInstanceMethod([NSView class], @selector(setHidden:));
   if (sh && gTRViewSetHidden == NULL) gTRViewSetHidden = method_setImplementation(sh, (IMP)TRViewSetHidden);
   Method nd = class_getInstanceMethod([NSView class], @selector(setNeedsDisplayInRect:));
@@ -2882,6 +2959,15 @@ static NSString *TRKeyFromMarkup(NSString *text, NSEventModifierFlags *mask, NSS
   return k;
 }
 
+/* Indexes of an action bar's items (the context): more priority= first,
+   equal ones in order. */
+static NSInteger TRCompareByPriority(id a, id b, void *context)
+{
+  NSArray *items = (__bridge NSArray *)context;
+  NSInteger pa = [items[[a unsignedIntegerValue]][@"priority"] integerValue], pb = [items[[b unsignedIntegerValue]][@"priority"] integerValue];
+  return pa > pb ? NSOrderedAscending : pa < pb ? NSOrderedDescending : [(NSNumber *)a compare: b];
+}
+
 @implementation TRActionBar
 {
   NSArray<NSDictionary *> *_items;   /* title, image, action, arg, enabled, primary */
@@ -2963,11 +3049,7 @@ static NSFont *TRActionBarBold(NSFont *f)
   if (primary != NSNotFound) { [keep addIndex: primary]; used += [self tr_widthOfItem: primary] + seam; }
   NSMutableArray *order = [NSMutableArray array];
   for (NSUInteger i = 0; i < n; i++) if (i != primary) [order addObject: @(i)];
-  NSArray *items = _items;
-  [order sortWithOptions: NSSortStable usingComparator: ^NSComparisonResult(NSNumber *a, NSNumber *b) {
-    NSInteger pa = [items[[a unsignedIntegerValue]][@"priority"] integerValue], pb = [items[[b unsignedIntegerValue]][@"priority"] integerValue];
-    return pa > pb ? NSOrderedAscending : pa < pb ? NSOrderedDescending : NSOrderedSame;
-  }];
+  [order sortUsingFunction: TRCompareByPriority context: (__bridge void *)_items];
   for (NSNumber *i in order)
     {
       CGFloat w = [self tr_widthOfItem: [i unsignedIntegerValue]] + seam;
@@ -4043,7 +4125,7 @@ static void TRAlignEntryRowLabels(NSView *group)
 {
   if (i < 0 || i >= [self numberOfItems]) return NO;
   if ([self pullsDown] && i == 0) return NO;
-  NSMenuItem *mi = [self itemAtIndex: i];
+  NSMenuItem *mi = (NSMenuItem *)[self itemAtIndex: i];   /* id <NSMenuItem> in gnustep-gui */
   return ![mi isSeparatorItem] && [mi isEnabled];
 }
 - (void)keyDown:(NSEvent *)ev
@@ -4089,7 +4171,7 @@ static void TRAlignEntryRowLabels(NSView *group)
 @implementation TRMenuButtonCell
 - (NSSize)cellSize
 {
-  NSMenuItem *t = [self numberOfItems] > 0 ? [self itemAtIndex: 0] : nil;
+  NSMenuItem *t = [self numberOfItems] > 0 ? (NSMenuItem *)[self itemAtIndex: 0] : nil;
   if (t == nil) return [super cellSize];
   NSImage *img = [t image];
   /* libs-gui's pull-down cellSize ignores item images. */
@@ -4423,6 +4505,14 @@ NSArray<NSMenuItem *> *TRMenuItemsFrom(TRMarkupElement *menu, id owner)
       [out addObject: mi];
     }
   return out;
+}
+
+/* The name of an icon-only More menu that has none of its own: the
+   string the action bar's More segment uses, looked up in Trellis's
+   Localizable.strings when an app or bundle supplies one. */
+static NSString *TRHeaderMoreName(void)
+{
+  return [[NSBundle bundleForClass: [TRWindowHeader class]] localizedStringForKey: @"More" value: @"More" table: nil];
 }
 
 @implementation TRLoader
@@ -6172,6 +6262,8 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
         {
           NSImage *img = TRIconSharedImage(a[@"icon"], 16, TRIconRightToLeft(e));
           if (img) [[mb itemAtIndex: 0] setImage: img];
+          /* Which icon (a header's more menu hosts the overflow). */
+          [[mb itemAtIndex: 0] setRepresentedObject: [@"tr-icon:" stringByAppendingString: a[@"icon"]]];
           /* Icon only: the icon alone, as GNOME's and WinUI's icon menu
              buttons (no title, no arrow). */
           if ([a[@"title"] ?: text ?: @"" length] == 0)
@@ -7869,7 +7961,9 @@ void TRStyleHeaderButton(NSButton *hb, NSString *hk, BOOL tip, TRBoxView *box, T
       [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
       [wrap addSubview: cv];
       if (![self applyStylesOf: c toView: cv inBox: wrap document: doc error: error]) return nil;
-      if (isSearch && [[TRRolePack headerSearchForActiveTheme] isEqualToString: @"button"])
+      NSString *hsMode = isSearch ? [TRRolePack headerSearchForActiveTheme] : nil;
+      BOOL hsAuto = [hsMode isEqualToString: @"auto"] && [c.attributes[@"slot"] isEqualToString: @"center"];
+      if (isSearch && ([hsMode isEqualToString: @"button"] || hsAuto))
         {
           /* A search button in the field's place; the field (still the
              app's outlet, same action and bindings) opens under it. */
@@ -7887,8 +7981,20 @@ void TRStyleHeaderButton(NSButton *hb, NSString *hk, BOOL tip, TRBoxView *box, T
           TRBoxView *bw = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 40, 30)];
           [bw setStyleDeclarations: @"flex-direction: row; align-items: center"];
           [bw addSubview: sb];
-          if ([hcss length]) [bw setStyleDeclarations: TRResolveVars(hcss, doc, c) forSubview: sb];
+          /* A pack can style the folded search button on its own (since
+             0.14.2; cromatic-theme): <kind element="header-button"
+             name="search">, over the header-button look. */
+          NSString *scss = TRKindCSS(@"header-button", @"search");
+          NSString *sbord = TRKindDirective(@"header-button", @"search", @"bordered");
+          if (sbord) [sb setBordered: TRYes(sbord)];
+          NSString *both = [hcss length] && [scss length] ? [NSString stringWithFormat: @"%@;%@", hcss, scss] : ([scss length] ? scss : hcss);
+          if ([both length]) [bw setStyleDeclarations: TRResolveVars(both, doc, c) forSubview: sb];
+          [sb tr_setAccessibilityLabel: @"Search"];
           [h addItem: bw kind: @"search-button" slot: c.attributes[@"slot"]];
+          if (!hsAuto) continue;
+          /* auto: the field is an item too; the header bar shows whichever fits. */
+          h.searchAuto = YES;
+          [h addItem: wrap kind: @"search" slot: c.attributes[@"slot"]];
           continue;
         }
       if ([cv isKindOfClass: [NSButton class]])
@@ -7898,10 +8004,21 @@ void TRStyleHeaderButton(NSButton *hb, NSString *hk, BOOL tip, TRBoxView *box, T
           TRStyleHeaderButton((NSButton *)cv, c.attributes[@"kind"] ?: @"secondary", c.attributes[@"bind-tooltip"] == nil, wrap, doc, c);
         }
       NSString *slot = c.attributes[@"slot"];
-      if (slot && ![slot isEqualToString: @"end"])
+      if (slot && ![@[ @"title", @"start", @"center", @"end" ] containsObject: slot])
         {
-          if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"slot=\"%@\" in <window-header>: use end", slot);
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"slot=\"%@\" in <window-header>: use title, start, center or end", slot);
           return nil;
+        }
+      /* An icon-only More menu with no name of the author's (title,
+         a11y-label, tooltip): "More", its accessible name and tooltip,
+         as the action bar's own More segment. */
+      if ([c.attributes[@"icon"] isEqualToString: @"more"] && [cv isKindOfClass: [NSPopUpButton class]]
+          && [[cv tr_accessibilityLabel] length] == 0 && [[cv toolTip] length] == 0 && [c.attributes[@"title"] length] == 0
+          && ([(NSPopUpButton *)cv numberOfItems] == 0 || [[[(NSPopUpButton *)cv itemAtIndex: 0] title] length] == 0))
+        {
+          NSString *more = TRHeaderMoreName();
+          [cv tr_setAccessibilityLabel: more];
+          [cv setToolTip: more];
         }
       [h addItem: wrap kind: isSearch ? @"search" : isSwitcher ? @"view-switcher" : (c.attributes[@"kind"] ?: @"secondary") slot: slot];
     }
@@ -8197,8 +8314,14 @@ static void TRRestoreUseState(NSView *v, NSString *path, NSDictionary *from)
 
 /* ---- Swap in place ---- */
 
-static void TRCollectState(NSView *v, NSMutableDictionary *state)
+/* moved: keep="yes" views, those the new tree takes over and those it leaves
+   parked. They stay the same views, so nothing of theirs is saved or put back: ids are only unique
+   within one document, and an application's own content in two kept views may
+   use the same ones (aimanager-next: what was typed in one chat's box was put
+   in another's). */
+static void TRCollectState(NSView *v, NSMutableDictionary *state, NSSet *moved)
 {
+  if ([moved containsObject: v]) return;
   NSString *ident = [v identifier];
   if ([ident length] && state[ident] == nil && !TRBindingIsBound(v))
     {
@@ -8242,7 +8365,7 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state)
         }
       if ([s count]) state[ident] = s;
     }
-  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRCollectState(c, state);
+  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRCollectState(c, state, moved);
 }
 
 /* The new version's markup states this control's value itself (checked=
@@ -8265,8 +8388,9 @@ static BOOL TRMarkupStatesValue(NSView *v)
   return NO;
 }
 
-static void TRRestoreState(NSView *v, NSDictionary *state)
+static void TRRestoreState(NSView *v, NSDictionary *state, NSSet *moved)
 {
+  if ([moved containsObject: v]) return;
   NSString *ident = [v identifier];
   NSDictionary *s = [ident length] && !TRBindingIsBound(v) && !TRMarkupStatesValue(v) ? state[ident] : nil;
   if (s)
@@ -8319,7 +8443,7 @@ static void TRRestoreState(NSView *v, NSDictionary *state)
           if (NSMaxRange(r) <= [s[@"textview"] length]) [(NSTextView *)v setSelectedRange: r];
         }
     }
-  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRRestoreState(c, state);
+  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRRestoreState(c, state, moved);
 }
 
 /* The view that has the keyboard focus in a window (a field, not its
@@ -8395,7 +8519,10 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
     }
 
   NSMutableDictionary *state = [NSMutableDictionary dictionary];
-  TRCollectState(old, state);
+  NSMutableSet *moved = [NSMutableSet set];
+  for (NSArray *pair in swaps) [moved addObject: pair[1]];
+  [moved addObjectsFromArray: [offer allValues]];   /* and those that wait, parked, for a version that has them */
+  TRCollectState(old, state, moved);
   NSMutableDictionary *uses = [NSMutableDictionary dictionary];
   TRCollectUseState(old, @"", uses);
   if ([uses count]) TRRestoreUseState(box, @"", uses);   /* before the first layout */
@@ -8403,6 +8530,8 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
   NSRange sel = NSMakeRange(NSNotFound, 0);
   NSView *focused = win ? TRFocusedView(win, &sel) : nil;
   NSString *focusId = focused && TRViewIsInside(focused, old) ? [focused identifier] : nil;
+
+  for (NSView *kv in moved) if (focused && TRViewIsInside(focused, kv)) focusId = nil;   /* that very view or none, not another with its id */
 
   /* The live views move in now (out of the old tree, which is going). */
   NSView *keptFocus = nil;
@@ -8466,10 +8595,13 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
     [box setFrame: [old frame]];
   [box layoutTrellis];
 
-  TRRestoreState(box, state);
-  if (focusId && win)
+  TRRestoreState(box, state, moved);
+  BOOL inKept = keptFocus != nil && TRViewIsInside(keptFocus, box);
+  if (win && (focusId || inKept))
     {
-      NSView *nf = [TRLoader viewWithIdentifier: focusId inView: box];
+      /* Inside a kept view: the same view, moved. A field given the keyboard
+         selects all its text, so the caret goes back there too. */
+      NSView *nf = inKept ? keptFocus : [TRLoader viewWithIdentifier: focusId inView: box];
       if (nf && [nf acceptsFirstResponder] && [win makeFirstResponder: nf])
         {
           id fe = [win firstResponder];
@@ -8480,8 +8612,6 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
             }
         }
     }
-  else if (win && keptFocus && TRViewIsInside(keptFocus, box))
-    [win makeFirstResponder: keptFocus];   /* inside a kept view: the same view, moved */
   else if (win && focused && TRViewIsInside(focused, old))
     [win makeFirstResponder: box];   /* the focused view is gone: keep focus in the new tree */
   return box;

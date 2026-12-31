@@ -297,6 +297,66 @@ int main(void)
                && Find(fresh, @"board") != board && [TRLoader parkedKeptView: @"board"] == nil);
         [hw close];
       }
+      /* Two fields with the same id in kept views (two chats, each with its
+         "say" box): each keeps its own text, and the keyboard stays in the
+         one it was in (aimanager-next). */
+      {
+        NSWindow *tw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 400, 300) styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [tw setReleasedWhenClosed: NO];
+        NSString *(^Two)(NSString *) = ^NSString *(NSString *n) {
+          return [NSString stringWithFormat: @"<column><label>%@</label><field id=\"own\" no-outlet=\"yes\"/>"
+                  @"<view id=\"twokept\" no-outlet=\"yes\" type=\"LiveView\" keep=\"yes\" style=\"height: 200px\"/></column>", n];
+        };
+        TRBoxView *t1 = [TRLoader loadDocument: Doc(Two(@"3")) owner: nil error: &err];
+        [tw setContentView: t1];
+        [t1 setFrame: NSMakeRect(0, 0, 400, 300)];
+        [t1 layoutTrellis];
+        NSView *kept = Find(t1, @"twokept");
+        NSTextView *a = [[NSTextView alloc] initWithFrame: NSMakeRect(0, 0, 100, 40)], *b = [[NSTextView alloc] initWithFrame: NSMakeRect(0, 50, 100, 40)];
+        for (NSTextView *t in @[a, b]) { [t setIdentifier: @"say"]; [kept addSubview: t]; }
+        [a setString: @"for the first"];
+        [b setString: @"for the second"];
+        [b setSelectedRange: NSMakeRange(3, 4)];
+        [(NSTextField *)Find(t1, @"own") setStringValue: @"typed"];
+        [tw makeFirstResponder: b];
+        TRBoxView *t2 = [TRLoader replaceBox: t1 withDocument: Doc(Two(@"4")) owner: nil options: nil error: &err];
+        if (!t2) printf("     two kept: %s\n", [[err localizedDescription] UTF8String]);
+        Expect("keep: two fields with one id inside it each keep their own text",
+               t2 != nil && Find(t2, @"twokept") == kept && [[a string] isEqual: @"for the first"] && [[b string] isEqual: @"for the second"]);
+        Expect("...and the keyboard stays in the one it was in, its selection too",
+               [tw firstResponder] == b && NSEqualRanges([b selectedRange], NSMakeRange(3, 4)));
+        Expect("...while a field that isn't kept still gets its text back",
+               [[(NSTextField *)Find(t2, @"own") stringValue] isEqual: @"typed"]);
+        /* A one-line field: given the keyboard it selects all its text, and
+           the next key would replace what was typed. */
+        NSTextField *f = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 100, 100, 24)], *g = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 130, 100, 24)];
+        for (NSTextField *t in @[f, g]) { [t setIdentifier: @"answer"]; [kept addSubview: t]; }
+        [f setStringValue: @"other"];
+        [g setStringValue: @"the first one"];
+        [tw makeFirstResponder: g];
+        [[g currentEditor] setSelectedRange: NSMakeRange(4, 5)];
+        /* A scroll view of the application's own keeps its place. */
+        NSScrollView *sv = [[NSScrollView alloc] initWithFrame: NSMakeRect(120, 0, 80, 60)];
+        [sv setDocumentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 80, 600)]];
+        [kept addSubview: sv];
+        [[sv contentView] scrollToPoint: NSMakePoint(0, 210)];
+        TRBoxView *t3 = [TRLoader replaceBox: t2 withDocument: Doc(Two(@"5")) owner: nil options: nil error: &err];
+        NSText *ed = [g currentEditor];
+        Expect("...and a field's selection is what it was, not all its text",
+               t3 != nil && ed != nil && NSEqualRanges([ed selectedRange], NSMakeRange(4, 5)));
+        [ed insertText: @"last"];
+        Expect("...so typing replaces only that", [[ed string] isEqual: @"the last one"] && [[f stringValue] isEqual: @"other"]);
+        Expect("...and a scroll view stays where it was scrolled to", NSMinY([[sv contentView] bounds]) == 210);
+        /* Parked, with the keyboard in it: a new field with the same id gets
+           neither its text nor the keyboard. */
+        TRBoxView *t4 = [TRLoader replaceBox: t3 withDocument: Doc(@"<column><field id=\"answer\" no-outlet=\"yes\"/></column>") owner: nil options: nil error: &err];
+        NSTextField *n = (NSTextField *)Find(t4, @"answer");
+        Expect("...and a parked view gives its text and keyboard to no other field",
+               n != nil && n != g && [[n stringValue] length] == 0 && [n currentEditor] == nil);
+        [TRLoader dropKeptView: @"twokept"];
+        [tw close];
+      }
       Expect("keep: it takes the new version's place and style", NSHeight([term frame]) == 90
              && [[k2 subviews] count] == 4 && [k2 nodeForSubview: term] != nil);
       Expect("keep: the keyboard stays in it", [w firstResponder] == term.inner);

@@ -1316,6 +1316,13 @@ static NSString *const kTRFallbackRoles =
   @"<kind element=\"date-picker\" name=\"default\">background-color: Canvas; color: CanvasText; border: 1px solid var(--tr-border); border-radius: var(--tr-radius-s); padding: 1px 3px 1px 6px</kind>\n"
   @"<kind element=\"date-picker\" name=\"part\">border-radius: 3px; padding: 1px 2px</kind>\n"
   @"<kind element=\"date-picker\" name=\"part-active\">background-color: AccentColor; color: AccentColorText</kind>\n"
+  /* A chat drawn as one text view reads these from code (TRSurfaceStyle;
+     aimanager-next): mine tinted, the other side plain, events small. */
+  @"<kind element=\"message\" name=\"me\">background-color: var(--tr-state-accent-tint); padding: var(--tr-space-s) var(--tr-space-m); border-radius: var(--tr-radius-l)</kind>\n"
+  @"<kind element=\"message\" name=\"other\">padding: var(--tr-space-s) 0</kind>\n"
+  @"<kind element=\"message\" name=\"event\">font-size: var(--tr-small-font-size); color: var(--tr-muted)</kind>\n"
+  @"<kind element=\"message\" name=\"code\">font-family: monospace; background-color: var(--tr-state-neutral-tint); padding: var(--tr-space-s) var(--tr-space-m); border-radius: var(--tr-radius-s)</kind>\n"
+  @"<kind element=\"message\" name=\"code-inline\">font-family: monospace; background-color: var(--tr-state-neutral-tint); padding: 0 2px; border-radius: var(--tr-radius-s)</kind>\n"
 
   @"<component name=\"tag\" description=\"A short status label on a row\">\n"
   @"  <prop name=\"surface\" type=\"enum\" values=\"normal, overlay\" default=\"normal\"/>\n"
@@ -1707,5 +1714,52 @@ NSArray *TRIconNameList(void)
             @"chevron-up", @"chevron-down", @"chevron-left", @"chevron-right",
             @"search", @"more", @"check", @"plus", @"minus", @"attach", @"sidebar-show",
             @"bold", @"italic", @"underline", @"list-bullet", @"list-numbered", @"link", @"quote",
-            @"grid", @"list", @"filter", @"image", @"open-menu", @"flag", @"copy" ];
+            @"grid", @"list", @"filter", @"image", @"open-menu", @"flag", @"copy", @"pencil" ];
+}
+
+/* A role pack's source as this Trellis can read it: a declaration
+   naming a property it doesn't know, or using a --tr-* token it doesn't
+   define (without a fallback), is dropped, and each such name is logged
+   and added to skipped once. Other errors are left for the caller. */
+NSString *TRReadablePackSource(NSString *source, NSString *name, NSMutableArray *skipped)
+{
+  for (int tries = 0; tries < 64; tries++)
+    {
+      NSError *err = nil;
+      if ([TRMarkupDocument documentWithString: source name: name error: &err] != nil) return source;
+      NSString *msg = [err localizedDescription] ?: @"";
+      NSString *pattern = nil, *what = nil;
+      NSRange r = [msg rangeOfString: @"unknown property \""];
+      if (r.location != NSNotFound)
+        {
+          NSUInteger start = NSMaxRange(r);
+          NSRange end = [msg rangeOfString: @"\"" options: 0 range: NSMakeRange(start, [msg length] - start)];
+          if (end.location == NSNotFound) return source;
+          NSString *prop = [msg substringWithRange: NSMakeRange(start, end.location - start)];
+          what = [NSString stringWithFormat: @"property %@", prop];
+          NSLog(@"Trellis: role pack %@: dropping unknown property \"%@\" (written for a newer Trellis?)", name, prop);
+          pattern = [NSString stringWithFormat: @"%@\\s*:[^;}\"]*;?", [NSRegularExpression escapedPatternForString: prop]];
+        }
+      else if ((r = [msg rangeOfString: @"var(--tr-"]).location != NSNotFound
+               && [msg rangeOfString: @") is not defined here"].location != NSNotFound)
+        {
+          NSUInteger start = r.location + 4;
+          NSRange end = [msg rangeOfString: @")" options: 0 range: NSMakeRange(start, [msg length] - start)];
+          if (end.location == NSNotFound) return source;
+          NSString *token = [msg substringWithRange: NSMakeRange(start, end.location - start)];
+          what = [NSString stringWithFormat: @"token %@", token];
+          NSLog(@"Trellis: role pack %@: dropping declarations that use %@, which this Trellis doesn't define (written for a newer one?)",
+                name, token);
+          pattern = [NSString stringWithFormat: @"[-A-Za-z0-9]+\\s*:[^;}\"]*var\\(\\s*%@\\s*\\)[^;}\"]*;?",
+                                                [NSRegularExpression escapedPatternForString: token]];
+        }
+      else return source;
+      NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern: pattern options: 0 error: NULL];
+      NSString *next = re ? [re stringByReplacingMatchesInString: source options: 0
+                                                           range: NSMakeRange(0, [source length]) withTemplate: @""] : source;
+      if ([next isEqualToString: source]) return source;
+      if (![skipped containsObject: what]) [skipped addObject: what];
+      source = next;
+    }
+  return source;
 }

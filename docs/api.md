@@ -147,6 +147,13 @@ of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
 `-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
 Every public header is annotated for nullability.
 
+## Since 0.15 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `bind-class="name: path; other: !path"`, `bind-state="name: path"`, `bind-enabled="path"` on any element; `:state(name)` at the end of a selector | TRLoader.h (`TRLoadOptions.dataContext`) | Classes, named states and enabling from the data context, kept current by KVO and applied on the main thread. `:state(name)` also matches a state set with `-[TRNode setTrellisState:active:]`. `bind-enabled` turns back on only the controls it turned off. Known limits: `bind-class` inside a `<template>` or a component is a load error (the copies share their element's classes; use `bind-state`), and two views loaded from one `TRMarkupDocument` object share classes too, so parse the document once per view when it uses `bind-class`; a control added to a container while its `bind-enabled` is off isn't turned off. |
+| `+[TRLoader loadFile:owner:options:error:]` | TRLoader.h | `+loadFile:owner:error:` with options (a data context, a registry). Hot reload uses the same options again. |
+
 ## Since 0.14 (draft)
 
 | Symbol | Header | Notes |

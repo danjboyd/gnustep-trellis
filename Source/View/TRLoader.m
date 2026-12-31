@@ -1931,6 +1931,7 @@ NSString *const TRLoaderDidReloadNotification = @"TRLoaderDidReloadNotification"
   NSData *contents;
   __weak id owner;
   __weak TRBoxView *box;
+  TRLoadOptions *options;
 }
 @end
 @implementation TRHotReloadEntry
@@ -6736,7 +6737,36 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
     }
 
   /* Bindings: recorded now, bound to the data context once loaded. */
-  if (a[@"bind"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+  NSArray *classList = nil, *stateList = nil;
+  if (a[@"bind-class"] || a[@"bind-state"] || a[@"bind-enabled"])
+    {
+      NSString *why = nil, *which = @"bind-class";
+      if (a[@"bind-class"])
+        {
+          classList = TRParseBindingList(a[@"bind-class"], NO, &why);
+          if (classList && (gTRCompilingTemplate || (gTRLoadOptions != nil && gTRLoadOptions->_componentBody)))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%s", TR_BIND_CLASS_SHARED);
+              return nil;
+            }
+        }
+      if (why == nil && a[@"bind-state"])
+        {
+          which = @"bind-state";
+          stateList = TRParseBindingList(a[@"bind-state"], YES, &why);
+        }
+      if (why == nil && a[@"bind-enabled"] && !TRIsBindingPath(a[@"bind-enabled"]))
+        {
+          which = @"bind-enabled";
+          why = @"use a key path, or !path";
+        }
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@=: %@", which, why);
+          return nil;
+        }
+    }
+  if (a[@"bind"] || classList || stateList || a[@"bind-enabled"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
       || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"]) && a[@"items"]))
     {
       if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
@@ -6745,8 +6775,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"format", @"items", @"template"])
+      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"format", @"items", @"template"])
         if (a[k]) spec[k] = a[k];
+      if (classList) spec[@"bind-class"] = classList;
+      if (stateList) spec[@"bind-state"] = stateList;
       TRBindingRecord(v, spec);
     }
 
@@ -6913,7 +6945,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 }
 
 /* A box loaded from a file is watched while hot reload is on. */
-static void TRWatchLoadedFile(TRBoxView *box, NSString *path, id owner)
+static void TRWatchLoadedFile(TRBoxView *box, NSString *path, id owner, TRLoadOptions *options)
 {
 #ifndef TR_NO_HOT_RELOAD
   if (box != nil && TRHotReloadOn())
@@ -6924,22 +6956,28 @@ static void TRWatchLoadedFile(TRBoxView *box, NSString *path, id owner)
       en->contents = [NSData dataWithContentsOfFile: path];
       en->owner = owner;
       en->box = box;
+      en->options = options;
       [gWatched addObject: en];
       [TRLoader setHotReloadEnabled: YES];   /* starts the timer */
     }
 #else
-  (void)box; (void)path; (void)owner;
+  (void)box; (void)path; (void)owner; (void)options;
 #endif
 }
 
 + (TRBoxView *)loadFile:(NSString *)path owner:(id)owner error:(NSError **)error
 {
+  return [self loadFile: path owner: owner options: nil error: error];
+}
+
++ (TRBoxView *)loadFile:(NSString *)path owner:(id)owner options:(TRLoadOptions *)options error:(NSError **)error
+{
   TR_TRACE_BEGIN("Parse", trace);
   TRMarkupDocument *doc = [TRMarkupDocument documentWithContentsOfFile: path error: error];
   TR_TRACE_END("Parse", trace);
   if (doc == nil) return nil;
-  TRBoxView *box = [self loadDocument: doc owner: owner error: error];
-  TRWatchLoadedFile(box, path, owner);
+  TRBoxView *box = [self loadDocument: doc owner: owner options: options error: error];
+  TRWatchLoadedFile(box, path, owner, options);
   return box;
 }
 
@@ -6987,7 +7025,7 @@ static NSString *TRImagePath(TRMarkupDocument *doc, NSString *src)
           gTRPreloadedImageReps = reps;
           box = [TRLoader loadDocument: doc owner: owner error: &e2];
           gTRPreloadedImageReps = saved;
-          TRWatchLoadedFile(box, p, owner);
+          TRWatchLoadedFile(box, p, owner, nil);
         }
       if (done) done(box, box ? nil : e2);
     });
@@ -7043,7 +7081,7 @@ static NSString *TRImagePath(TRMarkupDocument *doc, NSString *src)
       NSError *err = nil;
       id owner = en->owner;
       TRMarkupDocument *doc = [TRMarkupDocument documentWithContentsOfFile: en->path error: &err];
-      TRBoxView *box = doc ? [self loadDocument: doc owner: owner error: &err] : nil;
+      TRBoxView *box = doc ? [self loadDocument: doc owner: owner options: en->options error: &err] : nil;
       if (box == nil)
         {
           fprintf(stderr, "trellis hot reload: %s (keeping the old layout)\n", [[err localizedDescription] UTF8String]);
@@ -7782,6 +7820,7 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
         [kept setIdentifier: [stand identifier]];
       NSView *sup = [stand superview];
       BOOL done = NO;
+      TRBindingWillMove(kept);
       if ([sup isKindOfClass: [TRBoxView class]]) done = [(TRBoxView *)sup tr_exchangeSubview: stand withView: kept];
       else if ([sup isKindOfClass: [TRSplitView class]]) done = [(TRSplitView *)sup tr_exchangePane: stand withView: kept];
       else if (sup != nil)
@@ -7795,6 +7834,7 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
       if (!done)
         for (TRSplitView *sv in [self tr_allViewsOfClass: [TRSplitView class] in: box])
           if ([sv tr_exchangePane: stand withView: kept]) { done = YES; break; }
+      TRBindingDidMove(kept);
       if (done) [gTRKeptViews addObject: kept];
     }
 
@@ -8201,9 +8241,7 @@ static void TRRestyleTree(NSView *v, TRMarkupDocument *doc)
 {
   if (view == nil || [name length] == 0) return NO;
   if (view != self && ![view isDescendantOf: self]) return NO;
-  NSCharacterSet *bad = [[NSCharacterSet characterSetWithCharactersInString:
-    @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"] invertedSet];
-  if ([name rangeOfCharacterFromSet: bad].location != NSNotFound) return NO;
+  if (!TRIsClassName(name)) return NO;
   TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
   TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
   /* A role's parts are its pack's (a copy of its body): the document's

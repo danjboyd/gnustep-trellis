@@ -120,10 +120,20 @@ int main(void)
       Expect("solo: an only child (and its parent's first and last label)",
              Rules(d, @"solo"), @"order: 25 | order: 26 | order: 30");
 
+      /* :state(name) (0.15): a state condition, inside @container too. */
+      TRMarkupDocument *sd = [TRMarkupDocument documentWithString:
+        @"<column><label id=\"s\" class=\"b\">x</label></column>\n<style> .b:state(on) { order: 1; } "
+        @".a, .b:nth-child(1):state( off-2 ) { order: 2; } @container (min-width: 100px) { :state(on) { order: 3; } } </style>\n"
+        name: @"state.trellis" error: &err];
+      Expect(":state(name): alone, after :nth-child() in a list, inside @container (lowest: no class)", sd ? Rules(sd, @"s") : [err localizedDescription],
+             @"@(min-width: 100px) and (-tr-state: on) order: 3 | @(-tr-state: on) order: 1 | @(-tr-state: off-2) order: 2");
+
       /* :hover / :active at the end are accepted since 0.14 (a state
          condition); in the middle of a selector they're still refused. */
       NSArray *refused = @[ @".b:hover .c { order: 1; }", @".b:focus { order: 1; }", @".b:nth-child(2x) { order: 1; }",
-                            @".b:not(.a .c) { order: 1; }", @".b:first-child( { order: 1; }" ];
+                            @".b:not(.a .c) { order: 1; }", @".b:first-child( { order: 1; }",
+                            @".b:state(on) .c { order: 1; }", @".b:state(On) { order: 1; }", @".b:state() { order: 1; }",
+                            @".b:state(on):hover { order: 1; }" ];
       for (NSString *rule in refused)
         {
           NSString *doc = [NSString stringWithFormat: @"<column><label class=\"b\">x</label></column>\n<style> %@ </style>\n", rule];

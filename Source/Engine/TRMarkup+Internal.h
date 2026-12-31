@@ -39,10 +39,28 @@ TR_ASSUME_NONNULL_BEGIN
 @end
 
 @interface TRMarkupDocument (TRInternalClasses)
+/* The states its rules' :state(name) selectors name, as @[name, @line]
+   in rule order (0.15; Trellis's own states left out): for the lint. */
+- (NSArray<NSArray *> *)tr_customStatesUsed;
 /* Forget the custom properties worked out per element, after an
    element's classes changed. */
 - (void)tr_forgetCachedStyles;
 @end
+
+/* bind-class= and bind-state= (0.15): "name: key.path; other: !path" as
+   @[name, path, @negate] in order, or nil and why it doesn't parse.
+   states: names are state names (:state(name)), else class names. */
+TR_EXTERN NSArray<NSArray *> * _Nullable TRParseBindingList(NSString *text, BOOL states, NSString * _Nullable * _Nullable why);
+/* Lower-case letters, digits and '-', starting with a letter. */
+TR_EXTERN BOOL TRIsStateName(NSString *name);
+/* What -setTrellisClass: takes: letters, digits, '-' and '_'. */
+TR_EXTERN BOOL TRIsClassName(NSString *name);
+/* bind-enabled='s value: a key path, or "!path". */
+TR_EXTERN BOOL TRIsBindingPath(NSString *text);
+#define TR_BIND_CLASS_SHARED "bind-class= can't be used inside a <template> or a component: every copy shares " \
+  "the element's classes; use bind-state= and :state(name)"
+/* The states Trellis sets itself: hover, pressed, focus-within, checked. */
+TR_EXTERN NSSet<NSString *> *TRReservedStates(void);
 
 /* @layer defaults (0.14): YES when the active pack's kind for an
    element hands its surface to the theme (-tr-theme-style), so the

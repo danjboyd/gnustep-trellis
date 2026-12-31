@@ -955,6 +955,88 @@ static NSString *TRDecodeEntities(NSString *s)
   return YES;
 }
 
+/* ---- Binding lists and state names (0.15) ---- */
+
+NSSet<NSString *> *TRReservedStates(void)
+{
+  static NSSet *set;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    set = [NSSet setWithObjects: @"hover", @"pressed", @"focus-within", @"checked", nil];
+  });
+  return set;
+}
+
+/* Plain loops: -invertedSet builds a bitmap of all of Unicode (140 KB)
+   each time, and these run per bound view. */
+BOOL TRIsStateName(NSString *s)
+{
+  NSUInteger n = [s length];
+  for (NSUInteger i = 0; i < n; i++)
+    {
+      unichar c = [s characterAtIndex: i];
+      if (!((c >= 'a' && c <= 'z') || (i > 0 && ((c >= '0' && c <= '9') || c == '-')))) return NO;
+    }
+  return n > 0;
+}
+
+BOOL TRIsClassName(NSString *s)
+{
+  NSUInteger n = [s length];
+  for (NSUInteger i = 0; i < n; i++)
+    {
+      unichar c = [s characterAtIndex: i];
+      if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) return NO;
+    }
+  return n > 0;
+}
+
+BOOL TRIsBindingPath(NSString *text)
+{
+  NSString *p = [text hasPrefix: @"!"] ? [text substringFromIndex: 1] : text;
+  if ([p rangeOfCharacterFromSet: [NSCharacterSet characterSetWithCharactersInString: @" \t\r\n;:!"]].location != NSNotFound) return NO;
+  for (NSString *key in [p componentsSeparatedByString: @"."])
+    if ([key length] == 0) return NO;   /* "", "a..b", "a." */
+  return YES;
+}
+
+NSArray<NSArray *> *TRParseBindingList(NSString *text, BOOL states, NSString **why)
+{
+  NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  NSMutableArray *out = [NSMutableArray array];
+  NSMutableSet *seen = [NSMutableSet set];
+  for (NSString *raw in [text componentsSeparatedByString: @";"])
+    {
+      NSString *piece = [raw stringByTrimmingCharactersInSet: ws];
+      if ([piece length] == 0) continue;
+      NSRange colon = [piece rangeOfString: @":"];
+      NSString *name = colon.location == NSNotFound ? piece
+        : [[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet: ws];
+      NSString *path = colon.location == NSNotFound ? @""
+        : [[piece substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: ws];
+      BOOL negate = [path hasPrefix: @"!"];
+      if (negate) path = [[path substringFromIndex: 1] stringByTrimmingCharactersInSet: ws];
+      NSString *bad = nil;
+      if ([path length] == 0)
+        bad = [NSString stringWithFormat: @"\"%@\" needs a key path (name: key.path; other: !key.path)", piece];
+      else if (!TRIsBindingPath(path) || [path hasPrefix: @"!"])
+        bad = [NSString stringWithFormat: @"\"%@\" isn't a key path (separate entries with ;)", path];
+      else if (states && !TRIsStateName(name))
+        bad = [NSString stringWithFormat: @"\"%@\" isn't a state name (lower-case letters, digits and -)", name];
+      else if (states && [TRReservedStates() containsObject: name])
+        bad = [NSString stringWithFormat: @"Trellis sets the state \"%@\" itself; use another name", name];
+      else if (!states && !TRIsClassName(name))
+        bad = [NSString stringWithFormat: @"\"%@\" isn't a class name", name];
+      else if ([seen containsObject: name])
+        bad = [NSString stringWithFormat: @"\"%@\" is there twice", name];
+      if (bad) { if (why) *why = bad; return nil; }
+      [seen addObject: name];
+      [out addObject: @[ name, path, @(negate) ]];
+    }
+  if ([out count] == 0) { if (why) *why = @"empty (name: key.path; other: !key.path)"; return nil; }
+  return out;
+}
+
 /* ---- CSS ---- */
 
 /* One compound, "type#id.class:pseudo(...)", with no combinators. Adds its
@@ -1233,15 +1315,33 @@ static NSCache *gTRParsedCSS;
                     ruleCond = ruleCond ? [NSString stringWithFormat: @"%@ and %@", ruleCond, st] : st;
                     break;
                   }
+              /* :state(name) there (0.15): a state bind-state= (or
+                 -[TRNode setTrellisState:active:]) sets by name. */
+              if (ruleCond == cond && [selText hasSuffix: @")"])
+                {
+                  NSRange sr = [selText rangeOfString: @":state(" options: NSBackwardsSearch];
+                  if (sr.location != NSNotFound)
+                    {
+                      NSUInteger from = NSMaxRange(sr);
+                      NSString *st = [[selText substringWithRange: NSMakeRange(from, [selText length] - 1 - from)]
+                        stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                      if (TRIsStateName(st))
+                        {
+                          selText = [selText substringToIndex: sr.location];
+                          NSString *sc = [NSString stringWithFormat: @"(-tr-state: %@)", st];
+                          ruleCond = ruleCond ? [NSString stringWithFormat: @"%@ and %@", ruleCond, sc] : sc;
+                        }
+                    }
+                }
               if ([selText length] == 0 || [selText hasSuffix: @" "] || [selText hasSuffix: @">"]) selText = [selText stringByAppendingString: @"*"];
               NSArray *compounds = [self parseSelector: selText at: offset + i specificity: &spec
                                             structural: &structural];
-              if (ruleCond != cond) spec += 100;   /* :hover / :active count as a class */
+              if (ruleCond != cond) spec += 100;   /* :hover, :active and :state() count as a class */
               if (compounds == nil)
                 return [self failAt: offset + i message: @"unsupported selector '%@' (type, .class, #id, descendant, '>', "
                                      @"and the structural pseudo-classes :first-child, :last-child, :only-child, "
                                      @":nth-child(), :nth-last-child(), :first-of-type, :last-of-type, :only-of-type, "
-                                     @":nth-of-type(), :nth-last-of-type(), :not(), and :hover / :active at the end only)",
+                                     @":nth-of-type(), :nth-last-of-type(), :not(), and :hover / :active / :state(name) at the end only)",
                                      [selText stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
               TRRule *r = [TRRule new];
               r->structural = structural;
@@ -1579,6 +1679,22 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
 @end
 
 @implementation TRMarkupDocument (TRInternalClasses)
+- (NSArray<NSArray *> *)tr_customStatesUsed
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (TRRule *r in _rules)
+    {
+      NSRange k = r->condition ? [r->condition rangeOfString: @"(-tr-state: "] : NSMakeRange(NSNotFound, 0);
+      if (k.location == NSNotFound) continue;
+      NSString *rest = [r->condition substringFromIndex: NSMaxRange(k)];
+      NSRange close = [rest rangeOfString: @")"];
+      if (close.location == NSNotFound) continue;
+      NSString *st = [rest substringToIndex: close.location];
+      if (![TRReservedStates() containsObject: st]) [out addObject: @[ st, @(r->line) ]];
+    }
+  return out;
+}
+
 - (void)tr_forgetCachedStyles
 {
   [_customCache removeAllObjects];

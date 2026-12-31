@@ -1,0 +1,5 @@
+<!-- expect: warning [state-unset] :state(pickd): no bind-state= in this document sets it -->
+<column><row class="r" bind-state="picked: isPicked"/></column>
+<style>
+  .r:state(pickd) { padding: 8px; }
+</style>

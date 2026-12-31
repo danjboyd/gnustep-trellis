@@ -9,6 +9,8 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed (GNUstep, themes with overlay scrollers such as Adwaita):** a `<scroll>` first laid out before it had a height kept its scroll bar for good, also with content that fits. Which kind of scroller the theme draws was settled then, from a content size of 0 x 0. It's settled now once the scroll has room (aimanager-chat). Test scroll-overlay.
 - **Changed (GNUstep):** the focus ring shows only for keyboard focus, as in libadwaita and CSS's `:focus-visible`. Tab, Shift-Tab, or an arrow in a control that was clicked shows it; a click that moves the focus, or whose action does, hides it until then. A flat button's own ring does the same, and a theme's `-drawTrellisFocusRingForView:inFrame:view:` is asked only when a ring is due. Test focus-visible.
 - **Fixed:** a `<table>` row kept the accent fill after another row was selected, so every row clicked stayed blue. Its style is added to what the row has, and an unselected row's never said it has no fill. Test table-fill, which reads the pixels. (not yet run on macOS)
+- **Changed:** a `<progress spinner="yes">` turns under reduced motion too, as the platforms' own do. It stood still since it was added, which looks as if the work had stopped. Test progress-motion. (not yet run on macOS)
+- **Tests:** escape-steps: Escape through the steps of a sheet, and a field's insertion point after a `<popover>` closes. Both already worked.
 
 ## 0.14.5 (unreleased)
 

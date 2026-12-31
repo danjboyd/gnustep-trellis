@@ -24,6 +24,8 @@
       selects a neighbour and gives that one the keyboard;
    X4 closing every tab leaves the keyboard on something valid (the window
       or a shown view in it), and no selection;
+   H  the pointer coming onto a tab doesn't free its tooltip's tracking
+      rect while the window may still be asking the strip's rects;
    T  every remaining tab's text is unchanged after each step, and the
       keyboard is never in a hidden view.
    TRSCALE pins GSScaleFactor before NSApplication starts; the theme and
@@ -455,6 +457,25 @@ int main(void)
           }
         Expect("Z0: a click on it selects it", [[gT selectedIdentifier] isEqual: @"z2"]);
       }
+
+#ifdef GNUSTEP
+      /* H: the pointer comes onto a tab with a tooltip */
+      {
+        [gT setToolTip: @"The whole name" forTabWithIdentifier: [gT selectedIdentifier]];
+        Pump();
+        NSView *strip = [gT tabStrip];
+        __weak id tip = nil;
+        NSUInteger before = 0;
+        @autoreleasepool { NSArray *a = [strip valueForKey: @"_tracking_rects"]; before = [a count]; tip = [a lastObject]; }
+        NSRect r = [gT rectForTabWithIdentifier: [gT selectedIdentifier]];
+        NSEvent *mv = [NSEvent mouseEventWithType: NSMouseMoved location: [gT convertPoint: NSMakePoint(NSMidX(r), NSMidY(r)) toView: nil]
+                                    modifierFlags: 0 timestamp: 0 windowNumber: [gW windowNumber] context: nil eventNumber: 0 clickCount: 0 pressure: 0];
+        @autoreleasepool { [strip mouseMoved: mv]; }
+        Expect("H: the tooltips' rects outlive the event that brings the pointer in", before == 2 && tip != nil);
+        Pump();
+        @autoreleasepool { Expect("H: and there's one for each afterwards", [[strip valueForKey: @"_tracking_rects"] count] == before); }
+      }
+#endif
 
       [gW setContentView: [[NSView alloc] initWithFrame: NSZeroRect]];
       [gW close];

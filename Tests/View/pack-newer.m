@@ -90,7 +90,7 @@ int main(void)
         NSError *e = nil;
         TRRolePack *p = Pack(@"><theme-tokens>--tr-radius: 3px</theme-tokens>"
                              @"<inherit roles=\"avatar, tab-strip\"/>"
-                             @"<kind element=\"button\" name=\"header-search\">color: red</kind>"
+                             @"<kind element=\"header-button\" name=\"search\">color: red</kind>"
                              @"<component name=\"kbd\"><prop name=\"text\" type=\"string\"/>"
                              @"<row style=\"padding: 2px; frobnicate: 3px; margin-top: var(--tr-future-gap); gap: 2px\"><label>{text}</label></row></component>"
                              @"<component name=\"tab-strip\"><row/></component>", &e);
@@ -129,13 +129,13 @@ int main(void)
         [w0 close];
 
         TRRolePack *styled = Pack(@"header-search=\"button\"><theme-tokens>--tr-header-top-inset: 5px</theme-tokens>"
-                                  @"<kind element=\"button\" name=\"header-search\">min-width: 52px</kind>", &e);
+                                  @"<kind element=\"header-button\" name=\"search\">min-width: 52px</kind>", &e);
         if (styled == nil) printf("     pack: %s\n", [[e localizedDescription] UTF8String]);
         BarWindow *w = nil;
         NSView *bar = Bar(styled, &w);
         NSView *sb = FindIn(bar, @"tr-header-search-button");
         printf("     H search button width %.1f -> %.1f; natural height %.1f -> %.1f\n", sw0, NSWidth([sb frame]), h0, [bar naturalSize].height);
-        Expect("H1: the folded search button takes <kind element=button name=header-search>", sb0 && sb && sw0 < 52 && NSWidth([sb frame]) >= 51.5);
+        Expect("H1: the folded search button takes <kind element=header-button name=search>", sb0 && sb && sw0 < 52 && NSWidth([sb frame]) >= 51.5);
         Expect("H1: it is named Search", [[sb tr_accessibilityLabel] isEqual: @"Search"]);
         CGFloat H = [bar naturalSize].height;
         Expect("H2: the bar's natural height is 5 more with --tr-header-top-inset: 5px", fabs(H - h0 - 5) < 0.5);

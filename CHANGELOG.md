@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## 0.14.5 (unreleased)
 
+- **Faster (since v0.13.4):** a layout does less for views that need nothing. After each one, every box was asked for a shadow that spills past its parent, and every label for its alignment in case it reads right to left. A resize step of 300 chat entries takes 7% less than in v0.14.3 with the scroll bar always shown. What's drawn hasn't changed. Test placed-notes.
+- **Release check:** `scripts/speed-against-release.sh` times a resize step with this checkout and with the last release, turn about, and fails when this one takes more than 1.05 times as long. Run it before a release (docs/building.md).
 - **Security: a typed password no longer carries over to the next screen.** `+replaceBox:withDocument:` carried a `secure="yes"` field's text over by id like any other field's, so a lock screen whose password field had the same id came up already holding the password. The field starts empty now; a bound one follows the model as before. A half-typed password is lost when the screen is replaced under it. Test swap.
 - **Security (GNUstep):** a label set to an empty value kept its last text in memory until it was next laid out and drawn, which in a closed dialog is never. It's dropped at once now. Test label-ellipsis.
 - **Security:** layout kept the text of a password field as of the last layout, to see changes by and to measure with, so a password stayed in memory after its field was emptied in a closed dialog. It holds none of a secure field's text now. Test label-ellipsis.

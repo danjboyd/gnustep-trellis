@@ -758,6 +758,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
      for rtl, kept in step with every later declaration, so declaration
      order decides between a logical and a physical side as in CSS. */
   BOOL _hasLogical, _mapRTL, _rtlValid;
+  BOOL _alignsText, _castsShadow;   /* what _otherSnapshot has, asked of every view at every layout */
   BOOL _touched;                /* anything set since -init (see -applyDeclarations:) */
   TRValue _rtlEdges[4][4];      /* margin, padding, border, inset */
   TRStyleStorage _rtlS;         /* _s with _rtlEdges; built on demand */
@@ -824,8 +825,27 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
    copy is made once per change, not per call. */
 - (NSDictionary *)otherDeclarations
 {
-  if (_otherSnapshot == nil) _otherSnapshot = [_other copy];
+  if (_otherSnapshot == nil)
+    {
+      _otherSnapshot = [_other copy];
+      _alignsText = _otherSnapshot[@"text-align"] != nil;
+      _castsShadow = _otherSnapshot[@"box-shadow"] != nil;
+    }
   return _otherSnapshot;
+}
+
+BOOL TRStyleAlignsText(TRStyle *st)
+{
+  if (st == nil) return NO;
+  if (st->_otherSnapshot == nil) (void)st.otherDeclarations;
+  return st->_alignsText;
+}
+
+BOOL TRStyleCastsShadow(TRStyle *st)
+{
+  if (st == nil) return NO;
+  if (st->_otherSnapshot == nil) (void)st.otherDeclarations;
+  return st->_castsShadow;
 }
 
 - (void)changed

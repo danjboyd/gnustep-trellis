@@ -98,6 +98,9 @@ NSArray<TRNode *> *TRLayoutChildren(TRNode *node);
 /* A style's storage with its logical sides (margin-inline-start and so
    on) mapped for the box's direction (TRStyle.m). */
 const TRStyleStorage *TRStyleStorageForDirection(TRStyle *st, TRDirection dir);
+/* Whether the style has text-align, or box-shadow, without a lookup. */
+TR_EXTERN BOOL TRStyleAlignsText(TRStyle *st);
+TR_EXTERN BOOL TRStyleCastsShadow(TRStyle *st);
 
 /* A child's storage, mapped for its own direction (its direction
    property, or its parent's when that's inherit). */

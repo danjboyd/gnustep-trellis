@@ -225,12 +225,14 @@ static void TRRegionSoon(TRRegion *r)
   TRBoxView *box = _box;
   NSMutableArray *mine = [NSMutableArray array], *order = [NSMutableArray array];
   [self collectViews: mine built: NO];
+  NSHashTable *isMine = [NSHashTable hashTableWithOptions: NSPointerFunctionsObjectPointerPersonality];
+  for (NSView *v in mine) [isMine addObject: v];
   NSArray *now = [[box subviews] copy];
   NSMapTable *after = [NSMapTable strongToStrongObjectsMapTable];
   NSView *last = nil;
   for (NSView *v in now)
     {
-      if ([mine indexOfObjectIdenticalTo: v] != NSNotFound) { last = v; continue; }
+      if ([isMine containsObject: v]) { last = v; continue; }
       if (last == nil) { [order addObject: v]; continue; }
       NSMutableArray *a = [after objectForKey: last];
       if (a == nil) [after setObject: a = [NSMutableArray array] forKey: last];

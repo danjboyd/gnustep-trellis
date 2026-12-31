@@ -2474,6 +2474,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
             {
               /* Space does what a click does; Return opens, where the row
                  has an open-action. */
+              if (c != ' ' && [event isARepeat] && [self tr_opens]) return;   /* held down: once */
               [self tr_press: c != ' '];
               return;
             }

@@ -6,6 +6,7 @@
 #import <AppKit/AppKit.h>
 #import "TestControls.h"
 #import "TRBoxView.h"
+#import "TRElementRegistry.h"
 #import "TRListSelection.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
@@ -66,15 +67,17 @@ static void Click(NSView *v, NSInteger clicks, NSUInteger mods)
   Pump();
 }
 
-static void Key(unichar c, NSUInteger mods)
+/* Held down: the press, and that many repeats of it. */
+static void Hold(unichar c, NSUInteger mods, int repeats)
 {
   NSString *ch = [NSString stringWithCharacters: &c length: 1];
-  for (int up = 0; up < 2; up++)
-    [NSApp postEvent: [NSEvent keyEventWithType: up ? NSKeyUp : NSKeyDown location: NSZeroPoint modifierFlags: mods
+  for (int i = 0; i < repeats + 2; i++)
+    [NSApp postEvent: [NSEvent keyEventWithType: i == repeats + 1 ? NSKeyUp : NSKeyDown location: NSZeroPoint modifierFlags: mods
                                       timestamp: [NSDate timeIntervalSinceReferenceDate] windowNumber: [gWin windowNumber] context: nil
-                                     characters: ch charactersIgnoringModifiers: ch isARepeat: NO keyCode: 0] atStart: NO];
+                                     characters: ch charactersIgnoringModifiers: ch isARepeat: i > 0 && i <= repeats keyCode: 0] atStart: NO];
   Pump();
 }
+static void Key(unichar c, NSUInteger mods) { Hold(c, mods, 0); }
 
 NSString *TRRoleNameOfView(NSView *v);
 static void Rows(NSView *v, NSMutableArray *into)
@@ -126,14 +129,17 @@ static void Is(NSString *what, NSString *got, NSString *want)
 static NSString *Keys(NSString *list) { return [[V(list) tr_selectedKeys] componentsJoinedByString: @"+"]; }
 static id Focused(void) { id r = [gWin firstResponder]; return [r isKindOfClass: [TRBoxView class]] ? Title(r) : [r description]; }
 
+static TRElementRegistry *gComponents;
 static void LoadError(NSString *src, NSString *want)
 {
   NSError *err = nil;
   TRMarkupDocument *d = [TRMarkupDocument documentWithString: [NSString stringWithFormat: @"<column>%@</column>", src] name: @"e.trellis" error: &err];
-  TRBoxView *b = d ? [TRLoader loadDocument: d owner: gOwner options: nil error: &err] : nil;
+  TRLoadOptions *o = [TRLoadOptions new];
+  o.registry = gComponents;
+  TRBoxView *b = d ? [TRLoader loadDocument: d owner: gOwner options: o error: &err] : nil;
   NSString *got = b ? @"it loads" : [err localizedDescription];
   BOOL ok = [got rangeOfString: want].location != NSNotFound;
-  Expect(ok ? [@"load error: " stringByAppendingString: want] : [NSString stringWithFormat: @"%@: %@", want, got], ok);
+  Expect(ok ? [want isEqual: @"it loads"] ? [src stringByAppendingString: @" loads"] : [@"load error: " stringByAppendingString: want] : [NSString stringWithFormat: @"%@: %@", want, got], ok);
 }
 
 static NSArray *Items(NSInteger n, NSInteger without)
@@ -209,6 +215,8 @@ int main(void)
       Sent(@"and Shift-Up gives it back", (@[ @"picked k2" ]));
       Key('\r', 0);
       Sent(@"Return opens, not the default button", (@[ @"open k2" ]));
+      Hold('\r', 0, 3);
+      Sent(@"held down, it opens once", (@[ @"open k2" ]));
       Key(NSEndFunctionKey, shift);
       Expect(@"Shift-End takes rows that were never built", [[list tr_selectedKeys] count] == 197 && [[[list tr_selectedKeys] lastObject] isEqual: @"k199"]);
       Is(@"and goes there", Focused(), @"Row 199");
@@ -304,6 +312,22 @@ int main(void)
       LoadError(@"<virtual items=\"r\" key=\"id\" selection=\"single\" selection-action=\"nope:\"><template id=\"a\"><list-row/></template></virtual>", @"nope:");
       LoadError(@"<row-list selection=\"single\"><list-row title=\"A\"/></row-list>", @"names rows by key");
       LoadError(@"<row-list selection=\"single\"><column><each items=\"r\"><list-row title=\"A\"/></each></column></row-list>", @"names rows by key");
+
+      /* Rows the list can't see, in a component. */
+      gComponents = [TRElementRegistry new];
+      NSError *cerr = nil;
+      Expect(@"the components register", [gComponents registerComponentsFromString:
+        @"<components><component name=\"x-row\"><column><list-row title=\"A\" data-key=\"a\"/></column></component>"
+        @"<component name=\"x-outer\"><column><x-row/></column></component>"
+        @"<component name=\"x-own\"><column><row-list selection=\"single\"><list-row title=\"A\" data-key=\"a\"/></row-list></column></component>"
+        @"<component name=\"x-note\"><column><label>Note</label></column></component></components>" name: @"c.trellis" error: &cerr]);
+      LoadError(@"<row-list selection=\"single\"><x-row/></row-list>", @"inside a component (<x-row>): write the row in the <row-list> itself");
+      LoadError(@"<row-list selection=\"single\"><column><x-outer/></column></row-list>", @"inside a component (<x-outer>)");
+      LoadError(@"<virtual items=\"r\" key=\"id\" selection=\"single\"><template id=\"a\"><x-row/></template></virtual>",
+                @"inside a component (<x-row>): write the row in the <template> itself");
+      LoadError(@"<row-list selection=\"none\"><x-row/></row-list>", @"it loads");
+      LoadError(@"<row-list selection=\"single\"><x-note/><list-row title=\"B\" data-key=\"b\"/></row-list>", @"it loads");
+      LoadError(@"<column><x-own/></column>", @"it loads");
       printf("LIST-SELECTION %s\n", gFail ? "FAIL" : "OK");
       return gFail != 0;
     }

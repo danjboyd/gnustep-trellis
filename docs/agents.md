@@ -167,6 +167,7 @@ the user's settings. trellis-render refuses to run without it.
     arrows and a Shift range go over it. Shift- and shortcut-clicks don't
     send a row's `action=`. A row that's gone after a reload is no longer
     selected, and nothing is sent for that.
+    Write the row in the list itself: one inside a component is a load error.
   - **`long-press-action=`** is sent after half a second held still. Nobody
     finds that by looking, so it needs `long-press-title=`, its name in the
     context menu, and Option-Return does it from the keyboard. Only while

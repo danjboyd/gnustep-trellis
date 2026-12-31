@@ -142,6 +142,8 @@ TR_EXTERN BOOL TRVisibleMargin(NSString *text, double *margin);
 TR_EXTERN NSString * _Nullable TRDragProblem(TRMarkupElement *e);
 /* selection= and selection-action= on a <virtual> or a <row-list> (0.23). */
 TR_EXTERN NSString * _Nullable TRSelectionProblem(TRMarkupElement *e);
+/* It's a <virtual> or a <row-list> with selection= other than "none". */
+TR_EXTERN BOOL TRSelecting(TRMarkupElement *e);
 /* A <list-row>, or something with one in it. */
 TR_EXTERN BOOL TRHoldsListRow(TRMarkupElement *e);
 /* The <list-row> is in a list with selection=. */

@@ -3743,6 +3743,24 @@ static BOOL TRMenuActionsAllowed(TRMarkupElement *menu, TRMarkupDocument *doc, i
     }
   return YES;
 }
+/* The first component used in here whose body has a <list-row>, or uses a
+   component that does: a list's selection= doesn't see into it. A list in
+   here with a selection of its own looks for itself. */
+static TRMarkupElement *TRComponentWithRow(TRMarkupElement *e, TRElementRegistry *registry, int depth)
+{
+  if (registry == nil || depth >= 16) return nil;   /* 16: as deep as components nest */
+  for (TRMarkupElement *c in e.children)
+    {
+      if ([[registry componentNames] containsObject: c.name])
+        {
+          TRMarkupElement *body = [registry tr_documentForComponent: c.name props: @{} error: NULL].root;
+          if (body && (TRHoldsListRow(body) || TRComponentWithRow(body, registry, depth + 1))) return c;
+        }
+      TRMarkupElement *in = TRSelecting(c) ? nil : TRComponentWithRow(c, registry, depth);
+      if (in) return in;
+    }
+  return nil;
+}
 static int gTRComponentDepth = 0;
 static BOOL gTRBoundaryActive = NO;
 static BOOL gTRSchemaSkipFallbackCheck = NO;
@@ -7274,7 +7292,10 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
     }
 
   /* selection= on a <virtual> or a <row-list> (0.23): TRListSelection.h. */
-  NSString *selects = TRSelectionProblem(e);
+  TRMarkupElement *rows = TRSelecting(e) ? TRComponentWithRow(e, gTRLoadOptions.registry, 0) : nil;
+  NSString *selects = rows ? [NSString stringWithFormat: @"selection= can't select a <list-row> inside a component (<%@>): write the row in the <%@> itself",
+                                                         rows.name, [n isEqualToString: @"virtual"] ? @"template" : n]
+                           : TRSelectionProblem(e);
   if (selects)
     {
       if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", selects);

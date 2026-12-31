@@ -1530,7 +1530,7 @@ BOOL TRHoldsListRow(TRMarkupElement *e)
   return NO;
 }
 
-static BOOL TRSelects(TRMarkupElement *e)
+BOOL TRSelecting(TRMarkupElement *e)
 {
   NSString *s = e.attributes[@"selection"];
   return [s length] && ![s isEqualToString: @"none"] && ([e.name isEqualToString: @"virtual"] || [e.name isEqualToString: @"row-list"]);
@@ -1538,7 +1538,7 @@ static BOOL TRSelects(TRMarkupElement *e)
 
 BOOL TRInSelectingList(TRMarkupElement *row)
 {
-  for (TRMarkupElement *p = row.parent; p != nil; p = p.parent) if (TRSelects(p)) return YES;
+  for (TRMarkupElement *p = row.parent; p != nil; p = p.parent) if (TRSelecting(p)) return YES;
   return NO;
 }
 
@@ -1548,7 +1548,7 @@ static NSString *TRUnnamedRow(TRMarkupElement *e, BOOL keyed)
 {
   for (TRMarkupElement *c in e.children)
     {
-      if (TRSelects(c) || [c.name isEqualToString: @"virtual"] || [c.name isEqualToString: @"table"]) continue;
+      if (TRSelecting(c) || [c.name isEqualToString: @"virtual"] || [c.name isEqualToString: @"table"]) continue;
       if ([c.name isEqualToString: @"list-row"])
         {
           if (keyed || c.attributes[@"arg"] || c.attributes[@"data-key"]) continue;
@@ -1569,10 +1569,10 @@ NSString *TRSelectionProblem(TRMarkupElement *e)
   if (![n isEqualToString: @"virtual"] && ![n isEqualToString: @"row-list"]) return nil;   /* <table>'s own; else no attribute at all */
   if ([s length] && ![@[ @"none", @"single", @"multiple" ] containsObject: s])
     return [NSString stringWithFormat: @"<%@ selection=\"%@\">: none, single or multiple", n, s];
-  if (sends && !TRSelects(e)) return @"selection-action= needs selection=\"single\" or \"multiple\"";
-  if (!TRSelects(e)) return nil;
+  if (sends && !TRSelecting(e)) return @"selection-action= needs selection=\"single\" or \"multiple\"";
+  if (!TRSelecting(e)) return nil;
   if ([n isEqualToString: @"row-list"]) return TRUnnamedRow(e, NO);
-  if (!TRHoldsListRow(e)) return @"selection= selects <list-row>s: put one in a <template>";
+  if (!TRHoldsListRow(e)) return @"selection= selects <list-row>s: write one in a <template> (one inside a component doesn't count)";
   if (a[@"items"] && a[@"key"] == nil) return @"selection= names rows by key: give the <virtual> key=";
   return nil;
 }

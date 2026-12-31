@@ -197,30 +197,35 @@ static BOOL TRToggleModifier(NSEventModifierFlags m)
       if (none) target = step > 0 ? [self rowFrom: 0 by: 0] : [self rowFrom: n - 1 by: 0];
       else target = (f + step < 0 || f + step >= n) && ABS(step) > 1 ? f : [self rowFrom: f by: step];
     }
-  else switch (c)
+  else
     {
-    case NSHomeFunctionKey: if (n) target = [self rowFrom: 0 by: 0]; break;
-    case NSEndFunctionKey: if (n) target = [self rowFrom: n - 1 by: 0]; break;
-    case NSPageDownFunctionKey: if (n) target = none ? [self rowFrom: 0 by: 0] : [self rowFrom: f by: [h tr_rowsPerPage]]; break;
-    case NSPageUpFunctionKey: if (n) target = none ? [self rowFrom: 0 by: 0] : [self rowFrom: f by: -[h tr_rowsPerPage]]; break;
-    case ' ':
-      if (none || !allows) break;
-      if (multiple) [self toggle: f];
-      else [self select: f notify: YES];
-      return YES;
-    case 'a': case 'A':
-      if (!TRToggleModifier(m) || !multiple) break;
-      [self selectAll];
-      return YES;
-    case NSCarriageReturnCharacter: case NSEnterCharacter: case NSNewlineCharacter:
-      {
-        NSInteger r = [self contains: focusKey] ? f : [self row];
-        return r != NSNotFound && [h tr_openRow: r];
-      }
-    case 0x1b:
-      if ([_keys count] == 0) break;
-      [self set: [NSOrderedSet orderedSet] notify: YES];
-      return YES;
+      switch (c)
+        {
+        case NSHomeFunctionKey: if (n) target = [self rowFrom: 0 by: 0]; break;
+        case NSEndFunctionKey: if (n) target = [self rowFrom: n - 1 by: 0]; break;
+        case NSPageDownFunctionKey: if (n) target = none ? [self rowFrom: 0 by: 0] : [self rowFrom: f by: [h tr_rowsPerPage]]; break;
+        case NSPageUpFunctionKey: if (n) target = none ? [self rowFrom: 0 by: 0] : [self rowFrom: f by: -[h tr_rowsPerPage]]; break;
+        case ' ':
+          if (none || !allows) break;
+          if (multiple) [self toggle: f];
+          else [self select: f notify: YES];
+          return YES;
+        case 'a': case 'A':
+          if (!TRToggleModifier(m) || !multiple) break;
+          [self selectAll];
+          return YES;
+        case NSCarriageReturnCharacter: case NSEnterCharacter: case NSNewlineCharacter:
+          {
+            /* Held down it opens once: the repeats are taken, and do nothing. */
+            NSInteger r = [self contains: focusKey] ? f : [self row];
+            if (r != NSNotFound && [event isARepeat]) return YES;
+            return r != NSNotFound && [h tr_openRow: r];
+          }
+        case 0x1b:
+          if ([_keys count] == 0) break;
+          [self set: [NSOrderedSet orderedSet] notify: YES];
+          return YES;
+        }
     }
   if (target == NSNotFound) return NO;
   if (multiple && (m & NSEventModifierFlagShift)) [self selectTo: target];

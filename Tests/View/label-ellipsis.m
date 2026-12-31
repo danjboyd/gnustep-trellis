@@ -11,6 +11,7 @@
 #import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRDialog.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -128,6 +129,35 @@ int main(void)
           NSTextStorage *kept = iv ? object_getIvar([sh cell], iv) : nil;
           printf("     emptied %d: drew %d, string kept %d, %lu characters laid out\n", how, drew, drawn != nil, (unsigned long)[kept length]);
           Expect("a label set to nothing keeps none of its last text", drew && iv != NULL && drawn == nil && [kept length] == 0);
+        }
+
+      /* ...also in a dialog that's closed when it's emptied, which is never
+         drawn or laid out again; and so does a password field in one. */
+      for (int secure = 0; secure < 2; secure++)
+        {
+          TRBoxView *doc = [TRLoader loadDocument: [TRMarkupDocument documentWithString: secure
+            ? @"<column><dialog id=\"dl\" title=\"T\"><field id=\"v\" secure=\"yes\"/><button kind=\"primary\">Done</button></dialog></column>"
+            : @"<column><dialog id=\"dl\" title=\"T\"><label id=\"v\">x</label><button kind=\"primary\">Done</button></dialog></column>"
+            name: @"closed" error: NULL] owner: nil error: NULL];
+          TRDialog *dl = (TRDialog *)[TRLoader viewWithIdentifier: @"dl" inView: doc];
+          while (dl != nil && ![dl isKindOfClass: [TRDialog class]]) dl = (TRDialog *)[dl superview];
+          NSTextField *v = (NSTextField *)[TRLoader viewWithIdentifier: @"v" inView: doc];
+          __weak NSString *drawn = nil;
+          @autoreleasepool
+            {
+              NSString *t = [[NSMutableString stringWithFormat: @"Sample text in dialog %d", secure] copy];
+              drawn = t;
+              [v setStringValue: t];
+              t = nil;
+              [dl beginForWindow: w completion: ^(NSButton *b) { (void)b; [v setStringValue: @""]; }];
+              [[v window] display];
+            }
+          BOOL shown = drawn != nil && [[v window] isVisible];
+          @autoreleasepool { [dl end]; }
+          printf("     closed dialog: shown %d, visible after %d, text kept %d\n", shown, [[v window] isVisible], drawn != nil);
+          Expect(secure ? "a password field emptied in a closed dialog: its text is gone at once"
+                        : "a label emptied in a closed dialog: its text is gone at once",
+                 shown && ![[v window] isVisible] && [[v stringValue] length] == 0 && drawn == nil);
         }
 
       [w orderOut: nil];

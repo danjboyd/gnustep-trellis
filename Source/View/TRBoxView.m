@@ -1738,6 +1738,7 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
 @private
   BOOL _valid, _wraps;
   id _value;
+  const void *_secureAt;          /* a secure field's value: where it was, never held (only compared) */
   NSFont *_font;
   NSSize _natural, _insets;
   NSAttributedString *_text;      /* non-nil: wrapping text to lay out */
@@ -1755,6 +1756,7 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
 {
   _valid = NO;
   _value = nil;
+  _secureAt = NULL;
   _font = nil;
   _text = nil;
   _spanCount = 0;
@@ -1770,12 +1772,19 @@ extern NSSize TRTextSize(NSAttributedString *as, CGFloat width);
 - (TRSize)sizeOfCell:(NSCell *)cell available:(TRSize)available widthMode:(TRMeasureMode)wm
 {
   id value = [cell objectValue];
+  const void *secureAt = NULL;
+  if ([cell isKindOfClass: [NSSecureTextFieldCell class]])
+    {
+      secureAt = (__bridge const void *)value;
+      value = nil;
+    }
   NSFont *font = [cell font];
-  BOOL wraps = TRCellWrapsText(cell);
-  if (!_valid || value != _value || font != _font || wraps != _wraps)
+  BOOL wraps = secureAt == NULL && TRCellWrapsText(cell);
+  if (!_valid || value != _value || secureAt != _secureAt || font != _font || wraps != _wraps)
     {
       _valid = YES;
       _value = value;
+      _secureAt = secureAt;
       _font = font;
       _wraps = wraps;
       _spanCount = 0;
@@ -1833,12 +1842,15 @@ static void TRSyncScrollMeasure(TRNode *n, NSView *view);
    layout. A cell's value is compared by identity and hash (so text edited
    in place in a mutable string is still seen), its font by identity and
    size, a non-text cell's title by content, other views by their
-   intrinsic size. */
+   intrinsic size. A secure field's text isn't held here, nor in the
+   measure cache: a document that's no longer shown isn't laid out again,
+   and would keep it. */
 @interface TRLeafFingerprint : NSObject
 {
 @public
   BOOL known;
   id value;
+  const void *secureAt;   /* a secure field's: only compared */
   NSUInteger valueHash;
   NSFont *font;
   CGFloat pointSize;
@@ -1862,12 +1874,19 @@ static BOOL TRFingerprintUpdate(TRLeafFingerprint *fp, NSView *v)
       NSFont *font = [cell font];
       CGFloat size = [font pointSize];
       BOOL wraps = [cell wraps];
-      NSString *title = [cell respondsToSelector: @selector(title)] ? [(id)cell title] : nil;
-      if (fp->known && value == fp->value && hash == fp->valueHash && font == fp->font
+      const void *secureAt = NULL;
+      if (text && [cell isKindOfClass: [NSSecureTextFieldCell class]])
+        {
+          secureAt = (__bridge const void *)value;
+          value = nil;
+        }
+      NSString *title = secureAt == NULL && [cell respondsToSelector: @selector(title)] ? [(id)cell title] : nil;
+      if (fp->known && value == fp->value && secureAt == fp->secureAt && hash == fp->valueHash && font == fp->font
           && size == fp->pointSize && wraps == fp->wraps
           && (title == fp->title || [title isEqualToString: fp->title]))
         return NO;
       fp->value = value;
+      fp->secureAt = secureAt;
       fp->valueHash = hash;
       fp->font = font;
       fp->pointSize = size;
@@ -3437,6 +3456,16 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   /* Content and style changes animate (if the style asks); resizes don't. */
   _animateNextLayout = YES;
   [self layoutTrellis];
+}
+
+/* A leaf's text became empty: what was kept of the last one, to see
+   changes by and to measure with, goes now. The next layout, which a
+   closed dialog never gets, would drop it otherwise. */
+- (void)tr_forgetTextOf:(NSView *)view
+{
+  TRLeafFingerprint *fp = [_signatures objectForKey: view];
+  if (fp != nil) { fp->known = NO; fp->value = nil; fp->title = nil; }
+  [(TRTextMeasureCache *)[_textCaches objectForKey: view] invalidate];
 }
 
 /* Remeasure leaves whose content changed since the last layout. */

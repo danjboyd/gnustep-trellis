@@ -4202,6 +4202,10 @@ static void TRAlignEntryRowLabels(NSView *group)
 + (void)_setFontFlipHack:(BOOL)flip;
 @end
 
+@interface TRBoxView (TRForgetText)   /* TRBoxView.m */
+- (void)tr_forgetTextOf:(NSView *)view;
+@end
+
 @interface TRLabelCell : NSTextFieldCell
 {
   NSTextStorage *_trStorage;
@@ -4220,6 +4224,8 @@ static void TRAlignEntryRowLabels(NSView *group)
   NSRect _trForFrame, _trTitleRect;
   BOOL _trTitleValid;
   __unsafe_unretained id _trTheme;   /* compared only */
+@public
+  __weak NSView *_trLabel;   /* -controlView is nil until the first drawing */
 }
 @end
 
@@ -4233,6 +4239,7 @@ static void TRAlignEntryRowLabels(NSView *group)
   *(void **)(void *)&c->_trStorage = NULL; *(void **)(void *)&c->_trLayout = NULL;
   *(void **)(void *)&c->_trContainer = NULL; *(void **)(void *)&c->_trString = NULL;
   *(void **)(void *)&c->_trFont = NULL; *(void **)(void *)&c->_trColor = NULL;
+  *(void **)(void *)&c->_trLabel = NULL;
   c->_trValid = NO; c->_trTitleValid = NO;
   return c;
 }
@@ -4260,12 +4267,15 @@ static BOOL TRScreenFontsNow(void)
 - (void)tr_invalidateText { _trValid = NO; _trTitleValid = NO; }
 /* The text last laid out for drawing (tests). */
 - (NSString *)trellisDrawnString { return _trValid ? [[_trStorage string] copy] : nil; }
-/* A new value. Drawing an empty one never gets to the layout below, so
-   the last text's is dropped here. */
+/* A new value. An empty one lets go of the last text here: drawing it
+   never gets to the layout below, and a closed dialog is neither drawn
+   nor laid out again. */
 - (void)tr_valueChanged
 {
   [self tr_invalidateText];
-  if (_trStorage == nil || [[self stringValue] length] > 0) return;
+  if ([[self stringValue] length] > 0) return;
+  NSView *label = _trLabel, *box = [label superview];
+  if ([box isKindOfClass: [TRBoxView class]]) [(TRBoxView *)box tr_forgetTextOf: label];
   _trStorage = nil; _trLayout = nil; _trContainer = nil;
   _trString = nil;
 }
@@ -4513,7 +4523,9 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 {
   NSTextField *f = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
 #ifdef GNUSTEP
-  [f setCell: [[TRLabelCell alloc] initTextCell: @""]];
+  TRLabelCell *cell = [[TRLabelCell alloc] initTextCell: @""];
+  cell->_trLabel = f;
+  [f setCell: cell];
 #endif
   [f setStringValue: text ?: @""];
   [f setEditable: NO];

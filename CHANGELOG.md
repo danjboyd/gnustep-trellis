@@ -6,7 +6,8 @@ version may change the API listed in docs/api.md, and says so here.
 ## 0.14.5 (unreleased)
 
 - **Security: a typed password no longer carries over to the next screen.** `+replaceBox:withDocument:` carried a `secure="yes"` field's text over by id like any other field's, so a lock screen whose password field had the same id came up already holding the password. The field starts empty now; a bound one follows the model as before. A half-typed password is lost when the screen is replaced under it. Test swap.
-- **Security (GNUstep):** a label set to an empty value kept its last text in memory until it drew something else. It's dropped now. Test label-ellipsis.
+- **Security (GNUstep):** a label set to an empty value kept its last text in memory until it was next laid out and drawn, which in a closed dialog is never. It's dropped at once now. Test label-ellipsis.
+- **Security:** layout kept the text of a password field as of the last layout, to see changes by and to measure with, so a password stayed in memory after its field was emptied in a closed dialog. It holds none of a secure field's text now. Test label-ellipsis.
 - **Security (GNUstep):** after a document was replaced, or its box left the window, the window kept its first text field, and what was typed in it, as its `initialFirstResponder`. It lets go of it now, and the next document's field takes its place. An app's own choice is kept as before. Test launch-focus.
 
 ## 0.14.4 (2026-12-31)

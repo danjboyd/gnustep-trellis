@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.14.2)
+
+- **Fixed (aimanager-next, aimanager-next-windows, aimanager-hub-2):** `+replaceBox:withDocument:` carried text, focus and scroll positions over by id inside `keep="yes"` views too. With the same id in two of an application's own fields there, one field's text landed in the other and the keyboard went to the first. A kept view, moved across or parked, now keeps its own, and the keyboard returns to the very view that had it with the cursor where it was. Test swap.
+
 ## 0.14.1 (2026-12-30)
 
 On v0.14.0: apps' reports and small additions. Nothing removed or renamed.

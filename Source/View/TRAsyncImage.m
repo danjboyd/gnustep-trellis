@@ -110,6 +110,12 @@ NSUInteger TRImageFetches(void) { return gFetches; }
 
 /* ---- One fetch, for everyone who wants that picture ---- */
 
+/* A gnustep-base built without libcurl has no NSURLSession: files load
+   there, and an address fails. */
+#if defined(GNUSTEP) && !GS_HAVE_NSURLSESSION
+#define TR_NO_SESSION 1
+#endif
+
 @class TRAsyncImageView;
 
 /* A view that waits. Not a weak-key NSMapTable: gnustep-base's crashes
@@ -129,7 +135,9 @@ NSUInteger TRImageFetches(void) { return gFetches; }
 @public
   NSString *key;
   NSMutableArray<TRImageWaiter *> *waiters;
+#ifndef TR_NO_SESSION
   NSURLSessionDataTask *task;
+#endif
   NSMutableData *data;          /* the work queue's */
   BOOL dropped;                 /* the main thread's word, read on the work queue: worst case it's decoded for nothing */
 }
@@ -187,7 +195,9 @@ static BOOL TRMayFetch(NSURL *u)
   if (gRunning[key] != self || [waiters count]) return;
   dropped = YES;
   [gRunning removeObjectForKey: key];
+#ifndef TR_NO_SESSION
   [task cancel];
+#endif
 }
 
 /* On the main thread. */
@@ -220,6 +230,7 @@ static BOOL TRMayFetch(NSURL *u)
 }
 @end
 
+#ifndef TR_NO_SESSION
 /* The session's delegate; its calls come on the work queue. */
 @interface TRImageLoader : NSObject <NSURLSessionDataDelegate>
 {
@@ -307,6 +318,7 @@ static BOOL TRMayFetch(NSURL *u)
   [f decode: d remote: YES];
 }
 @end
+#endif
 
 static TRImageFetch *TRFetch(NSString *key, NSString *path, NSURL *url, TRAsyncImageView *view)
 {
@@ -321,9 +333,13 @@ static TRImageFetch *TRFetch(NSString *key, NSString *path, NSURL *url, TRAsyncI
       gFetches++;
       if (url)
         {
+#ifdef TR_NO_SESSION
+          [TRWork() addOperationWithBlock: ^{ [f decode: nil remote: YES]; }];
+#else
           static TRImageLoader *loader;
           if (loader == nil) loader = [TRImageLoader new];
           [loader start: f url: url];
+#endif
         }
       else
         [TRWork() addOperationWithBlock: ^{ [f decode: f->dropped ? nil : [NSData dataWithContentsOfFile: path] remote: NO]; }];

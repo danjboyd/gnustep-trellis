@@ -7455,7 +7455,7 @@ static NSString *TRImagePath(TRMarkupDocument *doc, NSString *src)
         for (TRMarkupElement *e in doc ? [doc allElements] : @[])
           {
             NSString *src = [e.name isEqualToString: @"image"] ? e.attributes[@"src"] : nil;
-            if (src == nil) continue;
+            if (src == nil || TRImageSourceIsAddress(src)) continue;   /* TRAsyncImage.m loads those */
             NSString *ip = TRImagePath(doc, src);
             if (reps[ip] != nil) continue;
             NSData *d = [NSData dataWithContentsOfFile: ip];

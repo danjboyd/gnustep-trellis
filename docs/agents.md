@@ -230,6 +230,26 @@ the user's settings. trellis-render refuses to run without it.
   responder, use the root box's `firstKeyView`. The loop wraps through
   the root box, so a screen whose controls are all hidden or disabled
   never stalls Tab.
+  - **Styles** (since 0.18): `.f:focus` is the element with the keyboard,
+    `.group:focus-within` that one and those around it. At the end of a
+    selector only. The theme still draws its focus ring.
+  - **From the model** (since 0.18): `bind-focus="focused"` on the element
+    around a form. The value is the id of the element that has the
+    keyboard, a string. Set it and the keyboard goes there; when the person
+    moves it, the model is set. nil: nothing in the form has it.
+
+    ```xml
+    <column bind-focus="focused">
+      <field id="name" no-outlet="yes"/>
+      <field id="email" no-outlet="yes"/>
+    </column>
+    ```
+
+    An id of a container means its first control. One that's hidden,
+    disabled or not built yet (an `<if>`) gets the keyboard once it can
+    take it, unless the person moves on first. An element with no id, or
+    in an `<each>` or `<virtual>` row, sets nil. Not in a `<template>`:
+    put it around the list. Controls in a `<window-header>` aren't in it.
 - **Accessibility:** every control needs a name a screen reader can read.
   Name a control with a visible label, `<label label-for="theme">Theme</label>`,
   or with `a11y-label="Snooze"` when there's no visible text (a popup that
@@ -525,10 +545,11 @@ font has one (nothing otherwise); in runs it slants if there is none.
   still counts) and are matched when the screen loads, so views added
   later through the API don't re-match. In a `<template>` they match the
   template once, not each `<virtual>` row (lint: `template-structural`).
-  At the end of a selector only: `:hover` and `:active` (since 0.14), and
+  At the end of a selector only: `:hover` and `:active` (since 0.14),
+  `:focus` and `:focus-within` (since 0.18; "Keyboard focus" below), and
   `:state(name)` (since 0.15), a state `bind-state=` sets (section 5).
   Like `@container` rules, these apply over `style=`.
-  **Not supported:** `:focus` and other state pseudo-classes, attribute
+  **Not supported:** `:focus-visible` and other state pseudo-classes, attribute
   selectors, `+`, `~`, and `!important` ordering.
 - **Container queries:**
   `@container (min-width: 560px) { ... }` and `(max-width: ...)`. The
@@ -824,7 +845,7 @@ it a row. Lint reports this as `stretched`.
     non-empty string or collection. A missing key is false.
   - Prefer `bind-state=` with `:state(name)`: it's cheaper than a class and
     works in `<virtual>` rows. Names are lower case; `hover`, `pressed`,
-    `focus-within` and `checked` are Trellis's own. A state styles its own
+    `focus`, `focus-within` and `checked` are Trellis's own. A state styles its own
     element, not what's inside it (`.a:state(x) .b` isn't supported).
   - `bind-class=` turns a class on and off, so descendant rules
     (`.wide .inner`) follow. Each copy of a `<template>` has its own.

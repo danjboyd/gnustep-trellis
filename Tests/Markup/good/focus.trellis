@@ -1,0 +1,1 @@
+<column bind-focus="focused"><style>.f:focus { background-color: Canvas; } .g:focus-within { background-color: Canvas; }</style><row class="g"><field id="name" class="f" a11y-label="Name"/></row></column>

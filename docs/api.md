@@ -157,6 +157,7 @@ Every public header is annotated for nullability.
 
 | Symbol | Header | Notes |
 |---|---|---|
+| `:focus`, `:focus-within`; `bind-focus="path"` on any element | (markup) | Styles for the keyboard's place, and that place in the model, by id. docs/agents.md, "Keyboard focus" |
 | `tooltip=` and `bind-tooltip=` on any element; `tr_toolTip` (`trellisToolTip`) on NSView | TRBoxView.h | A tooltip over all of the view, at any size. docs/agents.md, "Tooltips" |
 | `<menu id="m">` and `menu="m"` on any element; `TRContextMenu` (`+clickedView`, `+menuForView:`) | TRContextMenu.h | Context menus, from the mouse and the keyboard. docs/agents.md, "Context menus" |
 | `key="s"` on `<button>`, in an `<action-bar>` too | TRLoader.h | The button's key equivalent, with Command except for `return`, `escape` and `f1` to `f12`. docs/agents.md, "Shortcuts" |

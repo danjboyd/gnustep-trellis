@@ -28,6 +28,7 @@
 #import "TRBoxView+Internal.h"
 #import "TRLayoutAction.h"
 #import "TRContextMenu+Internal.h"
+#import "TRFocus.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
 #import "TRWindowHeader.h"
@@ -746,9 +747,11 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
 void TRSetPressedFromView(NSView *v, BOOL pressed);   /* TRBoxView.m */
 
 /* A :hover / :active rule (a "(-tr-state: hover|pressed)" condition) on a
-   box: the box tracks the pointer to set it. */
+   box: the box tracks the pointer to set it. :focus and :focus-within, on
+   any view: TRFocus.m does. */
 static void TRTrackStatesForCondition(NSView *v, NSString *condition)
 {
+  if ([condition rangeOfString: @"-tr-state: focus"].location != NSNotFound) TRFocusTrack(v);
   if (![v isKindOfClass: [TRBoxView class]] || condition == nil) return;
   if ([condition rangeOfString: @"-tr-state: hover"].location != NSNotFound
       || [condition rangeOfString: @"-tr-state: pressed"].location != NSNotFound)
@@ -1428,6 +1431,7 @@ static BOOL TRWindowMakeFirstResponder(id self, SEL _cmd, NSResponder *r)
 {
   BOOL ok = ((BOOL (*)(id, SEL, NSResponder *))gTRWindowMakeFirstResponder)(self, _cmd, r);
   if ([gTRFocusRings objectForKey: self] != nil || [self isKeyWindow]) TRUpdateFocusRing(self);
+  if (gTRFocusWatched) TRFocusSoon(self);
   return ok;
 }
 static void TRViewSetHidden(id self, SEL _cmd, BOOL hidden)
@@ -6938,6 +6942,17 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-tooltip=: use a key path");
       return nil;
     }
+  if (a[@"bind-focus"])
+    {
+      NSString *why = TRBindFocusProblem(e);
+      if (why == nil && gTRLoadOptions.dataContext != nil && TRBindingPathIsFixed(gTRLoadOptions.dataContext, a[@"bind-focus"]))
+        why = [NSString stringWithFormat: @"\"%@\" is one of the component's props, which nothing can write", a[@"bind-focus"]];
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-focus=: %@", why);
+          return nil;
+        }
+    }
   NSView *valueView = nil;   /* what bind-value= reads and writes */
   if (a[@"bind-value"])
     {
@@ -6954,7 +6969,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (valueView != v)
         TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
     }
-  if (a[@"bind"] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+  if (a[@"bind"] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
       || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"]) && a[@"items"]))
     {
       if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
@@ -6963,7 +6978,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"format", @"items", @"template"])
+      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"template"])
         if (a[k]) spec[k] = a[k];
       if (classList) spec[@"bind-class"] = classList;
       if (stateList) spec[@"bind-state"] = stateList;

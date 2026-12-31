@@ -16,6 +16,7 @@
 #import "TRNamedMotion.h"
 #import "TRLayoutAction.h"
 #import "TRToolTip.h"
+#import "TRFocus.h"
 #import "TRContextMenu+Internal.h"
 #import "TRWindowHeader.h"
 #import "TRIcon.h"
@@ -2317,7 +2318,7 @@ static void TRRefreshColours(NSView *v)
   if ([self tr_isActionRow]) return ![self isHiddenOrHasHiddenAncestor] && [self window] != nil;
   return [super canBecomeKeyView];
 }
-void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
+void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
 /* The window records its new first responder after these return, so
    the row's focus ring follows a turn later. */
 - (void)tr_refreshFocusWithin { TRUpdateFocusWithin([self window]); }
@@ -4178,6 +4179,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       _givenRun = run;
       [run->moving addObject: self];
     }
+  if (gTRFocusWanted) TRFocusSoon([self window]);   /* what's waited for may be here now */
   if (_keyLoopDirty)
     {
       _keyLoopDirty = NO;
@@ -4332,6 +4334,13 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
       return;
     }
   for (NSView *sub in [v subviews]) TRCollectKeyViews(sub, out);
+}
+
+NSArray<NSView *> *TRKeyViewsIn(NSView *view)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  TRCollectKeyViews(view, out);
+  return out;
 }
 
 /* The window's default button (its cell pulses under Aqua-like themes,

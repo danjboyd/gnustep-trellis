@@ -106,6 +106,8 @@ typedef NS_OPTIONS(NSUInteger, TRKeyModifiers) {
   TRKeyShift = 1, TRKeyAlt = 2, TRKeyCommand = 4
 };
 TR_EXTERN NSString * _Nullable TRParseKey(NSString *text, TRKeyModifiers * _Nullable modifiers, NSString * _Nullable * _Nullable why);
+/* What's wrong with an element's bind-focus= (0.18), or nil. */
+TR_EXTERN NSString * _Nullable TRBindFocusProblem(TRMarkupElement *e);
 /* <menu> (0.18): what's wrong with one, or nil; and the one a menu=
    names, in the element's own tree, else in the document. */
 TR_EXTERN NSString * _Nullable TRMenuProblem(TRMarkupElement *menu);
@@ -128,7 +130,7 @@ TR_EXTERN NSString * _Nullable TRComponentStates(TRMarkupElement *component, NSA
 /* What a state starts as: its default's text (props put in), or nil for
    its type's own (no, 0, "", the first value, an empty list). */
 TR_EXTERN id _Nullable TRStateInitialValue(TRProp *prop, NSString * _Nullable text, NSString *name, NSString * _Nullable * _Nullable why);
-/* The states Trellis sets itself: hover, pressed, focus-within, checked. */
+/* The states Trellis sets itself: hover, pressed, focus, focus-within, checked. */
 TR_EXTERN NSSet<NSString *> *TRReservedStates(void);
 
 /* @layer defaults (0.14): YES when the active pack's kind for an

@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.18)
 
+- **Added:** `:focus` and `:focus-within` at the end of a selector: the element with the keyboard, and those around it. `bind-focus="path"`: the model's value is the id of the element that has the keyboard; setting it moves the keyboard, and it follows the person. docs/agents.md, "Keyboard focus". Test focus.
+- **Changed:** `bind-focus` is an attribute every element takes now, and `focus` a state Trellis sets itself: an app with a prop `bind-focus`, or `bind-state="focus: ..."`, has to rename it.
 - **Added:** `tooltip="..."` and `bind-tooltip="path"` on any element; in code `tr_toolTip` (`trellisToolTip`) on any view. It covers the view whatever its size becomes: under gnustep-gui `-setToolTip:` covers only the size the view had when it was set. docs/agents.md, "Tooltips". Test tooltip.
 - **Changed:** `tooltip` and `bind-tooltip` are attributes every element takes now: an app that registered a prop of either name has to rename it. The tooltips Trellis gives itself (table headings, `<tokens>`, the header's icon buttons) are read with `tr_toolTip`, not `-toolTip`.
 - **Fixed:** a `<slider>` with two or more marks with a tooltip kept some of the old ones when its marks or size changed.

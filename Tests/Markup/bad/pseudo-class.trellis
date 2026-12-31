@@ -1,6 +1,6 @@
-<!-- expect: unsupported selector '.a:focus' -->
-<!-- :hover and :active at the end of a selector are accepted since 0.14 (state conditions); :focus isn't. -->
+<!-- expect: unsupported selector '.a:focus-visible' -->
+<!-- :hover and :active at the end of a selector are accepted since 0.14, :focus and :focus-within since 0.18; :focus-visible isn't. -->
 <column/>
 <style>
- .a:focus { color: red }
+ .a:focus-visible { color: red }
 </style>

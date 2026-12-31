@@ -1064,7 +1064,7 @@ NSSet<NSString *> *TRReservedStates(void)
   static NSSet *set;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    set = [NSSet setWithObjects: @"hover", @"pressed", @"focus-within", @"checked", nil];
+    set = [NSSet setWithObjects: @"hover", @"pressed", @"focus", @"focus-within", @"checked", nil];
   });
   return set;
 }
@@ -1244,6 +1244,15 @@ NSString *TRBindValueProblem(TRMarkupElement *e)
     return @"tracking=\"momentary\" keeps no selection";
   if ([n isEqualToString: @"textarea"] && a[@"rich"] && ![[a[@"rich"] lowercaseString] isEqualToString: @"no"])
     return @"a rich=\"yes\" textarea's content isn't plain text; read tr_HTMLString";
+  return nil;
+}
+
+NSString *TRBindFocusProblem(TRMarkupElement *e)
+{
+  NSString *p = e.attributes[@"bind-focus"];
+  if ([p hasPrefix: @"!"] || !TRIsBindingPath(p)) return [NSString stringWithFormat: @"\"%@\" isn't a key path", p];
+  for (TRMarkupElement *x = e.parent; x != nil; x = x.parent)
+    if ([x.name isEqualToString: @"template"]) return @"a <template>'s rows are used again; put it around the list";
   return nil;
 }
 
@@ -1662,10 +1671,12 @@ static TRRecentCache *gTRParsedCSS;   /* text -> @[ its rules, and with any, its
               BOOL structural = NO;
               /* :hover / :active on the selector's last compound (0.14): a
                  "(-tr-state: hover|pressed)" condition on the element, which
-                 the view layer sets from the pointer (a box tracks it). */
+                 the view layer sets from the pointer (a box tracks it);
+                 :focus / :focus-within (0.18), from the keyboard. */
               NSString *selText = [selTextIn stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
               NSString *ruleCond = cond;
-              for (NSArray *ps in @[ @[ @":hover", @"hover" ], @[ @":active", @"pressed" ] ])
+              for (NSArray *ps in @[ @[ @":hover", @"hover" ], @[ @":active", @"pressed" ],
+                                       @[ @":focus", @"focus" ], @[ @":focus-within", @"focus-within" ] ])
                 if ([selText hasSuffix: ps[0]])
                   {
                     selText = [selText substringToIndex: [selText length] - [ps[0] length]];
@@ -1699,7 +1710,7 @@ static TRRecentCache *gTRParsedCSS;   /* text -> @[ its rules, and with any, its
                 return [self failAt: offset + i message: @"unsupported selector '%@' (type, .class, #id, descendant, '>', "
                                      @"and the structural pseudo-classes :first-child, :last-child, :only-child, "
                                      @":nth-child(), :nth-last-child(), :first-of-type, :last-of-type, :only-of-type, "
-                                     @":nth-of-type(), :nth-last-of-type(), :not(), and :hover / :active / :state(name) at the end only)",
+                                     @":nth-of-type(), :nth-last-of-type(), :not(), and :hover / :active / :focus / :focus-within / :state(name) at the end only)",
                                      [selText stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
               TRRule *r = [TRRule new];
               r->structural = structural;

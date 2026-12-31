@@ -4,6 +4,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRFocus.h"
 #import "TRRoles.h"
 #import <objc/runtime.h>
 #import "TRMarkup.h"
@@ -944,37 +945,7 @@ static void TREntryRefreshMeta(NSView *row)
 }
 @end
 
-/* ---- Focus-within ---- */
-
-static NSHashTable *gTRFocusRoots;
-
-@interface TRFocusWithinObserver : NSObject
-@end
-@implementation TRFocusWithinObserver
-- (void)windowDidUpdate:(NSNotification *)note { TRUpdateFocusWithin([note object]); }
-@end
-
-void TRUpdateFocusWithin(NSWindow *w)
-{
-  if (w == nil || [gTRFocusRoots count] == 0) return;
-  id fr = [w firstResponder];
-  NSView *frView = nil;
-  if ([fr isKindOfClass: [NSTextView class]] && [(NSTextView *)fr isFieldEditor]
-      && [[(NSTextView *)fr delegate] isKindOfClass: [NSView class]])
-    frView = (NSView *)[(NSTextView *)fr delegate];   /* a text field being edited */
-  else if ([fr isKindOfClass: [NSView class]])
-    frView = fr;
-  for (TRBoxView *root in [gTRFocusRoots allObjects])
-    {
-      if ([root window] != w) continue;
-      /* An action row focused itself counts too (it draws the same ring). */
-      BOOL on = frView != nil && [frView isDescendantOf: root];
-      if (on == [root.node hasTrellisState: @"focus-within"]) continue;
-      [root.node setTrellisState: @"focus-within" active: on];
-      [root setNeedsTrellisLayout];
-      [root setNeedsDisplay: YES];
-    }
-}
+/* ---- Focus-within (TRFocus.m) ---- */
 
 void TRRegisterFocusWithinRoot(TRBoxView *root, NSString *css)
 {
@@ -985,15 +956,7 @@ void TRRegisterFocusWithinRoot(TRBoxView *root, NSString *css)
       NSLog(@"Trellis: a pack's focus kind doesn't parse: %@", [err localizedDescription]);
       return;
     }
-  if (gTRFocusRoots == nil)
-    {
-      static TRFocusWithinObserver *observer;
-      gTRFocusRoots = [NSHashTable weakObjectsHashTable];
-      observer = [TRFocusWithinObserver new];
-      [[NSNotificationCenter defaultCenter] addObserver: observer selector: @selector(windowDidUpdate:)
-                                                   name: NSWindowDidUpdateNotification object: nil];
-    }
-  [gTRFocusRoots addObject: root];
+  TRFocusTrack(root);
 }
 
 /* ---- Role props after load ---- */

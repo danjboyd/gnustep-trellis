@@ -122,7 +122,7 @@ later. 0.15 and later aren't released yet.
 | Token fields | `<tokens>` | `<tokens bind-value="draft.to" placeholder="To"/>` | 0.13 |
 | `Slider`, `ProgressView` | `<slider>`, `<progress>`; `spinner="yes"` | `<progress max="100" bind="job.percent" a11y-label="Progress"/>` | |
 | `Form`, `LabeledContent` | `<page>`, `<group>`, `<entry-row>`, with help and errors | `<group heading="Account"><entry-row label="Email" help="We never share it"><field bind-value="email"/></entry-row></group>` | 0.13 |
-| `GroupBox`, `DisclosureGroup` | `<card>`, `<disclosure>` | `<disclosure title="Advanced"><checkbox title="Verbose"/></disclosure>` | 0.13 |
+| `GroupBox`, `DisclosureGroup` | `<card>`, `<disclosure>`; `isExpanded:` is `bind-expanded=` (0.23) | `<disclosure title="Advanced"><checkbox title="Verbose"/></disclosure>` | 0.13 |
 | `.badge` | `<badge>`, `<tag>`, `badge=` on a `<nav-item>` | `<row><label>Inbox</label><badge count="3"/><tag kind="warning">Late</tag></row>` | 0.13 |
 
 ## Windows and presentation

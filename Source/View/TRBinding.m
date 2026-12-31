@@ -1427,6 +1427,12 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
       return;
     }
   TRBindScroll(v, spec, context, observe);
+  if (spec[@"bind-expanded"])
+    {
+      NSString *path = spec[@"bind-expanded"];
+      TRFoldBind(v, context, path);
+      if (observe) TRObserve(v, context, path, ^(NSView *view) { TRFoldModelChanged(view); });
+    }
   NSString *bind = spec[@"bind"], *format = spec[@"format"];
   NSString *invalidPath = spec[@"bind-invalid"];
   if (invalidPath && [v respondsToSelector: @selector(tr_setEntryRowInvalid:)])

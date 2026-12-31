@@ -1399,6 +1399,14 @@ it a row. Lint reports this as `stretched`.
     row being read stays where it is, by its key, also at the very top.
     Without it (or with `scrolled`) a list at the very top shows the new
     rows, which suits a log with the newest first.
+  - **Folds in rows: `bind-expanded="open"`** on a `<disclosure>` or a
+    `<row-list foldable="yes">` (since 0.23) keeps what's open in the
+    row's item (a settable property), so it's the item's and not the
+    view's. Without it a recycled row shows the fold as another item left
+    it. A click measures the row again by itself. A change made in
+    code to an item on show needs `-reloadItemsAtIndexes:`, as for its
+    other values. Outside a list the path is the document's data
+    context's, and followed both ways. Not with `autosave=`.
   - The row with the keyboard, and one under a held mouse button, stay
     alive and in place while they're scrolled away.
   - **Sideways: `axis="horizontal"`** (since 0.21), a list that runs from

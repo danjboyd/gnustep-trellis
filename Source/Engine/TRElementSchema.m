@@ -606,6 +606,7 @@ NSString *TRComponentStates(TRMarkupElement *component, NSArray **states, TRMark
   for (NSString *attr in e.attributeOrder)
     {
       if ([TRCommonElementAttributes() containsObject: attr] || [attr hasPrefix: @"data-"]) continue;
+      if ([attr isEqualToString: @"bind-expanded"] && ([name isEqualToString: @"disclosure"] || [name isEqualToString: @"row-list"])) continue;
       if (TRIsThemeSpecificAttribute(attr) && [TRRoleElementNames() containsObject: name])
         {
           out[attr] = a[attr];

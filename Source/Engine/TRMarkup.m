@@ -1543,6 +1543,20 @@ NSString *TRDragProblem(TRMarkupElement *e)
   return nil;
 }
 
+NSString *TRFoldProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *p = a[@"bind-expanded"];
+  if (p == nil) return nil;
+  if ([p hasPrefix: @"!"] || !TRIsBindingPath(p))
+    return [NSString stringWithFormat: @"<%@ bind-expanded=\"%@\">: use a key path", e.name, p];
+  if ([e.name isEqualToString: @"row-list"] && a[@"foldable"] == nil && a[@"folded"] == nil)
+    return @"<row-list bind-expanded=>: it needs foldable=\"yes\"";
+  if (a[@"autosave"])
+    return [NSString stringWithFormat: @"<%@>: bind-expanded= or autosave=, not both: each keeps what's open", e.name];
+  return nil;
+}
+
 NSString *TROutlineProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;

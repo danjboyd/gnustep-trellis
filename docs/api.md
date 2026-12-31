@@ -162,6 +162,7 @@ Every public header is annotated for nullability.
 | `+[TRContextMenu openMenu:fromView:]`, `+openMenu:atPoint:inView:`, `+menuWithIdentifier:forView:owner:argument:` | TRContextMenu.h | Opens an NSMenu from code under a view or at a point, whole on the screen, worked by keys; and makes one from a `<menu>`. On macOS the call returns when the menu has closed. |
 | `visible-action="loadMore:"`, `visible-margin="400px"` on any element | TRLoader.h | The owner hears when it comes into sight in the scroller around it, once until it has left. In a `<virtual>` by the row's key. docs/agents.md section 5. In a `<virtual>`'s rows it goes up the responder chain from the row. |
 | `bind-scroll="path"` on `<scroll>` and `<virtual>` | TRLoader.h (`TRLoadOptions.dataContext`) | The place, both ways: an NSNumber of points, or for a `<virtual key=>` an NSDictionary of `key` and `offset` (a property list when the key is one). nil: left where it is. |
+| `bind-expanded="path"` on `<disclosure>` and `<row-list foldable="yes">` (0.23) | TRLoader.h (`TRLoadOptions.dataContext`) | Whether it's open, both ways: read as a yes/no, written as an NSNumber. nil: as the markup says. In a `<virtual>`'s row the path is the item's. Not with `autosave=`. docs/agents.md, "Folds in rows". |
 
 A condition's grammar:
 

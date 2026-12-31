@@ -1506,6 +1506,16 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
   }];
 }
 
+/* A row's content changed its height by itself (a fold the user opened):
+   measured again as it is, not configured, with the row at the top still. */
+- (void)tr_remeasureRowOf:(NSView *)view
+{
+  NSInteger i = [self indexOfItemView: view];
+  NSView *row = i == NSNotFound ? nil : _realized[@(i)];
+  if (row == nil || _updating || _needsReload || ![self tr_canBuild]) return;
+  [self withAnchor: ^{ [self measureView: row atIndex: i]; } keep: YES];
+}
+
 /* ---- Queries ---- */
 
 - (NSView *)viewForItemAtIndex:(NSInteger)index { return _realized[@(index)]; }

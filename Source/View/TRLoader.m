@@ -3987,11 +3987,13 @@ static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
   __weak NSButton *toggle;
   __weak NSView *body;
   __weak id owner;
-  NSString *prop, *autosave;
-  BOOL openWhenYes;
+  NSString *prop, *autosave, *path;   /* path: bind-expanded= */
+  __weak id context;
+  BOOL openWhenYes, openAtFirst;
   SEL action;
 }
 - (void)toggle:(id)sender;
+- (void)show;
 @end
 
 /* A state change the user makes (a disclosure opening) takes --tr-motion,
@@ -4001,7 +4003,31 @@ static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
 - (void)tr_animateNextLayoutFor:(NSTimeInterval)seconds;
 @end
 
+/* The list a fold's row is in measures the row again. */
+static void TRFoldResized(NSView *fold)
+{
+  for (NSView *v = [fold superview]; v != nil; v = [v superview])
+    if ([v isKindOfClass: [TRVirtualBox class]]) { [(TRVirtualBox *)v tr_remeasureRowOf: fold]; return; }
+}
+
 @implementation TRFoldTarget
+/* As the model says; YES if that changed it. */
+- (BOOL)showModel
+{
+  TRBoxView *r = root;
+  if (r == nil) return NO;
+  id v = TRBindingValue(context, path);
+  BOOL open = v == nil || v == [NSNull null] ? openAtFirst : TRBindingTruthy(v);
+  if ((TRPropYes([r tr_roleValueForProp: prop]) == openWhenYes) == open) return NO;
+  TRApplyFold(r, toggle, body, prop, openWhenYes, open);
+  return YES;
+}
+
+- (void)show
+{
+  if ([self showModel]) TRFoldResized(root);
+}
+
 - (void)toggle:(id)sender
 {
   TRBoxView *r = root;
@@ -4014,6 +4040,8 @@ static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
      expander); reduced motion makes it jump. */
   [r tr_animateNextLayoutFor: TRMotionTime(@"--tr-motion", 0.2)];
   TRApplyFold(r, toggle, body, prop, openWhenYes, !open);
+  if (path && TRBindingWrite(context, path, @(!open))) [self showModel];   /* what the setter made of it */
+  TRFoldResized(r);
   if (action) [NSApp sendAction: action to: owner from: r];
 }
 @end
@@ -4032,6 +4060,7 @@ static void TRInstallFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStr
   NSString *key = TRFoldDefaultsKey(t->autosave);
   if (key && [[NSUserDefaults standardUserDefaults] objectForKey: key])
     open = [[NSUserDefaults standardUserDefaults] boolForKey: key];
+  t->openAtFirst = open;
   if (toggle == nil && [name length])
     {
       /* The pack's template has no toggle (a row-list from before
@@ -4092,6 +4121,20 @@ static void TRInstallFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStr
         }
     }
   TRApplyFold(root, toggle, body, prop, openWhenYes, open);
+}
+
+void TRFoldBind(NSView *view, id context, NSString *path)
+{
+  TRFoldTarget *t = objc_getAssociatedObject(view, &kTRFoldTargetKey);
+  if (t == nil) return;
+  t->context = context;
+  t->path = path;
+  [t showModel];   /* a row is measured after it's configured */
+}
+
+void TRFoldModelChanged(NSView *view)
+{
+  [(TRFoldTarget *)objc_getAssociatedObject(view, &kTRFoldTargetKey) show];
 }
 
 static void TRHideEmptyTemplateParts(NSView *v)
@@ -7369,6 +7412,18 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-tooltip=: use a key path");
       return nil;
     }
+  NSString *foldPath = [n isEqualToString: @"disclosure"] || [n isEqualToString: @"row-list"] ? a[@"bind-expanded"] : nil;
+  if (foldPath)
+    {
+      NSString *why = TRFoldProblem(e);
+      if (why == nil && gTRLoadOptions.dataContext != nil && TRBindingPathIsFixed(gTRLoadOptions.dataContext, foldPath))
+        why = [NSString stringWithFormat: @"bind-expanded=: \"%@\" is one of the component's props, which nothing can write", foldPath];
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
+          return nil;
+        }
+    }
   if (a[@"bind-focus"])
     {
       NSString *why = TRBindFocusProblem(e);
@@ -7396,7 +7451,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (valueView != v)
         TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
     }
-  if (a[@"bind"] || [v isKindOfClass: [TRAsyncImageView class]] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-scroll"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+  if (a[@"bind"] || [v isKindOfClass: [TRAsyncImageView class]] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-scroll"] || a[@"bind-hidden"] || foldPath || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
       || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"] || [n isEqualToString: @"outline"]) && a[@"items"])
       || [n isEqualToString: @"nav-stack"])
     {

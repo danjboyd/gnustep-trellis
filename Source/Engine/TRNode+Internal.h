@@ -50,6 +50,8 @@ typedef struct {
   BOOL _anchorsBelow;             /* it or something in it has had one */
   BOOL _anchorWaits;              /* not placed by its anchor yet, this pass */
   BOOL _hasSubgrids;              /* a grid that gave some out */
+  id _sourceElement;              /* the view's markup, and the document it's from: the view layer's (TRLoader.m) */
+  id _sourceDocument;
   NSInteger _lineIndex;
 
   /* Measurement cache, cleared by -markDirty. */

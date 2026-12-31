@@ -557,6 +557,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-border.m -o obj/gui-tests/scroll-border $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/launch-focus.m -o obj/gui-tests/launch-focus $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/footprint.m -o obj/gui-tests/footprint $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/source-lifetime.m -o obj/gui-tests/source-lifetime $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-button.m -o obj/gui-tests/menu-button $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popup-narrow.m -o obj/gui-tests/popup-narrow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rect-in.m -o obj/gui-tests/rect-in $(GUI_TEST_LIBS)
@@ -1159,6 +1160,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/launch-focus.log | grep -E "^FAIL|LAUNCHFOCUS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/footprint > obj/gui-tests/footprint.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/footprint.log | grep -E "^FAIL|FOOTPRINT"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/source-lifetime > obj/gui-tests/source-lifetime.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/source-lifetime.log | grep -E "^FAIL|SOURCELIFE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border > obj/gui-tests/scroll-border.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-border.log | grep -E "^FAIL|SCROLLBORDER"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border -GSTheme Adwaita > obj/gui-tests/scroll-border-adwaita.log 2>&1 || status=1; \

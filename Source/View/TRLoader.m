@@ -96,11 +96,85 @@ static NSError *TRLoadErrorOfKind(TRMarkupDocument *doc, TRMarkupElement *e, NSS
 
 /* The element each loaded view was built from (for file:line in lint),
    and the document whose rules styled it. */
+/* They are in the view's TRNode: a box's own, or the one its box has for it.
+   An association costs a view about 6.7 KB with libobjc2, the first one,
+   whatever it holds. A view without a node (in no box) still has them as
+   associations, and they move with it, in and out of a box. */
 static char kTRSourceElementKey;
 static char kTRSourceDocumentKey;
+static BOOL gTRSourceToAdd;   /* the view being built goes into a box next (+viewToAddForElement:...) */
+/* Its element until then: such a view gets no association. */
+static struct { __unsafe_unretained NSView *view; __strong TRMarkupElement *element; } gTRSourceWaiting;
+
+static TRNode *TRSourceNode(NSView *v)
+{
+  if ([v isKindOfClass: [TRBoxView class]]) return ((TRBoxView *)v).node;
+  NSView *box = [v superview];
+  return [box isKindOfClass: [TRBoxView class]] ? [(TRBoxView *)box nodeForSubview: v] : nil;
+}
+static void TRSourceStopWaiting(void)
+{
+  NSView *v = gTRSourceWaiting.view;
+  if (v != nil) objc_setAssociatedObject(v, &kTRSourceElementKey, gTRSourceWaiting.element, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  gTRSourceWaiting.view = nil;
+  gTRSourceWaiting.element = nil;
+}
+TRMarkupElement *TRSourceElement(NSView *v)
+{
+  if (v == nil) return nil;
+  TRNode *n = TRSourceNode(v);
+  if (n != nil) return n->_sourceElement;
+  if (v == gTRSourceWaiting.view) return gTRSourceWaiting.element;
+  return objc_getAssociatedObject(v, &kTRSourceElementKey);
+}
+void TRSetSourceElement(NSView *v, TRMarkupElement *e)
+{
+  TRNode *n = TRSourceNode(v);
+  if (n != nil) n->_sourceElement = e;
+  else if (v == gTRSourceWaiting.view) gTRSourceWaiting.element = e;
+  else objc_setAssociatedObject(v, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static TRMarkupDocument *TRSourceDocument(NSView *v)
+{
+  if (v == nil) return nil;
+  TRNode *n = TRSourceNode(v);
+  return n != nil ? n->_sourceDocument : objc_getAssociatedObject(v, &kTRSourceDocumentKey);
+}
+static void TRSetSourceDocument(NSView *v, TRMarkupDocument *doc)
+{
+  TRNode *n = TRSourceNode(v);
+  if (n != nil) n->_sourceDocument = doc;
+  else objc_setAssociatedObject(v, &kTRSourceDocumentKey, doc, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+/* A box got a node for a view that has no node of its own, or lets go of
+   it (TRBoxView.m). */
+void TRSourceJoinsNode(NSView *v, TRNode *n)
+{
+  if (v == gTRSourceWaiting.view)
+    {
+      n->_sourceElement = gTRSourceWaiting.element;
+      n->_sourceDocument = nil;
+      gTRSourceWaiting.view = nil;
+      gTRSourceWaiting.element = nil;
+      return;
+    }
+  n->_sourceElement = objc_getAssociatedObject(v, &kTRSourceElementKey);
+  n->_sourceDocument = objc_getAssociatedObject(v, &kTRSourceDocumentKey);
+  if (n->_sourceElement) objc_setAssociatedObject(v, &kTRSourceElementKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  if (n->_sourceDocument) objc_setAssociatedObject(v, &kTRSourceDocumentKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+void TRSourceLeavesNode(NSView *v, TRNode *n)
+{
+  TRMarkupElement *e = n->_sourceElement;
+  TRMarkupDocument *doc = n->_sourceDocument;
+  n->_sourceElement = nil;
+  n->_sourceDocument = nil;
+  if (e) objc_setAssociatedObject(v, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  if (doc) objc_setAssociatedObject(v, &kTRSourceDocumentKey, doc, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 NSUInteger TRSourceLineOfView(NSView *v)
 {
-  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
+  TRMarkupElement *e = TRSourceElement(v);
   return e ? e.line : 0;
 }
 
@@ -1039,7 +1113,7 @@ void TRTextViewTakeApartOwnNetwork(__unsafe_unretained NSTextView *tv);
 static IMP gTROrigTextViewDealloc;
 static void TRTextViewDealloc(__unsafe_unretained id self, SEL _cmd)
 {
-  if (objc_getAssociatedObject(self, &kTRSourceElementKey) != nil)
+  if (TRSourceElement(self) != nil)
     TRTextViewTakeApartOwnNetwork(self);
   ((void (*)(id, SEL))gTROrigTextViewDealloc)(self, _cmd);
 }
@@ -4716,9 +4790,28 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
   return YES;
 }
 
+/* -viewForElement:..., for a view that goes into a box next. */
++ (NSView *)viewToAddForElement:(TRMarkupElement *)e document:(TRMarkupDocument *)doc
+                          owner:(id)owner error:(NSError **)error
+{
+  TRSourceStopWaiting();
+  gTRSourceToAdd = YES;
+  NSView *v = [self viewForElement: e document: doc owner: owner error: error];
+  gTRSourceToAdd = NO;
+  if (gTRSourceWaiting.view != v)
+    {
+      if (v != nil) TRSourceStopWaiting();   /* it's inside v */
+      gTRSourceWaiting.view = nil;
+      gTRSourceWaiting.element = nil;
+    }
+  return v;
+}
+
 + (NSView *)viewForElement:(TRMarkupElement *)e document:(TRMarkupDocument *)doc
                      owner:(id)owner error:(NSError **)error
 {
+  BOOL toAdd = gTRSourceToAdd;
+  gTRSourceToAdd = NO;
   NSString *n = e.name;
   NSDictionary *a = e.attributes;
   NSString *text = [e text];
@@ -7041,7 +7134,12 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       objc_setAssociatedObject(v, &kTRPendingLabelForElement, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-  objc_setAssociatedObject(v, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  if (toAdd && TRSourceNode(v) == nil)
+    {
+      TRSourceStopWaiting();   /* none should be */
+      gTRSourceWaiting.view = v;
+    }
+  TRSetSourceElement(v, e);
 
   /* Action. */
   NSString *action = (roleActionAsProp || [v isKindOfClass: [TRTableView class]]) ? nil : a[@"action"];   /* a table took its own */
@@ -7508,7 +7606,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
 + (NSView *)tr_addChild:(TRMarkupElement *)c toBox:(TRBoxView *)box
                document:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error
 {
-  NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
+  NSView *cv = [self viewToAddForElement: c document: doc owner: owner error: error];
   if (cv == nil) return nil;
   [box addSubview: cv];
   NSString *h = c.attributes[@"hidden"];
@@ -7550,7 +7648,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
              document:(TRMarkupDocument *)doc error:(NSError **)error
 {
   /* For -setTrellisClass:enabled:forSubview: (the cascade runs again). */
-  objc_setAssociatedObject(v, &kTRSourceDocumentKey, doc, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  TRSetSourceDocument(v, doc);
   /* A component's root (a role in a template, say) carries its body's
      own style, which the compiled path doesn't know: the full path. */
   TRCompiledStyle *cs = (gTRCompilingTemplate && gTRCompileTemplateStyles && ![v isKindOfClass: [TRPopover class]]
@@ -7940,7 +8038,7 @@ void TRUpdateThemeTokens(void)
     {
       for (TRMarkupElement *c in fb.children)
         {
-          NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
+          NSView *cv = [self viewToAddForElement: c document: doc owner: owner error: error];
           if (cv == nil) return nil;
           [box addSubview: cv];
           if (![self applyStylesOf: c toView: cv inBox: box document: doc error: error]) return nil;
@@ -8046,7 +8144,7 @@ void TRStyleHeaderButton(NSButton *hb, NSString *hk, BOOL tip, TRBoxView *box, T
           return nil;
         }
       search |= isSearch;
-      NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
+      NSView *cv = [self viewToAddForElement: c document: doc owner: owner error: error];
       if (cv == nil) return nil;
       TRBoxView *wrap = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 100, 30)];
       [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
@@ -8325,7 +8423,7 @@ void TRStyleHeaderButton(NSButton *hb, NSString *hk, BOOL tip, TRBoxView *box, T
           gTRPendingHostParent = slotElement;
           gTRPendingHostSiblings = kids;
           gTRPendingHostUse = c;
-          NSView *cv = [self viewForElement: c document: doc owner: owner error: error];
+          NSView *cv = [self viewToAddForElement: c document: doc owner: owner error: error];
           gTRPendingHostUse = nil;
           gTRPendingHostParent = nil;
           gTRPendingHostSiblings = nil;
@@ -8466,7 +8564,7 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state, NSSet *moved)
    Clear redrew it checked="no"). */
 static BOOL TRMarkupStatesValue(NSView *v)
 {
-  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
+  TRMarkupElement *e = TRSourceElement(v);
   if (e == nil) return NO;
   if ([v isKindOfClass: [NSSegmentedControl class]])
     {
@@ -9009,7 +9107,7 @@ static NSView *TRFindView(NSString *identifier, NSView *root)
 NSView *TREntryRowAround(NSView *view)
 {
   for (NSView *p = view; p != nil; p = [p superview])
-    if ([((TRMarkupElement *)objc_getAssociatedObject(p, &kTRSourceElementKey)).name isEqualToString: @"entry-row"]) return p;
+    if ([TRSourceElement(p).name isEqualToString: @"entry-row"]) return p;
   return nil;
 }
 
@@ -9031,8 +9129,8 @@ static BOOL TRStyleHome(NSView *v, TRBoxView **box)
    to put back, or nil. */
 static NSArray *TRLend(NSView *v, TRMarkupDocument *doc)
 {
-  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey), *own = [e tr_shared];
-  if (e == nil || objc_getAssociatedObject(v, &kTRSourceDocumentKey) != doc) return nil;
+  TRMarkupElement *e = TRSourceElement(v), *own = [e tr_shared];
+  if (e == nil || TRSourceDocument(v) != doc) return nil;
   TRMarkupElement *shared = own ?: e;
   NSDictionary *vars = TRBindingVars(v), *had = [doc tr_boundPropertiesForElement: shared] ?: @{};
   NSArray *live = [TRBindingSlots(v) liveElements];
@@ -9090,7 +9188,7 @@ void TRReturnAll(NSArray *lent, TRMarkupDocument *doc)
    it has: the view's own load's, whose values and classes its rows take. */
 void TRTemplateForView(NSView *v, TRMarkupElement * __strong *t, TRMarkupDocument * __strong *doc)
 {
-  TRMarkupDocument *own = objc_getAssociatedObject(v, &kTRSourceDocumentKey);
+  TRMarkupDocument *own = TRSourceDocument(v);
   if (*doc == nil || [own tr_loadedFrom] != *doc) return;
   NSString *name = (*t).attributes[@"id"];
   if (name == nil || (*doc).templates[name] != *t) return;
@@ -9102,19 +9200,13 @@ TRMarkupElement *TRMenuForCode(NSString *ident, NSView *view)
 {
   for (NSView *v = view; v != nil; v = [v superview])
     {
-      TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
-      TRMarkupDocument *doc = objc_getAssociatedObject(v, &kTRSourceDocumentKey);
+      TRMarkupElement *e = TRSourceElement(v);
+      TRMarkupDocument *doc = TRSourceDocument(v);
       TRMarkupElement *m = e && doc ? TRMenuNamed(ident, e, doc) : nil;
       if (m) return m;
     }
   return nil;
 }
-TRMarkupElement *TRSourceElement(NSView *v) { return objc_getAssociatedObject(v, &kTRSourceElementKey); }
-void TRSetSourceElement(NSView *v, TRMarkupElement *e)
-{
-  objc_setAssociatedObject(v, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-}
-
 /* Runs the cascade again for every view under (and including) v that
    was loaded from doc; varsOnly: those a var() styles. NO and the first
    error if a style didn't parse. */
@@ -9135,9 +9227,9 @@ static BOOL TRRestyleTree(NSView *v, TRMarkupDocument *doc, BOOL varsOnly, NSErr
 {
   BOOL ok = YES;
   NSArray *lent = TRLend(v, doc);
-  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
+  TRMarkupElement *e = TRSourceElement(v);
   TRBoxView *box = nil;
-  if (e != nil && objc_getAssociatedObject(v, &kTRSourceDocumentKey) == doc && TRStyleHome(v, &box)
+  if (e != nil && TRSourceDocument(v) == doc && TRStyleHome(v, &box)
       && (!varsOnly || [doc tr_elementUsesVars: e]))
     {
       gTRRestyled++;
@@ -9215,7 +9307,7 @@ void TRRestyleBegin(void) { gRestyling++; }
 
 void TRRestyleLater(NSView *view, TRRestyleKind kind, void (^failed)(void))
 {
-  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
+  TRMarkupDocument *doc = TRSourceDocument(view);
   if (doc == nil) return;
   if (gRestyles == nil) { gRestyles = [NSMutableArray array]; gRestyleOf = [NSMutableDictionary dictionary]; }
   NSValue *k = [NSValue valueWithNonretainedObject: view];
@@ -9267,8 +9359,8 @@ void TRRestyleEnd(void)
 
 BOOL TRRestyleForVars(NSView *view, NSError **error)
 {
-  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
-  if (objc_getAssociatedObject(view, &kTRSourceElementKey) == nil || doc == nil) return YES;
+  TRMarkupDocument *doc = TRSourceDocument(view);
+  if (TRSourceElement(view) == nil || doc == nil) return YES;
   TRVarsAreNow(view);
   return TRRestyleNow(view, doc, TRRestyleVars, error);
 }
@@ -9276,8 +9368,8 @@ BOOL TRRestyleForVars(NSView *view, NSError **error)
 /* A view's values for the document: rows built later are under it too. */
 void TRVarsAreNow(NSView *view)
 {
-  TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
-  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
+  TRMarkupElement *e = TRSourceElement(view);
+  TRMarkupDocument *doc = TRSourceDocument(view);
   if (e == nil || doc == nil || [e tr_isInTemplate]) return;
   [doc tr_setBoundProperties: TRBindingVars(view) forElement: e];
   [doc tr_compiledStylesChanged];
@@ -9286,8 +9378,8 @@ void TRVarsAreNow(NSView *view)
 /* The values a view was built with (TRBindingPrime). */
 NSDictionary *TRVarsBuiltWith(NSView *view)
 {
-  TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
-  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
+  TRMarkupElement *e = TRSourceElement(view);
+  TRMarkupDocument *doc = TRSourceDocument(view);
   return e == nil || [e tr_isInTemplate] ? nil : [doc tr_boundPropertiesForElement: e];
 }
 
@@ -9306,8 +9398,8 @@ NSDictionary *TRVarsBuiltWith(NSView *view)
    view can't have any. */
 BOOL TRSetClasses(NSView *view, NSArray<NSArray *> *classes, BOOL *changed)
 {
-  TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
-  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
+  TRMarkupElement *e = TRSourceElement(view);
+  TRMarkupDocument *doc = TRSourceDocument(view);
   /* A role's parts are its pack's (a copy of its body): the document's
      rules don't reach them, so a class there would do nothing. */
   if (e == nil || doc == nil || [e tr_isCopy]) return NO;
@@ -9326,7 +9418,7 @@ BOOL TRSetClasses(NSView *view, NSArray<NSArray *> *classes, BOOL *changed)
   if ([e tr_shared] == nil && [e tr_isInTemplate])
     {
       e = [e tr_copyForOneView];
-      objc_setAssociatedObject(view, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      TRSetSourceElement(view, e);
     }
   [e tr_setClassAttribute: [now count] ? [now componentsJoinedByString: @" "] : nil];
   [doc tr_forgetCachedStyles];
@@ -9339,7 +9431,7 @@ BOOL TRSetClasses(NSView *view, NSArray<NSArray *> *classes, BOOL *changed)
 - (NSArray<NSString *> *)trellisClassesForSubview:(NSView *)view
 {
   if (view != self && ![view isDescendantOf: self]) return nil;
-  TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
+  TRMarkupElement *e = TRSourceElement(view);
   return e ? [e classes] : nil;
 }
 
@@ -9352,7 +9444,7 @@ BOOL TRSetClasses(NSView *view, NSArray<NSArray *> *classes, BOOL *changed)
   if (!TRSetClasses(view, @[ @[ name, @(enabled) ] ], &changed)) return NO;
   if (!changed) return YES;
   NSError *err = nil;
-  if (!TRRestyleNow(view, objc_getAssociatedObject(view, &kTRSourceDocumentKey), TRRestyleAll, &err))
+  if (!TRRestyleNow(view, TRSourceDocument(view), TRRestyleAll, &err))
     NSLog(@"Trellis: restyling after a class change: %@", [err localizedDescription]);
   return YES;
 }

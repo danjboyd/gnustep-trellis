@@ -8,6 +8,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Changed:** a `<virtual>` (and a `<table>` or `<outline>`) makes no rows while it has no width or height. It used to start 100 points square and make rows for that before its first layout. An item it's told to scroll to before then shows once it has a size. `wait-for-window="yes"`, or `TRVirtualBox.waitsForWindow`, also waits for the first window. Test virtual-late. (not yet run on macOS)
 - **Added (aimanager-chat):** a row under a held mouse button stays while it's scrolled away, as the focused one does, so its release isn't lost. (not yet run on macOS)
 - **Fixed:** `-scrollToItemAtIndex:position:` stopped short of the item when rows near it were another height than estimated. (not yet run on macOS)
+- **Added (aimanager-chat):** a chat on `<virtual>`. `follow="end"` (`followsEnd`, `atEnd`, `-scrollToEnd`) opens at the end and stays there as rows come or grow, as a `<scroll>` does, until a scroll leaves it by more than 24 points. `keep-place="always"` (`keepsPlaceAtTop`) keeps the row at the top still when rows come in above it, also at the very top; a list without it shows them there, as before. Test virtual-follow. (not yet run on macOS)
 
 ## Unreleased (0.22)
 

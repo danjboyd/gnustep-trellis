@@ -81,7 +81,7 @@ later. 0.15 and later aren't released yet.
 | `.onAppear` on a list's last row, `.onScrollVisibilityChange` | `visible-action=`, sooner with `visible-margin=` | `<scroll><column><label visible-action="loadMore:" visible-margin="400px">Loading more</label></column></scroll>` | 0.22 |
 | `.scrollPosition($position)` to come back to it | `bind-scroll=` | `<scroll bind-scroll="place"><label>Text</label></scroll>` | 0.22 |
 | `ScrollViewReader`, `.scrollPosition(id:)` | `-scrollToIdentifier:position:`, `-currentIdentifierAmong:`; in a `<virtual>`, `-scrollToItemAtIndex:position:` | In code | 0.17 |
-| `.defaultScrollAnchor(.bottom)` | `follow="end"` | `<scroll follow="end"><label>Hello</label></scroll>` | 0.14 |
+| `.defaultScrollAnchor(.bottom)` | `follow="end"` (`<virtual>` since 0.23) | `<scroll follow="end"><label>Hello</label></scroll>` | 0.14 |
 | `ContentUnavailableView` | `<empty-state>` | `<empty-state icon="search" title="No results" text="Try another word"/>` | 0.13 |
 
 ## Controls

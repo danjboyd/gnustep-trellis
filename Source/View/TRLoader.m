@@ -5533,6 +5533,19 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (a[@"estimated-size"]) vb.estimatedSize = [a[@"estimated-size"] doubleValue];
       if (a[@"overscan"]) vb.overscan = [a[@"overscan"] doubleValue];
       if (TRYes(a[@"wait-for-window"])) vb.waitsForWindow = YES;
+      NSString *follow = a[@"follow"], *place = a[@"keep-place"];
+      if (follow && ![follow isEqualToString: @"end"] && ![follow isEqualToString: @"none"])
+        {
+          if (error) *error = TRLoadError(doc, e, @"<virtual follow=\"%@\">: use end or none", follow);
+          return nil;
+        }
+      if (place && ![place isEqualToString: @"always"] && ![place isEqualToString: @"scrolled"])
+        {
+          if (error) *error = TRLoadError(doc, e, @"<virtual keep-place=\"%@\">: use always or scrolled", place);
+          return nil;
+        }
+      vb.keepsPlaceAtTop = [place isEqualToString: @"always"];
+      vb.followsEnd = [follow isEqualToString: @"end"];
       NSMutableArray *base = [NSMutableArray array];
       for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
         if (m.condition == nil) [base addObject: m.declarations];

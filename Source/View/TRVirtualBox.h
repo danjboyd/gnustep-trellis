@@ -98,6 +98,22 @@ TR_MAIN_THREAD
    item scrolled to before that shows once it has (since 0.23). YES: nor
    before it's in a window the first time (markup: wait-for-window="yes"). */
 @property (nonatomic) BOOL waitsForWindow;
+/* The row at the top of what shows keeps its place when rows come, go or
+   change size above it. At the very top it doesn't: new first rows show.
+   YES (since 0.23; markup: keep-place="always"): there too, so older
+   messages can load above the one being read. */
+@property (nonatomic) BOOL keepsPlaceAtTop;
+/* A chat's scrolling (since 0.23; markup: follow="end"), as
+   TRScrollBox.followsEnd: it opens at its end and stays there as rows
+   come or grow and the list is resized. A scroll by the user or the app
+   that ends more than 24 points from the end stops it; one that comes
+   back starts it again. TRScrollBoxFollowingDidChangeNotification, with
+   the list as its object, says when atEnd changes. */
+@property (nonatomic) BOOL followsEnd;
+/* While followsEnd: following. Otherwise: within 24 points of the end. */
+@property (nonatomic, readonly) BOOL atEnd;
+/* To the end now (no animation), following again when followsEnd. */
+- (void)scrollToEnd;
 @property (nonatomic, copy, nullable) NSString *defaultTemplate;
 
 /* Where item views come from: a <template id="..."> of a document (the

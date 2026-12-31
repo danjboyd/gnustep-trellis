@@ -986,7 +986,8 @@ it a row. Lint reports this as `stretched`.
   - A table of contents: `[scroll currentIdentifierAmong: ids]` in the
     action, and `-scrollToIdentifier:position:` for a click on an entry. In a
     `<virtual>`, use `visibleRange` and `-scrollToItemAtIndex:position:`.
-  - A chat that stays at its end: `follow="end"`, not an action.
+  - A chat that stays at its end: `follow="end"` (`<scroll>`; `<virtual>`
+    since 0.23), not an action.
   - An action that scrolls again each time is stopped after 4, as above.
 - **When something comes into sight: `visible-action=`** (since 0.22), on any
   element in a `<scroll>`, `<virtual>`, `<table>` or `<outline>`. For loading
@@ -1385,6 +1386,19 @@ it a row. Lint reports this as `stretched`.
     configure isn't called at load. `wait-for-window="yes"` waits for its
     first window too: for rows that need one, or that cost a lot. You can
     scroll to an item before that; it's there when the rows are.
+  - **A chat: `follow="end" keep-place="always"`** (since 0.23).
+    `follow="end"` opens at the last row and stays there as rows come, the
+    last one grows (tell the list with `-reloadItemsAtIndexes:`) or the
+    list is resized. A scroll that ends more than **24 points** from the
+    end stops it, and one that comes back starts it again; `<scroll
+    follow="end">` uses the same 24, and there's no setting. For a "jump
+    to latest" button: `atEnd`, `-scrollToEnd`, and
+    `TRScrollBoxFollowingDidChangeNotification` with the list as its
+    object.
+  - `keep-place="always"` is for older messages that load at the top: the
+    row being read stays where it is, by its key, also at the very top.
+    Without it (or with `scrolled`) a list at the very top shows the new
+    rows, which suits a log with the newest first.
   - The row with the keyboard, and one under a held mouse button, stay
     alive and in place while they're scrolled away.
   - **Sideways: `axis="horizontal"`** (since 0.21), a list that runs from

@@ -409,6 +409,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/press.m -o obj/gui-tests/press $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-across.m -o obj/gui-tests/virtual-across $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-late.m -o obj/gui-tests/virtual-late $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-follow.m -o obj/gui-tests/virtual-follow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/value-controls.m -o obj/gui-tests/value-controls $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/drag.m -o obj/gui-tests/drag $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/each-order.m -o obj/gui-tests/each-order $(GUI_TEST_LIBS)
@@ -681,6 +682,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/virtual-late > obj/gui-tests/virtual-late.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/virtual-late.log; then echo "VIRTUALLATE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-late.log | grep -E "^FAIL|VIRTUALLATE"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/virtual-follow > obj/gui-tests/virtual-follow.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/virtual-follow.log; then echo "VIRTUALFOLLOW FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/virtual-follow.log | grep -E "^FAIL|VIRTUALFOLLOW"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/value-controls > obj/gui-tests/value-controls.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/value-controls.log; then echo "VALUECONTROLS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/value-controls.log | grep -E "^FAIL|VALUECONTROLS"; \

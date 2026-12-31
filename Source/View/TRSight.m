@@ -256,6 +256,7 @@ static id TRUpFrom(NSView *v, SEL action)
 {
   NSScrollView *v = _view;
   if ([v isKindOfClass: [TRScrollBox class]] && ((TRScrollBox *)v).followsEnd && ((TRScrollBox *)v).atEnd) return nil;
+  if ([v isKindOfClass: [TRVirtualBox class]] && ((TRVirtualBox *)v).followsEnd && ((TRVirtualBox *)v).atEnd) return nil;
   NSPoint p = [v trellisScrollOffset];
   CGFloat at = [self across] ? p.x : p.y;
   id<TRVirtualDataSource> keys = [self keys];

@@ -86,6 +86,11 @@ void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocu
 @implementation TRVirtualKind
 @end
 
+/* What counts as at the end, as in a TRScrollBox. */
+static const CGFloat TRNearEnd = 24;
+/* _waitingIndex for a -scrollToEnd. */
+enum { TRWaitingForEnd = -1 };
+
 @implementation TRVirtualBox
 {
 #ifndef GNUSTEP
@@ -135,6 +140,10 @@ void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocu
   NSInteger _waitingIndex;
   id _waitingKey;
   TRVirtualScrollPosition _waitingPosition;
+  /* Following the end, as a TRScrollBox does. */
+  BOOL _follows, _following, _pinNow;   /* _pinNow: -scrollToEnd under way */
+  BOOL _resizing, _leaveBe;             /* _leaveBe: a scroll near the end, not brought back to it */
+  CGFloat _lastOffset;                  /* as of the last update: elsewhere now, somebody scrolled */
   /* The row under a held mouse button: kept, as the focused one is. */
   __weak NSView *_pressed;
   BOOL _pressEnding;
@@ -515,7 +524,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 {
   if (_needsReload) [self syncCount];
   CGFloat offset = [self tr_offset];
-  BOOL atTop = offset <= 0.5;
+  BOOL atTop = offset <= 0.5 && !_keepsPlaceAtTop;
   TRVirtualAnchor a = atTop ? (TRVirtualAnchor){ NSNotFound, 0 } : [_layout anchorForOffset: offset];
   /* The data has already changed: an item's old key is the one its view
      was configured with, not what the data source says now. */
@@ -604,7 +613,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
       if (!_batchChanged)
         {
           CGFloat offset = [self tr_offset];
-          BOOL atTop = offset <= 0.5 || !keep;
+          BOOL atTop = (offset <= 0.5 && !_keepsPlaceAtTop) || !keep;
           _batchAnchor = atTop ? (TRVirtualAnchor){ NSNotFound, 0 } : [_layout anchorForOffset: offset];
           _batchUse = !atTop;
           _batchChanged = YES;
@@ -616,7 +625,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
     }
   if (_needsReload && keep) [self syncCount];
   CGFloat offset = [self tr_offset];
-  BOOL atTop = offset <= 0.5 || !keep;
+  BOOL atTop = (offset <= 0.5 && !_keepsPlaceAtTop) || !keep;
   TRVirtualAnchor a = atTop ? (TRVirtualAnchor){ NSNotFound, 0 } : [_layout anchorForOffset: offset];
   change();
   if (adjust && a.item != NSNotFound) a = adjust(a);
@@ -873,7 +882,8 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       _updating = NO;
       NSInteger i = _waitingKey ? [self indexOfItemWithKey: _waitingKey] : _waitingIndex;
       _waitingKey = nil;
-      [self scrollToItemAtIndex: i position: _waitingPosition];
+      if (i == TRWaitingForEnd) [self scrollToEnd];
+      else [self scrollToItemAtIndex: i position: _waitingPosition];
       _updating = YES;
       use = NO;
     }
@@ -883,9 +893,11 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   CGFloat offset = [self tr_offset];
   NSRange r = NSMakeRange(0, 0);
   NSInteger stuck = NSNotFound;
-  for (int pass = 0; pass < 4; pass++)
+  BOOL pinned = _pinNow || (_following && !_leaveBe);
+  for (int pass = 0; pass < (pinned ? 8 : 4); pass++)
     {
-      if (use) offset = [_layout offsetForAnchor: anchor];
+      if (pinned) offset = _layout.contentHeight - along;
+      else if (use) offset = [_layout offsetForAnchor: anchor];
       offset = MAX(0, MIN(offset, _layout.contentHeight - along));
       r = [_layout itemsForViewportOffset: offset height: along overscan: _overscan];
       stuck = [self headerAtOffset: offset];
@@ -894,14 +906,19 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       BOOL apart = stuck != NSNotFound && !NSLocationInRange((NSUInteger)stuck, r);
       for (NSUInteger n = 0; n < r.length + (apart ? 1 : 0); n++)
         {
-          NSUInteger i = n < r.length ? r.location + n : (NSUInteger)stuck;
+          /* From the side that's held still: at the end, the last first. */
+          NSUInteger i = n < r.length ? r.location + (pinned ? r.length - 1 - n : n) : (NSUInteger)stuck;
           NSView *v = _realized[@(i)];
           BOOL fresh = (v == nil);
           /* The rows measured so far may fill it already, where the
              guesses didn't: the next pass has the range they make. */
-          if (fresh && changed && pass < 2 && n < r.length && _mode == TRVirtualModeList
-              && [self tr_startOf: [self rectOfItem: (NSInteger)i]] > offset + along * (1 + _overscan))
-            break;
+          if (fresh && changed && pass < 2 && n < r.length && _mode == TRVirtualModeList)
+            {
+              NSRect f = [self rectOfItem: (NSInteger)i];
+              if (pinned ? [self tr_endOf: f] < _layout.contentHeight - along * (1 + _overscan)
+                         : [self tr_startOf: f] > offset + along * (1 + _overscan))
+                break;
+            }
           if (fresh)
             {
               v = [self makeViewOfKind: [self kindForItem: (NSInteger)i]];
@@ -926,7 +943,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
 #ifdef GNUSTEP
       _autohideDirty = YES;
 #endif
-      if (!use)
+      if (!use && !pinned)
         {
           /* Sizes above the viewport changed: keep its top item still. */
           if (offset > 0.5) { anchor = [_layout anchorForOffset: offset]; use = YES; }
@@ -1007,6 +1024,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       return;
     }
   _updating = NO;
+  _lastOffset = [self tr_offset];
   if (_keyLoopDirty || !NSEqualRanges(_visible, _loopVisible))
     {
       _loopVisible = _visible;
@@ -1295,6 +1313,51 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
 
 /* ---- Scrolling ---- */
 
+/* ---- Following the end ---- */
+
+- (CGFloat)tr_distanceFromEnd
+{
+  return _layout.contentHeight - [self tr_offset] - [self tr_along: [self contentSize]];
+}
+
+- (void)tr_setFollowing:(BOOL)on
+{
+  if (on == _following) return;
+  _following = on;
+  if (_follows)
+    [[NSNotificationCenter defaultCenter] postNotificationName: TRScrollBoxFollowingDidChangeNotification object: self];
+}
+
+- (BOOL)followsEnd { return _follows; }
+- (void)setFollowsEnd:(BOOL)on
+{
+  if (on == _follows) return;
+  _follows = _following = on;
+  if (on) [self updateVirtualContent];
+}
+
+- (BOOL)atEnd
+{
+  if (_needsReload) [self syncCount];
+  return _follows ? _following : [self tr_distanceFromEnd] <= TRNearEnd;
+}
+
+- (void)scrollToEnd
+{
+  if (![self tr_canBuild])
+    {
+      _scrollWaits = !_follows;
+      _waitingKey = nil;
+      _waitingIndex = TRWaitingForEnd;
+      [self tr_setFollowing: _follows];
+      return;
+    }
+  _pinNow = YES;
+  [self updateVirtualContent];
+  _pinNow = NO;
+  if (_follows) [self tr_setFollowing: YES];
+}
+
 - (void)scrollToItemAtIndex:(NSInteger)index position:(TRVirtualScrollPosition)position
 {
   if (_needsReload) [self syncCount];
@@ -1310,6 +1373,9 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
   NSSize cs = [self contentSize];
   CGFloat along = [self tr_along: cs], across = [self tr_across: cs];
   _layout.width = across;
+  /* The app's scroll: it follows afterwards if this ends at the end. */
+  BOOL leave = _leaveBe;
+  _leaveBe = YES;
   /* At least twice: a pass measures what comes near the screen, which
      moves the item by what the guesses were off. Then until it's there. */
   for (int pass = 0; pass < 8; pass++)
@@ -1335,6 +1401,8 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
       _updating = NO;
       [self updateWithAnchor: (TRVirtualAnchor){ NSNotFound, 0 } use: NO];
     }
+  _leaveBe = leave;
+  if (_follows) [self tr_setFollowing: [self tr_distanceFromEnd] <= TRNearEnd];
 }
 
 #ifdef GNUSTEP
@@ -1387,7 +1455,19 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
 - (void)reflectScrolledClipView:(NSClipView *)clip
 {
   [super reflectScrolledClipView: clip];
-  if (!_updating && clip == [self contentView]) [self updateVirtualContent];
+  if (_updating || clip != [self contentView]) return;
+  /* Moved, and not by an update or a resize: the user, or the app. It
+     follows from near the end, but isn't pulled the rest of the way at
+     once, or a slow wheel could never leave (a scroll may be told twice). */
+  BOOL leave = _leaveBe;
+  if (_follows && !_resizing)
+    {
+      CGFloat d = [self tr_distanceFromEnd];
+      if (d > 0.5) _leaveBe = YES;
+      if (fabs([self tr_offset] - _lastOffset) > 0.01) [self tr_setFollowing: d <= TRNearEnd];
+    }
+  [self updateVirtualContent];
+  _leaveBe = leave;
 }
 
 /* A resize keeps the item at the top of the viewport where it was (the
@@ -1400,7 +1480,10 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
   CGFloat offset = [self tr_offset];
   BOOL anchored = !_updating && offset > 0.5 && _layout.itemCount > 0;
   TRVirtualAnchor a = anchored ? [_layout anchorForOffset: offset] : (TRVirtualAnchor){ NSNotFound, 0 };
+  BOOL was = _resizing;
+  _resizing = YES;
   change();
+  _resizing = was;
   if (_needsReload) [self syncCount];
   [self updateWithAnchor: a use: anchored];
 }

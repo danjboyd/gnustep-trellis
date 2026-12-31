@@ -22,6 +22,9 @@
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *fractions;
 @property (nonatomic, weak) TRTabAreaNode *parent;
 @property (nonatomic) NSRect frame;                           /* in the area */
+/* A copy's leaf, for a drop that's only tried: what its group would hold. */
+@property (nonatomic, copy) NSArray<NSString *> *tabs;
+@property (nonatomic, copy) NSString *selected;
 @end
 
 @implementation TRTabAreaNode
@@ -108,6 +111,7 @@ static TRTabAreaNode *TRNodeCopy(TRTabAreaNode *n)
 {
   TRTabAreaNode *c = [TRTabAreaNode new];
   c.group = n.group;
+  if (n.group) { c.tabs = [n.group tabIdentifiers]; c.selected = n.group.selectedIdentifier; }
   c.column = n.column;
   c.fractions = [n.fractions mutableCopy];
   if (n.children) c.children = [NSMutableArray array];
@@ -126,6 +130,47 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
   for (TRTabAreaNode *k in n.children)
     {
       TRTabAreaNode *f = TRNodeOfGroup(k, g);
+      if (f) return f;
+    }
+  return nil;
+}
+
+/* A copy as layoutState has it, and back (checked before). */
+static NSDictionary *TRNodeState(TRTabAreaNode *n)
+{
+  if ([n.children count] == 0)
+    {
+      NSMutableDictionary *d = [@{ @"tabs": n.tabs ?: @[] } mutableCopy];
+      if (n.selected) d[@"selected"] = n.selected;
+      return d;
+    }
+  NSMutableArray *kids = [NSMutableArray array];
+  for (TRTabAreaNode *c in n.children) [kids addObject: TRNodeState(c)];
+  return @{ @"split": n.column ? @"column" : @"row", @"fractions": [n.fractions copy], @"children": kids };
+}
+
+static TRTabAreaNode *TRNodeFromState(NSDictionary *d)
+{
+  TRTabAreaNode *n = [TRTabAreaNode new];
+  if (d[@"tabs"]) { n.tabs = d[@"tabs"]; return n; }
+  n.column = [d[@"split"] isEqual: @"column"];
+  n.fractions = [d[@"fractions"] mutableCopy];
+  n.children = [NSMutableArray array];
+  for (NSDictionary *k in d[@"children"])
+    {
+      TRTabAreaNode *c = TRNodeFromState(k);
+      c.parent = n;
+      [n.children addObject: c];
+    }
+  return n;
+}
+
+static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
+{
+  if ([n.tabs containsObject: ident]) return n;
+  for (TRTabAreaNode *k in n.children)
+    {
+      TRTabAreaNode *f = TRNodeOfTab(k, ident);
       if (f) return f;
     }
   return nil;
@@ -173,6 +218,9 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
   TRTabAreaMark *_mark;                   /* draws _hint over the groups */
   NSMutableDictionary<NSString *, NSNumber *> *_closable;   /* what each tab was added with */
   __weak TRTabView *_zoomed;              /* the enlarged group, or nil */
+  BOOL _asking, _saidBusy, _saidRefused;  /* in -tabArea:layoutForDrop:; what was logged */
+  NSArray *_askedFor;                     /* the place the app was last asked about in this drag, */
+  NSValue *_askedMark;                    /* and the mark that gave, or nil: the area's own */
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -293,6 +341,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 
 - (void)addTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view closable:(BOOL)closable
 {
+  if (![self tr_free]) return;
   if (identifier == nil || view == nil || [self groupForTabWithIdentifier: identifier]) return;
   [self tr_closableRecord][identifier] = @(closable);
   [[self focusedGroup] addTabWithIdentifier: identifier title: title view: view closable: closable];
@@ -300,6 +349,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 
 - (BOOL)closeTabWithIdentifier:(NSString *)identifier
 {
+  if (![self tr_free]) return NO;
   TRTabView *g = [self groupForTabWithIdentifier: identifier];
   if (g == nil) return NO;
   return [g closeTabWithIdentifier: identifier];   /* will-change comes from the close question */
@@ -307,6 +357,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 
 - (void)removeTabWithIdentifier:(NSString *)identifier
 {
+  if (![self tr_free]) return;
   TRTabView *g = [self groupForTabWithIdentifier: identifier];
   if (g == nil) return;
   [self tr_noteWillChange];
@@ -378,6 +429,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 
 - (BOOL)moveTabWithIdentifier:(NSString *)identifier toGroupOfTab:(NSString *)other atIndex:(NSUInteger)index
 {
+  if (![self tr_free]) return NO;
   TRTabView *src = [self groupForTabWithIdentifier: identifier], *dst = [self groupForTabWithIdentifier: other];
   if (src == nil || dst == nil) return NO;
   if (src != dst && ![self tr_mayMove: identifier toGroupOfTab: other]) return NO;
@@ -400,6 +452,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 
 - (BOOL)moveTabWithIdentifier:(NSString *)identifier toNewGroupBeside:(NSString *)other edge:(NSRectEdge)edge
 {
+  if (![self tr_free]) return NO;
   TRTabView *src = [self groupForTabWithIdentifier: identifier], *dst = [self groupForTabWithIdentifier: other];
   if (src == nil || dst == nil) return NO;
   if (src == dst && [[src tabIdentifiers] count] < 2) return NO;   /* nothing would be left beside it */
@@ -415,6 +468,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 - (BOOL)addTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
                     closable:(BOOL)closable inGroupOfTab:(NSString *)other
 {
+  if (![self tr_free]) return NO;
   TRTabView *dst = [self groupForTabWithIdentifier: other];
   if (dst == nil || identifier == nil || [self groupForTabWithIdentifier: identifier] != nil) return NO;
   [self tr_noteWillChange];
@@ -430,6 +484,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 - (BOOL)addTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
                     closable:(BOOL)closable besideTab:(NSString *)other edge:(NSRectEdge)edge
 {
+  if (![self tr_free]) return NO;
   TRTabView *dst = [self groupForTabWithIdentifier: other];
   if (dst == nil || identifier == nil || [self groupForTabWithIdentifier: identifier] != nil) return NO;
   [self tr_noteWillChange];
@@ -467,6 +522,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 
 - (void)setZoomedTabIdentifier:(NSString *)identifier
 {
+  if (![self tr_free]) return;
   TRTabView *g = identifier ? [self groupForTabWithIdentifier: identifier] : nil;
   if (identifier != nil && g == nil) return;
   if ([[self groups] count] < 2 && g != nil) g = nil;   /* nothing to hide */
@@ -547,21 +603,106 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 
 /* ---- Dragging a tab off its strip ---- */
 
-/* Exactly the new group's frame after the drop, tried on a copy of the
-   tree: a tab that was alone in its group leaves no group behind, and the
+/* The tree after a drop of ident on g (edge -1: a tab there), tried on a
+   copy: a tab that was alone in its group leaves no group behind, and the
    others have grown. */
-- (NSRect)tr_frameOfTab:(NSString *)ident droppedOn:(TRTabView *)g edge:(NSRectEdge)edge
+- (TRTabAreaNode *)tr_treeWithTab:(NSString *)ident droppedOn:(TRTabView *)g edge:(NSRectEdge)edge
 {
-  BOOL column = edge == NSMinYEdge || edge == NSMaxYEdge;
-  BOOL before = edge == NSMinXEdge || edge == NSMinYEdge;
-  if ([self tr_isRightToLeft] && !column) before = !before;
-  TRTabView *src = [self groupForTabWithIdentifier: ident];
-  TRTabAreaNode *root = TRNodeCopy(_root), *fresh = [TRTabAreaNode new];
-  root = TRNodeSplit(root, TRNodeOfGroup(root, g), fresh, column, before);
-  if (src != nil && [[src tabIdentifiers] count] < 2) root = TRNodeRemove(root, TRNodeOfGroup(root, src));
+  TRTabAreaNode *root = TRNodeCopy(_root), *on = TRNodeOfGroup(root, g), *was = TRNodeOfTab(root, ident);
+  if ((NSInteger)edge == -1)
+    {
+      if (was != on) on.tabs = [on.tabs arrayByAddingObject: ident];
+      on.selected = ident;
+    }
+  else
+    {
+      BOOL column = edge == NSMinYEdge || edge == NSMaxYEdge;
+      BOOL before = edge == NSMinXEdge || edge == NSMinYEdge;
+      if ([self tr_isRightToLeft] && !column) before = !before;
+      TRTabAreaNode *fresh = [TRTabAreaNode new];
+      fresh.tabs = @[ ident ];
+      fresh.selected = ident;
+      root = TRNodeSplit(root, on, fresh, column, before);
+    }
+  if (was != nil && !(was == on && (NSInteger)edge == -1))
+    {
+      NSUInteger i = [was.tabs indexOfObject: ident];
+      NSMutableArray *left = [was.tabs mutableCopy];
+      [left removeObjectAtIndex: i];
+      if ([was.selected isEqual: ident]) was.selected = [left count] ? left[MIN(i, [left count] - 1)] : nil;
+      was.tabs = left;
+      if ([left count] == 0) root = TRNodeRemove(root, was);
+    }
   TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft]);
-  return fresh.frame;
+  return root;
 }
+
+/* NO while the app is asked about a drop: it's to leave the area alone. */
+- (BOOL)tr_free
+{
+  if (!_asking) return YES;
+  if (!_saidBusy) NSLog(@"TRTabArea: a change from -tabArea:layoutForDrop: is ignored");
+  _saidBusy = YES;
+  return NO;
+}
+
+/* The app's layout for that tree, or nil: the tree as it is. */
+- (NSDictionary *)tr_appsLayoutFor:(TRTabAreaNode *)tree tab:(NSString *)ident
+{
+  if (_asking || ![_delegate respondsToSelector: @selector(tabArea:layoutForDrop:)]) return nil;
+  NSMutableDictionary *state = [[self layoutState] mutableCopy];
+  state[@"root"] = TRNodeState(tree);
+  state[@"focused"] = ident;
+  _asking = YES;
+  NSDictionary *is = [_delegate tabArea: self layoutForDrop: state];
+  _asking = NO;
+  if (is == nil || [is isEqual: state]) return nil;
+  if ([self tr_accepts: is] && TRNodeOfTab(TRNodeFromState(is[@"root"]), ident) != nil) return is;
+  if (!_saidRefused) NSLog(@"TRTabArea: -tabArea:layoutForDrop: gave a layout that can't be used; the drop's own is");
+  _saidRefused = YES;
+  return nil;
+}
+
+/* Where ident lies in a layout the app gave. */
+- (NSRect)tr_frameOfTab:(NSString *)ident inLayout:(NSDictionary *)state
+{
+  TRTabAreaNode *root = TRNodeFromState(state[@"root"]);
+  NSArray *known = [self tabIdentifiers];
+  for (BOOL again = YES; again;)   /* groups with no tab that's here go, as in a restore */
+    {
+      again = NO;
+      NSMutableArray *all = [NSMutableArray arrayWithObject: root];
+      while ([all count] && !again)
+        {
+          TRTabAreaNode *n = all[0];
+          [all removeObjectAtIndex: 0];
+          [all addObjectsFromArray: n.children ?: @[]];
+          if ([n.children count] || n.parent == nil) continue;
+          BOOL any = NO;
+          for (NSString *t in n.tabs) if ([t isEqual: ident] || [known containsObject: t]) any = YES;
+          if (!any) { root = TRNodeRemove(root, n); again = YES; }
+        }
+    }
+  TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft]);
+  TRTabAreaNode *on = TRNodeOfTab(root, ident);
+  return state[@"zoomed"] && [on.tabs containsObject: state[@"zoomed"]] ? [self bounds] : on.frame;
+}
+
+/* The mark for a drop there: r is the area's own (a bar over a strip). The
+   app is asked once for each place, not at every step. */
+- (NSRect)tr_markOfTab:(NSString *)ident droppedOn:(TRTabView *)g edge:(NSRectEdge)edge own:(NSRect)r
+{
+  if (![_delegate respondsToSelector: @selector(tabArea:layoutForDrop:)]) return r;
+  NSArray *place = @[ ident, [NSValue valueWithNonretainedObject: g], @((NSInteger)edge), NSStringFromSize([self bounds].size) ];
+  if (![place isEqual: _askedFor])
+    {
+      NSDictionary *is = [self tr_appsLayoutFor: [self tr_treeWithTab: ident droppedOn: g edge: edge] tab: ident];
+      _askedFor = place;
+      _askedMark = is ? [NSValue valueWithRect: [self tr_frameOfTab: ident inLayout: is]] : nil;
+    }
+  return _askedMark ? [_askedMark rectValue] : r;
+}
+- (void)tr_dragOver { _askedFor = nil; _askedMark = nil; _saidBusy = _saidRefused = NO; }
 
 /* Where a drop at p lands: another group's strip (that group, at the end),
    a group's outer quarter (a new group on that side), else nowhere. */
@@ -615,7 +756,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
       edge = k == 0 ? NSMinXEdge : k == 1 ? NSMaxXEdge : k == 2 ? NSMinYEdge : NSMaxYEdge;
       if (g == [self groupForTabWithIdentifier: ident] && [[g tabIdentifiers] count] < 2) return NO;
       if (![self tr_mayMove: ident toGroupOfTab: nil]) return NO;
-      if (outRect) *outRect = [self tr_frameOfTab: ident droppedOn: g edge: edge];
+      if (outRect) *outRect = TRNodeOfTab([self tr_treeWithTab: ident droppedOn: g edge: edge], ident).frame;
       if (outGroup) *outGroup = g;
       if (outEdge) *outEdge = edge;
       return YES;
@@ -626,15 +767,9 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 - (void)tr_tabView:(TRTabView *)tabView dragTab:(NSString *)identifier overWindowPoint:(NSPoint)point
 {
   (void)tabView;
-  NSRect old = _hint;
-  _hint = NSZeroRect;
-  if (identifier != nil)
-    {
-      NSRect r;
-      if ([self tr_landingAt: [self convertPoint: point fromView: nil] forTab: identifier group: NULL edge: NULL rect: &r])
-        _hint = r;
-    }
-  [self tr_showMarkWas: old];
+  if (![self tr_free]) return;
+  if (identifier == nil) { [self hideDrop]; [self tr_dragOver]; return; }
+  [self showDropOfIdentifier: identifier atWindowPoint: point];
 }
 
 /* At every step of the drag. What's under the mark may be drawing too (a
@@ -666,16 +801,21 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 
 - (BOOL)showDropOfIdentifier:(NSString *)identifier atWindowPoint:(NSPoint)p
 {
+  if (![self tr_free]) return NO;
   NSRect old = _hint, r = NSZeroRect;
+  TRTabView *g = nil;
+  NSRectEdge edge = 0;
   BOOL ok = identifier != nil
-    && [self tr_landingAt: [self convertPoint: p fromView: nil] forTab: identifier group: NULL edge: NULL rect: &r];
-  _hint = ok ? r : NSZeroRect;
+    && [self tr_landingAt: [self convertPoint: p fromView: nil] forTab: identifier group: &g edge: &edge rect: &r];
+  _hint = ok ? [self tr_markOfTab: identifier droppedOn: g edge: edge own: r] : NSZeroRect;
   [self tr_showMarkWas: old];
   return ok;
 }
 
 - (void)hideDrop
 {
+  if (![self tr_free]) return;
+  [self tr_dragOver];
   if (NSIsEmptyRect(_hint)) return;
   _hint = NSZeroRect;
   [self tr_showMark];
@@ -684,7 +824,10 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
 - (BOOL)dropTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
                      closable:(BOOL)closable atWindowPoint:(NSPoint)p
 {
+  if (![self tr_free]) return NO;
+  BOOL said = _saidRefused;
   [self hideDrop];
+  _saidRefused = said;   /* once in a drag */
   TRTabView *g = nil;
   NSRectEdge edge = 0;
   if (identifier == nil
@@ -692,44 +835,33 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
     return NO;
   TRTabView *src = [self groupForTabWithIdentifier: identifier];
   if (src == nil && view == nil) return NO;
+  NSDictionary *apps = [self tr_appsLayoutFor: [self tr_treeWithTab: identifier droppedOn: g edge: edge] tab: identifier];
   [self tr_noteWillChange];
   TRTabView *dst = g;
-  if ((NSInteger)edge != -1)
+  if ((NSInteger)edge != -1 && apps == nil)
     {
       dst = [self tr_splitLeaf: [self tr_leafForGroup: g] edge: edge];
       [self tr_layout];
     }
-  if (src != nil)
+  if (src != nil && apps == nil)
     [self tr_moveTab: identifier from: src to: dst atIndex: [[dst tabIdentifiers] count]];
-  else
+  else if (src == nil)
     {
       [self tr_closableRecord][identifier] = @(closable);
       [dst addTabWithIdentifier: identifier title: title view: view closable: closable];
-      [dst selectTabWithIdentifier: identifier];
+      if (apps == nil) [dst selectTabWithIdentifier: identifier];
       _focused = dst;
       [self tr_layout];
     }
+  if (apps) [self tr_applyLayout: apps];
   [self tr_noteChange];
   return YES;
 }
 
 - (BOOL)tr_tabView:(TRTabView *)tabView dropTab:(NSString *)identifier atWindowPoint:(NSPoint)point
 {
-  TRTabView *g = nil;
-  NSRectEdge edge = 0;
-  if (![self tr_landingAt: [self convertPoint: point fromView: nil] forTab: identifier group: &g edge: &edge rect: NULL])
-    return NO;
-  [self tr_noteWillChange];
-  if ((NSInteger)edge == -1)
-    [self tr_moveTab: identifier from: tabView to: g atIndex: [[g tabIdentifiers] count]];
-  else
-    {
-      TRTabView *fresh = [self tr_splitLeaf: [self tr_leafForGroup: g] edge: edge];
-      [self tr_layout];
-      [self tr_moveTab: identifier from: tabView to: fresh atIndex: 0];
-    }
-  [self tr_noteChange];
-  return YES;
+  (void)tabView;
+  return [self dropTabWithIdentifier: identifier title: @"" view: nil closable: YES atWindowPoint: point];
 }
 
 /* ---- Group delegate ---- */
@@ -1001,7 +1133,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
   if ([t[@"attention"] boolValue]) [g setNeedsAttention: YES forTabWithIdentifier: ident];
 }
 
-- (BOOL)restoreLayoutState:(NSDictionary<NSString *, id> *)state
+- (BOOL)tr_accepts:(NSDictionary *)state
 {
   if (![state isKindOfClass: [NSDictionary class]] || ![state[@"version"] isEqual: @1]) return NO;
   if (state[@"focused"] != nil && ![state[@"focused"] isKindOfClass: [NSString class]]) return NO;
@@ -1012,8 +1144,21 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
       if (![sh isKindOfClass: [NSArray class]]) return NO;
       for (id x in sh) if (![x isKindOfClass: [NSString class]]) return NO;
     }
-  if (![self tr_checkNode: state[@"root"] seen: [NSMutableSet set] depth: 0]) return NO;
+  return [self tr_checkNode: state[@"root"] seen: [NSMutableSet set] depth: 0];
+}
+
+- (BOOL)restoreLayoutState:(NSDictionary<NSString *, id> *)state
+{
+  if (![self tr_free] || ![self tr_accepts: state]) return NO;
   [self tr_noteWillChange];
+  [self tr_applyLayout: state];
+  [self tr_noteChange];
+  return YES;
+}
+
+/* An accepted layout, and nothing said. */
+- (void)tr_applyLayout:(NSDictionary *)state
+{
 
   /* Every tab, with what it needs to be re-added, and what had the keyboard. */
   NSWindow *w = [self window];
@@ -1096,8 +1241,6 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
           if (fg) _focused = fg;
         }
     }
-  [self tr_noteChange];
-  return YES;
 }
 
 @end

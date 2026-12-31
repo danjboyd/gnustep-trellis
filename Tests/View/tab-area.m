@@ -383,6 +383,18 @@ static void Invariants(const char *step)
 @end
 
 /* A plain view (a text view would size its own height to its text). */
+/* An app that has its own say on a drop's layout. */
+@interface Fits : NSObject <TRTabAreaDelegate>
+@property (nonatomic, copy) NSDictionary *(^fit)(NSDictionary *state, int time);
+@property (nonatomic) int asked, will, did;
+@property (nonatomic, strong) NSDictionary *last;
+@end
+@implementation Fits
+- (NSDictionary *)tabArea:(TRTabArea *)a layoutForDrop:(NSDictionary *)state { (void)a; _asked++; _last = state; return _fit ? _fit(state, _asked) : nil; }
+- (void)tabAreaLayoutWillChange:(TRTabArea *)a { (void)a; _will++; }
+- (void)tabAreaLayoutDidChange:(TRTabArea *)a { (void)a; _did++; }
+@end
+
 /* Draws all of itself, over what's above it too. */
 @interface Paper : NSView
 @end
@@ -635,6 +647,92 @@ static void Extras(void)
     Expect("N7b: the mark still shows when what's under it draws during the drag", on && first > 0.05 && first < 2 && fabs(first - then) < 0.02);
   }
 #endif
+
+  /* N12: -tabArea:layoutForDrop:, the app's say on a drop's layout. */
+  {
+    Fits *f = [Fits new];
+    TRTabArea *z = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 500)];
+    [gW setContentView: z];
+    [z addTabWithIdentifier: @"a" title: @"A" view: Chat(@"a") closable: YES];
+    [z addTabWithIdentifier: @"b" title: @"B" view: Chat(@"b") closable: YES besideTab: @"a" edge: NSMaxXEdge];
+    z.delegate = f;
+    NSDictionary *start = [z layoutState];
+    __block NSPoint at = NSZeroPoint;
+    __block NSRect mark = NSZeroRect;
+    void (^over)(void) = ^{   /* the right edge of b */
+      NSRect r = [[z groupForTabWithIdentifier: @"b"] frame];
+      at = [z convertPoint: NSMakePoint(NSMaxX(r) - 8, NSMidY(r)) toView: nil];
+      [z showDropOfIdentifier: @"c" atWindowPoint: at];
+      mark = [[z valueForKey: @"tr_dropMarkFrame"] rectValue];
+    };
+    BOOL (^drop)(void) = ^{ f.will = f.did = 0; return [z dropTabWithIdentifier: @"c" title: @"C" view: Chat(@"c") closable: YES atWindowPoint: at]; };
+    NSRect (^where)(NSString *) = ^(NSString *i) { return [[z groupForTabWithIdentifier: i] frame]; };
+    NSDictionary *(^thirds)(void) = ^{ return @{ @"version": @1, @"focused": @"c", @"root": @{ @"split": @"row", @"fractions": @[ @0.3, @0.3, @0.4 ],
+      @"children": @[ @{ @"tabs": @[ @"a" ] }, @{ @"tabs": @[ @"b" ] }, @{ @"tabs": @[ @"c" ], @"selected": @"c" } ] } }; };
+    NSDictionary *(^joined)(void) = ^{ return @{ @"version": @1, @"focused": @"c", @"root": @{ @"split": @"row", @"fractions": @[ @0.5, @0.5 ],
+      @"children": @[ @{ @"tabs": @[ @"a" ] }, @{ @"tabs": @[ @"b", @"c" ], @"selected": @"c" } ] } }; };
+
+    f.fit = ^NSDictionary *(NSDictionary *st, int n) { (void)st; (void)n; return nil; };
+    over();
+    NSRect own = mark;
+    [z showDropOfIdentifier: @"c" atWindowPoint: NSMakePoint(at.x - 3, at.y)];
+    int hovered = f.asked;
+    NSDictionary *told = f.last;
+    BOOL ok = drop();
+    Expect("N12: nil: the area's own layout, asked once for a place and once at the drop",
+           ok && hovered == 1 && f.asked == 2 && NSEqualRects(own, where(@"c")) && f.will == 1 && f.did == 1);
+    Expect("N12: it's told what layoutState then is", [told isEqual: [z layoutState]]);
+    [z removeTabWithIdentifier: @"c"]; [z restoreLayoutState: start];
+
+    f.fit = ^NSDictionary *(NSDictionary *st, int n) { (void)st; (void)n; return thirds(); };
+    over(); ok = drop();
+    Expect("N12: neighbours that make room: the mark is where it lands, one will and one did",
+           ok && !NSEqualRects(mark, own) && NSEqualRects(mark, where(@"c")) && NSWidth(where(@"a")) < 300 && f.will == 1 && f.did == 1);
+    [z removeTabWithIdentifier: @"c"]; [z restoreLayoutState: start];
+
+    f.fit = ^NSDictionary *(NSDictionary *st, int n) { (void)st; (void)n; return joined(); };
+    over(); ok = drop();
+    Expect("N12: two places made one: the mark is the whole of it", ok && NSEqualRects(mark, where(@"c")) && [[z groups] count] == 2
+           && [z groupForTabWithIdentifier: @"b"] == [z groupForTabWithIdentifier: @"c"] && [[z groupForTabWithIdentifier: @"c"].selectedIdentifier isEqual: @"c"]);
+    [z removeTabWithIdentifier: @"c"]; [z restoreLayoutState: start];
+
+    for (NSDictionary *no in @[ start, @{ @"version": @1, @"root": @{ @"split": @"row", @"children": @[] } }, @{ @"version": @7 } ])
+      {
+        f.fit = ^NSDictionary *(NSDictionary *st, int n) { (void)st; (void)n; return no; };
+        over(); ok = drop();
+        Expect("N12: a layout without the tab, or one that can't be used: the area's own", ok && NSEqualRects(mark, own) && NSEqualRects(where(@"c"), own));
+        [z removeTabWithIdentifier: @"c"]; [z restoreLayoutState: start];
+      }
+
+    f.asked = 0;
+    f.fit = ^NSDictionary *(NSDictionary *st, int n) { (void)st; return n == 1 ? thirds() : joined(); };
+    over(); ok = drop();
+    Expect("N12: another answer at the drop: that one is used", ok && NSWidth(mark) < 400 && [z groupForTabWithIdentifier: @"b"] == [z groupForTabWithIdentifier: @"c"]);
+    [z removeTabWithIdentifier: @"c"]; [z restoreLayoutState: start];
+
+    __block int took = 0;
+    __weak TRTabArea *wz = z;
+    f.fit = ^NSDictionary *(NSDictionary *st, int n) {
+      (void)st; (void)n;
+      took += [wz restoreLayoutState: joined()] + [wz closeTabWithIdentifier: @"a"] + [wz dropTabWithIdentifier: @"b" title: @"" view: nil closable: YES atWindowPoint: NSMakePoint(5, 250)];
+      [wz removeTabWithIdentifier: @"a"]; [wz hideDrop]; wz.zoomedTabIdentifier = @"a";
+      return nil;
+    };
+    f.will = 0; over();
+    Expect("N12: calls to the area from inside it are ignored", took == 0 && f.will == 0 && [[z layoutState][@"root"] isEqual: start[@"root"]] && NSEqualRects(mark, own));
+    [z hideDrop];
+
+    /* its own tab, alone in its group, onto the other one's right edge */
+    f.fit = ^NSDictionary *(NSDictionary *st, int n) { (void)n; NSMutableDictionary *d = [st mutableCopy]; NSMutableDictionary *r = [st[@"root"] mutableCopy]; r[@"fractions"] = @[ @0.25, @0.75 ]; d[@"root"] = r; return d; };
+    TRTabView *src = [z groupForTabWithIdentifier: @"a"];
+    NSRect r = where(@"b");
+    at = [z convertPoint: NSMakePoint(NSMaxX(r) - 8, NSMidY(r)) toView: nil];
+    [z tr_tabView: src dragTab: @"a" overWindowPoint: at];
+    mark = [[z valueForKey: @"tr_dropMarkFrame"] rectValue];
+    ok = [z tr_tabView: src dropTab: @"a" atWindowPoint: at];
+    Expect("N12: the same for a tab of its own", ok && NSEqualRects(mark, where(@"a")) && NSWidth(mark) > 660 && NSMinX(where(@"b")) == 0);
+    z.delegate = nil;
+  }
 
   /* N8: -setFrame: lays the area out (GNUstep doesn't route it through
      -setFrameSize:), zoomed and not; while zoomed, a layout gives the

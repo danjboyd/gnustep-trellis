@@ -76,6 +76,16 @@ NS_ASSUME_NONNULL_BEGIN
    there and the drop does nothing; a move returns NO. Unasked: yes. */
 - (BOOL)tabArea:(TRTabArea *)area shouldMoveTabWithIdentifier:(NSString *)identifier
    toGroupOfTab:(nullable NSString *)other;
+/* The app's say on a drop's layout, by drag or -dropTab... (since 0.14.4):
+   state is what layoutState would be after it. Return the layout to use
+   instead (places with a least size that move their neighbours, or fold
+   into one), or nil for state as it is. Asked when the place under the
+   pointer changes, for the mark, and once more at the drop, whose answer
+   is used: the mark is the result only when both answers are the same. On
+   the main thread, during the drag: be quick, open nothing, and leave the
+   area alone (a call to it from here is ignored and logged). An answer
+   restoreLayoutState: wouldn't take, or without the tab, counts as nil. */
+- (nullable NSDictionary<NSString *, id> *)tabArea:(TRTabArea *)area layoutForDrop:(NSDictionary<NSString *, id> *)state;
 /* The view at a group's strip end (a "..." menu, an enlarge button), asked
    once per group when it's made, or for every group when the delegate is
    set (since 0.14.2). nil: none. */

@@ -8,6 +8,8 @@
 #import <objc/runtime.h>
 #import "TRMarkup.h"
 #import "TRMarkup+Internal.h"
+#import "TRBoxView+Internal.h"
+#import "TRMotion.h"
 #import "TRElementSchema.h"
 #import "TRLoader.h"
 #import "TRBoxView.h"
@@ -1154,3 +1156,22 @@ static void TRCopyLook(NSView *old, NSView *fresh)
     [self tr_setRoleValue: name forProp: @"name"];
 }
 @end
+
+/* ---- Motion tokens (0.16) ---- */
+
+NSString *TRValueWithThemeTokens(NSString *value)
+{
+  if ([value rangeOfString: @"var("].location == NSNotFound) return value;
+  NSMutableDictionary *t = [[TRMarkupDocument builtinCustomProperties] mutableCopy];
+  /* Already in there once a document is loaded or a pack registered; not
+     yet for boxes made in code under a theme with a pack of its own. */
+  [t addEntriesFromDictionary: [TRRolePack themeTokensForActiveTheme]];
+  return TRValueWithProperties(value, t);
+}
+
+NSTimeInterval TRMotionTime(NSString *token, NSTimeInterval fallback)
+{
+  NSString *v = TRValueWithThemeTokens([NSString stringWithFormat: @"var(%@)", token]);
+  TRTransitionItem *item = v ? TRTransitionFromTiming(v) : nil;
+  return item ? item->duration : fallback;
+}

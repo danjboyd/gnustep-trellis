@@ -11,6 +11,15 @@
 #import "TRElementRegistry.h"
 #import "TRVirtualBox.h"
 
+@class TRProp;
+/* One use's <state>s (0.15): any KVC and KVO client's, with each value
+   of its state's type. */
+@interface TRComponentState : NSObject
+- (void)tr_add:(NSString *)name type:(TRProp *)type value:(id)value;
+- (void)tr_startFor:(id)item;
+@property (nonatomic, readonly) NSDictionary<NSString *, id> *tr_values;
+@end
+
 /* The context bindings inside a component see: its props first, then
    what the registry's context provider returned for this use. */
 @interface TRComponentDataContext : NSObject
@@ -18,6 +27,7 @@
 @public
   NSDictionary *props;
   id provided;
+  TRComponentState *state;   /* its <state>s (0.15), or nil */
 }
 @end
 
@@ -33,7 +43,19 @@ NSMutableArray *TRBindingBeginLoad(void);
 NSArray *TRBindingEndLoad(NSMutableArray *outer);
 /* Binds the collected views to the context: sets their values now and
    keeps them current (KVO). Lists get a data source. */
-void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner);
+void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner, BOOL observe);
+/* Stops following the model for these views. */
+void TRBindingForget(NSArray *views);
+/* Follows a path on a context for a box: apply runs on the main thread
+   while the box lives. nil if there's nothing to observe. */
+id TRBindingWatch(NSView *box, id context, NSString *path, void (^apply)(NSView *box));
+id TRBindingValue(id context, NSString *path);
+/* A box's <if> and <each> places (TRRegion.h), kept in its spec. */
+@class TRSlotList;
+void TRBindingRecordSlots(NSView *view, TRSlotList *slots);
+TRSlotList *TRBindingSlots(NSView *view);
+/* Those of a load with no data context: every value is nil. */
+void TRBindingActivateSlots(NSArray *views);
 /* Applies the specs in a subtree once, with no observing (a list row). */
 void TRBindingApplyOnce(NSView *root, id context, TRElementRegistry *registry);
 /* YES if a path names a component's prop, which nothing can write. */
@@ -43,6 +65,29 @@ NSDictionary<NSString *, NSString *> *TRBindingVars(NSView *view);
 /* TRLoader.m: a view's bind-var= values changed. Styles it and what's in
    it again; NO if a style didn't parse with them. */
 BOOL TRRestyleForVars(NSView *view, NSError **error);
+void TRVarsAreNow(NSView *view);
+NSDictionary *TRVarsBuiltWith(NSView *view);
+BOOL TRSetClasses(NSView *view, NSArray<NSArray *> *classes, BOOL *changed);
+extern int gTRPrimed;
+extern BOOL gTRPrimeFailed;
+/* Restyles asked for between Begin and End are done together at End.
+   failed: called (in place of a log line) if it or one it is done with
+   fails. */
+typedef enum { TRRestyleVars, TRRestylePlaces, TRRestyleAll } TRRestyleKind;
+void TRRestyleBegin(void);
+void TRRestyleLater(NSView *view, TRRestyleKind kind, void (^failed)(void));
+void TRRestyleEnd(void);
+/* TRBinding.m: puts the first bind-class= and bind-var= values on
+   elements about to be built, so that they're styled once. */
+void TRBindingPrime(NSArray *elements, TRMarkupDocument *doc, id context);
+/* Work for the end of this turn: classes, then <if> and <each>, then
+   bind-var= values. Flush: now. */
+typedef enum { TRTurnClasses, TRTurnRegions, TRTurnVars } TRTurnPhase;
+void TRBindingSoon(NSView *view, TRTurnPhase phase, void (^work)(void));
+void TRBindingFlush(void);
+/* TRRegion.m: around updates (the restyles, then the keyboard). */
+void TRRegionUpdateBegin(void);
+void TRRegionUpdateEnd(void);
 @interface TRVirtualBox (TRSpareViews)
 - (void)tr_dropSpareViews;
 @end
@@ -55,3 +100,14 @@ void TRBindingDidMove(NSView *view);
 BOOL TRBindingIsBound(NSView *view);
 /* Truthiness for bind-hidden. */
 BOOL TRBindingTruthy(id value);
+
+@interface TRElementRegistry (TRComponentStates)
+/* A use's states as they start, nil if the component has none, or the
+   error of a default a prop made wrong. */
+- (TRComponentState *)tr_newStateForComponent:(NSString *)name props:(NSDictionary *)props error:(NSError **)error;
+@end
+
+/* TRLoader.m: the states of the component a view was built as, or nil. */
+TRComponentState *TRStateOfUse(NSView *view);
+/* YES while a component's body is being built (not its slots' content). */
+BOOL TRLoadIsComponentBody(void);

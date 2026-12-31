@@ -61,7 +61,15 @@ TR_MAIN_THREAD
    bind-state="selected: isSelected" sets a state that the stylesheet
    matches with :state(selected), rows included; bind-enabled="canSend"
    enables a control, or the controls inside a container, and on again
-   leaves a control the markup or the app disabled as it was. */
+   leaves a control the markup or the app disabled as it was.
+   bind-value="draft.subject" binds a control's value both ways: what the
+   user types or picks is written to the data context (after its KVC
+   validation), and its changes show in the control. A value it refuses
+   isn't written: the control gets the state :state(invalid) matches, and
+   an <entry-row> around it shows the error. docs/agents.md, section 5,
+   lists what each control writes. The control's own action is sent after
+   the write; code that sets its target or action after loading takes the
+   writes' place, so name the action in the markup. */
 @property (nonatomic, strong, nullable) id dataContext;
 /* Telemetry (since 0.13; TRInteraction.h): told about actions, focus,
    scrolling and visibility for the elements with an id. Held weakly.

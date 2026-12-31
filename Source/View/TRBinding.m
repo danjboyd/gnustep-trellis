@@ -44,7 +44,7 @@ NSArray *TRBindingEndLoad(NSMutableArray *outer)
 BOOL TRBindingIsBound(NSView *v)
 {
   NSDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
-  return spec[@"bind"] != nil || spec[@"items"] != nil;
+  return spec[@"bind"] != nil || spec[@"bind-value"] != nil || spec[@"items"] != nil;
 }
 
 BOOL TRBindingTruthy(id v)
@@ -500,11 +500,325 @@ static void TRApplyFlags(NSView *v, NSDictionary *spec, id context, BOOL observe
     }
 }
 
+/* ---- Two ways: bind-value= (0.15) ---- */
+
+NSView *TREntryRowAround(NSView *view);   /* TRLoader.m */
+@interface NSView (TREntryRowMessage)
+- (void)tr_setEntryRowInvalid:(NSString *)message;
+- (NSString *)tr_entryRowInvalid;
+@end
+
+/* One control's side of bind-value=: reads the control, writes the model
+   and shows the model's value. In the control's binding spec under
+   "writer". Text controls are heard through their own notifications, so
+   an app's delegate stays; the others through their action, which goes
+   on to where it went once the model has the value. */
+@interface TRValueWriter : NSObject
+{
+@public
+  __weak NSView *view;
+  __weak id context;
+  NSString *path;
+  NSArray *values;          /* segments: each one's value */
+  NSDictionary *byTitle;    /* a pop-up: title -> value, where they differ */
+  NSString *radioValue;
+  __weak id nextTarget;
+  SEL nextAction;
+  id seen;                  /* what the control held when last written or shown */
+  BOOL writing;             /* the model is being set: its KVO is our echo */
+  BOOL applying;            /* the control is being set: its notifications are ours */
+  BOOL refused;
+  NSString *rowMessage;     /* the entry row's before a refusal */
+}
+@end
+
+static BOOL TRIsText(NSView *v) { return [v isKindOfClass: [NSTextField class]] || [v isKindOfClass: [NSTextView class]]; }
+
+static BOOL TRButtonIsOn(NSButton *b)
+{
+#ifdef GNUSTEP
+  return [[[b cell] objectValue] integerValue] == NSControlStateValueOn;   /* see TRToggleButton.m */
+#else
+  return [b state] == NSControlStateValueOn;
+#endif
+}
+
+static NSString *TRPlainText(id v)
+{
+  if (v == nil || v == [NSNull null]) return @"";
+  return [v isKindOfClass: [NSAttributedString class]] ? [v string] : [v description];
+}
+
+static BOOL TRSameValue(id a, id b)
+{
+  if (a == [NSNull null]) a = nil;
+  if (b == [NSNull null]) b = nil;
+  return a == b || [a isEqual: b] || (a && b && [[a description] isEqualToString: [b description]]);
+}
+
+@implementation TRValueWriter
+
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver: self]; }
+
+/* The control's value; nil for a radio button that's off (nothing to say). */
+- (id)controlValue
+{
+  NSView *v = view;
+  if ([v isKindOfClass: [NSTextView class]]) return [[(NSTextView *)v string] copy];
+  if ([v isKindOfClass: [NSTextField class]])
+    {
+      NSText *ed = [(NSTextField *)v currentEditor];
+      return [(ed ? [ed string] : [(NSTextField *)v stringValue]) copy];
+    }
+  if ([v isKindOfClass: [TRTokenField class]]) return [[(TRTokenField *)v tokens] copy];
+  if ([v isKindOfClass: [TRSwitch class]]) return @([(TRSwitch *)v isOn]);
+  if ([v isKindOfClass: [NSPopUpButton class]])
+    {
+      NSString *t = [(NSPopUpButton *)v titleOfSelectedItem];
+      return t ? (byTitle[t] ?: t) : nil;
+    }
+  if ([v isKindOfClass: [NSSegmentedControl class]])
+    {
+      NSSegmentedControl *sc = (NSSegmentedControl *)v;
+      NSMutableArray *on = [NSMutableArray array];
+      for (NSInteger i = 0; i < [sc segmentCount]; i++)
+        if ([sc isSelectedForSegment: i]) [on addObject: i < (NSInteger)[values count] ? values[i] : ([sc labelForSegment: i] ?: @"")];
+      return [[sc cell] trackingMode] == NSSegmentSwitchTrackingSelectAny ? on : [on firstObject];
+    }
+  if ([v isKindOfClass: [NSSlider class]]) return @([(NSSlider *)v doubleValue]);
+  if ([v isKindOfClass: [NSButton class]])
+    {
+      BOOL on = TRButtonIsOn((NSButton *)v);
+      return radioValue ? (on ? radioValue : nil) : @(on);
+    }
+  return nil;
+}
+
+- (void)setControlValue:(id)value
+{
+  NSView *v = view;
+  if (value == [NSNull null]) value = nil;
+  if ([v isKindOfClass: [NSTextField class]])
+    {
+      NSString *s = TRPlainText(value);
+      NSText *ed = [(NSTextField *)v currentEditor];
+      if ([[self controlValue] isEqual: s]) return;
+      if (ed)
+        {
+          /* Being typed in: its editor, so it keeps the keyboard. */
+          [ed setString: s];
+          [ed setSelectedRange: NSMakeRange([s length], 0)];
+        }
+      else [(NSTextField *)v setStringValue: s];
+      TRInvalidate(v);
+    }
+  else if ([v isKindOfClass: [NSPopUpButton class]])
+    {
+      NSPopUpButton *p = (NSPopUpButton *)v;
+      NSInteger pick = -1;
+      for (NSInteger i = 0; value != nil && pick < 0 && i < [p numberOfItems]; i++)
+        {
+          NSString *t = [p itemTitleAtIndex: i];
+          if (TRSameValue(byTitle[t] ?: t, value)) pick = i;
+        }
+      if ([p indexOfSelectedItem] != pick) [p selectItemAtIndex: pick];
+    }
+  else if ([v isKindOfClass: [NSSegmentedControl class]])
+    {
+      NSSegmentedControl *sc = (NSSegmentedControl *)v;
+      NSArray *want = [value isKindOfClass: [NSArray class]] ? value : (value ? @[ value ] : @[]);
+      NSMutableIndexSet *on = [NSMutableIndexSet indexSet];
+      for (NSInteger i = 0; i < [sc segmentCount]; i++)
+        for (id w in want)
+          if (TRSameValue(i < (NSInteger)[values count] ? values[i] : [sc labelForSegment: i], w)) [on addIndex: i];
+      /* Off first: on a pick-one control a later NO clears the pick. */
+      for (NSInteger i = 0; i < [sc segmentCount]; i++)
+        if (![on containsIndex: i] && [sc isSelectedForSegment: i]) [sc setSelected: NO forSegment: i];
+      for (NSInteger i = 0; i < [sc segmentCount]; i++)
+        if ([on containsIndex: i] && ![sc isSelectedForSegment: i])
+          {
+            if ([[sc cell] trackingMode] == NSSegmentSwitchTrackingSelectOne) { [sc setSelectedSegment: i]; break; }
+            [sc setSelected: YES forSegment: i];
+          }
+    }
+  else if (radioValue)
+    [(NSButton *)v setState: TRSameValue(radioValue, value) ? NSControlStateValueOn : NSControlStateValueOff];
+  else if ([v isKindOfClass: [NSButton class]])
+    [(NSButton *)v setState: TRBindingTruthy(value) ? NSControlStateValueOn : NSControlStateValueOff];
+  else TRSetContent(v, value, nil, nil);
+}
+
+- (void)showModel
+{
+  applying = YES;
+  [self setControlValue: TRCurrentValue(context, path)];
+  applying = NO;
+  seen = [self controlValue];
+  [self setRefused: NO error: nil];
+}
+
+/* A value the model refused: the control's "invalid" state, and an
+   <entry-row>'s error look with the reason. */
+- (void)setRefused:(BOOL)no error:(NSError *)error
+{
+  NSView *v = view;
+  if (v == nil || (!no && !refused)) return;
+  NSView *row = TREntryRowAround(v);
+  if (no && !refused) rowMessage = [[row tr_entryRowInvalid] copy];
+  refused = no;
+  TRSetBoundState(v, @"invalid", no);
+  if (row) [row tr_setEntryRowInvalid: no ? ([error localizedDescription] ?: @"") : rowMessage];
+  if (!no) rowMessage = nil;
+}
+
+- (void)write
+{
+  id value = [self controlValue], target = nil, fixed = nil;
+  NSString *tp = nil;
+  BOOL isFixed = NO;
+  seen = value;
+  if (value == nil && radioValue) return;
+  TRResolve(context, path, &target, &tp, &fixed, &isFixed);
+  if (isFixed || target == nil) return;
+  id now = TRKeyPathValue(target, tp);
+  /* A field on a number, tokens on a string: the model's kind of value. */
+  if ([now isKindOfClass: [NSNumber class]] && [value isKindOfClass: [NSString class]])
+    {
+      NSScanner *sc = [NSScanner scannerWithString: value];
+      double d;
+      if (![sc scanDouble: &d] || ![sc isAtEnd])
+        {
+          [self setRefused: YES error: [NSError errorWithDomain: @"TRBinding" code: 1 userInfo:
+            @{NSLocalizedDescriptionKey: @"Enter a number"}]];
+          return;
+        }
+      value = d == floor(d) && fabs(d) < 1e15 ? @((long long)d) : @(d);
+    }
+  else if ([now isKindOfClass: [NSString class]] && [value isKindOfClass: [NSArray class]])
+    value = [value componentsJoinedByString: @", "];
+  NSError *err = nil;
+  BOOL ok = NO;
+  writing = YES;
+  @try
+    {
+      id v = value;
+      ok = [target validateValue: &v forKeyPath: tp error: &err];
+      if (ok && !(v == now || [v isEqual: now])) [target setValue: v forKeyPath: tp];
+    }
+  @catch (NSException *x)
+    {
+      static NSMutableSet *told;
+      if (told == nil) told = [NSMutableSet set];
+      if (![told containsObject: path]) NSLog(@"Trellis: bind-value=\"%@\": %@", path, [x reason]);
+      [told addObject: path];
+      writing = NO;
+      return;
+    }
+  writing = NO;
+  [self setRefused: !ok error: err];
+  /* What the model made of it: a slider's step, say. Text waits for the
+     end of editing, or a trimmed space couldn't be typed. */
+  if (ok && !TRIsText(view)) [self showModel];
+  if (radioValue)
+    for (NSView *s in [[view superview] subviews])
+      {
+        /* The group's others, in a list row (no KVO there), and another
+           group's, which AppKit turns off with the same action. */
+        TRValueWriter *w = s == view ? nil : ((NSDictionary *)objc_getAssociatedObject(s, &kTRBindingSpecKey))[@"writer"];
+        if (w != nil && w->radioValue) [w showModel];
+      }
+}
+
+- (void)textChanged:(NSNotification *)n { (void)n; if (!applying) [self write]; }
+
+- (void)textEnded:(NSNotification *)n
+{
+  (void)n;
+  if (applying) return;
+  if (!TRSameValue([self controlValue], seen)) [self write];
+  if (!refused) [self performSelector: @selector(showAfterEditing) withObject: nil afterDelay: 0];
+}
+
+/* Once the editor has gone, what the model kept. */
+- (void)showAfterEditing
+{
+  if (view != nil && !refused && !([view isKindOfClass: [NSTextField class]] && [(NSTextField *)view currentEditor]))
+    [self showModel];
+}
+
+- (void)acted:(id)sender
+{
+  if (!applying) [self write];
+  if (nextAction) [NSApp sendAction: nextAction to: nextTarget from: sender];
+}
+
+- (void)listen
+{
+  NSView *v = view;
+  NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+  if ([v isKindOfClass: [NSTextView class]])
+    {
+      [nc addObserver: self selector: @selector(textChanged:) name: NSTextDidChangeNotification object: v];
+      [nc addObserver: self selector: @selector(textEnded:) name: NSTextDidEndEditingNotification object: v];
+      return;
+    }
+  if ([v isKindOfClass: [NSTextField class]])
+    {
+      [nc addObserver: self selector: @selector(textChanged:) name: NSControlTextDidChangeNotification object: v];
+      [nc addObserver: self selector: @selector(textEnded:) name: NSControlTextDidEndEditingNotification object: v];
+      if (![v isKindOfClass: [NSSearchField class]]) return;   /* its clear button only sends the action */
+    }
+  nextTarget = [(NSControl *)v target];
+  nextAction = [(NSControl *)v action];
+  [(NSControl *)v setTarget: self];
+  [(NSControl *)v setAction: @selector(acted:)];
+}
+@end
+
+static void TRBindValue(NSView *v, NSDictionary *spec, id context, BOOL observe)
+{
+  TRValueWriter *w = spec[@"writer"];
+  if (w == nil)
+    {
+      w = [TRValueWriter new];
+      w->view = v;
+      w->path = spec[@"bind-value"];
+      w->values = spec[@"values"];
+      w->byTitle = spec[@"by-title"];
+      w->radioValue = spec[@"radio-value"];
+      ((NSMutableDictionary *)spec)[@"writer"] = w;
+      [w listen];
+    }
+  w->context = context;
+  [w showModel];
+  if (!observe) return;
+  __weak TRValueWriter *weakWriter = w;
+  TRObserve(v, context, w->path, ^(NSView *view) {
+    TRValueWriter *s = weakWriter;
+    (void)view;
+    if (s && !s->writing) [s showModel];
+  });
+}
+
+BOOL TRBindingPathIsFixed(id context, NSString *path)
+{
+  id target = nil, fixed = nil;
+  NSString *tp = nil;
+  BOOL isFixed = NO;
+  TRResolve(context, path, &target, &tp, &fixed, &isFixed);
+  return isFixed;
+}
+
 /* ---- Activation ---- */
 
 static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegistry *registry, BOOL observe, id owner)
 {
   TRApplyFlags(v, spec, context, observe);
+  if (spec[@"bind-value"])
+    {
+      TRBindValue(v, spec, context, observe);
+      if (spec[@"bind-hidden"] == nil) return;
+    }
   if (spec[@"items"] && [v isKindOfClass: [TRPopover class]])
     {
       TRPopover *pop = (TRPopover *)v;

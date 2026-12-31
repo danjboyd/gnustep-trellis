@@ -1,0 +1,2 @@
+<!-- expect: it works on the root of a <template> -->
+<column><row style="position: sticky; top: 0"><label>x</label></row></column>

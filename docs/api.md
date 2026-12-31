@@ -78,6 +78,10 @@ Since 0.4, rich text in `<label>` and `<text>`: `<b>`,
 (see agents.md section 2). Since 0.12, `<span>`, whose style sets
 `color`, `font-weight` or `font-style` on its part of the text.
 
+Since 0.16, `transition` with `transition-property`, `-duration`,
+`-timing-function` and `-delay`, `@starting-style`, `@keyframes` with
+`animation` and its longhands (see agents.md section 3), and `color(srgb r g b / a)`.
+
 Since 0.4, `-tr-layout-transition: <time> [ease-out |
 linear | ease-in-out] | none` on a box (see agents.md section 3).
 
@@ -95,6 +99,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 | `TRBoxView`: `+boxWithStyle:`, `-initWithStyle:`, `style`, `-setStyleDeclarations:`, `-addSubview:style:`, `-setStyleDeclarations:forSubview:`, `-nodeForSubview:`, `-addConditionalStyle:when:`, `-invalidateSubview:`, `-layoutTrellis`, `-rootBox`, `node`; since 0.2 `managesKeyViewLoop`, `-recalculateTrellisKeyViewLoop`, `firstKeyView`; since 0.4 `-heightForWidth:`; since 0.5 `-setHidden:forSubview:`, `-isSubviewHidden:`; since 0.6 `-inheritedLayoutDirection`; since 0.14 `-setTrellisClass:enabled:forSubview:`, `-trellisClassesForSubview:` (TRLoader.h) | TRBoxView.h | A view whose subviews Trellis lays out. Plain `-addSubview:` works too (intrinsic size). The `-setStyleDeclarations:` forms merge, like `style.setProperty` and unlike assigning `style.cssText`: a property set once stays until a later call names it (`height: auto`, or `initial`). For a narrow/wide layout switch, use `@container` or `-addConditionalStyle:when:`, which lift when the condition stops holding. | Since 0.14 they (and `-addConditionalStyle:when:`) resolve `var(--token)` and `var(--token, fallback)` against the running theme's tokens when called; a `var()` with no value and no fallback drops its declaration, logged once per name. `-setTrellisClass:enabled:forSubview:` adds or removes a class on a view loaded from markup and runs the cascade again for it and everything inside it (rebuilt, not merged; styles set from code on those views are dropped).
 | `TRScrollBox` (`contentBox`; since 0.13.1 `scrollsHorizontally`) | TRLoader.h | The view `<scroll>` creates; `horizontal="auto"` lets its content be wider than the viewport and scroll sideways; since 0.13.4 `scrollbar="auto"` shows a legacy scroller only while the content overflows (default `always`). With auto height and a `max-height` it is as tall as its content, clamped by `min-height`/`max-height` (unreleased); otherwise its style alone sizes it. Unreleased: `follow="end"` / `followsEnd`, `atEnd`, `-scrollToEnd` and `TRScrollBoxFollowingDidChangeNotification`, a chat's scrolling (it stays at its end through every layout while it follows; a scroll not Trellis's own, the user's or the app's, stops following when it leaves the end). |
 | `TRVirtualBox` (since 0.4): `-initWithMode:`, `mode`, `virtualLayout`, `dataSource`, `-setContainerDeclarations:error:`, `estimatedSize`, `overscan`, `defaultTemplate`, `-registerTemplate:ofDocument:error:`, `-registerTemplateElement:ofDocument:`, `-registerViewFactory:forKind:`, `-reloadData`, `-insertItemsAtIndexes:`, `-removeItemsAtIndexes:`, `-moveItemAtIndex:toIndex:`, `-reloadItemsAtIndexes:`, `-scrollToItemAtIndex:position:`, `-focusItemAtIndex:last:`, `-viewForItemAtIndex:`, `-indexOfItemView:`, `realizedIndexes`, `pooledViewCount`, `visibleItemViews`, `visibleRange`, `-updateVirtualContent`; `TRVirtualDataSource`; `TRVirtualScrollPosition` | TRVirtualBox.h | The view `<virtual>` creates: views only for the items on screen, reused per template, with scroll anchoring, keyboard focus across the edge, and list/grid accessibility. |
+| `NSScrollView`: `trellisScrollOffset`, `trellisMaximumScrollOffset`; `TRScrollBox`: `-currentIdentifierAmong:`, `-scrollToIdentifier:position:` (since 0.17) | TRScrolling.h | Where a `<scroll>` or `<virtual>` is, from the top and the leading edge, and going there. Setting the offset lays out first and stops at the ends; no animation. Markup: `scroll-action=` tells the owner of a change. |
 | `+[TRLoader instantiateTemplateElement:ofDocument:error:]` (since 0.4) | TRLoader.h | A copy of a `<template>` element (top-level or inside `<virtual>`). |
 | `TRFlatButtonCell` (since 0.3) | TRLoader.h | The cell of `<button bordered="no">`: draws its attributed title itself, so its colour shows under any theme. |
 | Hot reload (since 0.2): `+[TRLoader setHotReloadEnabled:]`, `+hotReloadEnabled`, `+reloadChangedFiles`, `-trellisDidReload:` (owner, optional), `TRLoaderDidReloadNotification`, `TRELLIS_HOT_RELOAD` / `TRHotReload` | TRLoader.h | Development only: rebuilds boxes loaded from files when the files change. |
@@ -104,6 +109,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 | `TRRichLabel` (since 0.4): `linkTarget`, `clickedLink`, `-setTrellisRuns:`, `-trellisRuns`, `-plainText`, `-trellisRebuildRichText`, `-linkIndexAtPoint:`, `-activateLinkAtCharacterIndex:`, `-rectForLinkAtRun:` | TRLoader.h | The view a `<label>`/`<text>` with inline markup creates. |
 | `-[TRMarkupElement content]` (since 0.4) | TRMarkup.h | Text pieces and child elements in document order. |
 | `-[TRBoxView layoutTrellisAnimated]`, `isAnimatingLayout`, `+reducesMotion`, `+setReducesMotionOverride:`, `+setAnimationTimeOverride:`, `-stepLayoutAnimation` (since 0.4) | TRBoxView.h | Layout transitions: animate a layout explicitly, and the reduce-motion setting they honour. |
+| `-[TRBoxView animate:changes:completion:]` (since 0.16) | TRBoxView.h | Animates what the block changes in this window: colours, opacity, radii and places, without a `transition` in the styles, and what comes and goes by `view-transition-name`. The completion comes later, once. docs/agents.md section 3. |
 | `TRUpdateThemeTokens` (since 0.4) | TRLoader.h | Sets the built-in tokens' metrics from the running theme (loading a document does it). |
 | `TRApplyLeafStyle` (since 0.4) | TRBoxView.h | Text and colour declarations on a control outside any box. |
 | `TRSegmentedControl` (since 0.5): `selectedTitles` | TRLoader.h | `<segmented>`: equal segments sized for the longest label. |
@@ -130,7 +136,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 
 ## Since 0.12 (draft)
 
-docs/migration-0.13.md covers moving from 0.12 (no renames or removals). docs/migration-0.12.md lists every 0.12 rename. In short: the tables above
+docs/upgrading.md covers moving from 0.14 to 0.19. docs/migration-0.13.md covers moving from 0.12 (no renames or removals). docs/migration-0.12.md lists every 0.12 rename. In short: the tables above
 still describe 0.11's spellings, which keep working with a deprecation
 warning; the 0.12 names are `-setCSSValue:forProperty:error:`, `cssText`,
 `-setMarginForAllEdges:` and friends, `TRVirtualScrollPosition*`,
@@ -147,12 +153,43 @@ of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
 `-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
 Every public header is annotated for nullability.
 
+## Since 0.20 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `drag-action=`, `draggable=` on a `<row>`, `<column>`, `<box>` or `<button>`; `drop-action=` and `drop-types=` on any element; `reorder-action=` on `<each>`, `<virtual>` and `<outline>`; the actions' sender, `TRDrag` (`phase`, `key`, `tr_actionArgument`, `type`, `locationInWindow`, `startInWindow`, `modifierFlags`, `window`, `view`, `dropView`, `dropKey`, `beforeKey`, `parentKey`) | TRDrag.h | Dragging within a window. docs/agents.md, "Dragging" |
+| `<stepper>`: `TRStepper` (an `NSStepper`); `<color-well>`: `TRColorWell` (an `NSColorWell`) | TRValueControls.h | Steps a number, picks a colour; `bind-value=` writes both. docs/agents.md section 5 |
+| `key=` on `<virtual items=>` | (markup) | Names an item: a reload keeps its view |
+
+## Since 0.19 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `<outline>`: `TROutlineView` (a `TRTableView`; `childrenKeyPath`, `expandableKeyPath`, `expandedKeys`, `-isKeyExpanded:`, `-setKey:expanded:`, `-levelOfKey:`); `<kind element="outline" name="disclosure">`, and `-tr-indent` in its `default` kind | TROutlineView.h | A tree, since 0.19. docs/agents.md, "Trees" |
+| `<nav-stack>` with `<nav-page>`s: `TRNavStack` (`path`, `-pushItem:`, `-pop`, `-popToRoot`, `pageName`, `pageTitle`, `pageView`, `backButton`); `<kind element="nav-stack" name="bar">` and `name="title"` | TRNavStack.h | Pages that open over one another, since 0.19. docs/agents.md, "Pages that open over one another" |
+| `position: sticky; top: 0` on the root of a `<template>` in a `<virtual>` or an `<outline>` | (markup) | Section headers that stay. docs/agents.md section 5 |
+
+## Since 0.18 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `:focus`, `:focus-within`; `bind-focus="path"` on any element | (markup) | Styles for the keyboard's place, and that place in the model, by id. docs/agents.md, "Keyboard focus" |
+| `tooltip=` and `bind-tooltip=` on any element; `tr_toolTip` (`trellisToolTip`) on NSView | TRBoxView.h | A tooltip over all of the view, at any size. docs/agents.md, "Tooltips" |
+| `<menu id="m">` and `menu="m"` on any element; `TRContextMenu` (`+clickedView`, `+menuForView:`) | TRContextMenu.h | Context menus, from the mouse and the keyboard. docs/agents.md, "Context menus" |
+| `key="s"` on `<button>`, in an `<action-bar>` too | TRLoader.h | The button's key equivalent, with Command except for `return`, `escape` and `f1` to `f12`. docs/agents.md, "Shortcuts" |
+
+## Since 0.17 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `layout-action="chartPlaced:"` on any element | (markup) | The owner hears when a layout gave it another frame, once a turn. docs/agents.md section 5 |
+
 ## Since 0.15 (draft)
 
 | Symbol | Header | Notes |
 |---|---|---|
 | `bind-class="name: path; other: !path"`, `bind-state="name: path"`, `bind-enabled="path"` on any element; `:state(name)` at the end of a selector | TRLoader.h (`TRLoadOptions.dataContext`) | Classes, named states and enabling from the data context, kept current by KVO and applied on the main thread. `:state(name)` also matches a state set with `-[TRNode setTrellisState:active:]`. `bind-enabled` turns back on only the controls it turned off. Known limits: `bind-class` inside a component is a load error (every use shares its elements' classes; use `bind-state`), and two views loaded from one `TRMarkupDocument` object share classes too, so parse the document once per view when it uses `bind-class`; a control added to a container while its `bind-enabled` is off isn't turned off. |
-| `bind-value="path"` on `<field>`, `<textarea>`, `<tokens>`, `<checkbox>`, `<radio>`, `<switch>`, `<switch-row>`, `<slider>`, `<popup>`, `<segmented>`, `<view-switcher>` and `<button checked=>` | TRLoader.h (`TRLoadOptions.dataContext`) | A control's value, both ways, through KVC validation; what each writes is in docs/agents.md section 5. A refused value sets the state `invalid`. Known limits: code that sets the control's target or action after loading replaces the writes; a `rich="yes"` textarea isn't supported. |
+| `bind-value="path"` on `<field>`, `<textarea>`, `<tokens>`, `<checkbox>`, `<radio>`, `<switch>`, `<switch-row>`, `<slider>`, `<stepper>`, `<color-well>`, `<popup>`, `<segmented>`, `<view-switcher>` and `<button checked=>` | TRLoader.h (`TRLoadOptions.dataContext`) | A control's value, both ways, through KVC validation; what each writes is in docs/agents.md section 5. A refused value sets the state `invalid`. Known limits: code that sets the control's target or action after loading replaces the writes; a `rich="yes"` textarea isn't supported. |
 | `bind-var="--name: path"` on any element | TRLoader.h (`TRLoadOptions.dataContext`) | Custom properties from the data context: strings, numbers (plain digits) and NSColors. Applied at the end of the run-loop turn. Known limits: a load error inside a component; two views loaded from one `TRMarkupDocument` object share the values rows built later see, so parse the document once per view. |
 | `+[TRLoader applyPendingBindings]` | TRLoader.h | Applies now what bindings hold for the end of the turn of the run loop (`bind-class=`, `bind-var=`, `<if>`, `<each>`). A Trellis layout, a draw of the window or a picture of a box (`-cacheDisplayInRect:toBitmapImageRep:`) does it too. Main thread only. |
 | `<state name= type= default=>` in a `<component>`; `+[TRLoader stateOfComponent:]` | TRLoader.h, TRElementRegistry.h | Values each use of a component has of its own, read and written by its body's bindings and, with KVC, by code. docs/agents.md section 5. Known limits: a `<virtual>`'s row starts anew for each item; hot reload keeps them only for uses with an id. |

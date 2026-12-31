@@ -128,9 +128,16 @@ int main(void)
       Expect(":state(name): alone, after :nth-child() in a list, inside @container (lowest: no class)", sd ? Rules(sd, @"s") : [err localizedDescription],
              @"@(min-width: 100px) and (-tr-state: on) order: 3 | @(-tr-state: on) order: 1 | @(-tr-state: off-2) order: 2");
 
+      /* :focus and :focus-within (0.18), the same way. */
+      sd = [TRMarkupDocument documentWithString:
+        @"<column><label id=\"s\" class=\"b\">x</label></column>\n<style> .b:focus { order: 1; } .b:focus-within { order: 2; } </style>\n"
+        name: @"focus.trellis" error: &err];
+      Expect(":focus, :focus-within", sd ? Rules(sd, @"s") : [err localizedDescription],
+             @"@(-tr-state: focus) order: 1 | @(-tr-state: focus-within) order: 2");
+
       /* :hover / :active at the end are accepted since 0.14 (a state
          condition); in the middle of a selector they're still refused. */
-      NSArray *refused = @[ @".b:hover .c { order: 1; }", @".b:focus { order: 1; }", @".b:nth-child(2x) { order: 1; }",
+      NSArray *refused = @[ @".b:hover .c { order: 1; }", @".b:focus .c { order: 1; }", @".b:focus-visible { order: 1; }", @".b:nth-child(2x) { order: 1; }",
                             @".b:not(.a .c) { order: 1; }", @".b:first-child( { order: 1; }",
                             @".b:state(on) .c { order: 1; }", @".b:state(On) { order: 1; }", @".b:state() { order: 1; }",
                             @".b:state(on):hover { order: 1; }" ];

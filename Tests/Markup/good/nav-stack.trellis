@@ -1,0 +1,1 @@
+<column><nav-stack bind-path="path" page="kind"><nav-page name="home" title="Projects"><if test="who"><label bind="who"/></if></nav-page><nav-page name="project" bind-title="name"><label bind="name"/></nav-page></nav-stack></column>

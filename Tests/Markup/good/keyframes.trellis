@@ -1,0 +1,5 @@
+<column><box class="dot"/></column>
+<style>
+@keyframes breathe { 50% { opacity: 0.4; animation-timing-function: ease-in; } }
+.dot { height: 9px; background: AccentColor; animation: breathe 2s ease-in-out infinite; }
+</style>

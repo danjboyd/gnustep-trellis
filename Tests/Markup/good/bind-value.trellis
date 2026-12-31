@@ -1,0 +1,10 @@
+<column>
+  <field class="f" bind-value="draft.subject" placeholder="Subject"/>
+  <checkbox title="Urgent" bind-value="draft.urgent"/>
+  <popup a11y-label="Colour" bind-value="draft.colour"><item value="r">Red</item><item value="g">Green</item></popup>
+  <segmented a11y-label="Size" bind-value="draft.size"><item value="S">Small</item><item value="L">Large</item></segmented>
+</column>
+<style>
+  .f { padding: 4px; }
+  .f:state(invalid) { padding: 6px; }
+</style>

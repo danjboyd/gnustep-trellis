@@ -1,0 +1,9 @@
+<column>
+  <row class="r" bind-class="unread: thread.unread; busy: !idle" bind-state="picked: isPicked"><label bind="name"/></row>
+  <button bind-enabled="!busy" action="send:">Send</button>
+</column>
+<style>
+  .r { padding: 4px; }
+  .r.unread { padding: 6px; }
+  .r:state(picked) { padding: 8px; }
+</style>

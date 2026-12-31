@@ -1,0 +1,5 @@
+<!-- expect: warning [var-unused] bind-var= sets --fil, but no style here has var(--fil) -->
+<column><row class="r" bind-var="--fil: percent"/></column>
+<style>
+  .r { padding: var(--fill, 4px); }
+</style>

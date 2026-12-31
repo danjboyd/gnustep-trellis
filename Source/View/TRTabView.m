@@ -26,6 +26,8 @@
 /* Layout, in the strip's coordinates. */
 @property (nonatomic) NSRect frame;
 @property (nonatomic) NSRect closeFrame;
+@property (nonatomic) BOOL alone;         /* it is the whole strip (loneTabFillsStrip) */
+@property (nonatomic) CGFloat reserved;   /* then: what the end view takes of it, beside the close button */
 @property (nonatomic) BOOL shown;
 @property (nonatomic) BOOL attention;
 @property (nonatomic) BOOL stripHidden;
@@ -77,6 +79,8 @@
 - (void)tr_notifyWillMoveIdentifier:(NSString *)identifier;
 - (void)tr_notifyMoveEndedUnmoved:(NSString *)identifier;
 - (nullable id)tr_dropTarget;
+/* An area's rounded group (TRTabArea.m): 0 for none. */
+- (void)tr_setCornerRadius:(CGFloat)radius;
 - (void)tr_doubleClicked:(NSString *)identifier;
 - (nullable NSMenu *)tr_menuForIdentifier:(NSString *)identifier;
 @end
@@ -209,6 +213,46 @@ static CGFloat TRTabExtrasWidth(TRTabItem *it)
   if ([a.trailingIcon length]) w += 16 + 6;
   return w;
 }
+
+/* The area's say on a rounded group's focus line: its colour, or nil. */
+@interface NSObject (TRTabGroupFrameArea)
+- (nullable NSColor *)tr_ringColourForGroup:(TRTabView *)g width:(CGFloat *)width;
+@end
+
+/* Rounds a group's corners: over its other subviews, taking no clicks, it
+   paints what lies outside the rounded path in the colour behind, and the
+   line along the path. TRTabView draws it again after anything under it. */
+@interface TRTabGroupFrame : NSView
+@property (nonatomic) CGFloat radius;
+@end
+@implementation TRTabGroupFrame
+- (NSView *)hitTest:(NSPoint)p { (void)p; return nil; }
+- (BOOL)isOpaque { return NO; }
+- (void)drawRect:(NSRect)dirty
+{
+  (void)dirty;
+  NSRect b = [self bounds];
+  NSBezierPath *out = [NSBezierPath bezierPathWithRect: b];
+  [out appendBezierPath: [NSBezierPath bezierPathWithRoundedRect: b xRadius: _radius yRadius: _radius]];
+  [out setWindingRule: NSEvenOddWindingRule];
+  [TRTabToken2(@"--tr-tab-group-behind", @"--tr-window", [NSColor windowBackgroundColor]) set];
+  [out fill];
+  NSBezierPath *line = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(b, 0.5, 0.5) xRadius: _radius - 0.5 yRadius: _radius - 0.5];
+  [line setLineWidth: 1];
+  [TRTabToken(@"--tr-border", [NSColor gridColor]) set];
+  [line stroke];
+  /* The part of the focus line that bends inside the group's square. */
+  TRTabView *g = (TRTabView *)[self superview];
+  id area = [g tr_dropTarget];
+  CGFloat w = 0;
+  NSColor *ring = [area respondsToSelector: @selector(tr_ringColourForGroup:width:)] ? [area tr_ringColourForGroup: g width: &w] : nil;
+  if (ring == nil) return;
+  NSBezierPath *r = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(b, -w / 2, -w / 2) xRadius: _radius + w / 2 yRadius: _radius + w / 2];
+  [r setLineWidth: w];
+  [ring set];
+  [r stroke];
+}
+@end
 
 static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont systemFontSize]]; }
 
@@ -558,7 +602,8 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
       TRTabAppearance *ap = it.appearance;
       NSColor *tint = [ap.tint length] ? TRColorFromCSS([NSString stringWithFormat: @"var(%@)", ap.tint]) : nil;
       NSRect body = NSInsetRect(f, 2, 4);
-      if (selected && gap < 4) body.size.height += 4 - gap;   /* flipped: grows toward the content */
+      if (it.alone) body = f;
+      else if (selected && gap < 4) body.size.height += 4 - gap;   /* flipped: grows toward the content */
       BOOL themed = NO;
 #ifdef GNUSTEP
       if (theme)
@@ -567,13 +612,14 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
             @(selected), @"selected", @(it == _hover), @"hover", @(it.attention), @"attention",
             @(it == firstShown), @"first", @(it == lastShown), @"last", nil];
           if (tint) st[@"tint"] = tint;
+          if (it.alone) st[@"alone"] = @YES;
           themed = [(id<TRThemeTab>)theme drawTrellisTabStyle: themeStyle frame: f state: st view: self];
         }
 #endif
       if (themed) ;
       else if (selected)
         {
-          [self tr_fillRounded: body colour: tint ?: pressed radius: radius];
+          [self tr_fillRounded: body colour: tint ?: pressed radius: it.alone ? 0 : radius];
           if (gap == 0 && radius > 0)   /* square where it joins the content */
             {
               [tint ?: pressed set];
@@ -587,7 +633,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
           [tint set];
           NSRectFill([self centerScanRect: NSMakeRect(NSMinX(body) + 2, NSMinY(body), NSWidth(body) - 4, 2)]);
         }
-      if (selected && indicator && !tint && !themed)
+      if (selected && indicator && !tint && !themed && !it.alone)
         {
           [indicator set];
           NSRectFill([self centerScanRect: NSMakeRect(NSMinX(f) + 8, NSMaxY(b) - 3, NSWidth(f) - 16, 3)]);
@@ -601,6 +647,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
         {
           if (rtl) start = NSMaxX(close) + 4; else end = NSMinX(close) - 4;
         }
+      if (rtl) start += it.reserved; else end -= it.reserved;
       /* Leading: the attention dot, then the badge; trailing (before the
          close button): the icon, then the count. Mirrored right to left. */
       CGFloat mid = NSMidY(f);
@@ -696,6 +743,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   TRTabStripView *_strip;
   NSView *_content;
   NSRect _addFrame, _overflowFrame;   /* strip coordinates */
+  TRTabGroupFrame *_corners;           /* an area's rounded group, else nil */
   __weak id _dropTarget;               /* a TRTabArea (TRTabArea.m) */
 }
 
@@ -731,6 +779,59 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   [self tr_layout];
   return self;
 }
+
+- (void)dealloc { if (_corners) [[NSNotificationCenter defaultCenter] removeObserver: self]; }
+
+- (void)tr_setCornerRadius:(CGFloat)radius
+{
+  if (radius <= 0 && _corners == nil) return;
+  NSNotificationCenter *c = [NSNotificationCenter defaultCenter];
+  if (radius <= 0)
+    {
+      [c removeObserver: self name: NSViewBoundsDidChangeNotification object: nil];
+      [_corners removeFromSuperview];
+      _corners = nil;
+      [self setNeedsDisplay: YES];
+      return;
+    }
+  if (_corners == nil)
+    {
+      _corners = [[TRTabGroupFrame alloc] initWithFrame: [self bounds]];
+      [_corners setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
+      [c addObserver: self selector: @selector(tr_scrolled:) name: NSViewBoundsDidChangeNotification object: nil];
+    }
+  if ([[self subviews] lastObject] != _corners) [self addSubview: _corners positioned: NSWindowAbove relativeTo: nil];
+  if (!NSEqualRects([_corners frame], [self bounds])) [_corners setFrame: [self bounds]];
+  if (_corners.radius != radius) { _corners.radius = radius; [_corners setNeedsDisplay: YES]; }
+}
+
+/* A clip view moves its pixels when it scrolls, and a corner's with them:
+   the columns the corners stand in are drawn anew. */
+- (void)tr_scrolled:(NSNotification *)n
+{
+  NSView *clip = [n object];
+  if (_corners == nil || ![clip isKindOfClass: [NSClipView class]] || ![clip isDescendantOf: _content]) return;
+  NSRect b = [self bounds], v = [clip convertRect: [clip bounds] toView: self];
+  CGFloat r = ceil(_corners.radius);
+  NSRect side[2] = { NSMakeRect(0, 0, r, NSHeight(b)), NSMakeRect(NSWidth(b) - r, 0, r, NSHeight(b)) };
+  for (int i = 0; i < 2; i++)
+    {
+      NSRect s = NSIntersectionRect(side[i], v);
+      if (NSIsEmptyRect(s) || (NSMinY(s) >= r && NSMaxY(s) <= NSHeight(b) - r)) continue;   /* clear of the corners */
+      [clip setNeedsDisplayInRect: [clip convertRect: s fromView: self]];
+    }
+}
+
+#ifdef GNUSTEP
+/* On GNUstep a view that draws alone draws over a sibling that lies on it:
+   after what's under them, the corners once more. */
+- (void)displayIfNeededInRectIgnoringOpacity:(NSRect)r
+{
+  BOOL draws = _corners != nil && [self needsDisplay];
+  [super displayIfNeededInRectIgnoringOpacity: r];
+  if (draws) [_corners displayRectIgnoringOpacity: [_corners bounds]];
+}
+#endif
 
 - (BOOL)isFlipped { return YES; }
 - (NSView *)tabStrip { return _strip; }
@@ -839,6 +940,13 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 
 - (NSRect)addButtonRect { return NSIsEmptyRect(_addFrame) ? NSZeroRect : [self tr_addFrame]; }
 - (NSRect)overflowButtonRect { return NSIsEmptyRect(_overflowFrame) ? NSZeroRect : [self tr_overflowFrame]; }
+
+- (void)setLoneTabFillsStrip:(BOOL)flag
+{
+  if (_loneTabFillsStrip == flag) return;
+  _loneTabFillsStrip = flag;
+  [self tr_relayoutStrip];
+}
 
 - (void)setShowsAddButton:(BOOL)shows { _showsAddButton = shows; [self tr_layout]; }
 - (void)setMinimumTabWidth:(CGFloat)w { _minimumTabWidth = MAX(24, w); [self tr_layout]; }
@@ -1273,7 +1381,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
         }
       for (NSUInteger i = 0; i < n; i++) widths[i] = floor(widths[i]);
     }
-  for (TRTabItem *it in _items) it.shown = !overflow;
+  for (TRTabItem *it in _items) { it.shown = !overflow; it.alone = NO; it.reserved = 0; }
   if (overflow)
     {
       CGFloat avail2 = MAX(0, avail - button);
@@ -1299,14 +1407,29 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
       it.closeFrame = showClose ? NSMakeRect(NSMaxX(it.frame) - 8 - 18, floor((H - 18) / 2), 18, 18) : NSZeroRect;
       x += widths[i];
     }
+  CGFloat endPad = pad;
+  if (_loneTabFillsStrip && n == 1 && !_items[0].stripHidden)
+    {
+      /* The whole strip: its close button last, before it the end view and
+         the add button. */
+      TRTabItem *it = _items[0];
+      it.alone = YES;
+      it.shown = YES;
+      overflow = NO;
+      it.frame = NSMakeRect(0, 0, W, H);
+      it.closeFrame = it.closable ? NSMakeRect(W - 8 - 18, floor((H - 18) / 2), 18, 18) : NSZeroRect;
+      it.reserved = accW + addW;
+      if (it.closable) endPad = 8 + 18 + pad;
+      x = MAX(0, W - endPad - accW - addW);
+    }
   _overflowFrame = overflow ? NSMakeRect(x, 2, button, button) : NSZeroRect;
   if (overflow) x += button;
   _addFrame = _showsAddButton ? NSMakeRect(x, 2, button, button) : NSZeroRect;
   if (_accessoryView)
     {
       CGFloat ah = MIN(H, ceil(acc.height > 0 ? acc.height : button));
-      NSRect af = NSMakeRect(W - pad - ceil(acc.width), floor((H - ah) / 2), ceil(acc.width), ah);
-      if ([self tr_isRightToLeft]) af.origin.x = pad;
+      NSRect af = NSMakeRect(W - endPad - ceil(acc.width), floor((H - ah) / 2), ceil(acc.width), ah);
+      if ([self tr_isRightToLeft]) af.origin.x = endPad;
       [_accessoryView setHidden: H <= 0];
       [_accessoryView setFrame: af];
     }
@@ -1325,6 +1448,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
     }
   [_strip tr_resetToolTips];
   [_strip setNeedsDisplay: YES];
+  if (_corners && !NSEqualRects([_corners frame], b)) [_corners setFrame: b];
   _inLayout = NO;
 }
 

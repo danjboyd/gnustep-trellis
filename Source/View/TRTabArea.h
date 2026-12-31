@@ -125,6 +125,8 @@ NS_ASSUME_NONNULL_BEGIN
    keyboard is in a view outside the area (of two areas, one has the line).
    Default NO. */
 @property (nonatomic) BOOL outlinesFocusedGroup;
+/* TRTabView's, for every group, those made later too. Since 0.14.5. */
+@property (nonatomic) BOOL loneTabFillsStrip;
 
 /* Into another group, at an index (clamped). NO if either is unknown. */
 - (BOOL)moveTabWithIdentifier:(NSString *)identifier toGroupOfTab:(NSString *)other atIndex:(NSUInteger)index;

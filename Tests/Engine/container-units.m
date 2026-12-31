@@ -6,6 +6,7 @@
 #import <Foundation/Foundation.h>
 #import "TrellisEngine.h"
 #include <unistd.h>
+extern int TRMathSlotsInUse(void);
 
 TRStyle *TRStartingStyle(TRNode *n);   /* TRContainerQuery.m */
 
@@ -110,6 +111,27 @@ int main(void)
       Lay(top, 1000, 100);
       check(near(half.layoutFrame.width, 150) && near(over.layoutFrame.width, 60), @"with a width of its own it's right");
     }
+  /* min() with a % in it is kept as an expression: one a style, not one
+     for every width there ever was. */
+  int slots = TRMathSlotsInUse();
+  @autoreleasepool
+    {
+      TRNode *part = N(@"width: min(20cqw, 50%); height: 10px", nil), *same = N(@"width: min(300px, 50%); height: 10px", nil);
+      TRNode *box = N(@"container-type: inline-size; align-items: flex-start", @[ part, same ]);
+      BOOL right = YES;
+      for (int i = 0; i < 2000; i++)
+        @autoreleasepool {
+          double w = 100 + i * 0.5;
+          Lay(box, w, 100);
+          TRStyle *copy = [part.style copy];
+          right = right && near(part.layoutFrame.width, w * 0.2) && near(same.layoutFrame.width, MIN(300, w / 2));
+          part.style = copy;
+        }
+      Lay(box, 700, 100);
+      check(right && near(part.layoutFrame.width, 140), @"min() of cqw and %, at 2000 widths");
+      check(TRMathSlotsInUse() - slots <= 3, @"...holds on to no more expressions than there are");
+    }
+  check(TRMathSlotsInUse() - slots <= 1, @"...and to none once its style is gone");
   printf("%s\n", failures ? "CQUNITS FAIL" : "CQUNITS OK");
   return failures != 0;
 }

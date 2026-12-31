@@ -509,6 +509,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/field-edge-scale.m -o obj/gui-tests/field-edge-scale $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-scroller-explicit.m -o obj/gui-tests/virtual-scroller-explicit $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table.m -o obj/gui-tests/table $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table-fill.m -o obj/gui-tests/table-fill $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-quiet.m -o obj/gui-tests/focus-ring-quiet $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-visible.m -o obj/gui-tests/focus-visible $(GUI_TEST_LIBS)
@@ -915,6 +916,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-overlay.log | grep -E "^FAIL|FOCUSOVERLAY"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/table > obj/gui-tests/table.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/table.log | grep -E "^FAIL|TABLE"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/table-fill > obj/gui-tests/table-fill.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/table-fill.log | grep -E "^FAIL|TABLEFILL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/virtual-keys > obj/gui-tests/virtual-keys.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-keys.log | grep -E "^FAIL|VIRTUALKEYS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/slider-marks > obj/gui-tests/slider-marks.log 2>&1 || status=1; \

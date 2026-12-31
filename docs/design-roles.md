@@ -325,7 +325,7 @@ placed at load time.
   isn't Titlebar. Where a theme puts a given set of items can depend on
   the items, so read the state rather than assume it.
 - **The header bar's pack hooks (0.14.2):**
-  - `<kind element="button" name="header-search">` styles the search
+  - `<kind element="header-button" name="search">` styles the search
     button that a folded search shows (header-search="button", or
     "auto" when the field doesn't fit). It is applied over the
     header-button look, so it only needs to say what differs; its
@@ -348,7 +348,7 @@ still loads, without that thing, so a theme can ship ahead of a release:
 | a `--tr-*` token this Trellis doesn't define, used without a fallback | drops each declaration that uses it |
 | `<component name=>` that isn't a role here | skips the component |
 | `<inherit roles=>` naming a role it doesn't have | skips that name |
-| a kind name it doesn't use (`<kind element="button" name="header-search">`) | keeps it; nothing reads it (as before) |
+| a kind name it doesn't use (`<kind element="header-button" name="search">`) | keeps it; nothing reads it (as before) |
 
 Each name is logged once, `+[TRRolePack lastLoadSkipped]` lists them,
 and `trellis-lint` reports each as a `pack-unknown` warning, not an

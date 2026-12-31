@@ -5,7 +5,7 @@
       once (+lastLoadSkipped) and the rest stays (its kbd component, its
       kinds, its tokens, its known inherited role);
    N2 still not lenient: an unreadable pack, an unnamed component;
-   H1 <kind element="button" name="header-search"> styles the folded
+   H1 <kind element="header-button" name="search"> styles the folded
       search button, over the header-button look;
    H2 --tr-header-top-inset: the bar's measures are that much taller and
       its items keep clear of the band; the band and empty space are not
@@ -102,7 +102,7 @@ int main(void)
                && [sk containsObject: @"component tab-strip"] && [sk containsObject: @"inherit tab-strip"]);
         Expect("N1: the rest stays: kbd, the kind, the token, avatar inherited",
                [p.roleNames containsObject: @"kbd"] && ![p.roleNames containsObject: @"tab-strip"]
-               && [[p declarationsForElement: @"button" kind: @"header-search"] isEqual: @"color: red"]
+               && [[p declarationsForElement: @"header-button" kind: @"search"] isEqual: @"color: red"]
                && [p.themeTokens[@"--tr-radius"] isEqual: @"3px"] && [p.inheritedRoles isEqual: [NSSet setWithObject: @"avatar"]]);
         TRRolePack *clean = Pack(@"><component name=\"kbd\"><prop name=\"text\" type=\"string\"/><row><label>{text}</label></row></component>", &e);
         Expect("N1: a pack with nothing unknown skips nothing", clean != nil && [[TRRolePack lastLoadSkipped] count] == 0);

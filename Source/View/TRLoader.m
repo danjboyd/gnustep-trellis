@@ -7383,10 +7383,10 @@ void TRUpdateThemeTokens(void)
           [bw setStyleDeclarations: @"flex-direction: row; align-items: center"];
           [bw addSubview: sb];
           /* A pack can style the folded search button on its own (since
-             0.14.2; cromatic-theme): <kind element="button"
-             name="header-search">, over the header-button look. */
-          NSString *scss = TRKindCSS(@"button", @"header-search");
-          NSString *sbord = TRKindDirective(@"button", @"header-search", @"bordered");
+             0.14.2; cromatic-theme): <kind element="header-button"
+             name="search">, over the header-button look. */
+          NSString *scss = TRKindCSS(@"header-button", @"search");
+          NSString *sbord = TRKindDirective(@"header-button", @"search", @"bordered");
           if (sbord) [sb setBordered: TRYes(sbord)];
           NSString *both = [hcss length] && [scss length] ? [NSString stringWithFormat: @"%@;%@", hcss, scss] : ([scss length] ? scss : hcss);
           if ([both length]) [bw setStyleDeclarations: TRResolveVars(both, doc, c) forSubview: sb];

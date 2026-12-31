@@ -199,6 +199,52 @@ static void Several(void)
          && [PressKey(gWin, nil, @"\x03") isEqualToString: @"A"]);
 }
 
+/* A button whose class has its own -performKeyEquivalent: may refuse
+   Return (aimanager's Send, while a terminal in the page has the
+   keyboard): it's asked, not clicked. */
+static BOOL gRefuse;
+@interface Refuser : NSButton
+@end
+@implementation Refuser
+- (BOOL)performKeyEquivalent:(NSEvent *)e { return gRefuse ? NO : [super performKeyEquivalent: e]; }
+@end
+static void Refuses(void)
+{
+  Plain *plain = [Plain new];
+  TRBoxView *a = Doc(gA, @""), *b = Doc(gB, @"");
+  Window(@[a, b, plain]);
+  /* Its Send swapped for one of a class that overrides -performKeyEquivalent:. */
+  NSButton *p = (NSButton *)V(a, "pA");
+  Refuser *r = [[Refuser alloc] initWithFrame: [p frame]];
+  [r setTitle: [p title]];
+  [r setTarget: [p target]];
+  [r setAction: [p action]];
+  [r setKeyEquivalent: [p keyEquivalent]];
+  [[p superview] replaceSubview: p with: r];
+  [a layoutTrellis];
+  gRefuse = YES;
+  NSString *refused = Press(V(a, "cA"));
+  gRefuse = NO;
+  NSString *taken = Press(V(a, "cA"));
+  printf("     refusing: '%s', taking: '%s'\n", [refused UTF8String], [taken UTF8String]);
+  Expect("a Return button that refuses its key equivalent isn't clicked", [refused isEqualToString: @""]);
+  Expect("...and one that takes it is", [taken isEqualToString: @"A"]);
+  Expect("...the other document's isn't pressed either way", [Press(V(b, "cB")) isEqualToString: @"B"]);
+  /* One whose override only calls super still takes Enter, and Ctrl+Return from a text area. */
+  NSString *enter = PressKey(gWin, V(a, "cA"), @"\x03");
+  gMods = NSEventModifierFlagControl;
+  NSString *ctrl = PressKey(gWin, V(a, "tA"), @"\r");
+  gMods = 0;
+  printf("     taking: Enter '%s', Ctrl+Return in the text area '%s'\n", [enter UTF8String], [ctrl UTF8String]);
+  Expect("...and takes Enter, and Ctrl+Return from a text area, through super", [enter isEqualToString: @"A"] && [ctrl isEqualToString: @"A"]);
+  /* Refused with the keyboard in its document: neither button is pressed. */
+  gRefuse = YES;
+  NSString *e2 = PressKey(gWin, V(a, "cA"), @"\x03"), *r2 = Press(V(a, "cA"));
+  gRefuse = NO;
+  printf("     refusing: Enter '%s', Return '%s'\n", [e2 UTF8String], [r2 UTF8String]);
+  Expect("a refusal ends there: no other document's button is pressed", [e2 isEqualToString: @""] && [r2 isEqualToString: @""]);
+}
+
 static void Dialog(void)
 {
   TRBoxView *a = Doc(gA, @""), *b = Doc(gB, @"");
@@ -237,6 +283,7 @@ int main(void)
       gB = [Own new]; gB.who = @"B";
       Filling();
       Several();
+      Refuses();
       Dialog();
       [gWin close];
       printf("%s\n", gFail ? "RETURNDOCUMENTS FAIL" : "RETURNDOCUMENTS OK");

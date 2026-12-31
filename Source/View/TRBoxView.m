@@ -2355,7 +2355,9 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
   if (_returnDocument && TRIsPlainReturn(event) && TRReturnOnlyInside(self))
     {
       NSButton *b = TRReturnButtonAtKeyboard([self window]);
-      if (b != nil && [b isDescendantOf: self] && TRPressReturnButton(b)) return;
+      /* This document's button: done here, pressed or refused. Going on
+         would reach the window's default button, maybe another document's. */
+      if (b != nil && [b isDescendantOf: self]) { TRPressReturnButton(b, event); return; }
     }
 #endif
   [super keyDown: event];
@@ -3997,10 +3999,24 @@ static BOOL TRTypesLines(NSWindow *w)
   return [fr isKindOfClass: [NSTextView class]] && ![(NSTextView *)fr isFieldEditor] && [(NSTextView *)fr isEditable];
 }
 
-static BOOL TRPressReturnButton(NSButton *b)
+static BOOL TRPressReturnButton(NSButton *b, NSEvent *event)
 {
   NSWindow *modal = [NSApp modalWindow], *w = [b window];
   if (modal != nil && modal != w && ![w worksWhenModal]) return NO;
+  /* A button class with its own -performKeyEquivalent: may refuse Return
+     (aimanager's, while a terminal in the page has the keyboard): ask it,
+     as AppKit's default-button path does. */
+  if (event != nil && [b methodForSelector: @selector(performKeyEquivalent:)]
+                      != [NSButton instanceMethodForSelector: @selector(performKeyEquivalent:)])
+    {
+      /* Asked with a plain Return, whatever came (keypad Enter, Ctrl or
+         Command+Return from a text area): NSButton's own compares the
+         key with its "\r", so an override ending in super would refuse those. */
+      NSEvent *plain = [NSEvent keyEventWithType: NSKeyDown location: [event locationInWindow] modifierFlags: 0
+                                       timestamp: [event timestamp] windowNumber: [event windowNumber] context: nil
+                                      characters: @"\r" charactersIgnoringModifiers: @"\r" isARepeat: NO keyCode: [event keyCode]];
+      return [b performKeyEquivalent: plain ?: event];
+    }
   [b performClick: nil];
   return YES;
 }
@@ -4132,14 +4148,14 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
                                                         | NSEventModifierFlagOption | NSEventModifierFlagShift);
       if (!_returnDocument || (m != NSEventModifierFlagCommand && m != NSEventModifierFlagControl)) return NO;
       NSButton *b = TRReturnButtonAtKeyboard([self window]) ?: (TRReturnOnlyInside(self) ? nil : TRFindReturnButton(self));
-      return b != nil && [b isDescendantOf: self] && TRPressReturnButton(b);
+      return b != nil && [b isDescendantOf: self] && TRPressReturnButton(b, event);
     }
   if (_returnDocument && TRIsPlainReturn(event) && ![[event characters] isEqualToString: @"\x03"])
     {
       /* The document with the keyboard comes first, wherever it is; one
          whose Return stays inside takes none from elsewhere. */
       NSButton *b = TRReturnButtonAtKeyboard([self window]);
-      if (b != nil) return [b isDescendantOf: self] && TRPressReturnButton(b);
+      if (b != nil) return [b isDescendantOf: self] && TRPressReturnButton(b, event);
       if (TRReturnOnlyInside(self)) return NO;
     }
 #endif

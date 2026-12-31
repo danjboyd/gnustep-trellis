@@ -6670,10 +6670,10 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           [p setStyle: NSProgressIndicatorStyleSpinning];
 #endif
           /* A loading ring spins; a stopped spinning indicator is hidden by
-             default (GNUstep and AppKit), so it would show nothing. Under
-             reduced motion it stays still, but shown. */
+             default (GNUstep and AppKit), so it would show nothing. It
+             turns under reduced motion too: it says work is going on. */
           [p setDisplayedWhenStopped: YES];
-          if (![TRBoxView reducesMotion]) [p startAnimation: nil];
+          [p startAnimation: nil];
         }
       if (a[@"max"]) [p setMaxValue: [a[@"max"] doubleValue]];
       if (a[@"value"]) [p setDoubleValue: [a[@"value"] doubleValue]];

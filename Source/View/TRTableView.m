@@ -336,7 +336,9 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   NSString *corners = [NSString stringWithFormat: @"; border-radius: 6px; border-top-left-radius: %dpx; border-top-right-radius: %dpx;"
                                                   @" border-bottom-left-radius: %dpx; border-bottom-right-radius: %dpx",
                                                   joins & 1 ? 0 : 6, joins & 1 ? 0 : 6, joins & 2 ? 0 : 6, joins & 2 ? 0 : 6];
-  [row setStyleDeclarations: sel ? [base stringByAppendingFormat: @"; background-color: AccentColor%@", corners] : base];
+  /* Declarations are added to what the row has, so an unselected row has
+     to say it has no fill. */
+  [row setStyleDeclarations: [base stringByAppendingFormat: @"; background-color: %@%@", sel ? @"AccentColor" : @"transparent", corners]];
   if (!selChanged) return;
   static NSMapTable *own;
   if (own == nil) own = [NSMapTable weakToStrongObjectsMapTable];

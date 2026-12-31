@@ -196,6 +196,21 @@ static NSArray *TRSubviewsAndAuxiliary(NSView *v)
   return [v subviews];
 }
 
+/* With what a pop-over and a preview show too, in windows of their own:
+   for styling. (By id those are looked up in their contentBox.) */
+static NSArray *TRSubviewsAndHosted(NSView *v)
+{
+  if ([v isKindOfClass: [TRPopover class]]) return [[v subviews] arrayByAddingObject: [(TRPopover *)v contentBox]];
+  if ([v isKindOfClass: [TRPreview class]]) return [[v subviews] arrayByAddingObject: [(TRPreview *)v contentBox]];
+  return [TRSubviewsAndAuxiliary(v) copy];
+}
+
+/* What a host does once the views it holds outside the tree have been
+   styled again: puts back what it adds to their styles, and fits. */
+@protocol TRHostsViews
+- (void)tr_hostedViewsRestyled;
+@end
+
 /* The roles' props are Trellis's: the fallback pack's schema. */
 void TRRolesInstallKindProvider(void);
 void TRAttachConfirmation(NSButton *button, NSString *text, BOOL destructive);
@@ -8473,6 +8488,17 @@ void TRSetSourceElement(NSView *v, TRMarkupElement *e)
    error if a style didn't parse. */
 NSUInteger gTRRestyled = 0;   /* views styled again, for tests */
 
+/* A <window-header>'s and a <toast>'s buttons have the pack's look over
+   their own style, as when they were built. */
+static void TRStyleHostedButton(NSView *v, TRBoxView *box, TRMarkupElement *e, TRMarkupDocument *doc)
+{
+  if (box == nil || ![v isKindOfClass: [NSButton class]] || ![e.name isEqualToString: @"button"]) return;
+  NSString *in = e.parent.name;
+  NSString *role = [in isEqualToString: @"window-header"] ? @"header-button" : [in isEqualToString: @"toast"] ? @"toast-button" : nil;
+  NSString *css = role ? TRKindCSS(role, e.attributes[@"kind"] ?: @"secondary") : nil;
+  if ([css length]) [box setStyleDeclarations: TRResolveVars(css, doc, e) forSubview: v];
+}
+
 static BOOL TRRestyleTree(NSView *v, TRMarkupDocument *doc, BOOL varsOnly, NSError **error)
 {
   BOOL ok = YES;
@@ -8492,18 +8518,20 @@ static BOOL TRRestyleTree(NSView *v, TRMarkupDocument *doc, BOOL varsOnly, NSErr
           ok = NO;
           if (error) *error = err;
         }
+      TRStyleHostedButton(v, box, e, doc);
       if ([v isKindOfClass: [NSControl class]] || [v isKindOfClass: [NSTextField class]]) [box invalidateSubview: v];
       [v setNeedsDisplay: YES];
     }
   /* Rows put aside for reuse have the styles of before. */
   if ([v isKindOfClass: [TRVirtualBox class]]) [(TRVirtualBox *)v tr_dropSpareViews];
-  for (NSView *s in [[v subviews] copy])
+  for (NSView *s in TRSubviewsAndHosted(v))
     {
       NSError *err = nil;
       if (TRRestyleTree(s, doc, varsOnly, &err)) continue;
       if (ok && error) *error = err;
       ok = NO;
     }
+  if ([v respondsToSelector: @selector(tr_hostedViewsRestyled)]) [(id<TRHostsViews>)v tr_hostedViewsRestyled];
   TRReturn(lent, doc);
   return ok;
 }
@@ -8536,13 +8564,14 @@ static BOOL TRRestyleNow(NSView *view, TRMarkupDocument *doc, TRRestyleKind kind
   if (kind == TRRestylePlaces)
     {
       NSArray *mine = TRLend(view, doc);
-      for (NSView *s in [[view subviews] copy])
+      for (NSView *s in TRSubviewsAndHosted(view))
         {
           NSError *err = nil;
           if (TRRestyleTree(s, doc, NO, &err)) continue;
           if (ok && error) *error = err;
           ok = NO;
         }
+      if ([view respondsToSelector: @selector(tr_hostedViewsRestyled)]) [(id<TRHostsViews>)view tr_hostedViewsRestyled];
       TRReturn(mine, doc);
     }
   else ok = TRRestyleTree(view, doc, kind == TRRestyleVars, error);

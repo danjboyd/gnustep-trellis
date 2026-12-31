@@ -22,6 +22,8 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** `+replaceBox:withDocument:` dropped a field's typed text (and other carried-over state) when the field's only binding was `bind-hidden=`. Only `bind=` and `items=` say the model has the value.
 - **Fixed:** `-setTrellisClass:enabled:forSubview:` built a 140 KB character set at each call.
 - **Fixed:** one `TRMarkupDocument` loaded more than once: a class or value from `bind-class=`, `bind-var=` or `-setTrellisClass:enabled:forSubview:` in one of the loads changed the others, or was lost. Each load has its own now, and starts with the classes the markup has, not those an earlier one was left with. Test load-twice.
+- **Changed:** `+[TRLoader instantiateTemplate:ofDocument:owner:error:]` on a document loaded several times uses the first load's bound classes and values. It used the last one's.
+- **Fixed:** a change of a bound class or value, or of a class from code, left what's shown outside the page's own views in its old style: the content of a `<popover>`, `<preview>`, `<dialog>` or `<toast>`, a `<window-header>`'s items and a split's hidden pane. An open pop-over fits its new content. Test hosted-restyle.
 - **Faster:** an `<each>` whose items change order, or get one more, takes time by their number, not its square: about 7 ms for 2,000 rows (190 before). Test each-order.
 
 ## 0.14.2 (unreleased)

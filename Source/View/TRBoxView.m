@@ -746,6 +746,17 @@ NSInteger TRFontManagerWeightForCSS(NSString *w)
   return scale[MIN(9, (n + 50) / 100)];
 }
 
+CGFloat TRFontSizeFor(NSString *v, CGFloat inherited)
+{
+  v = [[v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+  double n = [v doubleValue];
+  if (n <= 0) return inherited;   /* a keyword, or nothing */
+  if ([v hasSuffix: @"%"]) return n * inherited / 100;
+  if ([v hasSuffix: @"rem"]) return n * [NSFont systemFontSize];
+  if ([v hasSuffix: @"em"]) return n * inherited;
+  return n;
+}
+
 NSFont *TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weight)
 {
   if ([list length] == 0) return nil;
@@ -1184,7 +1195,7 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       v = decls[@"font-size"];
       /* Size and weight not named come from the control's own font, not
          from what an earlier style made it (bold stays after unread). */
-      CGFloat size = v ? [v doubleValue] : [font pointSize];
+      CGFloat size = v ? TRFontSizeFor(v, [font pointSize]) : [font pointSize];
       NSString *w = decls[@"font-weight"], *fs = decls[@"font-style"];
       BOOL bold = w ? ([w isEqualToString: @"bold"] || [w integerValue] >= 600)
                     : (([[NSFontManager sharedFontManager] traitsOfFont: font] & NSBoldFontMask) != 0);

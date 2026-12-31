@@ -12,6 +12,9 @@ TR_ASSUME_NONNULL_BEGIN
 /* The first face of a CSS font-family list that is installed (generic
    names included: monospace, system-ui, sans-serif); nil when none is.
    weight: CSS weight in GNUstep's 0-15 scale, or 0. */
+/* A CSS font-size in points: px and a plain number as they are, % and em
+   of the size the text has without it, rem of the system font's. */
+CGFloat TRFontSizeFor(NSString *v, CGFloat inherited);
 NSFont *_Nullable TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weight);
 
 TR_ASSUME_NONNULL_END

@@ -54,6 +54,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRTransition.m \
 	Source/View/TRPaintMotion.m \
 	Source/View/TRNamedMotion.m \
+	Source/View/TRLayoutAction.m \
 	Source/View/TRPaneSheet.m \
 	Source/View/TRSplitView.m \
 	Source/View/TRInspect.m \
@@ -387,6 +388,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/named-motion.m -o obj/gui-tests/named-motion $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/motion-tokens.m -o obj/gui-tests/motion-tokens $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/container-units.m -o obj/gui-tests/container-units $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/layout-action.m -o obj/gui-tests/layout-action $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icons.m -o obj/gui-tests/icons $(GUI_TEST_LIBS)
@@ -666,6 +668,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/container-units > obj/gui-tests/container-units.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/container-units.log; then echo "CQVIEW FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/container-units.log | grep -E "^FAIL|CQVIEW"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/layout-action > obj/gui-tests/layout-action.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/layout-action.log; then echo "LAYOUTACTION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/layout-action.log | grep -E "^FAIL|LAYOUTACTION"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/named-motion > obj/gui-tests/named-motion.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/named-motion.log; then echo "NAMEDMOTION FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/named-motion.log | grep -E "^FAIL|NAMEDMOTION"; \

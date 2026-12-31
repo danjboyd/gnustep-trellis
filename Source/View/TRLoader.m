@@ -26,6 +26,7 @@
 #import "TRPopover+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRBoxView+Internal.h"
+#import "TRLayoutAction.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
 #import "TRWindowHeader.h"
@@ -6768,6 +6769,24 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           if ([k isEqualToString: @"zoom-action"]) gb.zoomAction = gsel; else gb.panAction = gsel;
         }
       gb.gestureTarget = owner;
+    }
+
+  /* layout-action= (0.17), on any element. */
+  if (a[@"layout-action"])
+    {
+      NSString *la = a[@"layout-action"];
+      if (!TRActionAllowed(la))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"layout-action '%@' is not allowed here (allowed: %@)", la, TRAllowedActionList());
+          return nil;
+        }
+      if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(la)])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"layout-action '%@': %@ does not implement -%@",
+                                                la, NSStringFromClass([owner class]), la);
+          return nil;
+        }
+      TRLayoutActionSet(v, NSSelectorFromString(la), owner);
     }
 
   /* Bindings: recorded now, bound to the data context once loaded. */

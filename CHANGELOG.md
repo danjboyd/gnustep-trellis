@@ -6,6 +6,7 @@ version may change the API listed in docs/api.md, and says so here.
 ## Unreleased (0.17)
 
 - **Added:** container query units: `cqw`, `cqh`, `cqi`, `cqb`, `cqmin` and `cqmax` in any length, `calc()` and `clamp()` too. A container sized by its own content in them stops after 8 passes and is logged once. trellis-lint: `container-units`. docs/agents.md section 3. Tests container-units.
+- **Added:** `layout-action="chartPlaced:"` on any element: the owner hears when a layout gave it another frame. One message a turn, after the layout; an action that keeps changing its own frame ends after 4 rounds. trellis-lint checks the method with `--owner`. docs/agents.md section 5. Test layout-action.
 
 ## Unreleased (0.16)
 

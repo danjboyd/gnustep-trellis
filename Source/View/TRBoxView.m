@@ -14,6 +14,7 @@
 #import "TRTransition.h"
 #import "TRPaintMotion.h"
 #import "TRNamedMotion.h"
+#import "TRLayoutAction.h"
 #import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
@@ -4139,6 +4140,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
     }
   _glide = nil;
   _glideViews = nil;
+  if (gTRLayoutActions) TRLayoutActionPlaced(self, [self frame]);   /* the outermost, or a pane */
   if (_motions)
     {
       [self tr_stepPaintAt: TRAnimationNow() everything: YES];
@@ -4600,6 +4602,7 @@ static NSUInteger gTRAppliedStamp = 0;
                 }
             }
           [v setFrame: nf];
+          if (gTRLayoutActions) TRLayoutActionPlaced(v, nf);
           if ([v isKindOfClass: [NSTextField class]]) TRApplyDirectionalAlignment((NSTextField *)v, c, st);
           else if ([v isKindOfClass: [NSButton class]]) TRApplyDirectionalIcon((NSButton *)v, c);
           /* A textarea insets its text by its CSS padding (its frame,

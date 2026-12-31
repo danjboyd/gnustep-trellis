@@ -644,6 +644,18 @@ it a row. Lint reports this as `stretched`.
   action="filterChanged:">Waiting</button>`, not `<tag>` (a tag is a status
   label: no action, no focus). Read `[sender state]` in the action; the
   theme's pack draws a chip that is on (an accent pill under Adwaita).
+- **When a size or place changes: `layout-action=`** (since 0.17), on any
+  element: `<box id="chart" layout-action="chartPlaced:">`. The owner gets
+  the view when a layout gave it another frame in its parent, once at first,
+  and when it's shown again somewhere else. Not for scrolling, nor when its
+  parent moves as a whole. Reach for a `@container` rule or `cqi` first; this
+  is for what a stylesheet can't do (points of a chart, a thumbnail's size).
+  - It comes in the run loop after the layout, once a turn. What the action
+    changes is laid out before the next draw.
+  - While the view glides, `[sender frame]` is on its way; the final frame is
+    `[(TRBoxView *)[sender superview] nodeForSubview: sender].layoutFrame`.
+  - An action that keeps changing its own view's frame is sent 4 times, then
+    logged and left until something else changes the frame.
 - **Zoom and pan (a timeline):** `zoom-action=` and `pan-action=` on the
   row; give each child a `data-key`. The action gets a `TRGesture`: rebuild
   the children for the new range and lay out, with

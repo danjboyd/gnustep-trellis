@@ -27,6 +27,16 @@ TR_ASSUME_NONNULL_BEGIN
                                           validate:(BOOL)validate
                                         cascadeKey:(nullable NSString *)cascadeKey
                                              error:(NSError **)error;
+/* The document to build views from: itself the first time, then a copy
+   with the same rules and the elements as parsed. Bound classes and
+   values are kept on the elements, which rows built later see as their
+   ancestors, so two loads can't share them. */
+- (TRMarkupDocument *)tr_documentForLoad;
+/* An element of its own, in the same place, for a <nav-page> that can be
+   open more than once; and when that's gone, what's kept for it. */
+- (TRMarkupElement *)tr_copyForPage:(TRMarkupElement *)element;
+- (void)tr_forgetCopy:(TRMarkupElement *)copy;
+- (nullable TRMarkupDocument *)tr_loadedFrom;   /* the one a copy is of */
 @end
 
 /* Classes set from code (0.14, -[TRBoxView setTrellisClass:...]). */
@@ -54,6 +64,8 @@ TR_ASSUME_NONNULL_BEGIN
 /* The states its rules' :state(name) selectors name, as @[name, @line]
    in rule order (0.15; Trellis's own states left out): for the lint. */
 - (NSArray<NSArray *> *)tr_customStatesUsed;
+/* Its @keyframes: name -> @[ text (TRMotion.h), offset, @line ]. */
+- (NSDictionary<NSString *, NSArray *> *)tr_keyframes;
 /* Forget the custom properties worked out per element, after an
    element's classes changed. */
 - (void)tr_forgetCachedStyles;
@@ -74,6 +86,9 @@ TR_ASSUME_NONNULL_BEGIN
 - (BOOL)tr_usesProperty:(NSString *)name;
 @end
 
+/* var()s replaced from these properties; nil when one is missing. */
+NSString *_Nullable TRValueWithProperties(NSString *value, NSDictionary<NSString *, NSString *> *properties);
+
 /* bind-class= and bind-state= (0.15): "name: key.path; other: !path" as
    @[name, path, @negate] in order, or nil and why it doesn't parse.
    bind-var='s names are custom properties, and it has no !path. */
@@ -93,6 +108,29 @@ TR_EXTERN BOOL TRIsBindingPath(NSString *text);
    (0.15): the elements with a value, a plain key path, no bind= or
    format= beside it. */
 TR_EXTERN NSString * _Nullable TRBindValueProblem(TRMarkupElement *element);
+/* key= on a <button> (0.18): "s", "shift+s", "f5", "command+return".
+   The key equivalent (an upper-case letter with shift) and the modifiers;
+   nil and why when it isn't one. Command goes with everything but
+   return, escape and f1 to f12, which work alone. */
+typedef NS_OPTIONS(NSUInteger, TRKeyModifiers) {
+  TRKeyShift = 1, TRKeyAlt = 2, TRKeyCommand = 4
+};
+TR_EXTERN NSString * _Nullable TRParseKey(NSString *text, TRKeyModifiers * _Nullable modifiers, NSString * _Nullable * _Nullable why);
+/* What's wrong with an element's bind-focus= (0.18), or nil. */
+TR_EXTERN NSString * _Nullable TRBindFocusProblem(TRMarkupElement *e);
+/* What's wrong with an <outline>, or nil. */
+TR_EXTERN NSString * _Nullable TROutlineProblem(TRMarkupElement *e);
+/* ...or a <nav-stack> or <nav-page>. */
+TR_EXTERN NSString * _Nullable TRNavProblem(TRMarkupElement *e);
+/* position: sticky (0.19), on the root of a list's <template>: its items
+   are section headers. The other elements' styles refuse it. */
+@interface TRMarkupDocument (TRSticky)
+- (BOOL)tr_isSticky:(TRMarkupElement *)e;
+@end
+/* <menu> (0.18): what's wrong with one, or nil; and the one a menu=
+   names, in the element's own tree, else in the document. */
+TR_EXTERN NSString * _Nullable TRMenuProblem(TRMarkupElement *menu);
+TR_EXTERN TRMarkupElement * _Nullable TRMenuNamed(NSString *ident, TRMarkupElement *from, TRMarkupDocument * _Nullable document);
 #define TR_BIND_VAR_SHARED "bind-var= can't be used inside a component; put it on the element around the component's use, or in a <template>"
 /* <if>, <else> or <each> (0.15), and what's wrong with one, or nil. */
 TR_EXTERN BOOL TRIsRegionName(NSString *name);
@@ -111,7 +149,7 @@ TR_EXTERN NSString * _Nullable TRComponentStates(TRMarkupElement *component, NSA
 /* What a state starts as: its default's text (props put in), or nil for
    its type's own (no, 0, "", the first value, an empty list). */
 TR_EXTERN id _Nullable TRStateInitialValue(TRProp *prop, NSString * _Nullable text, NSString *name, NSString * _Nullable * _Nullable why);
-/* The states Trellis sets itself: hover, pressed, focus-within, checked. */
+/* The states Trellis sets itself: hover, pressed, focus, focus-within, checked. */
 TR_EXTERN NSSet<NSString *> *TRReservedStates(void);
 
 /* @layer defaults (0.14): YES when the active pack's kind for an

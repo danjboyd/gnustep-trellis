@@ -75,7 +75,11 @@
 
 - (void)setStyle:(TRStyle *)style
 {
+  TRStyle *old = _style;
   _style = [style copy];
+  if (_style->_written && (old->_cqWidth != _style->_cqWidth || old->_cqHeight != _style->_cqHeight))
+    [_style tr_resolveForContainerWidth: old->_cqWidth height: old->_cqHeight];
+  else if (_style->_written == nil) { _style->_cqWidth = old->_cqWidth; _style->_cqHeight = old->_cqHeight; }
   _style.owner = self;
   if (_conditions != nil)
     {
@@ -129,6 +133,7 @@
   if (old != nil) [old removeChild: child];
   [_children insertObject: child atIndex: index];
   child->_parent = self;
+  TRAnchorsMoved(child);
   [self markDirty];
 }
 
@@ -137,6 +142,14 @@
   if (child->_parent != self) return;
   [_children removeObjectIdenticalTo: child];
   child->_parent = nil;
+  [self markDirty];
+}
+
+- (void)tr_orderChildren:(NSArray<TRNode *> *)order
+{
+  NSAssert([order count] == [_children count], @"the same children in another order");
+  if ([_children isEqualToArray: order]) return;
+  [_children setArray: order];
   [self markDirty];
 }
 
@@ -170,6 +183,8 @@
   return _dirty;
 }
 
+static const int TRMaxPasses = 8;
+
 static void TRClearDirty(TRNode *n)
 {
   n->_dirty = NO;
@@ -186,11 +201,18 @@ static void TRClearDirty(TRNode *n)
   TR_TRACE_BEGIN("Engine", trace);
   TRBeginLayoutStamp();
   /* Container queries can change styles, which changes sizes: iterate
-     until stable (in practice one or two passes). */
-  for (int pass = 0; pass < 4; pass++)
+     until stable (in practice one or two passes; a container sized in
+     its own container's units takes one more, and so on inwards). One
+     that takes its size from what's sized by it may never be: it starts
+     over each time, so that it ends the same and doesn't grow by the
+     layout. */
+  if (_cqUnsettled) TRRestartContainerUnits(self);
+  _cqUnsettled = NO;
+  for (int pass = 0; pass < TRMaxPasses; pass++)
     {
       [self _layoutOnceWithAvailableSize: available direction: direction];
-      if (!TRApplyContainerQueries(self)) break;
+      TRPlaceAnchored(self);
+      if (!TRApplyContainerQueries(self, pass == TRMaxPasses - 1)) break;
     }
   TRRoundTree(self, 0, 0, _pixelScale);
   TRClearDirty(self);

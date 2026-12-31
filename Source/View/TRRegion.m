@@ -225,12 +225,14 @@ static void TRRegionSoon(TRRegion *r)
   TRBoxView *box = _box;
   NSMutableArray *mine = [NSMutableArray array], *order = [NSMutableArray array];
   [self collectViews: mine built: NO];
+  NSHashTable *isMine = [NSHashTable hashTableWithOptions: NSPointerFunctionsObjectPointerPersonality];
+  for (NSView *v in mine) [isMine addObject: v];
   NSArray *now = [[box subviews] copy];
   NSMapTable *after = [NSMapTable strongToStrongObjectsMapTable];
   NSView *last = nil;
   for (NSView *v in now)
     {
-      if ([mine indexOfObjectIdenticalTo: v] != NSNotFound) { last = v; continue; }
+      if ([isMine containsObject: v]) { last = v; continue; }
       if (last == nil) { [order addObject: v]; continue; }
       NSMutableArray *a = [after objectForKey: last];
       if (a == nil) [after setObject: a = [NSMutableArray array] forKey: last];
@@ -466,3 +468,28 @@ static void TRClearOutletsIn(id owner, NSView *v)
   TRRegionUpdateEnd();
 }
 @end
+
+/* ---- Context menus ---- */
+
+static id TRKeyInSlots(TRSlotList *list, NSView *view)
+{
+  for (TRSlot *s in list->_slots)
+    for (TRRegionEntry *e in s->region != nil ? s->region->entries : @[])
+      {
+        id inner = TRKeyInSlots(e->content, view);
+        if (inner) return inner;
+        if (s->region->element.attributes[@"key"] == nil) continue;
+        NSMutableArray *views = [NSMutableArray array];
+        [e->content collectViews: views built: NO];
+        if ([views containsObject: view]) return e->key;
+      }
+  return nil;
+}
+
+id TREachKeyForView(NSView *view)
+{
+  NSView *box = [view superview];
+  TRSlotList *list = box ? TRBindingSlots(box) : nil;
+  if (list == nil && box != nil) list = TRBindingSlots([[box superview] superview]);   /* a <scroll>'s content box */
+  return list ? TRKeyInSlots(list, view) : nil;
+}

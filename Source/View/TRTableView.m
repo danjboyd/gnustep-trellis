@@ -1,6 +1,6 @@
 /* TRTableView.m - <table>: a header row and a TRVirtualBox of rows. */
 
-#import "TRTableView.h"
+#import "TRTableView+Internal.h"
 #import "TRVirtualBox.h"
 #import "TRLoader.h"
 #import "TRBinding.h"
@@ -21,19 +21,6 @@ static NSString *const kTRRowStyle = @"flex-direction: row; align-items: center;
 
 @class TRTableView;
 
-/* A row: its cells, one per column. A click selects it (the labels in it
-   pass mouse-downs up). */
-@interface TRTableRowView : TRBoxView
-{
-@public
-  __weak TRTableView *table;
-  NSMutableArray<NSView *> *cells;   /* each cell's content */
-  BOOL selected, focused, multiple;
-  int joins;                         /* 1: selected row above, 2: below */
-  NSUInteger widthGeneration;        /* the column widths its cells have */
-}
-@end
-
 /* The header row: a drag at the edge between two header cells resizes
    the columns. */
 @interface TRTableHeaderView : TRBoxView
@@ -43,7 +30,7 @@ static NSString *const kTRRowStyle = @"flex-direction: row; align-items: center;
 }
 @end
 
-@interface TRTableView () <TRVirtualDataSource>
+@interface TRTableView ()
 - (void)rowView:(TRTableRowView *)row clicked:(NSEvent *)event;
 - (NSInteger)tr_edgeAtPoint:(NSPoint)p inHeader:(NSView *)header;
 - (void)tr_dragEdge:(NSInteger)edge withEvent:(NSEvent *)event;
@@ -181,10 +168,9 @@ static NSString *TRCellStyle(TRTableColumn *c)
              tooltip and the accessible name. */
           TRIconImageView *ic = [[TRIconImageView alloc] initWithFrame: NSMakeRect(0, 0, 14, 14)];
           ic.iconName = c.iconName;
-          [ic setToolTip: c.title];
           ic.tr_accessibilityLabel = c.title;
           [hc addSubview: ic style: @"width: 14px; height: 14px; flex-shrink: 0"];
-          [hc setToolTip: c.title];
+          hc.tr_toolTip = c.title;
           t = nil;
         }
       [t setFont: [NSFont boldSystemFontOfSize: [NSFont smallSystemFontSize]]];
@@ -202,7 +188,7 @@ static NSString *TRCellStyle(TRTableColumn *c)
           __weak TRTableView *weakSelf = self;
           NSString *ident = c.identifier;
           [hc tr_setClickTarget: nil handler: ^{ [weakSelf tr_headerClicked: ident]; }];
-          if ([c.iconName length] == 0) [hc setToolTip: [NSString stringWithFormat: @"Sort by %@", c.title]];
+          if ([c.iconName length] == 0) hc.tr_toolTip = [NSString stringWithFormat: @"Sort by %@", c.title];
         }
       [_header addSubview: hc style: nil];
     }
@@ -380,29 +366,30 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   return nil;
 }
 
-- (void)tr_rearrange
+- (NSArray *)tr_arrange
 {
   TRTableColumn *c = _sortColumn ? [self tr_column: _sortColumn] : nil;
-  if (c == nil || [c.sortKey length] == 0 || _sortsInApp)
-    _arranged = _items;
-  else
-    {
-      /* Stable: equal values keep the app's order. */
-      NSMutableArray *idx = [NSMutableArray arrayWithCapacity: [_items count]];
-      for (NSUInteger i = 0; i < [_items count]; i++) [idx addObject: @(i)];
-      NSString *key = c.sortKey;
-      BOOL asc = _sortAscending;
-      NSArray *items = _items;
-      [idx sortUsingComparator: ^NSComparisonResult (NSNumber *x, NSNumber *y) {
-        NSComparisonResult r = TRCompareValues(TRTableValue(items[[x unsignedIntegerValue]], key),
-                                               TRTableValue(items[[y unsignedIntegerValue]], key));
-        if (!asc) r = -r;
-        return r != NSOrderedSame ? r : [x compare: y];
-      }];
-      NSMutableArray *out = [NSMutableArray arrayWithCapacity: [idx count]];
-      for (NSNumber *n in idx) [out addObject: items[[n unsignedIntegerValue]]];
-      _arranged = out;
-    }
+  if (c == nil || [c.sortKey length] == 0 || _sortsInApp) return _items;
+  /* Stable: equal values keep the app's order. */
+  NSMutableArray *idx = [NSMutableArray arrayWithCapacity: [_items count]];
+  for (NSUInteger i = 0; i < [_items count]; i++) [idx addObject: @(i)];
+  NSString *key = c.sortKey;
+  BOOL asc = _sortAscending;
+  NSArray *items = _items;
+  [idx sortUsingComparator: ^NSComparisonResult (NSNumber *x, NSNumber *y) {
+    NSComparisonResult r = TRCompareValues(TRTableValue(items[[x unsignedIntegerValue]], key),
+                                           TRTableValue(items[[y unsignedIntegerValue]], key));
+    if (!asc) r = -r;
+    return r != NSOrderedSame ? r : [x compare: y];
+  }];
+  NSMutableArray *out = [NSMutableArray arrayWithCapacity: [idx count]];
+  for (NSNumber *n in idx) [out addObject: items[[n unsignedIntegerValue]]];
+  return out;
+}
+
+- (void)tr_rearrange
+{
+  _arranged = [self tr_arrange];
   /* Selected items that went away are no longer selected. */
   if ([_selection count])
     {
@@ -496,6 +483,14 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 }
 
 - (id)focusedKey { return _focusKey; }
+
+/* The row the keyboard is on, for its context menu (TRContextMenu.m). */
+- (NSView *)tr_keyboardRowView
+{
+  NSInteger r = [self tr_rowOfKey: _focusKey];
+  if (r == NSNotFound) r = [self selectedRow];
+  return r == NSNotFound ? nil : [self.bodyView viewForItemAtIndex: r];
+}
 
 - (NSArray *)selectedKeys
 {

@@ -291,6 +291,7 @@ check:: all
 	@$(LINT) Examples/TrellisDemo/Dashboard.trellis --owner Examples/TrellisDemo/DashboardController.h
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH Tests/Markup/run.sh
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH scripts/check-parity-doc.sh
+	@scripts/check-sources.sh
 	@if [ -d Tests/Conformance/cases ] && [ -n "$$(ls -A Tests/Conformance/cases 2>/dev/null)" ]; then \
 	  echo "== conformance (report only; does not fail the build)"; \
 	  $(CASE_RUNNER) Tests/Conformance/cases | $(CONF_SUMMARY) || true; \

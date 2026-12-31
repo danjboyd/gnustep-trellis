@@ -69,7 +69,7 @@ static void Key(NSString *c, NSEventModifierFlags m)
 {
   [gWin sendEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: m timestamp: 0
                                 windowNumber: [gWin windowNumber] context: nil characters: c charactersIgnoringModifiers: c
-                                   isARepeat: NO keyCode: 0]];
+                                   isARepeat: NO keyCode: [c isEqual: @"x"] ? 7 : 48]];   /* x, Tab */
   [[NSNotificationCenter defaultCenter] postNotificationName: NSWindowDidUpdateNotification object: gWin];
 }
 /* How often any node's state was set, or looked at. */

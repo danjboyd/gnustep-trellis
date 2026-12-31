@@ -46,6 +46,10 @@ static NSUInteger gTrackedCount;             /* ever: more to look at when it gr
 static NSHashTable<TRFocusBinding *> *gBindings;
 static NSMapTable<NSWindow *, TRWindowFocus *> *gFocus;
 
+@interface TRFocusObserver : NSObject
+@end
+static TRFocusObserver *gObserver;
+
 /* The view with the keyboard: for a field being edited the field, not the
    window's one editor, which the fields share. */
 static NSView *TRFocusView(NSWindow *w)
@@ -67,7 +71,13 @@ static void TRFocusUpdate(NSWindow *w)
   BOOL moved = f == nil || f->some != (v != nil) || f->view != v;
   if (moved || f->tracked != gTrackedCount)
     {
-      if (f == nil) [gFocus setObject: f = [TRWindowFocus new] forKey: w];
+      if (f == nil)
+        {
+          [gFocus setObject: f = [TRWindowFocus new] forKey: w];
+#ifndef GNUSTEP
+          [w addObserver: gObserver forKeyPath: @"firstResponder" options: 0 context: NULL];
+#endif
+        }
       f->view = v;
       f->some = v != nil;
       f->tracked = gTrackedCount;
@@ -97,22 +107,28 @@ static void TRFocusUpdate(NSWindow *w)
     }
 }
 
-@interface TRFocusObserver : NSObject
-@end
 @implementation TRFocusObserver
 - (void)windowDidUpdate:(NSNotification *)note { TRFocusUpdate([note object]); }
+#ifndef GNUSTEP
+/* A move made by code, which no event follows. gnustep-gui's comes from
+   -makeFirstResponder: (TRLoader.m). */
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)window change:(NSDictionary *)change context:(void *)context
+{
+  (void)path; (void)change; (void)context;
+  TRFocusSoon(window);
+}
+#endif
 @end
 
 static void TRFocusWatch(void)
 {
-  static TRFocusObserver *observer;
-  if (observer != nil) return;
+  if (gObserver != nil) return;
   gTRFocusWatched = YES;
   gTracked = [NSHashTable weakObjectsHashTable];
   gBindings = [NSHashTable weakObjectsHashTable];
   gFocus = [NSMapTable weakToStrongObjectsMapTable];
-  observer = [TRFocusObserver new];
-  [[NSNotificationCenter defaultCenter] addObserver: observer selector: @selector(windowDidUpdate:)
+  gObserver = [TRFocusObserver new];
+  [[NSNotificationCenter defaultCenter] addObserver: gObserver selector: @selector(windowDidUpdate:)
                                                name: NSWindowDidUpdateNotification object: nil];
 }
 

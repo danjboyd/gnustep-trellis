@@ -4425,6 +4425,7 @@ void TRRefreshVeils(NSView *v)
   if ([self window] != nil && _colourGeneration != gTRColourGeneration) TRRefreshColours(self);
   if ([self window] != nil) TRRefreshVeils(self);
   if ([self window] != nil) [self tr_syncDefaultButton];
+  if (gTRFocusWatched && ![self isNestedBox]) TRFocusSoon([self window]);
   if ([self window] == nil) { [_named stop]; _named = nil; [_givenRun left: self there: NO]; }
   if ([self window] != nil && gTRTransitionsSeen && ![self isNestedBox]) [self scheduleLayout];   /* its animations start */
 #ifdef GNUSTEP

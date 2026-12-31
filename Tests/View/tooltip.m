@@ -39,6 +39,38 @@ static void Expect(const char *what, BOOL ok)
 static TRBoxView *gRoot;
 static NSView *V(NSString *i) { return [TRLoader viewWithIdentifier: i inView: gRoot]; }
 
+#ifndef GNUSTEP
+/* AppKit doesn't tell a view's rects: what's added and removed is noted. */
+@interface Tip : NSObject
+{ @public NSRect rect; __weak id owner; void *data; }
+@end
+@implementation Tip
+@end
+static NSMapTable *gRects;   /* view -> tag -> Tip */
+static IMP gAdd, gRemove;
+static NSToolTipTag AddRect(NSView *self, SEL _cmd, NSRect r, id owner, void *data)
+{
+  NSToolTipTag tag = ((NSToolTipTag (*)(id, SEL, NSRect, id, void *))gAdd)(self, _cmd, r, owner, data);
+  NSMutableDictionary *d = [gRects objectForKey: self];
+  if (d == nil) [gRects setObject: d = [NSMutableDictionary dictionary] forKey: self];
+  Tip *t = [Tip new];
+  t->rect = r; t->owner = owner; t->data = data;
+  d[@(tag)] = t;
+  return tag;
+}
+static void RemoveRect(NSView *self, SEL _cmd, NSToolTipTag tag)
+{
+  ((void (*)(id, SEL, NSToolTipTag))gRemove)(self, _cmd, tag);
+  [(NSMutableDictionary *)[gRects objectForKey: self] removeObjectForKey: @(tag)];
+}
+static void NoteRects(void)
+{
+  gRects = [NSMapTable weakToStrongObjectsMapTable];
+  gAdd = method_setImplementation(class_getInstanceMethod([NSView class], @selector(addToolTipRect:owner:userData:)), (IMP)AddRect);
+  gRemove = method_setImplementation(class_getInstanceMethod([NSView class], @selector(removeToolTip:)), (IMP)RemoveRect);
+}
+#endif
+
 /* How many tooltip rects the view has, and whether one covers it all. */
 static int Rects(NSView *v, BOOL *covers)
 {
@@ -50,9 +82,8 @@ static int Rects(NSView *v, BOOL *covers)
     if ([NSStringFromClass([(id)r->owner class]) isEqual: @"GSToolTips"])
       { n++; if (NSEqualRects(r->rectangle, [v bounds])) *covers = YES; }
 #else
-  (void)v;
-  *covers = YES;
-  n = 1;
+  for (Tip *t in [(NSDictionary *)[gRects objectForKey: v] allValues])
+    { n++; if (NSEqualRects(t->rect, [v bounds])) *covers = YES; }
 #endif
   return n;
 }
@@ -78,7 +109,9 @@ static NSString *Shown(NSView *v)
       }
   return nil;
 #else
-  return v.tr_toolTip;
+  for (Tip *t in [(NSDictionary *)[gRects objectForKey: v] allValues])
+    return [t->owner view: v stringForToolTip: 0 point: NSZeroPoint userData: t->data];
+  return nil;
 #endif
 }
 
@@ -87,6 +120,9 @@ int main(void)
   @autoreleasepool
     {
       [NSApplication sharedApplication];
+#ifndef GNUSTEP
+      NoteRects();
+#endif
       Model *model = [Model new];
       model.status = @"Waiting for a review";
       NSMutableArray *rows = [NSMutableArray array];
@@ -132,7 +168,17 @@ int main(void)
       Expect("ten sizes later: one rect, over all of it", NSWidth([l bounds]) > 400 && One(l) && One(b) && One(gRoot));
       model.status = @"Merged";
       Expect("a new value shows, in the same rect", [Shown(l) isEqual: @"Merged"] && One(l));
+#ifndef GNUSTEP
+      Expect("macOS: it's the accessibility help, and stays in step", [[l accessibilityHelp] isEqual: @"Merged"]
+             && [[b accessibilityHelp] isEqual: @"Send it now"]);
+      [b setAccessibilityHelp: @"The app's own"];
+      b.tr_toolTip = @"Send it later";
+      Expect("macOS: ...but not over the app's own", [[b accessibilityHelp] isEqual: @"The app's own"]);
+#endif
       model.status = nil;
+#ifndef GNUSTEP
+      Expect("macOS: nil takes the help away", [[l accessibilityHelp] length] == 0);
+#endif
       Expect("nil takes it away", l.tr_toolTip == nil && None(l));
       model.status = @"";
       Expect("\"\" too", l.tr_toolTip == nil && None(l));

@@ -46,14 +46,30 @@ static Owner *gOwner;
 static TRBoxView *gRoot;
 static NSView *V(NSString *i) { return [TRLoader viewWithIdentifier: i inView: gRoot]; }
 
-/* What a menu a right click opened would show: caught, not shown (it
-   would track the mouse). */
+/* The menu a click opened. Under GNUstep it's caught, not shown (it
+   would track the mouse); on Cocoa it opens, and is closed at once. */
 static NSMenu *gShown;
+static int gOpened;
+#ifdef GNUSTEP
 static void Caught(id self, SEL _cmd, NSMenu *m, NSEvent *e, NSView *v)
 {
   (void)self; (void)_cmd; (void)e; (void)v;
   gShown = m;
+  gOpened++;
 }
+#else
+@interface Closer : NSObject
+@end
+@implementation Closer
+- (void)opened:(NSNotification *)n
+{
+  gShown = [n object];
+  gOpened++;
+  [gShown performSelector: @selector(cancelTrackingWithoutAnimation) withObject: nil afterDelay: 0
+                  inModes: @[ NSEventTrackingRunLoopMode, NSRunLoopCommonModes ]];
+}
+@end
+#endif
 
 static NSEvent *Mouse(NSEventType t, NSView *v, NSEventModifierFlags m)
 {
@@ -106,7 +122,13 @@ int main(void)
   @autoreleasepool
     {
       [NSApplication sharedApplication];
+#ifdef GNUSTEP
       method_setImplementation(class_getClassMethod([NSMenu class], @selector(popUpContextMenu:withEvent:forView:)), (IMP)Caught);
+#else
+      Closer *closer = [Closer new];
+      [[NSNotificationCenter defaultCenter] addObserver: closer selector: @selector(opened:)
+                                                   name: NSMenuDidBeginTrackingNotification object: nil];
+#endif
       gOwner = [Owner new];
       gOwner.sent = [NSMutableArray array];
       Model *model = [Model new];
@@ -209,6 +231,20 @@ int main(void)
       Key('\r', 0);
       Expect("the keyboard goes past what the owner turned off", [[gOwner.sent componentsJoinedByString: @","] isEqual: @"open all"]);
       gOwner.locked = NO;
+#else
+      gShown = nil;
+      gOpened = 0;
+      [NSApp postEvent: Mouse(NSLeftMouseUp, V(@"in"), NSEventModifierFlagControl) atStart: NO];
+      [gWin sendEvent: Mouse(NSLeftMouseDown, V(@"in"), NSEventModifierFlagControl)];
+      printf("     opened %d times: %s\n", gOpened, [Titles(gShown) UTF8String]);
+      Expect("macOS: a Ctrl-click opens it, once", gOpened == 1 && [Choose(gShown, 0) isEqual: @"open card-1"]);
+      [gWin makeFirstResponder: t];
+      [t clickRow: 1 count: 1];
+      gShown = nil;
+      gOpened = 0;
+      Key(NSF10FunctionKey, NSEventModifierFlagShift);
+      printf("     opened %d times: %s\n", gOpened, [Titles(gShown) UTF8String]);
+      Expect("macOS: Shift+F10 opens it, for the row with the keyboard", gOpened == 1 && [Choose(gShown, 2) isEqual: @"remove b"]);
 #endif
 
       Expect("no such menu", Says(@"<row menu=\"x\"/>", @"no <menu> here has that id"));

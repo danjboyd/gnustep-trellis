@@ -5,6 +5,8 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.18)
 
+- **Fixed:** on macOS, the library had no `TRPaneSheet`: Makefile.macos didn't list it. `make check` compares the two makefiles' sources now (scripts/check-sources.sh).
+- **Fixed:** on macOS, `:focus` and `bind-focus=` follow a move of the keyboard made by code at the end of the turn, as under GNUstep. Test focus.
 - **Added:** `:focus` and `:focus-within` at the end of a selector: the element with the keyboard, and those around it. `bind-focus="path"`: the model's value is the id of the element that has the keyboard; setting it moves the keyboard, and it follows the person. docs/agents.md, "Keyboard focus". Test focus.
 - **Changed:** `bind-focus` is an attribute every element takes now, and `focus` a state Trellis sets itself: an app with a prop `bind-focus`, or `bind-state="focus: ..."`, has to rename it.
 - **Added:** `tooltip="..."` and `bind-tooltip="path"` on any element; in code `tr_toolTip` (`trellisToolTip`) on any view. It covers the view whatever its size becomes: under gnustep-gui `-setToolTip:` covers only the size the view had when it was set. docs/agents.md, "Tooltips". Test tooltip.

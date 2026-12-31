@@ -21,6 +21,7 @@
 #import "TRIcon.h"
 #import "TRTextArea.h"
 #import "TRSwitch.h"
+#import "TRSecret.h"
 #import "TRValueControls.h"
 #import "TRDatePicker+Internal.h"
 #import "TRBackground.h"
@@ -6214,7 +6215,14 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
                                                 [TRFieldKinds() componentsJoinedByString: @" or "]);
           return nil;
         }
-      NSTextField *f = TRYes(a[@"secure"]) ? [[NSSecureTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
+      if (a[@"reveal"] && !TRYes(a[@"secure"]))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<field reveal=>: only with secure=\"yes\"");
+          return nil;
+        }
+      /* reveal="yes": a button in the field shows what's typed (TRSecret.h). */
+      Class secure = TRYes(a[@"reveal"]) ? [TRSecretField class] : [NSSecureTextField class];
+      NSTextField *f = TRYes(a[@"secure"]) ? [[secure alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]
                                           : [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
       /* kind="search": the toolkit's search field (the magnifier, a clear
          button; rounded on Cocoa, as the HIG asks, and as a GNUstep theme
@@ -7780,6 +7788,12 @@ void TRUpdateThemeTokens(void)
      defaults yields to the new pack's tokens. */
   [TRMarkupDocument setThemeTokenNames: [NSSet setWithArray: [packTokens allKeys]]];
   [TRMarkupDocument setBuiltinCustomProperties: t];
+}
+
++ (void)hideRevealedFields
+{
+  TRCheckMainThreadEntry("+[TRLoader hideRevealedFields]");
+  TRHideSecrets();
 }
 
 + (void)applyPendingBindings

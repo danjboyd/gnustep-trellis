@@ -113,7 +113,7 @@ later. 0.15 and later aren't released yet.
 | `ColorPicker` | `<color-well>` | `<color-well bind-value="tint" a11y-label="Tint"/>` | 0.20 |
 | `Toggle` | `<checkbox>`, `<switch>` in a `<switch-row>`, `<button checked=>` | `<switch-row title="Notify me" bind-value="notifies"><switch/></switch-row>` | 0.13 |
 | `Picker` | `<popup>`, `<segmented>`, `<radio>` | `<popup a11y-label="Colour" bind-value="draft.colour"><item value="r">Red</item><item value="g">Green</item></popup>` | 0.15 |
-| `TextField`, `SecureField`, `.searchable` | `<field>`, `secure="yes"`, `kind="search"` | `<field secure="yes" placeholder="Password"/>` | |
+| `TextField`, `SecureField`, `.searchable` | `<field>`, `secure="yes"` (since 0.22 with `reveal="yes"`), `kind="search"` | `<field secure="yes" reveal="yes" placeholder="Password"/>` | |
 | `TextEditor` | `<textarea>`; it grows with its text; `rich="yes"` for formatting | `<scroll style="max-height: 120px"><textarea rows="2" bind-value="draft.body" placeholder="Message"/></scroll>` | 0.13 |
 | Renaming in place | `editable="in-place"` | `<label kind="title" editable="in-place" action="renamed:">Parser</label>` | 0.13 |
 | Token fields | `<tokens>` | `<tokens bind-value="draft.to" placeholder="To"/>` | 0.13 |

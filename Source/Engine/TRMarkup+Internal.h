@@ -140,6 +140,12 @@ TR_EXTERN NSString * _Nullable TRSizeWindowProblem(TRMarkupElement *e);
 /* visible-margin="200px" (or 200) in points; NO if it isn't one. */
 TR_EXTERN BOOL TRVisibleMargin(NSString *text, double *margin);
 TR_EXTERN NSString * _Nullable TRDragProblem(TRMarkupElement *e);
+/* selection= and selection-action= on a <virtual> or a <row-list> (0.23). */
+TR_EXTERN NSString * _Nullable TRSelectionProblem(TRMarkupElement *e);
+/* A <list-row>, or something with one in it. */
+TR_EXTERN BOOL TRHoldsListRow(TRMarkupElement *e);
+/* The <list-row> is in a list with selection=. */
+TR_EXTERN BOOL TRInSelectingList(TRMarkupElement *row);
 /* Whether it can be pressed (0.21): action= or long-press-action= on a box,
    a label or an image, or <swipe-actions> in a box. And what's wrong with
    them, on any element. */

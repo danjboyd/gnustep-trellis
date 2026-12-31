@@ -7,6 +7,7 @@
 #if defined(GNUSTEP) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE 1   /* dladdr's Dl_info (TRStockSegmentDrawing) */
 #endif
+#import "TRListSelection+Internal.h"
 #import "TRLoader.h"
 #import "TRScrollMirror+Internal.h"
 #include "TRTrace.h"
@@ -5164,11 +5165,12 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
             }
           objc_setAssociatedObject(v, &kTRFormActionsKey, sorted, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-      if ([n isEqualToString: @"list-row"] && ([rp[@"action"] length] || [a[@"open-action"] length]) && [v isKindOfClass: [TRBoxView class]])
+      if ([n isEqualToString: @"list-row"] && ([rp[@"action"] length] || [a[@"open-action"] length] || TRInSelectingList(e)) && [v isKindOfClass: [TRBoxView class]])
         {
           /* action= (since 0.13): the whole row activates (AdwActionRow),
              with the row as the sender; controls in it keep their clicks.
-             open-action= (since 0.23): a double click or Return. */
+             open-action= (since 0.23): a double click or Return. In a list
+             with selection= a click selects it, whether or not it has either. */
           NSString *act = [rp[@"action"] length] ? rp[@"action"] : nil, *open = [a[@"open-action"] length] ? a[@"open-action"] : nil;
           if (act && !TROwnerHasAction(act, @"action", e, doc, owner, error)) return nil;
           if (open && !TROwnerHasAction(open, @"open-action", e, doc, owner, error)) return nil;
@@ -7269,6 +7271,20 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           [types removeObject: @""];
           TRDragSetDropTypes(v, types);
         }
+    }
+
+  /* selection= on a <virtual> or a <row-list> (0.23): TRListSelection.h. */
+  NSString *selects = TRSelectionProblem(e);
+  if (selects)
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", selects);
+      return nil;
+    }
+  if (([n isEqualToString: @"virtual"] || [n isEqualToString: @"row-list"]) && [a[@"selection"] length] && ![a[@"selection"] isEqualToString: @"none"])
+    {
+      NSString *act = [a[@"selection-action"] length] ? a[@"selection-action"] : nil;
+      if (act && !TROwnerHasAction(act, @"selection-action", e, doc, owner, error)) return nil;
+      TRListSelectionSet(v, [a[@"selection"] isEqualToString: @"multiple"], act ? NSSelectorFromString(act) : NULL, owner);
     }
 
   NSString *sizes = TRSizeWindowProblem(e);

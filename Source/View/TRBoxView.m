@@ -7,6 +7,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRListSelection+Internal.h"
 #import "TRWindowUnits.h"
 #import "TRBoxView.h"
 #import "TRBoxView+Internal.h"
@@ -2344,9 +2345,18 @@ static void TRRefreshColours(NSView *v)
 {
   void (^click)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
   void (^open)(void) = objc_getAssociatedObject(self, &kTROpenHandlerKey);
+  if (gTRListSelections && TRListSelectionClick(self, event)) return;
   NSInteger count = [event clickCount];
   if (open == nil || count < 2) { if (click) click(); }
   else if (count == 2) open();
+}
+
+/* As a click does without the mouse, or as opening does. */
+- (void)tr_press:(BOOL)opens
+{
+  void (^h)(void) = opens ? objc_getAssociatedObject(self, &kTROpenHandlerKey) : nil;
+  if (h == nil) h = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+  if (h) h();
 }
 
 /* A switch-row's click target: what -hitTest: hands on (below). */
@@ -2396,9 +2406,10 @@ static void TRRefreshColours(NSView *v)
 /* VoiceOver's press is a click, and Open is in its list of actions. */
 - (BOOL)accessibilityPerformPress
 {
-  void (^click)(void) = [self tr_opens] ? objc_getAssociatedObject(self, &kTRClickHandlerKey) : nil;
-  if (click == nil) return [super accessibilityPerformPress];
-  click();
+  BOOL selects = gTRListSelections && TRListSelectionHasRow(self);
+  if (!selects && ![self tr_opens]) return [super accessibilityPerformPress];
+  if (selects) TRListSelectionClick(self, nil);
+  [self tr_press: NO];
   return YES;
 }
 - (NSArray *)accessibilityCustomActions
@@ -2419,7 +2430,9 @@ static void TRRefreshColours(NSView *v)
 - (BOOL)acceptsFirstResponder { return [self tr_isKeyRow] || [super acceptsFirstResponder]; }
 - (BOOL)canBecomeKeyView
 {
-  if ([self tr_isKeyRow]) return ![self isHiddenOrHasHiddenAncestor] && [self window] != nil;
+  if ([self tr_isKeyRow])
+    return ![self isHiddenOrHasHiddenAncestor] && [self window] != nil
+        && !(gTRListSelections && TRListSelectionHasRow(self) && !TRListSelectionIsTabStop(self));
   return [super canBecomeKeyView];
 }
 void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
@@ -2429,6 +2442,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
 - (BOOL)becomeFirstResponder
 {
   BOOL ok = [super becomeFirstResponder];
+  if (ok && gTRListSelections) TRListSelectionFocused(self);
   if (ok && [self tr_isKeyRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
   return ok;
 }
@@ -2438,8 +2452,17 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
   if (ok && [self tr_isKeyRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
   return ok;
 }
+/* Select All, on a row of a list that selects several. */
+- (BOOL)respondsToSelector:(SEL)s
+{
+  if (sel_isEqual(s, @selector(selectAll:)) && [self methodForSelector: s] == [TRBoxView instanceMethodForSelector: s])
+    return gTRListSelections && TRListSelectionTakesAll(self);
+  return [super respondsToSelector: s];
+}
+- (void)selectAll:(id)sender { (void)sender; if (gTRListSelections && TRListSelectionTakesAll(self)) TRListSelectionAll(self); }
 - (void)keyDown:(NSEvent *)event
 {
+  if (gTRListSelections && TRListSelectionKey(self, event)) return;
   if ([self tr_isActionRow])
     {
       NSString *ch = [event charactersIgnoringModifiers];
@@ -2451,9 +2474,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
             {
               /* Space does what a click does; Return opens, where the row
                  has an open-action. */
-              void (^handler)(void) = c == ' ' ? nil : objc_getAssociatedObject(self, &kTROpenHandlerKey);
-              if (handler == nil) handler = objc_getAssociatedObject(self, &kTRClickHandlerKey);
-              if (handler) handler();
+              [self tr_press: c != ' '];
               return;
             }
         }

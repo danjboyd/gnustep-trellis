@@ -1,13 +1,15 @@
 #!/bin/bash
 # Each bad/*.trellis must fail trellis-lint with the message in its
-# "<!-- expect: ... -->" first line.
+# "<!-- expect: ... -->" first line. NAME.schema.json beside it is its
+# --schema.
 cd "$(dirname "$0")/../.."
 LINT="${LINT:-./obj/trellis-lint}"
 fail=0; n=0
 for f in Tests/Markup/bad/*.trellis; do
   n=$((n+1))
   want=$(sed -n '1s/.*expect: \(.*\) -->.*/\1/p' "$f")
-  out=$($LINT "$f" 2>&1)
+  schema="${f%.trellis}.schema.json"
+  if [ -f "$schema" ]; then out=$($LINT "$f" --schema "$schema" 2>&1); else out=$($LINT "$f" 2>&1); fi
   if [ $? -eq 0 ] || ! grep -qF -- "$want" <<<"$out"; then
     echo "FAIL $f: wanted '$want', got: $out"; fail=$((fail+1))
   fi

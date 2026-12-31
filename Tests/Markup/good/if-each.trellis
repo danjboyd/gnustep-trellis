@@ -1,0 +1,14 @@
+<column>
+  <if test="error"><label class="error" bind="error"/></if>
+  <!-- a comment may come between -->
+  <else><label>All sent</label></else>
+  <each items="rows" key="id">
+    <row class="r" bind-class="picked: picked"><field placeholder="Name" bind-value="name"/></row>
+  </each>
+  <virtual items="rows" template="t"><template id="t"><row class="r" bind-class="picked: picked"/></template></virtual>
+</column>
+<style>
+  .error { color: var(--tr-error); }
+  .r { padding: 4px; }
+  .r.picked { padding: 8px; }
+</style>

@@ -1,0 +1,2 @@
+<!-- expect: error [region] <if> needs test="key.path" -->
+<column><if><label>Offline</label></if></column>

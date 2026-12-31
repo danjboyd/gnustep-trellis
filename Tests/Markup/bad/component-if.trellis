@@ -1,0 +1,2 @@
+<!-- expect: error [region] <component name="if">: <if> is a built-in element since 0.15 -->
+<components><component name="if"><row/></component></components>

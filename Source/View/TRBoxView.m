@@ -3039,6 +3039,33 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
   [self scheduleLayout];
 }
 
+static NSInteger TRBoxOrder(id a, id b, void *order)
+{
+  NSUInteger i = [(__bridge NSArray *)order indexOfObjectIdenticalTo: a], j = [(__bridge NSArray *)order indexOfObjectIdenticalTo: b];
+  return i < j ? NSOrderedAscending : (i > j ? NSOrderedDescending : NSOrderedSame);
+}
+
+/* The same subviews in another order, none of them taken out (each keeps
+   the keyboard, its typed text and its node). */
+- (void)tr_orderSubviews:(NSArray<NSView *> *)order
+{
+  [self sortSubviewsUsingFunction: TRBoxOrder context: (__bridge void *)order];
+  NSUInteger at = 0;
+  for (NSView *v in order)
+    {
+      TRNode *n = [self nodeForSubview: v];
+      if (n == nil) continue;
+      if (_node.children[at] != n)
+        {
+          [_node removeChild: n];
+          [_node insertChild: n atIndex: at];
+        }
+      at++;
+    }
+  [self setNeedsDisplay: YES];
+  [self scheduleLayout];
+}
+
 /* Puts `view` where `old` is, on old's node: its place, style, conditions
    and hidden state stay (replaceBox's keep="yes"). Neither may be a
    TRBoxView, whose node is its own. */

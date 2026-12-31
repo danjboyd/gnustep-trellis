@@ -5,6 +5,7 @@
 */
 
 #import "TRElementSchema.h"
+#import "TRMarkup+Internal.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 /* ---- Props ---- */
@@ -276,7 +277,8 @@ static NSString *TROrList(NSArray *values)
     set = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"virtual", @"label", @"text",
                                  @"field", @"button", @"checkbox", @"radio", @"popup", @"image", @"slider",
                                  @"progress", @"separator", @"spacer", @"view", @"split", @"segmented",
-                                 @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button", @"canvas", @"table", @"rich-text", nil];
+                                 @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button", @"canvas", @"table", @"rich-text",
+                                 @"if", @"else", @"each", nil];
   });
   return set;
 }
@@ -509,7 +511,7 @@ static void TRCollectFindings(TRElementSchema *s, TRMarkupElement *e, TRMarkupDo
   /* Elements inside a view-building element that the view handles itself
      (rich-text runs, popup and segmented items, a virtual's templates). */
   BOOL handled = [inlineNames containsObject: n] || [n isEqualToString: @"item"] || [n isEqualToString: @"template"]
-                 || [n isEqualToString: @"fallback"];
+                 || [n isEqualToString: @"fallback"] || TRIsRegionName(n);
   if (!handled)
     {
       NSError *err = nil;

@@ -570,8 +570,8 @@ it a row. Lint reports this as `stretched`.
     `focus-within` and `checked` are Trellis's own. A state styles its own
     element, not what's inside it (`.a:state(x) .b` isn't supported).
   - `bind-class=` turns a class on and off, so descendant rules
-    (`.wide .inner`) follow. Inside a `<template>` or a component it's a
-    load error, because the copies share their classes.
+    (`.wide .inner`) follow. Each copy of a `<template>` has its own.
+    Inside a component it's a load error: every use shares its classes.
   - `bind-enabled="path"` enables a control, or every control in a
     container. A control is on only when every binding around it agrees;
     one that `disabled="yes"` or the app turned off stays off.
@@ -651,6 +651,54 @@ it a row. Lint reports this as `stretched`.
     A component's own rules don't see the page's properties.
   - For yes or no, use `bind-state=`: it's cheaper.
   - Lint: `binding`, and `var-unused` (no style here has `var(--name)`).
+
+- **Parts that come and go: `<if>`, `<else>`, `<each>`** (since 0.15).
+  Load with `TRLoadOptions.dataContext`; don't add and remove subviews
+  from code for this.
+
+  ```xml
+  <column class="mails">
+    <if test="error"><label class="error" bind="error"/></if>
+    <else><label>Up to date</label></else>
+    <each items="drafts" key="ident">
+      <row class="draft"><label bind="subject"/><field bind-value="note" placeholder="Note"/></row>
+    </each>
+  </column>
+  ```
+
+  - They have no view or box: what's inside is laid out directly in the
+    box around them (its gap, flex and grid), and selectors see through
+    them: `.mails > .draft`. `:first-child` and `:nth-child()` count the
+    views that are there now. They take no `class=`, `id=` or `style=`.
+  - `test=` is a key path or `!path`, true as for `bind-hidden=`.
+    `<else>` comes right after its `<if>` (a comment may come between).
+  - An `<if>`'s content is built when it's first needed and let go when
+    it isn't, with any text typed in it. To hide something and keep it,
+    use `bind-hidden=`. Outlets inside are set when it's built and set to
+    nil when it goes: expect nil. If the keyboard was in it, it goes to
+    the next key view.
+  - `<each>` has one copy of its content per item, whose bindings read the
+    item and follow it. `key=` names what tells items apart: a copy whose
+    key stays keeps its views, typed text and the keyboard, even when the
+    model hands over new objects or another order. Without `key=`, the
+    same object is the same item. Give every item its own key. Ids inside
+    aren't outlets: use bindings.
+  - Changes in one turn of the run loop make one update and one layout.
+    Change a list by setting it (or through `-mutableArrayValueForKey:`):
+    KVO doesn't see an array changed in place.
+  - They go directly in `<column>`, `<row>`, `<box>`, `<scroll>`,
+    `<popover>`, `<preview>` or each other, and work in a component and in
+    a `<virtual>`'s rows. Not as a component's own children (put a
+    `<column>` around), and not around `<item>`s.
+  - `<each>` builds a view for every item: for more than about a hundred,
+    use `<virtual>`.
+  - In a stylesheet with positional rules (`:first-child`), a change styles
+    the box's children again: they lose what
+    `-setStyleDeclarations:forSubview:` set on them.
+  - An error in the content (an unknown element, say) shows when it's
+    first built, in the log. Lint finds most of them: run it. Lint also has
+    `region` (misplaced or incomplete) and `each-key` (something to type in
+    without `key=`).
 
 - **Long lists and walls (hundreds of items or more): `<virtual>`.** Only
   the items on screen get views, so 10,000 rows cost what 30 do. Each

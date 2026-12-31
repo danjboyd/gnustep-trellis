@@ -92,7 +92,8 @@ static void Scrolled(BOOL inside)
   Expect("...one completion, waiting for both", calls == 0);
   [TRBoxView setAnimationTimeOverride: @101];
   [b stepLayoutAnimation];
-  Turn();
+  /* The other root goes by its own timer. */
+  for (int i = 0; i < 100 && calls == 0; i++) Turn();
   Turn();
   Expect("...then YES, once, with all of it there", calls == 1 && yes == 1);
   [from animate: @"1s linear" changes: ^{ Put(a, @"dim", NO); Put(out, @"dim", NO); } completion: ^(BOOL f) { calls++; yes += f; }];

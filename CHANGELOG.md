@@ -29,6 +29,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** each new value of a `min()`, `max()` or `clamp()` with a percentage (`width: min(50%, 301px)`, then `302px`, from code or `bind-var=`) was kept for good, and slowed the next one down: 9 µs for the first, 214 µs after 47,000. An expression now goes with the last style that has it. Test math-table.
 - **Fixed:** the caches of parsed styles, parsed stylesheets and tinted icons have a limit that holds: the last 512, 64 and 256. On GNUstep each different style set from code (`width: 301px`, then `302px`) was kept for good, about 2.2 KB each. Test recent-cache.
 - **Fixed:** trellis-gui-bench links on Windows (MinGW needs `-lpthread` for `clock_gettime`), and Trellis builds there without warnings: menu items are cast from the `id <NSMenuItem>` gnustep-gui gives, two sorts use a function (gnustep-base 1.32 marks the block ones as not portable), and what only Linux's notifications use is only built there. `+[TRNotifications post:clicked:]` no longer keeps a block it can't call on Windows.
+- **Fixed (aimanager-next, aimanager-next-windows, aimanager-hub-2):** `+replaceBox:withDocument:` carried text, focus and scroll positions over by id inside `keep="yes"` views too. With the same id in two of an application's own fields there, one field's text landed in the other and the keyboard went to the first. A kept view, moved across or parked, now keeps its own, and the keyboard returns to the very view that had it with the cursor where it was. Test swap.
 
 ## 0.14.1 (2026-12-30)
 

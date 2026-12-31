@@ -7693,8 +7693,14 @@ void TRUpdateThemeTokens(void)
 
 /* ---- Swap in place ---- */
 
-static void TRCollectState(NSView *v, NSMutableDictionary *state)
+/* moved: keep="yes" views, those the new tree takes over and those it leaves
+   parked. They stay the same views, so nothing of theirs is saved or put back: ids are only unique
+   within one document, and an application's own content in two kept views may
+   use the same ones (aimanager-next: what was typed in one chat's box was put
+   in another's). */
+static void TRCollectState(NSView *v, NSMutableDictionary *state, NSSet *moved)
 {
+  if ([moved containsObject: v]) return;
   NSString *ident = [v identifier];
   if ([ident length] && state[ident] == nil && !TRBindingIsBound(v))
     {
@@ -7732,7 +7738,7 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state)
         }
       if ([s count]) state[ident] = s;
     }
-  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRCollectState(c, state);
+  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRCollectState(c, state, moved);
 }
 
 /* The new version's markup states this control's value itself (checked=
@@ -7755,8 +7761,9 @@ static BOOL TRMarkupStatesValue(NSView *v)
   return NO;
 }
 
-static void TRRestoreState(NSView *v, NSDictionary *state)
+static void TRRestoreState(NSView *v, NSDictionary *state, NSSet *moved)
 {
+  if ([moved containsObject: v]) return;
   NSString *ident = [v identifier];
   NSDictionary *s = [ident length] && !TRBindingIsBound(v) && !TRMarkupStatesValue(v) ? state[ident] : nil;
   if (s)
@@ -7803,7 +7810,7 @@ static void TRRestoreState(NSView *v, NSDictionary *state)
           if (NSMaxRange(r) <= [s[@"textview"] length]) [(NSTextView *)v setSelectedRange: r];
         }
     }
-  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRRestoreState(c, state);
+  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRRestoreState(c, state, moved);
 }
 
 /* The view that has the keyboard focus in a window (a field, not its
@@ -7879,11 +7886,16 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
     }
 
   NSMutableDictionary *state = [NSMutableDictionary dictionary];
-  TRCollectState(old, state);
+  NSMutableSet *moved = [NSMutableSet set];
+  for (NSArray *pair in swaps) [moved addObject: pair[1]];
+  [moved addObjectsFromArray: [offer allValues]];   /* and those that wait, parked, for a version that has them */
+  TRCollectState(old, state, moved);
   NSWindow *win = [old window];
   NSRange sel = NSMakeRange(NSNotFound, 0);
   NSView *focused = win ? TRFocusedView(win, &sel) : nil;
   NSString *focusId = focused && TRViewIsInside(focused, old) ? [focused identifier] : nil;
+
+  for (NSView *kv in moved) if (focused && TRViewIsInside(focused, kv)) focusId = nil;   /* that very view or none, not another with its id */
 
   /* The live views move in now (out of the old tree, which is going). */
   NSView *keptFocus = nil;
@@ -7945,10 +7957,13 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
     [box setFrame: [old frame]];
   [box layoutTrellis];
 
-  TRRestoreState(box, state);
-  if (focusId && win)
+  TRRestoreState(box, state, moved);
+  BOOL inKept = keptFocus != nil && TRViewIsInside(keptFocus, box);
+  if (win && (focusId || inKept))
     {
-      NSView *nf = [TRLoader viewWithIdentifier: focusId inView: box];
+      /* Inside a kept view: the same view, moved. A field given the keyboard
+         selects all its text, so the caret goes back there too. */
+      NSView *nf = inKept ? keptFocus : [TRLoader viewWithIdentifier: focusId inView: box];
       if (nf && [nf acceptsFirstResponder] && [win makeFirstResponder: nf])
         {
           id fe = [win firstResponder];
@@ -7959,8 +7974,6 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
             }
         }
     }
-  else if (win && keptFocus && TRViewIsInside(keptFocus, box))
-    [win makeFirstResponder: keptFocus];   /* inside a kept view: the same view, moved */
   else if (win && focused && TRViewIsInside(focused, old))
     [win makeFirstResponder: box];   /* the focused view is gone: keep focus in the new tree */
   return box;

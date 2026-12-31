@@ -106,6 +106,14 @@ static NSString *Shown(NSView *v)
   return t ? [t->owner view: v stringForToolTip: t->tag point: NSZeroPoint userData: NULL] : nil;
 }
 
+#ifdef GNUSTEP
+static void Move(NSWindow *w, NSPoint to)
+{
+  [w sendEvent: [NSEvent mouseEventWithType: NSMouseMoved location: to modifierFlags: 0 timestamp: 0 windowNumber: [w windowNumber]
+                                    context: nil eventNumber: 0 clickCount: 0 pressure: 0]];
+}
+#endif
+
 int main(void)
 {
   @autoreleasepool
@@ -202,15 +210,21 @@ int main(void)
       [gRoot layoutTrellis];
       [w setAcceptsMouseMovedEvents: YES];
       NSRect card = [V(@"c") convertRect: [V(@"c") bounds] toView: nil];
-      for (int i = 0; i < 2; i++)
-        [w sendEvent: [NSEvent mouseEventWithType: NSMouseMoved location: NSMakePoint(NSMidX(card), i ? NSMidY(card) : NSMinY(card) - 3)
-                                    modifierFlags: 0 timestamp: 0 windowNumber: [w windowNumber] context: nil
-                                      eventNumber: 0 clickCount: 0 pressure: 0]];
+      Move(w, NSMakePoint(NSMidX(card), NSMinY(card) - 3));
+      Move(w, NSMakePoint(NSMidX(card), NSMidY(card)));
       [gRoot setFrame: NSMakeRect(0, 0, 300, 300)];
       [gRoot layoutTrellis];
       Expect("resized as a tooltip is about to show: none for now", None(l));
       [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 2.5]];
       Expect("...and there again soon after", One(l) && One(b) && One(gRoot));
+      /* The pointer leaves, so the tooltip goes before its window does:
+         some themes and builds of gnustep-gui make it the window's child,
+         and it outlives the window. */
+      Move(w, NSMakePoint(-20, -20));
+      [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.1]];
+      int up = 0;
+      for (NSWindow *x in [NSApp windows]) if ([x isVisible] && [NSStringFromClass([x class]) isEqual: @"GSTTPanel"]) up++;
+      Expect("the pointer leaves: no tooltip shows", up == 0);
 #endif
       [w close];
       printf("TOOLTIP %s\n", gFail ? "FAIL" : "OK");

@@ -78,6 +78,10 @@ Since 0.4, rich text in `<label>` and `<text>`: `<b>`,
 (see agents.md section 2). Since 0.12, `<span>`, whose style sets
 `color`, `font-weight` or `font-style` on its part of the text.
 
+Since 0.16, `transition` with `transition-property`, `-duration`,
+`-timing-function` and `-delay` (see agents.md section 3), and
+`color(srgb r g b / a)`.
+
 Since 0.4, `-tr-layout-transition: <time> [ease-out |
 linear | ease-in-out] | none` on a box (see agents.md section 3).
 

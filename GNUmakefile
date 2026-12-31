@@ -38,7 +38,8 @@ libTrellisEngine_OBJC_FILES = \
 	Source/Engine/TRGrid.m \
 	Source/Engine/TRVirtualLayout.m \
 	Source/Engine/TRTrace.m \
-	Source/Engine/TRElementSchema.m
+	Source/Engine/TRElementSchema.m \
+	Source/Engine/TRMotion.m
 libTrellisEngine_HEADER_FILES_DIR = Source/Engine
 libTrellisEngine_HEADER_FILES_INSTALL_DIR = Trellis
 libTrellisEngine_HEADER_FILES = TRDefines.h TRTypes.h TRStyle.h TRNode.h TRLint.h TRMarkup.h TRVirtualLayout.h TRElementSchema.h TrellisEngine.h
@@ -51,6 +52,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRVirtualBox.m \
 	Source/View/TRCanvasView.m \
 	Source/View/TRTransition.m \
+	Source/View/TRPaintMotion.m \
 	Source/View/TRPaneSheet.m \
 	Source/View/TRSplitView.m \
 	Source/View/TRInspect.m \
@@ -374,6 +376,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/if-each.m -o obj/gui-tests/if-each $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/coalesce.m -o obj/gui-tests/coalesce $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/component-state.m -o obj/gui-tests/component-state $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transition.m -o obj/gui-tests/transition $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icons.m -o obj/gui-tests/icons $(GUI_TEST_LIBS)
@@ -641,6 +644,12 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/component-state > obj/gui-tests/component-state.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/component-state.log; then echo "COMPONENTSTATE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/component-state.log | grep -E "^FAIL|COMPONENTSTATE"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/transition > obj/gui-tests/transition.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/transition.log; then echo "CSSTRANSITION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/transition.log | grep -E "^FAIL|CSSTRANSITION"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/transition -GSScaleFactor 1.5 > obj/gui-tests/transition-15x.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/transition-15x.log; then echo "CSSTRANSITION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/transition-15x.log | grep -E "^FAIL|CSSTRANSITION"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/swap > obj/gui-tests/swap.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/swap.log; then echo "SWAP FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/swap.log | grep -E "^FAIL|SWAP"; \

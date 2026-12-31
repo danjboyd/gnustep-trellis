@@ -14,4 +14,16 @@ TR_ASSUME_NONNULL_BEGIN
    weight: CSS weight in GNUstep's 0-15 scale, or 0. */
 NSFont *_Nullable TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weight);
 
+@interface TRBoxView (TRTransitions)
+/* The next layout of this tree shows each style at once: its row was
+   filled for another item. */
+- (void)tr_jumpNextTransitions;
+/* For tests: the views whose colours and the like are on their way, and
+   whether the tree has a timer going. */
+- (NSUInteger)tr_paintMotionCount;
+- (BOOL)tr_animationTimerArmed;
+/* The declarations the box is painted with now. */
+- (NSDictionary<NSString *, NSString *> *)tr_paint;
+@end
+
 TR_ASSUME_NONNULL_END

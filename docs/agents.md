@@ -309,6 +309,37 @@ font has one (nothing otherwise); in runs it slants if there is none.
   When the app rebuilds a box's children (new views), a child with the
   same `data-key="..."` as one it replaced glides from where that one was
   (since 0.13); others just appear.
+- **Transitions: `transition`** (since 0.16), as in CSS:
+
+  ```css
+  .card { background: Canvas; transition: background-color 150ms, width 200ms ease-out; }
+  .card:hover { background: -tr-hover-fill; }
+  ```
+
+  - Painted from one value to the next: `background-color` (or
+    `background`), `color`, `border-color` and its sides, `outline-color`,
+    `opacity`, `border-radius` and its corners. It doesn't matter what
+    changed the style: a class, `:hover`, `:state()`, a container query, code.
+  - `width`, `height`, their `min-` and `max-`, `margin`, `padding`,
+    `border-width`, `gap`, `flex-basis`, `inset` and the like: the box glides
+    to its new frame, with what moves beside it. **Unlike a browser,** its
+    content is laid out once, at the final size, not at every step.
+  - Curves: `ease` (when none is named), `linear`, `ease-in`, `ease-out`,
+    `ease-in-out`, `cubic-bezier()`. A second time is the delay. `all` works.
+  - Turned back halfway (the pointer leaves), it starts from where it is and
+    takes only as long as it had come.
+  - Nothing moves at the first layout, when a view is shown, in a
+    `<virtual>`'s row filled for another item, under reduced motion, and,
+    for glides, while the window is resized.
+  - Put `color`'s on the element with the text: a label that inherits its
+    colour changes at once.
+  - With `-tr-layout-transition` in the same place, a glide `transition` asks
+    for uses `transition`'s time and curve. `-tr-layout-transition` is for
+    layouts that change without a style of their own changing (an item added,
+    a text that grew).
+  - On GNUstep a box's `opacity` is a veil in the colour behind it, so a fade
+    over a picture isn't exact.
+  - Lint: `transition` for a property with no values between.
 - **Colours: use system colours,** so the UI follows Light/Dark on macOS
   and the GNUstep theme (Adwaita light or dark, Gumdrop). Use `Canvas` with
   `CanvasText` for a content background and its text,

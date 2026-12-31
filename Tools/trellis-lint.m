@@ -15,6 +15,7 @@
 */
 
 #import <Foundation/Foundation.h>
+#import "TRMotion.h"
 #import "TRArguments.h"
 #import "TRLint.h"
 #import "TRMarkup.h"
@@ -524,8 +525,20 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
         if ([unsupported containsObject: k] || ([k isEqualToString: @"box-shadow"] && ![boxes containsObject: e.name])
             || ([k isEqualToString: @"z-index"] && !canvasChild))
           [found addObject: k];
-      if ([found count] == 0) continue;
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      NSMutableDictionary *moves = [TRAllDecls(doc, e) mutableCopy];
+      if (moves[@"transition"])
+        {
+          NSMutableDictionary *l = [(TRTransitionLonghands(moves[@"transition"]) ?: @{}) mutableCopy];
+          [l addEntriesFromDictionary: moves];
+          moves = l;
+        }
+      for (TRTransitionItem *it in TRTransitionItems(moves))
+        if (![it->property isEqualToString: @"all"] && TRMotionKindOf(it->property) == TRMotionNone)
+          TRReport(where, @"warning", @"transition", [NSString stringWithFormat:
+            @"<%@> transition: %@ changes at once: colours, opacity, border-radius, sizes, margins, padding, gaps and insets have values between",
+            e.name, it->property]);
+      if ([found count] == 0) continue;
       TRReport(where, @"warning", @"unsupported", [NSString stringWithFormat:
         @"<%@> %@ %@ accepted but not applied by Trellis yet: %@ no effect", e.name,
         [found componentsJoinedByString: @", "], [found count] > 1 ? @"are" : @"is",

@@ -38,6 +38,7 @@ typedef struct {
   TRValue border[4];            /* border widths; auto is treated as 0 */
   TRValue inset[4];             /* left/top/right/bottom */
   TRValue rowGap, columnGap;
+  BOOL rowGapSet, columnGapSet;  /* else normal: a subgrid takes its parent's */
   NSInteger order;
   /* Grid */
   TRAlign justifyItems;         /* normal = stretch */
@@ -65,8 +66,31 @@ TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
   NSArray<NSArray<NSString *> *> *_Nullable _gridTemplateAreas;   /* rows of cell names; "." = empty */
   NSString *_Nullable _gridRowStart, *_Nullable _gridRowEnd;
   NSString *_Nullable _gridColumnStart, *_Nullable _gridColumnEnd;
+  /* cqw and its kin (0.17): the declarations as written, @[property,
+     value], from the first that has one on, and the container's content
+     size their px are for now. nil: no such unit. */
+  NSMutableArray<NSArray *> *_Nullable _written;
+  TRFloat _cqWidth, _cqHeight;
+  /* anchor-name, position-anchor, position-area, position-try-fallbacks,
+     and the insets and sizes with anchor() or anchor-size() in them, as
+     written (0.17, TRAnchor.m); those are auto in _s. nil: none. */
+  NSDictionary<NSString *, NSString *> *_Nullable _anchor;
 }
+/* Those declarations again, for another container's size. */
+- (void)tr_resolveForContainerWidth:(TRFloat)width height:(TRFloat)height;
+- (void)tr_shareDeclarationsOf:(TRStyle *)s;
 @end
+
+/* TRAnchor.m: 1 taken, 0 not valid, -1 not one of its declarations. */
+TR_EXTERN int TRSetAnchorDeclaration(NSString *p, NSString *v, NSDictionary *_Nullable *_Nonnull anchor);
+TR_EXTERN BOOL TRHasAnchors(NSString *v);
+/* A length, %, or function of them worked out for this 100%. */
+TR_EXTERN BOOL TRLengthNow(NSString *text, TRFloat whole, TRFloat *out);
+
+/* min() and the like of px and % held now, by all styles (for tests). */
+TR_EXTERN int TRMathSlotsInUse(void);
+/* ...and the texts they're looked up by: as many. */
+TR_EXTERN int TRMathTextsKnown(void);
 
 TR_ASSUME_NONNULL_END
 

@@ -33,12 +33,15 @@ libTrellisEngine_OBJC_FILES = \
 	Source/Engine/TRNode.m \
 	Source/Engine/TRLayout.m \
 	Source/Engine/TRContainerQuery.m \
+	Source/Engine/TRAnchor.m \
+	Source/Engine/TRRecentCache.m \
 	Source/Engine/TRLint.m \
 	Source/Engine/TRMarkup.m \
 	Source/Engine/TRGrid.m \
 	Source/Engine/TRVirtualLayout.m \
 	Source/Engine/TRTrace.m \
-	Source/Engine/TRElementSchema.m
+	Source/Engine/TRElementSchema.m \
+	Source/Engine/TRMotion.m
 libTrellisEngine_HEADER_FILES_DIR = Source/Engine
 libTrellisEngine_HEADER_FILES_INSTALL_DIR = Trellis
 libTrellisEngine_HEADER_FILES = TRDefines.h TRTypes.h TRStyle.h TRNode.h TRLint.h TRMarkup.h TRVirtualLayout.h TRElementSchema.h TrellisEngine.h
@@ -51,6 +54,10 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRVirtualBox.m \
 	Source/View/TRCanvasView.m \
 	Source/View/TRTransition.m \
+	Source/View/TRPaintMotion.m \
+	Source/View/TRNamedMotion.m \
+	Source/View/TRLayoutAction.m \
+	Source/View/TRScrolling.m \
 	Source/View/TRPaneSheet.m \
 	Source/View/TRSplitView.m \
 	Source/View/TRInspect.m \
@@ -78,7 +85,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRTabView.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h TRScrolling.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -237,6 +244,26 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/math-functions.m \
 	  -o obj/math-functions -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/math-functions
+	@echo "== container query units"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/container-units.m \
+	  -o obj/container-units -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/container-units
+	@echo "== subgrid"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/subgrid.m \
+	  -o obj/subgrid -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/subgrid
+	@echo "== anchor positioning"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/anchor.m \
+	  -o obj/anchor -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/anchor
+	@echo "== min() and the like: kept while a style has them"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/math-table.m \
+	  -o obj/math-table -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/math-table
+	@echo "== the caches have a limit"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/recent-cache.m \
+	  -o obj/recent-cache -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/recent-cache
 	@echo "== pixel-grid rounding stays inside the root's real bounds"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/round-within.m \
 	  -o obj/round-within -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
@@ -260,6 +287,7 @@ check:: all
 	@$(LINT) Examples/TrellisDemo/Settings.trellis --owner Examples/TrellisDemo/SettingsController.h
 	@$(LINT) Examples/TrellisDemo/Dashboard.trellis --owner Examples/TrellisDemo/DashboardController.h
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH Tests/Markup/run.sh
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH scripts/check-parity-doc.sh
 	@if [ -d Tests/Conformance/cases ] && [ -n "$$(ls -A Tests/Conformance/cases 2>/dev/null)" ]; then \
 	  echo "== conformance (report only; does not fail the build)"; \
 	  $(CASE_RUNNER) Tests/Conformance/cases | $(CONF_SUMMARY) || true; \
@@ -374,6 +402,17 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/if-each.m -o obj/gui-tests/if-each $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/coalesce.m -o obj/gui-tests/coalesce $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/component-state.m -o obj/gui-tests/component-state $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transition.m -o obj/gui-tests/transition $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyframes.m -o obj/gui-tests/keyframes $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/parity-doc.m -o obj/gui-tests/parity-doc $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/button-key.m -o obj/gui-tests/button-key $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/animate-changes.m -o obj/gui-tests/animate-changes $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/named-motion.m -o obj/gui-tests/named-motion $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/motion-tokens.m -o obj/gui-tests/motion-tokens $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/container-units.m -o obj/gui-tests/container-units $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/anchor.m -o obj/gui-tests/anchor-view $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/layout-action.m -o obj/gui-tests/layout-action $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-action.m -o obj/gui-tests/scroll-action $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icons.m -o obj/gui-tests/icons $(GUI_TEST_LIBS)
@@ -641,6 +680,44 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/component-state > obj/gui-tests/component-state.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/component-state.log; then echo "COMPONENTSTATE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/component-state.log | grep -E "^FAIL|COMPONENTSTATE"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/keyframes > obj/gui-tests/keyframes.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/keyframes.log; then echo "KEYFRAMES FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/keyframes.log | grep -E "^FAIL|KEYFRAMES"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/parity-doc > obj/gui-tests/parity-doc.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/parity-doc.log; then echo "PARITY-DOC FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/parity-doc.log | grep -E "^FAIL|PARITY-DOC"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/button-key > obj/gui-tests/button-key.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/button-key.log; then echo "BUTTON-KEY FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/button-key.log | grep -E "^FAIL|BUTTON-KEY"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/animate-changes > obj/gui-tests/animate-changes.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/animate-changes.log; then echo "ANIMATECHANGES FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/animate-changes.log | grep -E "^FAIL|ANIMATECHANGES"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/motion-tokens > obj/gui-tests/motion-tokens.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/motion-tokens.log; then echo "MOTIONTOKENS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/motion-tokens.log | grep -E "^FAIL|MOTIONTOKENS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/container-units > obj/gui-tests/container-units.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/container-units.log; then echo "CQVIEW FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/container-units.log | grep -E "^FAIL|CQVIEW"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/anchor-view > obj/gui-tests/anchor-view.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/anchor-view.log; then echo "ANCHORVIEW FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/anchor-view.log | grep -E "^FAIL|ANCHORVIEW"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/layout-action > obj/gui-tests/layout-action.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/layout-action.log; then echo "LAYOUTACTION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/layout-action.log | grep -E "^FAIL|LAYOUTACTION"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-action > obj/gui-tests/scroll-action.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/scroll-action.log; then echo "SCROLLACTION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/scroll-action.log | grep -E "^FAIL|SCROLLACTION"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/named-motion > obj/gui-tests/named-motion.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/named-motion.log; then echo "NAMEDMOTION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/named-motion.log | grep -E "^FAIL|NAMEDMOTION"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/named-motion -GSScaleFactor 1.5 > obj/gui-tests/named-motion-15x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/named-motion-15x.log | grep -E "^FAIL|NAMEDMOTION" | sed 's/^/1.5x: /'; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/transition > obj/gui-tests/transition.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/transition.log; then echo "CSSTRANSITION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/transition.log | grep -E "^FAIL|CSSTRANSITION"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/transition -GSScaleFactor 1.5 > obj/gui-tests/transition-15x.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/transition-15x.log; then echo "CSSTRANSITION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/transition-15x.log | grep -E "^FAIL|CSSTRANSITION"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/swap > obj/gui-tests/swap.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/swap.log; then echo "SWAP FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/swap.log | grep -E "^FAIL|SWAP"; \

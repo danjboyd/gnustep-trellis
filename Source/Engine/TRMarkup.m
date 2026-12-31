@@ -4,7 +4,9 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRMotion.h"
 #import "TRMarkup.h"
+#import "TRRecentCache+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRStyle.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
@@ -381,6 +383,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSMutableDictionary<NSString *, NSMutableArray *> *_rulesById, *_rulesByClass, *_rulesByType;
   NSMutableArray *_rulesAnywhere;
   NSUInteger _indexedRuleCount;
+  NSMutableDictionary<NSString *, NSArray *> *_keyframes;   /* name -> @[ text, offset in the stylesheet, line ] */
   BOOL _parseDefaults;                 /* inside @layer defaults while parsing */
 }
 @end
@@ -463,6 +466,11 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
       i = j + 1;
     }
   return out;
+}
+
+NSString *TRValueWithProperties(NSString *value, NSDictionary *properties)
+{
+  return TRSubstituteVars(value, properties, 0, NULL);
 }
 
 /* An element's custom properties with its bind-var= values over them. A
@@ -590,6 +598,10 @@ static NSSet<NSString *> *gThemeTokenNames;
     @"--tr-action-bar-item-padding": @"12px",
     @"--tr-action-bar-seam": @"0px",
     @"--tr-radius-s": @"4px", @"--tr-radius": @"6px", @"--tr-radius-l": @"10px",
+    /* Motion (0.16): the times Trellis's own motion takes (TRMotionTime),
+       and what styles and -animate:changes:completion: can use. */
+    @"--tr-motion-fast": @"120ms", @"--tr-motion": @"200ms", @"--tr-motion-slow": @"240ms",
+    @"--tr-motion-curve": @"ease-out",
     @"--tr-text": @"CanvasText", @"--tr-surface": @"Canvas", @"--tr-window": @"-tr-window-background",
     @"--tr-muted": @"GrayText", @"--tr-border": @"-tr-separator", @"--tr-accent": @"AccentColor",
     @"--tr-accent-text": @"AccentColorText", @"--tr-link": @"LinkText", @"--tr-danger": @"-tr-error",
@@ -1090,6 +1102,54 @@ BOOL TRIsBindingPath(NSString *text)
   return YES;
 }
 
+NSString *TRParseKey(NSString *text, TRKeyModifiers *modifiers, NSString **why)
+{
+  static NSDictionary *names;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    /* AppKit's function key characters, which the engine doesn't import. */
+    NSMutableDictionary *d = [@{ @"return": @"\r", @"escape": @"\e",
+      @"backspace": @"\x7f", @"delete": [NSString stringWithFormat: @"%C", (unichar)0xF728],
+      @"up": [NSString stringWithFormat: @"%C", (unichar)0xF700], @"down": [NSString stringWithFormat: @"%C", (unichar)0xF701],
+      @"left": [NSString stringWithFormat: @"%C", (unichar)0xF702], @"right": [NSString stringWithFormat: @"%C", (unichar)0xF703],
+      @"home": [NSString stringWithFormat: @"%C", (unichar)0xF729], @"end": [NSString stringWithFormat: @"%C", (unichar)0xF72B],
+      @"page-up": [NSString stringWithFormat: @"%C", (unichar)0xF72C], @"page-down": [NSString stringWithFormat: @"%C", (unichar)0xF72D],
+    } mutableCopy];
+    for (int i = 1; i <= 12; i++) d[[NSString stringWithFormat: @"f%d", i]] = [NSString stringWithFormat: @"%C", (unichar)(0xF704 + i - 1)];
+    names = d;
+  });
+  NSString *rest = [text lowercaseString];
+  TRKeyModifiers m = 0;
+  NSDictionary *prefixes = @{ @"shift+": @(TRKeyShift), @"alt+": @(TRKeyAlt), @"command+": @(TRKeyCommand) };
+  for (BOOL more = YES; more; )
+    {
+      more = NO;
+      for (NSString *p in prefixes)
+        if ([rest hasPrefix: p] && [rest length] > [p length])
+          { m |= [prefixes[p] unsignedIntegerValue]; rest = [rest substringFromIndex: [p length]]; more = YES; }
+    }
+  NSString *key = names[rest];
+  unichar c = [rest length] == 1 ? [rest characterAtIndex: 0] : 0;
+  BOOL letter = c >= 'a' && c <= 'z';
+  if (key == nil && c > ' ' && c < 0x7f) key = letter && (m & TRKeyShift) ? [rest uppercaseString] : rest;
+  if (key == nil)
+    {
+      if (why) *why = [NSString stringWithFormat: @"key=\"%@\": a character, return, escape, backspace, delete, up, down, left, right, "
+                                                  @"home, end, page-up, page-down or f1 to f12, after shift+, alt+ or command+", text];
+      return nil;
+    }
+  /* What shift makes of another character depends on the keyboard. */
+  if (c != 0 && !letter && (m & TRKeyShift))
+    {
+      if (why) *why = [NSString stringWithFormat: @"key=\"%@\": shift+ goes with a letter or a named key; write the character itself", text];
+      return nil;
+    }
+  BOOL alone = [rest isEqualToString: @"return"] || [rest isEqualToString: @"escape"] || ([rest hasPrefix: @"f"] && c == 0);
+  if (!alone) m |= TRKeyCommand;
+  if (modifiers) *modifiers = m;
+  return key;
+}
+
 NSString *TRRegionProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
@@ -1322,21 +1382,99 @@ static TRCompound *TRParseCompound(NSString *tok, NSUInteger *a, NSUInteger *b, 
    screen's load time (fun-themes' allocation trace). Rules are read-only
    once made; each document gets its own copies with its own order and
    line numbers. */
-static NSCache *gTRParsedCSS;
+static TRRecentCache *gTRParsedCSS;   /* text -> @[ its rules, and with any, its @keyframes, where it was ] */
+
+/* The last @keyframes of a name counts. */
+- (void)tr_addKeyframes:(NSDictionary *)frames
+{
+  if ([frames count] == 0) return;
+  if (_keyframes == nil) _keyframes = [NSMutableDictionary dictionary];
+  [_keyframes addEntriesFromDictionary: frames];
+}
+
+/* @keyframes name { from { ... } 40%, 60% { ... } to { ... } } (0.16). */
+- (BOOL)tr_parseKeyframes:(NSString *)name body:(NSString *)body offset:(NSUInteger)offset at:(NSUInteger)at
+{
+  NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  if ([TRAnimationNames(@{ @"animation-name": name }) count] != 1 || !TRAnimationValueIsValid(@"animation-name", name))
+    return [self failAt: at message: @"@keyframes needs a name, not '%@'", name];
+  NSMutableArray *steps = [NSMutableArray array];
+  NSUInteger i = 0, n = [body length];
+  while (i < n)
+    {
+      while (i < n && [ws characterIsMember: [body characterAtIndex: i]]) i++;
+      if (i + 1 < n && [body characterAtIndex: i] == '/' && [body characterAtIndex: i + 1] == '*')
+        {
+          NSRange e = [body rangeOfString: @"*/" options: 0 range: NSMakeRange(i + 2, n - i - 2)];
+          if (e.location == NSNotFound) return [self failAt: offset + i message: @"unterminated CSS comment"];
+          i = NSMaxRange(e);
+          continue;
+        }
+      if (i >= n) break;
+      NSRange open = [body rangeOfString: @"{" options: 0 range: NSMakeRange(i, n - i)];
+      NSRange close = open.location == NSNotFound ? open : [body rangeOfString: @"}" options: 0 range: NSMakeRange(open.location, n - open.location)];
+      if (close.location == NSNotFound) return [self failAt: offset + i message: @"in @keyframes %@: expected '{ ... }'", name];
+      NSString *decls = [[body substringWithRange: NSMakeRange(NSMaxRange(open), close.location - NSMaxRange(open))] stringByTrimmingCharactersInSet: ws];
+      NSMutableArray *plain = [NSMutableArray array];
+      for (NSArray *pair in TRSplitDeclarations(decls))
+        if (!([pair count] > 1 && [pair[1] rangeOfString: @"var("].location != NSNotFound)) [plain addObject: pair];
+      NSError *err = nil;
+      if ([TRStyle styleWithDeclarations: TRJoinDeclarations(plain) error: &err] == nil)
+        return [self failAt: offset + i message: @"in @keyframes %@: %@", name, [err localizedDescription]];
+      for (NSString *piece in [[body substringWithRange: NSMakeRange(i, open.location - i)] componentsSeparatedByString: @","])
+        {
+          NSString *k = [[piece stringByTrimmingCharactersInSet: ws] lowercaseString];
+          NSScanner *sc = [NSScanner scannerWithString: k];
+          double d = 0;
+          if ([k isEqualToString: @"from"]) d = 0;
+          else if ([k isEqualToString: @"to"]) d = 100;
+          else if (![sc scanDouble: &d] || ![sc scanString: @"%" intoString: NULL] || ![sc isAtEnd] || d < 0 || d > 100)
+            return [self failAt: offset + i message: @"in @keyframes %@: '%@' isn't from, to or a percentage from 0%% to 100%%", name, k];
+          [steps addObject: @[ @(d / 100), decls ]];
+        }
+      i = NSMaxRange(close);
+    }
+  if ([steps count] == 0) return [self failAt: at message: @"@keyframes %@ is empty", name];
+  NSUInteger l, cc;
+  [self lineCol: at line: &l col: &cc];
+  [self tr_addKeyframes: @{ name: @[ TRKeyframesText(name, steps), @(at), @(l) ] }];
+  return YES;
+}
+
+/* A rule that names animations carries their frames along: the box that
+   runs them knows no stylesheet. */
+- (NSString *)tr_withKeyframes:(NSString *)decls vars:(NSDictionary *)vars
+{
+  NSMutableDictionary *d = [NSMutableDictionary dictionary];
+  for (NSArray *p in TRSplitDeclarations(decls)) if ([p count] > 1) d[[p[0] lowercaseString]] = p[1];
+  NSMutableArray *texts = [NSMutableArray array];
+  for (NSString *n in TRAnimationNames(d)) if (_keyframes[n]) [texts addObject: _keyframes[n][0]];
+  if ([texts count] == 0) return decls;
+  NSString *t = TRKeyframesJoin(texts);
+  if ([t rangeOfString: @"var("].location != NSNotFound) t = TRSubstituteVars(t, vars, 0, NULL) ?: t;
+  return [decls stringByAppendingFormat: @"; %@: %@", TRKeyframesProperty, t];
+}
 
 - (BOOL)parseCSS:(NSString *)css offset:(NSUInteger)offset condition:(NSString *)cond
 {
   if (cond != nil || [css length] < 2048) return [self tr_parseCSS: css offset: offset condition: cond];
+  NSArray *kept;
   NSArray<TRRule *> *shared;
   @synchronized ([TRMarkupDocument class])
     {
-      if (gTRParsedCSS == nil) { gTRParsedCSS = [NSCache new]; [gTRParsedCSS setCountLimit: 64]; }
-      shared = [gTRParsedCSS objectForKey: css];
+      if (gTRParsedCSS == nil) { gTRParsedCSS = [[TRRecentCache alloc] initWithLimit: 64]; }
+      kept = [gTRParsedCSS objectForKey: css];
+      shared = kept[0];
     }
   if (shared == nil)
     {
       NSUInteger before = [_rules count];
+      NSMutableDictionary *framesBefore = _keyframes;
+      _keyframes = nil;
       if (![self tr_parseCSS: css offset: offset condition: nil]) return NO;
+      NSMutableDictionary *frames = _keyframes;
+      _keyframes = framesBefore;
+      [self tr_addKeyframes: frames];
       NSMutableArray *protos = [NSMutableArray array];
       for (NSUInteger k = before; k < [_rules count]; k++)
         {
@@ -1346,8 +1484,19 @@ static NSCache *gTRParsedCSS;
           p->pos = r->pos - offset;   /* relative to the stylesheet */
           [protos addObject: p];
         }
-      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: protos forKey: [css copy]]; }
+      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: frames ? @[ protos, frames, @(offset) ] : @[ protos ] forKey: [css copy]]; }
       return YES;
+    }
+  if ([kept count] > 1)
+    {
+      NSMutableDictionary *mine = [NSMutableDictionary dictionary];
+      for (NSString *k in kept[1])
+        {
+          NSUInteger l, cc;
+          [self lineCol: offset + [kept[1][k][1] unsignedIntegerValue] - [kept[2] unsignedIntegerValue] line: &l col: &cc];
+          mine[k] = @[ kept[1][k][0], kept[1][k][1], @(l) ];
+        }
+      [self tr_addKeyframes: mine];
     }
   for (TRRule *p in shared)
     {
@@ -1415,6 +1564,21 @@ static NSCache *gTRParsedCSS;
             stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
           if ([c rangeOfString: @"scale"].location == NSNotFound)
             return [self failAt: offset + i message: @"@zoom takes (min-scale: N) or (max-scale: N), not %@", c];
+          if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
+        }
+      else if ([prelude hasPrefix: @"@keyframes"])
+        {
+          if (cond != nil) return [self failAt: offset + i message: @"@keyframes must be at the top level of a stylesheet"];
+          NSString *name = [[prelude substringFromIndex: 10] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if (![self tr_parseKeyframes: name body: body offset: bodyOffset at: offset + i]) return NO;
+        }
+      else if ([prelude isEqualToString: @"@starting-style"])
+        {
+          /* What a view starts from when it appears (0.16): a condition
+             that never holds by itself. */
+          if (cond && [cond rangeOfString: @"-tr-starting"].location != NSNotFound)
+            return [self failAt: offset + i message: @"@starting-style inside @starting-style"];
+          NSString *c = cond ? [cond stringByAppendingString: @" and (-tr-starting)"] : @"(-tr-starting)";
           if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
         }
       else if ([prelude hasPrefix: @"@layer"]
@@ -1597,6 +1761,15 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
           /* An undefined variable leaves var() in place: the style then
              reports it (and -validateStyles names the element). */
           r->_declarations = [self resolveDeclarations: d vars: vars missing: NULL] ?: d;
+          r->_condition = m->_condition;
+          r->_line = m->_line;
+          m = r;
+        }
+      if (_keyframes != nil && [m->_declarations rangeOfString: @"animation"].location != NSNotFound)
+        {
+          if (vars == nil) vars = [self customPropertiesForElement: e];
+          TRMatchedDeclarations *r = [TRMatchedDeclarations new];
+          r->_declarations = [self tr_withKeyframes: m->_declarations vars: vars];
           r->_condition = m->_condition;
           r->_line = m->_line;
           m = r;
@@ -1808,6 +1981,7 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
   d->_len = d->_pos = _len;
   d->_owner = _owner;
   d->_rules = _rules;
+  d->_keyframes = _keyframes;
   @synchronized (self)
     {
       /* Index once here and share it: the copies only read it. */
@@ -1832,6 +2006,7 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
 @end
 
 @implementation TRMarkupDocument (TRInternalClasses)
+- (NSDictionary *)tr_keyframes { return _keyframes ?: @{}; }
 - (NSArray<NSArray *> *)tr_customStatesUsed
 {
   NSMutableArray *out = [NSMutableArray array];

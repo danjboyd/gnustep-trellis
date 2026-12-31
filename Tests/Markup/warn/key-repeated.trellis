@@ -1,0 +1,2 @@
+<!-- expect: only the first one gets it -->
+<column><each items="rows"><button key="d" action="remove:">Remove</button></each></column>

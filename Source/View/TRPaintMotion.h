@@ -19,6 +19,7 @@ BOOL TROutlineOf(NSDictionary *decls, CGFloat *width, NSString **colour);
 {
 @public
   __weak NSView *view;
+  NSTimeInterval rolls;     /* until when its numbers roll, or 0 */
   NSTimeInterval stepped;   /* when it was last painted, by the timer */
 }
 /* The style in effect went from one to the other: starts, turns or ends

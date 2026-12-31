@@ -13,6 +13,7 @@
 #import "TRPopover.h"
 #import "TRTransition.h"
 #import "TRPaintMotion.h"
+#import "TRRollingCell.h"
 #import "TRTransformOverlay.h"
 #import "TRNamedMotion.h"
 #import "TRLayoutAction.h"
@@ -2978,6 +2979,11 @@ static void TREachRoot(NSView *v, void (^work)(TRBoxView *root))
       if (box) [(TRBoxView *)v tr_setPaint: nil];
       return NO;
     }
+  if (m->rolls > 0)
+    {
+      [v setNeedsDisplay: YES];
+      if (clock >= m->rolls) m->rolls = 0;
+    }
   if ([m isEmpty])
     {
       NSDictionary *own = (v == self ? _node : [holder nodeForSubview: v]).style.otherDeclarations;
@@ -3195,6 +3201,28 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
   [holder->_shown setObject: keep forKey: v];
 }
 
+/* A label's text against the one at the last layout. */
+- (void)tr_roll:(NSView *)v node:(TRNode *)n animate:(BOOL)animate clock:(NSTimeInterval)clock
+{
+  NSString *css = n.style.otherDeclarations[@"-tr-content-transition"];
+  TRRollingCell *cell = css && [v isKindOfClass: [NSTextField class]] ? [(NSTextField *)v cell] : nil;
+  if (![cell isKindOfClass: [TRRollingCell class]]) return;
+  TRTransitionItem *it = nil;
+  if (animate) TRContentTransition(css, &it);
+  NSTimeInterval until = [cell tr_settleText: it at: clock];
+  if (until <= 0) return;
+  TRPaintMotion *m = nil;
+  for (TRPaintMotion *k in _motions) if (k->view == v) { m = k; break; }
+  if (m == nil)
+    {
+      m = [TRPaintMotion new];
+      m->view = v;
+      if (_motions == nil) _motions = [NSMutableArray array];
+      [_motions addObject: m];
+    }
+  m->rolls = until;
+}
+
 - (void)tr_settleChildren:(BOOL)animate appear:(BOOL)all visible:(BOOL)visible root:(TRBoxView *)root clock:(NSTimeInterval)clock
 {
   for (TRNode *c in _node.children)
@@ -3207,6 +3235,7 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
       BOOL appears = shows && !here;
       [root tr_animate: v node: c shown: visible && shows clock: clock];
       [root tr_settle: v node: c holder: self animate: animate shown: here && shows appears: appears clock: clock];
+      [root tr_roll: v node: c animate: animate && here && shows clock: clock];
       if ([v isKindOfClass: [TRBoxView class]])
         [(TRBoxView *)v tr_settleChildren: animate && shows appear: appears visible: visible && shows root: root clock: clock];
     }

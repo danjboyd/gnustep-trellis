@@ -158,6 +158,7 @@ Every public header is annotated for nullability.
 | API | Header | What |
 |---|---|---|
 | `transform: scale() rotate()`, `transform-origin` | - | Paint only: frames, clicks and focus go by where the view is on GNUstep. **A view with one is drawn above everything else in its tree of boxes** (a window's, a scroll's, a list row's), whatever comes after it, and may reach out of its own box; an `overflow` other than `visible` clips it. The outermost box of a tree takes none, and a box's shadow stays where the box is. docs/agents.md section 5 |
+| `-tr-content-transition: none \| numeric [time] [curve] [delay]` on a `<label>` | - | The digits that change roll. 250ms and `ease-out` when not said. A paint-only motion: the string, the size and accessibility have the new text at once. docs/agents.md section 5 |
 | `-tr-spring`, `-tr-spring(bounce)` as a timing function | - | A damped spring, bounce 0 (the default) to below 1. The time is when it's over, so a completion comes then. docs/agents.md section 5 |
 | `TRLintRuleTransformCovers` (`transform-covers`) | TRLint.h | Such a view covers a later sibling |
 

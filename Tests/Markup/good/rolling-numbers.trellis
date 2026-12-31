@@ -1,0 +1,1 @@
+<column><label id="a" no-outlet="yes" style="-tr-content-transition: numeric">41</label><label id="b" no-outlet="yes" style="-tr-content-transition: numeric 300ms -tr-spring(0.2)">1,234</label></column>

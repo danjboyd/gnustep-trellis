@@ -761,6 +761,18 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
                   TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"error", @"transform",
                            [NSString stringWithFormat: @"transform-origin:%@: one or two of left, right, top, bottom, center, px and %%", o]);
               }
+            if ([[t lowercaseString] hasPrefix: @"-tr-content-transition:"])
+              {
+                NSString *o = TRValueWithProperties([t substringFromIndex: 23], [doc customPropertiesForElement: e]);
+                TRTransitionItem *it = nil;
+                NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+                if (o && !TRContentTransition(o, &it))
+                  TRReport(where, @"error", @"content-transition",
+                           [NSString stringWithFormat: @"-tr-content-transition:%@: none, or numeric with a time and a curve (numeric 250ms ease-out)", o]);
+                else if (it != nil && ![e.name isEqualToString: @"label"])
+                  TRReport(where, @"warning", @"content-transition",
+                           [NSString stringWithFormat: @"-tr-content-transition does nothing on <%@>: only a <label> on one line has numbers that roll", e.name]);
+              }
             if (![[t lowercaseString] hasPrefix: @"transform:"]) continue;
             NSString *v = TRValueWithProperties([t substringFromIndex: 10], [doc customPropertiesForElement: e]);
             if (v && !TRTransformFromString([v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]], NULL, &why))

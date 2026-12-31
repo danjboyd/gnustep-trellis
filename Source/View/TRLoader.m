@@ -26,6 +26,7 @@
 #import "TRBackground.h"
 #import "TRAsyncImage.h"
 #import "TRTransformOverlay.h"
+#import "TRRollingCell.h"
 #import "TRWrapButton.h"
 #import "TRToggleButton.h"
 #import "TRPopover+Internal.h"
@@ -4139,7 +4140,7 @@ static void TRAlignEntryRowLabels(NSView *group)
 + (void)_setFontFlipHack:(BOOL)flip;
 @end
 
-@interface TRLabelCell : NSTextFieldCell
+@interface TRLabelCell : TRRollingCell
 {
   NSTextStorage *_trStorage;
   NSLayoutManager *_trLayout;
@@ -4174,7 +4175,7 @@ static void TRAlignEntryRowLabels(NSView *group)
   return c;
 }
 
-static BOOL TRScreenFontsNow(void)
+BOOL TRScreenFontsNow(void)
 {
   NSAffineTransformStruct ts = [[NSAffineTransform transform] transformStruct];
   NSGraphicsContext *ctxt = [NSGraphicsContext currentContext];
@@ -4315,6 +4316,7 @@ static BOOL TRScreenFontsNow(void)
     }
   NSRect rect = [self tr_titleRectForFrame: cellFrame];
   if (rect.size.width <= 0 || rect.size.height <= 0) return;
+  if (_trRoll != nil && [self tr_drawRollIn: rect]) return;
   NSString *str = [self stringValue];
   NSFont *font = [self font];
   NSColor *color = [self textColor];
@@ -4465,6 +4467,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   NSTextField *f = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
 #ifdef GNUSTEP
   [f setCell: [[TRLabelCell alloc] initTextCell: @""]];
+#else
+  [f setCell: [[TRRollingCell alloc] initTextCell: @""]];
 #endif
   [f setStringValue: text ?: @""];
   [f setEditable: NO];

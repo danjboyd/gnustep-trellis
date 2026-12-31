@@ -43,7 +43,8 @@ libTrellisEngine_OBJC_FILES = \
 	Source/Engine/TRElementSchema.m \
 	Source/Engine/TRMotion.m \
 	Source/Engine/TRGradient.m \
-	Source/Engine/TRTransform.m
+	Source/Engine/TRTransform.m \
+	Source/Engine/TRRollDigits.m
 libTrellisEngine_HEADER_FILES_DIR = Source/Engine
 libTrellisEngine_HEADER_FILES_INSTALL_DIR = Trellis
 libTrellisEngine_HEADER_FILES = TRDefines.h TRTypes.h TRStyle.h TRNode.h TRLint.h TRMarkup.h TRVirtualLayout.h TRElementSchema.h TrellisEngine.h
@@ -92,6 +93,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRDatePicker.m \
 	Source/View/TRBackground.m \
 	Source/View/TRTransformOverlay.m \
+	Source/View/TRRollingCell.m \
 	Source/View/TRAsyncImage.m \
 	Source/View/TRWrapButton.m \
 	Source/View/TRToggleButton.m \
@@ -384,6 +386,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/async-images.m -o obj/gui-tests/async-images $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transform.m -o obj/gui-tests/transform $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/spring.m -o obj/gui-tests/spring $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rolling-numbers.m -o obj/gui-tests/rolling-numbers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/value-controls.m -o obj/gui-tests/value-controls $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/drag.m -o obj/gui-tests/drag $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/each-order.m -o obj/gui-tests/each-order $(GUI_TEST_LIBS)
@@ -615,6 +618,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/spring > obj/gui-tests/spring.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/spring.log; then echo "SPRING FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/spring.log | grep -E "^FAIL|SPRING"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/rolling-numbers > obj/gui-tests/rolling-numbers.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/rolling-numbers.log; then echo "ROLLINGNUMBERS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/rolling-numbers.log | grep -E "^FAIL|ROLLINGNUMBERS"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/value-controls > obj/gui-tests/value-controls.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/value-controls.log; then echo "VALUECONTROLS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/value-controls.log | grep -E "^FAIL|VALUECONTROLS"; \

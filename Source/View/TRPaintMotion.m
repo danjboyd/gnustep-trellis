@@ -303,6 +303,7 @@ static BOOL TRFrameValue(TRAnimationItem *it, double p, int ch, NSDictionary *no
 
 - (BOOL)tr_moves:(NSTimeInterval)clock fast:(BOOL)fast
 {
+  if (rolls > 0) return YES;
   for (int ch = 0; ch < ChCount; ch++) if (_runs[ch].on) return YES;
   for (TRAnimationRun *r in _animations)
     {
@@ -316,6 +317,7 @@ static BOOL TRFrameValue(TRAnimationItem *it, double p, int ch, NSDictionary *no
 
 - (BOOL)isEmpty
 {
+  if (rolls > 0) return NO;
   for (int ch = 0; ch < ChCount; ch++) if (_runs[ch].on) return NO;
   return [_animations count] == 0;
 }

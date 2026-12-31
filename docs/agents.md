@@ -520,6 +520,19 @@ font has one (nothing otherwise); in runs it slants if there is none.
     again; a glide starts again from rest. Colours and opacity can't go past
     their ends, so a bounce shows on `transform` and sizes. 0.2 to 0.4 is
     lively; more is a toy.
+  - **Numbers that roll** (since 0.21): `-tr-content-transition: numeric 250ms`
+    on a `<label>`. When its text changes at a layout (a binding asks for
+    one), the digits that differ roll: up when the number grew, down when
+    it shrank. Whole parts are matched from the right, decimals from the
+    point; digits, separators and words that stay don't move. For counts,
+    totals and clocks, not for text that merely has a digit in it.
+    - The value, the size and what a screen reader says are new at once. So
+      a label that gets narrower cuts off what's going: give a number that
+      changes length a `width`, and `text-align: right`.
+    - It just changes under reduced motion, in a wrapped or rich text, when
+      it's cut short with "…", and when there isn't a number, or not as
+      many as before. One that changes again on its way starts from its
+      last value, so keep the time under how often it changes.
   - Turned back halfway (the pointer leaves), it starts from where it is and
     takes only as long as it had come.
   - **`@starting-style`:** where a view starts from when it comes (an `<if>`,

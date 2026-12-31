@@ -285,6 +285,25 @@ TRTransitionItem *TRTransitionFromTiming(NSString *timing)
   return [items count] == 1 ? items[0] : nil;
 }
 
+BOOL TRContentTransition(NSString *css, TRTransitionItem **out)
+{
+  if (out) *out = nil;
+  NSString *s = [[css lowercaseString] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if (s == nil || [s isEqualToString: @"none"]) return s != nil;
+  if (![s hasPrefix: @"numeric"]) return NO;
+  NSString *rest = [[s substringFromIndex: 7] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if ([rest length] && ![[NSCharacterSet whitespaceAndNewlineCharacterSet] characterIsMember: [s characterAtIndex: 7]]) return NO;
+  double d;
+  NSString *curve = @" ease-out";
+  for (NSString *w in TRSplitOutside(rest, YES)) if (TRTimingFromString(w, NULL)) curve = @"";
+  BOOL timed = NO;
+  for (NSString *w in TRSplitOutside(rest, YES)) if (TRTimeFromString(w, &d)) timed = YES;
+  TRTransitionItem *it = TRTransitionFromTiming([NSString stringWithFormat: @"%@ %@%@", timed ? @"" : @"250ms", rest, curve]);
+  if (it == nil) return NO;
+  if (out) *out = it;
+  return YES;
+}
+
 TRTransitionItem *TRTransitionFor(NSArray *items, NSString *property)
 {
   for (TRTransitionItem *it in [items reverseObjectEnumerator])

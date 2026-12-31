@@ -52,6 +52,9 @@ NSArray<TRTransitionItem *> *TRTransitionItemsOver(NSDictionary *declarations, T
 BOOL TRTransitionIsNone(NSDictionary *declarations);
 /* "250ms ease-out 100ms" as one for all properties, nil if it isn't. */
 TRTransitionItem *TRTransitionFromTiming(NSString *timing);
+/* -tr-content-transition: none, or numeric with a time (250ms), a curve
+   (ease-out) and a delay. NO for anything else; *out is nil for none. */
+BOOL TRContentTransition(NSString *css, TRTransitionItem **out);
 /* The entry for a property (the last that names it, one of its shorthands
    or all), nil for none. */
 TRTransitionItem *TRTransitionFor(NSArray<TRTransitionItem *> *items, NSString *property);

@@ -101,6 +101,7 @@ later. 0.15 and later aren't released yet.
 | `DragGesture` | `drag-action=`: began, changed, ended, cancelled | `<button drag-action="dragged:" arg="a1">Agent</button>` | 0.20 |
 | `Stepper` | `<stepper>`, beside what shows the number | `<row style="align-items: center"><label bind="count"/><stepper min="0" max="10" bind-value="count" a11y-label="Count"/></row>` | 0.20 |
 | `AsyncImage` | `<image src="https://...">` or `bind-src=`, with `placeholder=`, `:state(loading)`, `:state(failed)`; the app allows https with `loadsRemoteImages` | `<column><image bind-src="photo" a11y-label="Photo" placeholder="none.png" style="width: 40px; height: 40px"/></column>` | 0.20 |
+| `.contentTransition(.numericText())` | `-tr-content-transition: numeric` on a `<label>` | `<label style="-tr-content-transition: numeric 250ms">41</label>` | 0.21 |
 | `.spring(duration:bounce:)` | `-tr-spring(0.3)` as the curve; the time is when it's over, where SwiftUI's goes on | `<column><style>.k { transition: transform 500ms -tr-spring(0.3); } .k:hover { transform: scale(1.1); }</style><box class="k" style="width: 40px; height: 40px"/></column>` | 0.21 |
 | `.scaleEffect`, `.rotationEffect` | `transform: scale() rotate()`, `transform-origin`; clicks go by where the view is | `<column><box style="width: 40px; height: 40px; transform: rotate(5deg) scale(1.1)"/></column>` | 0.21 |
 | `LinearGradient` | `background: linear-gradient(...)` | `<column><box style="height: 40px; background: linear-gradient(to right, #3050c0, transparent)"/></column>` | 0.20 |
@@ -207,7 +208,6 @@ several apps.
 |---|---|
 | **`Shape`, `Path`, `Canvas` to draw in, Swift Charts** | A view of your own with `-drawRect:`, sized by `-trellisSizeForWidth:` |
 | **`RadialGradient`, `AngularGradient`, `.blur`, `.mask`** | An image, or a view of your own. A material (`-tr-material()`) blurs nothing |
-| **`.contentTransition`** (rolling numbers) | None |
 
 **On GNUstep only**
 

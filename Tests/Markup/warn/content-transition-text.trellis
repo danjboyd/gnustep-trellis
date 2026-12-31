@@ -1,0 +1,2 @@
+<!-- expect: only a <label> on one line -->
+<column><text id="a" no-outlet="yes" style="-tr-content-transition: numeric 250ms">41 files</text></column>

@@ -8157,6 +8157,26 @@ static BOOL TRStyleHome(NSView *v, TRBoxView **box)
   return NO;
 }
 
+/* Puts a view's own classes (its copy of a template's element) on the
+   shared element, which its content's rules see as their ancestor, and
+   returns the shared one's to put back: @[element, class or NSNull]. */
+static NSArray *TRLendClasses(NSView *v, TRMarkupDocument *doc)
+{
+  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey), *shared = [e tr_shared];
+  if (shared == nil || objc_getAssociatedObject(v, &kTRSourceDocumentKey) != doc) return nil;
+  NSArray *was = @[ shared, shared.attributes[@"class"] ?: [NSNull null] ];
+  [shared tr_setClassAttribute: e.attributes[@"class"]];
+  [doc tr_forgetCachedStyles];
+  return was;
+}
+
+static void TRReturnClasses(NSArray *was, TRMarkupDocument *doc)
+{
+  if (was == nil) return;
+  [(TRMarkupElement *)was[0] tr_setClassAttribute: was[1] == [NSNull null] ? nil : was[1]];
+  [doc tr_forgetCachedStyles];
+}
+
 /* Runs the cascade again for every view under (and including) v that
    was loaded from doc. */
 static void TRRestyleTree(NSView *v, TRMarkupDocument *doc)
@@ -8174,7 +8194,9 @@ static void TRRestyleTree(NSView *v, TRMarkupDocument *doc)
       if ([v isKindOfClass: [NSControl class]] || [v isKindOfClass: [NSTextField class]]) [box invalidateSubview: v];
       [v setNeedsDisplay: YES];
     }
+  NSArray *lent = TRLendClasses(v, doc);
   for (NSView *s in [[v subviews] copy]) TRRestyleTree(s, doc);
+  TRReturnClasses(lent, doc);
 }
 
 @implementation TRBoxView (TRCodeBlock)
@@ -8214,9 +8236,24 @@ static void TRRestyleTree(NSView *v, TRMarkupDocument *doc)
   if (has == enabled) return YES;
   if (enabled) [classes addObject: name];
   else [classes removeObject: name];
+  /* A <template>'s copies are all built from its one element: this view
+     gets its own, or every row (and every later one) took the class. */
+  if ([e tr_shared] == nil && [e tr_isInTemplate])
+    {
+      e = [e tr_copyForOneView];
+      objc_setAssociatedObject(view, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
   [e tr_setClassAttribute: [classes count] ? [classes componentsJoinedByString: @" "] : nil];
   [doc tr_forgetCachedStyles];
+  /* The views around it lend theirs first, outermost last to return. */
+  NSMutableArray *lent = [NSMutableArray array];
+  for (NSView *p = [view superview]; p != nil; p = [p superview])
+    {
+      NSArray *was = TRLendClasses(p, doc);
+      if (was) [lent insertObject: was atIndex: 0];
+    }
   TRRestyleTree(view, doc);
+  for (NSArray *was in lent) TRReturnClasses(was, doc);
   return YES;
 }
 

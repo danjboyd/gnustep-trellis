@@ -26,6 +26,11 @@ static void Expect(const char *what, BOOL ok)
 
 static double Now(void) { return [NSDate timeIntervalSinceReferenceDate] * 1000; }
 
+/* Each time is the median of this many rounds. */
+#define ROUNDS 15
+static int Less(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
+static double Median(double *v) { qsort(v, ROUNDS, sizeof *v, Less); return v[ROUNDS / 2]; }
+
 /* Declared here so the test builds before the setter exists. */
 @interface NSView (SpeedIdsBatch)
 - (BOOL)tr_setRoleValues:(NSDictionary *)values;
@@ -145,37 +150,52 @@ int main(void)
       /* Speed: 300 distinct lookups in an unchanged tree. */
       NSMutableArray *rowIds = [NSMutableArray array];
       for (int i = 10; i < 300; i++) [rowIds addObject: [NSString stringWithFormat: @"r%d", i]];
-      double t = Now();
-      for (NSString *i in rowIds) Walk(i, root);
-      double walk = (Now() - t) / [rowIds count];
-      t = Now();
-      for (NSString *i in rowIds) [TRLoader viewWithIdentifier: i inView: root];
-      for (NSString *i in rowIds) [TRLoader viewWithIdentifier: i inView: root];
-      double found = (Now() - t) / (2 * [rowIds count]);
-      t = Now();
-      for (int k = 0; k < 200; k++) [TRLoader viewWithIdentifier: @"no-such-id" inView: root];
-      double miss = (Now() - t) / 200;
-      printf("     a lookup: walk %.3f ms, viewWithIdentifier %.3f ms; a miss %.3f ms\n", walk, found, miss);
+      double walks[ROUNDS], founds[ROUNDS], missWalks[ROUNDS], misses[ROUNDS], extras[ROUNDS];
+      for (int k = 0; k < 2; k++) [TRLoader viewWithIdentifier: @"r10" inView: root];   /* the second builds the index */
+      for (int n = 0; n < ROUNDS; n++)
+        {
+          /* Side by side, so other work on the machine slows them alike. */
+          walks[n] = founds[n] = missWalks[n] = misses[n] = 0;
+          for (NSUInteger i = n; i < [rowIds count]; i += ROUNDS)
+            {
+              double t = Now();
+              Walk(rowIds[i], root);
+              walks[n] += Now() - t;
+              t = Now();
+              for (int k = 0; k < 10; k++) [TRLoader viewWithIdentifier: rowIds[i] inView: root];
+              founds[n] += (Now() - t) / 10;
+              t = Now();
+              Walk(@"no-such-id", root);     /* a miss sees every view: so must what it's compared with */
+              missWalks[n] += Now() - t;
+              t = Now();
+              [TRLoader viewWithIdentifier: @"no-such-id" inView: root];
+              misses[n] += Now() - t;
+            }
+        }
+      double per = (double)[rowIds count] / ROUNDS;
+      double walk = Median(walks) / per, found = Median(founds) / per, missWalk = Median(missWalks) / per, miss = Median(misses) / per;
+      printf("     a lookup: walk %.3f ms, viewWithIdentifier %.3f ms; a miss: walk %.3f ms, viewWithIdentifier %.3f ms\n", walk, found, missWalk, miss);
       Expect("repeated lookups are at least 5x faster than walking", found * 5 < walk);
-      Expect("...and a miss costs no more than a walk (misses still walk: no stale nil)", miss < walk * 1.5);
+      /* About 0.75 here; building the index again on each miss gives 1.6. */
+      Expect("...and a miss costs no more than a walk (misses still walk: no stale nil)", miss < missWalk * 1.25);
 
       /* A scratch document built between lookups (a role rebuilt for a
          new prop does that) doesn't make them walk again. */
-      t = Now();
-      for (int k = 0; k < 100; k++)
+      for (int n = 0; n < ROUNDS; n++)
         {
-          [TRLoader loadDocument: [TRMarkupDocument documentWithString: @"<row><label id=\"x\">x</label></row>" name: @"s" error: NULL]
-                           owner: nil error: NULL];
-          [TRLoader viewWithIdentifier: [NSString stringWithFormat: @"r%d", 100 + k] inView: root];
+          extras[n] = 0;
+          for (int k = 0; k < 10; k++)
+            {
+              [TRLoader loadDocument: [TRMarkupDocument documentWithString: @"<row><label id=\"x\">x</label></row>" name: @"s" error: NULL]
+                               owner: nil error: NULL];
+              double t = Now();
+              [TRLoader viewWithIdentifier: rowIds[90 + (n * 10 + k) % 100] inView: root];
+              extras[n] += (Now() - t) / 10;
+            }
         }
-      double mixed = (Now() - t) / 100;
-      t = Now();
-      for (int k = 0; k < 100; k++)
-        [TRLoader loadDocument: [TRMarkupDocument documentWithString: @"<row><label id=\"x\">x</label></row>" name: @"s" error: NULL]
-                         owner: nil error: NULL];
-      double scratch = (Now() - t) / 100;
-      printf("     a scratch load and a lookup %.3f ms, the load alone %.3f ms\n", mixed, scratch);
-      Expect("...lookups stay fast with scratch documents built in between", mixed - scratch < walk / 5);
+      double after = Median(extras);
+      printf("     a lookup after a scratch load %.3f ms\n", after);
+      Expect("...lookups stay fast with scratch documents built in between", after < walk / 5);
 
       /* A root not in a window keeps its answers right too. */
       TRBoxView *loose = [TRLoader loadDocument: [TRMarkupDocument documentWithString:

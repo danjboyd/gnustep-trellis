@@ -104,6 +104,7 @@ trellis-gui-bench_NEEDS_GUI = yes
 ifneq ($(findstring mingw,$(GNUSTEP_TARGET_OS))$(findstring windows,$(GNUSTEP_TARGET_OS)),)
   trellis-render_TOOL_LIBS += -lshell32
   trellis-bench_TOOL_LIBS += -lpsapi -lpthread   # clock_gettime64 is in winpthreads
+  trellis-gui-bench_TOOL_LIBS += -lpthread
   libTrellisEngine_LIBRARIES_DEPEND_UPON += -ldispatch
   libTrellis_LIBRARIES_DEPEND_UPON += -ldispatch -lpthread   # the frame scheduler's clock_gettime (winpthreads)
 endif

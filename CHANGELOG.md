@@ -27,6 +27,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** `-tr-pulse` kept its timer running, 30 wakeups a second, in a hidden tab, a window off screen and a miniaturized one. It now stops there and goes on by itself when it can be seen again. Test pulse-unseen.
 - **Fixed:** each new value of a `min()`, `max()` or `clamp()` with a percentage (`width: min(50%, 301px)`, then `302px`, from code or `bind-var=`) was kept for good, and slowed the next one down: 9 µs for the first, 214 µs after 47,000. An expression now goes with the last style that has it. Test math-table.
 - **Fixed:** the caches of parsed styles, parsed stylesheets and tinted icons have a limit that holds: the last 512, 64 and 256. On GNUstep each different style set from code (`width: 301px`, then `302px`) was kept for good, about 2.2 KB each. Test recent-cache.
+- **Fixed:** trellis-gui-bench links on Windows (MinGW needs `-lpthread` for `clock_gettime`), and Trellis builds there without warnings: menu items are cast from the `id <NSMenuItem>` gnustep-gui gives, two sorts use a function (gnustep-base 1.32 marks the block ones as not portable), and what only Linux's notifications use is only built there. `+[TRNotifications post:clicked:]` no longer keeps a block it can't call on Windows.
 
 ## 0.14.1 (2026-12-30)
 

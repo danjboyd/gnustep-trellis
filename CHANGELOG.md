@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased
+
+- **Fixed (aimanager-next):** a `TRTabArea`'s drop mark went behind what it marks. A canvas whose child is dragged draws at every step, over the mark, and only the part of it over the tabs showed. What it lies on is now drawn whole at each step, the mark last. Test tab-area N7b.
+
 ## 0.14.2 (2026-12-31)
 
 - **Fixed (GNUstep, mail-client; a v0.13.4 regression):** under a theme with a wide popup arrow and an inset title (Cromatica), a popup's title that fits was cut: "Dock: Auto" drew as "Dock: …". A popup as wide as its widest title, or wider, keeps the theme's own title area; only a narrower one ends its title before the arrow. `Tests/View/popup-narrow.m`.

@@ -170,9 +170,9 @@ void TRRestartContainerUnits(TRNode *root);
    style of its own (TRAnchor.m) it needs nothing of the parent, and a
    side with no inset is left for the caller. */
 void TRLayoutAbsChild(TRNode *c, TRDirection cbDir, TRFloat cbX, TRFloat cbY, TRFloat cbW, TRFloat cbH,
-                      const TRStyleStorage *_Nullable ps, TRDirection pdir, TRFloat pW, TRFloat pH,
-                      const TRFloat *_Nullable ppad, const TRFloat *_Nullable pborder,
-                      const TRStyleStorage *_Nullable own);
+                      const TRStyleStorage *ps, TRDirection pdir, TRFloat pW, TRFloat pH,
+                      const TRFloat *ppad, const TRFloat *pborder,
+                      const TRStyleStorage *own);
 /* An abspos child was placed: kept if it goes by an anchor... */
 void TRNoteAnchored(TRNode *c, TRDirection cbDir, TRFloat cbX, TRFloat cbY, TRFloat cbW, TRFloat cbH, TRDirection pdir);
 /* Once n has a new parent: that has what n has. */

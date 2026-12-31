@@ -270,8 +270,14 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   /* Wide enough for its widest title: nothing to cut. A theme may inset
      the title rect and draw from further left (Cromatica: a 34pt arrow, a
      title rect from 26, drawn from 12), so what is left of the rect before
-     the arrow can be too little for a title that fits. */
-  if (NSWidth(r) + 0.5 >= [self cellSize].width) return t;
+     the arrow can be too little for a title that fits. The rect may be
+     inset too (Cromatica draws a 129pt button in 126), so the button's own
+     width says whether it is narrowed; the rect does where the cell isn't
+     a button's own. */
+  CGFloat width = NSWidth(r);
+  NSView *v = [self controlView];
+  if ([v isKindOfClass: [NSPopUpButton class]] && [(NSPopUpButton *)v cell] == self) width = MAX(width, NSWidth([v bounds]));
+  if (width + 0.5 >= [self cellSize].width) return t;
   CGFloat maxX = NSMinX(img) - 4;
   if (NSMaxX(t) > maxX) t.size.width = MAX(0, maxX - NSMinX(t));
   return t;

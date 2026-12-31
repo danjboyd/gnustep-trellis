@@ -636,10 +636,12 @@ static NSUInteger TRContainerWidths(TRNode *n)
      width and draws the scroller over it. The style is read once, while
      the scroller is still on: a scroll view without one always has the
      full width. Legacy scrollers keep their column and stay on (turning
-     them off would change the content width). */
+     them off would change the content width). Not before the scroll has
+     room: its content is 0 x 0 while its frame has no height (a view that
+     lays out before it has a frame), which isn't a column's doing. */
   CGFloat insL, insR, insLo, insHi;
   [self tr_insetsLeft: &insL right: &insR low: &insLo high: &insHi];
-  if (_overlay < 0 && [self hasVerticalScroller] && [self frame].size.width > 0)
+  if (_overlay < 0 && [self hasVerticalScroller] && [self frame].size.width > 0 && cs.width > 0 && cs.height > 0)
     _overlay = fabs(cs.width + insL + insR - [self frame].size.width) < 0.5 ? 1 : 0;
 #endif
   /* A scroll view narrower than a legacy scroller: GNUstep's content

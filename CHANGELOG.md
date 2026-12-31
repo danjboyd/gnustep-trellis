@@ -6,6 +6,7 @@ version may change the API listed in docs/api.md, and says so here.
 ## 0.14.6 (unreleased)
 
 - **Fixed:** `+[TRLoader instantiateTemplate:ofDocument:owner:error:]` ignored its owner, so a button or switch in the copy had an action and no target. The owner is their target now, as in a loaded document. Ids in a template still aren't outlets. Without an owner, or with one that doesn't answer all of the template's actions (logged), they go up the responder chain as before; so do the rows of a `<virtual>`. Test template-owner. (not yet run on macOS)
+- **Fixed (GNUstep, themes with overlay scrollers such as Adwaita):** a `<scroll>` first laid out before it had a height kept its scroll bar for good, also with content that fits. Which kind of scroller the theme draws was settled then, from a content size of 0 x 0. It's settled now once the scroll has room (aimanager-chat). Test scroll-overlay.
 
 ## 0.14.5 (unreleased)
 

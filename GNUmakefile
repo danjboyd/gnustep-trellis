@@ -57,6 +57,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRPaintMotion.m \
 	Source/View/TRNamedMotion.m \
 	Source/View/TRLayoutAction.m \
+	Source/View/TRToolTip.m \
 	Source/View/TRContextMenu.m \
 	Source/View/TRScrolling.m \
 	Source/View/TRPaneSheet.m \
@@ -408,6 +409,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/parity-doc.m -o obj/gui-tests/parity-doc $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/button-key.m -o obj/gui-tests/button-key $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/context-menu.m -o obj/gui-tests/context-menu $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tooltip.m -o obj/gui-tests/tooltip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/animate-changes.m -o obj/gui-tests/animate-changes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/named-motion.m -o obj/gui-tests/named-motion $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/motion-tokens.m -o obj/gui-tests/motion-tokens $(GUI_TEST_LIBS)
@@ -694,6 +696,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/context-menu > obj/gui-tests/context-menu.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/context-menu.log; then echo "CONTEXT-MENU FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/context-menu.log | grep -E "^FAIL|CONTEXT-MENU"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/tooltip > obj/gui-tests/tooltip.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/tooltip.log; then echo "TOOLTIP FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/tooltip.log | grep -E "^FAIL|TOOLTIP"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/animate-changes > obj/gui-tests/animate-changes.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/animate-changes.log; then echo "ANIMATECHANGES FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/animate-changes.log | grep -E "^FAIL|ANIMATECHANGES"; \

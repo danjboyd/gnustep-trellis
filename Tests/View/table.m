@@ -328,7 +328,7 @@ int main(void)
       for (NSView *sv in [needsHead subviews])
         {
           if ([sv isKindOfClass: [TRIconImageView class]] && [((TRIconImageView *)sv).iconName isEqualToString: @"flag"]
-              && [[sv toolTip] isEqualToString: @"Needs you"]) iconHead = YES;
+              && [needsHead.tr_toolTip isEqualToString: @"Needs you"]) iconHead = YES;
           if ([sv isKindOfClass: [NSTextField class]]) textHead = YES;
         }
       Expect("icon=\"flag\": the header shows the icon, the title as its tooltip, no text", iconHead && !textHead);

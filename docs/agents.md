@@ -108,6 +108,12 @@ the user's settings. trellis-render refuses to run without it.
     no `action=`, one of those five.
   - Nothing on the button shows its key. It goes before the main menu's
     item with the same key.
+- **Tooltips:** `tooltip="Send it now"` on any element, or
+  `bind-tooltip="path"` for the model's text (since 0.18; nil or "" for
+  none). In code `view.tr_toolTip`; don't use `-setToolTip:` on a view
+  Trellis lays out: under gnustep-gui it covers only the size the view had
+  then. Don't put anything there that's needed: nobody can read it from the
+  keyboard, and a button with only an icon still wants its `a11y-label=`.
 - **Context menus: `<menu>` and `menu=`** (since 0.18):
 
   ```xml

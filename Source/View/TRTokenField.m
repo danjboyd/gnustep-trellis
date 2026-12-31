@@ -201,7 +201,7 @@ static NSTextField *TRChipLabel(NSString *text)
   if (chipText && TRColorFromCSS(chipText)) [name setTextColor: TRColorFromCSS(chipText)];
   [chip addSubview: av style: avStyle];
   [chip addSubview: name style: @""];
-  [chip setToolTip: token];
+  chip.tr_toolTip = token;
   [self addSubview: chip style: chipStyle];
   return chip;
 }

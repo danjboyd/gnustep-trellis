@@ -562,6 +562,9 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
             if (![doc tr_usesProperty: p[0]])
               TRReport(where, @"warning", @"var-unused", [NSString stringWithFormat: @"bind-var= sets %@, but no style here has var(%@)", p[0], p[0]]);
         }
+      NSString *tip = e.attributes[@"bind-tooltip"];
+      if (tip && (!TRIsBindingPath(tip) || [tip hasPrefix: @"!"]))
+        TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-tooltip=\"%@\": use a key path", tip]);
       NSString *en = e.attributes[@"bind-enabled"];
       if (en && !TRIsBindingPath(en))
         TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-enabled=\"%@\": use a key path, or !path", en]);

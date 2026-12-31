@@ -1228,6 +1228,17 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
 {
   TRApplyFlags(v, spec, context, observe);
   TRApplyVars(v, spec, context, observe);
+  NSString *tip = spec[@"bind-tooltip"];
+  if (tip)
+    {
+      __weak id weakContext = context;
+      void (^set)(NSView *) = ^(NSView *view) {
+        id t = TRCurrentValue(weakContext, tip);
+        [view tr_setToolTip: t == nil || t == [NSNull null] ? nil : [t description]];
+      };
+      set(v);
+      if (observe) TRObserve(v, context, tip, set);
+    }
   [(TRSlotList *)spec[@"slots"] bindTo: context observe: observe];
   if (spec[@"bind-value"])
     {

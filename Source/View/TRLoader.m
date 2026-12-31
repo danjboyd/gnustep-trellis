@@ -2960,7 +2960,7 @@ static NSFont *TRActionBarBold(NSFont *f)
       [self setImage: img forSegment: s];
       [self setWidth: [self tr_widthOfTitle: title image: img] + (s < count - 1 ? seam : 0) forSegment: s];
       [self setEnabled: [it[@"enabled"] boolValue] forSegment: s];
-      if (tips) [cell setToolTip: ([title length] ? title : it[@"tooltip"]) forSegment: s];
+      if (tips) [cell setToolTip: it[@"tooltip"] ?: title forSegment: s];
     }
   _menu = nil;
   if (more)
@@ -6682,6 +6682,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 
   /* Accessibility. label-for is resolved once the whole tree exists. */
   if (a[@"a11y-label"]) [v tr_setAccessibilityLabel: a[@"a11y-label"]];
+  if (a[@"tooltip"]) [v tr_setToolTip: a[@"tooltip"]];
   NSString *role = a[@"role"];
   if (role)
     {
@@ -6932,6 +6933,11 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
     }
+  if (a[@"bind-tooltip"] && (!TRIsBindingPath(a[@"bind-tooltip"]) || [a[@"bind-tooltip"] hasPrefix: @"!"]))
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-tooltip=: use a key path");
+      return nil;
+    }
   NSView *valueView = nil;   /* what bind-value= reads and writes */
   if (a[@"bind-value"])
     {
@@ -6948,7 +6954,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (valueView != v)
         TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
     }
-  if (a[@"bind"] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+  if (a[@"bind"] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
       || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"]) && a[@"items"]))
     {
       if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
@@ -6957,7 +6963,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"format", @"items", @"template"])
+      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"format", @"items", @"template"])
         if (a[k]) spec[k] = a[k];
       if (classList) spec[@"bind-class"] = classList;
       if (stateList) spec[@"bind-state"] = stateList;
@@ -7590,7 +7596,7 @@ void TRUpdateThemeTokens(void)
           [sb setTitle: @"Search"];
           NSImage *img = TRIconImage(@"search", 16, NO);
           if (img) { [sb setImage: img]; [sb setImagePosition: NSImageOnly]; }
-          [sb setToolTip: @"Search"];
+          sb.tr_toolTip = @"Search";
           [sb setBezelStyle: NSBezelStyleRounded];
           [sb setIdentifier: @"tr-header-search-button"];
           NSString *hcss = TRKindCSS(@"header-button", @"secondary");
@@ -7618,7 +7624,7 @@ void TRUpdateThemeTokens(void)
                 {
                   /* Icon-only (GNOME's flat header buttons): the label becomes the tooltip. */
                   [hb setImagePosition: NSImageOnly];
-                  if ([[hb toolTip] length] == 0 && [[hb title] length]) [hb setToolTip: [hb title]];
+                  if (hb.tr_toolTip == nil && c.attributes[@"bind-tooltip"] == nil && [[hb title] length]) hb.tr_toolTip = [hb title];
                 }
             }
           NSString *hbord = TRKindDirective(@"header-button", hk, @"bordered");

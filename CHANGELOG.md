@@ -5,10 +5,14 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.18)
 
+- **Added:** `tooltip="..."` and `bind-tooltip="path"` on any element; in code `tr_toolTip` (`trellisToolTip`) on any view. It covers the view whatever its size becomes: under gnustep-gui `-setToolTip:` covers only the size the view had when it was set. docs/agents.md, "Tooltips". Test tooltip.
+- **Changed:** `tooltip` and `bind-tooltip` are attributes every element takes now: an app that registered a prop of either name has to rename it. The tooltips Trellis gives itself (table headings, `<tokens>`, the header's icon buttons) are read with `tr_toolTip`, not `-toolTip`.
+- **Fixed:** a `<slider>` with two or more marks with a tooltip kept some of the old ones when its marks or size changed.
 - **Added:** context menus: `<menu id="rowMenu">` with `<item>`s, and `menu="rowMenu"` on any element. A right click opens it (a Ctrl-click too on macOS), and so does the Menu key or Shift+F10. The action's argument is the element's or the clicked row's key. trellis-lint: `menu`. docs/agents.md, "Context menus". Test context-menu.
 - **Changed:** `menu` is a built-in element name and an attribute every element takes now: an app that registered an element `menu`, or a prop of that name, has to rename it.
 - **Added:** `key="s"` on a `<button>`: a keyboard shortcut, with Command unless it's `return`, `escape` or a function key; `shift+`, `alt+` and `command+` add those. In a `<window-header>` and an `<action-bar>` (under More too) as well. trellis-lint: `key`. docs/agents.md, "Shortcuts". Test button-key.
 - **Behaviour change:** a hidden button, or one in a hidden box, no longer acts on its key equivalent under GNUstep, as on macOS. So Return and Escape don't press a hidden primary or cancel button.
+- **Behaviour change:** a button with `command+return` is no longer pressed by a plain Return as well: Trellis made it the window's default button, which it now does only for a button whose key is Return alone. Test button-key.
 - **Fixed:** the key equivalent of a button in a `<window-header>` worked only with `header-items="native"`: the toolbar isn't in the content view, which is all that's asked for keys. Tests button-key, header.
 
 ## Unreleased (0.17)

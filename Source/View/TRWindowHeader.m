@@ -636,7 +636,8 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       [it setTarget: relay];
       [it setAction: @selector(press:)];
       [it setEnabled: [nb isEnabled]];
-      if ([[nb toolTip] length]) [it setToolTip: [nb toolTip]];
+      NSString *tip = [nb tr_toolTip] ?: [nb toolTip];
+      if ([tip length]) [it setToolTip: tip];
       if ([it respondsToSelector: @selector(setVisibilityPriority:)] && [_kinds[i] isEqualToString: @"primary"])
         [it setVisibilityPriority: NSToolbarItemVisibilityPriorityHigh];
       return it;

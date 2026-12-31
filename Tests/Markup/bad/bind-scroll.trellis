@@ -1,0 +1,2 @@
+<!-- expect: error [visible] <column> has no bind-scroll= -->
+<column bind-scroll="place"><label>x</label></column>

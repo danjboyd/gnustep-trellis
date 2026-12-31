@@ -78,6 +78,8 @@ later. 0.15 and later aren't released yet.
 | `Section` | `heading=` on `<row-list>` or `<group>`; in a `<virtual>`, a template for the header | `<group heading="Setup" description="For everyone"><entry-row label="Name"><field placeholder="Name"/></entry-row></group>` | 0.13 |
 | `ScrollView` | `<scroll>`; `horizontal="auto"` | `<scroll horizontal="auto"><row><label>Wide</label></row></scroll>` | 0.13 |
 | `.onScrollGeometryChange` | `scroll-action=`, then `trellisScrollOffset` | `<scroll scroll-action="pageScrolled:"><label>Text</label></scroll>` | 0.17 |
+| `.onAppear` on a list's last row, `.onScrollVisibilityChange` | `visible-action=`, sooner with `visible-margin=` | `<scroll><column><label visible-action="loadMore:" visible-margin="400px">Loading more</label></column></scroll>` | 0.22 |
+| `.scrollPosition($position)` to come back to it | `bind-scroll=` | `<scroll bind-scroll="place"><label>Text</label></scroll>` | 0.22 |
 | `ScrollViewReader`, `.scrollPosition(id:)` | `-scrollToIdentifier:position:`, `-currentIdentifierAmong:`; in a `<virtual>`, `-scrollToItemAtIndex:position:` | In code | 0.17 |
 | `.defaultScrollAnchor(.bottom)` | `follow="end"` | `<scroll follow="end"><label>Hello</label></scroll>` | 0.14 |
 | `ContentUnavailableView` | `<empty-state>` | `<empty-state icon="search" title="No results" text="Try another word"/>` | 0.13 |

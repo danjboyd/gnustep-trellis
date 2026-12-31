@@ -1,0 +1,2 @@
+<!-- expect: error [visible] visible-margin= says how near visible-action= counts: there is none here -->
+<scroll><column><label visible-margin="3px">x</label></column></scroll>

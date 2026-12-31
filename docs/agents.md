@@ -968,6 +968,42 @@ it a row. Lint reports this as `stretched`.
     `<virtual>`, use `visibleRange` and `-scrollToItemAtIndex:position:`.
   - A chat that stays at its end: `follow="end"`, not an action.
   - An action that scrolls again each time is stopped after 4, as above.
+- **When something comes into sight: `visible-action=`** (since 0.22), on any
+  element in a `<scroll>`, `<virtual>`, `<table>` or `<outline>`. For loading
+  more, marking as read, or starting work a row needs.
+
+  ```xml
+  <scroll><column>
+    <each items="messages" key="ident"><row><label bind="text"/></row></each>
+    <if test="hasMore"><label visible-action="loadMore:" visible-margin="400px">Loading more</label></if>
+  </column></scroll>
+  ```
+
+  - Sent once when it comes into sight, and again only after it has left.
+    A reload that keeps it in sight sends nothing. So if a page of results
+    is too short to push "Loading more" out of sight, ask for the next one
+    when the page arrives.
+  - `visible-margin=` counts it from that many points away. In a list only
+    rows that are built can count, by default one viewport ahead
+    (`overscan=`).
+  - `[sender tr_actionArgument]` is its `arg=`, its `data-key=` or its row's
+    key. Give the list a `key=`: without one, a row is its number.
+  - In a `<virtual>`, for "Loading more" end the items with one of its own
+    kind, and show it with `<if test="kind = 'more'">` in the template. The
+    rows send up the responder chain, from the row and not from the key
+    window: the window's delegate gets it.
+  - Only the nearest scroller counts, and nothing is sent before it's in a
+    window. Hiding and showing the whole scroller isn't leaving.
+- **Coming back to the same place: `bind-scroll="path"`** (since 0.22), on a
+  `<scroll>` or a `<virtual>`. The model has the place after each turn that
+  scrolled, and setting it scrolls there. Rows and sizes may come later: it
+  goes there once it can, unless the person scrolls first.
+  - The value is a number of points; in a `<virtual key=>`, a dictionary
+    with the first row's `key` and the `offset` into it, as rows above are
+    measured only when seen. Keep the value as it is; don't make one up,
+    except `0` for the top.
+  - `nil` leaves it where it is. A `<scroll follow="end">` that is at its
+    end writes `nil`, and so comes back to the end.
 - **Zoom and pan (a timeline):** `zoom-action=` and `pan-action=` on the
   row; give each child a `data-key`. The action gets a `TRGesture`: rebuild
   the children for the new range and lay out, with

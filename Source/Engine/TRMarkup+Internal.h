@@ -131,6 +131,11 @@ TR_EXTERN NSString * _Nullable TRDatePickerProblem(TRMarkupElement *e);
 TR_EXTERN NSDate * _Nullable TRDateFromMarkup(NSString *text);
 TR_EXTERN NSInteger TRDaysIn(NSInteger month, NSInteger year);
 /* draggable=, drop-types= and reorder-action=, on any element. */
+/* What's wrong with visible-action= and visible-margin=, or bind-scroll=
+   (0.22), or nil. */
+TR_EXTERN NSString * _Nullable TRSightProblem(TRMarkupElement *e);
+/* visible-margin="200px" (or 200) in points; NO if it isn't one. */
+TR_EXTERN BOOL TRVisibleMargin(NSString *text, double *margin);
 TR_EXTERN NSString * _Nullable TRDragProblem(TRMarkupElement *e);
 /* Whether it can be pressed (0.21): action= or long-press-action= on a box,
    a label or an image, or <swipe-actions> in a box. And what's wrong with

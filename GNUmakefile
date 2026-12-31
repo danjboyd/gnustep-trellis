@@ -61,6 +61,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRPaintMotion.m \
 	Source/View/TRNamedMotion.m \
 	Source/View/TRLayoutAction.m \
+	Source/View/TRSight.m \
 	Source/View/TRToolTip.m \
 	Source/View/TROutlineView.m \
 	Source/View/TRNavStack.m \
@@ -470,6 +471,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tone-roles.m -o obj/gui-tests/tone-roles $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/status-mark.m -o obj/gui-tests/status-mark $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/binding-conditions.m -o obj/gui-tests/binding-conditions $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/visible-action.m -o obj/gui-tests/visible-action $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/card-parts.m -o obj/gui-tests/card-parts $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/pane-sheet.m -o obj/gui-tests/pane-sheet $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/reparent-colours.m -o obj/gui-tests/reparent-colours $(GUI_TEST_LIBS)
@@ -959,6 +961,9 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/status-mark.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/binding-conditions > obj/gui-tests/binding-conditions.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/binding-conditions.log | grep -E "^FAIL|CONDITIONS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/visible-action > obj/gui-tests/visible-action.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/visible-action.log; then echo "VISIBLE FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/visible-action.log | grep -E "^FAIL|VISIBLE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/card-parts > obj/gui-tests/card-parts.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/card-parts.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/pane-sheet > obj/gui-tests/pane-sheet.log 2>&1 || status=1; \

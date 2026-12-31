@@ -10,6 +10,7 @@
 */
 
 #import "TRLayoutAction.h"
+#import "TRSight.h"
 #import "TRScrolling.h"
 #import "TRNode.h"
 
@@ -106,6 +107,7 @@ void TRLayoutActionPlaced(NSView *view, NSRect frame)
 
 void TRScrollActionMoved(NSScrollView *view)
 {
+  if (gTRSights) TRSightMoved(view);
   TRLayoutAction *a = [gScrolls objectForKey: view];
   if (a != nil && [a read: view]) TRActionWaits(view, a);
 }

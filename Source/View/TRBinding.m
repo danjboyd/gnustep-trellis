@@ -9,6 +9,7 @@
 #import "TRNavStack+Internal.h"
 #import "TRBinding.h"
 #import "TRFocus.h"
+#import "TRSight.h"
 #import "TRRegion.h"
 #import "TRElementSchema.h"
 #import "TRMarkup+Internal.h"
@@ -393,6 +394,7 @@ void TRBindingForget(NSArray *views)
     {
       objc_setAssociatedObject(v, &kTRBindingObserversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       [(TRSlotList *)((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"slots"] forget];
+      [(NSMutableDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey) removeObjectForKey: @"scroll-keeper"];
     }
 }
 
@@ -1322,6 +1324,19 @@ static void TRBindExpanded(TROutlineView *ov, NSString *path, id context)
   };
 }
 
+/* ---- bind-scroll= (0.22) ---- */
+
+/* The keeper is in the view's spec, as a bind-value='s writer. */
+static void TRBindScroll(NSView *v, NSDictionary *spec, id context, BOOL observe)
+{
+  NSString *path = spec[@"bind-scroll"];
+  if (path == nil || !observe || ![v isKindOfClass: [NSScrollView class]]) return;
+  TRScrollKeeper *k = [[TRScrollKeeper alloc] initWithView: (NSScrollView *)v context: context path: path];
+  ((NSMutableDictionary *)spec)[@"scroll-keeper"] = k;
+  __weak TRScrollKeeper *weakKeeper = k;
+  TRObserve(v, context, path, ^(NSView *view) { (void)view; [weakKeeper modelChanged]; });
+}
+
 /* ---- Activation ---- */
 
 static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegistry *registry, BOOL observe, id owner)
@@ -1408,8 +1423,10 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
   if (spec[@"items"] && [v isKindOfClass: [TRVirtualBox class]])
     {
       if (observe) TRBindList((TRVirtualBox *)v, spec, context, registry, owner);
+      TRBindScroll(v, spec, context, observe);   /* with its rows' keys */
       return;
     }
+  TRBindScroll(v, spec, context, observe);
   NSString *bind = spec[@"bind"], *format = spec[@"format"];
   NSString *invalidPath = spec[@"bind-invalid"];
   if (invalidPath && [v respondsToSelector: @selector(tr_setEntryRowInvalid:)])

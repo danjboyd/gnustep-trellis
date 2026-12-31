@@ -2078,6 +2078,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
      scheduled layout (the tree, a style, a hidden flag or a tab index
      changed) and by a pass that shows or hides a view; a pass caused
      only by a new frame (live resize) leaves it alone. */
+  NSUInteger _nodeAt;      /* where -nodeForSubview: found the last one */
   BOOL _keyLoopDirty;
   __weak NSCell *_defaultCell;   /* the window's default button cell this root set (a Return button) */
   TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
@@ -3156,9 +3157,7 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
 
 - (TRNode *)nodeForSubview:(NSView *)view
 {
-  for (TRNode *c in _node.children)
-    if (c.context == view) return c;
-  return nil;
+  return view ? [_node tr_childWithContext: view near: &_nodeAt] : nil;
 }
 
 - (void)setHidden:(BOOL)hidden forSubview:(NSView *)view

@@ -4,7 +4,9 @@ Trellis lays out GNUstep and Cocoa views with CSS Flexbox and Grid. If you
 know CSS, you already know most of Trellis. This page covers what is
 different, the files you write, and the loop you use to check your work.
 The supported API, which stays stable within a version, is listed in
-[api.md](api.md).
+[api.md](api.md). If you know SwiftUI better, start from
+[swiftui-parity.md](swiftui-parity.md): each SwiftUI name with its Trellis
+markup, and what Trellis doesn't have.
 
 ## 1. The loop
 
@@ -92,6 +94,56 @@ the user's settings. trellis-render refuses to run without it.
   rename the id rather than let the loader hand that method a view.
 - **Actions:** `action="compose:"` sends `compose:` to the owner, which
   must implement it.
+- **Shortcuts: `key=` on a `<button>`** (since 0.18):
+  `<button key="s" action="save:">Save</button>`.
+  - A character, or `backspace`, `delete`, `up`, `down`, `left`, `right`,
+    `home`, `end`, `page-up` or `page-down`, goes with Command: the key the
+    user's settings make Command, which is often Ctrl on GNUstep.
+    `return`, `escape` and `f1` to `f12` work alone;
+    `command+return` asks for both. `shift+s` and `alt+s` add those keys.
+  - It works from anywhere in the window, in a `<window-header>` and in an
+    `<action-bar>` (under More too). A hidden or disabled button doesn't act.
+  - A button gets its key before a text field does, so leave c, v, x, a and
+    z to editing. Lint has `key`: an unknown key, one used twice, one with
+    no `action=`, one of those five.
+  - Nothing on the button shows its key. It goes before the main menu's
+    item with the same key.
+- **Tooltips:** `tooltip="Send it now"` on any element, or
+  `bind-tooltip="path"` for the model's text (since 0.18; nil or "" for
+  none). In code `view.tr_toolTip`; don't use `-setToolTip:` on a view
+  Trellis lays out: under gnustep-gui it covers only the size the view had
+  then. Don't put anything there that's needed: nobody can read it from the
+  keyboard, and a button with only an icon still wants its `a11y-label=`.
+- **Context menus: `<menu>` and `menu=`** (since 0.18):
+
+  ```xml
+  <column>
+    <menu id="rowMenu">
+      <item action="open:">Open</item>
+      <separator/>
+      <item action="remove:" icon="close">Remove</item>
+    </menu>
+    <table items="projects" key="id" menu="rowMenu">…</table>
+  </column>
+  ```
+
+  - `<menu>` goes directly in a `<column>`, `<row>` or `<box>` and takes no
+    space. Any element opens it with `menu="rowMenu"`: on a right click (a
+    Ctrl-click too on macOS), or with the Menu key or Shift+F10 while the
+    keyboard is there. The nearest element with a `menu=` has it.
+  - **Which one was clicked:** `[sender tr_actionArgument]` is the item's
+    `arg=`; without one, the element's `arg=` or `data-key=`, or else the
+    row's key (`<table key=>`, `<each key=>`, a `<virtual>` with item keys).
+    `+[TRContextMenu clickedView]` is the view itself. A right click in a
+    `<table>` leaves the selection as it was.
+  - An `<item>` takes `action=`, `arg=`, `icon=`, `title=`, `enabled="no"`
+    and `key=`. The owner's `-validateMenuItem:` turns items off as the
+    menu opens; compare actions with `sel_isEqual()`, as GNUstep's
+    selectors aren't unique.
+  - `key=` only shows a shortcut there. A `<button key=>` or the main
+    menu's item is what makes it work.
+  - Put the commands somewhere visible as well: nobody can see that a
+    context menu is there. Lint has `menu`: no such menu, one nobody opens.
 - **Flat buttons:** `<button bordered="no">` draws the title only (chips
   on a coloured bar); `color:` colours a button's title. Setting the
   title later in code drops the colour: set `attributedTitle` instead.
@@ -178,6 +230,26 @@ the user's settings. trellis-render refuses to run without it.
   responder, use the root box's `firstKeyView`. The loop wraps through
   the root box, so a screen whose controls are all hidden or disabled
   never stalls Tab.
+  - **Styles** (since 0.18): `.f:focus` is the element with the keyboard,
+    `.group:focus-within` that one and those around it. At the end of a
+    selector only. The theme still draws its focus ring.
+  - **From the model** (since 0.18): `bind-focus="focused"` on the element
+    around a form. The value is the id of the element that has the
+    keyboard, a string. Set it and the keyboard goes there; when the person
+    moves it, the model is set. nil: nothing in the form has it.
+
+    ```xml
+    <column bind-focus="focused">
+      <field id="name" no-outlet="yes"/>
+      <field id="email" no-outlet="yes"/>
+    </column>
+    ```
+
+    An id of a container means its first control. One that's hidden,
+    disabled or not built yet (an `<if>`) gets the keyboard once it can
+    take it, unless the person moves on first. An element with no id, or
+    in an `<each>` or `<virtual>` row, sets nil. Not in a `<template>`:
+    put it around the list. Controls in a `<window-header>` aren't in it.
 - **Accessibility:** every control needs a name a screen reader can read.
   Name a control with a visible label, `<label label-for="theme">Theme</label>`,
   or with `a11y-label="Snooze"` when there's no visible text (a popup that
@@ -280,7 +352,21 @@ font has one (nothing otherwise); in runs it slants if there is none.
   without text uses its bottom edge as its baseline).
   `fit-content(N)` (px or %) caps a track at N.
   `grid-auto-flow` takes `dense`.
-  **Not supported:** `subgrid`.
+  **`subgrid`** (since 0.17) lines up what's in separate groups:
+
+  ```css
+  .form  { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
+  .group { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+  ```
+
+  Every group's labels share the form's first column, as wide as the widest
+  of them; a group may have padding, a border and a `gap` of its own. Also
+  for `grid-template-rows` (cards whose titles, texts and buttons line up:
+  `grid-row: span 3; grid-template-rows: subgrid`), with line names after
+  it, and in one another. The subgrid has to be the grid's own child, or
+  one through `display: contents`. It fills its area along that axis
+  whatever its size and alignment, and has no implicit tracks there; one
+  whose `direction` differs from its grid's keeps columns of its own.
 - **Drawing:** `background-color` and `border-color`/`border-radius` on
   boxes; `border-style` (or the style in `border:`) `solid`, `dashed`,
   `dotted` or `double` (since 0.5; `groove`, `ridge`, `inset` and `outset`
@@ -309,6 +395,113 @@ font has one (nothing otherwise); in runs it slants if there is none.
   When the app rebuilds a box's children (new views), a child with the
   same `data-key="..."` as one it replaced glides from where that one was
   (since 0.13); others just appear.
+- **Transitions: `transition`** (since 0.16), as in CSS:
+
+  ```css
+  .card { background: Canvas; transition: background-color 150ms, width 200ms ease-out; }
+  .card:hover { background: -tr-hover-fill; }
+  ```
+
+  - Painted from one value to the next: `background-color` (or
+    `background`), `color`, `border-color` and its sides, `outline-color`,
+    `opacity`, `border-radius` and its corners. It doesn't matter what
+    changed the style: a class, `:hover`, `:state()`, a container query, code.
+  - `width`, `height`, their `min-` and `max-`, `margin`, `padding`,
+    `border-width`, `gap`, `flex-basis`, `inset` and the like: the box glides
+    to its new frame, with what moves beside it. **Unlike a browser,** its
+    content is laid out once, at the final size, not at every step.
+  - Curves: `ease` (when none is named), `linear`, `ease-in`, `ease-out`,
+    `ease-in-out`, `cubic-bezier()`. A second time is the delay. `all` works.
+  - Turned back halfway (the pointer leaves), it starts from where it is and
+    takes only as long as it had come.
+  - **`@starting-style`:** where a view starts from when it comes (an `<if>`,
+    an `<each>`'s new item, `-addSubview:`) or is shown again, with all
+    that's in it:
+
+    ```css
+    .toast { opacity: 1; transition: opacity 200ms; }
+    @starting-style { .toast { opacity: 0; } }
+    ```
+
+    At the top level of a stylesheet or in a `@container`. Unlike a
+    browser's: not when a window opens; colours, opacity and radii only
+    (its place is there at once); and it counts over the element's own rules
+    whatever their selectors. A view that goes is gone at once.
+  - Otherwise nothing moves at the first layout, when a view is shown, in a
+    `<virtual>`'s row filled for another item (a reload with keys goes over
+    for the same item), under reduced motion, and,
+    for glides, while the window is resized.
+  - Put `color`'s on the element with the text: a label that inherits its
+    colour changes at once.
+  - With `-tr-layout-transition` in the same place, a glide `transition` asks
+    for uses `transition`'s time and curve. `-tr-layout-transition` is for
+    layouts that change without a style of their own changing (an item added,
+    a text that grew).
+  - On GNUstep a box's `opacity` is a veil in the colour behind it, so a fade
+    over a picture isn't exact.
+  - Lint: `transition` for a property with no values between.
+- **One change, animated from code** (since 0.16):
+
+  ```objc
+  [box animate: @"250ms ease-out" changes: ^{ model.open = YES; } completion: ^(BOOL finished) { ... }];
+  ```
+
+  - It's as if every view in the window said `transition: all 250ms ease-out`
+    for that change: colours, opacity, radii and places, with bindings, `<if>`
+    and `<each>` included, and what's in a `<scroll>`. Any box in the window
+    can be asked. The text is a time, a curve and a delay, or the theme's:
+    `@"var(--tr-motion) var(--tr-motion-curve)"`.
+  - What was changed before the call is taken up first, without the motion.
+    The block's changes are laid out when the call returns.
+  - A view's own `transition` goes before it, property by property.
+    `transition: none` keeps a view out.
+  - `completion` comes later, once: YES when everything is there (in the next
+    turn under reduced motion, or with nothing to move), NO when another call
+    or a layout that moves something cut it short, or nobody can see it.
+  - A call inside the block is part of the outer one, with its time.
+  - **Views that come and go: `view-transition-name`.** Without one, a view an
+    `<if>` or `<each>` brings is just there, and one it takes away just goes.
+
+    ```css
+    .row { view-transition-name: auto; }          /* fades in and out */
+    .card, .detail { view-transition-name: card; }  /* one grows into the other */
+    ```
+
+    `auto` goes by the view itself. With a name, a new view that has the name
+    of one that went grows out of its place. A name on two views at once
+    counts for neither (lint: `transition-name`, for a name in an `<each>` or
+    `<template>`). A view's `@starting-style` goes before its fading in. What's
+    inside a named view that takes part moves with it. The pictures are only
+    drawn over the real views, which have the mouse and the keyboard all along;
+    resizing the window ends them. Outside this call the name does nothing.
+  - Prefer `transition` in the stylesheet for what always moves, a hover or a
+    selection. This is for a change that should move only sometimes.
+- **Animations: `@keyframes`** (since 0.16), as in CSS:
+
+  ```css
+  @keyframes breathe { 50% { opacity: 0.4; } }
+  .running { animation: breathe 2s ease-in-out infinite; }
+  ```
+
+  - `animation:` takes a name, time, curve, delay, count (`infinite`),
+    direction, fill mode and `paused`, in a list for several; or say each by
+    its longhand. Frames are `from`, `to` and percentages; a property without
+    a first or last frame goes from or to the style's own value. A frame's
+    `animation-timing-function` is its way to the next one.
+  - Colours, `opacity` and radii, as for `transition`. Lint: `animation`
+    for a layout property in a frame, or a name with no `@keyframes` in the
+    document.
+  - It runs from when its view is on screen, a window's first showing
+    included (unlike `@starting-style`), and starts over when the view was
+    hidden. A `<virtual>`'s row used for another item goes on with its own.
+  - It costs a repaint of its view 60 times a second, and nothing when the
+    view is hidden or its window isn't shown. An infinite animation of 1s or
+    more steps at 30 frames a second.
+  - Under reduced motion nothing moves: a finite one is over at once
+    (`forwards` and `both` show its last frame), an infinite one isn't there.
+    Don't let motion be the only sign that something runs.
+  - Frames come from the document's own stylesheet: `animation:` set from
+    code with `-setStyleDeclarations:` finds none. Set a class.
 - **Colours: use system colours,** so the UI follows Light/Dark on macOS
   and the GNUstep theme (Adwaita light or dark, Gumdrop). Use `Canvas` with
   `CanvasText` for a content background and its text,
@@ -352,15 +545,68 @@ font has one (nothing otherwise); in runs it slants if there is none.
   still counts) and are matched when the screen loads, so views added
   later through the API don't re-match. In a `<template>` they match the
   template once, not each `<virtual>` row (lint: `template-structural`).
-  At the end of a selector only: `:hover` and `:active` (since 0.14), and
+  At the end of a selector only: `:hover` and `:active` (since 0.14),
+  `:focus` and `:focus-within` (since 0.18; "Keyboard focus" below), and
   `:state(name)` (since 0.15), a state `bind-state=` sets (section 5).
   Like `@container` rules, these apply over `style=`.
-  **Not supported:** `:focus` and other state pseudo-classes, attribute
+  **Not supported:** `:focus-visible` and other state pseudo-classes, attribute
   selectors, `+`, `~`, and `!important` ordering.
 - **Container queries:**
   `@container (min-width: 560px) { ... }` and `(max-width: ...)`. The
   condition tests the nearest ancestor with
   `container-type: inline-size`. Put that on your root.
+- **Sizes by the container: `cqi` and its kin** (since 0.17), in any length,
+  `calc()`, `min()`, `max()` and `clamp()` too:
+
+  ```css
+  .card { container-type: inline-size; flex-grow: 1; }
+  .card-title { font-size: clamp(14px, 4cqi, 28px); }   /* 4% of the card's width */
+  ```
+
+  - `cqw` and `cqi`: 1% of the content width of the nearest ancestor with a
+    `container-type`; `cqh` and `cqb`: of the content height of the nearest
+    with `container-type: size`; `cqmin` and `cqmax`: the smaller and the
+    larger of the two. Without such an ancestor, the outermost box counts.
+  - An element is never its own container: put the unit on what's inside.
+  - **Give the container a size of its own** (a width, `flex-grow`, or a
+    column's full width). Trellis has no size containment: a container as
+    wide as content sized by it has no answer. Trellis then stops after 8
+    passes, keeps those sizes and logs the container's name once (lint:
+    `container-units`, for one in a row with no width or flex).
+- **By another element: anchor positioning** (since 0.17), for a badge, a
+  callout or a menu inside the window:
+
+  ```css
+  .save  { anchor-name: --save; }
+  .saved { position: absolute; position-anchor: --save;
+           position-area: bottom span-right; margin-top: 4px;
+           position-try-fallbacks: flip-block; }
+  .dot   { position: absolute; top: calc(anchor(--save top) - 4px); left: calc(anchor(--save right) - 6px); }
+  .list  { position: absolute; position-anchor: --field; position-area: bottom; width: anchor-size(width); }
+  ```
+
+  - `position-area`: one or two of `top`, `bottom`, `left`, `right`,
+    `center`, `span-` and one of the sides, and `span-all`; `start` and
+    `end`, `inline-` and `block-` too. `bottom` is under the anchor and
+    centred on it; `bottom span-right` is under it with the left edges
+    together. `margin` is the gap; `align-self` and `justify-self` move it
+    within the area.
+  - `anchor(side)` in `top`, `right`, `bottom` and `left`, and
+    `anchor-size(width)` in the sizes, with a name before the side for
+    another anchor and a fallback after a comma. Both work in `calc()`.
+  - `position-try-fallbacks`: `flip-block`, `flip-inline`, both, or another
+    `position-area`, in a list. The first with room is taken, or else the
+    element's own.
+  - **Put it last in the box it may cover,** mostly the root: "room" is in
+    the element's containing block, which is its **parent** here, and its
+    parent's view clips it. The anchor can be anywhere in the same layout,
+    in a component too, but not across the edge of a `<scroll>`. What has
+    to leave the window is a `<popover>`.
+  - Of two anchors with a name, the last counts, so one name for an
+    `<each>`'s rows only finds the last row.
+  - With the anchor hidden or gone, the element is placed by its own `top`,
+    `left` and so on, and that's logged once. Lint: `anchor-name`, for a
+    name nothing in the document has.
 - **Your look below the theme's (since 0.14):** `@layer defaults { ... }`
   holds rules that sit below the active theme's role pack: after
   Trellis's element defaults, before the pack's `kind=` declarations,
@@ -386,6 +632,11 @@ font has one (nothing otherwise); in runs it slants if there is none.
   - spacing and corners: `--tr-space-xs` (2px), `-s` (4), `-m` (8),
     `-l` (12), `-xl` (20); `--tr-radius-s` (4), `--tr-radius` (6),
     `--tr-radius-l` (10);
+  - motion (since 0.16): `--tr-motion-fast` (120ms), `--tr-motion` (200ms),
+    `--tr-motion-slow` (240ms) and `--tr-motion-curve` (`ease-out`):
+    `transition: background-color var(--tr-motion-fast) var(--tr-motion-curve)`.
+    A pack sets them, and Trellis's own motion follows
+    (docs/design-roles.md, "Motion tokens");
   - colours (aliases of the system colours above): `--tr-text`,
     `--tr-surface`, `--tr-window`, `--tr-content` (the main work area;
     `--tr-window` until a theme sets it; since 0.14), `--tr-inspector`
@@ -514,6 +765,32 @@ it a row. Lint reports this as `stretched`.
   action="filterChanged:">Waiting</button>`, not `<tag>` (a tag is a status
   label: no action, no focus). Read `[sender state]` in the action; the
   theme's pack draws a chip that is on (an accent pill under Adwaita).
+- **When a size or place changes: `layout-action=`** (since 0.17), on any
+  element: `<box id="chart" layout-action="chartPlaced:">`. The owner gets
+  the view when a layout gave it another frame in its parent, once at first,
+  and when it's shown again somewhere else. Not for scrolling, nor when its
+  parent moves as a whole. Reach for a `@container` rule or `cqi` first; this
+  is for what a stylesheet can't do (points of a chart, a thumbnail's size).
+  - It comes in the run loop after the layout, once a turn. What the action
+    changes is laid out before the next draw.
+  - While the view glides, `[sender frame]` is on its way; the final frame is
+    `[(TRBoxView *)[sender superview] nodeForSubview: sender].layoutFrame`.
+  - An action that keeps changing its own view's frame is sent 4 times, then
+    logged and left until something else changes the frame.
+- **When it's scrolled: `scroll-action=`** (since 0.17), on a `<scroll>` or a
+  `<virtual>`: `<scroll id="page" scroll-action="pageScrolled:">`. The owner
+  gets the scroll view when its place, the size of what shows or the size of
+  its content changed, once at first, and once a turn however far it went.
+  For a shadow under a header, "back to top", or loading more near the end.
+  - `sender.trellisScrollOffset` is how far it is from the top and the
+    leading edge (the right one in right-to-left), and
+    `trellisMaximumScrollOffset` the furthest it goes. Set the offset to
+    scroll. `#import <Trellis/TRScrolling.h>`.
+  - A table of contents: `[scroll currentIdentifierAmong: ids]` in the
+    action, and `-scrollToIdentifier:position:` for a click on an entry. In a
+    `<virtual>`, use `visibleRange` and `-scrollToItemAtIndex:position:`.
+  - A chat that stays at its end: `follow="end"`, not an action.
+  - An action that scrolls again each time is stopped after 4, as above.
 - **Zoom and pan (a timeline):** `zoom-action=` and `pan-action=` on the
   row; give each child a `data-key`. The action gets a `TRGesture`: rebuild
   the children for the new range and lay out, with
@@ -544,7 +821,38 @@ it a row. Lint reports this as `stretched`.
     through a sort or a refresh. A click selects; Up/Down/Home/End move;
     Escape clears; a double click or Return sends `action=` with the
     row's key as `[sender tr_actionArgument]`. `selection="none"` for a
-    read-only table (multiple selection comes later).
+    read-only table. `selection="multiple"`: Ctrl+click, Shift+click,
+    Shift+arrow keys and Ctrl+A, as in a file manager.
+
+- **Trees: `<outline>`** (since 0.19). A row opens to show its children;
+  only the visible rows are built.
+
+  ```xml
+  <outline items="folders" children="children" key="path"
+           bind-expanded="open" action="show:">
+    <template id="folder"><row><label bind="name"/></row></template>
+  </outline>
+  ```
+
+  - `children=` is the item's property with an array of its children
+    (`children` if you leave it out), and `key=`, which it needs, the one
+    that names an item in the whole tree. An item whose key is there
+    already is left out and logged.
+  - `bind-expanded=` is the model's NSSet or NSArray of the open items'
+    keys. It's written back as the kind it was; a key no item has stays in.
+  - Trellis adds the indent and the chevron; the template is only the row.
+  - An open item's children are observed. A closed item's are read while
+    its row is on screen, to see whether it needs a chevron. If reading
+    them is slow, `expandable="hasChildren"` names a property to ask
+    instead; the children are then read when it opens.
+  - Selection, keys and `action=` are `<table>`'s. Right opens a row, then
+    goes to its first child; Left closes it, or goes to its parent (the
+    other way round in right-to-left). Closing an item over the selected
+    row selects that item.
+  - A pack sets the indent and the chevron's box:
+    `<kind element="outline" name="default">-tr-indent: 20</kind>`,
+    `<kind element="outline" name="disclosure">width: 20px</kind>`.
+  - It has no columns, dragging or editing.
 
 - **State from the model: `bind-class=`, `bind-state=`, `bind-enabled=`**
   (since 0.15; any element). Load with `TRLoadOptions.dataContext` and
@@ -567,7 +875,7 @@ it a row. Lint reports this as `stretched`.
     non-empty string or collection. A missing key is false.
   - Prefer `bind-state=` with `:state(name)`: it's cheaper than a class and
     works in `<virtual>` rows. Names are lower case; `hover`, `pressed`,
-    `focus-within` and `checked` are Trellis's own. A state styles its own
+    `focus`, `focus-within` and `checked` are Trellis's own. A state styles its own
     element, not what's inside it (`.a:state(x) .b` isn't supported).
   - `bind-class=` turns a class on and off, so descendant rules
     (`.wide .inner`) follow. Each copy of a `<template>` has its own.
@@ -713,7 +1021,7 @@ it a row. Lint reports this as `stretched`.
     <prop name="title" type="string"/>
     <state name="open" type="boolean" default="no"/>
     <column>
-      <switch-row title="{title}" bind-value="open"/>
+      <switch-row title="{title}" bind-value="open"><switch/></switch-row>
       <box bind-hidden="!open"><slot/></box>
       <if test="open"><label bind="title"/></if>
     </column>

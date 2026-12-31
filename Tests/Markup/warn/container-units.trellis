@@ -1,0 +1,2 @@
+<!-- expect: warning [container-units] <label> font-size: 4cqi is part of its container's width -->
+<row><column style="container-type: inline-size"><label style="font-size: 4cqi">Hello</label></column></row>

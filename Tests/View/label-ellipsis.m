@@ -8,6 +8,7 @@
    label is left alone. GNUstep only (Cocoa truncates itself). Prints
    LABELELL OK. */
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -100,6 +101,34 @@ int main(void)
       NSString *dwide = Drawn(fl);
       printf("     flex widened (%.0f wide): \"%s\"\n", NSWidth([fl frame]), dwide ? [dwide UTF8String] : "(none)");
       Expect("widened: the whole text again", [dwide isEqualToString: [fl stringValue]]);
+
+      /* Set to nothing, a label lets go of the text it drew. */
+      for (int how = 0; how < 3; how++)
+        {
+          __weak NSString *drawn = nil;
+          BOOL drew = NO;
+          @autoreleasepool
+            {
+              NSString *t = [[NSMutableString stringWithFormat: @"Short text number %d", how] copy];
+              drawn = t;
+              [sh setStringValue: t];
+              [root layoutTrellis];
+              [root display];
+              drew = [Drawn(sh) isEqualToString: t];
+              t = nil;
+            }
+          @autoreleasepool
+            {
+              if (how == 0) [sh setStringValue: @""];
+              else if (how == 1) [sh setObjectValue: nil];
+              else [sh setAttributedStringValue: [[NSAttributedString alloc] initWithString: @""]];
+              [root layoutTrellis];
+            }
+          Ivar iv = class_getInstanceVariable([[sh cell] class], "_trStorage");
+          NSTextStorage *kept = iv ? object_getIvar([sh cell], iv) : nil;
+          printf("     emptied %d: drew %d, string kept %d, %lu characters laid out\n", how, drew, drawn != nil, (unsigned long)[kept length]);
+          Expect("a label set to nothing keeps none of its last text", drew && iv != NULL && drawn == nil && [kept length] == 0);
+        }
 
       [w orderOut: nil];
       printf(gFail ? "LABELELL FAIL\n" : "LABELELL OK\n");

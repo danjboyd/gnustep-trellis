@@ -4260,9 +4260,18 @@ static BOOL TRScreenFontsNow(void)
 - (void)tr_invalidateText { _trValid = NO; _trTitleValid = NO; }
 /* The text last laid out for drawing (tests). */
 - (NSString *)trellisDrawnString { return _trValid ? [[_trStorage string] copy] : nil; }
-- (void)setStringValue:(NSString *)s { [super setStringValue: s]; [self tr_invalidateText]; }
-- (void)setObjectValue:(id)o { [super setObjectValue: o]; [self tr_invalidateText]; }
-- (void)setAttributedStringValue:(NSAttributedString *)a { [super setAttributedStringValue: a]; [self tr_invalidateText]; }
+/* A new value. Drawing an empty one never gets to the layout below, so
+   the last text's is dropped here. */
+- (void)tr_valueChanged
+{
+  [self tr_invalidateText];
+  if (_trStorage == nil || [[self stringValue] length] > 0) return;
+  _trStorage = nil; _trLayout = nil; _trContainer = nil;
+  _trString = nil;
+}
+- (void)setStringValue:(NSString *)s { [super setStringValue: s]; [self tr_valueChanged]; }
+- (void)setObjectValue:(id)o { [super setObjectValue: o]; [self tr_valueChanged]; }
+- (void)setAttributedStringValue:(NSAttributedString *)a { [super setAttributedStringValue: a]; [self tr_valueChanged]; }
 - (void)setFont:(NSFont *)f { [super setFont: f]; [self tr_invalidateText]; }
 - (void)setTextColor:(NSColor *)c { [super setTextColor: c]; [self tr_invalidateText]; }
 - (void)setAlignment:(NSTextAlignment)a { [super setAlignment: a]; [self tr_invalidateText]; }
@@ -7740,6 +7749,14 @@ void TRUpdateThemeTokens(void)
 
 /* ---- Swap in place ---- */
 
+/* A field whose typed text goes to the one with its id in the next
+   version. A secure field starts empty there. */
+static BOOL TRFieldCarriesText(NSView *v)
+{
+  return [v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable]
+    && ![v isKindOfClass: [NSSecureTextField class]];
+}
+
 /* moved: keep="yes" views, those the new tree takes over and those it leaves
    parked. They stay the same views, so nothing of theirs is saved or put back: ids are only unique
    within one document, and an application's own content in two kept views may
@@ -7771,7 +7788,7 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state, NSSet *moved)
           s[@"state"] = @([(NSButton *)v state]);
 #endif
         }
-      else if ([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
+      else if (TRFieldCarriesText(v))
         s[@"text"] = [(NSTextField *)v stringValue] ?: @"";
       else if ([v isKindOfClass: [TRTokenField class]])
         {
@@ -7843,7 +7860,7 @@ static void TRRestoreState(NSView *v, NSDictionary *state, NSSet *moved)
         [(NSSlider *)v setDoubleValue: [s[@"double"] doubleValue]];
       else if (s[@"state"] && [v isKindOfClass: [NSButton class]])
         [(NSButton *)v setState: [s[@"state"] integerValue]];
-      else if (s[@"text"] && [v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
+      else if (s[@"text"] && TRFieldCarriesText(v))
         [(NSTextField *)v setStringValue: s[@"text"]];
       else if (s[@"tokens"] && [v isKindOfClass: [TRTokenField class]])
         {

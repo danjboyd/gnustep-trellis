@@ -824,6 +824,36 @@ it a row. Lint reports this as `stretched`.
     read-only table. `selection="multiple"`: Ctrl+click, Shift+click,
     Shift+arrow keys and Ctrl+A, as in a file manager.
 
+- **Pages that open over one another: `<nav-stack>`** (since 0.19). The
+  model has the path, an array of what's open over the first page:
+
+  ```xml
+  <nav-stack bind-path="path" page="kind">
+    <nav-page name="home" title="Projects">
+      <virtual items="projects"><template id="p"><row><label bind="name"/></row></template></virtual>
+    </nav-page>
+    <nav-page name="project" bind-title="name"><label bind="summary"/></nav-page>
+  </nav-stack>
+  ```
+
+  - Open a page by setting the path: `self.path = [self.path
+    arrayByAddingObject: project]`. Each object is its page's data
+    context, and `page=` is its property that names the `<nav-page>`. A
+    string in the path is a page's name; that page reads what the stack does.
+  - Going back writes the shorter array. A setter that keeps the old one
+    keeps the page. Without `bind-path=`, use `-pushItem:`, `-pop` and
+    `-popToRoot` on the `TRNavStack`.
+  - The bar has the page's title and a button named for the page before.
+    `bar="no"` leaves it out; the key still goes back: Alt+Left, or
+    Command+[ on macOS. A text being edited keeps that key.
+  - A page is built when it's first shown. While others cover it, it keeps
+    its views, with what was typed, scrolled and focused. Popped, it's freed:
+    keep what has to last in the model.
+  - Changes in one turn of the run loop make one slide, none under reduced
+    motion.
+  - A pack styles the button as the window header's (`header-button`), and
+    the bar with `<kind element="nav-stack" name="bar">` and `name="title"`.
+
 - **Section headers that stay: `position: sticky`** (since 0.19). On the
   root of a `<template>` in a `<virtual>`, it makes the items with that
   template section headers: the one over the rows that show stays at the

@@ -110,6 +110,8 @@ TR_EXTERN NSString * _Nullable TRParseKey(NSString *text, TRKeyModifiers * _Null
 TR_EXTERN NSString * _Nullable TRBindFocusProblem(TRMarkupElement *e);
 /* What's wrong with an <outline>, or nil. */
 TR_EXTERN NSString * _Nullable TROutlineProblem(TRMarkupElement *e);
+/* ...or a <nav-stack> or <nav-page>. */
+TR_EXTERN NSString * _Nullable TRNavProblem(TRMarkupElement *e);
 /* position: sticky (0.19), on the root of a list's <template>: its items
    are section headers. The other elements' styles refuse it. */
 @interface TRMarkupDocument (TRSticky)

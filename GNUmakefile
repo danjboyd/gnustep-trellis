@@ -59,6 +59,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRLayoutAction.m \
 	Source/View/TRToolTip.m \
 	Source/View/TROutlineView.m \
+	Source/View/TRNavStack.m \
 	Source/View/TRFocus.m \
 	Source/View/TRContextMenu.m \
 	Source/View/TRScrolling.m \
@@ -89,7 +90,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRTabView.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h TRScrolling.h TRContextMenu.h TROutlineView.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h TRScrolling.h TRContextMenu.h TROutlineView.h TRNavStack.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -415,6 +416,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tooltip.m -o obj/gui-tests/tooltip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus.m -o obj/gui-tests/focus $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/outline.m -o obj/gui-tests/outline $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/nav-stack.m -o obj/gui-tests/nav-stack $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/sticky-headers.m -o obj/gui-tests/sticky-headers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/animate-changes.m -o obj/gui-tests/animate-changes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/named-motion.m -o obj/gui-tests/named-motion $(GUI_TEST_LIBS)
@@ -711,6 +713,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/outline > obj/gui-tests/outline.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/outline.log; then echo "OUTLINE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/outline.log | grep -E "^FAIL|OUTLINE"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/nav-stack > obj/gui-tests/nav-stack.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/nav-stack.log; then echo "NAVSTACK FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/nav-stack.log | grep -E "^FAIL|NAVSTACK"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/sticky-headers > obj/gui-tests/sticky-headers.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/sticky-headers.log; then echo "STICKY FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/sticky-headers.log | grep -E "^FAIL|^SKIP|STICKY"; \

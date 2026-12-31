@@ -1276,7 +1276,7 @@ NSString *TRRegionProblem(TRMarkupElement *e)
   for (NSString *k in e.attributeOrder)
     if (![takes containsObject: k])
       return [NSString stringWithFormat: @"<%@> has no box and doesn't take %@=; put it on what's inside", n, k];
-  NSArray *in = @[ @"column", @"row", @"box", @"scroll", @"popover", @"preview", @"if", @"else", @"each" ];
+  NSArray *in = @[ @"column", @"row", @"box", @"scroll", @"popover", @"preview", @"nav-page", @"if", @"else", @"each" ];
   if (e.parent == nil || ![in containsObject: e.parent.name])
     return [NSString stringWithFormat: @"<%@> goes directly in a <column>, <row>, <box>, <scroll>, <popover> or <preview>, "
                                        @"or in another <if>, <else> or <each>", n];
@@ -1343,6 +1343,35 @@ NSString *TROutlineProblem(TRMarkupElement *e)
   NSString *p = a[@"bind-expanded"];
   if (p && ([p hasPrefix: @"!"] || !TRIsBindingPath(p)))
     return [NSString stringWithFormat: @"<outline bind-expanded=\"%@\">: use a key path", p];
+  return nil;
+}
+
+NSString *TRNavProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  if ([e.name isEqualToString: @"nav-page"])
+    {
+      if (![e.parent.name isEqualToString: @"nav-stack"]) return @"<nav-page> belongs in a <nav-stack>";
+      if ([a[@"name"] length] == 0) return @"<nav-page> needs name=, which the path shows it by";
+      if (a[@"title"] && a[@"bind-title"]) return @"<nav-page>: use title= or bind-title=, not both";
+      if (a[@"bind-title"] && !TRIsBindingPath(a[@"bind-title"]))
+        return [NSString stringWithFormat: @"<nav-page bind-title=\"%@\">: use a key path", a[@"bind-title"]];
+      return nil;
+    }
+  NSMutableSet *names = [NSMutableSet set];
+  for (TRMarkupElement *p in e.children)
+    {
+      if (![p.name isEqualToString: @"nav-page"]) return [NSString stringWithFormat: @"<nav-stack> holds <nav-page>s, not <%@>", p.name];
+      NSString *name = p.attributes[@"name"];
+      if (name && [names containsObject: name]) return [NSString stringWithFormat: @"<nav-stack>: two pages with the name \"%@\"", name];
+      if (name) [names addObject: name];
+    }
+  if ([e.children count] == 0) return @"<nav-stack> needs a <nav-page>: the first is the one it starts with";
+  NSString *p = a[@"bind-path"];
+  if (p && ([p hasPrefix: @"!"] || !TRIsBindingPath(p)))
+    return [NSString stringWithFormat: @"<nav-stack bind-path=\"%@\">: use a key path", p];
+  if (a[@"bar"] && ![@[ @"yes", @"no" ] containsObject: [a[@"bar"] lowercaseString]])
+    return [NSString stringWithFormat: @"<nav-stack bar=\"%@\">: use yes or no", a[@"bar"]];
   return nil;
 }
 
@@ -1838,6 +1867,8 @@ static NSString *TRElementDefaults(NSString *name)
       @"virtual": @"flex: 1; min-height: 0; min-width: 0",
       @"table": @"flex: 1; min-height: 0; min-width: 0",
       @"outline": @"flex: 1; min-height: 0; min-width: 0",
+      @"nav-stack": @"flex: 1; min-height: 0; min-width: 0; flex-direction: column",
+      @"nav-page": @"flex-direction: column; min-height: 0; min-width: 0; grid-area: 1 / 1",
       @"canvas": @"flex: 1; min-height: 0; min-width: 0",
       @"split": @"flex: 1; min-height: 0; min-width: 0; align-self: stretch",
       @"progress": @"min-height: 16px; min-width: 60px",

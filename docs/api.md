@@ -161,6 +161,7 @@ Every public header is annotated for nullability.
 | `tooltip=` and `bind-tooltip=` on any element; `tr_toolTip` (`trellisToolTip`) on NSView | TRBoxView.h | A tooltip over all of the view, at any size. docs/agents.md, "Tooltips" |
 | `<menu id="m">` and `menu="m"` on any element; `TRContextMenu` (`+clickedView`, `+menuForView:`) | TRContextMenu.h | Context menus, from the mouse and the keyboard. docs/agents.md, "Context menus" |
 | `<outline>`: `TROutlineView` (a `TRTableView`; `childrenKeyPath`, `expandableKeyPath`, `expandedKeys`, `-isKeyExpanded:`, `-setKey:expanded:`, `-levelOfKey:`); `<kind element="outline" name="disclosure">`, and `-tr-indent` in its `default` kind | TROutlineView.h | A tree, since 0.19. docs/agents.md, "Trees" |
+| `<nav-stack>` with `<nav-page>`s: `TRNavStack` (`path`, `-pushItem:`, `-pop`, `-popToRoot`, `pageName`, `pageTitle`, `pageView`, `backButton`); `<kind element="nav-stack" name="bar">` and `name="title"` | TRNavStack.h | Pages that open over one another, since 0.19. docs/agents.md, "Pages that open over one another" |
 | `key="s"` on `<button>`, in an `<action-bar>` too | TRLoader.h | The button's key equivalent, with Command except for `return`, `escape` and `f1` to `f12`. docs/agents.md, "Shortcuts" |
 
 ## Since 0.15 (draft)

@@ -39,6 +39,7 @@
 #import "TRSlider.h"
 #import "TRTableView.h"
 #import "TROutlineView.h"
+#import "TRNavStack+Internal.h"
 #import "TRTransition.h"
 #import <objc/runtime.h>
 #ifdef GNUSTEP
@@ -5234,6 +5235,19 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           container = YES;
         }
     }
+  else if ([n isEqualToString: @"nav-stack"] || [n isEqualToString: @"nav-page"])
+    {
+      NSString *why = TRNavProblem(e);
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
+          return nil;
+        }
+      container = [n isEqualToString: @"nav-page"];
+      if (container) v = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+      else v = [TRNavStack tr_stackFor: e document: doc owner: owner error: error];
+      if (v == nil) return nil;
+    }
   else if ([n isEqualToString: @"column"] || [n isEqualToString: @"row"] || [n isEqualToString: @"box"])
     {
       v = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
@@ -6680,7 +6694,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       && !([n isEqualToString: @"button"] && [a[@"kind"] isEqualToString: @"menu"])
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]
-      && ![n isEqualToString: @"canvas"] && ![n isEqualToString: @"table"] && ![n isEqualToString: @"outline"]
+      && ![n isEqualToString: @"canvas"] && ![n isEqualToString: @"table"] && ![n isEqualToString: @"outline"] && ![n isEqualToString: @"nav-stack"]
       && ![v isKindOfClass: [TRRichLabel class]] && [e.children count]
       && !(registeredElement && [e.children count] == 1 && [[e.children[0] name] isEqualToString: @"fallback"]))
     {
@@ -6997,7 +7011,8 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
     }
   if (a[@"bind"] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
-      || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"] || [n isEqualToString: @"outline"]) && a[@"items"]))
+      || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"] || [n isEqualToString: @"outline"]) && a[@"items"])
+      || [n isEqualToString: @"nav-stack"])
     {
       if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
         {
@@ -7005,7 +7020,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"template", @"bind-expanded"])
+      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"template", @"bind-expanded", @"bind-path"])
         if (a[k]) spec[k] = a[k];
       if (classList) spec[@"bind-class"] = classList;
       if (stateList) spec[@"bind-state"] = stateList;
@@ -7555,6 +7570,26 @@ void TRUpdateThemeTokens(void)
   return box;
 }
 
+void TRStyleHeaderButton(NSButton *hb, NSString *hk, BOOL tip, TRBoxView *box, TRMarkupDocument *doc, TRMarkupElement *e)
+{
+  NSString *pos = TRKindDirective(@"header-button", hk, @"image-position");
+  if ([hb image] != nil && pos)
+    {
+      if ([pos isEqualToString: @"above"]) [hb setImagePosition: NSImageAbove];
+      else if ([pos isEqualToString: @"left"]) [hb setImagePosition: NSImageLeft];
+      else if ([pos isEqualToString: @"only"])
+        {
+          /* Icon-only (GNOME's flat header buttons): the label becomes the tooltip. */
+          [hb setImagePosition: NSImageOnly];
+          if (tip && hb.tr_toolTip == nil && [[hb title] length]) hb.tr_toolTip = [hb title];
+        }
+    }
+  NSString *hbord = TRKindDirective(@"header-button", hk, @"bordered");
+  if (hbord && !TRYes(hbord)) [hb setBordered: NO];
+  NSString *hcss = TRKindCSS(@"header-button", hk);
+  if ([hcss length]) [box setStyleDeclarations: TRResolveVars(hcss, doc, e) forSubview: hb];
+}
+
 /* <window-header title= subtitle=>: buttons and one search field, each
    built (outlets, actions, styles) in a box of its own, for the window's
    toolbar (TRWindowHeader.h). */
@@ -7655,24 +7690,7 @@ void TRUpdateThemeTokens(void)
         {
           /* The pack's header-button kind: a command-bar look (WinUI's
              AppBarButton, icon over label), set up and measured here. */
-          NSString *hk = c.attributes[@"kind"] ?: @"secondary";
-          NSButton *hb = (NSButton *)cv;
-          NSString *pos = TRKindDirective(@"header-button", hk, @"image-position");
-          if ([hb image] != nil && pos)
-            {
-              if ([pos isEqualToString: @"above"]) [hb setImagePosition: NSImageAbove];
-              else if ([pos isEqualToString: @"left"]) [hb setImagePosition: NSImageLeft];
-              else if ([pos isEqualToString: @"only"])
-                {
-                  /* Icon-only (GNOME's flat header buttons): the label becomes the tooltip. */
-                  [hb setImagePosition: NSImageOnly];
-                  if (hb.tr_toolTip == nil && c.attributes[@"bind-tooltip"] == nil && [[hb title] length]) hb.tr_toolTip = [hb title];
-                }
-            }
-          NSString *hbord = TRKindDirective(@"header-button", hk, @"bordered");
-          if (hbord && !TRYes(hbord)) [hb setBordered: NO];
-          NSString *hcss = TRKindCSS(@"header-button", hk);
-          if ([hcss length]) [wrap setStyleDeclarations: TRResolveVars(hcss, doc, c) forSubview: cv];
+          TRStyleHeaderButton((NSButton *)cv, c.attributes[@"kind"] ?: @"secondary", c.attributes[@"bind-tooltip"] == nil, wrap, doc, c);
         }
       NSString *slot = c.attributes[@"slot"];
       if (slot && ![slot isEqualToString: @"end"])

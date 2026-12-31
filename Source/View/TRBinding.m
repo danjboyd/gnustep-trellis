@@ -6,6 +6,7 @@
 
 #import "TRTableView.h"
 #import "TROutlineView+Internal.h"
+#import "TRNavStack+Internal.h"
 #import "TRBinding.h"
 #import "TRFocus.h"
 #import "TRRegion.h"
@@ -1298,6 +1299,12 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
       TRObserve(v, context, spec[@"bind-focus"], ^(NSView *view) { (void)view; [weakFocus modelChanged]; });
     }
   [(TRSlotList *)spec[@"slots"] bindTo: context observe: observe];
+  if ([v isKindOfClass: [TRNavStack class]])
+    {
+      [(TRNavStack *)v tr_bindTo: context path: spec[@"bind-path"] observe: observe];
+      if (observe && spec[@"bind-path"])
+        TRObserve(v, context, spec[@"bind-path"], ^(NSView *view) { [(TRNavStack *)view tr_modelChanged]; });
+    }
   if (spec[@"bind-value"])
     {
       TRBindValue(v, spec, context, observe);

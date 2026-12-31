@@ -368,7 +368,7 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
   /* Roles (0.13) are boxes their pack builds. */
-  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", @"if", @"else", @"each", @"menu", nil]
+  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", @"nav-stack", @"nav-page", @"if", @"else", @"each", @"menu", nil]
                    setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])
     {
@@ -570,6 +570,11 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
           NSString *problem = TROutlineProblem(e);
           if (problem) TRReport(where, @"error", @"outline", problem);
         }
+      if ([e.name isEqualToString: @"nav-stack"] || [e.name isEqualToString: @"nav-page"])
+        {
+          NSString *problem = TRNavProblem(e);
+          if (problem) TRReport(where, @"error", @"nav-stack", problem);
+        }
       if (e.attributes[@"bind-focus"])
         {
           NSString *problem = TRBindFocusProblem(e);
@@ -728,7 +733,7 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
       /* box-shadow is drawn for boxes (and roles, which are boxes), not
          for controls and labels. */
       static NSSet *boxes;
-      if (boxes == nil) boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", nil]
+      if (boxes == nil) boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"nav-stack", @"nav-page", nil]
                                   setByAddingObjectsFromSet: TRRoleElementNames()];
       /* z-index (0.14) orders a <canvas>'s children; elsewhere it does nothing. */
       BOOL canvasChild = e.parent != nil && [e.parent.name isEqualToString: @"canvas"];
@@ -773,7 +778,7 @@ static NSSet *TRKnownElements(void)
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
-    @"table", @"table-column", @"outline", @"rich-text", @"if", @"else", @"each", @"menu",
+    @"table", @"table-column", @"outline", @"nav-stack", @"nav-page", @"rich-text", @"if", @"else", @"each", @"menu",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   return [known setByAddingObjectsFromSet: TRRoleElementNames()];
 }

@@ -3,6 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.22)
+
+- **Less memory:** a bare `TRBoxView` takes 4.4 KB instead of 6.7, and a `<row>` with one label 26.7 KB instead of 35.6 (Linux, libobjc2). A box makes its four view tables, and a style its right-to-left half, when they're first needed, and a document loaded without options no longer gets an empty association (6.7 KB). Test footprint holds the figures under a ceiling.
+- **Docs:** docs/api.md lists a known limit on GNUstep/X11: files can't be dragged to or from another application.
+
 ## Unreleased (0.21)
 
 - **Added:** `transform: rotate(5deg) scale(1.05)` with `transform-origin`, in styles, `transition`, `@keyframes`, `@starting-style` and `-animate:changes:completion:`. It's paint only: the layout, the mouse and the keyboard go by where the view is. A view with one is drawn above all the others in its tree; lint `transform-covers` says when that covers a later sibling. docs/agents.md section 5. Test transform.

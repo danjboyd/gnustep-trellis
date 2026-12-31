@@ -126,11 +126,61 @@ static void Unseen(void)
   [w orderOut: nil];
   At(b, 102);
   Expect("a window that's off screen: no timer", ![b tr_animationTimerArmed]);
-  Settle(b);
-  Expect("...nor after a layout there", ![b tr_animationTimerArmed]);
+  Turn();
   [w orderFront: nil];
-  [b display];
+  Turn();
+  Expect("...back by itself", [b tr_animationTimerArmed]);
+  [w orderOut: nil];
+  At(b, 102.5);
+  Turn();
+  [w display];
+  Turn();
+  Settle(b);
+  Expect("...nor after a draw and a layout there", ![b tr_animationTimerArmed]);
+  [w orderFront: nil];
+  Turn();   /* nothing asks for a redraw but the window */
   Expect("...and on when it's back", [b tr_animationTimerArmed]);
+  [w close];
+}
+
+/* What's drawn, by view: the frames of an animation touch their own view. */
+static NSMutableArray *gDrawn;
+@interface DrawnView : NSView
+@end
+@implementation DrawnView
+- (void)drawRect:(NSRect)r { [gDrawn addObject: self]; }
+@end
+@interface DrawnBox : TRBoxView
+@end
+@implementation DrawnBox
+- (void)drawRect:(NSRect)r { [gDrawn addObject: [NSValue valueWithRect: r]]; [super drawRect: r]; }
+@end
+
+static void OnlyItself(void)
+{
+  NSError *err = nil;
+  DrawnBox *root = [[DrawnBox alloc] initWithFrame: NSMakeRect(0, 0, 400, 300)];
+  TRBoxView *b = Load(@"<row style=\"height: 40px\"><box id=\"dot\" class=\"dot\"/></row><style>.dot { width: 10px; height: 10px; flex-shrink: 0; background: #3366cc; "
+    @"animation: b 1s linear infinite; } @keyframes b { to { opacity: 0; } }</style>", &err);
+  DrawnView *next = [[DrawnView alloc] initWithFrame: NSMakeRect(0, 0, 20, 10)];
+  [b addSubview: next style: @"width: 20px; height: 10px"];
+  [root addSubview: b style: nil];
+  [TRBoxView setAnimationTimeOverride: @100];
+  NSWindow *w = Show(root);
+  Turn();
+  [w displayIfNeeded];
+  gDrawn = [NSMutableArray array];
+  for (int i = 1; i <= 5; i++) { At(root, 100 + i * 0.1); [w displayIfNeeded]; }
+  NSRect dot = NSInsetRect([root convertRect: [V(b, @"dot") bounds] fromView: V(b, @"dot")], -1, -1);
+  NSUInteger frames = 0, outside = 0, beside = 0;
+  for (id d in gDrawn)
+    {
+      if (d == next) { beside++; continue; }
+      frames++;
+      if (!NSContainsRect(dot, [d rectValue])) outside++;
+    }
+  if (outside || beside || frames != 5) printf("     %lu frames, %lu outside, sibling %lu\n", (unsigned long)frames, (unsigned long)outside, (unsigned long)beside);
+  Expect("a frame redraws the view's own rectangle, and nothing beside it", frames == 5 && outside == 0 && beside == 0);
   [w close];
 }
 
@@ -192,6 +242,7 @@ int main(void)
     [TRBoxView setReducesMotionOverride: @NO];
     Frames();
     Unseen();
+    OnlyItself();
     SameName();
     Still();
     Errors();

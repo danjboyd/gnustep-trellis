@@ -2178,6 +2178,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSRect _hoverWindowRect;
   id _hoverArea;                   /* Cocoa: an NSTrackingArea */
   TRRearmTimer *_pulseTimer;       /* -tr-pulse: redraws while it runs */
+  BOOL _marksLater;                /* tr_drawAgainWhenSeen is under way */
   TRBoxVeil *_veil;                /* GNUstep: opacity on the box */
   NSString *_hoverPopover;         /* hover-popover=: the <popover>'s id */
   TRRearmTimer *_hoverPopoverTimer;
@@ -2814,6 +2815,23 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
   return NO;
 }
 
+/* Drawn while its window isn't up. GNUstep draws a window before it calls
+   it visible, and says nothing when it is; but one that's up draws what is
+   marked, and one that's away doesn't. So the box marks itself, once, for
+   after this draw: the draw that then comes is one that's seen. */
+- (void)tr_drawAgainWhenSeen
+{
+  if (_marksLater) return;
+  _marksLater = YES;
+  [self performSelector: @selector(tr_markAgain) withObject: nil afterDelay: 0
+                inModes: @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode ]];
+}
+- (void)tr_markAgain
+{
+  _marksLater = NO;
+  [self setNeedsDisplay: YES];
+}
+
 - (void)tr_stepPaintAt:(NSTimeInterval)clock
 {
   for (NSUInteger i = [_motions count]; i-- > 0;)
@@ -2937,7 +2955,11 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
   if (_motions) [self tr_stepPaintAt: clock];
   if (_animations == nil)
     {
-      if (![self tr_paintMovesAt: clock]) [_animationTimer stop];   /* drawing starts it again */
+      if (![self tr_paintMovesAt: clock])
+        {
+          [_animationTimer stop];
+          if (_motions && ![[self window] isVisible]) [self setNeedsDisplay: YES];   /* drawing starts it again */
+        }
       return;
     }
   NSTimeInterval t = _animationDuration > 0
@@ -5031,7 +5053,11 @@ static void TRPaintShadow(NSView *in, TRBoxView *k, NSRect skip)
 
 - (void)drawRect:(NSRect)dirty
 {
-  if (_motions != nil && ![_animationTimer armed] && [self tr_paintMovesAt: TRAnimationNow()]) [self tr_startAnimationTimer];   /* seen again */
+  if (_motions != nil && ![_animationTimer armed])
+    {
+      if ([self tr_paintMovesAt: TRAnimationNow()]) [self tr_startAnimationTimer];   /* seen again */
+      else if (![[self window] isVisible] || [[self window] isMiniaturized]) [self tr_drawAgainWhenSeen];
+    }
   if (_node.style.display == TRDisplayContents) return;   /* no box to draw */
   TR_TRACE_BEGIN("Draw", trace);
   [self drawBoxInRect: dirty];

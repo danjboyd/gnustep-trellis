@@ -6,6 +6,8 @@
      text and the keyboard, moved without leaving the box, only new ones
      built; each binds its own item, and has its own classes;
    - they nest, also in a <virtual>'s rows;
+   - a component's use in one: its bindings and its body's root's stay
+     apart when another item takes the row;
    - an <if>'s outlets are set and set back to nil; the keyboard goes on
      to the next view that stays;
    - many changes in a turn make one layout, and one in the wrong place is
@@ -14,6 +16,7 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRElementRegistry.h"
 #import "TRNode.h"
 #import "TRVirtualBox.h"
 
@@ -336,6 +339,64 @@ static void Turns(void)
   Expect("a box that goes takes its places along", weak == nil);
 }
 
+/* A component's use with bindings of its own, on the view its body's root
+   was built as: each keeps to its own object, also when another item
+   takes the row. */
+static void Uses(void)
+{
+  static Model *given;
+  NSString *const bodies[3] = {
+    @"<column bind-state=\"mine: on\"><label>x</label></column>",
+    @"<column bind-hidden=\"on\"><label>x</label></column>",
+    @"<column><label>x</label><if test=\"on\"><label>y</label></if></column>" };
+  const char *const names[3] = { "bind-state=", "bind-hidden=", "an <if>" };
+  for (int k = 0; k < 3; k++)
+    {
+      NSError *err = nil;
+      TRElementRegistry *r = [TRElementRegistry new];
+      given = [Model new];
+      BOOL ok = [r registerComponentsFromString: [NSString stringWithFormat: @"<components><component name=\"x-root\">%@</component></components>", bodies[k]]
+                                           name: @"lib" error: &err];
+      [r setContextProvider: ^id(TRElementContext *c) { (void)c; return given; } forComponent: @"x-root"];
+      Model *m = [Model new];
+      Item *it = [Item named: @"a"];
+      m.items = @[ it ];
+      TRLoadOptions *o = [TRLoadOptions new];
+      o.registry = r;
+      o.dataContext = m;
+      TRMarkupDocument *d = [TRMarkupDocument documentWithString:
+        @"<column><each items=\"items\" key=\"name\"><x-root bind-state=\"theirs: picked\"/></each></column>" name: @"u" error: &err];
+      TRBoxView *b = [TRLoader loadDocument: d owner: nil options: o error: &err];
+      if (!ok || b == nil) { printf("FAIL %s\n", [[err localizedDescription] UTF8String]); gFail++; continue; }
+      [b setFrame: NSMakeRect(0, 0, 300, 300)];
+      Settle(b);
+      NSView *v = [b subviews][0];
+      TRNode *n = [b nodeForSubview: v];
+      BOOL body = YES, use = YES;
+      for (int pass = 0; pass < 5; pass++)
+        {
+          BOOL on = pass % 2 == 0;
+          if (pass == 2)
+            {
+              it = [Item named: @"a"];
+              m.items = @[ it ];
+              Settle(b);
+              Expect("another item with its key takes the row", [b subviews][0] == v);
+            }
+          given.on = on;
+          Settle(b);
+          BOOL shown = k == 0 ? [n hasTrellisState: @"mine"] : k == 1 ? [b isSubviewHidden: v] : [[v subviews] count] == 2;
+          if (shown != on) body = NO;
+          if ([n hasTrellisState: @"theirs"] != it.picked) use = NO;
+          it.picked = on;
+          Settle(b);
+          if ([n hasTrellisState: @"theirs"] != on) use = NO;
+        }
+      Expect([[NSString stringWithFormat: @"%s in a component's root, bind-state= on its use: the body's", names[k]] UTF8String], body);
+      Expect("...and the use's", use);
+    }
+}
+
 static void ExpectError(const char *what, NSString *body, NSString *want)
 {
   NSError *err = nil;
@@ -355,6 +416,7 @@ int main(void)
     Each();
     Nested();
     Turns();
+    Uses();
     ExpectError("no test=", @"<if><label>x</label></if>", @"needs test=");
     ExpectError("no items=", @"<each><label>x</label></each>", @"needs items=");
     ExpectError("an <else> on its own", @"<else><label>x</label></else>", @"right after an <if>");

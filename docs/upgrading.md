@@ -1,4 +1,4 @@
-# Moving from 0.14 to 0.19
+# Moving from 0.14 to 0.21
 
 For an app on 0.14. Read the part for each version you pass.
 
@@ -6,7 +6,9 @@ For an app on 0.14. Read the part for each version you pass.
 attribute was removed or renamed. All the CSS that's new since 0.14 was a
 load error there, so no stylesheet that loaded changes its meaning.
 
-How this was checked, on GNUstep, against v0.14.1:
+How 0.15 to 0.19 were checked, on GNUstep, against v0.14.1 (0.20 and 0.21
+have not been put through this yet; what's said of them is from their code
+and tests):
 
 - Its 38 screens (Examples, dogfood, Tests/Markup/good) at 480 and 900
   points: every view's frame and every pixel is the same in all 76 renders,
@@ -20,10 +22,13 @@ How this was checked, on GNUstep, against v0.14.1:
 None of this was run on macOS.
 
 **If your build lists Trellis's sources itself,** add the new ones. In
-`Source/Engine`: `TRAnchor.m`, `TRMotion.m`, `TRRecentCache.m`. In
-`Source/View`: `TRContextMenu.m`, `TRFocus.m`, `TRLayoutAction.m`,
+`Source/Engine`: `TRAnchor.m`, `TRGradient.m`, `TRMotion.m`,
+`TRRecentCache.m`, `TRRollDigits.m`, `TRTransform.m`. In
+`Source/View`: `TRAsyncImage.m`, `TRBackground.m`, `TRContextMenu.m`,
+`TRDatePicker.m`, `TRDrag.m`, `TRFocus.m`, `TRLayoutAction.m`,
 `TRNamedMotion.m`, `TRNavStack.m`, `TROutlineView.m`, `TRPaintMotion.m`,
-`TRRegion.m`, `TRScrolling.m`, `TRToolTip.m`.
+`TRPress.m`, `TRRegion.m`, `TRRollingCell.m`, `TRScrolling.m`,
+`TRToolTip.m`, `TRTransformOverlay.m`, `TRValueControls.m`.
 
 ## Names that are taken now
 
@@ -35,6 +40,8 @@ This is all most apps need to look at. (Tried.)
 | 0.17 | | `layout-action` |
 | 0.18 | `menu` | `menu`, `tooltip`, `bind-tooltip`, `bind-focus` |
 | 0.19 | `outline`, `nav-stack`, `nav-page` | |
+| 0.20 | `stepper`, `color-well`, `date-picker` | `drag-action`, `draggable`, `drop-action`, `drop-types` |
+| 0.21 | `swipe-actions` | |
 
 - **An element or `<component>` of yours with one of those names** is
   refused when it's registered: "<menu> is a built-in element". Rename it.
@@ -157,3 +164,39 @@ a button that deletes or sends unless it asks first.
 
 At a fractional scale, `position: sticky` needs gnustep-gui 0.33.0: older
 ones paint a covered row's text over the header.
+
+## 0.20
+
+**To change:**
+
+- The names above.
+- An `<image src=>` with an address that's neither https nor a file is a
+  load error. It drew nothing before.
+
+**Different with no change:** lint has an error for a `background:` with
+layers, `url()` or a gradient other than `linear-gradient()`. They drew
+nothing before either. A `linear-gradient()` is drawn now.
+
+**New:** dragging and dropping, and rows a person can reorder;
+`<stepper>`, `<color-well>`, `<date-picker>`; `<popover keyboard="yes">`;
+gradients and `-tr-material()`; pictures from an address, which are off
+until `TRLoadOptions.loadsRemoteImages` is set. Use gnustep-base 1.32 or
+later for those.
+
+## 0.21
+
+**To change:**
+
+- The names above.
+- **`action=` on a `<label>`, `<text>` or `<image>` is sent now,** and the
+  element becomes a Tab stop. It was taken and ignored. Look for one you
+  left there: `grep -nE '<(label|text|image)[^>]* action=' *.trellis`. On a
+  `<row>`, `<column>` or `<box>` it was a load error, so there's nothing to
+  look for.
+
+**Different with no change:** in `-animate:changes:completion:`, a
+`cubic-bezier()` that goes past its end does so for a view that grows into
+another by `view-transition-name` too.
+
+**New:** `transform`; springs; digits that roll; `action=`, long presses and
+swipe actions on what isn't a control; `<virtual axis="horizontal">`.

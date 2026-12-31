@@ -14,6 +14,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** `<swipe-actions edge="trailing">` in a row: its buttons show when the row is pulled aside by two fingers or by dragging, and are in the row's context menu. `NSView.tr_accessibilityActions` lists them with the long press.
 - **Added:** `<virtual axis="horizontal">` (`TRVirtualBox.scrollsHorizontally`): a list that runs from left to right and builds only what shows. Left, Right, Home, End and the page keys scroll it; a wheel turned up or down scrolls the page around it. No section headers, no grids, and the first item is at the left in a right-to-left app too. Lint warns when it has no height, and about `dir="rtl"` on it. Test virtual-across.
 - **Added:** a row dragged to the left or right edge of such a list (`reorder-action=`) scrolls it.
+- **Changed:** `swipe-actions` is a built-in element name now: an app that registered an element with it has to rename it.
 - **Changed:** `action=` on a `<label>`, `<text>` or `<image>` was taken and never sent. It's sent now. On a label with an icon or with formatted text it still does nothing, and lint says so: put it on a `<box>` around it. A label edited in place keeps its own `action=`.
 
 ## Unreleased (0.20)

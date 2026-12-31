@@ -137,7 +137,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 
 ## Since 0.12 (draft)
 
-docs/upgrading.md covers moving from 0.14 to 0.19. docs/migration-0.13.md covers moving from 0.12 (no renames or removals). docs/migration-0.12.md lists every 0.12 rename. In short: the tables above
+docs/upgrading.md covers moving from 0.14 to 0.21. docs/migration-0.13.md covers moving from 0.12 (no renames or removals). docs/migration-0.12.md lists every 0.12 rename. In short: the tables above
 still describe 0.11's spellings, which keep working with a deprecation
 warning; the 0.12 names are `-setCSSValue:forProperty:error:`, `cssText`,
 `-setMarginForAllEdges:` and friends, `TRVirtualScrollPosition*`,
@@ -158,7 +158,7 @@ Every public header is annotated for nullability.
 
 | API | Header | What |
 |---|---|---|
-| `transform: scale() rotate()`, `transform-origin` | - | Paint only: frames, clicks and focus go by where the view is on GNUstep. **A view with one is drawn above everything else in its tree of boxes** (a window's, a scroll's, a list row's), whatever comes after it, and may reach out of its own box; an `overflow` other than `visible` clips it. The outermost box of a tree takes none, and a box's shadow stays where the box is. docs/agents.md section 5 |
+| `transform: scale() rotate()`, `transform-origin` | - | Paint only: frames, clicks and focus go by where the view is on GNUstep. **A view with one is drawn above everything else in its tree of boxes** (a window's, a scroll's, a list row's), whatever comes after it, and may reach out of its own box; an `overflow` other than `visible` clips it. The outermost box of a tree takes none, and a box's shadow stays where the box is. docs/agents.md section 5. A blinking caret in a turned or scaled field may flicker at the place it would have without the transform |
 | `action=` on `<row>`, `<column>`, `<box>`, `<label>`, `<text>`, `<image>` | - | A click, Space or Return; the element is a Tab stop. docs/agents.md section 3 |
 | `long-press-action=`, `long-press-title=` on the same | - | Held half a second. Option-Return does it while the element itself has the keyboard; a text field inside keeps that key. In the context menu by its title |
 | `<swipe-actions edge="leading \| trailing">` in a `<row>`, `<column>` or `<box>` | - | `<button>`s shown when it's pulled aside, and in its context menu. The row's bounds move; nothing is laid out again |
@@ -172,9 +172,9 @@ Every public header is annotated for nullability.
 
 | Symbol | Header | Notes |
 |---|---|---|
-| `drag-action=`, `draggable=` on a `<row>`, `<column>`, `<box>` or `<button>`; `drop-action=` and `drop-types=` on any element; `reorder-action=` on `<each>`, `<virtual>` and `<outline>`; the actions' sender, `TRDrag` (`phase`, `key`, `tr_actionArgument`, `type`, `locationInWindow`, `startInWindow`, `modifierFlags`, `window`, `view`, `dropView`, `dropKey`, `beforeKey`, `parentKey`) | TRDrag.h | Dragging within a window. docs/agents.md, "Dragging" |
+| `drag-action=`, `draggable=` on a `<row>`, `<column>`, `<box>` or `<button>`; `drop-action=` and `drop-types=` on any element; `reorder-action=` on `<each>`, `<virtual>` and `<outline>`; the actions' sender, `TRDrag` (`phase`, `key`, `tr_actionArgument`, `type`, `locationInWindow`, `startInWindow`, `modifierFlags`, `window`, `view`, `dropView`, `dropKey`, `beforeKey`, `parentKey`) | TRDrag.h | Dragging within a window. docs/agents.md, "Dragging". A drag that began always ends once, as ended or cancelled, except when the action's owner is gone: then nothing more is sent |
 | `<stepper>`: `TRStepper` (an `NSStepper`); `<color-well>`: `TRColorWell` (an `NSColorWell`) | TRValueControls.h | Steps a number, picks a colour; `bind-value=` writes both. docs/agents.md section 5 |
-| `<image src="https://...">`, `<image bind-src= placeholder=>`, `:state(loading)`, `:state(failed)`; `TRLoadOptions.loadsRemoteImages` (NO by default) | TRLoader.h | A picture fetched and decoded off the main thread. https and files only. Limits: 20 MB a download, 50 million pixels, PNG, JPEG or GIF from an address; 32 MB of decoded pixels kept, by last use. Since 0.20. docs/agents.md section 5 |
+| `<image src="https://...">`, `<image bind-src= placeholder=>`, `:state(loading)`, `:state(failed)`; `TRLoadOptions.loadsRemoteImages` (NO by default) | TRLoader.h | A picture fetched and decoded off the main thread. https and files only. Limits: 20 MB a download, 50 million pixels, PNG, JPEG or GIF from an address; 32 MB of decoded pixels kept, by last use. Since 0.20. docs/agents.md section 5. On gnustep-base before 1.32 a request now and then never starts, and that picture stays in `:state(loading)` until it's asked for again |
 | `background: linear-gradient(...)`, `background: -tr-material(name)`; `<kind element="material">` `window`, `content`, `sidebar`, `inspector`, `header`, `card`, `popover` | (CSS) | Paint only, on boxes, roles and `<scroll>`; a control takes a material's colour. Since 0.20. docs/agents.md section 5 |
 | `<date-picker>`: a view that is `TRDatePicking` (`dateValue`, `minDate`, `maxDate`, `locale`, `timeZone`, `enabled`, `target`, `action`); `<kind element="date-picker">` `default`, `part`, `part-active` | TRDatePicker.h | Picks a day, a time or both; its class isn't API. docs/agents.md section 5 |
 | `key=` on `<virtual items=>` | (markup) | Names an item: a reload keeps its view |

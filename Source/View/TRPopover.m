@@ -234,8 +234,11 @@ static char kTROriginalTextColorKey;
   if (![_panel parentWindow]) [pw addChildWindow: _panel ordered: NSWindowAbove];
   if (_takesKeyboard)
     {
+      /* Said before it's key, or AppKit picks one of its own. */
+      NSView *first = [self tr_firstControl];
+      [_panel setInitialFirstResponder: first];
       [_panel makeKeyAndOrderFront: nil];
-      [self tr_focusFirst];
+      if (first && [_panel firstResponder] == _panel) [_panel makeFirstResponder: first];   /* else bind-focus='s */
     }
   else [_panel orderFront: nil];
   if (!_observing)
@@ -284,17 +287,15 @@ static char kTROriginalTextColorKey;
 
 /* ---- keyboard="yes" ---- */
 
-- (void)tr_focusFirst
+- (NSView *)tr_firstControl
 {
-  NSResponder *now = [_panel firstResponder];
-  if ([now isKindOfClass: [NSView class]] && [(NSView *)now isDescendantOf: _contentBox] && now != _contentBox) return;   /* bind-focus= */
   /* Something to type in, as a window starts; else its first control. */
   NSArray<NSView *> *all = TRKeyViewsIn(_contentBox);
   NSView *first = [all firstObject];
   for (NSView *v in all)
     if (([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
         || ([v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isEditable])) { first = v; break; }
-  if (first) [_panel makeFirstResponder: first];
+  return first;
 }
 
 - (BOOL)tr_isOurs:(NSWindow *)w

@@ -211,7 +211,7 @@ static void TRLintAccessibility(TRMarkupDocument *doc, NSString *path)
     }
   NSSet *ids = [NSSet setWithArray: [byId allKeys]];
   NSSet *needsLabel = [NSSet setWithObjects: @"field", @"textarea", @"tokens", @"popup", @"slider", @"progress", @"image", @"view",
-                                             @"segmented", @"switch", @"stepper", @"color-well", nil];
+                                             @"segmented", @"switch", @"stepper", @"color-well", @"date-picker", nil];
   NSSet *titled = [NSSet setWithObjects: @"button", @"checkbox", @"radio", nil];
   for (TRMarkupElement *e in [doc allElements])
     {
@@ -781,7 +781,7 @@ static NSSet *TRKnownElements(void)
   NSSet *known = [NSSet setWithObjects:
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
-    @"slider", @"stepper", @"color-well", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
+    @"slider", @"stepper", @"color-well", @"date-picker", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
     @"table", @"table-column", @"outline", @"nav-stack", @"nav-page", @"rich-text", @"if", @"else", @"each", @"menu",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   return [known setByAddingObjectsFromSet: TRRoleElementNames()];

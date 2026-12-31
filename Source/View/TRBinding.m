@@ -14,6 +14,7 @@
 #import "TRMarkup+Internal.h"
 #import "TRSwitch.h"
 #import "TRValueControls.h"
+#import "TRDatePicker.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import <objc/runtime.h>
@@ -262,6 +263,11 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
         { [b setState: [value boolValue] ? NSControlStateValueOn : NSControlStateValueOff]; return; }
       [b setTitle: value ? [value description] : @""];
       TRInvalidate(v);
+      return;
+    }
+  if ([v conformsToProtocol: @protocol(TRDatePicking)])
+    {
+      [(id<TRDatePicking>)v setDateValue: [value isKindOfClass: [NSDate class]] ? value : [NSDate date]];
       return;
     }
   if ([v isKindOfClass: [NSColorWell class]])
@@ -1037,6 +1043,7 @@ static BOOL TRSameValue(id a, id b)
       double d = [(NSStepper *)v doubleValue];
       return d == floor(d) && fabs(d) < 1e15 ? @((long long)d) : @(d);
     }
+  if ([v conformsToProtocol: @protocol(TRDatePicking)]) return [(id<TRDatePicking>)v dateValue];
   if ([v isKindOfClass: [NSColorWell class]]) return [(NSColorWell *)v color];
   if ([v isKindOfClass: [NSButton class]])
     {

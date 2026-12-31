@@ -19,6 +19,7 @@
 #import "TRFocus.h"
 #import "TRContextMenu+Internal.h"
 #import "TRDrag+Internal.h"
+#import "TRDatePicker.h"
 #import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
@@ -4270,6 +4271,7 @@ static BOOL TRIsLabelField(NSView *v)
    control (and split) inside it. A <virtual>'s rows are its own. */
 void TRCollectEnableable(NSView *view, NSMutableArray *out)
 {
+  if ([view conformsToProtocol: @protocol(TRDatePicking)]) { [out addObject: view]; return; }
   if ([view isKindOfClass: [NSControl class]])
     {
       if (!TRIsLabelField(view)) [out addObject: view];

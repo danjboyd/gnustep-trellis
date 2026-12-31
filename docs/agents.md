@@ -79,7 +79,7 @@ the user's settings. trellis-render refuses to run without it.
 - **Elements:** `column`, `row`, `box`, `scroll`, `label`, `text` (a
   wrapping label), `field`, `button`, `checkbox`, `radio`, `popup` (with
   `<item>` children or `items="A, B"`), `image`, `slider`, `progress`,
-  `stepper` and `color-well` (since 0.20: `<stepper min="0" max="10" step="0.5"/>`),
+  `stepper`, `color-well` and `date-picker` (since 0.20: `<stepper min="0" max="10" step="0.5"/>`),
   `separator`, `spacer`, `segmented` (since 0.5), `split` (resizable
   panes, since 0.5), `virtual`, `canvas` (children placed by hand at
   `left`/`top` under a pan/zoom camera, since 0.14), `switch` (on/off, `state="yes"`, since 0.13;
@@ -150,6 +150,12 @@ the user's settings. trellis-render refuses to run without it.
     menu's item is what makes it work.
   - Put the commands somewhere visible as well: nobody can see that a
     context menu is there. Lint has `menu`: no such menu, one nobody opens.
+- **Dates: `<date-picker>`** (since 0.20): `show="date"` (the default),
+  `"time"` or `"date-time"`; `min=` and `max=` as `2026-08-06` or
+  `2026-08-06 09:30`, local time. The order and the 12 or 24 hours are the
+  locale's. A model's `nil` shows now, and is written only by a change. In
+  code the view is `TRDatePicking`: don't rely on its class. No calendar to
+  pick from, and no ranges.
 - **Dragging** (since 0.20), within one window. Three attributes, for
   three jobs:
 
@@ -1023,6 +1029,7 @@ it a row. Lint reports this as `stretched`.
   | `<slider>` | a double | its action |
   | `<stepper>` | a number, on its step | its action |
   | `<color-well>` | an NSColor | its action, as the panel changes |
+  | `<date-picker>` | an NSDate; the parts not shown stay as they were | a part changes; not while a number is half typed |
   | `<popup>`, `<segmented>`, `<view-switcher>` | the item's `value=`, else its title | the choice |
   | `<segmented tracking="any">` | an array of those | each click |
 

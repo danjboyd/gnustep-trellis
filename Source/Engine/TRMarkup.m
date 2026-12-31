@@ -1317,7 +1317,7 @@ NSString *TRBindValueProblem(TRMarkupElement *e)
   NSDictionary *a = e.attributes;
   NSString *n = e.name, *p = a[@"bind-value"];
   NSArray *with = @[ @"field", @"textarea", @"tokens", @"checkbox", @"radio", @"switch", @"switch-row", @"slider",
-                     @"stepper", @"color-well", @"popup", @"segmented", @"view-switcher" ];
+                     @"stepper", @"color-well", @"date-picker", @"popup", @"segmented", @"view-switcher" ];
   if (![with containsObject: n] && !([n isEqualToString: @"button"] && a[@"checked"]))
     return [NSString stringWithFormat: @"<%@> has no value to write (it's for %@ and <button checked=>; bind= shows one)", n,
                                        [with componentsJoinedByString: @", "]];

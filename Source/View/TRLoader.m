@@ -22,6 +22,7 @@
 #import "TRTextArea.h"
 #import "TRSwitch.h"
 #import "TRValueControls.h"
+#import "TRDatePicker+Internal.h"
 #import "TRWrapButton.h"
 #import "TRToggleButton.h"
 #import "TRPopover+Internal.h"
@@ -6604,6 +6605,28 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       [s setDoubleValue: a[@"value"] ? [a[@"value"] doubleValue] : MAX(0, [s minValue])];
       v = s;
     }
+  else if ([n isEqualToString: @"date-picker"])
+    {
+      NSString *show = a[@"show"] ?: @"date";
+      if (![@[ @"date", @"time", @"date-time" ] containsObject: show])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<date-picker show=\"%@\">: date, time or date-time", show);
+          return nil;
+        }
+      NSView<TRDatePicking> *dp = TRDatePickerMake(![show isEqualToString: @"time"], ![show isEqualToString: @"date"]);
+      for (NSString *k in @[ @"min", @"max" ])
+        {
+          if (a[k] == nil) continue;
+          NSDate *d = TRDateFromMarkup(a[k]);
+          if (d == nil)
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<date-picker %@=\"%@\">: a date as 2026-08-06, or 2026-08-06 09:30", k, a[k]);
+              return nil;
+            }
+          if ([k isEqualToString: @"min"]) dp.minDate = d; else dp.maxDate = d;
+        }
+      v = dp;
+    }
   else if ([n isEqualToString: @"color-well"])
     {
       TRColorWell *cw = [[TRColorWell alloc] initWithFrame: NSMakeRect(0, 0, 44, 24)];
@@ -6806,7 +6829,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
   /* Action. */
   NSString *action = (roleActionAsProp || [v isKindOfClass: [TRTableView class]]) ? nil : a[@"action"];   /* a table took its own */
   if (action && ([v isKindOfClass: [TRPopover class]] || [v isKindOfClass: [TRTokenField class]]
-                 || [v isKindOfClass: [TRRichText class]]))
+                 || [v isKindOfClass: [TRRichText class]] || [v conformsToProtocol: @protocol(TRDatePicking)]))
     {
       if (!TRActionAllowed(action))
         {
@@ -8093,6 +8116,8 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state)
         s[@"double"] = @([(NSSlider *)v doubleValue]);
       else if ([v isKindOfClass: [NSStepper class]])
         s[@"double"] = @([(NSStepper *)v doubleValue]);
+      else if ([v conformsToProtocol: @protocol(TRDatePicking)])
+        s[@"date"] = [(id<TRDatePicking>)v dateValue];
       else if ([v isKindOfClass: [TRColorWell class]])
         s[@"colour"] = [(NSColorWell *)v color];
       else if ([v isKindOfClass: [NSButton class]])
@@ -8177,6 +8202,8 @@ static void TRRestoreState(NSView *v, NSDictionary *state)
         [(NSSlider *)v setDoubleValue: [s[@"double"] doubleValue]];
       else if (s[@"double"] && [v isKindOfClass: [NSStepper class]])
         [(NSStepper *)v setDoubleValue: [s[@"double"] doubleValue]];
+      else if (s[@"date"] && [v conformsToProtocol: @protocol(TRDatePicking)])
+        [(id<TRDatePicking>)v setDateValue: s[@"date"]];
       else if (s[@"colour"] && [v isKindOfClass: [TRColorWell class]])
         [(NSColorWell *)v setColor: s[@"colour"]];
       else if (s[@"state"] && [v isKindOfClass: [NSButton class]])

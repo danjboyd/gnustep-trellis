@@ -100,6 +100,7 @@ later. 0.15 and later aren't released yet.
 | `.onMove` | `reorder-action=`, on `<virtual>` and `<outline>` too; Option and an arrow from the keyboard | `<each items="cards" key="id" reorder-action="moved:"><row><label bind="title"/></row></each>` | 0.20 |
 | `DragGesture` | `drag-action=`: began, changed, ended, cancelled | `<button drag-action="dragged:" arg="a1">Agent</button>` | 0.20 |
 | `Stepper` | `<stepper>`, beside what shows the number | `<row style="align-items: center"><label bind="count"/><stepper min="0" max="10" bind-value="count" a11y-label="Count"/></row>` | 0.20 |
+| `DatePicker` | `<date-picker>`; `show="time"` or `"date-time"` | `<date-picker show="date-time" min="2026-01-01" bind-value="starts" a11y-label="Starts"/>` | 0.20 |
 | `ColorPicker` | `<color-well>` | `<color-well bind-value="tint" a11y-label="Tint"/>` | 0.20 |
 | `Toggle` | `<checkbox>`, `<switch>` in a `<switch-row>`, `<button checked=>` | `<switch-row title="Notify me" bind-value="notifies"><switch/></switch-row>` | 0.13 |
 | `Picker` | `<popup>`, `<segmented>`, `<radio>` | `<popup a11y-label="Colour" bind-value="draft.colour"><item value="r">Red</item><item value="g">Green</item></popup>` | 0.15 |
@@ -185,7 +186,7 @@ several apps.
 |---|---|
 | **Drags to another window or app** (`Transferable`) | AppKit's dragging in a view of your own |
 | **`.onTapGesture` on any view, long press, swipe actions** | `<list-row action=>`, a `<table>`, or a `<button>`: they work from the keyboard too |
-| **`DatePicker`** | AppKit's own: `<view type="NSDatePicker">` with an outlet. `bind-value=` doesn't reach it, and GNUstep's only shows a date |
+| **`DatePicker`'s calendar, `MultiDatePicker`** | `<date-picker>` steps and types a date; no month to pick from, and no ranges |
 
 **Structure**
 

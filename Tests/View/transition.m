@@ -258,6 +258,45 @@ static void Glide(void)
 - (id)virtualBox:(TRVirtualBox *)box keyForItemAtIndex:(NSInteger)i { (void)box; return @(i); }
 @end
 
+static void Pump(void)
+{
+  NSDate *end = [NSDate dateWithTimeIntervalSinceNow: 0.08];
+  while ([end timeIntervalSinceNow] > 0) [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: end];
+}
+
+/* In a <scroll>, whose content is laid out from inside the window's. */
+static void GlideInScroll(void)
+{
+  for (int k = 0; k < 3; k++)
+    {
+      gClock = 100;
+      [TRBoxView setAnimationTimeOverride: @(gClock)];
+      NSString *how = k == 0 ? @".b { transition: height 1s linear; }" : k == 1 ? @"#in { -tr-layout-transition: 1s linear; }"
+        : @".b { transition: height 1s linear; } #f { height: 400px; flex-shrink: 0; }";
+      TRBoxView *b = Load([NSString stringWithFormat: @"<column><scroll class=\"s\"><column id=\"in\"><box id=\"a\" class=\"b\"/><label id=\"n\">one</label><box id=\"f\"/></column></scroll></column>"
+        @"<style>.b { height: 20px; flex-shrink: 0; } .s { height: 200px; } .tall { height: 60px; } %@</style>", how], nil);
+      NSWindow *w = Show(b);
+      Pump();
+      NSView *a = V(b, @"a"), *n = V(b, @"n");
+      TRBoxView *in = (TRBoxView *)[a superview];
+      double y = NSMinY([n frame]);
+      [in setTrellisClass: @"tall" enabled: YES forSubview: a];
+      Pump();
+      At(in, 100.5);
+      Expect(k == 0 ? "a height glides in a <scroll>" : k == 1 ? "...and by -tr-layout-transition" : "...and in one that scrolls",
+             Near(NSHeight([a frame]), 40, 0.6) && Near(NSMinY([n frame]), y + 20, 0.6));
+      /* Something else changes on the way: a text of the same size. */
+      [(NSTextField *)n setStringValue: @"eno"];
+      [in setNeedsTrellisLayout];
+      [b layoutTrellisIfNeeded];
+      [in layoutTrellisIfNeeded];
+      Expect("...a layout that moves nothing leaves it going", [[in rootBox] isAnimatingLayout] && Near(NSHeight([a frame]), 40, 0.6));
+      At(in, 101);
+      Expect("...to the end", ![[in rootBox] isAnimatingLayout] && NSHeight([a frame]) == 60);
+      [w close];
+    }
+}
+
 /* An opacity that gets to 1, or leaves it, while a view glides. */
 static void GlideAndFade(void)
 {
@@ -337,6 +376,7 @@ int main(void)
     Paint();
     Glide();
     GlideAndFade();
+    GlideInScroll();
     Rows(NO);
     Rows(YES);
     [TRBoxView setAnimationTimeOverride: nil];

@@ -7,9 +7,6 @@
 #import "TRLoader.h"
 #import "TRSlider.h"
 #import "TRVirtualBox.h"
-#ifdef GNUSTEP
-#import <GNUstepGUI/GSTrackingRect.h>
-#endif
 
 @interface NSObject (TipOwner)
 - (NSString *)view:(NSView *)view stringForToolTip:(NSToolTipTag)tag point:(NSPoint)p userData:(void *)data;
@@ -39,22 +36,59 @@ static void Expect(const char *what, BOOL ok)
 static TRBoxView *gRoot;
 static NSView *V(NSString *i) { return [TRLoader viewWithIdentifier: i inView: gRoot]; }
 
-/* How many tooltip rects the view has, and whether one covers it all. */
+/* The tooltip rects a view has: what it was asked to add and gave a tag
+   for, less what was taken away. By watching NSView's own methods, so that
+   nothing here needs to know how AppKit keeps them. */
+@interface Tip : NSObject
+{ @public NSToolTipTag tag; NSRect rect; id owner; }
+@end
+@implementation Tip
+@end
+static NSMapTable<NSView *, NSMutableArray<Tip *> *> *gRects;
+
+@implementation NSView (TipWatch)
+- (NSToolTipTag)tw_addToolTipRect:(NSRect)rect owner:(id)owner userData:(void *)data
+{
+  NSToolTipTag tag = [self tw_addToolTipRect: rect owner: owner userData: data];
+  if (tag == -1) return tag;
+  Tip *t = [Tip new];
+  t->tag = tag;
+  t->rect = rect;
+  t->owner = owner;
+  NSMutableArray *all = [gRects objectForKey: self];
+  if (all == nil) [gRects setObject: all = [NSMutableArray array] forKey: self];
+  [all addObject: t];
+  return tag;
+}
+- (void)tw_removeToolTip:(NSToolTipTag)tag
+{
+  [self tw_removeToolTip: tag];
+  NSMutableArray<Tip *> *all = [gRects objectForKey: self];
+  for (NSUInteger i = 0; i < [all count]; i++) if (all[i]->tag == tag) { [all removeObjectAtIndex: i]; return; }
+}
+- (void)tw_removeAllToolTips
+{
+  [self tw_removeAllToolTips];
+  [gRects removeObjectForKey: self];
+}
+@end
+
+static void Watch(void)
+{
+  gRects = [NSMapTable weakToStrongObjectsMapTable];
+  SEL was[] = { @selector(addToolTipRect:owner:userData:), @selector(removeToolTip:), @selector(removeAllToolTips) };
+  SEL now[] = { @selector(tw_addToolTipRect:owner:userData:), @selector(tw_removeToolTip:), @selector(tw_removeAllToolTips) };
+  for (int i = 0; i < 3; i++)
+    method_exchangeImplementations(class_getInstanceMethod([NSView class], was[i]), class_getInstanceMethod([NSView class], now[i]));
+}
+
+/* How many it has, and whether one covers it all. */
 static int Rects(NSView *v, BOOL *covers)
 {
-  int n = 0;
+  NSArray<Tip *> *all = [gRects objectForKey: v];
   *covers = NO;
-#ifdef GNUSTEP
-  NSArray *all = object_getIvar(v, class_getInstanceVariable([NSView class], "_tracking_rects"));
-  for (GSTrackingRect *r in all)
-    if ([NSStringFromClass([(id)r->owner class]) isEqual: @"GSToolTips"])
-      { n++; if (NSEqualRects(r->rectangle, [v bounds])) *covers = YES; }
-#else
-  (void)v;
-  *covers = YES;
-  n = 1;
-#endif
-  return n;
+  for (Tip *t in all) if (NSEqualRects(t->rect, [v bounds])) *covers = YES;
+  return (int)[all count];
 }
 static BOOL One(NSView *v)
 {
@@ -68,18 +102,8 @@ static BOOL None(NSView *v) { BOOL c; return Rects(v, &c) == 0; }
 /* What shows for the view's rect: the owner's answer. */
 static NSString *Shown(NSView *v)
 {
-#ifdef GNUSTEP
-  NSArray *all = object_getIvar(v, class_getInstanceVariable([NSView class], "_tracking_rects"));
-  for (GSTrackingRect *r in all)
-    if ([NSStringFromClass([(id)r->owner class]) isEqual: @"GSToolTips"])
-      {
-        id owner = [(__bridge id)r->user_data performSelector: @selector(object)];
-        return [owner view: v stringForToolTip: r->tag point: NSZeroPoint userData: NULL];
-      }
-  return nil;
-#else
-  return v.tr_toolTip;
-#endif
+  Tip *t = [[gRects objectForKey: v] lastObject];
+  return t ? [t->owner view: v stringForToolTip: t->tag point: NSZeroPoint userData: NULL] : nil;
 }
 
 int main(void)
@@ -87,6 +111,7 @@ int main(void)
   @autoreleasepool
     {
       [NSApplication sharedApplication];
+      Watch();
       Model *model = [Model new];
       model.status = @"Waiting for a review";
       NSMutableArray *rows = [NSMutableArray array];
@@ -100,7 +125,7 @@ int main(void)
       model.rows = rows;
       NSError *err = nil;
       TRMarkupDocument *d = [TRMarkupDocument documentWithString:
-        @"<column id=\"root\" no-outlet=\"yes\" tooltip=\"The page\"><button id=\"b\" no-outlet=\"yes\" tooltip=\"Send it now\">Send</button>"
+        @"<column id=\"root\" no-outlet=\"yes\" tooltip=\"The page\" style=\"gap: 6px\"><button id=\"b\" no-outlet=\"yes\" tooltip=\"Send it now\">Send</button>"
         @"<label id=\"l\" no-outlet=\"yes\" bind-tooltip=\"status\" style=\"flex: 1\">Status</label>"
         @"<row id=\"r\" no-outlet=\"yes\" bind-tooltip=\"count\" style=\"height: 20px\"/>"
         @"<card id=\"c\" no-outlet=\"yes\" tooltip=\"A card\"><label>x</label></card>"
@@ -169,22 +194,23 @@ int main(void)
       Expect("bind-tooltip= takes a key path", [TRLoader loadDocument: d owner: nil options: opts error: &err] == nil
              && [[err localizedDescription] rangeOfString: @"use a key path"].location != NSNotFound);
 #ifdef GNUSTEP
-      /* gnustep-gui takes no rect while a tooltip is about to show. */
-      GSTrackingRect *br = [(NSArray *)object_getIvar(b, class_getInstanceVariable([NSView class], "_tracking_rects")) lastObject];
-      [(id)br->owner mouseEntered: [NSEvent enterExitEventWithType: NSMouseEntered location: NSZeroPoint modifierFlags: 0 timestamp: 0
-                                                      windowNumber: [w windowNumber] context: nil eventNumber: 0
-                                                    trackingNumber: br->tag userData: br->user_data]];
+      /* gnustep-gui takes no rect while a tooltip is about to show. The
+         pointer goes from the gap under the card onto it, so that it's the
+         card's that is about to, not the page's; the card is placed after
+         the label, which is still waiting then. */
+      [gRoot setFrame: NSMakeRect(0, 0, 400, 400)];
+      [gRoot layoutTrellis];
+      [w setAcceptsMouseMovedEvents: YES];
+      NSRect card = [V(@"c") convertRect: [V(@"c") bounds] toView: nil];
+      for (int i = 0; i < 2; i++)
+        [w sendEvent: [NSEvent mouseEventWithType: NSMouseMoved location: NSMakePoint(NSMidX(card), i ? NSMidY(card) : NSMinY(card) - 3)
+                                    modifierFlags: 0 timestamp: 0 windowNumber: [w windowNumber] context: nil
+                                      eventNumber: 0 clickCount: 0 pressure: 0]];
       [gRoot setFrame: NSMakeRect(0, 0, 300, 300)];
       [gRoot layoutTrellis];
       Expect("resized as a tooltip is about to show: none for now", None(l));
       [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 2.5]];
       Expect("...and there again soon after", One(l) && One(b) && One(gRoot));
-      /* Why it isn't -setToolTip:. Once this says yes, that would do. */
-      NSView *plain = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
-      [plain setToolTip: @"x"];
-      [plain setFrameSize: NSMakeSize(200, 40)];
-      Rects(plain, &covers);
-      printf("     gnustep-gui's own tooltip covers a view that grew: %s\n", covers ? "yes" : "no");
 #endif
       [w close];
       printf("TOOLTIP %s\n", gFail ? "FAIL" : "OK");

@@ -1404,6 +1404,11 @@ static NSUInteger gTRKeyLoopInLayout;
   return (l != nil && [self hasValidMember]) ? l : nil;
 }
 @end
+/* One a box left in its window as it went. */
+static BOOL TRIsVacantSentinel(NSView *v)
+{
+  return [v isKindOfClass: [TRKeyLoopSentinel class]] && ((TRKeyLoopSentinel *)v)->members == nil;
+}
 #endif
 
 @implementation TRLayoutTrigger
@@ -3822,6 +3827,18 @@ static NSButton *TRFindReturnButton(NSView *v)
   if (old != nil && old != newWindow && _defaultCell != nil && [old defaultButtonCell] == (id)_defaultCell)
     [old setDefaultButtonCell: nil];
   if (old != newWindow) _defaultCell = nil;
+  /* The window keeps its initial first responder, and takes no nil in its
+     place: a box that goes leaves it a sentinel without members, which the
+     next box replaces with its own (-recalculateTrellisKeyViewLoop). */
+  if (old != nil && old != newWindow)
+    {
+      NSView *init = [old initialFirstResponder];
+      if (init != nil && (init == _launchFocus || init == _keyLoopSentinel))
+        {
+          [old setInitialFirstResponder: [[TRKeyLoopSentinel alloc] initWithFrame: NSZeroRect]];
+          _launchFocus = nil;
+        }
+    }
 #endif
   [super viewWillMoveToWindow: newWindow];
 }
@@ -3856,6 +3873,7 @@ void TRRefreshVeils(NSView *v)
   if ([self window] != nil) TRRefreshVeils(self);
   if ([self window] != nil) [self tr_syncDefaultButton];
 #ifdef GNUSTEP
+  if (TRIsVacantSentinel([[self window] initialFirstResponder])) [self scheduleLayout];
   if (_tracksStates) [self tr_updateHoverTracking];
 #endif
 }
@@ -3964,7 +3982,7 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
      Shift-Tab to the last). Only when the app set none, or this box did. */
   NSWindow *w = [self window];
   NSView *init = [w initialFirstResponder];
-  if (w != nil && (init == nil || init == _keyLoopSentinel || (_launchFocus != nil && init == _launchFocus)))
+  if (w != nil && (init == nil || init == _keyLoopSentinel || TRIsVacantSentinel(init) || (_launchFocus != nil && init == _launchFocus)))
     {
       NSView *text = nil;
       for (NSView *v in ordered)

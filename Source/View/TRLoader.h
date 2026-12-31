@@ -198,6 +198,10 @@ TR_MAIN_THREAD
    the model and needs the views or their layout right after. On the main
    thread. Since 0.15. */
 + (void)applyPendingBindings;
+/* Every <field secure="yes" reveal="yes"> that shows its text, in every
+   window, hides it (since 0.22). For an app that locks without replacing
+   its screens; a document that goes hides its own. Main thread only. */
++ (void)hideRevealedFields;
 
 + (void)dropKeptView:(NSString *)identifier;
 + (nullable NSView *)parkedKeptView:(NSString *)identifier;

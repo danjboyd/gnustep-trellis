@@ -16,6 +16,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** a row dragged to the left or right edge of such a list (`reorder-action=`) scrolls it.
 - **Changed:** `swipe-actions` is a built-in element name now: an app that registered an element with it has to rename it.
 - **Changed:** `action=` on a `<label>`, `<text>` or `<image>` was taken and never sent. It's sent now. On a label with an icon or with formatted text it still does nothing, and lint says so: put it on a `<box>` around it. A label edited in place keeps its own `action=`.
+- **Added:** `reveal="yes"` on `<field secure="yes">`: a button in the field that shows what's typed and hides it again, by mouse or keyboard, also while it's being edited. It never comes up shown. It's hidden again when the document is replaced, when the field, a box round it or its window goes out of sight, when code gives it another value, and by the new `+[TRLoader hideRevealedFields]`, for an app that locks without replacing its screens. Test reveal.
 
 ## Unreleased (0.20)
 

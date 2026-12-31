@@ -357,6 +357,13 @@ the user's settings. trellis-render refuses to run without it.
   localization lays out rtl by default. Tab order stays document order,
   which is reading order in either direction. Split panes are not
   reordered: the first pane stays on the left.
+- **Passwords:** `<field secure="yes">` draws bullets. With
+  `reveal="yes"` (since 0.22) it has a button that shows what's typed;
+  Tab goes from the field to the button. Trellis hides the text again
+  when the field goes out of sight or its document is replaced. An app
+  that locks without replacing its screens must also call
+  `[TRLoader hideRevealedFields]`. Hiding isn't emptying: the field still
+  holds what was typed.
 - **Keyboard focus:** Tab follows document order, as in a browser:
   Trellis links the controls into the window's key-view loop after every
   layout, so controls hidden by `display: none`, a container query or

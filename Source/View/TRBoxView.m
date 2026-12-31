@@ -2144,6 +2144,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   BOOL _animateNextLayout;
   double _stateTransition;   /* one layout's transition for a state change (a disclosure opening), 0: none */
   NSMutableArray<TRFrameAnimation *> *_animations;
+  double _animationInterval;       /* ...and how often */
   TRRearmTimer *_animationTimer;   /* armed while a layout animates */
   TRAnimationTicker *_animationTicker;
   NSTimeInterval _animationStart, _animationDuration;
@@ -2735,6 +2736,7 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
    whether the tree has a timer going at all. */
 - (NSUInteger)tr_paintMotionCount { return [_motions count]; }
 - (BOOL)tr_animationTimerArmed { return [_animationTimer armed]; }
+- (double)tr_animationInterval { return [_animationTimer armed] ? _animationInterval : 0; }
 
 - (void)layoutTrellisAnimated
 {
@@ -2832,10 +2834,17 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
   [self setNeedsDisplay: YES];
 }
 
-- (void)tr_stepPaintAt:(NSTimeInterval)clock
+- (void)tr_stepPaintAt:(NSTimeInterval)clock everything:(BOOL)everything
 {
   for (NSUInteger i = [_motions count]; i-- > 0;)
-    if (![self tr_step: _motions[i] at: clock]) [_motions removeObjectAtIndex: i];
+    {
+      TRPaintMotion *m = _motions[i];
+      /* Beside a faster one, every other frame. */
+      double since = clock - m->stepped;
+      if (!everything && since >= 0 && since < 0.025 && ![m movesFastAt: clock] && [m movesAt: clock]) continue;
+      m->stepped = clock;
+      if (![self tr_step: m at: clock]) [_motions removeObjectAtIndex: i];
+    }
   if ([_motions count] == 0) _motions = nil;
 }
 
@@ -2849,7 +2858,15 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
       _animationTicker->box = self;
       _animationTimer = TRRearmTimerMake(_animationTicker, @selector(tick:), @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode ]);
     }
-  if (![_animationTimer armed]) [_animationTimer repeatEvery: 1.0 / 60];
+  /* One timer for the root, as fast as what moves most often needs. */
+  NSTimeInterval clock = TRAnimationNow();
+  BOOL fast = _animations != nil;
+  for (TRPaintMotion *m in _motions)
+    if (!fast && [m movesFastAt: clock] && ![m->view isHiddenOrHasHiddenAncestor]) fast = YES;
+  double every = fast ? 1.0 / 60 : 1.0 / 30;
+  if ([_animationTimer armed] && _animationInterval == every) return;
+  _animationInterval = every;
+  [_animationTimer repeatEvery: every];
 }
 
 /* The layout declarations two styles differ in. */
@@ -2951,8 +2968,14 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
 
 - (void)animationTick
 {
+  [self tr_animationFrame];
+  if ([_animationTimer armed]) [self tr_startAnimationTimer];   /* at the pace of what's left */
+}
+
+- (void)tr_animationFrame
+{
   NSTimeInterval clock = TRAnimationNow();
-  if (_motions) [self tr_stepPaintAt: clock];
+  if (_motions) [self tr_stepPaintAt: clock everything: NO];
   if (_animations == nil)
     {
       if (![self tr_paintMovesAt: clock])
@@ -3947,7 +3970,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   _glideViews = nil;
   if (_motions)
     {
-      [self tr_stepPaintAt: TRAnimationNow()];
+      [self tr_stepPaintAt: TRAnimationNow() everything: YES];
       if ([self tr_paintMovesAt: TRAnimationNow()]) [self tr_startAnimationTimer];
       else if (_animations == nil) [_animationTimer stop];
     }

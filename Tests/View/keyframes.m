@@ -143,6 +143,30 @@ static void Unseen(void)
   [w close];
 }
 
+/* An animation without end of 1s or more: 30 frames a second, on the one
+   timer. */
+static void Pace(void)
+{
+  NSError *err = nil;
+  TRBoxView *b = Load(@"<column><box id=\"slow\" class=\"slow\"/><box id=\"quick\" class=\"none\"/><box id=\"once\" class=\"once\"/></column><style>box { height: 9px; } @keyframes b { to { opacity: 0; } } "
+    @".slow { animation: b 2s linear infinite; } .quick { animation: b 0.5s linear infinite; } .once { opacity: 1; } .once.go { opacity: 0; transition: opacity 1s linear; }</style>", &err);
+  [TRBoxView setAnimationTimeOverride: @100];
+  NSWindow *w = Show(b);
+  NSView *slow = V(b, @"slow"), *quick = V(b, @"quick");
+  Expect("without end, 2s: 30 a second", Near([b tr_animationInterval] * 30, 1));
+  Flip(b, V(b, @"once"), @"go", YES);
+  Expect("a transition beside it: 60", Near([b tr_animationInterval] * 60, 1));
+  At(b, 100 + 1.0 / 60);
+  Expect("...where it waits for every other frame", Alpha(slow) == 1 && Alpha(V(b, @"once")) < 1);
+  At(b, 100 + 2.0 / 60);
+  Expect("...and is painted then", fabs(Alpha(slow) - (1 - 1.0 / 60)) < 0.001);
+  At(b, 101.5);
+  Expect("the transition over: 30 again", Near([b tr_animationInterval] * 30, 1));
+  Flip(b, quick, @"quick", YES);
+  Expect("under 1s: 60", Near([b tr_animationInterval] * 60, 1));
+  [w close];
+}
+
 /* What's drawn, by view: the frames of an animation touch their own view. */
 static NSMutableArray *gDrawn;
 @interface DrawnView : NSView
@@ -243,6 +267,7 @@ int main(void)
     Frames();
     Unseen();
     OnlyItself();
+    Pace();
     SameName();
     Still();
     Errors();

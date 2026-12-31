@@ -19,6 +19,7 @@ BOOL TROutlineOf(NSDictionary *decls, CGFloat *width, NSString **colour);
 {
 @public
   __weak NSView *view;
+  NSTimeInterval stepped;   /* when it was last painted, by the timer */
 }
 /* The style in effect went from one to the other: starts, turns or ends
    each property's run, as CSS Transitions 1 (section 3) says. */
@@ -35,6 +36,9 @@ BOOL TROutlineOf(NSDictionary *decls, CGFloat *width, NSString **colour);
 /* Whether anything is still to change by itself, and whether there's
    nothing left at all (a finished animation may hold its last frame). */
 - (BOOL)movesAt:(NSTimeInterval)clock;
+/* ...and needs every frame for it: an animation without end of 1s or more
+   is painted 30 times a second. */
+- (BOOL)movesFastAt:(NSTimeInterval)clock;
 - (BOOL)isEmpty;
 @end
 

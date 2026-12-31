@@ -22,6 +22,7 @@ NSFont *_Nullable TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInt
    whether the tree has a timer going. */
 - (NSUInteger)tr_paintMotionCount;
 - (BOOL)tr_animationTimerArmed;
+- (double)tr_animationInterval;   /* between its ticks, 0 when it isn't armed */
 /* The declarations the box is painted with now. */
 - (NSDictionary<NSString *, NSString *> *)tr_paint;
 @end

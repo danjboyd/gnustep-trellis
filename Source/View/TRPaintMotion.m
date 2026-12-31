@@ -268,13 +268,17 @@ static BOOL TRFrameValue(TRAnimationItem *it, double p, int ch, NSDictionary *no
   return YES;
 }
 
-- (BOOL)movesAt:(NSTimeInterval)clock
+- (BOOL)movesAt:(NSTimeInterval)clock { return [self tr_moves: clock fast: NO]; }
+- (BOOL)movesFastAt:(NSTimeInterval)clock { return [self tr_moves: clock fast: YES]; }
+
+- (BOOL)tr_moves:(NSTimeInterval)clock fast:(BOOL)fast
 {
   for (int ch = 0; ch < ChCount; ch++) if (_runs[ch].on) return YES;
   for (TRAnimationRun *r in _animations)
     {
       TRAnimationItem *it = r->item;
       if (r->still || !isnan(r->paused) || it->duration <= 0) continue;
+      if (fast && isinf(it->count) && it->duration >= 1) continue;
       if (clock - r->start - it->delay < it->duration * it->count) return YES;
     }
   return NO;

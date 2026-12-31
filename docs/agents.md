@@ -373,7 +373,8 @@ font has one (nothing otherwise); in runs it slants if there is none.
     included (unlike `@starting-style`), and starts over when the view was
     hidden. A `<virtual>`'s row used for another item goes on with its own.
   - It costs a repaint of its view 60 times a second, and nothing when the
-    view is hidden or its window isn't shown.
+    view is hidden or its window isn't shown. An infinite animation of 1s or
+    more steps at 30 frames a second.
   - Under reduced motion nothing moves: a finite one is over at once
     (`forwards` and `both` show its last frame), an infinite one isn't there.
     Don't let motion be the only sign that something runs.

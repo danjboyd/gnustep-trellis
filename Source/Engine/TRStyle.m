@@ -5,6 +5,7 @@
 */
 
 #import "TRStyle+Internal.h"
+#import "TRRecentCache+Internal.h"
 #import "TRNode.h"
 #import "TRGrid.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
@@ -874,7 +875,7 @@ const TRStyleStorage *TRStyleStorageForDirection(TRStyle *st, TRDirection dir)
    component made 300 times (cardtable's cards) parsed its declarations
    300 times. Only a style nothing has been set on can take a cached
    result, which is then exactly what parsing would have made. */
-static NSCache *gTRFreshStyles;
+static TRRecentCache *gTRFreshStyles;
 
 - (void)tr_adoptStateOf:(TRStyle *)o
 {
@@ -901,7 +902,7 @@ static NSCache *gTRFreshStyles;
   if (fresh)
     {
       static dispatch_once_t once;
-      dispatch_once(&once, ^{ gTRFreshStyles = [NSCache new]; [gTRFreshStyles setCountLimit: 512]; });
+      dispatch_once(&once, ^{ gTRFreshStyles = [[TRRecentCache alloc] initWithLimit: 512]; });
       TRStyle *parsed = [gTRFreshStyles objectForKey: declarations];
       if (parsed != nil)
         {

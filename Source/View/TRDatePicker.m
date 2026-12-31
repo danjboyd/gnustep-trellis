@@ -57,6 +57,7 @@ static NSString *TRCSSValue(NSString *css, NSString *name)
   NSString *pattern;    /* its run: "MM" */
   TRBoxView *box;
   NSTextField *label;
+  NSString *css;        /* its box's look now */
 }
 @end
 @implementation TRDatePart
@@ -123,7 +124,7 @@ static NSString *TRText(NSString *key)
       for (NSString *mark in @[ @"\u200e", @"\u200f" ]) text = [text stringByReplacingOccurrencesOfString: mark withString: @""];
       [p->label setStringValue: text];
     }
-  [self addSubview: p->box style: @"flex-shrink: 0"];
+  [self addSubview: p->box style: @""];
   [_parts addObject: p];
 }
 
@@ -228,7 +229,13 @@ static NSString *TRText(NSString *key)
             p->box.tr_accessibilityLabel = [NSString stringWithFormat: @"%@ %@", name, [self tr_text: p->letter == 'M' ? @"MMMM" : p->pattern]];
         }
       NSString *css = p->letter == 0 ? @"" : (on ? [NSString stringWithFormat: @"%@; %@", plain, active] : plain);
-      [p->box setStyleDeclarations: css];
+      if (![css isEqualToString: p->css])
+        {
+          /* Instead of the old look, not on top of it. */
+          p->css = css;
+          p->box.node.style = [TRStyle new];
+          [p->box setStyleDeclarations: [@"flex-shrink: 0; " stringByAppendingString: css]];
+        }
       NSColor *c = on ? TRColorFromCSS(TRCSSValue(active, @"color") ?: @"AccentColorText")
                       : TRColorFromCSS(!_enabled ? @"GrayText" : (TRCSSValue(TRResolvedKindCSS(@"date-picker", @"default"), @"color") ?: @"CanvasText"));
       if (c && ![c isEqual: [p->label textColor]]) [p->label setTextColor: c];

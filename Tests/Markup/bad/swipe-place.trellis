@@ -1,0 +1,2 @@
+<!-- expect: goes directly in a <row> -->
+<column><scroll><swipe-actions><button action="remove:">Delete</button></swipe-actions></scroll></column>

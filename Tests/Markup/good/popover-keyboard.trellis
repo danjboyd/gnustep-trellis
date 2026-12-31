@@ -1,0 +1,1 @@
+<column><button id="b">Rename</button><popover id="p" anchor="b" keyboard="yes"><field a11y-label="Name"/><button>Save</button></popover></column>

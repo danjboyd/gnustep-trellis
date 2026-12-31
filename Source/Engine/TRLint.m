@@ -4,6 +4,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRTransform.h"
 #import "TRLint.h"
 #import <math.h>
 
@@ -25,6 +26,12 @@ static void TRAdd(NSMutableArray *out, NSString *rule, NSString *sev, NSDictiona
   if (n[@"id"]) d[@"id"] = n[@"id"];
   if (n[@"line"]) d[@"line"] = n[@"line"];
   [out addObject: d];
+}
+
+static void TRFrameOf(NSDictionary *n, double out[4])
+{
+  out[0] = [n[@"x"] doubleValue]; out[1] = [n[@"y"] doubleValue];
+  out[2] = [n[@"width"] doubleValue]; out[3] = [n[@"height"] doubleValue];
 }
 
 static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY,
@@ -196,6 +203,27 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
         [flow addObject: @[c, cp]];
       /* Content of a scrolling/clipping box may extend past the viewport. */
       TRLintNode(c, cp, ax, ay, vw, vh, insideScroller || clips, out);
+    }
+  for (NSUInteger i = 0; i < [kids count]; i++)
+    {
+      TRTransform t;
+      double box[4], r[4];
+      if ([kids[i][@"hidden"] boolValue] || ![kids[i][@"transform"] isKindOfClass: [NSString class]]
+          || !TRTransformFromString(kids[i][@"transform"], &t, NULL) || TRTransformIsNone(t)) continue;
+      TRFrameOf(kids[i], box);
+      TRTransformedBounds(t, kids[i][@"transformOrigin"], box, r);
+      for (NSUInteger j = i + 1; j < [kids count]; j++)
+        {
+          double b[4];
+          TRFrameOf(kids[j], b);
+          if ([kids[j][@"hidden"] boolValue] || MIN(r[0] + r[2], b[0] + b[2]) - MAX(r[0], b[0]) <= kTol
+              || MIN(r[1] + r[3], b[1] + b[3]) - MAX(r[1], b[1]) <= kTol) continue;
+          NSString *p = [NSString stringWithFormat: @"%@/%lu", path, (unsigned long)i];
+          TRAdd(out, @"transform-covers", @"warning", kids[i], p, [NSString stringWithFormat:
+            @"%@ is drawn over %@, which comes after it: a view with a transform is above all the others", TRNodeName(kids[i], p),
+            TRNodeName(kids[j], [NSString stringWithFormat: @"%@/%lu", path, (unsigned long)j])]);
+          break;
+        }
     }
   if (isContents(n)) return;   /* its parent checked its children's overlaps */
   if ([n[@"overlaps"] isEqual: @"allowed"]) return;   /* meant to (an avatar-group) */
@@ -375,6 +403,7 @@ TRLintRule const TRLintRuleOverflow = @"overflow";
 TRLintRule const TRLintRuleOffscreen = @"offscreen";
 TRLintRule const TRLintRuleLowContrast = @"low-contrast";
 TRLintRule const TRLintRuleTouchTarget = @"touch-target";
+TRLintRule const TRLintRuleTransformCovers = @"transform-covers";
 TRLintRule const TRLintRuleSplitPaneMargin = @"split-pane-margin";
 TRLintRule const TRLintRuleSplitPaneSqueezed = @"split-pane-squeezed";
 TRLintRule const TRLintRuleLabelPadding = @"label-padding";

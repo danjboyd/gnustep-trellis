@@ -1,0 +1,2 @@
+<!-- expect: needs two colours -->
+<column><box style="background: linear-gradient(90deg, #ff0000)"/></column>

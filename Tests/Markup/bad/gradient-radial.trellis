@@ -1,0 +1,2 @@
+<!-- expect: only linear-gradient() is -->
+<column><box style="background: radial-gradient(#ff0000, #0000ff)"/></column>

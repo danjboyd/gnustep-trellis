@@ -3,6 +3,81 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.21)
+
+- **Added:** `transform: rotate(5deg) scale(1.05)` with `transform-origin`, in styles, `transition`, `@keyframes`, `@starting-style` and `-animate:changes:completion:`. It's paint only: the layout, the mouse and the keyboard go by where the view is. A view with one is drawn above all the others in its tree; lint `transform-covers` says when that covers a later sibling. docs/agents.md section 5. Test transform.
+- **Added:** `-tr-spring` and `-tr-spring(0.3)` wherever a curve goes: `transition`, `animation`, `-animate:changes:completion:`, `-tr-layout-transition` and the packs' `--tr-motion-curve`. The number is the bounce. The time written is when it's over. A painted value sent elsewhere on its way keeps its speed. docs/agents.md section 5. Test spring.
+- **Changed:** in `-animate:changes:completion:`, a `cubic-bezier()` that goes past its end now does so for a view that grows into another by `view-transition-name`. It stopped at the end before.
+- **Added:** `-tr-content-transition: numeric 250ms` on a `<label>`: when its number changes, the digits that differ roll, up when it grew and down when it shrank. The value, the size and the accessible text are new at once. docs/agents.md section 5. Test rolling-numbers.
+- **Added:** `action=` on `<row>`, `<column>`, `<box>`, `<label>`, `<text>` and `<image>`: a click, Space or Return sends it. The element is a Tab stop with a focus ring and a button to assistive apps. `bind-enabled=` and `disabled` hold it. docs/agents.md section 3. Test press.
+- **Added:** `long-press-action=` with `long-press-title=` on the same elements: held for half a second, Option-Return, or its item in the context menu.
+- **Added:** `<swipe-actions edge="trailing">` in a row: its buttons show when the row is pulled aside by two fingers or by dragging, and are in the row's context menu. `NSView.tr_accessibilityActions` lists them with the long press.
+- **Added:** `<virtual axis="horizontal">` (`TRVirtualBox.scrollsHorizontally`): a list that runs from left to right and builds only what shows. Left, Right, Home, End and the page keys scroll it; a wheel turned up or down scrolls the page around it. No section headers, no grids, and the first item is at the left in a right-to-left app too. Lint warns when it has no height, and about `dir="rtl"` on it. Test virtual-across.
+- **Added:** a row dragged to the left or right edge of such a list (`reorder-action=`) scrolls it.
+- **Changed:** `swipe-actions` is a built-in element name now: an app that registered an element with it has to rename it.
+- **Changed:** `action=` on a `<label>`, `<text>` or `<image>` was taken and never sent. It's sent now. On a label with an icon or with formatted text it still does nothing, and lint says so: put it on a `<box>` around it. A label edited in place keeps its own `action=`.
+
+## Unreleased (0.20)
+
+- **Added:** drag and drop within a window. `drag-action="dragged:"` on a `<button>`, `<row>`, `<column>` or `<box>` sends a `TRDrag` as a drag begins, changes, ends or is cancelled, with the element's argument, the point in the window and the modifier keys. `draggable="card"` gives an element a kind, and `drop-action="dropped:" drop-types="card"` on another takes it. `reorder-action="moved:"` on an `<each>`, `<virtual>` or `<outline>` with `key=` lets a person move its rows with the mouse, or with Option (Alt) and an arrow; the app changes its model. A drag starts 4 points from the press, and then no click is sent. Escape cancels it, and so does its element or row going away. trellis-lint: `drag`. docs/agents.md, "Dragging". Test drag.
+- **Added:** `<stepper min= max= step=>` and `<color-well>`, with `bind-value=` (a number on the step, an NSColor), `bind-enabled=` and `action=`. Under GNUstep they take the keyboard, which its own don't: the arrows, Home and End step a stepper, and Space or Return opens the colour panel. trellis-lint: `stepper`. Test value-controls.
+- **Added:** `<date-picker show="date|time|date-time" min= max=>` with `bind-value=` (an NSDate). It's NSDatePicker on macOS. GNUstep's only shows a date, so there it's Trellis's own: a part each for day, month, year, hour and minute in the locale's order, stepped by the arrows and typed into. Packs style it with `<kind element="date-picker">` `default`, `part` and `part-active`. docs/agents.md section 5. Test date-picker.
+- **Added:** `<popover keyboard="yes">` holds controls: showing it puts the keyboard in its first text field or control, Tab stays inside, Escape or a click elsewhere closes it, and the keyboard goes back where it was. It follows its content's height. In code, `takesKeyboard`. Without the attribute nothing changes. docs/agents.md section 5. Test popover-keyboard.
+- **Added:** `background: linear-gradient(...)` on boxes, roles and scrolls: angles, `to` sides and corners, stops in % or px, and `var()`. `background-color` shows under it. Other gradients, layers and `url()` are now lint errors; they drew nothing before too.
+- **Added:** `background: -tr-material(sidebar)` (window, content, sidebar, inspector, header, card, popover): the look is the pack's, from `<kind element="material">`, which can be a colour, a gradient or the theme's own surface. A plain colour without one. No blur. docs/agents.md section 5. Test gradients.
+- **Added:** `<image src="https://...">` and `<image bind-src="photo">` (an address, a path or an NSURL), fetched and decoded off the main thread, with `placeholder=`, `:state(loading)` and `:state(failed)`. Views that want the same picture share one request, and the ones used last are kept, up to 32 MB of pixels. https addresses are off until `TRLoadOptions.loadsRemoteImages` is set. docs/agents.md section 5. Test async-images.
+- **Changed:** an `<image src=>` with an address other than https or file is a load error. It drew nothing before.
+- **Changed:** `stepper`, `color-well` and `date-picker` are built-in element names now: an app that registered an element with one of them has to rename it.
+- **Added:** `key="path"` on a `<virtual items=>`: a reload keeps each item's view, focus and place, as with a data source's `-virtualBox:keyForItemAtIndex:`.
+- **Changed:** `drag-action`, `draggable`, `drop-action` and `drop-types` are attributes every element takes now: an app that registered a prop of one of those names has to rename it. Trellis sets the states `dragging` and `drop-target` itself.
+
+## Unreleased (0.19)
+
+- **Added:** docs/upgrading.md: from 0.14 to 0.19, what to change and what behaves differently.
+- **Added:** `<outline items="folders" children="children" key="path">`: a tree with rows that open and close, only the visible ones built. `bind-expanded="open"` keeps the open items' keys in the model, as an NSSet or an NSArray. Selection, the keyboard and `action=` are `<table>`'s; Right opens and Left closes. A pack sets the indent and the disclosure's look. trellis-lint: `outline`. docs/agents.md section 5. Test outline.
+- **Added:** `position: sticky; top: 0` on the root of a `<template>` in a `<virtual>` or an `<outline>`: its items are section headers. The one over the rows that show stays at the top until the next pushes it out; in an `<outline>`, that's the top-level rows. Anywhere else it's still an error, which says where it works. docs/agents.md section 5. Test sticky-headers.
+- **Added:** `<nav-stack bind-path="path" page="kind">` with `<nav-page name="project" bind-title="name">`s: pages that slide over one another, from the model's array of what's open, with a bar that has a way back. A covered page keeps its views; a popped one is freed. Alt+Left (Command+[ on macOS) goes back. trellis-lint: `nav-stack`. docs/agents.md section 5. Test nav-stack.
+- **Changed:** `outline`, `nav-stack` and `nav-page` are built-in element names now: an app that registered an element with one of them has to rename it.
+
+## Unreleased (0.18)
+
+- **Fixed:** on macOS, the library had no `TRPaneSheet`: Makefile.macos didn't list it. `make check` compares the two makefiles' sources now (scripts/check-sources.sh).
+- **Fixed:** on macOS, `:focus` and `bind-focus=` follow a move of the keyboard made by code at the end of the turn, as under GNUstep. Test focus.
+- **Added:** `:focus` and `:focus-within` at the end of a selector: the element with the keyboard, and those around it. `bind-focus="path"`: the model's value is the id of the element that has the keyboard; setting it moves the keyboard, and it follows the person. docs/agents.md, "Keyboard focus". Test focus.
+- **Changed:** `bind-focus` is an attribute every element takes now, and `focus` a state Trellis sets itself: an app with a prop `bind-focus`, or `bind-state="focus: ..."`, has to rename it.
+- **Added:** `tooltip="..."` and `bind-tooltip="path"` on any element; in code `tr_toolTip` (`trellisToolTip`) on any view. It covers the view whatever its size becomes: under gnustep-gui `-setToolTip:` covers only the size the view had when it was set. docs/agents.md, "Tooltips". Test tooltip.
+- **Changed:** `tooltip` and `bind-tooltip` are attributes every element takes now: an app that registered a prop of either name has to rename it. The tooltips Trellis gives itself (table headings, `<tokens>`, the header's icon buttons) are read with `tr_toolTip`, not `-toolTip`.
+- **Changed:** an `<action-bar>` command with both a title and `tooltip=` shows the tooltip. It showed the title.
+- **Fixed:** a `<slider>` with two or more marks with a tooltip kept some of the old ones when its marks or size changed.
+- **Added:** context menus: `<menu id="rowMenu">` with `<item>`s, and `menu="rowMenu"` on any element. A right click opens it (a Ctrl-click too on macOS), and so does the Menu key or Shift+F10. The action's argument is the element's or the clicked row's key. trellis-lint: `menu`. docs/agents.md, "Context menus". Test context-menu.
+- **Changed:** `menu` is a built-in element name and an attribute every element takes now: an app that registered an element `menu`, or a prop of that name, has to rename it.
+- **Added:** `key="s"` on a `<button>`: a keyboard shortcut, with Command unless it's `return`, `escape` or a function key; `shift+`, `alt+` and `command+` add those. In a `<window-header>` and an `<action-bar>` (under More too) as well. trellis-lint: `key`. docs/agents.md, "Shortcuts". Test button-key.
+- **Behaviour change:** a hidden button, or one in a hidden box, no longer acts on its key equivalent under GNUstep, as on macOS. So Return and Escape don't press a hidden primary or cancel button.
+- **Behaviour change:** Trellis makes a button the window's default under GNUstep only if its key is Return alone, not `command+return`. A plain Return can still press one there, when no view takes the key: gnustep-gui's window tries an unused key again with Command (docs/upgrading.md, 0.18). Test button-key.
+- **Fixed:** the key equivalent of a button in a `<window-header>` worked only with `header-items="native"`: the toolbar isn't in the content view, which is all that's asked for keys. Tests button-key, header.
+
+## Unreleased (0.17)
+
+- **Added:** container query units: `cqw`, `cqh`, `cqi`, `cqb`, `cqmin` and `cqmax` in any length, `calc()` and `clamp()` too. A container sized by its own content in them stops after 8 passes and is logged once. trellis-lint: `container-units`. docs/agents.md section 3. Tests container-units.
+- **Added:** `layout-action="chartPlaced:"` on any element: the owner hears when a layout gave it another frame. One message a turn, after the layout; an action that keeps changing its own frame ends after 4 rounds. trellis-lint checks the method with `--owner`. docs/agents.md section 5. Test layout-action.
+- **Changed:** `layout-action` is an attribute every element takes now: an app that registered a prop of that name has to rename it.
+- **Added:** `subgrid` for `grid-template-columns` and `grid-template-rows`: a grid's child grid shares its tracks, so labels and fields line up across groups. 18 of 23 web-platform cases that were skipped pass; the other 5 fail in plain grids too (Tests/Conformance/known-gaps.json). docs/agents.md section 3. Test subgrid.
+- **Added:** anchor positioning: `anchor-name`, `position-anchor`, `position-area`, `anchor()`, `anchor-size()` and `position-try-fallbacks` place an absolutely positioned element by another one, and on its other side when there's no room. trellis-lint: `anchor-name`. docs/agents.md section 3. Tests anchor (engine and view).
+- **Added:** `scroll-action="pageScrolled:"` on `<scroll>` and `<virtual>`: the owner hears, once a turn, when it's scrolled, resized or its content is. `trellisScrollOffset` (from the leading edge; settable) and `trellisMaximumScrollOffset` on both; `-currentIdentifierAmong:` and `-scrollToIdentifier:position:` on a `<scroll>`. New header TRScrolling.h. trellis-lint checks the method with `--owner`. docs/agents.md section 5. Test scroll-action.
+- **Added:** docs/swiftui-parity.md: each SwiftUI concept with its Trellis markup, and the gaps. `make check` lints every example (scripts/check-parity-doc.sh); test parity-doc loads them.
+
+## Unreleased (0.16)
+
+- **Added:** CSS `transition` (and its four longhands): colours, `opacity`, `border-radius` and `outline-color` go from one style to the next, whatever changed it (a class, `:hover`, `bind-state=`, a container query, code). On a width, height, margin, padding, gap or inset the box glides to its new frame, and what moves with it goes along. Curves: `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier()`. trellis-lint: `transition`. docs/agents.md section 3. Test transition.
+- **Added:** `@starting-style { .toast { opacity: 0 } }`: what a view that comes, or is shown again, starts its transition from. trellis-lint: `transition`. Test transition.
+- **Added:** `-[TRBoxView animate:changes:completion:]`: animates what a block changes, colours and places, without a `transition` in the styles. docs/agents.md section 3. Test animate-changes.
+- **Added:** `@keyframes` and `animation` (with its longhands): colours, `opacity` and radii, on boxes and on text. No timer runs for an animation nobody sees. trellis-lint: `animation`. docs/agents.md section 3. Test keyframes.
+- **Added:** `color(srgb r g b / a)` as a colour.
+- **Behaviour change:** `-tr-layout-transition` works in a `<scroll>`. What's in one used to jump there; it glides now, as anywhere else. Test transition.
+- **Added:** `view-transition-name` (a name, or `auto`), for `-animate:changes:completion:`: a view that comes fades in, one that leaves fades out, and one that another takes the name of grows into it. trellis-lint: `transition-name`. docs/agents.md section 3. Test named-motion.
+- **Added:** motion tokens: `--tr-motion-fast` (120ms), `--tr-motion` (200ms), `--tr-motion-slow` (240ms) and `--tr-motion-curve` (`ease-out`). A pack's `<theme-tokens>` can set them; disclosures, folded panes and pane sheets take their times from them (the defaults are what they were). `-animate:changes:completion:` takes them in `var()`. docs/design-roles.md. Test motion-tokens.
+- **Changed:** a layout that moves nothing (a label's new text of the same size) no longer cuts a glide short.
+
 ## Unreleased (0.15)
 
 - **Added (Daniel #14906):** state from the data context on any element. `bind-class="unread: thread.unread; busy: !idle"` puts classes on and off; `bind-state="picked: isPicked"` sets a named state that the stylesheet matches with `:state(picked)`, per row in a `<virtual>` too; `bind-enabled="!sending"` enables a control or a container's controls, and on again leaves one that `disabled=` or the app turned off as it was. trellis-lint checks them (`binding`, and `state-unset` for a `:state()` nothing sets). docs/agents.md section 5; limits in docs/api.md. Test bind-state; trellis-gui-bench times 200 bound views (`bound.`, `state.`, `class.`).
@@ -17,6 +92,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** a component in a row: bindings in its body were given the row's item. Test component-state.
 - **Fixed:** trellis-lint took a `<virtual template=>` that names a component (with `--schema`) for an error.
 - **Changed:** `if`, `else` and `each` are built-in element names now: an app that registered one with TRElementRegistry has to rename it.
+- **Changed:** `bind-class`, `bind-state`, `bind-enabled`, `bind-value` and `bind-var` are attributes every element takes now: an app that registered a prop of one of those names has to rename it.
 - **Added:** `bind-class=` works in a `<template>`: each copy has its own classes.
 - **Added:** `+[TRLoader loadFile:owner:options:error:]`: a file with a data context or a registry. Hot reload loads the changed file with the same options.
 - **Fixed:** `+replaceBox:withDocument:` dropped a field's typed text (and other carried-over state) when the field's only binding was `bind-hidden=`. Only `bind=` and `items=` say the model has the value.
@@ -29,6 +105,8 @@ version may change the API listed in docs/api.md, and says so here.
 ## 0.14.2 (unreleased)
 
 - **Fixed:** `-setTrellisClass:enabled:forSubview:` on a view inside one copy of a `<template>` (a `<virtual>`'s row) changed the class for every other copy, and rows built later started with it. A class now belongs to the view it was set on; a class on the page around the list still reaches every row. Known limit: outside a template, two views loaded from one `TRMarkupDocument` object still share classes; parse the document once per view. Test row-class.
+- **Fixed:** each new value of a `min()`, `max()` or `clamp()` with a percentage (`width: min(50%, 301px)`, then `302px`, from code or `bind-var=`) was kept for good, and slowed the next one down: 9 µs for the first, 214 µs after 47,000. An expression now goes with the last style that has it. Test math-table.
+- **Fixed:** the caches of parsed styles, parsed stylesheets and tinted icons have a limit that holds: the last 512, 64 and 256. On GNUstep each different style set from code (`width: 301px`, then `302px`) was kept for good, about 2.2 KB each. Test recent-cache.
 
 ## 0.14.1 (2026-12-30)
 

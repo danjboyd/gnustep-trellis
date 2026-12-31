@@ -1,0 +1,1 @@
+<column><virtual axis="horizontal" class="a" estimated-size="80"><template id="t"><row><label no-outlet="yes" id="n">Ada</label></row></template></virtual><row style="height: 90px"><virtual axis="horizontal" style="flex: 1"><template id="t"><row><label no-outlet="yes" id="n">Ada</label></row></template></virtual></row><style>.a { height: 80px; }</style></column>

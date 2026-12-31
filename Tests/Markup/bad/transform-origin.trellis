@@ -1,0 +1,2 @@
+<!-- expect: transform-origin: 2em -->
+<column><box style="transform: scale(2); transform-origin: 2em"/></column>

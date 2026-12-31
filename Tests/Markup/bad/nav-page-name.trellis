@@ -1,0 +1,2 @@
+<!-- expect: <nav-page> needs name= -->
+<column><nav-stack><nav-page title="A"><label>x</label></nav-page></nav-stack></column>

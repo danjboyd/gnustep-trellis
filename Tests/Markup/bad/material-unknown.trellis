@@ -1,0 +1,2 @@
+<!-- expect: the materials are window, content -->
+<column><box style="background: -tr-material(glass)"/></column>

@@ -10,12 +10,15 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRElementRegistry.h"
+#import "TRFocus.h"
+#import "TREditableLabel.h"
 #import <objc/runtime.h>
 
 static char kTROriginalTextColorKey;
 
-/* Never key: typing stays in the anchor field. Clicks pick rows. */
-@interface TRPopoverPanel : NSPanel
+/* Never key: typing stays in the anchor field. Clicks pick rows. With
+   keyboard="yes" it's key, and its clicks and keys are its controls'. */
+@interface TRPopoverPanel : NSPanel <TRContentSizedWindow>
 {
 @public
   __weak TRPopover *popover;
@@ -23,10 +26,43 @@ static char kTROriginalTextColorKey;
 @end
 
 @implementation TRPopoverPanel
-- (BOOL)canBecomeKeyWindow { return NO; }
+- (BOOL)canBecomeKeyWindow { return popover.takesKeyboard; }
 - (BOOL)canBecomeMainWindow { return NO; }
+
+/* What's inside grew or shrank (an error under a field). */
+- (void)trellisFitContentBox:(TRBoxView *)box
+{
+  (void)box;
+  if (popover.takesKeyboard) [popover tr_fit];
+}
+
+- (void)cancelOperation:(id)sender { (void)sender; [popover close]; }
+
+- (void)keyDown:(NSEvent *)event
+{
+  if (popover.takesKeyboard && [[event charactersIgnoringModifiers] isEqualToString: @"\033"]) [popover close];
+  else [super keyDown: event];
+}
+
+/* A text view keeps Escape (GNUstep's key bindings make it complete:), so
+   it's taken first: but not from an input method, or from a label being
+   edited, which Escape puts back. */
+- (BOOL)tr_isEscapeFromText:(NSEvent *)event
+{
+  NSTextView *tv = (NSTextView *)[self firstResponder];
+  if (![tv isKindOfClass: [NSTextView class]] || [tv hasMarkedText]) return NO;
+  if ([tv isFieldEditor] && [(id)[tv delegate] isKindOfClass: [TREditableLabel class]]) return NO;
+  return [[event charactersIgnoringModifiers] isEqualToString: @"\033"];
+}
+
 - (void)sendEvent:(NSEvent *)event
 {
+  if (popover.takesKeyboard)
+    {
+      if ([event type] == NSEventTypeKeyDown && [self tr_isEscapeFromText: event]) [popover close];
+      else [super sendEvent: event];
+      return;
+    }
   if ([event type] == NSEventTypeLeftMouseDown)
     {
       TRPopover *p = popover;
@@ -57,6 +93,9 @@ static char kTROriginalTextColorKey;
   TRElementRegistry *_registry;
   __weak id _rowOwner;
   BOOL _observing;
+  BOOL _placing;
+  BOOL _remoteImages;
+  NSDate *_pressedAway;   /* closed by a press on its anchor, then */
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -74,7 +113,17 @@ static char kTROriginalTextColorKey;
 - (void)dealloc
 {
   [[NSNotificationCenter defaultCenter] removeObserver: self];
+  NSWindow *parent = [_panel isKeyWindow] ? [_panel parentWindow] : nil;
+  [[_panel parentWindow] removeChildWindow: _panel];
   [_panel orderOut: nil];
+  [parent makeKeyWindow];
+}
+
+/* Taken out of its window (another document): the keyboard goes back. */
+- (void)viewWillMoveToWindow:(NSWindow *)w
+{
+  if (_takesKeyboard && w != [self window] && [self isShown]) [self close];
+  [super viewWillMoveToWindow: w];
 }
 
 - (TRBoxView *)contentBox { return _contentBox; }
@@ -118,9 +167,30 @@ static char kTROriginalTextColorKey;
 
 - (void)tr_place
 {
+  if (_placing) return;
+  _placing = YES;
+  if ([self tr_setFrames])
+    {
+      [_contentBox layoutTrellis];
+      [_panel display];
+    }
+  _placing = NO;
+}
+
+/* The same from inside its content's layout, which goes on in the new size. */
+- (void)tr_fit
+{
+  if (_placing || ![self isShown] || fabs(ceil([_contentBox heightForWidth: [self tr_width]]) - NSHeight([_contentBox frame])) < 0.5) return;
+  _placing = YES;
+  [self tr_setFrames];
+  _placing = NO;
+}
+
+- (BOOL)tr_setFrames
+{
   NSView *a = [self tr_anchor];
   NSWindow *pw = [a window];
-  if (a == nil || pw == nil || _panel == nil) return;
+  if (a == nil || pw == nil || _panel == nil) return NO;
   CGFloat w = [self tr_width];
   CGFloat h = ceil([_contentBox heightForWidth: w]);
   NSRect ar = [pw convertRectToScreen: [a convertRect: [a bounds] toView: nil]];
@@ -132,8 +202,7 @@ static char kTROriginalTextColorKey;
   f.origin.y = _placement == TRPopoverPlacementAbove ? NSMaxY(ar) + _offset.y * k : NSMinY(ar) - (_offset.y + h) * k;
   [_panel setFrame: f display: NO];
   [_contentBox setFrame: NSMakeRect(0, 0, w, h)];
-  [_contentBox layoutTrellis];
-  [_panel display];
+  return YES;
 }
 
 - (void)show
@@ -141,6 +210,16 @@ static char kTROriginalTextColorKey;
   NSView *a = [self tr_anchor];
   NSWindow *pw = [a window];
   if (a == nil || pw == nil) return;
+  if (_takesKeyboard)
+    {
+      if ([self isShown]) { [_panel makeKeyWindow]; return; }
+      /* The rest of the click that closed it: its button would open it
+         again. */
+      NSEventType t = [[NSApp currentEvent] type];
+      BOOL same = _pressedAway && [_pressedAway timeIntervalSinceNow] > -1 && (t == NSEventTypeLeftMouseUp || t == NSEventTypeLeftMouseDown);
+      _pressedAway = nil;
+      if (same) return;
+    }
   if (_panel == nil)
     {
       _panel = [[TRPopoverPanel alloc] initWithContentRect: NSMakeRect(0, 0, 10, 10)
@@ -154,12 +233,28 @@ static char kTROriginalTextColorKey;
     }
   [self tr_place];
   if (![_panel parentWindow]) [pw addChildWindow: _panel ordered: NSWindowAbove];
-  [_panel orderFront: nil];
+  if (_takesKeyboard)
+    {
+      /* Said before it's key, or AppKit picks one of its own. */
+      NSView *first = [self tr_firstControl];
+      [_panel setInitialFirstResponder: first];
+      [_panel makeKeyAndOrderFront: nil];
+      if (first && [_panel firstResponder] == _panel) [_panel makeFirstResponder: first];   /* else bind-focus='s */
+    }
+  else [_panel orderFront: nil];
   if (!_observing)
     {
       NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
-      [nc addObserver: self selector: @selector(tr_anchorEnded:) name: NSControlTextDidEndEditingNotification object: a];
-      [nc addObserver: self selector: @selector(tr_windowResigned:) name: NSWindowDidResignKeyNotification object: pw];
+      if (_takesKeyboard)
+        {
+          [nc addObserver: self selector: @selector(tr_otherBecameKey:) name: NSWindowDidBecomeKeyNotification object: nil];
+          [nc addObserver: self selector: @selector(tr_windowResigned:) name: NSApplicationDidResignActiveNotification object: NSApp];
+        }
+      else
+        {
+          [nc addObserver: self selector: @selector(tr_anchorEnded:) name: NSControlTextDidEndEditingNotification object: a];
+          [nc addObserver: self selector: @selector(tr_windowResigned:) name: NSWindowDidResignKeyNotification object: pw];
+        }
       [nc addObserver: self selector: @selector(tr_windowResigned:) name: NSWindowWillCloseNotification object: pw];
       /* Follow the anchor when it moves or grows (a token field wrapping). */
       [a setPostsFrameChangedNotifications: YES];
@@ -179,9 +274,49 @@ static char kTROriginalTextColorKey;
     }
   if (_panel)
     {
+      NSWindow *parent = _takesKeyboard ? [_panel parentWindow] : nil;
+      /* Not from a window the person has gone to, unless it's one that
+         hangs from this one and goes with it. */
+      BOOL back = parent != nil && [self tr_isOurs: [NSApp keyWindow]];
+      if (_takesKeyboard) [_panel makeFirstResponder: nil];   /* what was being typed is taken */
       [[_panel parentWindow] removeChildWindow: _panel];
       [_panel orderOut: nil];
+      /* Its first responder is still what it was. */
+      if (back) [parent makeKeyWindow];
     }
+}
+
+/* ---- keyboard="yes" ---- */
+
+- (NSView *)tr_firstControl
+{
+  /* Something to type in, as a window starts; else its first control. */
+  NSArray<NSView *> *all = TRKeyViewsIn(_contentBox);
+  NSView *first = [all firstObject];
+  for (NSView *v in all)
+    if (([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
+        || ([v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isEditable])) { first = v; break; }
+  return first;
+}
+
+- (BOOL)tr_isOurs:(NSWindow *)w
+{
+  for (; w != nil; w = [w parentWindow]) if (w == _panel) return YES;
+  return NO;
+}
+
+- (void)tr_otherBecameKey:(NSNotification *)n
+{
+  NSWindow *w = [n object];
+  if ([self tr_isOurs: w]) return;
+  NSEvent *e = [NSApp currentEvent];
+  NSView *a = [self tr_anchor];
+  if (w == [a window])
+    {
+      NSPoint p = [e type] == NSEventTypeLeftMouseDown && [e window] == w ? [e locationInWindow] : [w mouseLocationOutsideOfEventStream];
+      if (NSPointInRect([a convertPoint: p fromView: nil], [a bounds])) _pressedAway = [NSDate date];
+    }
+  [self close];
 }
 
 - (void)tr_anchorEnded:(NSNotification *)n { (void)n; [self close]; }
@@ -225,6 +360,7 @@ static void TRTextFieldsIn(NSView *v, NSMutableArray *out)
 
 - (void)tr_restyleRows
 {
+  if (_takesKeyboard) return;   /* its children are controls, with their own backgrounds */
   NSArray *rows = [self rows];
   /* Without selected-style: the system's selection colours. */
   NSString *sel = _selectedStyle ?: [NSString stringWithFormat: @"background-color: %@; color: %@",
@@ -366,6 +502,8 @@ static NSString *TRPopAttrEscape(NSString *s)
   _rowOwner = owner;
 }
 
+- (void)tr_setLoadsRemoteImages:(BOOL)yes { _remoteImages = yes; }
+
 - (void)trellisSetItems:(NSArray *)items
 {
   _items = [items copy];
@@ -386,6 +524,7 @@ static NSString *TRPopAttrEscape(NSString *s)
       TRMarkupDocument *d = [TRMarkupDocument documentWithString: m name: @"popover-row" error: NULL];
       TRLoadOptions *o = [TRLoadOptions new];
       o.registry = _registry;
+      o.loadsRemoteImages = _remoteImages;
       TRBoxView *row = d ? [TRLoader loadDocument: d owner: _rowOwner options: o error: NULL] : nil;
       if (row) [_contentBox addSubview: row style: @""];
     }

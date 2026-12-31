@@ -1,0 +1,2 @@
+<!-- expect: an https address, or a file -->
+<column><image src="http://pictures.example/a.png"/></column>

@@ -4,9 +4,12 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRMotion.h"
 #import "TRMarkup.h"
+#import "TRRecentCache+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRStyle.h"
+#import "TRStyle+Internal.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 NSErrorDomain const TRMarkupErrorDomain = @"TRMarkupErrorDomain";
@@ -39,6 +42,7 @@ NSString *const TRMarkupErrorKindKey = @"kind";
   NSArray *_live;               /* with <if>/<each> in it: the elements of the views its box has now */
   BOOL _classSet;               /* its class= was changed after parsing, from: */
   NSString *_classWritten;      /* ...nil if it had none */
+  __weak TRMarkupElement *_standsFor;   /* a <nav-page>'s copy: the one among its siblings */
   TRMarkupElement *_shared;     /* one view's own copy of a template's element: the shared one */
 }
 @end
@@ -230,7 +234,8 @@ static BOOL TRPseudoMatches(TRPseudo *p, TRMarkupElement *e)
      root in a slot: then it counts as its use site among the slot's. */
   TRMarkupElement *up = TRStyleParent(e);
   NSArray *sibs = up ? (up->_live ?: up->_children) : @[e];
-  TRMarkupElement *me = e->_shared ?: e;
+  TRMarkupElement *stands = e->_standsFor;
+  TRMarkupElement *me = e->_shared ?: stands ?: e;
   if (up != nil && up->_live != nil && [up->_live indexOfObjectIdenticalTo: e] != NSNotFound) me = e;
   if (e->_parent == nil && e->_hostSiblings != nil && e->_hostUse != nil)
     {
@@ -386,6 +391,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSMutableDictionary<NSString *, NSMutableArray *> *_rulesById, *_rulesByClass, *_rulesByType;
   NSMutableArray *_rulesAnywhere;
   NSUInteger _indexedRuleCount;
+  NSMutableDictionary<NSString *, NSArray *> *_keyframes;   /* name -> @[ text, offset in the stylesheet, line ] */
   BOOL _parseDefaults;                 /* inside @layer defaults while parsing */
 }
 @end
@@ -430,6 +436,32 @@ static NSString *TRJoinDeclarations(NSArray<NSArray<NSString *> *> *pairs)
   return [parts componentsJoinedByString: @"; "];
 }
 
+/* position: sticky (0.19). */
+static BOOL TRSaysSticky(NSString *text)
+{
+  if ([text rangeOfString: @"sticky" options: NSCaseInsensitiveSearch].location == NSNotFound) return NO;
+  for (NSArray *pair in TRSplitDeclarations(text))
+    if ([pair count] > 1 && [pair[0] isEqualToString: @"position"] && [[pair[1] lowercaseString] isEqualToString: @"sticky"]) return YES;
+  return NO;
+}
+
+static NSString *TRWithoutSticky(NSString *text)
+{
+  if (!TRSaysSticky(text)) return text;
+  NSMutableArray *keep = [NSMutableArray array];
+  for (NSArray *pair in TRSplitDeclarations(text))
+    if (!([pair count] > 1 && [pair[0] isEqualToString: @"position"] && [[pair[1] lowercaseString] isEqualToString: @"sticky"]))
+      [keep addObject: pair];
+  return TRJoinDeclarations(keep);
+}
+
+/* The root of a <template> whose copies are rows: a <virtual>'s, an
+   <outline>'s, or one that code registers with a TRVirtualBox. */
+static BOOL TRIsListRow(TRMarkupElement *e)
+{
+  return [e.parent.name isEqualToString: @"template"] && ![e.parent.parent.name isEqualToString: @"table-column"];
+}
+
 /* Replaces var(--name) and var(--name, fallback) in a value. Returns nil
    and sets *missing when a variable is undefined and has no fallback. */
 static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth, NSString **missing)
@@ -468,6 +500,11 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
       i = j + 1;
     }
   return out;
+}
+
+NSString *TRValueWithProperties(NSString *value, NSDictionary *properties)
+{
+  return TRSubstituteVars(value, properties, 0, NULL);
 }
 
 /* An element's custom properties with its bind-var= values over them. A
@@ -595,6 +632,10 @@ static NSSet<NSString *> *gThemeTokenNames;
     @"--tr-action-bar-item-padding": @"12px",
     @"--tr-action-bar-seam": @"0px",
     @"--tr-radius-s": @"4px", @"--tr-radius": @"6px", @"--tr-radius-l": @"10px",
+    /* Motion (0.16): the times Trellis's own motion takes (TRMotionTime),
+       and what styles and -animate:changes:completion: can use. */
+    @"--tr-motion-fast": @"120ms", @"--tr-motion": @"200ms", @"--tr-motion-slow": @"240ms",
+    @"--tr-motion-curve": @"ease-out",
     @"--tr-text": @"CanvasText", @"--tr-surface": @"Canvas", @"--tr-window": @"-tr-window-background",
     @"--tr-muted": @"GrayText", @"--tr-border": @"-tr-separator", @"--tr-accent": @"AccentColor",
     @"--tr-accent-text": @"AccentColorText", @"--tr-link": @"LinkText", @"--tr-danger": @"-tr-error",
@@ -1019,7 +1060,7 @@ static NSString *TRDecodeEntities(NSString *s)
           if (r == nil)
             msg = [missing hasPrefix: @"("] ? [NSString stringWithFormat: @"var(): %@", [missing substringWithRange: NSMakeRange(1, [missing length] - 2)]]
                 : [NSString stringWithFormat: @"var(%@) is not defined here (define it on this element or an ancestor, or give a fallback)", missing];
-          else if ([TRStyle styleWithDeclarations: r error: &err] == nil)
+          else if ([TRStyle styleWithDeclarations: TRWithoutSticky(r) error: &err] == nil)
             msg = [NSString stringWithFormat: @"after var(): %@", [err localizedDescription]];
           if (msg)
             {
@@ -1039,13 +1080,64 @@ static NSString *TRDecodeEntities(NSString *s)
         }
       NSString *st = e->_attributes[@"style"];
       NSError *err = nil;
-      if (st && [st rangeOfString: @"var("].location == NSNotFound && [TRStyle styleWithDeclarations: st error: &err] == nil)
+      if (st && [st rangeOfString: @"var("].location == NSNotFound && [TRStyle styleWithDeclarations: TRWithoutSticky(st) error: &err] == nil)
         {
           _error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorInvalidAttribute userInfo: @{
             NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu:%lu: <%@ style>: %@",
               _name, (unsigned long)e->_line, (unsigned long)e->_column, e->_name, [err localizedDescription]]}];
           return NO;
         }
+    }
+  return [self tr_validateSticky];
+}
+
+/* ---- position: sticky (0.19) ---- */
+
+- (BOOL)tr_isSticky:(TRMarkupElement *)e
+{
+  NSString *position = nil;
+  for (TRMatchedDeclarations *m in [self tr_declarationsWithSticky: e])
+    if (m->_condition == nil)
+      for (NSArray *pair in TRSplitDeclarations(m->_declarations))
+        if ([pair count] > 1 && [pair[0] isEqualToString: @"position"]) position = [pair[1] lowercaseString];
+  return [position isEqualToString: @"sticky"];
+}
+
+- (BOOL)tr_mentionsSticky
+{
+  for (TRRule *r in _rules)
+    if ([r->declarations rangeOfString: @"sticky" options: NSCaseInsensitiveSearch].location != NSNotFound) return YES;
+  for (TRMarkupElement *e in [self allElements])
+    if ([e->_attributes[@"style"] rangeOfString: @"sticky" options: NSCaseInsensitiveSearch].length > 0) return YES;
+  return NO;
+}
+
+- (BOOL)tr_validateSticky
+{
+  if (![self tr_mentionsSticky]) return YES;
+  for (TRMarkupElement *e in [self allElements])
+    {
+      BOOL said = NO;
+      NSString *top = nil, *why = nil;
+      for (TRMatchedDeclarations *m in [self tr_declarationsWithSticky: e])
+        {
+          BOOL here = TRSaysSticky(m->_declarations);
+          if (here && m->_condition != nil) why = @"it can't depend on a state or a container";
+          said = said || here;
+          for (NSArray *pair in TRSplitDeclarations(m->_declarations))
+            if ([pair count] > 1 && [pair[0] isEqualToString: @"top"]) top = pair[1];
+        }
+      if (!said) continue;
+      if (!TRIsListRow(e)) why = TR_STICKY_PLACE;
+      else if ([e->_parent->_parent->_attributes[@"axis"] isEqualToString: @"horizontal"])
+        why = @"a <virtual axis=\"horizontal\"> has no section headers";
+      else if (why == nil && !([top length] && [[NSScanner scannerWithString: top] scanFloat: NULL] && [top doubleValue] == 0))
+        why = @"it needs top: 0, the one place it sticks to";
+      if (why == nil) continue;
+      _error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorInvalidAttribute userInfo: @{
+        NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu:%lu: <%@>: position: sticky: %@",
+          _name, (unsigned long)e->_line, (unsigned long)e->_column, e->_name, why]}];
+      return NO;
     }
   return YES;
 }
@@ -1057,7 +1149,7 @@ NSSet<NSString *> *TRReservedStates(void)
   static NSSet *set;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    set = [NSSet setWithObjects: @"hover", @"pressed", @"focus-within", @"checked", nil];
+    set = [NSSet setWithObjects: @"hover", @"pressed", @"focus", @"focus-within", @"checked", nil];
   });
   return set;
 }
@@ -1095,16 +1187,105 @@ BOOL TRIsBindingPath(NSString *text)
   return YES;
 }
 
+NSString *TRParseKey(NSString *text, TRKeyModifiers *modifiers, NSString **why)
+{
+  static NSDictionary *names;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    /* AppKit's function key characters, which the engine doesn't import. */
+    NSMutableDictionary *d = [@{ @"return": @"\r", @"escape": @"\e",
+      @"backspace": @"\x7f", @"delete": [NSString stringWithFormat: @"%C", (unichar)0xF728],
+      @"up": [NSString stringWithFormat: @"%C", (unichar)0xF700], @"down": [NSString stringWithFormat: @"%C", (unichar)0xF701],
+      @"left": [NSString stringWithFormat: @"%C", (unichar)0xF702], @"right": [NSString stringWithFormat: @"%C", (unichar)0xF703],
+      @"home": [NSString stringWithFormat: @"%C", (unichar)0xF729], @"end": [NSString stringWithFormat: @"%C", (unichar)0xF72B],
+      @"page-up": [NSString stringWithFormat: @"%C", (unichar)0xF72C], @"page-down": [NSString stringWithFormat: @"%C", (unichar)0xF72D],
+    } mutableCopy];
+    for (int i = 1; i <= 12; i++) d[[NSString stringWithFormat: @"f%d", i]] = [NSString stringWithFormat: @"%C", (unichar)(0xF704 + i - 1)];
+    names = d;
+  });
+  NSString *rest = [text lowercaseString];
+  TRKeyModifiers m = 0;
+  NSDictionary *prefixes = @{ @"shift+": @(TRKeyShift), @"alt+": @(TRKeyAlt), @"command+": @(TRKeyCommand) };
+  for (BOOL more = YES; more; )
+    {
+      more = NO;
+      for (NSString *p in prefixes)
+        if ([rest hasPrefix: p] && [rest length] > [p length])
+          { m |= [prefixes[p] unsignedIntegerValue]; rest = [rest substringFromIndex: [p length]]; more = YES; }
+    }
+  NSString *key = names[rest];
+  unichar c = [rest length] == 1 ? [rest characterAtIndex: 0] : 0;
+  BOOL letter = c >= 'a' && c <= 'z';
+  if (key == nil && c > ' ' && c < 0x7f) key = letter && (m & TRKeyShift) ? [rest uppercaseString] : rest;
+  if (key == nil)
+    {
+      if (why) *why = [NSString stringWithFormat: @"key=\"%@\": a character, return, escape, backspace, delete, up, down, left, right, "
+                                                  @"home, end, page-up, page-down or f1 to f12, after shift+, alt+ or command+", text];
+      return nil;
+    }
+  /* What shift makes of another character depends on the keyboard. */
+  if (c != 0 && !letter && (m & TRKeyShift))
+    {
+      if (why) *why = [NSString stringWithFormat: @"key=\"%@\": shift+ goes with a letter or a named key; write the character itself", text];
+      return nil;
+    }
+  BOOL alone = [rest isEqualToString: @"return"] || [rest isEqualToString: @"escape"] || ([rest hasPrefix: @"f"] && c == 0);
+  if (!alone) m |= TRKeyCommand;
+  if (modifiers) *modifiers = m;
+  return key;
+}
+
+static TRMarkupElement *TRMenuIn(TRMarkupElement *e, NSString *ident)
+{
+  if ([e.name isEqualToString: @"menu"]) return [e.attributes[@"id"] isEqualToString: ident] ? e : nil;
+  for (TRMarkupElement *c in e.children)
+    {
+      TRMarkupElement *m = TRMenuIn(c, ident);
+      if (m) return m;
+    }
+  return nil;
+}
+
+TRMarkupElement *TRMenuNamed(NSString *ident, TRMarkupElement *from, TRMarkupDocument *doc)
+{
+  TRMarkupElement *top = from;
+  while (top.parent) top = top.parent;
+  TRMarkupElement *m = TRMenuIn(top, ident);
+  return m ?: (doc.root ? TRMenuIn(doc.root, ident) : nil);
+}
+
+NSString *TRMenuProblem(TRMarkupElement *e)
+{
+  if ([e.attributes[@"id"] length] == 0) return @"<menu> needs an id=, for menu= to name";
+  for (NSString *k in e.attributeOrder)
+    if (![k isEqualToString: @"id"]) return [NSString stringWithFormat: @"<menu> doesn't take %@=", k];
+  if (![@[ @"column", @"row", @"box" ] containsObject: e.parent.name ?: @""])
+    return @"<menu> goes directly in a <column>, <row> or <box>";
+  BOOL any = NO;
+  for (TRMarkupElement *c in e.children)
+    {
+      if ([c.name isEqualToString: @"separator"]) continue;
+      if (![c.name isEqualToString: @"item"])
+        return [NSString stringWithFormat: @"<menu> holds <item>s and <separator/>s, not <%@>", c.name];
+      any = YES;
+      if (c.attributes[@"action"] == nil && ![c.attributes[@"enabled"] isEqualToString: @"no"])
+        return @"an <item> in a <menu> needs action= (or enabled=\"no\")";
+      NSString *why = nil;
+      if (c.attributes[@"key"] && TRParseKey(c.attributes[@"key"], NULL, &why) == nil) return why;
+    }
+  return any ? nil : @"<menu> has no <item>s";
+}
+
 NSString *TRRegionProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
   NSString *n = e.name;
   NSSet *takes = [n isEqualToString: @"if"] ? [NSSet setWithObject: @"test"]
-    : ([n isEqualToString: @"each"] ? [NSSet setWithObjects: @"items", @"key", nil] : [NSSet set]);
+    : ([n isEqualToString: @"each"] ? [NSSet setWithObjects: @"items", @"key", @"reorder-action", nil] : [NSSet set]);
   for (NSString *k in e.attributeOrder)
     if (![takes containsObject: k])
       return [NSString stringWithFormat: @"<%@> has no box and doesn't take %@=; put it on what's inside", n, k];
-  NSArray *in = @[ @"column", @"row", @"box", @"scroll", @"popover", @"preview", @"if", @"else", @"each" ];
+  NSArray *in = @[ @"column", @"row", @"box", @"scroll", @"popover", @"preview", @"nav-page", @"if", @"else", @"each" ];
   if (e.parent == nil || ![in containsObject: e.parent.name])
     return [NSString stringWithFormat: @"<%@> goes directly in a <column>, <row>, <box>, <scroll>, <popover> or <preview>, "
                                        @"or in another <if>, <else> or <each>", n];
@@ -1117,6 +1298,7 @@ NSString *TRRegionProblem(TRMarkupElement *e)
       if (a[@"items"] == nil || !TRIsBindingPath(a[@"items"]) || [a[@"items"] hasPrefix: @"!"]) return @"<each> needs items=\"key.path\"";
       if (a[@"key"] && (!TRIsBindingPath(a[@"key"]) || [a[@"key"] hasPrefix: @"!"]))
         return [NSString stringWithFormat: @"key=\"%@\" isn't a key path", a[@"key"]];
+      if (a[@"reorder-action"] && a[@"key"] == nil) return @"reorder-action= names rows by key: give the <each> key=";
     }
   if ([n isEqualToString: @"else"])
     {
@@ -1137,7 +1319,7 @@ NSString *TRBindValueProblem(TRMarkupElement *e)
   NSDictionary *a = e.attributes;
   NSString *n = e.name, *p = a[@"bind-value"];
   NSArray *with = @[ @"field", @"textarea", @"tokens", @"checkbox", @"radio", @"switch", @"switch-row", @"slider",
-                     @"popup", @"segmented", @"view-switcher" ];
+                     @"stepper", @"color-well", @"date-picker", @"popup", @"segmented", @"view-switcher" ];
   if (![with containsObject: n] && !([n isEqualToString: @"button"] && a[@"checked"]))
     return [NSString stringWithFormat: @"<%@> has no value to write (it's for %@ and <button checked=>; bind= shows one)", n,
                                        [with componentsJoinedByString: @", "]];
@@ -1148,6 +1330,237 @@ NSString *TRBindValueProblem(TRMarkupElement *e)
     return @"tracking=\"momentary\" keeps no selection";
   if ([n isEqualToString: @"textarea"] && a[@"rich"] && ![[a[@"rich"] lowercaseString] isEqualToString: @"no"])
     return @"a rich=\"yes\" textarea's content isn't plain text; read tr_HTMLString";
+  return nil;
+}
+
+NSString *TRBindFocusProblem(TRMarkupElement *e)
+{
+  NSString *p = e.attributes[@"bind-focus"];
+  if ([p hasPrefix: @"!"] || !TRIsBindingPath(p)) return [NSString stringWithFormat: @"\"%@\" isn't a key path", p];
+  for (TRMarkupElement *x = e.parent; x != nil; x = x.parent)
+    if ([x.name isEqualToString: @"template"]) return @"a <template>'s rows are used again; put it around the list";
+  return nil;
+}
+
+NSString *TRStepperProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  for (NSString *k in @[ @"min", @"max", @"step", @"value" ])
+    {
+      if (a[k] == nil) continue;
+      double d = 0;
+      NSScanner *sc = [NSScanner scannerWithString: a[k]];
+      if (![sc scanDouble: &d] || ![sc isAtEnd]) return [NSString stringWithFormat: @"<stepper %@=\"%@\">: not a number", k, a[k]];
+    }
+  if (a[@"step"] && [a[@"step"] doubleValue] <= 0) return @"<stepper step=>: more than 0";
+  if (a[@"min"] && a[@"max"] && [a[@"min"] doubleValue] >= [a[@"max"] doubleValue]) return @"<stepper>: min= is less than max=";
+  return nil;
+}
+
+/* gnustep-base's -rangeOfUnit:inUnit:forDate: has no answer for this. */
+NSInteger TRDaysIn(NSInteger month, NSInteger year)
+{
+  if (month == 2) return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28;
+  return month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31;
+}
+
+NSDate *TRDateFromMarkup(NSString *text)
+{
+  int y = 0, m = 0, d = 0, h = 0, min = 0, used = 0;
+  const char *s = [text UTF8String];
+  BOOL ok = sscanf(s, "%4d-%2d-%2d%n", &y, &m, &d, &used) == 3;
+  if (ok && s[used] != 0)
+    {
+      int more = 0;
+      ok = (s[used] == ' ' || s[used] == 'T') && sscanf(s + used + 1, "%2d:%2d%n", &h, &min, &more) == 2 && s[used + 1 + more] == 0;
+    }
+  if (!ok || y < 1 || m < 1 || m > 12 || d < 1 || d > TRDaysIn(m, y) || h < 0 || h > 23 || min < 0 || min > 59) return nil;
+  NSDateComponents *c = [NSDateComponents new];
+  [c setYear: y]; [c setMonth: m]; [c setDay: d]; [c setHour: h]; [c setMinute: min]; [c setSecond: 0];
+  NSCalendar *cal = [[NSCalendar alloc] initWithCalendarIdentifier: NSCalendarIdentifierGregorian];
+  [cal setTimeZone: [NSTimeZone localTimeZone]];
+  return [cal dateFromComponents: c];
+}
+
+NSString *TRImageProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *src = a[@"src"], *path = a[@"bind-src"];
+  if (path && ([path hasPrefix: @"!"] || !TRIsBindingPath(path))) return [NSString stringWithFormat: @"<image bind-src=\"%@\">: use a key path", path];
+  if (path && (src || a[@"name"] || a[@"bind"])) return @"<image bind-src=>: it replaces src=, name= and bind=; use one";
+  NSRange c = src ? [src rangeOfString: @"://"] : NSMakeRange(NSNotFound, 0);
+  if (c.location != NSNotFound && ![@[ @"https", @"file" ] containsObject: [[src substringToIndex: c.location] lowercaseString]])
+    return [NSString stringWithFormat: @"<image src=\"%@\">: an https address, or a file", src];
+  if (a[@"placeholder"] && path == nil && c.location == NSNotFound)
+    return @"<image placeholder=>: only with bind-src= or an https src=; a file is there at once";
+  return nil;
+}
+
+NSString *TRPopoverProblem(TRMarkupElement *e, TRMarkupDocument *doc)
+{
+  NSDictionary *a = e.attributes;
+  if (a[@"keyboard"] == nil) return nil;
+  if (![@[ @"yes", @"no" ] containsObject: a[@"keyboard"]]) return [NSString stringWithFormat: @"<popover keyboard=\"%@\">: yes or no", a[@"keyboard"]];
+  if (![a[@"keyboard"] isEqualToString: @"yes"]) return nil;
+  for (NSString *k in @[ @"action", @"selected-style", @"kind" ])
+    if (a[k]) return [NSString stringWithFormat: @"<popover keyboard=\"yes\"> has controls, not rows to pick: %@= does nothing on it. Put action= on them", k];
+  if (a[@"id"])
+    for (TRMarkupElement *x in [doc allElements])
+      if ([x.attributes[@"hover-popover"] isEqualToString: a[@"id"]])
+        return @"a hover-popover= can't have keyboard=\"yes\": the pointer passing over would take the keyboard";
+  return nil;
+}
+
+NSString *TRDatePickerProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *show = a[@"show"];
+  if (show && ![@[ @"date", @"time", @"date-time" ] containsObject: show])
+    return [NSString stringWithFormat: @"<date-picker show=\"%@\">: date, time or date-time", show];
+  for (NSString *k in @[ @"min", @"max" ])
+    if (a[k] && TRDateFromMarkup(a[k]) == nil)
+      return [NSString stringWithFormat: @"<date-picker %@=\"%@\">: a date as 2026-08-06, or 2026-08-06 09:30", k, a[k]];
+  if (a[@"min"] && a[@"max"] && [TRDateFromMarkup(a[@"min"]) compare: TRDateFromMarkup(a[@"max"])] == NSOrderedDescending)
+    return @"<date-picker>: min= is after max=";
+  return nil;
+}
+
+NSString *TRVirtualProblem(TRMarkupElement *e)
+{
+  NSString *layout = e.attributes[@"layout"], *axis = e.attributes[@"axis"];
+  if (layout && ![@[ @"list", @"grid" ] containsObject: layout]) return [NSString stringWithFormat: @"<virtual layout=\"%@\">: use list or grid", layout];
+  if (axis && ![@[ @"vertical", @"horizontal" ] containsObject: axis])
+    return [NSString stringWithFormat: @"<virtual axis=\"%@\">: use vertical or horizontal", axis];
+  if ([axis isEqualToString: @"horizontal"] && [layout isEqualToString: @"grid"]) return @"<virtual axis=\"horizontal\"> is a list: a grid only runs down";
+  return nil;
+}
+
+NSString *TRDragProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *n = e.name;
+  if (a[@"reorder-action"] && ![@[ @"each", @"virtual", @"outline" ] containsObject: n])
+    return [NSString stringWithFormat: @"reorder-action= is for <each>, <virtual> and <outline>, not <%@>", n];
+  if (a[@"reorder-action"] && [n isEqualToString: @"virtual"] && a[@"items"] && a[@"key"] == nil)
+    return @"reorder-action= names rows by key: give the <virtual> key=";
+  if ([n isEqualToString: @"virtual"] && a[@"key"] && (!TRIsBindingPath(a[@"key"]) || [a[@"key"] hasPrefix: @"!"]))
+    return [NSString stringWithFormat: @"key=\"%@\" isn't a key path", a[@"key"]];
+  NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  NSString *type = a[@"draggable"];
+  if (type && ([type length] == 0 || [type rangeOfCharacterFromSet: space].location != NSNotFound))
+    return [NSString stringWithFormat: @"draggable=\"%@\": one word for the kind of thing it is, which a drop-types= names", type];
+  if (a[@"drop-types"] && a[@"drop-action"] == nil) return @"drop-types= needs drop-action=";
+  if (a[@"drop-types"] && [[a[@"drop-types"] stringByTrimmingCharactersInSet: space] length] == 0)
+    return @"drop-types= is empty: leave it out to take every kind";
+  return nil;
+}
+
+NSString *TROutlineProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  TRMarkupElement *t = [e.children firstObject];
+  if ([e.children count] != 1 || ![t.name isEqualToString: @"template"] || [t.children count] != 1)
+    return @"<outline> holds one <template> with one child (the row)";
+  if ([a[@"key"] length] == 0)
+    return @"<outline> needs key=, the property that names an item: what's open and selected goes by it";
+  NSString *p = a[@"bind-expanded"];
+  if (p && ([p hasPrefix: @"!"] || !TRIsBindingPath(p)))
+    return [NSString stringWithFormat: @"<outline bind-expanded=\"%@\">: use a key path", p];
+  return nil;
+}
+
+/* Why a label can't be: it's another view, with clicks of its own. */
+static NSString *TRUnpressable(TRMarkupElement *e)
+{
+  if ([e.attributes[@"icon"] length]) return @"with an icon";
+  if (e.attributes[@"editable"] && ![e.attributes[@"editable"] isEqualToString: @"no"]) return @"that's edited";
+  return [e.children count] ? @"with formatted text" : nil;
+}
+
+BOOL TRPresses(TRMarkupElement *e)
+{
+  static NSArray *boxes, *all;
+  if (boxes == nil)
+    {
+      boxes = @[ @"row", @"column", @"box" ];
+      all = [boxes arrayByAddingObjectsFromArray: @[ @"label", @"text", @"image" ]];
+    }
+  if ((e.attributes[@"action"] || e.attributes[@"long-press-action"]) && [all containsObject: e.name])
+    return [boxes containsObject: e.name] || TRUnpressable(e) == nil;
+  if ([boxes containsObject: e.name]) for (TRMarkupElement *c in e.children) if ([c.name isEqualToString: @"swipe-actions"]) return YES;
+  return NO;
+}
+
+static BOOL TRHasTitle(TRMarkupElement *b)
+{
+  return [b.attributes[@"title"] length] || [b.attributes[@"a11y-label"] length] || b.attributes[@"bind"] != nil
+    || [[[b text] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length];
+}
+
+NSString *TRPressProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  BOOL box = [@[ @"row", @"column", @"box" ] containsObject: e.name];
+  if (a[@"long-press-title"] && a[@"long-press-action"] == nil) return @"long-press-title= names long-press-action=, which isn't here";
+  if (a[@"long-press-action"])
+    {
+      if (!box && ![@[ @"label", @"text", @"image" ] containsObject: e.name])
+        return [NSString stringWithFormat: @"long-press-action= is for <row>, <column>, <box>, <label>, <text> and <image>, not <%@>", e.name];
+      if ([[a[@"long-press-title"] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length] == 0)
+        return @"long-press-action= needs long-press-title=, its name in the context menu (\"Rename\")";
+    }
+  if (box && a[@"pan-action"] && TRPresses(e))
+    return @"pan-action= takes the drags and clicks: put action=, long-press-action= or <swipe-actions> on another element";
+  /* A label edited in place has an action= of its own, for the edit. */
+  NSString *un = [@[ @"label", @"text" ] containsObject: e.name] ? TRUnpressable(e) : nil;
+  if (un && (a[@"long-press-action"] || (a[@"action"] && a[@"editable"] == nil)))
+    return [NSString stringWithFormat: @"a <%@> %@ can't be pressed: put the action on a <box> around it", e.name, un];
+  if ([e.name isEqualToString: @"swipe-actions"])
+    {
+      if (![@[ @"row", @"column", @"box" ] containsObject: e.parent.name ?: @""]) return @"<swipe-actions> goes directly in a <row>, <column> or <box>";
+      NSString *edge = a[@"edge"] ?: @"trailing";
+      if (![@[ @"leading", @"trailing" ] containsObject: edge]) return [NSString stringWithFormat: @"<swipe-actions edge=\"%@\">: leading or trailing", edge];
+      for (TRMarkupElement *c in e.parent.children)
+        if (c != e && [c.name isEqualToString: @"swipe-actions"] && [(c.attributes[@"edge"] ?: @"trailing") isEqualToString: edge])
+          return [NSString stringWithFormat: @"two <swipe-actions> on the %@ edge", edge];
+      if ([e.children count] == 0) return @"<swipe-actions> is empty: give it <button>s";
+      for (TRMarkupElement *b in e.children)
+        {
+          if (![b.name isEqualToString: @"button"] || [b.attributes[@"kind"] isEqualToString: @"menu"])
+            return [NSString stringWithFormat: @"<swipe-actions> holds plain <button>s, not <%@%@>", b.name, [b.attributes[@"kind"] isEqualToString: @"menu"] ? @" kind=\"menu\"" : @""];
+          if (b.attributes[@"action"] == nil) return @"a <button> in <swipe-actions> needs action=";
+          if (!TRHasTitle(b)) return @"a <button> in <swipe-actions> needs a title or an a11y-label=: the context menu shows it";
+        }
+    }
+  return nil;
+}
+
+NSString *TRNavProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  if ([e.name isEqualToString: @"nav-page"])
+    {
+      if (![e.parent.name isEqualToString: @"nav-stack"]) return @"<nav-page> belongs in a <nav-stack>";
+      if ([a[@"name"] length] == 0) return @"<nav-page> needs name=, which the path shows it by";
+      if (a[@"title"] && a[@"bind-title"]) return @"<nav-page>: use title= or bind-title=, not both";
+      if (a[@"bind-title"] && !TRIsBindingPath(a[@"bind-title"]))
+        return [NSString stringWithFormat: @"<nav-page bind-title=\"%@\">: use a key path", a[@"bind-title"]];
+      return nil;
+    }
+  NSMutableSet *names = [NSMutableSet set];
+  for (TRMarkupElement *p in e.children)
+    {
+      if (![p.name isEqualToString: @"nav-page"]) return [NSString stringWithFormat: @"<nav-stack> holds <nav-page>s, not <%@>", p.name];
+      NSString *name = p.attributes[@"name"];
+      if (name && [names containsObject: name]) return [NSString stringWithFormat: @"<nav-stack>: two pages with the name \"%@\"", name];
+      if (name) [names addObject: name];
+    }
+  if ([e.children count] == 0) return @"<nav-stack> needs a <nav-page>: the first is the one it starts with";
+  NSString *p = a[@"bind-path"];
+  if (p && ([p hasPrefix: @"!"] || !TRIsBindingPath(p)))
+    return [NSString stringWithFormat: @"<nav-stack bind-path=\"%@\">: use a key path", p];
+  if (a[@"bar"] && ![@[ @"yes", @"no" ] containsObject: [a[@"bar"] lowercaseString]])
+    return [NSString stringWithFormat: @"<nav-stack bar=\"%@\">: use yes or no", a[@"bar"]];
   return nil;
 }
 
@@ -1327,21 +1740,99 @@ static TRCompound *TRParseCompound(NSString *tok, NSUInteger *a, NSUInteger *b, 
    screen's load time (fun-themes' allocation trace). Rules are read-only
    once made; each document gets its own copies with its own order and
    line numbers. */
-static NSCache *gTRParsedCSS;
+static TRRecentCache *gTRParsedCSS;   /* text -> @[ its rules, and with any, its @keyframes, where it was ] */
+
+/* The last @keyframes of a name counts. */
+- (void)tr_addKeyframes:(NSDictionary *)frames
+{
+  if ([frames count] == 0) return;
+  if (_keyframes == nil) _keyframes = [NSMutableDictionary dictionary];
+  [_keyframes addEntriesFromDictionary: frames];
+}
+
+/* @keyframes name { from { ... } 40%, 60% { ... } to { ... } } (0.16). */
+- (BOOL)tr_parseKeyframes:(NSString *)name body:(NSString *)body offset:(NSUInteger)offset at:(NSUInteger)at
+{
+  NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  if ([TRAnimationNames(@{ @"animation-name": name }) count] != 1 || !TRAnimationValueIsValid(@"animation-name", name))
+    return [self failAt: at message: @"@keyframes needs a name, not '%@'", name];
+  NSMutableArray *steps = [NSMutableArray array];
+  NSUInteger i = 0, n = [body length];
+  while (i < n)
+    {
+      while (i < n && [ws characterIsMember: [body characterAtIndex: i]]) i++;
+      if (i + 1 < n && [body characterAtIndex: i] == '/' && [body characterAtIndex: i + 1] == '*')
+        {
+          NSRange e = [body rangeOfString: @"*/" options: 0 range: NSMakeRange(i + 2, n - i - 2)];
+          if (e.location == NSNotFound) return [self failAt: offset + i message: @"unterminated CSS comment"];
+          i = NSMaxRange(e);
+          continue;
+        }
+      if (i >= n) break;
+      NSRange open = [body rangeOfString: @"{" options: 0 range: NSMakeRange(i, n - i)];
+      NSRange close = open.location == NSNotFound ? open : [body rangeOfString: @"}" options: 0 range: NSMakeRange(open.location, n - open.location)];
+      if (close.location == NSNotFound) return [self failAt: offset + i message: @"in @keyframes %@: expected '{ ... }'", name];
+      NSString *decls = [[body substringWithRange: NSMakeRange(NSMaxRange(open), close.location - NSMaxRange(open))] stringByTrimmingCharactersInSet: ws];
+      NSMutableArray *plain = [NSMutableArray array];
+      for (NSArray *pair in TRSplitDeclarations(decls))
+        if (!([pair count] > 1 && [pair[1] rangeOfString: @"var("].location != NSNotFound)) [plain addObject: pair];
+      NSError *err = nil;
+      if ([TRStyle styleWithDeclarations: TRJoinDeclarations(plain) error: &err] == nil)
+        return [self failAt: offset + i message: @"in @keyframes %@: %@", name, [err localizedDescription]];
+      for (NSString *piece in [[body substringWithRange: NSMakeRange(i, open.location - i)] componentsSeparatedByString: @","])
+        {
+          NSString *k = [[piece stringByTrimmingCharactersInSet: ws] lowercaseString];
+          NSScanner *sc = [NSScanner scannerWithString: k];
+          double d = 0;
+          if ([k isEqualToString: @"from"]) d = 0;
+          else if ([k isEqualToString: @"to"]) d = 100;
+          else if (![sc scanDouble: &d] || ![sc scanString: @"%" intoString: NULL] || ![sc isAtEnd] || d < 0 || d > 100)
+            return [self failAt: offset + i message: @"in @keyframes %@: '%@' isn't from, to or a percentage from 0%% to 100%%", name, k];
+          [steps addObject: @[ @(d / 100), decls ]];
+        }
+      i = NSMaxRange(close);
+    }
+  if ([steps count] == 0) return [self failAt: at message: @"@keyframes %@ is empty", name];
+  NSUInteger l, cc;
+  [self lineCol: at line: &l col: &cc];
+  [self tr_addKeyframes: @{ name: @[ TRKeyframesText(name, steps), @(at), @(l) ] }];
+  return YES;
+}
+
+/* A rule that names animations carries their frames along: the box that
+   runs them knows no stylesheet. */
+- (NSString *)tr_withKeyframes:(NSString *)decls vars:(NSDictionary *)vars
+{
+  NSMutableDictionary *d = [NSMutableDictionary dictionary];
+  for (NSArray *p in TRSplitDeclarations(decls)) if ([p count] > 1) d[[p[0] lowercaseString]] = p[1];
+  NSMutableArray *texts = [NSMutableArray array];
+  for (NSString *n in TRAnimationNames(d)) if (_keyframes[n]) [texts addObject: _keyframes[n][0]];
+  if ([texts count] == 0) return decls;
+  NSString *t = TRKeyframesJoin(texts);
+  if ([t rangeOfString: @"var("].location != NSNotFound) t = TRSubstituteVars(t, vars, 0, NULL) ?: t;
+  return [decls stringByAppendingFormat: @"; %@: %@", TRKeyframesProperty, t];
+}
 
 - (BOOL)parseCSS:(NSString *)css offset:(NSUInteger)offset condition:(NSString *)cond
 {
   if (cond != nil || [css length] < 2048) return [self tr_parseCSS: css offset: offset condition: cond];
+  NSArray *kept;
   NSArray<TRRule *> *shared;
   @synchronized ([TRMarkupDocument class])
     {
-      if (gTRParsedCSS == nil) { gTRParsedCSS = [NSCache new]; [gTRParsedCSS setCountLimit: 64]; }
-      shared = [gTRParsedCSS objectForKey: css];
+      if (gTRParsedCSS == nil) { gTRParsedCSS = [[TRRecentCache alloc] initWithLimit: 64]; }
+      kept = [gTRParsedCSS objectForKey: css];
+      shared = kept[0];
     }
   if (shared == nil)
     {
       NSUInteger before = [_rules count];
+      NSMutableDictionary *framesBefore = _keyframes;
+      _keyframes = nil;
       if (![self tr_parseCSS: css offset: offset condition: nil]) return NO;
+      NSMutableDictionary *frames = _keyframes;
+      _keyframes = framesBefore;
+      [self tr_addKeyframes: frames];
       NSMutableArray *protos = [NSMutableArray array];
       for (NSUInteger k = before; k < [_rules count]; k++)
         {
@@ -1351,8 +1842,19 @@ static NSCache *gTRParsedCSS;
           p->pos = r->pos - offset;   /* relative to the stylesheet */
           [protos addObject: p];
         }
-      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: protos forKey: [css copy]]; }
+      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: frames ? @[ protos, frames, @(offset) ] : @[ protos ] forKey: [css copy]]; }
       return YES;
+    }
+  if ([kept count] > 1)
+    {
+      NSMutableDictionary *mine = [NSMutableDictionary dictionary];
+      for (NSString *k in kept[1])
+        {
+          NSUInteger l, cc;
+          [self lineCol: offset + [kept[1][k][1] unsignedIntegerValue] - [kept[2] unsignedIntegerValue] line: &l col: &cc];
+          mine[k] = @[ kept[1][k][0], kept[1][k][1], @(l) ];
+        }
+      [self tr_addKeyframes: mine];
     }
   for (TRRule *p in shared)
     {
@@ -1422,6 +1924,21 @@ static NSCache *gTRParsedCSS;
             return [self failAt: offset + i message: @"@zoom takes (min-scale: N) or (max-scale: N), not %@", c];
           if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
         }
+      else if ([prelude hasPrefix: @"@keyframes"])
+        {
+          if (cond != nil) return [self failAt: offset + i message: @"@keyframes must be at the top level of a stylesheet"];
+          NSString *name = [[prelude substringFromIndex: 10] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if (![self tr_parseKeyframes: name body: body offset: bodyOffset at: offset + i]) return NO;
+        }
+      else if ([prelude isEqualToString: @"@starting-style"])
+        {
+          /* What a view starts from when it appears (0.16): a condition
+             that never holds by itself. */
+          if (cond && [cond rangeOfString: @"-tr-starting"].location != NSNotFound)
+            return [self failAt: offset + i message: @"@starting-style inside @starting-style"];
+          NSString *c = cond ? [cond stringByAppendingString: @" and (-tr-starting)"] : @"(-tr-starting)";
+          if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
+        }
       else if ([prelude hasPrefix: @"@layer"]
                && ([prelude length] == 6 || [[NSCharacterSet whitespaceAndNewlineCharacterSet]
                                                characterIsMember: [prelude characterAtIndex: 6]]))
@@ -1454,7 +1971,8 @@ static NSCache *gTRParsedCSS;
           for (NSArray *pair in TRSplitDeclarations(decls))
             if (!([pair count] > 1 && ([pair[0] hasPrefix: @"--"] || [pair[1] rangeOfString: @"var("].location != NSNotFound)))
               [plain addObject: pair];
-          if ([TRStyle styleWithDeclarations: TRJoinDeclarations(plain) error: &err] == nil)
+          /* position: sticky depends on the element: -validateStyles. */
+          if ([TRStyle styleWithDeclarations: TRWithoutSticky(TRJoinDeclarations(plain)) error: &err] == nil)
             return [self failAt: bodyOffset message: @"in rule '%@': %@", prelude, [err localizedDescription]];
           for (NSString *selTextIn in [prelude componentsSeparatedByString: @","])
             {
@@ -1462,10 +1980,12 @@ static NSCache *gTRParsedCSS;
               BOOL structural = NO;
               /* :hover / :active on the selector's last compound (0.14): a
                  "(-tr-state: hover|pressed)" condition on the element, which
-                 the view layer sets from the pointer (a box tracks it). */
+                 the view layer sets from the pointer (a box tracks it);
+                 :focus / :focus-within (0.18), from the keyboard. */
               NSString *selText = [selTextIn stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
               NSString *ruleCond = cond;
-              for (NSArray *ps in @[ @[ @":hover", @"hover" ], @[ @":active", @"pressed" ] ])
+              for (NSArray *ps in @[ @[ @":hover", @"hover" ], @[ @":active", @"pressed" ],
+                                       @[ @":focus", @"focus" ], @[ @":focus-within", @"focus-within" ] ])
                 if ([selText hasSuffix: ps[0]])
                   {
                     selText = [selText substringToIndex: [selText length] - [ps[0] length]];
@@ -1499,7 +2019,7 @@ static NSCache *gTRParsedCSS;
                 return [self failAt: offset + i message: @"unsupported selector '%@' (type, .class, #id, descendant, '>', "
                                      @"and the structural pseudo-classes :first-child, :last-child, :only-child, "
                                      @":nth-child(), :nth-last-child(), :first-of-type, :last-of-type, :only-of-type, "
-                                     @":nth-of-type(), :nth-last-of-type(), :not(), and :hover / :active / :state(name) at the end only)",
+                                     @":nth-of-type(), :nth-last-of-type(), :not(), and :hover / :active / :focus / :focus-within / :state(name) at the end only)",
                                      [selText stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
               TRRule *r = [TRRule new];
               r->structural = structural;
@@ -1535,9 +2055,15 @@ static NSString *TRElementDefaults(NSString *name)
       @"scroll": @"flex: 1; min-height: 0; min-width: 0",
       @"virtual": @"flex: 1; min-height: 0; min-width: 0",
       @"table": @"flex: 1; min-height: 0; min-width: 0",
+      @"outline": @"flex: 1; min-height: 0; min-width: 0",
+      @"nav-stack": @"flex: 1; min-height: 0; min-width: 0; flex-direction: column",
+      @"nav-page": @"flex-direction: column; min-height: 0; min-width: 0; grid-area: 1 / 1",
       @"canvas": @"flex: 1; min-height: 0; min-width: 0",
       @"split": @"flex: 1; min-height: 0; min-width: 0; align-self: stretch",
       @"progress": @"min-height: 16px; min-width: 60px",
+      /* Beside its row, just past the edge (TRPress.m). */
+      @"swipe-actions": @"flex-direction: row; align-items: center; gap: 4px; padding: 0 4px; position: absolute; "
+                        @"top: 0; bottom: 0; inset-inline-start: 100%",
       @"image": @"min-width: 16px; min-height: 16px",
     };
   });
@@ -1589,6 +2115,27 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
 
 - (NSArray<TRMatchedDeclarations *> *)tr_resolvedDeclarationsForElement:(TRMarkupElement *)e
 {
+  NSArray *all = [self tr_declarationsWithSticky: e];
+  if (!TRIsListRow(e)) return all;
+  /* The list does the sticking (TRVirtualBox), not the row's own style. */
+  NSMutableArray *out = [NSMutableArray arrayWithCapacity: [all count]];
+  for (__strong TRMatchedDeclarations *m in all)
+    {
+      if (TRSaysSticky(m->_declarations))
+        {
+          TRMatchedDeclarations *r = [TRMatchedDeclarations new];
+          r->_declarations = TRWithoutSticky(m->_declarations);
+          r->_condition = m->_condition;
+          r->_line = m->_line;
+          m = r;
+        }
+      [out addObject: m];
+    }
+  return out;
+}
+
+- (NSArray<TRMatchedDeclarations *> *)tr_declarationsWithSticky:(TRMarkupElement *)e
+{
   NSArray *raw = [self rawDeclarationsForElement: e];
   NSDictionary *vars = nil;
   NSMutableArray *out = [NSMutableArray arrayWithCapacity: [raw count]];
@@ -1602,6 +2149,15 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
           /* An undefined variable leaves var() in place: the style then
              reports it (and -validateStyles names the element). */
           r->_declarations = [self resolveDeclarations: d vars: vars missing: NULL] ?: d;
+          r->_condition = m->_condition;
+          r->_line = m->_line;
+          m = r;
+        }
+      if (_keyframes != nil && [m->_declarations rangeOfString: @"animation"].location != NSNotFound)
+        {
+          if (vars == nil) vars = [self customPropertiesForElement: e];
+          TRMatchedDeclarations *r = [TRMatchedDeclarations new];
+          r->_declarations = [self tr_withKeyframes: m->_declarations vars: vars];
           r->_condition = m->_condition;
           r->_line = m->_line;
           m = r;
@@ -1641,6 +2197,11 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
      style; WinUITheme's ProgressRing), not a 60px bar. */
   if ([e->_name isEqualToString: @"progress"] && [[e->_attributes[@"spinner"] lowercaseString] isEqualToString: @"yes"])
     def = @"width: 32px; height: 32px; min-width: 16px; min-height: 16px";
+  /* Its height is its own; one that runs down fills what's left. */
+  if ([e->_name isEqualToString: @"virtual"] && [e->_attributes[@"axis"] isEqualToString: @"horizontal"])
+    def = @"flex: none; min-height: 0; min-width: 0";
+  if ([e->_name isEqualToString: @"swipe-actions"] && [e->_attributes[@"edge"] isEqualToString: @"leading"])
+    def = [def stringByReplacingOccurrencesOfString: @"inset-inline-start" withString: @"inset-inline-end"];
   if (def)
     {
       TRMatchedDeclarations *m = [TRMatchedDeclarations new];
@@ -1830,6 +2391,19 @@ static TRMarkupElement *TRElementAsWritten(TRMarkupElement *e, TRMarkupElement *
   return c;
 }
 
+- (TRMarkupElement *)tr_copyForPage:(TRMarkupElement *)e
+{
+  TRMarkupElement *c = TRElementAsWritten(e, e->_parent);
+  c->_standsFor = e;
+  return c;
+}
+- (void)tr_forgetCopy:(TRMarkupElement *)copy
+{
+  NSMutableArray *all = [NSMutableArray array];
+  TRCollectElements(copy, all);
+  for (TRMarkupElement *e in all) [_boundProperties removeObjectForKey: e];
+  [self tr_forgetCachedStyles];
+}
 - (TRMarkupDocument *)tr_loadedFrom { return _loadedFrom; }
 - (TRMarkupDocument *)tr_documentForLoad
 {
@@ -1867,6 +2441,7 @@ static TRMarkupElement *TRElementAsWritten(TRMarkupElement *e, TRMarkupElement *
   d->_len = d->_pos = _len;
   d->_owner = _owner;
   d->_rules = _rules;
+  d->_keyframes = _keyframes;
   @synchronized (self)
     {
       /* Index once here and share it: the copies only read it. */
@@ -1884,6 +2459,7 @@ static TRMarkupElement *TRElementAsWritten(TRMarkupElement *e, TRMarkupElement *
 @end
 
 @implementation TRMarkupDocument (TRInternalClasses)
+- (NSDictionary *)tr_keyframes { return _keyframes ?: @{}; }
 - (NSArray<NSArray *> *)tr_customStatesUsed
 {
   NSMutableArray *out = [NSMutableArray array];

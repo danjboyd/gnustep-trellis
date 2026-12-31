@@ -27,6 +27,14 @@ static NSDictionary *Btn(NSString *ident, double x, double y, double w, double h
            @"x": @(x), @"y": @(y), @"width": @(w), @"height": @(h)};
 }
 
+static NSUInteger Covers(NSArray *kids)
+{
+  NSUInteger n = 0;
+  for (NSDictionary *f in TRLintFrameTree(Box(0, 0, 400, 300, kids, nil), 400, 300))
+    if ([f[@"rule"] isEqualToString: @"transform-covers"]) n++;
+  return n;
+}
+
 static NSUInteger Targets(NSArray *kids)
 {
   NSUInteger n = 0;
@@ -144,6 +152,13 @@ int main(void)
              && first.severity == TRLintSeverityWarning && [first.identifier isEqualToString: @"close"]
              && [first.message isEqualToString: msg]
              && [first.dictionaryRepresentation isEqualToDictionary: f[0]]);
+
+      /* transform-covers: 100 by 20 at (50, 50) turned a quarter is 20 by 100. */
+      NSDictionary *turned = Box(50, 50, 100, 20, nil, @{ @"transform": @"rotate(90deg)" });
+      Expect("a turned view over a later sibling", Covers(@[ turned, Box(50, 80, 100, 20, nil, nil) ]) == 1);
+      Expect("...one before it is under it anyway", Covers(@[ Box(50, 80, 100, 20, nil, nil), turned ]) == 0);
+      Expect("...one it doesn't reach, or that's hidden", Covers(@[ turned, Box(120, 80, 100, 20, nil, nil), Box(50, 80, 100, 20, nil, @{ @"hidden": @YES }) ]) == 0);
+      Expect("...not turned after all", Covers(@[ Box(50, 50, 100, 20, nil, @{ @"transform": @"rotate(360deg)" }), Box(50, 60, 100, 20, nil, nil) ]) == 0);
     }
   /* clipped-text: a static label's cut value is an error; an editable
      field scrolls its value while edited, so only its height counts. */

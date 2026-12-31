@@ -1,0 +1,2 @@
+<!-- expect: has no section headers -->
+<column><virtual axis="horizontal" style="height: 80px"><template id="t"><row style="position: sticky; top: 0"><label>Ada</label></row></template></virtual></column>

@@ -51,6 +51,14 @@ typedef struct {
 /* The container's inner width minus nothing: the scroll view's width. */
 @property (nonatomic) TRFloat width;
 
+/* A list that runs from left to right (since 0.21). Widths and heights
+   trade places in all of this: `width` is the box's inner height, an
+   item's "height" is its width, the gap is column-gap, contentHeight is
+   the length of the row and a viewport's offset and height are along it.
+   -frameForItem: is where the item is. Not for grids. Setting it forgets
+   the measured sizes. */
+@property (nonatomic) BOOL horizontal;
+
 @property (nonatomic) NSInteger itemCount;
 /* The size of an item never measured (default 44). */
 @property (nonatomic) TRFloat estimatedSize;

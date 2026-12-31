@@ -1,0 +1,2 @@
+<!-- expect: a date as 2026-08-06 -->
+<column><date-picker min="2026-02-30" a11y-label="Due"/></column>

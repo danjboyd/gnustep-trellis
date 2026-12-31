@@ -1,0 +1,2 @@
+<!-- expect: -tr-content-transition -->
+<column><label id="a" no-outlet="yes" style="-tr-content-transition: opacity 250ms">41</label></column>

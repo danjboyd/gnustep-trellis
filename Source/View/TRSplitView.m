@@ -10,6 +10,7 @@
 #import "TRIcon.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
+#import "TRBoxView+Internal.h"
 
 @interface TRSplitPane : NSObject
 {
@@ -112,7 +113,7 @@ NSTimeInterval TRAnimationClock(void);   /* TRBoxView.m */
   TRSplitPane *_overlaid;  /* ...that pane */
   NSView *_slideView;      /* the overlay's content while it slides in */
   CGFloat _slideFrom;      /* ...its starting x offset (it ends at 0) */
-  NSTimeInterval _slideStart;
+  NSTimeInterval _slideStart, _slideTime;
   NSTimer *_slideTimer;
 }
 
@@ -1322,7 +1323,8 @@ NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChang
   /* Side by side, it slides in from its edge inside the overlay (libadwaita's
      overlay sidebar, WinUI's NavigationView pane), 200 ms ease-out; under
      reduced motion it's just there. */
-  BOOL slide = row && ![TRBoxView reducesMotion];
+  _slideTime = TRMotionTime(@"--tr-motion", 0.2);
+  BOOL slide = row && _slideTime > 0 && ![TRBoxView reducesMotion];
   NSView *holder = content;
   if (slide)
     {
@@ -1369,7 +1371,7 @@ NSString *const TRSplitViewFoldDidChangeNotification = @"TRSplitViewFoldDidChang
 {
   NSView *v = _slideView;
   if (v == nil) { [self tr_stopFoldSlide]; return; }
-  double t = (TRAnimationClock() - _slideStart) / 0.2;
+  double t = (TRAnimationClock() - _slideStart) / _slideTime;
   if (t >= 1 || t < 0) { [v setFrameOrigin: NSZeroPoint]; [[v superview] setNeedsDisplay: YES]; [self tr_stopFoldSlide]; return; }
   double k = 1 - pow(1 - t, 3);
   [v setFrameOrigin: NSMakePoint(round(_slideFrom * (1 - k)), 0)];

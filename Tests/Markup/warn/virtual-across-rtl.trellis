@@ -1,0 +1,2 @@
+<!-- expect: its first item is still at the left -->
+<column><virtual axis="horizontal" dir="rtl" style="height: 80px"><template id="t"><row><label no-outlet="yes" id="n">Ada</label></row></template></virtual></column>

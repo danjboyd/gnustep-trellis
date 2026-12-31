@@ -220,6 +220,27 @@ static BOOL TRCovers(NSString *name, NSString *property)
   return NO;
 }
 
+BOOL TRTransitionIsNone(NSDictionary *decls)
+{
+  return [[decls[@"transition-property"] lowercaseString] isEqualToString: @"none"];
+}
+
+NSArray *TRTransitionItemsOver(NSDictionary *decls, TRTransitionItem *given)
+{
+  NSArray *own = TRTransitionItems(decls);
+  if (given == nil) return own;
+  if (TRTransitionIsNone(decls)) return nil;
+  return own ? [@[ given ] arrayByAddingObjectsFromArray: own] : @[ given ];
+}
+
+TRTransitionItem *TRTransitionFromTiming(NSString *timing)
+{
+  NSDictionary *l = [timing length] ? TRTransitionLonghands(timing) : nil;
+  if (l == nil || ![l[@"transition-property"] isEqualToString: @"all"]) return nil;
+  NSArray *items = TRTransitionItems(l);
+  return [items count] == 1 ? items[0] : nil;
+}
+
 TRTransitionItem *TRTransitionFor(NSArray *items, NSString *property)
 {
   for (TRTransitionItem *it in [items reverseObjectEnumerator])

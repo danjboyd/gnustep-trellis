@@ -38,6 +38,13 @@ NSDictionary<NSString *, NSString *> *TRTransitionLonghands(NSString *value);
 BOOL TRTransitionValueIsValid(NSString *longhand, NSString *value);
 /* A style's transitions, nil for none. */
 NSArray<TRTransitionItem *> *TRTransitionItems(NSDictionary *declarations);
+/* The same with a transition from code under them (nil: none): what the
+   style says of a property goes before it, and `transition: none` keeps
+   it out. */
+NSArray<TRTransitionItem *> *TRTransitionItemsOver(NSDictionary *declarations, TRTransitionItem *given);
+BOOL TRTransitionIsNone(NSDictionary *declarations);
+/* "250ms ease-out 100ms" as one for all properties, nil if it isn't. */
+TRTransitionItem *TRTransitionFromTiming(NSString *timing);
 /* The entry for a property (the last that names it, one of its shorthands
    or all), nil for none. */
 TRTransitionItem *TRTransitionFor(NSArray<TRTransitionItem *> *items, NSString *property);

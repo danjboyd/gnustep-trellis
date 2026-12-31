@@ -354,6 +354,27 @@ font has one (nothing otherwise); in runs it slants if there is none.
   - On GNUstep a box's `opacity` is a veil in the colour behind it, so a fade
     over a picture isn't exact.
   - Lint: `transition` for a property with no values between.
+- **One change, animated from code** (since 0.16):
+
+  ```objc
+  [box animate: @"250ms ease-out" changes: ^{ model.open = YES; } completion: ^(BOOL finished) { ... }];
+  ```
+
+  - It's as if every view in the window said `transition: all 250ms ease-out`
+    for that change: colours, opacity, radii and places, with bindings, `<if>`
+    and `<each>` included, and what's in a `<scroll>`. Any box in the window
+    can be asked. The text is a time, a curve and a delay.
+  - What was changed before the call is taken up first, without the motion.
+    The block's changes are laid out when the call returns.
+  - A view's own `transition` goes before it, property by property.
+    `transition: none` keeps a view out.
+  - `completion` comes later, once: YES when everything is there (in the next
+    turn under reduced motion, or with nothing to move), NO when another call
+    or a layout that moves something cut it short, or nobody can see it.
+  - A call inside the block is part of the outer one, with its time. A view an
+    `<if>` removes just goes.
+  - Prefer `transition` in the stylesheet for what always moves, a hover or a
+    selection. This is for a change that should move only sometimes.
 - **Animations: `@keyframes`** (since 0.16), as in CSS:
 
   ```css

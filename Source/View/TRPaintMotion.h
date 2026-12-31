@@ -23,7 +23,9 @@ BOOL TROutlineOf(NSDictionary *decls, CGFloat *width, NSString **colour);
 }
 /* The style in effect went from one to the other: starts, turns or ends
    each property's run, as CSS Transitions 1 (section 3) says. */
-- (void)from:(NSDictionary *)old to:(NSDictionary *)now at:(NSTimeInterval)clock;
+- (void)from:(NSDictionary *)old to:(NSDictionary *)now given:(TRTransitionItem *)given at:(NSTimeInterval)clock;
+/* Whether a transition from code is still on its way. */
+- (BOOL)movesGiven;
 /* No transitions any more: each value as the style says. */
 - (void)stopTransitions;
 /* The animations the style in effect asks for (nil: none). One that runs

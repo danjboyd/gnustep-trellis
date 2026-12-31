@@ -17,6 +17,7 @@ static NSString *const kNames[ChCount] = {
 
 typedef struct {
   BOOL on;
+  BOOL given;           /* by -animate:changes:, not the style */
   double from[4], to[4];        /* a colour: red, green, blue (times alpha), alpha */
   double back[4];               /* where a change of mind would go back to */
   double part;                  /* 1, or how much of the way a turned one has */
@@ -142,15 +143,23 @@ static void TRRunValue(const TRRun *r, double clock, double out[4])
   for (int i = 0; i < 4; i++) out[i] = r->from[i] + (r->to[i] - r->from[i]) * k;
 }
 
-- (void)from:(NSDictionary *)old to:(NSDictionary *)now at:(NSTimeInterval)clock
+- (BOOL)movesGiven
 {
-  NSArray *items = TRTransitionItems(now);
+  for (int ch = 0; ch < ChCount; ch++) if (_runs[ch].on && _runs[ch].given) return YES;
+  return NO;
+}
+
+- (void)from:(NSDictionary *)old to:(NSDictionary *)now given:(TRTransitionItem *)given at:(NSTimeInterval)clock
+{
+  NSArray *items = TRTransitionItemsOver(now, given);
   for (int ch = 0; ch < ChCount; ch++)
     {
       TRRun *r = &_runs[ch];
       if (r->on && clock >= r->start + r->duration) r->on = NO;
       TRTransitionItem *it = TRTransitionFor(items, kNames[ch]);
       double to[4], was[4];
+      /* One from code goes on through a restyle that ends in the same. */
+      if (it == nil && r->on && r->given && TRPartsOf(now, ch, to) && TRSameParts(r->to, to)) continue;
       if (it == nil || !TRPartsOf(now, ch, to)) { r->on = NO; continue; }
       if (r->on && TRSameParts(r->to, to)) continue;   /* still on its way there */
       BOOL turned = NO;
@@ -166,6 +175,7 @@ static void TRRunValue(const TRRun *r, double clock, double out[4])
       double back[4];
       for (int i = 0; i < 4; i++) back[i] = turned ? r->to[i] : was[i];
       r->on = YES;
+      r->given = it == given;
       for (int i = 0; i < 4; i++) { r->from[i] = was[i]; r->to[i] = to[i]; r->back[i] = back[i]; }
       r->part = part;
       r->duration = it->duration * part;

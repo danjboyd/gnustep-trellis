@@ -3,21 +3,28 @@
 #import "TRNotifications.h"
 #import <AppKit/AppKit.h>
 
+#if defined(GNUSTEP) && !defined(_WIN32)
+#define TR_NOTIFICATIONS_DBUS 1   /* Linux: the session bus */
 static NSString *gTRAppName, *gTRDesktopEntry;
+#endif
 static NSMutableDictionary<NSString *, NSNumber *> *gTRServerIds;   /* app id -> server id */
 static NSMutableDictionary<NSString *, TRNotificationClicked> *gTRClicked;
 
 /* For the test: runs a command (argv), returns its output; on Linux every
    bus call goes through it. nil: the real runner. */
 typedef NSString *_Nullable (^TRCommandRunner)(NSArray<NSString *> *argv);
+#ifdef TR_NOTIFICATIONS_DBUS
 static TRCommandRunner gTRRunner;
 void TRNotificationsSetCommandRunner(TRCommandRunner runner) { gTRRunner = [runner copy]; }
+#else
+void TRNotificationsSetCommandRunner(TRCommandRunner runner) { (void)runner; }
+#endif
 
 @interface TRNotifications (Internal)
 + (void)tr_handleMonitorLine:(NSString *)line;
 @end
 
-#if defined(GNUSTEP) && !defined(_WIN32)
+#ifdef TR_NOTIFICATIONS_DBUS
 static NSString *TRRun(NSArray<NSString *> *argv)
 {
   if (gTRRunner) return gTRRunner(argv);
@@ -90,8 +97,12 @@ static void TRStartMonitor(void)
 
 + (void)setApplicationName:(NSString *)name desktopEntry:(NSString *)desktopEntry
 {
+#ifdef TR_NOTIFICATIONS_DBUS
   gTRAppName = [name copy];
   gTRDesktopEntry = [desktopEntry copy];
+#else
+  (void)name; (void)desktopEntry;
+#endif
 }
 
 + (BOOL)applicationIsInFront
@@ -115,9 +126,16 @@ static void TRStartMonitor(void)
   NSString *ident = n[@"id"];
   if ([ident length] == 0) return NO;
   if ([n[@"onlyIfInactive"] boolValue] && [self applicationIsInFront]) return NO;
+#if defined(GNUSTEP) && defined(_WIN32)
+  /* Before the block is kept: nothing here could call it. */
+  (void)clicked;
+  static BOOL said;
+  if (!said) { said = YES; NSLog(@"Trellis: desktop notifications aren't available on this platform yet"); }
+  return NO;
+#else
   if (gTRServerIds == nil) { gTRServerIds = [NSMutableDictionary dictionary]; gTRClicked = [NSMutableDictionary dictionary]; }
   if (clicked) gTRClicked[ident] = [clicked copy]; else [gTRClicked removeObjectForKey: ident];
-#if defined(GNUSTEP) && !defined(_WIN32)
+#ifdef TR_NOTIFICATIONS_DBUS
   TRStartMonitor();
   NSString *app = gTRAppName ?: [[NSProcessInfo processInfo] processName];
   NSString *hints = gTRDesktopEntry ? [NSString stringWithFormat: @"{'desktop-entry': <%@>}", TRGVariantString(gTRDesktopEntry)] : @"@a{sv} {}";
@@ -134,25 +152,22 @@ static void TRStartMonitor(void)
   if (u.location != NSNotFound
       && [[NSScanner scannerWithString: [outText substringFromIndex: NSMaxRange(u)]] scanLongLong: &sid] && sid > 0)
     gTRServerIds[ident] = @(sid);
-#elif !defined(GNUSTEP)
+#else
   NSUserNotification *un = [NSUserNotification new];
   un.identifier = ident;
   un.title = n[@"title"] ?: @"";
   un.informativeText = n[@"body"];
   [[NSUserNotificationCenter defaultUserNotificationCenter] deliverNotification: un];
-#else
-  static BOOL said;
-  if (!said) { said = YES; NSLog(@"Trellis: desktop notifications aren't available on this platform yet"); }
-  return NO;
 #endif
   return YES;
+#endif
 }
 
 + (void)withdraw:(NSString *)ident
 {
   if (ident == nil) return;
   [gTRClicked removeObjectForKey: ident];
-#if defined(GNUSTEP) && !defined(_WIN32)
+#ifdef TR_NOTIFICATIONS_DBUS
   NSNumber *sid = gTRServerIds[ident];
   if (sid == nil) return;
   [gTRServerIds removeObjectForKey: ident];
@@ -169,7 +184,7 @@ static void TRStartMonitor(void)
 
 + (void)setBadgeCount:(NSInteger)count
 {
-#if defined(GNUSTEP) && !defined(_WIN32)
+#ifdef TR_NOTIFICATIONS_DBUS
   NSString *entry = gTRDesktopEntry ?: [[NSProcessInfo processInfo] processName];
   NSString *uri = [NSString stringWithFormat: @"application://%@.desktop", entry];
   TRRun(@[ @"gdbus", @"emit", @"--session", @"--object-path", @"/com/canonical/unity/launcherentry/trellis",

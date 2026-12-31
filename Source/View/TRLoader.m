@@ -2817,6 +2817,15 @@ NSArray<NSString *> *TRActionBarTones(void)
   return @[ @"neutral", @"info", @"accent", @"success", @"warning", @"error", @"draft", @"attention" ];
 }
 
+/* Indexes of an action bar's items (the context): more priority= first,
+   equal ones in order. */
+static NSInteger TRCompareByPriority(id a, id b, void *context)
+{
+  NSArray *items = (__bridge NSArray *)context;
+  NSInteger pa = [items[[a unsignedIntegerValue]][@"priority"] integerValue], pb = [items[[b unsignedIntegerValue]][@"priority"] integerValue];
+  return pa > pb ? NSOrderedAscending : pa < pb ? NSOrderedDescending : [(NSNumber *)a compare: b];
+}
+
 @implementation TRActionBar
 {
   NSArray<NSDictionary *> *_items;   /* title, image, action, arg, enabled, primary */
@@ -2898,11 +2907,7 @@ static NSFont *TRActionBarBold(NSFont *f)
   if (primary != NSNotFound) { [keep addIndex: primary]; used += [self tr_widthOfItem: primary] + seam; }
   NSMutableArray *order = [NSMutableArray array];
   for (NSUInteger i = 0; i < n; i++) if (i != primary) [order addObject: @(i)];
-  NSArray *items = _items;
-  [order sortWithOptions: NSSortStable usingComparator: ^NSComparisonResult(NSNumber *a, NSNumber *b) {
-    NSInteger pa = [items[[a unsignedIntegerValue]][@"priority"] integerValue], pb = [items[[b unsignedIntegerValue]][@"priority"] integerValue];
-    return pa > pb ? NSOrderedAscending : pa < pb ? NSOrderedDescending : NSOrderedSame;
-  }];
+  [order sortUsingFunction: TRCompareByPriority context: (__bridge void *)_items];
   for (NSNumber *i in order)
     {
       CGFloat w = [self tr_widthOfItem: [i unsignedIntegerValue]] + seam;

@@ -127,6 +127,17 @@ static NSComparisonResult TRCompareValues(id a, id b)
   return TRStandardCompare([a description], [b description]);
 }
 
+/* Indexes of items by a key of theirs, equal ones in order. */
+typedef struct { __unsafe_unretained NSArray *items; __unsafe_unretained NSString *key; BOOL ascending; } TRTableSort;
+static NSInteger TRCompareRows(id x, id y, void *context)
+{
+  TRTableSort *by = context;
+  NSComparisonResult r = TRCompareValues(TRTableValue(by->items[[x unsignedIntegerValue]], by->key),
+                                         TRTableValue(by->items[[y unsignedIntegerValue]], by->key));
+  if (!by->ascending) r = -r;
+  return r != NSOrderedSame ? r : [(NSNumber *)x compare: y];
+}
+
 @implementation TRTableView
 {
   NSArray<TRTableColumn *> *_columns;
@@ -391,14 +402,9 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
       NSMutableArray *idx = [NSMutableArray arrayWithCapacity: [_items count]];
       for (NSUInteger i = 0; i < [_items count]; i++) [idx addObject: @(i)];
       NSString *key = c.sortKey;
-      BOOL asc = _sortAscending;
       NSArray *items = _items;
-      [idx sortUsingComparator: ^NSComparisonResult (NSNumber *x, NSNumber *y) {
-        NSComparisonResult r = TRCompareValues(TRTableValue(items[[x unsignedIntegerValue]], key),
-                                               TRTableValue(items[[y unsignedIntegerValue]], key));
-        if (!asc) r = -r;
-        return r != NSOrderedSame ? r : [x compare: y];
-      }];
+      TRTableSort by = { items, key, _sortAscending };
+      [idx sortUsingFunction: TRCompareRows context: &by];
       NSMutableArray *out = [NSMutableArray arrayWithCapacity: [idx count]];
       for (NSNumber *n in idx) [out addObject: items[[n unsignedIntegerValue]]];
       _arranged = out;

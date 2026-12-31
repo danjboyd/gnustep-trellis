@@ -1556,6 +1556,8 @@ static TRSize TRLayoutFlex(TRNode *node, const TRStyleStorage *s, const TREdges 
 /* ------------------------------------------------------------------ */
 #pragma mark Entry point
 
+void TRForgetSubgrids(TRNode *node);   /* TRGrid.m */
+
 TRSize TRLayoutNode(TRNode *node, TRFloat aw, TRFloat ah,
                     TRMeasureMode wm, TRMeasureMode hm,
                     TRFloat ow, TRFloat oh, BOOL perform,
@@ -1601,6 +1603,7 @@ TRSize TRLayoutNode(TRNode *node, TRFloat aw, TRFloat ah,
     if (!TRNodeIsNone(c)) { hasInFlowOrAbs = YES; break; }
 
   TRSize size;
+  if (node->_hasSubgrids && s->display != TRDisplayGrid) TRForgetSubgrids(node);
   if (s->display == TRDisplayGrid)
     {
       size = TRLayoutGrid(node, s, e.pad, e.border, aw, ah, wm, hm, ow, oh, perform, dir);

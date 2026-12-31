@@ -44,6 +44,8 @@ typedef struct {
   TRFloat _lpad[4], _lborder[4], _lmargin[4];
   TRDirection _ldir;
   TRSize _contentSize;
+  id _subgrid;                    /* a grid's tracks for this subgrid in it (TRGrid.m) */
+  BOOL _hasSubgrids;              /* a grid that gave some out */
   NSInteger _lineIndex;
 
   /* Measurement cache, cleared by -markDirty. */

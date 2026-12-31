@@ -280,7 +280,21 @@ font has one (nothing otherwise); in runs it slants if there is none.
   without text uses its bottom edge as its baseline).
   `fit-content(N)` (px or %) caps a track at N.
   `grid-auto-flow` takes `dense`.
-  **Not supported:** `subgrid`.
+  **`subgrid`** (since 0.17) lines up what's in separate groups:
+
+  ```css
+  .form  { display: grid; grid-template-columns: auto 1fr; gap: 8px; }
+  .group { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+  ```
+
+  Every group's labels share the form's first column, as wide as the widest
+  of them; a group may have padding, a border and a `gap` of its own. Also
+  for `grid-template-rows` (cards whose titles, texts and buttons line up:
+  `grid-row: span 3; grid-template-rows: subgrid`), with line names after
+  it, and in one another. The subgrid has to be the grid's own child, or
+  one through `display: contents`. It fills its area along that axis
+  whatever its size and alignment, and has no implicit tracks there; one
+  whose `direction` differs from its grid's keeps columns of its own.
 - **Drawing:** `background-color` and `border-color`/`border-radius` on
   boxes; `border-style` (or the style in `border:`) `solid`, `dashed`,
   `dotted` or `double` (since 0.5; `groove`, `ridge`, `inset` and `outset`

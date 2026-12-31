@@ -1115,9 +1115,12 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
       && [v isKindOfClass: [NSString class]]
       && [[[v lowercaseString] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] isEqualToString: @"normal"])
     {
-      if ([p isEqualToString: @"row-gap"]) _s.rowGap = TRPx(0); else _s.columnGap = TRPx(0);
+      if ([p isEqualToString: @"row-gap"]) { _s.rowGap = TRPx(0); _s.rowGapSet = NO; }
+      else { _s.columnGap = TRPx(0); _s.columnGapSet = NO; }
       return YES;
     }
+  if ([p isEqualToString: @"row-gap"]) _s.rowGapSet = YES;
+  if ([p isEqualToString: @"column-gap"]) _s.columnGapSet = YES;
   LENGTH(@"row-gap", rowGap, NO, NO)
   LENGTH(@"column-gap", columnGap, NO, NO)
 #undef KEYWORD
@@ -1168,6 +1171,8 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
       c = r;
       if ([t count] == 2 && !gapLen(t[1], &c)) return NO;
       _s.rowGap = r; _s.columnGap = c;
+      _s.rowGapSet = ![[t[0] lowercaseString] isEqualToString: @"normal"];
+      _s.columnGapSet = ![[[t lastObject] lowercaseString] isEqualToString: @"normal"];
       return YES;
     }
   if ([p isEqualToString: @"flex"])
@@ -1563,8 +1568,6 @@ ACCESSOR(TRValue, minHeight, setMinHeight, minHeight)
 ACCESSOR(TRValue, maxWidth, setMaxWidth, maxWidth)
 ACCESSOR(TRValue, maxHeight, setMaxHeight, maxHeight)
 ACCESSOR(TRFloat, aspectRatio, setAspectRatio, aspectRatio)
-ACCESSOR(TRValue, rowGap, setRowGap, rowGap)
-ACCESSOR(TRValue, columnGap, setColumnGap, columnGap)
 ACCESSOR(NSInteger, order, setOrder, order)
 #undef ACCESSOR
 
@@ -1578,7 +1581,11 @@ ACCESSOR(NSInteger, order, setOrder, order)
 - (void)setInset:(TRValue)v forEdge:(TREdge)e { _s.inset[e] = v; _rtlEdges[3][e] = v; [self changed]; }
 - (void)setMarginForAllEdges:(TRValue)v { for (int i = 0; i < 4; i++) _s.margin[i] = _rtlEdges[0][i] = v; [self changed]; }
 - (void)setPaddingForAllEdges:(TRValue)v { for (int i = 0; i < 4; i++) _s.padding[i] = _rtlEdges[1][i] = v; [self changed]; }
-- (void)setRowAndColumnGap:(TRValue)v { _s.rowGap = _s.columnGap = v; [self changed]; }
+- (TRValue)rowGap { return _s.rowGap; }
+- (void)setRowGap:(TRValue)v { _s.rowGap = v; _s.rowGapSet = YES; [self changed]; }
+- (TRValue)columnGap { return _s.columnGap; }
+- (void)setColumnGap:(TRValue)v { _s.columnGap = v; _s.columnGapSet = YES; [self changed]; }
+- (void)setRowAndColumnGap:(TRValue)v { _s.rowGap = _s.columnGap = v; _s.rowGapSet = _s.columnGapSet = YES; [self changed]; }
 - (void)setMargin:(TRValue)v { [self setMarginForAllEdges: v]; }
 - (void)setPadding:(TRValue)v { [self setPaddingForAllEdges: v]; }
 - (void)setGap:(TRValue)v { [self setRowAndColumnGap: v]; }

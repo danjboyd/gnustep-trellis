@@ -38,6 +38,7 @@ typedef struct {
   TRValue border[4];            /* border widths; auto is treated as 0 */
   TRValue inset[4];             /* left/top/right/bottom */
   TRValue rowGap, columnGap;
+  BOOL rowGapSet, columnGapSet;  /* else normal: a subgrid takes its parent's */
   NSInteger order;
   /* Grid */
   TRAlign justifyItems;         /* normal = stretch */

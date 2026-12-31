@@ -3,6 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.4 (unreleased)
+
+- **Added (aimanager-next):** `-tabArea:layoutForDrop:` on `TRTabAreaDelegate`: the app's say on a drop's layout, for places with a least size that move their neighbours or fold into one. Asked for the mark when the place under the pointer changes, and once more at the drop, whose answer is used. nil, or no method, changes nothing. Test tab-area N12.
+- **Added (aimanager-next):** `TRTabArea.outlinesFocusedGroup`: a line round the group in use, in the key window, in `--tr-tab-group-focus` (else the accent). And `-tabArea:didFocusGroup:`, sent when `focusedGroup` is another one. Off by default. Test tab-area N13.
+
 ## 0.14.3 (2026-12-31)
 
 - **Fixed:** v0.14.2 was built with the previous version: its VERSION file and GNUmakefile still said 0.14.1, so the library was installed as libTrellis.so.0.14.1. Test check-version.sh (make check) fails when VERSION, GNUmakefile and the newest CHANGELOG heading differ.

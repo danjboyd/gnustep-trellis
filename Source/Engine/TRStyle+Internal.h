@@ -76,9 +76,6 @@ TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
 - (void)tr_shareDeclarationsOf:(TRStyle *)s;
 @end
 
-/* min() and the like of px and % held now, by all styles (for tests). */
-TR_EXTERN int TRMathSlotsInUse(void);
-
 TR_ASSUME_NONNULL_END
 
 #endif

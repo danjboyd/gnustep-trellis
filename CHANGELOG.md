@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.19)
 
+- **Added:** docs/upgrading.md: from 0.14 to 0.19, what to change and what behaves differently.
 - **Added:** `<outline items="folders" children="children" key="path">`: a tree with rows that open and close, only the visible ones built. `bind-expanded="open"` keeps the open items' keys in the model, as an NSSet or an NSArray. Selection, the keyboard and `action=` are `<table>`'s; Right opens and Left closes. A pack sets the indent and the disclosure's look. trellis-lint: `outline`. docs/agents.md section 5. Test outline.
 - **Added:** `position: sticky; top: 0` on the root of a `<template>` in a `<virtual>` or an `<outline>`: its items are section headers. The one over the rows that show stays at the top until the next pushes it out; in an `<outline>`, that's the top-level rows. Anywhere else it's still an error, which says where it works. docs/agents.md section 5. Test sticky-headers.
 - **Added:** `<nav-stack bind-path="path" page="kind">` with `<nav-page name="project" bind-title="name">`s: pages that slide over one another, from the model's array of what's open, with a bar that has a way back. A covered page keeps its views; a popped one is freed. Alt+Left (Command+[ on macOS) goes back. trellis-lint: `nav-stack`. docs/agents.md section 5. Test nav-stack.
@@ -23,13 +24,14 @@ version may change the API listed in docs/api.md, and says so here.
 - **Changed:** `menu` is a built-in element name and an attribute every element takes now: an app that registered an element `menu`, or a prop of that name, has to rename it.
 - **Added:** `key="s"` on a `<button>`: a keyboard shortcut, with Command unless it's `return`, `escape` or a function key; `shift+`, `alt+` and `command+` add those. In a `<window-header>` and an `<action-bar>` (under More too) as well. trellis-lint: `key`. docs/agents.md, "Shortcuts". Test button-key.
 - **Behaviour change:** a hidden button, or one in a hidden box, no longer acts on its key equivalent under GNUstep, as on macOS. So Return and Escape don't press a hidden primary or cancel button.
-- **Behaviour change:** a button with `command+return` is no longer pressed by a plain Return as well: Trellis made it the window's default button, which it now does only for a button whose key is Return alone. Test button-key.
+- **Behaviour change:** Trellis makes a button the window's default under GNUstep only if its key is Return alone, not `command+return`. A plain Return can still press one there, when no view takes the key: gnustep-gui's window tries an unused key again with Command (docs/upgrading.md, 0.18). Test button-key.
 - **Fixed:** the key equivalent of a button in a `<window-header>` worked only with `header-items="native"`: the toolbar isn't in the content view, which is all that's asked for keys. Tests button-key, header.
 
 ## Unreleased (0.17)
 
 - **Added:** container query units: `cqw`, `cqh`, `cqi`, `cqb`, `cqmin` and `cqmax` in any length, `calc()` and `clamp()` too. A container sized by its own content in them stops after 8 passes and is logged once. trellis-lint: `container-units`. docs/agents.md section 3. Tests container-units.
 - **Added:** `layout-action="chartPlaced:"` on any element: the owner hears when a layout gave it another frame. One message a turn, after the layout; an action that keeps changing its own frame ends after 4 rounds. trellis-lint checks the method with `--owner`. docs/agents.md section 5. Test layout-action.
+- **Changed:** `layout-action` is an attribute every element takes now: an app that registered a prop of that name has to rename it.
 - **Added:** `subgrid` for `grid-template-columns` and `grid-template-rows`: a grid's child grid shares its tracks, so labels and fields line up across groups. 18 of 23 web-platform cases that were skipped pass; the other 5 fail in plain grids too (Tests/Conformance/known-gaps.json). docs/agents.md section 3. Test subgrid.
 - **Added:** anchor positioning: `anchor-name`, `position-anchor`, `position-area`, `anchor()`, `anchor-size()` and `position-try-fallbacks` place an absolutely positioned element by another one, and on its other side when there's no room. trellis-lint: `anchor-name`. docs/agents.md section 3. Tests anchor (engine and view).
 - **Added:** `scroll-action="pageScrolled:"` on `<scroll>` and `<virtual>`: the owner hears, once a turn, when it's scrolled, resized or its content is. `trellisScrollOffset` (from the leading edge; settable) and `trellisMaximumScrollOffset` on both; `-currentIdentifierAmong:` and `-scrollToIdentifier:position:` on a `<scroll>`. New header TRScrolling.h. trellis-lint checks the method with `--owner`. docs/agents.md section 5. Test scroll-action.
@@ -61,6 +63,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** a component in a row: bindings in its body were given the row's item. Test component-state.
 - **Fixed:** trellis-lint took a `<virtual template=>` that names a component (with `--schema`) for an error.
 - **Changed:** `if`, `else` and `each` are built-in element names now: an app that registered one with TRElementRegistry has to rename it.
+- **Changed:** `bind-class`, `bind-state`, `bind-enabled`, `bind-value` and `bind-var` are attributes every element takes now: an app that registered a prop of one of those names has to rename it.
 - **Added:** `bind-class=` works in a `<template>`: each copy has its own classes.
 - **Added:** `+[TRLoader loadFile:owner:options:error:]`: a file with a data context or a registry. Hot reload loads the changed file with the same options.
 - **Fixed:** `+replaceBox:withDocument:` dropped a field's typed text (and other carried-over state) when the field's only binding was `bind-hidden=`. Only `bind=` and `items=` say the model has the value.

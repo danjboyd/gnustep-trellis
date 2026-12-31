@@ -106,6 +106,10 @@ the user's settings. trellis-render refuses to run without it.
   - A button gets its key before a text field does, so leave c, v, x, a and
     z to editing. Lint has `key`: an unknown key, one used twice, one with
     no `action=`, one of those five.
+  - On GNUstep, a key no view takes is tried again as if Command were down
+    (gnustep-gui's window does it, for any button). So with nothing being
+    edited, a plain `s` presses `key="s"`, and Delete `key="delete"`. A
+    button that deletes or sends should ask first, or have no key.
   - Nothing on the button shows its key. It goes before the main menu's
     item with the same key.
 - **Tooltips:** `tooltip="Send it now"` on any element, or

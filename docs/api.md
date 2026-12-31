@@ -136,7 +136,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 
 ## Since 0.12 (draft)
 
-docs/migration-0.13.md covers moving from 0.12 (no renames or removals). docs/migration-0.12.md lists every 0.12 rename. In short: the tables above
+docs/upgrading.md covers moving from 0.14 to 0.19. docs/migration-0.13.md covers moving from 0.12 (no renames or removals). docs/migration-0.12.md lists every 0.12 rename. In short: the tables above
 still describe 0.11's spellings, which keep working with a deprecation
 warning; the 0.12 names are `-setCSSValue:forProperty:error:`, `cssText`,
 `-setMarginForAllEdges:` and friends, `TRVirtualScrollPosition*`,
@@ -153,6 +153,14 @@ of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
 `-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
 Every public header is annotated for nullability.
 
+## Since 0.19 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `<outline>`: `TROutlineView` (a `TRTableView`; `childrenKeyPath`, `expandableKeyPath`, `expandedKeys`, `-isKeyExpanded:`, `-setKey:expanded:`, `-levelOfKey:`); `<kind element="outline" name="disclosure">`, and `-tr-indent` in its `default` kind | TROutlineView.h | A tree, since 0.19. docs/agents.md, "Trees" |
+| `<nav-stack>` with `<nav-page>`s: `TRNavStack` (`path`, `-pushItem:`, `-pop`, `-popToRoot`, `pageName`, `pageTitle`, `pageView`, `backButton`); `<kind element="nav-stack" name="bar">` and `name="title"` | TRNavStack.h | Pages that open over one another, since 0.19. docs/agents.md, "Pages that open over one another" |
+| `position: sticky; top: 0` on the root of a `<template>` in a `<virtual>` or an `<outline>` | (markup) | Section headers that stay. docs/agents.md section 5 |
+
 ## Since 0.18 (draft)
 
 | Symbol | Header | Notes |
@@ -160,9 +168,13 @@ Every public header is annotated for nullability.
 | `:focus`, `:focus-within`; `bind-focus="path"` on any element | (markup) | Styles for the keyboard's place, and that place in the model, by id. docs/agents.md, "Keyboard focus" |
 | `tooltip=` and `bind-tooltip=` on any element; `tr_toolTip` (`trellisToolTip`) on NSView | TRBoxView.h | A tooltip over all of the view, at any size. docs/agents.md, "Tooltips" |
 | `<menu id="m">` and `menu="m"` on any element; `TRContextMenu` (`+clickedView`, `+menuForView:`) | TRContextMenu.h | Context menus, from the mouse and the keyboard. docs/agents.md, "Context menus" |
-| `<outline>`: `TROutlineView` (a `TRTableView`; `childrenKeyPath`, `expandableKeyPath`, `expandedKeys`, `-isKeyExpanded:`, `-setKey:expanded:`, `-levelOfKey:`); `<kind element="outline" name="disclosure">`, and `-tr-indent` in its `default` kind | TROutlineView.h | A tree, since 0.19. docs/agents.md, "Trees" |
-| `<nav-stack>` with `<nav-page>`s: `TRNavStack` (`path`, `-pushItem:`, `-pop`, `-popToRoot`, `pageName`, `pageTitle`, `pageView`, `backButton`); `<kind element="nav-stack" name="bar">` and `name="title"` | TRNavStack.h | Pages that open over one another, since 0.19. docs/agents.md, "Pages that open over one another" |
 | `key="s"` on `<button>`, in an `<action-bar>` too | TRLoader.h | The button's key equivalent, with Command except for `return`, `escape` and `f1` to `f12`. docs/agents.md, "Shortcuts" |
+
+## Since 0.17 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `layout-action="chartPlaced:"` on any element | (markup) | The owner hears when a layout gave it another frame, once a turn. docs/agents.md section 5 |
 
 ## Since 0.15 (draft)
 

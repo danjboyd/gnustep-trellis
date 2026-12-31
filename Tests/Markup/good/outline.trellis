@@ -1,0 +1,1 @@
+<column><outline items="folders" children="children" key="path" bind-expanded="open"><template id="r"><row><label bind="name"/></row></template></outline></column>

@@ -1,0 +1,3 @@
+<!-- expect: warning [animation] @keyframes grow: height does nothing there -->
+<column><box class="a"/></column>
+<style>@keyframes grow { from { height: 0; opacity: 0; } } .a { height: 9px; animation: grow 1s; }</style>

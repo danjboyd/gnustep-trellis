@@ -78,6 +78,10 @@ Since 0.4, rich text in `<label>` and `<text>`: `<b>`,
 (see agents.md section 2). Since 0.12, `<span>`, whose style sets
 `color`, `font-weight` or `font-style` on its part of the text.
 
+Since 0.16, `transition` with `transition-property`, `-duration`,
+`-timing-function` and `-delay`, `@starting-style`, `@keyframes` with
+`animation` and its longhands (see agents.md section 3), and `color(srgb r g b / a)`.
+
 Since 0.4, `-tr-layout-transition: <time> [ease-out |
 linear | ease-in-out] | none` on a box (see agents.md section 3).
 
@@ -95,6 +99,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 | `TRBoxView`: `+boxWithStyle:`, `-initWithStyle:`, `style`, `-setStyleDeclarations:`, `-addSubview:style:`, `-setStyleDeclarations:forSubview:`, `-nodeForSubview:`, `-addConditionalStyle:when:`, `-invalidateSubview:`, `-layoutTrellis`, `-rootBox`, `node`; since 0.2 `managesKeyViewLoop`, `-recalculateTrellisKeyViewLoop`, `firstKeyView`; since 0.4 `-heightForWidth:`; since 0.5 `-setHidden:forSubview:`, `-isSubviewHidden:`; since 0.6 `-inheritedLayoutDirection`; since 0.14 `-setTrellisClass:enabled:forSubview:`, `-trellisClassesForSubview:` (TRLoader.h) | TRBoxView.h | A view whose subviews Trellis lays out. Plain `-addSubview:` works too (intrinsic size). The `-setStyleDeclarations:` forms merge, like `style.setProperty` and unlike assigning `style.cssText`: a property set once stays until a later call names it (`height: auto`, or `initial`). For a narrow/wide layout switch, use `@container` or `-addConditionalStyle:when:`, which lift when the condition stops holding. | Since 0.14 they (and `-addConditionalStyle:when:`) resolve `var(--token)` and `var(--token, fallback)` against the running theme's tokens when called; a `var()` with no value and no fallback drops its declaration, logged once per name. `-setTrellisClass:enabled:forSubview:` adds or removes a class on a view loaded from markup and runs the cascade again for it and everything inside it (rebuilt, not merged; styles set from code on those views are dropped).
 | `TRScrollBox` (`contentBox`; since 0.13.1 `scrollsHorizontally`) | TRLoader.h | The view `<scroll>` creates; `horizontal="auto"` lets its content be wider than the viewport and scroll sideways; since 0.13.4 `scrollbar="auto"` shows a legacy scroller only while the content overflows (default `always`). With auto height and a `max-height` it is as tall as its content, clamped by `min-height`/`max-height` (unreleased); otherwise its style alone sizes it. Unreleased: `follow="end"` / `followsEnd`, `atEnd`, `-scrollToEnd` and `TRScrollBoxFollowingDidChangeNotification`, a chat's scrolling (it stays at its end through every layout while it follows; a scroll not Trellis's own, the user's or the app's, stops following when it leaves the end). |
 | `TRVirtualBox` (since 0.4): `-initWithMode:`, `mode`, `virtualLayout`, `dataSource`, `-setContainerDeclarations:error:`, `estimatedSize`, `overscan`, `defaultTemplate`, `-registerTemplate:ofDocument:error:`, `-registerTemplateElement:ofDocument:`, `-registerViewFactory:forKind:`, `-reloadData`, `-insertItemsAtIndexes:`, `-removeItemsAtIndexes:`, `-moveItemAtIndex:toIndex:`, `-reloadItemsAtIndexes:`, `-scrollToItemAtIndex:position:`, `-focusItemAtIndex:last:`, `-viewForItemAtIndex:`, `-indexOfItemView:`, `realizedIndexes`, `pooledViewCount`, `visibleItemViews`, `visibleRange`, `-updateVirtualContent`; `TRVirtualDataSource`; `TRVirtualScrollPosition` | TRVirtualBox.h | The view `<virtual>` creates: views only for the items on screen, reused per template, with scroll anchoring, keyboard focus across the edge, and list/grid accessibility. |
+| `NSScrollView`: `trellisScrollOffset`, `trellisMaximumScrollOffset`; `TRScrollBox`: `-currentIdentifierAmong:`, `-scrollToIdentifier:position:` (since 0.17) | TRScrolling.h | Where a `<scroll>` or `<virtual>` is, from the top and the leading edge, and going there. Setting the offset lays out first and stops at the ends; no animation. Markup: `scroll-action=` tells the owner of a change. |
 | `+[TRLoader instantiateTemplateElement:ofDocument:error:]` (since 0.4) | TRLoader.h | A copy of a `<template>` element (top-level or inside `<virtual>`). |
 | `TRFlatButtonCell` (since 0.3) | TRLoader.h | The cell of `<button bordered="no">`: draws its attributed title itself, so its colour shows under any theme. |
 | Hot reload (since 0.2): `+[TRLoader setHotReloadEnabled:]`, `+hotReloadEnabled`, `+reloadChangedFiles`, `-trellisDidReload:` (owner, optional), `TRLoaderDidReloadNotification`, `TRELLIS_HOT_RELOAD` / `TRHotReload` | TRLoader.h | Development only: rebuilds boxes loaded from files when the files change. |
@@ -104,6 +109,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 | `TRRichLabel` (since 0.4): `linkTarget`, `clickedLink`, `-setTrellisRuns:`, `-trellisRuns`, `-plainText`, `-trellisRebuildRichText`, `-linkIndexAtPoint:`, `-activateLinkAtCharacterIndex:`, `-rectForLinkAtRun:` | TRLoader.h | The view a `<label>`/`<text>` with inline markup creates. |
 | `-[TRMarkupElement content]` (since 0.4) | TRMarkup.h | Text pieces and child elements in document order. |
 | `-[TRBoxView layoutTrellisAnimated]`, `isAnimatingLayout`, `+reducesMotion`, `+setReducesMotionOverride:`, `+setAnimationTimeOverride:`, `-stepLayoutAnimation` (since 0.4) | TRBoxView.h | Layout transitions: animate a layout explicitly, and the reduce-motion setting they honour. |
+| `-[TRBoxView animate:changes:completion:]` (since 0.16) | TRBoxView.h | Animates what the block changes in this window: colours, opacity, radii and places, without a `transition` in the styles, and what comes and goes by `view-transition-name`. The completion comes later, once. docs/agents.md section 3. |
 | `TRUpdateThemeTokens` (since 0.4) | TRLoader.h | Sets the built-in tokens' metrics from the running theme (loading a document does it). |
 | `TRApplyLeafStyle` (since 0.4) | TRBoxView.h | Text and colour declarations on a control outside any box. |
 | `TRSegmentedControl` (since 0.5): `selectedTitles` | TRLoader.h | `<segmented>`: equal segments sized for the longest label. |
@@ -130,7 +136,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 
 ## Since 0.12 (draft)
 
-docs/migration-0.13.md covers moving from 0.12 (no renames or removals). docs/migration-0.12.md lists every 0.12 rename. In short: the tables above
+docs/upgrading.md covers moving from 0.14 to 0.19. docs/migration-0.13.md covers moving from 0.12 (no renames or removals). docs/migration-0.12.md lists every 0.12 rename. In short: the tables above
 still describe 0.11's spellings, which keep working with a deprecation
 warning; the 0.12 names are `-setCSSValue:forProperty:error:`, `cssText`,
 `-setMarginForAllEdges:` and friends, `TRVirtualScrollPosition*`,
@@ -146,6 +152,29 @@ warning; the 0.12 names are `-setCSSValue:forProperty:error:`, `cssText`,
 of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
 `-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
 Every public header is annotated for nullability.
+
+## Since 0.19 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `<outline>`: `TROutlineView` (a `TRTableView`; `childrenKeyPath`, `expandableKeyPath`, `expandedKeys`, `-isKeyExpanded:`, `-setKey:expanded:`, `-levelOfKey:`); `<kind element="outline" name="disclosure">`, and `-tr-indent` in its `default` kind | TROutlineView.h | A tree, since 0.19. docs/agents.md, "Trees" |
+| `<nav-stack>` with `<nav-page>`s: `TRNavStack` (`path`, `-pushItem:`, `-pop`, `-popToRoot`, `pageName`, `pageTitle`, `pageView`, `backButton`); `<kind element="nav-stack" name="bar">` and `name="title"` | TRNavStack.h | Pages that open over one another, since 0.19. docs/agents.md, "Pages that open over one another" |
+| `position: sticky; top: 0` on the root of a `<template>` in a `<virtual>` or an `<outline>` | (markup) | Section headers that stay. docs/agents.md section 5 |
+
+## Since 0.18 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `:focus`, `:focus-within`; `bind-focus="path"` on any element | (markup) | Styles for the keyboard's place, and that place in the model, by id. docs/agents.md, "Keyboard focus" |
+| `tooltip=` and `bind-tooltip=` on any element; `tr_toolTip` (`trellisToolTip`) on NSView | TRBoxView.h | A tooltip over all of the view, at any size. docs/agents.md, "Tooltips" |
+| `<menu id="m">` and `menu="m"` on any element; `TRContextMenu` (`+clickedView`, `+menuForView:`) | TRContextMenu.h | Context menus, from the mouse and the keyboard. docs/agents.md, "Context menus" |
+| `key="s"` on `<button>`, in an `<action-bar>` too | TRLoader.h | The button's key equivalent, with Command except for `return`, `escape` and `f1` to `f12`. docs/agents.md, "Shortcuts" |
+
+## Since 0.17 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `layout-action="chartPlaced:"` on any element | (markup) | The owner hears when a layout gave it another frame, once a turn. docs/agents.md section 5 |
 
 ## Since 0.15 (draft)
 

@@ -8,6 +8,7 @@
 #import "TRBoxView.h"
 #import "TRRoles.h"
 #import "TRMarkup.h"
+#import "TRBoxView+Internal.h"
 
 static NSMapTable *gTRSheets;   /* pane -> sheet (weak both ways) */
 
@@ -15,6 +16,13 @@ static CGFloat TRSheetToken(NSString *name, CGFloat fallback)
 {
   NSString *v = [TRRolePack themeTokensForActiveTheme][name] ?: [TRMarkupDocument builtinCustomProperties][name];
   return ([v length] && [v doubleValue] >= 0) ? [v doubleValue] : fallback;
+}
+
+/* Opening takes --tr-motion-slow (240 ms). Closing is a little quicker
+   and moving between cards a little slower, in proportion. */
+static NSTimeInterval TRSheetTime(double ofOpening)
+{
+  return TRMotionTime(@"--tr-motion-slow", 0.24) * ofOpening / 0.24;
 }
 
 static BOOL TRIsDescendant(NSView *v, NSView *of)
@@ -128,7 +136,7 @@ static BOOL TRIsDescendant(NSView *v, NSView *of)
   if (animated && from != nil && [from window] == w && ![from isHiddenOrHasHiddenAncestor])
     {
       [_content setHidden: YES];
-      [TRViewTransition morphFromView: from toView: _content duration: 0.24 completion: nil];
+      [TRViewTransition morphFromView: from toView: _content duration: TRSheetTime(0.24) completion: nil];
     }
   [self setNeedsDisplay: YES];
 }
@@ -173,7 +181,7 @@ static BOOL TRIsDescendant(NSView *v, NSView *of)
   if (animated && visible)
     {
       __weak TRPaneSheet *weakSelf = self;
-      [TRViewTransition morphFromView: _content toView: to duration: 0.19 completion: ^{ [weakSelf tr_finishClose]; }];
+      [TRViewTransition morphFromView: _content toView: to duration: TRSheetTime(0.19) completion: ^{ [weakSelf tr_finishClose]; }];
       return;
     }
   [self tr_finishClose];
@@ -196,7 +204,7 @@ static BOOL TRIsDescendant(NSView *v, NSView *of)
   if (animated && _shown)
     {
       [content setHidden: YES];
-      [TRViewTransition slideFromView: old toView: content forward: forward duration: 0.26 completion: done];
+      [TRViewTransition slideFromView: old toView: content forward: forward duration: TRSheetTime(0.26) completion: done];
     }
   else done();
 }

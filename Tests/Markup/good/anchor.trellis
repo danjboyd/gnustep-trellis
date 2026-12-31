@@ -1,0 +1,7 @@
+<column>
+  <button style="anchor-name: --save">Save</button>
+  <button class="b">Open</button>
+  <label style="position: absolute; position-anchor: --save; position-area: bottom span-right; position-try-fallbacks: flip-block, left">Saved</label>
+  <label style="position: absolute; top: calc(anchor(--later bottom) + 4px); left: anchor(--later left); width: anchor-size(--later width)">Later</label>
+  <style>.b.on { anchor-name: --later; }</style>
+</column>

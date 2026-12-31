@@ -1,0 +1,2 @@
+<!-- expect: holds <nav-page>s, not <label> -->
+<column><nav-stack><label>x</label></nav-stack></column>

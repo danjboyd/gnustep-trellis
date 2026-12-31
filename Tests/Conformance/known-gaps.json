@@ -1,4 +1,10 @@
 {
  "about": "Cases of a supported feature that still fail. trellis-case skips them by default (counted as known-gap); --all runs them. Remove an entry when the engine passes it.",
- "cases": {}
+ "cases": {
+  "wpt-grid/css/css-grid/subgrid/subgrid-baseline-010": "Text right in a grid container isn't laid out (in any grid, not only a subgrid).",
+  "wpt-grid/css/css-grid/subgrid/subgrid-baseline-011": "Text right in a grid container isn't laid out (in any grid, not only a subgrid).",
+  "wpt-grid/css/css-grid/subgrid/subgrid-item-aspect-ratio-001/0": "A column isn't sized from an item's aspect ratio and a definite row (in any grid, not only a subgrid).",
+  "wpt-grid/css/css-grid/subgrid/subgrid-item-aspect-ratio-001/1": "A column isn't sized from an item's aspect ratio and a definite row (in any grid, not only a subgrid).",
+  "wpt-grid/css/css-grid/subgrid/subgrid-item-aspect-ratio-001/2": "A column isn't sized from an item's aspect ratio and a definite row (in any grid, not only a subgrid)."
+ }
 }

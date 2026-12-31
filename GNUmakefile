@@ -920,6 +920,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/menu-button.log | grep -E "^FAIL|MENUBUTTON"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/popup-narrow > obj/gui-tests/popup-narrow.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/popup-narrow.log | grep -E "^FAIL|POPUPNARROW"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/popup-narrow -GSScaleFactor 2 > obj/gui-tests/popup-narrow-2x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/popup-narrow-2x.log | grep -E "^FAIL|POPUPNARROW"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/rect-in > obj/gui-tests/rect-in.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rect-in.log | grep -E "^FAIL|RECTIN"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/press-lost > obj/gui-tests/press-lost.log 2>&1 || status=1; \

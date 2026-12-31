@@ -93,6 +93,7 @@
   BOOL _batchChanged, _batchUse;
   TRVirtualAnchor _batchAnchor;
   TRVirtualMode _mode;
+  NSString *_role;           /* for accessibility, if not list or grid */
   TRVirtualLayout *_layout;
   TRVirtualDocView *_doc;
   TRVirtualSentinel *_head, *_tail;
@@ -824,10 +825,12 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   [self updateAccessibility];
 }
 
+- (void)tr_setCollectionRole:(NSString *)role { _role = [role copy]; [self updateAccessibility]; }
+
 - (void)updateAccessibility
 {
   if (_batchDepth > 0) return;   /* once, when the batch ends */
-  TRSetAccessibilityCollection(self, _mode == TRVirtualModeGrid ? @"grid" : @"list",
+  TRSetAccessibilityCollection(self, _role ?: _mode == TRVirtualModeGrid ? @"grid" : @"list",
                                _layout.itemCount, _mode == TRVirtualModeGrid ? _layout.columnCount : 0);
 }
 

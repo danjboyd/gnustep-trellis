@@ -5,6 +5,7 @@
 */
 
 #import "TRTableView.h"
+#import "TROutlineView+Internal.h"
 #import "TRBinding.h"
 #import "TRFocus.h"
 #import "TRRegion.h"
@@ -1243,6 +1244,34 @@ BOOL TRBindingPathIsFixed(id context, NSString *path)
   return isFixed;
 }
 
+/* ---- bind-expanded= (0.19) ---- */
+
+/* The model's collection of open keys, both ways: the person's change is
+   written as the kind it was, an NSSet or an NSArray (an NSArray for nil,
+   which goes in a property list). */
+static void TRBindExpanded(TROutlineView *ov, NSString *path, id context)
+{
+  __weak id weakContext = context;
+  __weak TROutlineView *weakView = ov;
+  __block BOOL writing = NO;
+  void (^show)(void) = ^{
+    id v = TRCurrentValue(weakContext, path);
+    weakView.expandedKeys = [v isKindOfClass: [NSArray class]] ? [NSSet setWithArray: v] : [v isKindOfClass: [NSSet class]] ? v : [NSSet set];
+  };
+  show();
+  TRObserve(ov, context, path, ^(NSView *view) { (void)view; if (!writing) show(); });
+  ov.tr_expandedByUser = ^(id key, BOOL open) {
+    id was = TRCurrentValue(weakContext, path);
+    id now = [was isKindOfClass: [NSSet class]] || [was isKindOfClass: [NSArray class]] ? [was mutableCopy] : [NSMutableArray array];
+    if (!open) [now removeObject: key];
+    else if (![now containsObject: key]) [now addObject: key];
+    writing = YES;
+    BOOL ok = TRBindingWrite(weakContext, path, [now copy]);
+    writing = NO;
+    if (ok) show();   /* what the setter made of it */
+  };
+}
+
 /* ---- Activation ---- */
 
 static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegistry *registry, BOOL observe, id owner)
@@ -1292,6 +1321,8 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
     }
   if (spec[@"items"] && [v isKindOfClass: [TRTableView class]])
     {
+      if (spec[@"bind-expanded"] && observe && [v isKindOfClass: [TROutlineView class]])
+        TRBindExpanded((TROutlineView *)v, spec[@"bind-expanded"], context);
       TRTableView *tv = (TRTableView *)v;
       id iv = TRCurrentValue(context, spec[@"items"]);
       tv.items = [iv isKindOfClass: [NSArray class]] ? iv : @[];

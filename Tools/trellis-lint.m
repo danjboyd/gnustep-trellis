@@ -565,6 +565,11 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
       NSString *tip = e.attributes[@"bind-tooltip"];
       if (tip && (!TRIsBindingPath(tip) || [tip hasPrefix: @"!"]))
         TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-tooltip=\"%@\": use a key path", tip]);
+      if ([e.name isEqualToString: @"outline"])
+        {
+          NSString *problem = TROutlineProblem(e);
+          if (problem) TRReport(where, @"error", @"outline", problem);
+        }
       if (e.attributes[@"bind-focus"])
         {
           NSString *problem = TRBindFocusProblem(e);
@@ -768,7 +773,7 @@ static NSSet *TRKnownElements(void)
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
-    @"table", @"table-column", @"rich-text", @"if", @"else", @"each", @"menu",
+    @"table", @"table-column", @"outline", @"rich-text", @"if", @"else", @"each", @"menu",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   return [known setByAddingObjectsFromSet: TRRoleElementNames()];
 }

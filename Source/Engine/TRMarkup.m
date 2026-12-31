@@ -1256,6 +1256,20 @@ NSString *TRBindFocusProblem(TRMarkupElement *e)
   return nil;
 }
 
+NSString *TROutlineProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  TRMarkupElement *t = [e.children firstObject];
+  if ([e.children count] != 1 || ![t.name isEqualToString: @"template"] || [t.children count] != 1)
+    return @"<outline> holds one <template> with one child (the row)";
+  if ([a[@"key"] length] == 0)
+    return @"<outline> needs key=, the property that names an item: what's open and selected goes by it";
+  NSString *p = a[@"bind-expanded"];
+  if (p && ([p hasPrefix: @"!"] || !TRIsBindingPath(p)))
+    return [NSString stringWithFormat: @"<outline bind-expanded=\"%@\">: use a key path", p];
+  return nil;
+}
+
 /* --name: letters, digits, '-' and '_'. */
 static BOOL TRIsPropertyName(NSString *s) { return [s length] > 2 && [s hasPrefix: @"--"] && TRIsClassName(s); }
 
@@ -1746,6 +1760,7 @@ static NSString *TRElementDefaults(NSString *name)
       @"scroll": @"flex: 1; min-height: 0; min-width: 0",
       @"virtual": @"flex: 1; min-height: 0; min-width: 0",
       @"table": @"flex: 1; min-height: 0; min-width: 0",
+      @"outline": @"flex: 1; min-height: 0; min-width: 0",
       @"canvas": @"flex: 1; min-height: 0; min-width: 0",
       @"split": @"flex: 1; min-height: 0; min-width: 0; align-self: stretch",
       @"progress": @"min-height: 16px; min-width: 60px",

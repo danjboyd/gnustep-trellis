@@ -38,6 +38,7 @@
 #import "TREditableLabel.h"
 #import "TRSlider.h"
 #import "TRTableView.h"
+#import "TROutlineView.h"
 #import "TRTransition.h"
 #import <objc/runtime.h>
 #ifdef GNUSTEP
@@ -4452,6 +4453,42 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
 }
 
 /* Builds the view for one element (and its subtree). */
+/* selection= and the actions of a <table> or an <outline>. */
++ (BOOL)tr_setUpRowsOf:(TRTableView *)tv from:(TRMarkupElement *)e owner:(id)owner document:(TRMarkupDocument *)doc
+                 error:(NSError **)error
+{
+  NSDictionary *a = e.attributes;
+  NSString *sel = a[@"selection"] ?: @"single";
+  if (![@[ @"none", @"single", @"multiple" ] containsObject: sel])
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ selection=\"%@\">: none, single or multiple", e.name, sel);
+      return NO;
+    }
+  tv.allowsSelection = ![sel isEqualToString: @"none"];
+  tv.allowsMultipleSelection = [sel isEqualToString: @"multiple"];
+  for (NSString *k in @[ @"action", @"selection-action", @"sort-action" ])
+    {
+      NSString *act = a[k];
+      if (act == nil) continue;
+      if (!TRActionAllowed(act))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@' is not allowed here (allowed: %@)", act, TRAllowedActionList());
+          return NO;
+        }
+      SEL s = NSSelectorFromString(act);
+      if (owner != nil && ![owner respondsToSelector: s])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@': %@ does not implement -%@", k, act, NSStringFromClass([owner class]), act);
+          return NO;
+        }
+      if ([k isEqualToString: @"action"]) tv.action = s;
+      else if ([k isEqualToString: @"selection-action"]) tv.selectionAction = s;
+      else tv.sortAction = s;
+    }
+  tv.target = owner;
+  return YES;
+}
+
 + (NSView *)viewForElement:(TRMarkupElement *)e document:(TRMarkupDocument *)doc
                      owner:(id)owner error:(NSError **)error
 {
@@ -5347,14 +5384,6 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       TRTableView *tv = [TRTableView tableWithColumns: cols];
       tv.registry = gTRLoadOptions.registry;
       tv.keyPath = a[@"key"];
-      NSString *sel = a[@"selection"] ?: @"single";
-      if (![@[ @"none", @"single", @"multiple" ] containsObject: sel])
-        {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table selection=\"%@\">: none, single or multiple", sel);
-          return nil;
-        }
-      tv.allowsSelection = ![sel isEqualToString: @"none"];
-      tv.allowsMultipleSelection = [sel isEqualToString: @"multiple"];
       if (a[@"sorts"] && ![@[ @"trellis", @"app" ] containsObject: a[@"sorts"]])
         {
           if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sorts=\"%@\">: trellis (the default) or app", a[@"sorts"]);
@@ -5377,27 +5406,25 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           tv.sortColumn = a[@"sort"];
         }
       if ([a[@"autosave"] length]) tv.autosaveName = a[@"autosave"];   /* after sort=: a kept sort wins */
-      for (NSString *k in @[ @"action", @"selection-action", @"sort-action" ])
-        {
-          NSString *act = a[k];
-          if (act == nil) continue;
-          if (!TRActionAllowed(act))
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@' is not allowed here (allowed: %@)", act, TRAllowedActionList());
-              return nil;
-            }
-          SEL s2 = NSSelectorFromString(act);
-          if (owner != nil && ![owner respondsToSelector: s2])
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@': %@ does not implement -%@", k, act, NSStringFromClass([owner class]), act);
-              return nil;
-            }
-          if ([k isEqualToString: @"action"]) tv.action = s2;
-          else if ([k isEqualToString: @"selection-action"]) tv.selectionAction = s2;
-          else tv.sortAction = s2;
-        }
-      tv.target = owner;
+      if (![self tr_setUpRowsOf: tv from: e owner: owner document: doc error: error]) return nil;
       v = tv;
+    }
+  else if ([n isEqualToString: @"outline"])
+    {
+      /* <outline> (TROutlineView.h): one <template>, one row per open item. */
+      NSString *why = TROutlineProblem(e);
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
+          return nil;
+        }
+      TROutlineView *ov = [TROutlineView outlineWithTemplate: e.children[0] ofDocument: doc];
+      ov.registry = gTRLoadOptions.registry;
+      ov.keyPath = a[@"key"];
+      if (a[@"children"]) ov.childrenKeyPath = a[@"children"];
+      ov.expandableKeyPath = a[@"expandable"];
+      if (![self tr_setUpRowsOf: ov from: e owner: owner document: doc error: error]) return nil;
+      v = ov;
     }
   else if ([n isEqualToString: @"canvas"])
     {
@@ -6653,7 +6680,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       && !([n isEqualToString: @"button"] && [a[@"kind"] isEqualToString: @"menu"])
       && ![n isEqualToString: @"scroll"]
       && ![n isEqualToString: @"virtual"] && ![n isEqualToString: @"split"] && ![n isEqualToString: @"popover"]
-      && ![n isEqualToString: @"canvas"] && ![n isEqualToString: @"table"]
+      && ![n isEqualToString: @"canvas"] && ![n isEqualToString: @"table"] && ![n isEqualToString: @"outline"]
       && ![v isKindOfClass: [TRRichLabel class]] && [e.children count]
       && !(registeredElement && [e.children count] == 1 && [[e.children[0] name] isEqualToString: @"fallback"]))
     {
@@ -6970,7 +6997,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
         TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
     }
   if (a[@"bind"] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
-      || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"]) && a[@"items"]))
+      || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"] || [n isEqualToString: @"outline"]) && a[@"items"]))
     {
       if (a[@"format"] && [gTRLoadOptions.registry formatterForName: a[@"format"]] == nil)
         {
@@ -6978,7 +7005,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"template"])
+      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"template", @"bind-expanded"])
         if (a[k]) spec[k] = a[k];
       if (classList) spec[@"bind-class"] = classList;
       if (stateList) spec[@"bind-state"] = stateList;

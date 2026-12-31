@@ -206,7 +206,7 @@ void TRSetAccessibilityCollection(NSView *view, NSString *role, NSInteger count,
   objc_setAssociatedObject(view, &kTRA11yRoleKey, [role copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   objc_setAssociatedObject(view, &kTRA11yCollectionKey, @[@(count), @(columns)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   TRSendBool(view, @"setAccessibilityElement:", YES);
-  TRSendObject(view, @"setAccessibilityRole:", [role isEqualToString: @"grid"] ? @"AXGrid" : @"AXList");
+  TRSendObject(view, @"setAccessibilityRole:", [role isEqualToString: @"grid"] ? @"AXGrid" : [role isEqualToString: @"outline"] ? @"AXOutline" : @"AXList");
   TRSendInteger(view, @"setAccessibilityRowCount:", columns > 0 ? (count + columns - 1) / columns : count);
   if (columns > 0) TRSendInteger(view, @"setAccessibilityColumnCount:", columns);
 }

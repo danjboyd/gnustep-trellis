@@ -824,6 +824,36 @@ it a row. Lint reports this as `stretched`.
     read-only table. `selection="multiple"`: Ctrl+click, Shift+click,
     Shift+arrow keys and Ctrl+A, as in a file manager.
 
+- **Trees: `<outline>`** (since 0.19). A row opens to show its children;
+  only the visible rows are built.
+
+  ```xml
+  <outline items="folders" children="children" key="path"
+           bind-expanded="open" action="show:">
+    <template id="folder"><row><label bind="name"/></row></template>
+  </outline>
+  ```
+
+  - `children=` is the item's property with an array of its children
+    (`children` if you leave it out), and `key=`, which it needs, the one
+    that names an item in the whole tree. An item whose key is there
+    already is left out and logged.
+  - `bind-expanded=` is the model's NSSet or NSArray of the open items'
+    keys. It's written back as the kind it was; a key no item has stays in.
+  - Trellis adds the indent and the chevron; the template is only the row.
+  - An open item's children are observed. A closed item's are read while
+    its row is on screen, to see whether it needs a chevron. If reading
+    them is slow, `expandable="hasChildren"` names a property to ask
+    instead; the children are then read when it opens.
+  - Selection, keys and `action=` are `<table>`'s. Right opens a row, then
+    goes to its first child; Left closes it, or goes to its parent (the
+    other way round in right-to-left). Closing an item over the selected
+    row selects that item.
+  - A pack sets the indent and the chevron's box:
+    `<kind element="outline" name="default">-tr-indent: 20</kind>`,
+    `<kind element="outline" name="disclosure">width: 20px</kind>`.
+  - It has no columns, dragging or editing.
+
 - **State from the model: `bind-class=`, `bind-state=`, `bind-enabled=`**
   (since 0.15; any element). Load with `TRLoadOptions.dataContext` and
   change the model; don't restyle or disable views from code.

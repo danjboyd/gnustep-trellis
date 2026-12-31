@@ -2985,6 +2985,12 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
         }
       return;
     }
+  [self tr_stepFramesAt: clock];
+}
+
+/* The moving views' places at a time; the end of it, when that's over. */
+- (void)tr_stepFramesAt:(NSTimeInterval)clock
+{
   NSTimeInterval t = _animationDuration > 0
     ? (clock - _animationStart) / _animationDuration : 1;
   if (t >= 1) { [self finishLayoutAnimation]; return; }
@@ -3840,7 +3846,10 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
 {
   _layoutScheduled = NO;
   _lastLayoutTime = TRMonotonicNow();
-  BOOL animate = _animateNextLayout && ![[self class] reducesMotion] && [self window] != nil
+  /* A <scroll>'s content is a root of its own, laid out from inside the
+     layout of the one around it: it animates when that one does. */
+  NSMutableArray *around = gTRCollecting;
+  BOOL animate = (_animateNextLayout || around != nil) && ![[self class] reducesMotion] && [self window] != nil
                  && ![self inLiveResize];
   _animateNextLayout = NO;
   double stateTransition = animate && _stateTransition > 0 ? _stateTransition : -1;
@@ -3875,6 +3884,9 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
      go in; an animated layout then starts from the views' current frames. */
   NSMutableDictionary *current = nil;
   double turnedPart = 1;
+  /* What was moving, to go on if this layout moves nothing. */
+  NSMutableArray<TRFrameAnimation *> *going = _animations;
+  NSTimeInterval goingStart = _animationStart;
   NSMapTable *began = _glideFrom, *heading = nil;   /* where a glide this one takes over from began, and was going */
   if (_animations != nil)
     {
@@ -3900,7 +3912,6 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   if (animate)
     {
       collected = [NSMutableArray array];
-      gTRCollecting = collected;
     }
   /* Focus inside a view this layout hides moves to the next view in the
      loop as it stood before (or to the window when none is left). */
@@ -3915,10 +3926,28 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
     }
   {
     TR_TRACE_BEGIN("Apply", applyTrace);
-    [self applyFramesInheriting: stateTransition easing: 0];
+    gTRCollecting = collected;
+    @try { [self applyFramesInheriting: stateTransition easing: 0]; }
+    @finally { gTRCollecting = around; }
     TR_TRACE_END("Apply", applyTrace);
   }
-  gTRCollecting = nil;
+  if (going != nil && [self window] != nil && [collected count] == 0)
+    {
+      BOOL same = YES;
+      for (TRFrameAnimation *a in going)
+        {
+          NSView *v = a->view;
+          if (v != nil && ([v isHidden] || !NSEqualRects([v frame], a->to))) { same = NO; break; }
+        }
+      if (same)
+        {
+          _animations = going;
+          _animationStart = goingStart;
+          _glideFrom = began;
+          [self tr_stepFramesAt: TRAnimationNow()];
+          [self tr_startAnimationTimer];
+        }
+    }
   if ([collected count])
     {
       double duration;

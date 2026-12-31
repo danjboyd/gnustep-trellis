@@ -9,6 +9,8 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** `@starting-style { .toast { opacity: 0 } }`: what a view that comes, or is shown again, starts its transition from. trellis-lint: `transition`. Test transition.
 - **Added:** `@keyframes` and `animation` (with its longhands): colours, `opacity` and radii, on boxes and on text. No timer runs for an animation nobody sees. trellis-lint: `animation`. docs/agents.md section 3. Test keyframes.
 - **Added:** `color(srgb r g b / a)` as a colour.
+- **Fixed:** nothing glided in a `<scroll>`: `-tr-layout-transition` there, and a size with `transition`, jumped. Test transition.
+- **Changed:** a layout that moves nothing (a label's new text of the same size) no longer cuts a glide short.
 
 ## Unreleased (0.15)
 

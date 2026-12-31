@@ -12,6 +12,8 @@
 #import "TRBoxView+Internal.h"
 #import "TRPopover.h"
 #import "TRTransition.h"
+#import "TRPaintMotion.h"
+#import "TRNamedMotion.h"
 #import "TRWindowHeader.h"
 #import "TRIcon.h"
 #import "TRNode+Internal.h"
@@ -114,6 +116,23 @@ static BOOL TRIsScrollContentBox(TRBoxView *b)
 @interface TRBoxView (TRSchedulingForward)
 - (void)scheduleLayout;
 @end
+
+/* What bindings hold for the end of the turn, before a layout or a draw
+   shows the views without it. Not from within a layout, whose boxes are
+   being walked. */
+void TRBindingFlush(void);   /* TRBinding.m */
+static int gTRLayoutDepth = 0;
+static void TRTakePendingBindings(void)
+{
+  if (gTRLayoutDepth == 0 && [NSThread isMainThread]) TRBindingFlush();
+}
+BOOL TRBindingPending(void);
+/* The outermost draw only: a draw walks the subviews too. */
+static int gTRDrawDepth = 0;
+static void TRLayOutPendingBindings(TRBoxView *box)
+{
+  if (gTRDrawDepth == 0 && gTRLayoutDepth == 0 && [NSThread isMainThread] && TRBindingPending()) [box layoutTrellisIfNeeded];
+}
 
 static void TRSetTabIndexImpl(NSView *, NSInteger);
 BOOL TRTransitionHoldsHidden(NSView *v);   /* TRTransition.m: a view a running transition hides */
@@ -378,6 +397,14 @@ NSColor *TRColorFromCSS(NSString *css)
       if ([parts count] > 3 && [parts[3] hasSuffix: @"%"]) a /= 100.0;
       return TRSRGB([parts[0] doubleValue] / 255.0, [parts[1] doubleValue] / 255.0,
                     [parts[2] doubleValue] / 255.0, a);
+    }
+  /* color(srgb r g b / a), numbers from 0 to 1: finer steps than rgb(),
+     and not kept by TRPaintColor. A transition's colours are written so. */
+  if ([c hasPrefix: @"color(srgb "] && [c hasSuffix: @")"])
+    {
+      double v[4] = { 0, 0, 0, 1 };
+      int n = sscanf([c UTF8String], "color(srgb %lf %lf %lf / %lf", &v[0], &v[1], &v[2], &v[3]);
+      return n >= 3 ? TRSRGB(v[0], v[1], v[2], v[3]) : nil;
     }
   /* CSS system colours (CSS Color 4) map to AppKit's dynamic colours, so
      they follow the appearance (Light/Dark on macOS, the theme on
@@ -1584,7 +1611,13 @@ static BOOL TRCoalesceOn(void)
 
 @interface TRBoxView ()
 - (void)animationTick;
+- (NSDictionary *)tr_paint;
+- (void)tr_applyBoxOpacity;
 @end
+void TRRefreshVeils(NSView *v);
+static NSHashTable *gTRSpillingShadows;   /* shadows that spill past their painter (see -tr_drawChildShadows) */
+static BOOL TRHasShadow(TRBoxView *b);
+static void TRNoteShadowSpill(TRBoxView *k);
 
 @implementation TRAnimationTicker
 - (void)tick:(TRRearmTimer *)timer
@@ -1601,10 +1634,32 @@ static BOOL TRCoalesceOn(void)
 @public
   __weak NSView *view;
   NSRect from, to;
+  NSRect came;   /* where the glide it takes over from was going */
 }
 @end
 @implementation TRFrameAnimation
 @end
+
+/* One -animate:changes:completion:, over all the roots of a window. */
+@interface TRGivenMotion : NSObject
+{
+@public
+  TRTransitionItem *item;
+  __weak TRBoxView *top;
+  NSHashTable *moving;       /* the roots with something on the way */
+  NSMutableArray *done;      /* completions */
+  BOOL cut;                  /* something didn't get there */
+}
+- (void)left:(TRBoxView *)root there:(BOOL)there;
+- (void)over:(BOOL)finished;
+@end
+
+@interface TRBoxView (TRGivenMotion)
+- (void)tr_leaveGiven:(TRGivenMotion *)run;
+@end
+
+/* The one whose changes are being laid out, in its call only. */
+static TRGivenMotion *gTRGiven;
 
 /* Set by the root while it applies frames for an animated layout. */
 static NSMutableArray<TRFrameAnimation *> *gTRCollecting;
@@ -1640,9 +1695,22 @@ static double TRTransitionOf(TRStyle *st, int *easing)
   return MAX(d, 0);
 }
 
+/* CSS curves for glides (transition: width ...), as easings from 3 on. */
+static TRTiming gTRCurves[64];
+static int gTRCurveCount;
+static int TREasingOf(TRTiming f)
+{
+  for (int i = 0; i < gTRCurveCount; i++)
+    if (memcmp(&gTRCurves[i], &f, sizeof f) == 0) return 3 + i;
+  if (gTRCurveCount == 64) return 2;
+  gTRCurves[gTRCurveCount] = f;
+  return 3 + gTRCurveCount++;
+}
+
 static double TREase(double t, int easing)
 {
   t = MAX(0, MIN(1, t));
+  if (easing >= 3) return TRTimingAt(gTRCurves[easing - 3], t);
   if (easing == 1) return t;
   if (easing == 2) return t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2;
   return 1 - pow(1 - t, 3);
@@ -1897,6 +1965,7 @@ static BOOL TRIsPaintOnlyProperty(NSString *name)
              @"cursor", @"outline", @"outline-color", @"outline-style", @"outline-width", @"outline-offset",
              @"-tr-layout-transition", nil];
   });
+  if ([name hasPrefix: @"transition-"] || [name hasPrefix: @"animation-"] || [name isEqualToString: TRKeyframesProperty]) return YES;
   return [paint containsObject: name];
 }
 
@@ -2078,6 +2147,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
      scheduled layout (the tree, a style, a hidden flag or a tab index
      changed) and by a pass that shows or hides a view; a pass caused
      only by a new frame (live resize) leaves it alone. */
+  NSUInteger _nodeAt;      /* where -nodeForSubview: found the last one */
   BOOL _keyLoopDirty;
   __weak NSCell *_defaultCell;   /* the window's default button cell this root set (a Return button) */
   TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
@@ -2096,12 +2166,25 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   BOOL _animateNextLayout;
   double _stateTransition;   /* one layout's transition for a state change (a disclosure opening), 0: none */
   NSMutableArray<TRFrameAnimation *> *_animations;
+  double _animationInterval;       /* ...and how often */
   TRRearmTimer *_animationTimer;   /* armed while a layout animates */
   TRAnimationTicker *_animationTicker;
   NSTimeInterval _animationStart, _animationDuration;
   int _animationEasing;
   double _collectedDuration;
   int _collectedEasing;
+  /* CSS transitions (0.16). A box: the styles its children had at the last
+     layout, and what it paints itself while on its way from one to another.
+     A root: the views on their way, and the glide a layout property asks for. */
+  NSMapTable *_shown;                       /* view -> TRStyle, a copy */
+  NSDictionary *_paint;
+  NSMutableArray<TRPaintMotion *> *_motions;
+  NSMapTable *_glideFrom;                   /* view -> where the running glide began */
+  NSHashTable *_glideViews;                 /* the views whose own style asks for the next one */
+  TRTransitionItem *_glide;
+  double _glidePart;                        /* 1, or how much of the way a turned glide has */
+  BOOL _onScreen;                           /* laid out in its window before */
+  BOOL _jumpNext;                           /* a row filled for another item: no transitions */
   NSHashTable *_placed;           /* subviews laid out at least once */
   /* -isOpaque, cached until the style changes (-trellisStyleDidChange). */
   BOOL _opaqueKnown, _opaque;
@@ -2118,6 +2201,12 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSRect _hoverWindowRect;
   id _hoverArea;                   /* Cocoa: an NSTrackingArea */
   TRRearmTimer *_pulseTimer;       /* -tr-pulse: redraws while it runs */
+  TRTransitionItem *_given;        /* a root: -animate:changes: is laying out with this */
+  TRGivenMotion *_givenRun;        /* ...the call it has something on the way for */
+  TRGivenMotion *_changing;        /* the window's outermost: the call whose block runs */
+  BOOL _givenGlide;                /* places are on the way for it */
+  TRNamedMotion *_named;           /* the outermost: pictures of named views, for it */
+  BOOL _marksLater;                /* tr_drawAgainWhenSeen is under way */
   TRBoxVeil *_veil;                /* GNUstep: opacity on the box */
   NSString *_hoverPopover;         /* hover-popover=: the <popover>'s id */
   TRRearmTimer *_hoverPopoverTimer;
@@ -2667,8 +2756,14 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
 
 - (BOOL)isAnimatingLayout
 {
-  return [_animationTimer armed];
+  return _animations != nil;
 }
+
+/* Running CSS transitions of colours and the like (for tests), and
+   whether the tree has a timer going at all. */
+- (NSUInteger)tr_paintMotionCount { return [_motions count]; }
+- (BOOL)tr_animationTimerArmed { return [_animationTimer armed]; }
+- (double)tr_animationInterval { return [_animationTimer armed] ? _animationInterval : 0; }
 
 - (void)layoutTrellisAnimated
 {
@@ -2690,19 +2785,347 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
 
 - (void)finishLayoutAnimation
 {
-  [_animationTimer stop];
+  if (![self tr_paintMovesAt: TRAnimationNow()]) [_animationTimer stop];
   for (TRFrameAnimation *a in _animations)
     {
       NSView *v = a->view;
       if (v) [v setFrame: a->to];
     }
   _animations = nil;
+  _glideFrom = nil;
+  _givenGlide = NO;
 }
+
+/* ---- -animate:changes:completion: (0.16) ---- */
+
+/* The outermost root around a box: a <scroll>'s content and what's in a
+   split pane are roots of their own, in the same window. */
+static TRBoxView *TRTopRoot(TRBoxView *b)
+{
+  TRBoxView *r = [b rootBox];
+  for (NSView *p = [r superview]; p != nil; p = [p superview])
+    if ([p isKindOfClass: [TRBoxView class]]) { r = [(TRBoxView *)p rootBox]; p = r; }
+  return r;
+}
+
+static void TREachRoot(NSView *v, void (^work)(TRBoxView *root))
+{
+  if ([v isKindOfClass: [TRBoxView class]] && [(TRBoxView *)v rootBox] == v) work((TRBoxView *)v);
+  for (NSView *k in [[v subviews] copy]) TREachRoot(k, work);
+}
+
+- (void)tr_leaveGiven:(TRGivenMotion *)run { if (_givenRun == run) _givenRun = nil; }
+
+- (BOOL)tr_movesGiven
+{
+  if (_givenGlide || _named) return YES;
+  for (TRPaintMotion *m in _motions) if ([m movesGiven]) return YES;
+  return NO;
+}
+
+/* After a frame (arrived: what's over got there) or a layout (it was cut
+   short). */
+- (void)tr_checkGiven:(BOOL)arrived
+{
+  TRGivenMotion *run = _givenRun;
+  if (run == nil) return;
+  BOOL moves = [self tr_movesGiven];
+  if (moves && [_animationTimer armed]) return;
+  [_named stop];
+  _named = nil;
+  [run left: self there: arrived && !moves];   /* still moving with no timer: nobody sees it */
+}
+
+- (void)animate:(NSString *)timing changes:(void (^)(void))changes completion:(void (^)(BOOL finished))completion
+{
+  NSAssert([NSThread isMainThread], @"animate:changes:completion: is for the main thread");
+  TRTransitionItem *given = TRTransitionFromTiming(timing);
+  if (given == nil)
+    [NSException raise: NSInvalidArgumentException
+                format: @"-animate:changes:completion: takes a time, a curve and a delay (\"250ms ease-out\"), not '%@'", timing];
+  if (changes == nil) return;
+  TRBoxView *top = TRTopRoot(self);
+  if (top->_changing)
+    {
+      /* In another's changes: part of them, with its time. */
+      TRGivenMotion *outer = top->_changing;
+      changes();
+      if (completion) [outer->done addObject: [completion copy]];
+      return;
+    }
+  /* What was changed before goes its own way first. */
+  BOOL first = !gTRTransitionsSeen;
+  gTRTransitionsSeen = YES;
+  [TRLoader applyPendingBindings];
+  TREachRoot(top, ^(TRBoxView *r) {
+    if (first || r->_shown == nil) [r layoutTrellis];
+    else [r layoutTrellisIfNeeded];
+    [r->_givenRun over: NO];
+    [r->_named stop];
+    r->_named = nil;
+  });
+  TRNamedMotion *named = given->duration + given->delay > 0 && ![[self class] reducesMotion] ? [TRNamedMotion before: top] : nil;
+  TRGivenMotion *run = [TRGivenMotion new];
+  run->item = given;
+  run->top = top;
+  run->moving = [NSHashTable weakObjectsHashTable];
+  run->done = [NSMutableArray array];
+  if (completion) [run->done addObject: [completion copy]];
+  top->_changing = run;
+  @try
+    {
+      changes();
+      [TRLoader applyPendingBindings];
+      gTRGiven = run;
+      TREachRoot(top, ^(TRBoxView *r) { [r scheduleLayout]; });
+      TREachRoot(top, ^(TRBoxView *r) { [r layoutTrellisIfNeeded]; });
+    }
+  @finally
+    {
+      gTRGiven = nil;
+      top->_changing = nil;
+    }
+  if (named != nil && [named after: top timing: given at: TRAnimationNow()])
+    {
+      top->_named = named;
+      top->_givenRun = run;
+      [run->moving addObject: top];
+      [top tr_startAnimationTimer];
+    }
+  for (TRBoxView *r in [run->moving allObjects]) [r tr_checkGiven: YES];
+  if ([[run->moving allObjects] count] == 0) [run over: YES];
+}
+
+/* What the box is painted with: its style, or what's on the way to it. */
+- (NSDictionary *)tr_paint { return _paint ?: _node.style.otherDeclarations; }
+
+- (void)tr_setPaint:(NSDictionary *)d
+{
+  if (d == nil && _paint == nil) return;
+  _paint = d;
+  _opaqueKnown = NO;
+  [self tr_applyBoxOpacity];
+  for (NSView *s in [self subviews]) TRRefreshVeils(s);   /* they're in this box's colour */
+  [self setNeedsDisplay: YES];
+  if (TRHasShadow(self) || [gTRSpillingShadows containsObject: self]) TRNoteShadowSpill(self);
+}
+
+/* One view's paint at a time; NO when it has arrived (or left). */
+- (BOOL)tr_step:(TRPaintMotion *)m at:(NSTimeInterval)clock
+{
+  NSView *v = m->view;
+  if (v == nil) return NO;
+  BOOL box = [v isKindOfClass: [TRBoxView class]];
+  TRBoxView *holder = v == self ? self : (TRBoxView *)[v superview];
+  if (![holder isKindOfClass: [TRBoxView class]] || [holder rootBox] != self || [v window] == nil)
+    {
+      if (box) [(TRBoxView *)v tr_setPaint: nil];
+      return NO;
+    }
+  if ([m isEmpty])
+    {
+      NSDictionary *own = (v == self ? _node : [holder nodeForSubview: v]).style.otherDeclarations;
+      if (box) [(TRBoxView *)v tr_setPaint: nil]; else TRApplyTextStyle(v, own);
+      return NO;
+    }
+  NSDictionary *now = (v == self ? _node : [holder nodeForSubview: v]).style.otherDeclarations;
+  NSDictionary *d = [m declarations: now at: clock];
+  if (box) [(TRBoxView *)v tr_setPaint: d];
+  else TRApplyTextStyle(v, d ?: now);
+  return ![m isEmpty];
+}
+
+/* Whether any of them still changes by itself, in a window that shows. */
+- (BOOL)tr_paintMovesAt:(NSTimeInterval)clock
+{
+  NSWindow *w = [self window];
+  if ((_motions == nil && _named == nil) || ![w isVisible] || [w isMiniaturized] || [self isHiddenOrHasHiddenAncestor]) return NO;
+  if (_named) return YES;
+  for (TRPaintMotion *m in _motions)
+    if ([m movesAt: clock] && ![m->view isHiddenOrHasHiddenAncestor]) return YES;
+  return NO;
+}
+
+/* Drawn while its window isn't up. GNUstep draws a window before it calls
+   it visible, and says nothing when it is; but one that's up draws what is
+   marked, and one that's away doesn't. So the box marks itself, once, for
+   after this draw: the draw that then comes is one that's seen. */
+- (void)tr_drawAgainWhenSeen
+{
+  if (_marksLater) return;
+  _marksLater = YES;
+  [self performSelector: @selector(tr_markAgain) withObject: nil afterDelay: 0
+                inModes: @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode ]];
+}
+- (void)tr_markAgain
+{
+  _marksLater = NO;
+  [self setNeedsDisplay: YES];
+}
+
+- (void)tr_stepPaintAt:(NSTimeInterval)clock everything:(BOOL)everything
+{
+  for (NSUInteger i = [_motions count]; i-- > 0;)
+    {
+      TRPaintMotion *m = _motions[i];
+      /* Beside a faster one, every other frame. */
+      double since = clock - m->stepped;
+      if (!everything && since >= 0 && since < 0.025 && ![m movesFastAt: clock] && [m movesAt: clock]) continue;
+      m->stepped = clock;
+      if (![self tr_step: m at: clock]) [_motions removeObjectAtIndex: i];
+    }
+  if ([_motions count] == 0) _motions = nil;
+}
+
+- (void)tr_startAnimationTimer
+{
+  if (_animationTimer == nil)
+    {
+      /* The ticker holds the box weakly; this box holds the ticker
+         through the timer's target slot (weak), so keep it here. */
+      _animationTicker = [TRAnimationTicker new];
+      _animationTicker->box = self;
+      _animationTimer = TRRearmTimerMake(_animationTicker, @selector(tick:), @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode ]);
+    }
+  /* One timer for the root, as fast as what moves most often needs. */
+  NSTimeInterval clock = TRAnimationNow();
+  BOOL fast = _animations != nil || _named != nil;
+  for (TRPaintMotion *m in _motions)
+    if (!fast && [m movesFastAt: clock] && ![m->view isHiddenOrHasHiddenAncestor]) fast = YES;
+  double every = fast ? 1.0 / 60 : 1.0 / 30;
+  if ([_animationTimer armed] && _animationInterval == every) return;
+  _animationInterval = every;
+  [_animationTimer repeatEvery: every];
+}
+
+/* The layout declarations two styles differ in. */
+static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
+{
+  NSMutableSet *x = [NSMutableSet setWithArray: [a.cssText componentsSeparatedByString: @"; "]];
+  NSSet *y = [NSSet setWithArray: [b.cssText componentsSeparatedByString: @"; "]];
+  NSMutableSet *both = [x mutableCopy], *names = [NSMutableSet set];
+  [both intersectSet: y];
+  [x unionSet: y];
+  [x minusSet: both];
+  for (NSString *decl in x)
+    {
+      NSRange colon = [decl rangeOfString: @":"];
+      NSString *n = colon.location == NSNotFound ? decl : [decl substringToIndex: colon.location];
+      if (TRMotionKindOf(n) == TRMotionLayout) [names addObject: n];
+    }
+  return names;
+}
+
+/* The animations v's style asks for: from when it's first on screen, or
+   shown again, until the style says otherwise or it's hidden. */
+- (void)tr_animate:(NSView *)v node:(TRNode *)n shown:(BOOL)shown clock:(NSTimeInterval)clock
+{
+  NSArray *items = shown ? TRAnimationItems(n.style.otherDeclarations) : nil;
+  TRPaintMotion *m = nil;
+  for (TRPaintMotion *k in _motions) if (k->view == v) { m = k; break; }
+  if (items == nil && m == nil) return;
+  if (m == nil)
+    {
+      m = [TRPaintMotion new];
+      m->view = v;
+      if (_motions == nil) _motions = [NSMutableArray array];
+      [_motions addObject: m];
+    }
+  [m animate: items at: clock still: [[self class] reducesMotion]];
+}
+
+/* v's style in effect against the one at the last layout: what its
+   transition says about the difference. */
+- (void)tr_settle:(NSView *)v node:(TRNode *)n holder:(TRBoxView *)holder animate:(BOOL)animate shown:(BOOL)shown appears:(BOOL)appears clock:(NSTimeInterval)clock
+{
+  TRStyle *now = n.style, *was = [holder->_shown objectForKey: v];
+  NSDictionary *d = now.otherDeclarations;
+  TRStyle *start = appears && animate ? TRStartingStyle(n) : nil;
+  if (start) { was = start; shown = YES; }
+  else if (was != nil && was.otherDeclarations == d) return;
+  if (holder->_shown == nil) holder->_shown = [NSMapTable weakToStrongObjectsMapTable];
+  NSArray *items = was != nil && animate && shown ? TRTransitionItemsOver(d, _given) : nil;
+  TRPaintMotion *m = nil;
+  for (TRPaintMotion *k in _motions) if (k->view == v) { m = k; break; }
+  if (items == nil && was != nil && animate && shown && [m movesGiven] && !TRTransitionIsNone(d))
+    [m from: was.otherDeclarations to: d given: nil at: clock];
+  else if (items == nil) [m stopTransitions];
+  else
+    {
+      if (m == nil)
+        {
+          m = [TRPaintMotion new];
+          m->view = v;
+          if (_motions == nil) _motions = [NSMutableArray array];
+          [_motions addObject: m];
+        }
+      [m from: was.otherDeclarations to: d given: _given at: clock];
+      if (start == nil) for (NSString *name in TRLayoutDifference(was, now))
+        {
+          TRTransitionItem *it = TRTransitionFor(items, name);
+          if (it == nil || it->duration <= 0 || it->duration + it->delay <= 0) continue;
+          if (_glide == nil || it->duration + it->delay > _glide->duration + _glide->delay) _glide = it;
+          if (_glideViews == nil) _glideViews = [NSHashTable weakObjectsHashTable];
+          [_glideViews addObject: v];
+        }
+    }
+  /* A copy shares nothing with a style set again in place; the
+     declarations it's told apart by are the style's own. */
+  TRStyle *keep = [now copy];
+  [keep tr_shareDeclarationsOf: now];
+  [holder->_shown setObject: keep forKey: v];
+}
+
+- (void)tr_settleChildren:(BOOL)animate appear:(BOOL)all visible:(BOOL)visible root:(TRBoxView *)root clock:(NSTimeInterval)clock
+{
+  for (TRNode *c in _node.children)
+    {
+      NSView *v = c.context;
+      if (v == nil) continue;
+      BOOL shows = !c.hidden && c.style.display != TRDisplayNone;
+      BOOL here = !all && ![v isHidden] && [_placed containsObject: v];
+      /* New in a box that's on screen, or shown again; with all in it. */
+      BOOL appears = shows && !here;
+      [root tr_animate: v node: c shown: visible && shows clock: clock];
+      [root tr_settle: v node: c holder: self animate: animate shown: here && shows appears: appears clock: clock];
+      if ([v isKindOfClass: [TRBoxView class]])
+        [(TRBoxView *)v tr_settleChildren: animate && shows appear: appears visible: visible && shows root: root clock: clock];
+    }
+}
+
+/* A row filled for another item isn't the one it was changing its mind:
+   it shows the item's looks at once. */
+- (void)tr_jumpNextTransitions { [self rootBox]->_jumpNext = YES; }
 
 - (void)animationTick
 {
+  [self tr_animationFrame];
+  if ([_animationTimer armed]) [self tr_startAnimationTimer];   /* at the pace of what's left */
+  [self tr_checkGiven: YES];
+}
+
+- (void)tr_animationFrame
+{
+  NSTimeInterval clock = TRAnimationNow();
+  if (_named && ![_named stepAt: clock]) _named = nil;
+  if (_motions) [self tr_stepPaintAt: clock everything: NO];
+  if (_animations == nil)
+    {
+      if (![self tr_paintMovesAt: clock])
+        {
+          [_animationTimer stop];
+          if (_motions && ![[self window] isVisible]) [self setNeedsDisplay: YES];   /* drawing starts it again */
+        }
+      return;
+    }
+  [self tr_stepFramesAt: clock];
+}
+
+/* The moving views' places at a time; the end of it, when that's over. */
+- (void)tr_stepFramesAt:(NSTimeInterval)clock
+{
   NSTimeInterval t = _animationDuration > 0
-    ? (TRAnimationNow() - _animationStart) / _animationDuration : 1;
+    ? (clock - _animationStart) / _animationDuration : 1;
   if (t >= 1) { [self finishLayoutAnimation]; return; }
   double k = TREase(t, _animationEasing);
   for (TRFrameAnimation *a in _animations)
@@ -2764,6 +3187,12 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
   [_wheelEndTimer invalidate];
   [_animationTimer invalidate];
   _animationTimer = nil;
+  /* Views that outlive this root are painted as their style says. */
+  for (TRPaintMotion *m in _motions)
+    {
+      NSView *v = m->view;
+      if (v != nil && v != self && [v isKindOfClass: [TRBoxView class]]) ((TRBoxView *)v)->_paint = nil;
+    }
   /* Nodes can outlive the box (a caller may hold _node): their measure
      blocks must not reach the views. */
   for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;
@@ -2788,7 +3217,7 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
   TRStyle *st = _node.style;
   if (!_opaqueKnown || _opaqueStyle != st)
     {
-      _opaque = TRStylePaintsOpaque(st);
+      _opaque = _paint == nil && TRStylePaintsOpaque(st);
       _opaqueStyle = st;
       _opaqueKnown = YES;
     }
@@ -2798,13 +3227,13 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
 /* The box's own style changed: what it paints, and maybe its opacity. */
 /* The colour a box is drawn over: the nearest opaque background behind
    it (a box's, a canvas's), else the window's. */
-static NSColor *TRColourBehind(NSView *v)
+NSColor *TRColourBehind(NSView *v)
 {
   for (NSView *a = [v superview]; a != nil; a = [a superview])
     {
       if ([a isKindOfClass: [TRBoxView class]])
         {
-          NSDictionary *d = ((TRBoxView *)a).node.style.otherDeclarations;
+          NSDictionary *d = [(TRBoxView *)a tr_paint];
           NSString *bg = d[@"background-color"] ?: d[@"background"];
           NSColor *c = bg ? TRColorFromCSS(bg) : nil;
           if (c && [c alphaComponent] >= 0.99) return c;
@@ -2823,7 +3252,7 @@ static NSInteger gTRVeils;   /* live veils: TRRefreshVeils walks nothing while t
 /* opacity on the box itself (since 0.14). */
 - (void)tr_applyBoxOpacity
 {
-  NSString *op = _node.style.otherDeclarations[@"opacity"];
+  NSString *op = [self tr_paint][@"opacity"];
   CGFloat o = op ? MAX(0, MIN(1, [op doubleValue])) : 1;
 #ifdef GNUSTEP
   TRBoxVeil *veil = _veil;
@@ -2844,17 +3273,13 @@ static NSInteger gTRVeils;   /* live veils: TRRefreshVeils walks nothing while t
   NSColor *behind = [TRColourBehind(self) colorUsingColorSpaceName: NSCalibratedRGBColorSpace] ?: [NSColor whiteColor];
   veil.colour = [NSColor colorWithCalibratedRed: [behind redComponent] green: [behind greenComponent]
                                            blue: [behind blueComponent] alpha: 1 - o];
-  veil.radius = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth([self bounds]), NSHeight([self bounds])) / 2);
+  veil.radius = MIN(MAX(0, [[self tr_paint][@"border-radius"] doubleValue]), MIN(NSWidth([self bounds]), NSHeight([self bounds])) / 2);
   [veil setNeedsDisplay: YES];
 #else
   if (fabs([self alphaValue] - o) > 0.001) [self setAlphaValue: o];
 #endif
 }
 
-/* Shadows that spill past their painter (see -tr_drawChildShadows). */
-static NSHashTable *gTRSpillingShadows;
-static BOOL TRHasShadow(TRBoxView *b);
-static void TRNoteShadowSpill(TRBoxView *k);
 static void TRNoteShadowSpills(TRBoxView *b);
 
 - (void)trellisStyleDidChange
@@ -2900,6 +3325,7 @@ static void TRNoteShadowSpills(TRBoxView *b);
 
 - (void)layoutTrellisIfNeeded
 {
+  TRTakePendingBindings();
   TRBoxView *root = [self rootBox];
   if (!root->_layoutScheduled) return;
   /* The performer would find nothing to do; take it off the run loop. */
@@ -2907,12 +3333,15 @@ static void TRNoteShadowSpills(TRBoxView *b);
   [root runScheduledLayout];
 }
 
+/* A style with transitions: its changes are taken up at the layout. */
+static BOOL TRMoves(TRStyle *st) { return gTRTransitionsSeen && (TRTransitionItems(st.otherDeclarations) != nil || st.otherDeclarations[@"animation-name"] != nil); }
+
 - (void)setStyle:(TRStyle *)style
 {
   NSString *before = [self layoutPending] ? nil : TRLayoutText(_node.style);
   _node.style = style;
   [self trellisStyleDidChange];
-  if (before == nil || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
+  if (before == nil || TRMoves(_node.style) || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
 }
 
 /* var() in a style set from code (0.14): resolved now against the token
@@ -2981,7 +3410,7 @@ static NSString *TRResolveCodeVars(NSString *decls)
   [self trellisStyleDidChange];
   /* A paint-only change (a background, a border colour) repaints the box
      without a layout. */
-  if (before == nil || _node->_conditions != nil || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
+  if (before == nil || _node->_conditions != nil || TRMoves(_node.style) || ![TRLayoutText(_node.style) isEqualToString: before]) [self scheduleLayout];
   return ok;
 }
 
@@ -3022,6 +3451,14 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
 - (void)willRemoveSubview:(NSView *)view
 {
   TRViewTreeChangedAt(self);
+  if ([view conformsToProtocol: @protocol(TRUnmanagedSubview)])
+    {
+      /* Never laid out, so nothing to lay out again: an opacity that got
+         to 1 on its way took its veil off, and the layout for that cut
+         short what else was moving. */
+      [super willRemoveSubview: view];
+      return;
+    }
   /* A keyed child leaving: a newcomer with its data-key, in the next
      frame pass, moves from here (an app rebuilding its children). */
   NSString *key = [view tr_dataValueForName: @"key"];
@@ -3036,6 +3473,33 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
   TRTextMeasureCache *tc = [_textCaches objectForKey: view];
   if (tc != nil) { tc->_view = nil; [_textCaches removeObjectForKey: view]; }
   [super willRemoveSubview: view];
+  [self scheduleLayout];
+}
+
+static NSInteger TRBoxOrder(id a, id b, void *order)
+{
+  NSUInteger i = [(__bridge NSArray *)order indexOfObjectIdenticalTo: a], j = [(__bridge NSArray *)order indexOfObjectIdenticalTo: b];
+  return i < j ? NSOrderedAscending : (i > j ? NSOrderedDescending : NSOrderedSame);
+}
+
+/* The same subviews in another order, none of them taken out (each keeps
+   the keyboard, its typed text and its node). */
+- (void)tr_orderSubviews:(NSArray<NSView *> *)order
+{
+  [self sortSubviewsUsingFunction: TRBoxOrder context: (__bridge void *)order];
+  NSUInteger at = 0;
+  for (NSView *v in order)
+    {
+      TRNode *n = [self nodeForSubview: v];
+      if (n == nil) continue;
+      if (_node.children[at] != n)
+        {
+          [_node removeChild: n];
+          [_node insertChild: n atIndex: at];
+        }
+      at++;
+    }
+  [self setNeedsDisplay: YES];
   [self scheduleLayout];
 }
 
@@ -3156,9 +3620,7 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
 
 - (TRNode *)nodeForSubview:(NSView *)view
 {
-  for (TRNode *c in _node.children)
-    if (c.context == view) return c;
-  return nil;
+  return view ? [_node tr_childWithContext: view near: &_nodeAt] : nil;
 }
 
 - (void)setHidden:(BOOL)hidden forSubview:(NSView *)view
@@ -3191,7 +3653,7 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
   TRNoteTextStyle(self, view, n.style);
   TRSyncScrollMeasure(n, view);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
-  if (before == nil || n->_conditions != nil || ![TRLayoutText(n.style) isEqualToString: before])
+  if (before == nil || n->_conditions != nil || TRMoves(n.style) || ![TRLayoutText(n.style) isEqualToString: before])
     {
       [_signatures removeObjectForKey: view];
       [self scheduleLayout];
@@ -3490,8 +3952,11 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       return;
     }
   TRCheckMainThread("-layoutTrellis");
+  TRTakePendingBindings();
   TR_TRACE_BEGIN("Layout", trace);
-  [self layoutRoot];
+  gTRLayoutDepth++;
+  @try { [self layoutRoot]; }
+  @finally { gTRLayoutDepth--; }
   TRNoteShadowSpills(self);
   TR_TRACE_END("Layout", trace);
 }
@@ -3514,11 +3979,18 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
 {
   _layoutScheduled = NO;
   _lastLayoutTime = TRMonotonicNow();
-  BOOL animate = _animateNextLayout && ![[self class] reducesMotion] && [self window] != nil
+  /* A <scroll>'s content is a root of its own, laid out from inside the
+     layout of the one around it: it animates when that one does. */
+  NSMutableArray *around = gTRCollecting;
+  TRGivenMotion *run = gTRGiven != nil && gTRGiven->top == TRTopRoot(self) ? gTRGiven : nil;
+  _given = run ? run->item : nil;
+  BOOL animate = (_animateNextLayout || around != nil || run != nil) && ![[self class] reducesMotion] && [self window] != nil
                  && ![self inLiveResize];
   _animateNextLayout = NO;
   double stateTransition = animate && _stateTransition > 0 ? _stateTransition : -1;
   _stateTransition = 0;
+  BOOL jump = _jumpNext;
+  _jumpNext = NO;
   [self refreshSignatures];
   /* A window sized by its content (a shown <dialog>) gets to fit it
      first: content that grew or shrank resizes the window, and this
@@ -3528,18 +4000,44 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
     [(id<TRContentSizedWindow>)fw trellisFitContentBox: self];
   NSSize sz = [self bounds].size;
   [_node layoutWithAvailableSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
+  /* CSS transitions: what changed in each style since the last layout. */
+  _glide = animate && _given && _given->duration + _given->delay > 0 ? _given : nil;
+  _glideViews = nil;
+  if (gTRTransitionsSeen)
+    {
+      NSTimeInterval clock = TRAnimationNow();
+      /* In any layout, an app's own included; only a glide has to know
+         that it isn't a resize. */
+      BOOL may = !jump && _onScreen && [self window] != nil && ![[self class] reducesMotion];
+      [self tr_settle: self node: _node holder: self animate: may shown: YES appears: NO clock: clock];
+      BOOL seen = [self window] != nil;
+      [self tr_animate: self node: _node shown: seen clock: clock];
+      [self tr_settleChildren: may appear: NO visible: seen root: self clock: clock];
+    }
+  _onScreen = [self window] != nil;
   /* A running animation ends where it was heading before the new frames
      go in; an animated layout then starts from the views' current frames. */
   NSMutableDictionary *current = nil;
-  if ([_animationTimer armed])
+  double turnedPart = 1;
+  /* What was moving, to go on if this layout moves nothing. */
+  NSMutableArray<TRFrameAnimation *> *going = _animations;
+  NSTimeInterval goingStart = _animationStart;
+  BOOL goingGiven = _givenGlide;
+  NSMapTable *began = _glideFrom, *heading = nil;   /* where a glide this one takes over from began, and was going */
+  if (_animations != nil)
     {
+      double k = _animationDuration > 0 ? TREase((TRAnimationNow() - _animationStart) / _animationDuration, _animationEasing) : 1;
+      turnedPart = MAX(0, MIN(1, fabs(k * _glidePart + (1 - _glidePart))));
       if (animate)
         {
           current = [NSMutableDictionary dictionary];
+          if (_glideFrom) heading = [NSMapTable weakToStrongObjectsMapTable];
           for (TRFrameAnimation *a in _animations)
             {
               NSView *v = a->view;
-              if (v) current[[NSValue valueWithNonretainedObject: v]] = [NSValue valueWithRect: [v frame]];
+              if (v == nil) continue;
+              current[[NSValue valueWithNonretainedObject: v]] = [NSValue valueWithRect: [v frame]];
+              if (_glideFrom) [heading setObject: [NSValue valueWithRect: a->to] forKey: v];
             }
         }
       [self finishLayoutAnimation];
@@ -3550,7 +4048,6 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   if (animate)
     {
       collected = [NSMutableArray array];
-      gTRCollecting = collected;
     }
   /* Focus inside a view this layout hides moves to the next view in the
      loop as it stood before (or to the window when none is left). */
@@ -3565,10 +4062,32 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
     }
   {
     TR_TRACE_BEGIN("Apply", applyTrace);
-    [self applyFramesInheriting: stateTransition easing: 0];
+    gTRCollecting = collected;
+    @try { [self applyFramesInheriting: stateTransition easing: 0]; }
+    @finally { gTRCollecting = around; }
     TR_TRACE_END("Apply", applyTrace);
   }
-  gTRCollecting = nil;
+  if (going != nil && [self window] != nil && [collected count] == 0)
+    {
+      BOOL same = YES;
+      NSMutableArray *left = [NSMutableArray array];
+      for (TRFrameAnimation *a in going)
+        {
+          NSView *v = a->view;
+          if (v == nil || [v window] != [self window]) continue;   /* it left */
+          if ([v isHidden] || !NSEqualRects([v frame], a->to)) { same = NO; break; }
+          [left addObject: a];
+        }
+      if (same && [left count])
+        {
+          _animations = left;
+          _animationStart = goingStart;
+          _givenGlide = goingGiven;
+          _glideFrom = began;
+          [self tr_stepFramesAt: TRAnimationNow()];
+          [self tr_startAnimationTimer];
+        }
+    }
   if ([collected count])
     {
       double duration;
@@ -3576,29 +4095,61 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       for (TRFrameAnimation *a in collected)
         {
           NSValue *cur = current[[NSValue valueWithNonretainedObject: a->view]];
+          NSView *av = a->view;
+          NSValue *way = av ? [heading objectForKey: av] : nil;
+          a->came = way ? [way rectValue] : a->from;
           if (cur) a->from = [cur rectValue];
         }
       /* The longest duration among the moving views' boxes. */
       duration = _collectedDuration;
       easing = _collectedEasing;
+      double delay = 0;
+      _glidePart = 1;
+      if (_glide)
+        {
+          /* `transition` on a width, a margin...: its own time and curve,
+             for all that moves with it. Turned back halfway, it takes as
+             much of its time as it had come of the way. */
+          BOOL turned = began != nil;
+          for (TRFrameAnimation *a in collected)
+            {
+              NSValue *was = a->view ? [began objectForKey: a->view] : nil;
+              if (was == nil || !NSEqualRects([was rectValue], a->to)) { turned = NO; break; }
+            }
+          if (turned) _glidePart = turnedPart;
+          duration = _glide->duration * _glidePart;
+          delay = _glide->delay < 0 ? _glide->delay * _glidePart : _glide->delay;
+          easing = TREasingOf(_glide->timing);
+          _glideFrom = [NSMapTable weakToStrongObjectsMapTable];
+          for (TRFrameAnimation *a in collected)
+            if (a->view) [_glideFrom setObject: [NSValue valueWithRect: turned ? a->came : a->from] forKey: a->view];
+        }
       _animations = collected;
+      _givenGlide = _given != nil && _glide != nil;
       _animationDuration = duration;
       _animationEasing = easing;
-      _animationStart = TRAnimationNow();
+      _animationStart = TRAnimationNow() + delay;
       for (TRFrameAnimation *a in collected)
         {
           NSView *v = a->view;
           if (v) [v setFrame: a->from];
         }
-      if (_animationTimer == nil)
-        {
-          /* The ticker holds the box weakly; this box holds the ticker
-             through the timer's target slot (weak), so keep it here. */
-          _animationTicker = [TRAnimationTicker new];
-          _animationTicker->box = self;
-          _animationTimer = TRRearmTimerMake(_animationTicker, @selector(tick:), @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode ]);
-        }
-      [_animationTimer repeatEvery: 1.0 / 60];
+      [self tr_startAnimationTimer];
+    }
+  _glide = nil;
+  _glideViews = nil;
+  if (_motions)
+    {
+      [self tr_stepPaintAt: TRAnimationNow() everything: YES];
+      if ([self tr_paintMovesAt: TRAnimationNow()]) [self tr_startAnimationTimer];
+      else if (_animations == nil) [_animationTimer stop];
+    }
+  _given = nil;
+  if (run == nil) [self tr_checkGiven: NO];
+  else if ([self tr_movesGiven])
+    {
+      _givenRun = run;
+      [run->moving addObject: self];
     }
   if (_keyLoopDirty)
     {
@@ -3837,6 +4388,8 @@ void TRRefreshVeils(NSView *v)
   if ([self window] != nil && _colourGeneration != gTRColourGeneration) TRRefreshColours(self);
   if ([self window] != nil) TRRefreshVeils(self);
   if ([self window] != nil) [self tr_syncDefaultButton];
+  if ([self window] == nil) { [_named stop]; _named = nil; [_givenRun left: self there: NO]; }
+  if ([self window] != nil && gTRTransitionsSeen && ![self isNestedBox]) [self scheduleLayout];   /* its animations start */
 #ifdef GNUSTEP
   if (_tracksStates) [self tr_updateHoverTracking];
 #endif
@@ -4029,7 +4582,9 @@ static NSUInteger gTRAppliedStamp = 0;
               NSValue *was = key ? _departedKeyedFrames[key] : nil;
               if (was) { old = [was rectValue]; fromKey = YES; }
             }
-          if (gTRCollecting && transition > 0 && (wasShown || fromKey) && !NSEqualRects(old, nf))
+          TRBoxView *glider = gTRCollecting && gTRTransitionsSeen ? [self rootBox] : nil;
+          BOOL glides = glider != nil && glider->_glide != nil && !(glider->_given && TRTransitionIsNone(st.otherDeclarations)) && (transition != 0 || [glider->_glideViews containsObject: v]);
+          if (gTRCollecting && (transition > 0 || glides) && (wasShown || fromKey) && !NSEqualRects(old, nf))
             {
               TRFrameAnimation *a = [TRFrameAnimation new];
               a->view = v;
@@ -4174,26 +4729,51 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 #endif
 }
 
+#ifdef GNUSTEP
+- (void)displayRectIgnoringOpacity:(NSRect)r inContext:(NSGraphicsContext *)ctx
+{
+  TRLayOutPendingBindings(self);
+  gTRDrawDepth++;
+  @try { [super displayRectIgnoringOpacity: r inContext: ctx]; }
+  @finally { gTRDrawDepth--; }
+}
+
+/* GNUstep's copies what the window shows, without drawing. */
+- (void)cacheDisplayInRect:(NSRect)r toBitmapImageRep:(NSBitmapImageRep *)rep
+{
+  if (gTRDrawDepth == 0 && gTRLayoutDepth == 0 && TRBindingPending())
+    {
+      TRLayOutPendingBindings(self);
+      [self displayIfNeeded];
+    }
+  [super cacheDisplayInRect: r toBitmapImageRep: rep];
+}
+#endif
+
 - (void)displayIfNeeded
 {
+  TRLayOutPendingBindings(self);
   if (_layoutDeferred && ![self isNestedBox]) return;
   [super displayIfNeeded];
 }
 
 - (void)displayIfNeededInRect:(NSRect)r
 {
+  TRLayOutPendingBindings(self);
   if (_layoutDeferred && ![self isNestedBox]) return;
   [super displayIfNeededInRect: r];
 }
 
 - (void)displayIfNeededInRectIgnoringOpacity:(NSRect)r
 {
+  TRLayOutPendingBindings(self);
   if (_layoutDeferred && ![self isNestedBox]) return;
   [super displayIfNeededInRectIgnoringOpacity: r];
 }
 
 - (void)displayIfNeededIgnoringOpacity
 {
+  TRLayOutPendingBindings(self);
   if (_layoutDeferred && ![self isNestedBox]) return;
   [super displayIfNeededIgnoringOpacity];
 }
@@ -4203,6 +4783,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 {
   /* A draw that comes anyway (Cocoa's display cycle, -display) lays out
      first. */
+  if (![self isNestedBox]) TRLayOutPendingBindings(self);
   if (_layoutScheduled && ![self isNestedBox]) [self layoutTrellisIfNeeded];
   [super viewWillDraw];
 }
@@ -4573,7 +5154,7 @@ static void TRPaintShadow(NSView *in, TRBoxView *k, NSRect skip)
 {
   {
     {
-      NSDictionary *d = k.node.style.otherDeclarations;
+      NSDictionary *d = [k tr_paint];
       NSString *sv = d[@"box-shadow"];
       if ([[sv lowercaseString] isEqualToString: @"none"]) return;
       NSRect f = TRRectInView(in, k);
@@ -4681,6 +5262,11 @@ static void TRPaintShadow(NSView *in, TRBoxView *k, NSRect skip)
 
 - (void)drawRect:(NSRect)dirty
 {
+  if (_motions != nil && ![_animationTimer armed])
+    {
+      if ([self tr_paintMovesAt: TRAnimationNow()]) [self tr_startAnimationTimer];   /* seen again */
+      else if (![[self window] isVisible] || [[self window] isMiniaturized]) [self tr_drawAgainWhenSeen];
+    }
   if (_node.style.display == TRDisplayContents) return;   /* no box to draw */
   TR_TRACE_BEGIN("Draw", trace);
   [self drawBoxInRect: dirty];
@@ -4739,7 +5325,7 @@ static NSColor *TRPaintColor(NSString *css)
   if (c == nil) return;
   if (opacity < 1) c = [c colorWithAlphaComponent: [c alphaComponent] * opacity];
   NSRect b = [self bounds];
-  CGFloat r = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
+  CGFloat r = MIN(MAX(0, [[self tr_paint][@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
   [NSGraphicsContext saveGraphicsState];
   [(r > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r] : [NSBezierPath bezierPathWithRect: b]) addClip];
   NSBezierPath *stripes = [NSBezierPath bezierPath];
@@ -4795,7 +5381,7 @@ static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
   CGFloat a = 0.45 * (0.5 - 0.5 * cos(2 * M_PI * phase));
   if (c == nil || a < 0.01) return;
   NSRect b = [self bounds];
-  CGFloat r = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
+  CGFloat r = MIN(MAX(0, [[self tr_paint][@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
   [[c colorWithAlphaComponent: [c alphaComponent] * a] set];
   [(r > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r] : [NSBezierPath bezierPathWithRect: b]) fill];
 }
@@ -4826,7 +5412,7 @@ static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
   NSColor *c = TRPaintColor(css);
   if (c == nil) return;
   NSRect b = [self bounds];
-  CGFloat r = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
+  CGFloat r = MIN(MAX(0, [[self tr_paint][@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
   [c set];
   if (r > 0) [[NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r] fill];
   else [[NSBezierPath bezierPathWithRect: b] fill];   /* source-over, both kits */
@@ -4839,28 +5425,10 @@ static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
    clipped to it. */
 - (void)tr_drawOutline
 {
-  NSDictionary *d = _node.style.otherDeclarations;
-  NSString *shorthand = d[@"outline"];
-  if (shorthand == nil && d[@"outline-style"] == nil && d[@"outline-width"] == nil && d[@"outline-color"] == nil) return;
-  CGFloat width = 3;   /* CSS's medium */
-  NSString *style = @"none", *colour = nil;
-  for (NSString *w in [[shorthand ?: @"" stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]
-                        componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]])
-    {
-      if ([w length] == 0) continue;
-      NSString *l = [w lowercaseString];
-      if ([@[ @"none", @"hidden", @"solid", @"dashed", @"dotted", @"double", @"auto" ] containsObject: l]) style = l;
-      else if ([l hasSuffix: @"px"] || ([l doubleValue] > 0 && [l rangeOfCharacterFromSet: [NSCharacterSet letterCharacterSet]].location == NSNotFound))
-        width = [l doubleValue];
-      else if ([l isEqualToString: @"thin"]) width = 1;
-      else if ([l isEqualToString: @"medium"]) width = 3;
-      else if ([l isEqualToString: @"thick"]) width = 5;
-      else colour = colour ? [colour stringByAppendingFormat: @" %@", w] : w;
-    }
-  if (d[@"outline-style"]) style = [d[@"outline-style"] lowercaseString];
-  if (d[@"outline-width"]) width = [d[@"outline-width"] doubleValue];
-  if (d[@"outline-color"]) colour = d[@"outline-color"];
-  if ([style isEqualToString: @"none"] || [style isEqualToString: @"hidden"] || width <= 0) return;
+  NSDictionary *d = [self tr_paint];
+  CGFloat width = 0;
+  NSString *colour = nil;
+  if (!TROutlineOf(d, &width, &colour)) return;
   NSColor *c = colour ? TRColorFromCSS(colour) : (d[@"color"] ? TRColorFromCSS(d[@"color"]) : [NSColor controlTextColor]);
   if (c == nil) return;
   CGFloat offset = [d[@"outline-offset"] doubleValue];
@@ -4983,7 +5551,7 @@ static NSInteger TRCompareByMinX(id x, id y, void *ctx)
 
 - (void)drawBoxInRect:(NSRect)dirty
 {
-  NSDictionary *d = _node.style.otherDeclarations;
+  NSDictionary *d = [self tr_paint];
   NSString *bg = d[@"background-color"] ?: d[@"background"];
   NSString *bc = d[@"border-color"];
   CGFloat bw = [_node layoutBorderForEdge: TREdgeTop];
@@ -5149,6 +5717,29 @@ static char kTRRightToLeftKey;
 - (void)tr_setControlsEnabled:(BOOL)enabled { TRSetEnabledImpl(self, enabled); }
 - (void)tr_applyLeafStyle:(NSString *)declarations { TRApplyLeafStyleImpl(self, declarations); }
 @end
+
+@implementation TRGivenMotion
+- (void)left:(TRBoxView *)root there:(BOOL)there
+{
+  __attribute__((objc_precise_lifetime)) TRGivenMotion *me = self;
+  [moving removeObject: root];
+  [root tr_leaveGiven: self];
+  if (!there) cut = YES;
+  if ([[moving allObjects] count] == 0) [self over: !cut];
+}
+/* The completions are called from the run loop: never inside the call
+   that began or ended it. */
+- (void)over:(BOOL)finished
+{
+  __attribute__((objc_precise_lifetime)) TRGivenMotion *me = self;   /* the roots let go of it here */
+  for (TRBoxView *r in [moving allObjects]) [r tr_leaveGiven: self];
+  [moving removeAllObjects];
+  NSArray *calls = done;
+  done = nil;
+  if ([calls count]) dispatch_async(dispatch_get_main_queue(), ^{ for (void (^c)(BOOL) in calls) c(finished); });
+}
+@end
+
 
 /* The functions before 0.12 (deprecated; the category above replaces them). */
 void TRSetEnabled(NSView *view, BOOL enabled) { TRSetEnabledImpl(view, enabled); }

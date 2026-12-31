@@ -1,0 +1,2 @@
+<!-- expect: warning [transition] <box> transition: font-size changes at once -->
+<column><box style="transition: opacity 150ms, font-size 1s; height: 10px"/></column>

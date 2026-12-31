@@ -4,6 +4,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRMotion.h"
 #import "TRMarkup.h"
 #import "TRMarkup+Internal.h"
 #import "TRStyle.h"
@@ -36,6 +37,8 @@ NSString *const TRMarkupErrorKindKey = @"kind";
   TRMarkupElement *_source;     /* a copy's element: the parsed one it copies */
   NSMutableDictionary *_cascades; /* a parsed element's declarations for its copies, by their style key, */
   NSDictionary *_cascadeTokens;   /* ...under these built-in tokens */
+  NSArray *_live;               /* with <if>/<each> in it: the elements of the views its box has now */
+  TRMarkupElement *_shared;     /* one view's own copy of a template's element: the shared one */
 }
 @end
 
@@ -205,13 +208,29 @@ static BOOL TRNthMatches(NSInteger a, NSInteger b, NSInteger pos)
 
 static BOOL TRCompoundMatches(TRCompound *c, TRMarkupElement *e);
 
+/* <if>, <else> and <each> (0.15) have no box: to selectors their content
+   is directly in the element around them. */
+BOOL TRIsRegionName(NSString *n)
+{
+  return [n isEqualToString: @"if"] || [n isEqualToString: @"each"] || [n isEqualToString: @"else"];
+}
+
+static TRMarkupElement *TRStyleParent(TRMarkupElement *e)
+{
+  TRMarkupElement *p = e->_parent;
+  while (p != nil && TRIsRegionName(p->_name)) p = p->_parent;
+  return p;
+}
+
 static BOOL TRPseudoMatches(TRPseudo *p, TRMarkupElement *e)
 {
   if (p->kind == TRPseudoNot) return !TRCompoundMatches(p->negated, e);
   /* The root element is the only child of nothing, unless it's a body
      root in a slot: then it counts as its use site among the slot's. */
-  NSArray *sibs = e->_parent ? e->_parent->_children : @[e];
-  TRMarkupElement *me = e;
+  TRMarkupElement *up = TRStyleParent(e);
+  NSArray *sibs = up ? (up->_live ?: up->_children) : @[e];
+  TRMarkupElement *me = e->_shared ?: e;
+  if (up != nil && up->_live != nil && [up->_live indexOfObjectIdenticalTo: e] != NSNotFound) me = e;
   if (e->_parent == nil && e->_hostSiblings != nil && e->_hostUse != nil)
     {
       sibs = e->_hostSiblings;
@@ -224,6 +243,7 @@ static BOOL TRPseudoMatches(TRPseudo *p, TRMarkupElement *e)
   for (TRMarkupElement *s in sibs)
     {
       if (s == me) { seen = YES; continue; }
+      if (up != nil && up->_live == nil && TRIsRegionName(s->_name)) continue;   /* nothing built yet */
       if (ofType && ![s->_name isEqualToString: me->_name]) continue;
       if (seen) after++; else before++;
     }
@@ -286,16 +306,44 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   TRCompound *c = compounds[idx];
   if (!TRCompoundMatches(c, e)) return NO;
   if (idx == 0) return YES;
-  TRMarkupElement *up = e->_parent ?: e->_host;
+  TRMarkupElement *up = TRStyleParent(e) ?: e->_host;
   if (c->child)
     return up != nil && TRMatchFrom(compounds, idx - 1, up);
-  for (TRMarkupElement *p = up; p != nil; p = p->_parent ?: p->_host)
+  for (TRMarkupElement *p = up; p != nil; p = TRStyleParent(p) ?: p->_host)
     if (TRMatchFrom(compounds, idx - 1, p)) return YES;
   return NO;
 }
 
 @implementation TRMarkupElement (TRInternalClasses)
 - (BOOL)tr_isCopy { return _source != nil; }
+- (TRMarkupElement *)tr_shared { return _shared; }
+- (BOOL)tr_isInTemplate
+{
+  for (TRMarkupElement *p = self; p != nil; p = p->_parent)
+    if ([p->_name isEqualToString: @"template"] || (p != self && [p->_name isEqualToString: @"each"])) return YES;
+  return NO;
+}
+- (NSArray *)tr_liveChildren { return _live; }
+- (void)tr_setLiveChildren:(NSArray *)elements { _live = [elements copy]; }
+- (TRMarkupElement *)tr_styleParent { return TRStyleParent(self); }
+- (TRMarkupElement *)tr_copyForOneView
+{
+  TRMarkupElement *c = [TRMarkupElement new];
+  c->_shared = _shared ?: self;
+  c->_name = _name;
+  [c->_attributes setDictionary: _attributes];
+  [c->_attributeOrder setArray: _attributeOrder];
+  c->_parent = _parent;
+  c->_host = _host;
+  c->_hostSiblings = _hostSiblings;
+  c->_hostUse = _hostUse;
+  [c->_children setArray: _children];
+  [c->_content setArray: _content];
+  [c->_text setString: _text];
+  c->_line = _line;
+  c->_column = _column;
+  return c;
+}
 - (void)tr_setClassAttribute:(NSString *)value
 {
   if (value) _attributes[@"class"] = [value copy];
@@ -325,6 +373,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSMapTable *_customCache;        /* element -> resolved custom properties */
   NSMapTable *_boundProperties;    /* element -> its bind-var= values now (0.15) */
   NSUInteger _styleGeneration;     /* goes up when styles compiled from it are out of date */
+  int _hasRegions;                 /* 1 no, 2 yes, 0 not looked yet */
   NSDictionary *_customCacheTokens;   /* ...made under these built-in tokens */
   NSString *_cascadeKey;           /* a copy: its values in the attributes styles read (nil: not shared) */
   /* Rules by their rightmost compound's id, first class or type, so an
@@ -333,6 +382,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSMutableDictionary<NSString *, NSMutableArray *> *_rulesById, *_rulesByClass, *_rulesByType;
   NSMutableArray *_rulesAnywhere;
   NSUInteger _indexedRuleCount;
+  NSMutableDictionary<NSString *, NSArray *> *_keyframes;   /* name -> @[ text, offset in the stylesheet, line ] */
   BOOL _parseDefaults;                 /* inside @layer defaults while parsing */
 }
 @end
@@ -416,6 +466,43 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
     }
   return out;
 }
+
+/* An element's custom properties with its bind-var= values over them. A
+   copy per element was a third of the load of a page of bound views: a
+   theme has over a hundred tokens. */
+@interface TRPropertiesOver : NSDictionary
+{
+  NSDictionary *_over, *_base;
+  NSArray *_keys;
+}
+- (instancetype)initWithValues:(NSDictionary *)over base:(NSDictionary *)base;
+@end
+
+@implementation TRPropertiesOver
+- (instancetype)initWithValues:(NSDictionary *)over base:(NSDictionary *)base
+{
+  if ((self = [super init]) != nil)
+    {
+      _over = [over copy];
+      _base = base;   /* a cached one: never changed */
+    }
+  return self;
+}
+- (NSArray *)tr_keys
+{
+  if (_keys == nil)
+    {
+      NSMutableArray *k = [[_base allKeys] mutableCopy];
+      for (NSString *n in _over) if (_base[n] == nil) [k addObject: n];
+      _keys = k;
+    }
+  return _keys;
+}
+- (NSUInteger)count { return [[self tr_keys] count]; }
+- (id)objectForKey:(id)k { return [_over objectForKey: k] ?: [_base objectForKey: k]; }
+- (NSEnumerator *)keyEnumerator { return [[self tr_keys] objectEnumerator]; }
+- (id)copyWithZone:(NSZone *)z { (void)z; return self; }
+@end
 
 @implementation TRMarkupDocument
 
@@ -613,13 +700,9 @@ static NSSet<NSString *> *gThemeTokenNames;
           }
     }
   /* bind-var= (0.15) comes last, as style= would. */
-  NSDictionary *bound = [_boundProperties objectForKey: e];
-  if ([bound count])
-    {
-      if (vars == nil) vars = [inherited mutableCopy];
-      [vars addEntriesFromDictionary: bound];
-    }
+  NSDictionary *bound = [_boundProperties objectForKey: e->_shared ?: e];
   NSDictionary *result = vars ? (NSDictionary *)vars : inherited;
+  if ([bound count]) result = [[TRPropertiesOver alloc] initWithValues: bound base: result];
   [_customCache setObject: result forKey: e];
   return result;
 }
@@ -1009,6 +1092,43 @@ BOOL TRIsBindingPath(NSString *text)
   return YES;
 }
 
+NSString *TRRegionProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *n = e.name;
+  NSSet *takes = [n isEqualToString: @"if"] ? [NSSet setWithObject: @"test"]
+    : ([n isEqualToString: @"each"] ? [NSSet setWithObjects: @"items", @"key", nil] : [NSSet set]);
+  for (NSString *k in e.attributeOrder)
+    if (![takes containsObject: k])
+      return [NSString stringWithFormat: @"<%@> has no box and doesn't take %@=; put it on what's inside", n, k];
+  NSArray *in = @[ @"column", @"row", @"box", @"scroll", @"popover", @"preview", @"if", @"else", @"each" ];
+  if (e.parent == nil || ![in containsObject: e.parent.name])
+    return [NSString stringWithFormat: @"<%@> goes directly in a <column>, <row>, <box>, <scroll>, <popover> or <preview>, "
+                                       @"or in another <if>, <else> or <each>", n];
+  if ([e.children count] == 0) return [NSString stringWithFormat: @"<%@> is empty", n];
+  if ([[[e text] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length])
+    return [NSString stringWithFormat: @"text directly in <%@>; put it in a <label>", n];
+  if ([n isEqualToString: @"if"] && (a[@"test"] == nil || !TRIsBindingPath(a[@"test"]))) return @"<if> needs test=\"key.path\" (or \"!key.path\")";
+  if ([n isEqualToString: @"each"])
+    {
+      if (a[@"items"] == nil || !TRIsBindingPath(a[@"items"]) || [a[@"items"] hasPrefix: @"!"]) return @"<each> needs items=\"key.path\"";
+      if (a[@"key"] && (!TRIsBindingPath(a[@"key"]) || [a[@"key"] hasPrefix: @"!"]))
+        return [NSString stringWithFormat: @"key=\"%@\" isn't a key path", a[@"key"]];
+    }
+  if ([n isEqualToString: @"else"])
+    {
+      TRMarkupElement *before = nil;
+      for (id c in e.parent->_content)
+        {
+          if (c == e) break;
+          if ([c isKindOfClass: [TRMarkupElement class]]) before = c;
+          else if ([[c stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length]) before = nil;
+        }
+      if (![before.name isEqualToString: @"if"]) return @"<else> goes right after an <if>";
+    }
+  return nil;
+}
+
 NSString *TRBindValueProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
@@ -1204,7 +1324,78 @@ static TRCompound *TRParseCompound(NSString *tok, NSUInteger *a, NSUInteger *b, 
    screen's load time (fun-themes' allocation trace). Rules are read-only
    once made; each document gets its own copies with its own order and
    line numbers. */
-static NSCache *gTRParsedCSS;
+static NSCache *gTRParsedCSS, *gTRParsedFrames;   /* text -> its rules; its @keyframes */
+
+/* The last @keyframes of a name counts. */
+- (void)tr_addKeyframes:(NSDictionary *)frames
+{
+  if ([frames count] == 0) return;
+  if (_keyframes == nil) _keyframes = [NSMutableDictionary dictionary];
+  [_keyframes addEntriesFromDictionary: frames];
+}
+
+/* @keyframes name { from { ... } 40%, 60% { ... } to { ... } } (0.16). */
+- (BOOL)tr_parseKeyframes:(NSString *)name body:(NSString *)body offset:(NSUInteger)offset at:(NSUInteger)at
+{
+  NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  if ([TRAnimationNames(@{ @"animation-name": name }) count] != 1 || !TRAnimationValueIsValid(@"animation-name", name))
+    return [self failAt: at message: @"@keyframes needs a name, not '%@'", name];
+  NSMutableArray *steps = [NSMutableArray array];
+  NSUInteger i = 0, n = [body length];
+  while (i < n)
+    {
+      while (i < n && [ws characterIsMember: [body characterAtIndex: i]]) i++;
+      if (i + 1 < n && [body characterAtIndex: i] == '/' && [body characterAtIndex: i + 1] == '*')
+        {
+          NSRange e = [body rangeOfString: @"*/" options: 0 range: NSMakeRange(i + 2, n - i - 2)];
+          if (e.location == NSNotFound) return [self failAt: offset + i message: @"unterminated CSS comment"];
+          i = NSMaxRange(e);
+          continue;
+        }
+      if (i >= n) break;
+      NSRange open = [body rangeOfString: @"{" options: 0 range: NSMakeRange(i, n - i)];
+      NSRange close = open.location == NSNotFound ? open : [body rangeOfString: @"}" options: 0 range: NSMakeRange(open.location, n - open.location)];
+      if (close.location == NSNotFound) return [self failAt: offset + i message: @"in @keyframes %@: expected '{ ... }'", name];
+      NSString *decls = [[body substringWithRange: NSMakeRange(NSMaxRange(open), close.location - NSMaxRange(open))] stringByTrimmingCharactersInSet: ws];
+      NSMutableArray *plain = [NSMutableArray array];
+      for (NSArray *pair in TRSplitDeclarations(decls))
+        if (!([pair count] > 1 && [pair[1] rangeOfString: @"var("].location != NSNotFound)) [plain addObject: pair];
+      NSError *err = nil;
+      if ([TRStyle styleWithDeclarations: TRJoinDeclarations(plain) error: &err] == nil)
+        return [self failAt: offset + i message: @"in @keyframes %@: %@", name, [err localizedDescription]];
+      for (NSString *piece in [[body substringWithRange: NSMakeRange(i, open.location - i)] componentsSeparatedByString: @","])
+        {
+          NSString *k = [[piece stringByTrimmingCharactersInSet: ws] lowercaseString];
+          NSScanner *sc = [NSScanner scannerWithString: k];
+          double d = 0;
+          if ([k isEqualToString: @"from"]) d = 0;
+          else if ([k isEqualToString: @"to"]) d = 100;
+          else if (![sc scanDouble: &d] || ![sc scanString: @"%" intoString: NULL] || ![sc isAtEnd] || d < 0 || d > 100)
+            return [self failAt: offset + i message: @"in @keyframes %@: '%@' isn't from, to or a percentage from 0%% to 100%%", name, k];
+          [steps addObject: @[ @(d / 100), decls ]];
+        }
+      i = NSMaxRange(close);
+    }
+  if ([steps count] == 0) return [self failAt: at message: @"@keyframes %@ is empty", name];
+  NSUInteger l, cc;
+  [self lineCol: at line: &l col: &cc];
+  [self tr_addKeyframes: @{ name: @[ TRKeyframesText(name, steps), @(at), @(l) ] }];
+  return YES;
+}
+
+/* A rule that names animations carries their frames along: the box that
+   runs them knows no stylesheet. */
+- (NSString *)tr_withKeyframes:(NSString *)decls vars:(NSDictionary *)vars
+{
+  NSMutableDictionary *d = [NSMutableDictionary dictionary];
+  for (NSArray *p in TRSplitDeclarations(decls)) if ([p count] > 1) d[[p[0] lowercaseString]] = p[1];
+  NSMutableArray *texts = [NSMutableArray array];
+  for (NSString *n in TRAnimationNames(d)) if (_keyframes[n]) [texts addObject: _keyframes[n][0]];
+  if ([texts count] == 0) return decls;
+  NSString *t = TRKeyframesJoin(texts);
+  if ([t rangeOfString: @"var("].location != NSNotFound) t = TRSubstituteVars(t, vars, 0, NULL) ?: t;
+  return [decls stringByAppendingFormat: @"; %@: %@", TRKeyframesProperty, t];
+}
 
 - (BOOL)parseCSS:(NSString *)css offset:(NSUInteger)offset condition:(NSString *)cond
 {
@@ -1212,13 +1403,18 @@ static NSCache *gTRParsedCSS;
   NSArray<TRRule *> *shared;
   @synchronized ([TRMarkupDocument class])
     {
-      if (gTRParsedCSS == nil) { gTRParsedCSS = [NSCache new]; [gTRParsedCSS setCountLimit: 64]; }
+      if (gTRParsedCSS == nil) { gTRParsedCSS = [NSCache new]; [gTRParsedCSS setCountLimit: 64]; gTRParsedFrames = [NSCache new]; }
       shared = [gTRParsedCSS objectForKey: css];
     }
   if (shared == nil)
     {
       NSUInteger before = [_rules count];
+      NSMutableDictionary *framesBefore = _keyframes;
+      _keyframes = nil;
       if (![self tr_parseCSS: css offset: offset condition: nil]) return NO;
+      NSMutableDictionary *frames = _keyframes;
+      _keyframes = framesBefore;
+      [self tr_addKeyframes: frames];
       NSMutableArray *protos = [NSMutableArray array];
       for (NSUInteger k = before; k < [_rules count]; k++)
         {
@@ -1228,8 +1424,21 @@ static NSCache *gTRParsedCSS;
           p->pos = r->pos - offset;   /* relative to the stylesheet */
           [protos addObject: p];
         }
-      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: protos forKey: [css copy]]; }
+      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: protos forKey: [css copy]]; if (frames) [gTRParsedFrames setObject: @[ frames, @(offset) ] forKey: [css copy]]; }
       return YES;
+    }
+  NSArray *kept;
+  @synchronized ([TRMarkupDocument class]) { kept = [gTRParsedFrames objectForKey: css]; }
+  if (kept)
+    {
+      NSMutableDictionary *mine = [NSMutableDictionary dictionary];
+      for (NSString *k in kept[0])
+        {
+          NSUInteger l, cc;
+          [self lineCol: offset + [kept[0][k][1] unsignedIntegerValue] - [kept[1] unsignedIntegerValue] line: &l col: &cc];
+          mine[k] = @[ kept[0][k][0], kept[0][k][1], @(l) ];
+        }
+      [self tr_addKeyframes: mine];
     }
   for (TRRule *p in shared)
     {
@@ -1297,6 +1506,21 @@ static NSCache *gTRParsedCSS;
             stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
           if ([c rangeOfString: @"scale"].location == NSNotFound)
             return [self failAt: offset + i message: @"@zoom takes (min-scale: N) or (max-scale: N), not %@", c];
+          if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
+        }
+      else if ([prelude hasPrefix: @"@keyframes"])
+        {
+          if (cond != nil) return [self failAt: offset + i message: @"@keyframes must be at the top level of a stylesheet"];
+          NSString *name = [[prelude substringFromIndex: 10] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if (![self tr_parseKeyframes: name body: body offset: bodyOffset at: offset + i]) return NO;
+        }
+      else if ([prelude isEqualToString: @"@starting-style"])
+        {
+          /* What a view starts from when it appears (0.16): a condition
+             that never holds by itself. */
+          if (cond && [cond rangeOfString: @"-tr-starting"].location != NSNotFound)
+            return [self failAt: offset + i message: @"@starting-style inside @starting-style"];
+          NSString *c = cond ? [cond stringByAppendingString: @" and (-tr-starting)"] : @"(-tr-starting)";
           if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
         }
       else if ([prelude hasPrefix: @"@layer"]
@@ -1442,7 +1666,7 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
      the same. Kept on the parsed element, by the copies' style key. */
   TRMarkupElement *src = nil;
   NSDictionary *tokens = nil;
-  if (_cascadeKey != nil && e->_source != nil)
+  if (_cascadeKey != nil && e->_source != nil && ![self tr_hasRegions])
     {
       TRMarkupElement *top = e;
       while (top->_parent != nil) top = top->_parent;
@@ -1479,6 +1703,15 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
           /* An undefined variable leaves var() in place: the style then
              reports it (and -validateStyles names the element). */
           r->_declarations = [self resolveDeclarations: d vars: vars missing: NULL] ?: d;
+          r->_condition = m->_condition;
+          r->_line = m->_line;
+          m = r;
+        }
+      if (_keyframes != nil && [m->_declarations rangeOfString: @"animation"].location != NSNotFound)
+        {
+          if (vars == nil) vars = [self customPropertiesForElement: e];
+          TRMatchedDeclarations *r = [TRMatchedDeclarations new];
+          r->_declarations = [self tr_withKeyframes: m->_declarations vars: vars];
           r->_condition = m->_condition;
           r->_line = m->_line;
           m = r;
@@ -1690,6 +1923,7 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
   d->_len = d->_pos = _len;
   d->_owner = _owner;
   d->_rules = _rules;
+  d->_keyframes = _keyframes;
   @synchronized (self)
     {
       /* Index once here and share it: the copies only read it. */
@@ -1714,6 +1948,7 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
 @end
 
 @implementation TRMarkupDocument (TRInternalClasses)
+- (NSDictionary *)tr_keyframes { return _keyframes ?: @{}; }
 - (NSArray<NSArray *> *)tr_customStatesUsed
 {
   NSMutableArray *out = [NSMutableArray array];
@@ -1734,12 +1969,37 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
 
 - (void)tr_setBoundProperties:(NSDictionary *)values forElement:(TRMarkupElement *)e
 {
+  NSDictionary *was = [_boundProperties objectForKey: e];
+  if ([values count] ? [was isEqual: values] : was == nil) return;
   if (_boundProperties == nil) _boundProperties = [NSMapTable strongToStrongObjectsMapTable];
   if ([values count]) [_boundProperties setObject: values forKey: e];
   else [_boundProperties removeObjectForKey: e];
   [self tr_forgetCachedStyles];
 }
 
+- (BOOL)tr_hasRegions
+{
+  if (_hasRegions == 0)
+    {
+      _hasRegions = 1;
+      for (TRMarkupElement *e in [self allElements]) if (TRIsRegionName(e->_name)) { _hasRegions = 2; break; }
+    }
+  return _hasRegions == 2;
+}
+
+- (BOOL)tr_hasPositionalRules
+{
+  for (TRRule *r in _rules) if (r->structural) return YES;
+  return NO;
+}
+
+- (NSMapTable *)tr_swapBoundProperties:(NSMapTable *)table
+{
+  NSMapTable *was = _boundProperties;
+  _boundProperties = table;
+  [self tr_forgetCachedStyles];
+  return was;
+}
 - (NSUInteger)tr_styleGeneration { return _styleGeneration; }
 - (void)tr_compiledStylesChanged { _styleGeneration++; }
 

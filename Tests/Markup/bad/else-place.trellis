@@ -1,0 +1,2 @@
+<!-- expect: error [region] <else> goes right after an <if> -->
+<column><label>Offline</label><else><label>Online</label></else></column>

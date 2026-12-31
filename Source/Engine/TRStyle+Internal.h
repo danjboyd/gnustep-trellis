@@ -66,6 +66,7 @@ TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
   NSString *_Nullable _gridRowStart, *_Nullable _gridRowEnd;
   NSString *_Nullable _gridColumnStart, *_Nullable _gridColumnEnd;
 }
+- (void)tr_shareDeclarationsOf:(TRStyle *)s;
 @end
 
 TR_ASSUME_NONNULL_END

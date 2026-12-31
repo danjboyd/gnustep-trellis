@@ -110,6 +110,7 @@
   __weak TRTabView *_owner;
   __weak TRTabItem *_hover;
   BOOL _hoverClose, _hoverAdd, _hoverOverflow;
+  BOOL _hovering, _tipsWait;   /* laying out for the pointer; the tooltips come after it */
   NSTrackingRectTag _tracking;
 }
 @end
@@ -255,7 +256,9 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   if (h != _hover || hc != _hoverClose || ha != _hoverAdd || ho != _hoverOverflow)
     {
       _hover = h; _hoverClose = hc; _hoverAdd = ha; _hoverOverflow = ho;
+      _hovering = YES;
       [_owner tr_layout];   /* a hovered tab shows its close button */
+      _hovering = NO;
       [self setNeedsDisplay: YES];
     }
 }
@@ -320,6 +323,19 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 /* Tooltips: one rect per shown tab with one, asked by point. */
 - (void)tr_resetToolTips
 {
+#ifdef GNUSTEP
+  /* The window asks each tracking rect of a view in turn, from a list
+     that doesn't retain them; a tooltip is one of them. Entering the
+     strip lays it out, so they'd be freed under it: after this event. */
+  if (_hovering)
+    {
+      if (_tipsWait) return;
+      _tipsWait = YES;
+      __weak TRTabStripView *ws = self;
+      dispatch_async(dispatch_get_main_queue(), ^{ TRTabStripView *me = ws; if (me) { me->_tipsWait = NO; [me tr_resetToolTips]; } });
+      return;
+    }
+#endif
   [self removeAllToolTips];
   for (TRTabItem *it in [_owner tr_items])
     if (it.shown && [it.toolTip length]) [self addToolTipRect: it.frame owner: self userData: NULL];

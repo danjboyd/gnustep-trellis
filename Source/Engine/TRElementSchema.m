@@ -180,7 +180,7 @@ NSSet<NSString *> *TRCommonElementAttributes(void)
     set = [NSSet setWithObjects: @"id", @"class", @"style", @"hidden", @"no-outlet", @"a11y-label",
                                  @"role", @"tabindex", @"label-for", @"disabled", @"dir", @"slot", @"arg",
                                  @"bind", @"bind-hidden", @"bind-invalid",
-                                 @"bind-class", @"bind-state", @"bind-enabled", @"bind-value", @"bind-var", @"format", @"icon", nil];
+                                 @"bind-class", @"bind-state", @"bind-enabled", @"bind-value", @"bind-var", @"format", @"icon", @"layout-action", @"drag-action", @"draggable", @"drop-action", @"drop-types", @"menu", @"tooltip", @"bind-tooltip", @"bind-focus", nil];
   });
   return set;
 }
@@ -280,8 +280,8 @@ static NSString *TROrList(NSArray *values)
     set = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"virtual", @"label", @"text",
                                  @"field", @"button", @"checkbox", @"radio", @"popup", @"image", @"slider",
                                  @"progress", @"separator", @"spacer", @"view", @"split", @"segmented",
-                                 @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button", @"canvas", @"table", @"rich-text",
-                                 @"if", @"else", @"each", nil];
+                                 @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button", @"canvas", @"table", @"outline", @"nav-stack", @"nav-page", @"rich-text",
+                                 @"if", @"else", @"each", @"menu", nil];
   });
   return set;
 }
@@ -649,7 +649,7 @@ static void TRCollectFindings(TRElementSchema *s, TRMarkupElement *e, TRMarkupDo
   /* Elements inside a view-building element that the view handles itself
      (rich-text runs, popup and segmented items, a virtual's templates). */
   BOOL handled = [inlineNames containsObject: n] || [n isEqualToString: @"item"] || [n isEqualToString: @"template"]
-                 || [n isEqualToString: @"fallback"] || TRIsRegionName(n);
+                 || [n isEqualToString: @"fallback"] || [n isEqualToString: @"menu"] || TRIsRegionName(n);
   if (!handled)
     {
       NSError *err = nil;

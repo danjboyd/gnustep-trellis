@@ -1,0 +1,2 @@
+<!-- expect: needs key= -->
+<column><outline items="folders"><template id="r"><label bind="name"/></template></outline></column>

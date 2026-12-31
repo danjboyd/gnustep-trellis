@@ -1,0 +1,2 @@
+<!-- expect: needs drop-action= -->
+<column><row drop-types="card"><label>x</label></row></column>

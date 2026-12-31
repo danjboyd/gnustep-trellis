@@ -4,8 +4,9 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
-#import "TRTransition.h"
+#import "TRTransition+Internal.h"
 #import "TRBoxView.h"
+#import "TRNamedMotion.h"
 
 #ifdef GNUSTEP
 #define TRTransitionOver NSCompositeSourceOver
@@ -84,6 +85,8 @@ static NSBitmapImageRep *TRPicture(NSView *v, NSView *other)
 #endif
   return rep;
 }
+
+NSBitmapImageRep *TRViewPicture(NSView *v) { return TRPicture(v, nil); }
 
 /* A view's rect in the overlay's coordinates (the window's content view). */
 static NSRect TRRectIn(NSView *overlay, NSView *v)
@@ -216,16 +219,37 @@ static NSRect TRLerpRect(NSRect a, NSRect b, CGFloat t)
 + (void)slideFromView:(NSView *)from toView:(NSView *)to forward:(BOOL)forward duration:(NSTimeInterval)duration
            completion:(void (^)(void))completion
 {
+  [TRSlide slideFromView: from toView: to forward: forward duration: duration completion: completion];
+}
+
+@end
+
+@implementation TRSlide
+{
+  __weak TRTransitionRun *_run;
+}
+
+- (void)finish
+{
+  TRTransitionRun *r = _run;
+  if (r.timer == nil) return;
+  r.duration = 0;
+  [r tick: nil];
+}
+
++ (TRSlide *)slideFromView:(NSView *)from toView:(NSView *)to forward:(BOOL)forward duration:(NSTimeInterval)duration
+           completion:(void (^)(void))completion
+{
   NSWindow *w = [from window];
   if (w == nil || [to window] != w || [TRBoxView reducesMotion] || duration <= 0)
     {
       [from setHidden: YES];
       [to setHidden: NO];
       if (completion) completion();
-      return;
+      return nil;
     }
   NSBitmapImageRep *a = TRPicture(from, to), *b = TRPicture(to, from);
-  TRTransitionRun *run = [self runInWindow: w duration: duration];
+  TRTransitionRun *run = [TRViewTransition runInWindow: w duration: duration];
   TRTransitionOverlay *o = run.overlay;
   NSRect ra = TRRectIn(o, from);
   /* Forward: the old view leaves toward the leading edge (left in a
@@ -252,7 +276,10 @@ static NSRect TRLerpRect(NSRect a, NSRect b, CGFloat t)
     [weakTo setHidden: NO];
     if (completion) completion();
   };
+  TRSlide *slide = [TRSlide new];
+  slide->_run = run;
   [run go];
+  return slide;
 }
 
 @end

@@ -1,0 +1,3 @@
+<!-- expect: warning [transition-name] <row> view-transition-name: card is the same for every copy -->
+<column><each items="rows" key="id"><row class="card"/></each></column>
+<style>.card { view-transition-name: card; }</style>

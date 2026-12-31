@@ -1,0 +1,2 @@
+<!-- expect: after shift+, alt+ or command+ -->
+<row><button key="enter" action="save:">Save</button></row>

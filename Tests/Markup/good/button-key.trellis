@@ -1,0 +1,7 @@
+<column>
+  <button key="s" action="save:">Save</button>
+  <button key="shift+s" action="saveAs:">Save as</button>
+  <if test="playing"><button key="f5" action="stop:">Stop</button></if>
+  <else><button key="f5" action="start:">Start</button></else>
+  <dialog title="Rename"><button kind="secondary">Cancel</button><button kind="primary" key="command+return">Rename</button></dialog>
+</column>

@@ -1,0 +1,2 @@
+<!-- expect: error -->
+<column><label style="width: 5cqx">Hello</label></column>

@@ -1,0 +1,2 @@
+<!-- expect: give the <each> key= -->
+<column><each items="cards" reorder-action="moved:"><row><label bind="title"/></row></each></column>

@@ -1,0 +1,2 @@
+<!-- expect: one word -->
+<column><row draggable="two words"><label>x</label></row></column>

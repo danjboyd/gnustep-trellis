@@ -16,6 +16,7 @@
 
 #import "TRNode+Internal.h"
 #import "TRGrid.h"
+#include <dispatch/dispatch.h>   /* base 1.32's Foundation.h doesn't */
 #include <stdlib.h>
 
 /* ------------------------------------------------------------------ */
@@ -202,8 +203,63 @@ static BOOL TRParseTrackList(NSString *v, TRTrackList *out, BOOL singleOnly)
   return YES;
 }
 
+/* `subgrid` and the names of its lines, one [...] each, with repeat()s of
+   them: an array of names a line, for `lines` lines (auto-fill takes what
+   the others leave; 0: once). nil: not that. */
+static NSArray<NSArray<NSString *> *> *TRSubgridNames(NSString *v, NSInteger lines)
+{
+  if (v == nil || ![[v lowercaseString] hasPrefix: @"subgrid"]) return nil;
+  NSArray *toks = TRTokenizeTracks(v);
+  if ([toks count] == 0 || ![[toks[0] lowercaseString] isEqualToString: @"subgrid"]) return nil;
+  NSArray *(^names)(NSString *) = ^NSArray *(NSString *t) {
+    if (![t hasPrefix: @"["] || ![t hasSuffix: @"]"]) return nil;
+    NSString *in = [[t substringWithRange: NSMakeRange(1, [t length] - 2)] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+    return [in length] ? TRLineNamesToken(t) : @[];
+  };
+  NSMutableArray *out = [NSMutableArray array];
+  NSArray *fill = nil;
+  NSUInteger fillAt = 0;
+  for (NSString *t in [toks subarrayWithRange: NSMakeRange(1, [toks count] - 1)])
+    {
+      if ([[t lowercaseString] hasPrefix: @"repeat("] && [t hasSuffix: @")"])
+        {
+          NSString *inner = [t substringWithRange: NSMakeRange(7, [t length] - 8)];
+          NSRange comma = [inner rangeOfString: @","];
+          if (comma.location == NSNotFound) return nil;
+          NSString *count = [[[inner substringToIndex: comma.location] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+          NSMutableArray *group = [NSMutableArray array];
+          for (NSString *g in TRTokenizeTracks([inner substringFromIndex: NSMaxRange(comma)]))
+            {
+              NSArray *n = names(g);
+              if (n == nil) return nil;
+              [group addObject: n];
+            }
+          if ([group count] == 0) return nil;
+          if ([count isEqualToString: @"auto-fill"])
+            {
+              if (fill) return nil;
+              fill = group;
+              fillAt = [out count];
+              continue;
+            }
+          int k = [count intValue];
+          if (k < 1) return nil;
+          for (int r = 0; r < k && [out count] < 10000; r++) [out addObjectsFromArray: group];
+          continue;
+        }
+      NSArray *n = names(t);
+      if (n == nil) return nil;
+      [out addObject: n];
+    }
+  if (fill)
+    for (NSInteger room = lines - (NSInteger)[out count]; room >= (NSInteger)[fill count]; room -= [fill count])
+      [out replaceObjectsInRange: NSMakeRange(fillAt, 0) withObjectsFromArray: fill];
+  return out;
+}
+
 BOOL TRGridValidateTrackList(NSString *value, BOOL singleTracksOnly)
 {
+  if (!singleTracksOnly && TRSubgridNames(value, 0) != nil) return YES;
   TRTrackList l;
   BOOL ok = TRParseTrackList(value, &l, singleTracksOnly);
   free(l.entries);
@@ -356,8 +412,8 @@ typedef struct {
 typedef struct {
   __unsafe_unretained TRNode *node;
   const TRStyleStorage *s;
-  const TRStyleStorage *os;   /* the style with its size keywords, or NULL */
-  TRStyleStorage kw;          /* s when os is set: keywords measured without an area */
+  BOOL resolved;              /* s has size keywords: kw is it with those measured without an area */
+  TRStyleStorage kw;          /* read either with TRItemStyle(): items move, so nothing points here */
   NSInteger r0, r1, c0, c1;   /* [start, end) track indices */
   double margin[4];
   BOOL marginAuto[4];
@@ -371,7 +427,50 @@ typedef struct {
      edge (synthesized from the border box's bottom when it has none). */
   BOOL inBase;
   double baseAsc;
+  BOOL subC, subR;            /* a subgrid along the columns, the rows */
 } TRGridItem;
+
+static inline const TRStyleStorage *TRItemStyle(const TRGridItem *it)
+{
+  return it->resolved ? &it->kw : it->s;
+}
+
+/* A grid's tracks for a subgrid in it (CSS Grid 2, 9), [0] columns and
+   [1] rows, along the axes it asks for them. */
+@interface TRSubgrid : NSObject
+{
+@public
+  void *parent;               /* the node's parent then: not for another */
+  NSInteger count[2];         /* the tracks it spans; 0: an axis of its own */
+  double gap[2];              /* the grid's */
+  NSDictionary *names[2];     /* the grid's lines in it: name -> its own indices */
+  BOOL known[2];              /* sized by now, as: */
+  NSMutableData *tracks[2];   /* start, end and shared ascent (rows; NAN: none) of each, from the area's start */
+  double size[2];             /* the area's */
+}
+@end
+@implementation TRSubgrid
+@end
+
+/* What a grid's items add to the tracks of the one it's a subgrid of. */
+typedef struct {
+  int axis;
+  NSMutableData *items;       /* TRGridItems, in the subgrid's tracks */
+} TRGridUp;
+
+static void TRForgetLayout(TRNode *n)
+{
+  n->_cacheCount = n->_cacheNext = 0;
+  n->_hasPerformEntry = NO;
+}
+
+/* The grid isn't one any more. */
+void TRForgetSubgrids(TRNode *node)
+{
+  node->_hasSubgrids = NO;
+  for (TRNode *c in TRLayoutChildren(node))
+    if (c->_subgrid) { c->_subgrid = nil; TRForgetLayout(c); }
+}
 
 static inline double TRGZero(double v) { return isnan(v) ? 0 : v; }
 
@@ -588,6 +687,28 @@ static NSDictionary<NSString *, NSArray<NSNumber *> *> *TRLineNameMap(NSString *
   return out;
 }
 
+/* A subgrid's named lines: its own, its areas' and its grid's. */
+static NSDictionary *TRSubgridLines(NSString *tmpl, NSInteger count, NSDictionary *areas, NSDictionary *grids)
+{
+  NSMutableDictionary<NSString *, NSMutableSet *> *m = [NSMutableDictionary dictionary];
+  void (^add)(NSString *, NSNumber *) = ^(NSString *nm, NSNumber *line) {
+    if ([line integerValue] < 0 || [line integerValue] > count) return;
+    if (m[nm] == nil) m[nm] = [NSMutableSet set];
+    [m[nm] addObject: line];
+  };
+  NSInteger line = 0;
+  for (NSArray *names in TRSubgridNames(tmpl, count + 1))
+    {
+      for (NSString *nm in names) add(nm, @(line));
+      line++;
+    }
+  for (NSDictionary *d in @[ areas ?: @{}, grids ?: @{} ])
+    for (NSString *nm in d) for (NSNumber *l in d[nm]) add(nm, l);
+  NSMutableDictionary *out = [NSMutableDictionary dictionary];
+  for (NSString *nm in m) out[nm] = [[m[nm] allObjects] sortedArrayUsingSelector: @selector(compare:)];
+  return out;
+}
+
 /* The n-th line named `name` (n < 0 counts from the end). With fewer such
    lines, every implicit line past the explicit grid on that side counts
    as having the name (CSS Grid 8.3.1). */
@@ -764,24 +885,24 @@ static void TRSizeTracks(TRTrack *tr, NSInteger n, double avail, double gap,
             double minA = minC;
             double mg = columns ? it->margin[TREdgeLeft] + it->margin[TREdgeRight]
                                 : it->margin[TREdgeTop] + it->margin[TREdgeBottom];
-            TRValue autoSize = columns ? it->s->width : it->s->height;
+            TRValue autoSize = columns ? TRItemStyle(it)->width : TRItemStyle(it)->height;
             BOOL sizeAuto = autoSize.unit != TRUnitPoint && !TRIsPct(autoSize.unit);
             if (mk == TRBreadthAuto && (columns ? it->autoMinW : it->autoMinH))
               {
                 /* The content-box part is clamped to the stretch fit (the max
                    less margins, padding and border), which still count. */
                 double fx = TRBreadthFixedValue(t->size.max, avail);
-                double pb = TRGBox(it->s, TRZeroValue(), NAN, columns, NAN);
+                double pb = TRGBox(TRItemStyle(it), TRZeroValue(), NAN, columns, NAN);
                 if (!isnan(fx)) minA = MIN(minC - mg - pb, MAX(0, fx - mg - pb)) + mg + pb;
               }
             else if (mk == TRBreadthAuto && sizeAuto)
               {
                 /* An explicit min-width/height replaces the automatic minimum:
                    the contribution is that size (a border box) plus margins. */
-                TRValue mv = columns ? it->s->minWidth : it->s->minHeight;
-                double mn = TRGBox(it->s, mv, NAN, columns, NAN);
+                TRValue mv = columns ? TRItemStyle(it)->minWidth : TRItemStyle(it)->minHeight;
+                double mn = TRGBox(TRItemStyle(it), mv, NAN, columns, NAN);
                 /* A percentage can't resolve while the tracks are sized: 0. */
-                if (isnan(mn) && TRIsPct(mv.unit)) mn = TRGBox(it->s, TRZeroValue(), NAN, columns, NAN);
+                if (isnan(mn) && TRIsPct(mv.unit)) mn = TRGBox(TRItemStyle(it), TRZeroValue(), NAN, columns, NAN);
                 if (!isnan(mn)) minA = mn + mg;
               }
             if (mk == TRBreadthAuto) t->base = MAX(t->base, minA);
@@ -814,7 +935,7 @@ static void TRSizeTracks(TRTrack *tr, NSInteger n, double avail, double gap,
                   {
                     double mg = columns ? it->margin[TREdgeLeft] + it->margin[TREdgeRight]
                                         : it->margin[TREdgeTop] + it->margin[TREdgeBottom];
-                    double pb = TRGBox(it->s, TRZeroValue(), NAN, columns, NAN);
+                    double pb = TRGBox(TRItemStyle(it), TRZeroValue(), NAN, columns, NAN);
                     minC = MIN(minC - mg - pb, MAX(0, fixedSum - mg - pb)) + mg + pb;
                   }
               }
@@ -1052,6 +1173,10 @@ static int TRCompareItemOrder(const void *x, const void *y)
   return a->docOrder < b->docOrder ? -1 : (a->docOrder > b->docOrder ? 1 : 0);
 }
 
+static TRSize TRGridRun(TRNode *node, const TRStyleStorage *s, const TRFloat pad[4], const TRFloat border[4],
+                        TRFloat aw, TRFloat ah, TRMeasureMode wm, TRMeasureMode hm,
+                        TRFloat ow, TRFloat oh, BOOL perform, TRDirection dir, TRGridUp *up);
+
 TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFloat border[4],
                     TRFloat aw, TRFloat ah, TRMeasureMode wm, TRMeasureMode hm,
                     TRFloat ow, TRFloat oh, BOOL perform, TRDirection dir);
@@ -1060,13 +1185,147 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
                     TRFloat aw, TRFloat ah, TRMeasureMode wm, TRMeasureMode hm,
                     TRFloat ow, TRFloat oh, BOOL perform, TRDirection dir)
 {
+  return TRGridRun(node, s, pad, border, aw, ah, wm, hm, ow, oh, perform, dir, NULL);
+}
+
+/* An edge of a subgrid along an axis: its margin, border and padding. */
+static double TRSubgridEdge(const TRStyleStorage *cs, TREdge e, double areaW)
+{
+  return TRGZero(TRGResolve(cs->margin[e], areaW)) + TRGZero(TRGResolve(cs->border[e], areaW)) + TRGZero(TRGResolve(cs->padding[e], areaW));
+}
+
+static inline TREdge TRStartEdge(int axis, TRDirection dir)
+{
+  return axis ? TREdgeTop : dir == TRDirectionRTL ? TREdgeRight : TREdgeLeft;
+}
+static inline TREdge TREndEdge(int axis, TRDirection dir)
+{
+  return axis ? TREdgeBottom : dir == TRDirectionRTL ? TREdgeLeft : TREdgeRight;
+}
+
+/* Half of what a subgrid's gap is over its grid's: its inner tracks are
+   that much smaller at each side, with their gaps centred on the grid's
+   (CSS Grid 2, 9). */
+static double TRSubgridShift(const TRStyleStorage *cs, const TRSubgrid *g, int axis, double inner)
+{
+  BOOL set = axis ? cs->rowGapSet : cs->columnGapSet;
+  return set ? (MAX(0, TRGZero(TRGResolve(axis ? cs->rowGap : cs->columnGap, inner))) - g->gap[axis]) / 2 : 0;
+}
+
+/* The items the tracks of an axis are sized by: a subgrid along it counts
+   by its own items, and as an empty one with its edges. NULL: no
+   subgrid, the grid's own. */
+static NSMutableData *TRTrackItems(TRGridItem *items, NSInteger n, int axis, TRDirection dir, const double *widths)
+{
+  BOOL any = NO;
+  for (NSInteger k = 0; k < n && !any; k++) any = axis ? items[k].subR : items[k].subC;
+  if (!any) return nil;
+  NSMutableData *all = [NSMutableData data];
+  for (NSInteger k = 0; k < n; k++)
+    {
+      TRGridItem *it = &items[k];
+      if (!(axis ? it->subR : it->subC)) { [all appendBytes: it length: sizeof *it]; continue; }
+      const TRStyleStorage *cs = it->s;
+      TRSubgrid *g = it->node->_subgrid;
+      double areaW = widths ? widths[k] : NAN;
+      TRGridUp up = { axis, [NSMutableData data] };
+      TRFloat pad[4], border[4];
+      for (int e = 0; e < 4; e++)
+        {
+          pad[e] = TRGZero(TRGResolve(cs->padding[e], areaW));
+          border[e] = TRGZero(TRGResolve(cs->border[e], areaW));
+        }
+      double w = NAN;
+      if (axis) w = it->w;
+      TRGridRun(it->node, cs, pad, border, w, NAN, isnan(w) ? TRMeasureModeUndefined : TRMeasureModeExactly, TRMeasureModeUndefined,
+                areaW, NAN, NO, dir, &up);
+      const double start = TRSubgridEdge(cs, TRStartEdge(axis, dir), areaW), end = TRSubgridEdge(cs, TREndEdge(axis, dir), areaW);
+      const double shift = TRSubgridShift(cs, g, axis, NAN);
+      TRGridItem empty = *it;
+      empty.resolved = NO;
+      empty.subC = empty.subR = empty.inBase = NO;
+      empty.autoMinW = empty.autoMinH = NO;
+      empty.minW = empty.maxW = empty.h = start + end;
+      /* Its own sizes don't count along a subgridded axis. */
+      static TRStyleStorage plain;
+      static dispatch_once_t once;
+      dispatch_once(&once, ^{ plain = TRStyleStorageInitial(); });
+      empty.s = &plain;
+      empty.autoMinW = empty.autoMinH = YES;
+      [all appendBytes: &empty length: sizeof empty];
+      TRGridItem *in = [up.items mutableBytes];
+      const NSInteger count = [up.items length] / sizeof(TRGridItem), from = axis ? it->r0 : it->c0;
+      for (NSInteger j = 0; j < count; j++)
+        {
+          NSInteger a = axis ? in[j].r0 : in[j].c0, b = axis ? in[j].r1 : in[j].c1;
+          double before = a == 0 ? start : shift, after = b == g->count[axis] ? end : shift;
+          in[j].margin[TRStartEdge(axis, dir)] += before;
+          in[j].margin[TREndEdge(axis, dir)] += after;
+          if (axis) { in[j].h += before + after; in[j].baseAsc += before; in[j].r0 = from + a; in[j].r1 = from + b; }
+          else { in[j].minW += before + after; in[j].maxW += before + after; in[j].c0 = from + a; in[j].c1 = from + b; }
+        }
+      [all appendData: up.items];
+    }
+  return all;
+}
+
+/* Gives a subgrid the tracks a..b of an axis, sized. */
+static void TRGiveTracks(TRGridItem *it, int axis, const TRTrack *tr, const double *ascents)
+{
+  TRSubgrid *g = it->node->_subgrid;
+  NSInteger a = axis ? it->r0 : it->c0, b = axis ? it->r1 : it->c1;
+  NSMutableData *d = [NSMutableData dataWithLength: sizeof(double) * 3 * (b - a)];
+  double *v = [d mutableBytes];
+  for (NSInteger i = a; i < b; i++)
+    {
+      v[3 * (i - a)] = tr[i].pos - tr[a].pos;
+      v[3 * (i - a) + 1] = tr[i].pos + tr[i].base - tr[a].pos;
+      v[3 * (i - a) + 2] = ascents ? ascents[i] : 0;
+    }
+  if (g->known[axis] && [g->tracks[axis] isEqualToData: d]) return;
+  g->known[axis] = YES;
+  g->tracks[axis] = d;
+  g->size[axis] = v[3 * (b - a) - 2];
+  TRForgetLayout(it->node);
+}
+
+/* A subgrid's own tracks from those: without its edges, and with its gap. */
+static void TRTakeTracks(const TRSubgrid *g, int axis, const TRStyleStorage *cs, TRDirection dir, double areaW, TRTrack *tr)
+{
+  const double *v = [g->tracks[axis] bytes];
+  const double start = TRSubgridEdge(cs, TRStartEdge(axis, dir), areaW), end = TRSubgridEdge(cs, TREndEdge(axis, dir), areaW);
+  const double shift = TRSubgridShift(cs, g, axis, MAX(0, g->size[axis] - start - end)), inner = MAX(0, g->size[axis] - start - end);
+  for (NSInteger i = 0; i < g->count[axis]; i++)
+    {
+      double a = i == 0 ? 0 : v[3 * i] + shift - start;
+      double b = i == g->count[axis] - 1 ? inner : v[3 * i + 1] - shift - start;
+      a = MIN(MAX(0, a), inner);
+      tr[i].pos = a;
+      tr[i].base = MAX(0, MIN(b, inner) - a);
+      tr[i].limit = tr[i].base;
+      tr[i].size.min.kind = tr[i].size.max.kind = TRBreadthFixed;
+      tr[i].size.min.value = tr[i].size.max.value = tr[i].base;
+    }
+}
+
+static TRSize TRGridRun(TRNode *node, const TRStyleStorage *s, const TRFloat pad[4], const TRFloat border[4],
+                        TRFloat aw, TRFloat ah, TRMeasureMode wm, TRMeasureMode hm,
+                        TRFloat ow, TRFloat oh, BOOL perform, TRDirection dir, TRGridUp *up)
+{
   TRStyle *st = node->_style;
   const double pbW = pad[TREdgeLeft] + pad[TREdgeRight] + border[TREdgeLeft] + border[TREdgeRight];
   const double pbH = pad[TREdgeTop] + pad[TREdgeBottom] + border[TREdgeTop] + border[TREdgeBottom];
   const double innerW = wm == TRMeasureModeUndefined ? NAN : MAX(0, aw - pbW);
   const double innerH = hm == TRMeasureModeExactly ? MAX(0, ah - pbH) : NAN;
-  const double colGap = MAX(0, isnan(TRGResolve(s->columnGap, innerW)) ? 0 : TRGResolve(s->columnGap, innerW));
-  const double rowGap = MAX(0, isnan(TRGResolve(s->rowGap, innerH)) ? 0 : TRGResolve(s->rowGap, innerH));
+  /* A subgrid's axes, with the tracks it was given. */
+  TRSubgrid *given = node->_subgrid;
+  if (given && given->parent != (__bridge void *)node->_parent) given = nil;
+  const BOOL subC = given && given->count[0] > 0, subR = given && given->count[1] > 0;
+  const BOOL hasC = subC && given->known[0], hasR = subR && given->known[1];
+  double colGap = MAX(0, isnan(TRGResolve(s->columnGap, innerW)) ? 0 : TRGResolve(s->columnGap, innerW));
+  double rowGap = MAX(0, isnan(TRGResolve(s->rowGap, innerH)) ? 0 : TRGResolve(s->rowGap, innerH));
+  if (subC && !s->columnGapSet) colGap = given->gap[0];
+  if (subR && !s->rowGapSet) rowGap = given->gap[1];
   const BOOL rtl = (dir == TRDirectionRTL);
   /* The grid's own min/max as inner sizes (NAN = none), which bound fr
      tracks in an indefinite space. */
@@ -1086,9 +1345,20 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
   int autoRepsC = 0, autoRepsR = 0;
   TRTrack *colsT = TRBuildTracks(st->_gridTemplateColumns, repInnerW, colGap, &nCols, &fitStartC, &fitLenC, minInnerW, maxInnerW, &autoRepsC);
   TRTrack *rowsT = TRBuildTracks(st->_gridTemplateRows, innerH, rowGap, &nRows, &fitStartR, &fitLenR, minInnerH, maxInnerH, &autoRepsR);
+  for (int axis = 0; axis < 2; axis++)
+    if (axis ? subR : subC)
+      {
+        TRTrack **tp = axis ? &rowsT : &colsT;
+        NSInteger count = given->count[axis];
+        free(*tp);
+        *tp = calloc((size_t)count, sizeof(TRTrack));
+        for (NSInteger i = 0; i < count; i++) (*tp)[i].size = (TRTrackSize){ { TRBreadthAuto, 0 }, { TRBreadthAuto, 0 } };
+        if (given->known[axis]) TRTakeTracks(given, axis, s, dir, ow, *tp);
+        if (axis) { nRows = count; fitStartR = -1; } else { nCols = count; fitStartC = -1; }
+      }
   NSArray *areas = st->_gridTemplateAreas;
   NSInteger areaRows = [areas count], areaCols = areaRows ? [areas[0] count] : 0;
-  NSInteger explicitCols = MAX(nCols, areaCols), explicitRows = MAX(nRows, areaRows);
+  NSInteger explicitCols = subC ? nCols : MAX(nCols, areaCols), explicitRows = subR ? nRows : MAX(nRows, areaRows);
   NSMutableDictionary *colAreas = [NSMutableDictionary dictionary], *rowAreas = [NSMutableDictionary dictionary];
   for (NSInteger r = 0; r < areaRows; r++)
     for (NSInteger c = 0; c < areaCols; c++)
@@ -1099,8 +1369,12 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
         colAreas[nm] = @[@(cl ? MIN([cl[0] integerValue], c) : c), @(cl ? MAX([cl[1] integerValue], c + 1) : c + 1)];
         rowAreas[nm] = @[@(rl ? MIN([rl[0] integerValue], r) : r), @(rl ? MAX([rl[1] integerValue], r + 1) : r + 1)];
       }
-  NSDictionary *colLines = TRLineNameMap(st->_gridTemplateColumns, autoRepsC, colAreas);
-  NSDictionary *rowLines = TRLineNameMap(st->_gridTemplateRows, autoRepsR, rowAreas);
+  /* `subgrid` with no grid around it is none (CSS Grid 2, 9). */
+  BOOL noneC = subC || TRSubgridNames(st->_gridTemplateColumns, 0) != nil, noneR = subR || TRSubgridNames(st->_gridTemplateRows, 0) != nil;
+  NSDictionary *colLines = TRLineNameMap(noneC ? nil : st->_gridTemplateColumns, autoRepsC, colAreas);
+  NSDictionary *rowLines = TRLineNameMap(noneR ? nil : st->_gridTemplateRows, autoRepsR, rowAreas);
+  if (subC) colLines = TRSubgridLines(st->_gridTemplateColumns, given->count[0], colLines, given->names[0]);
+  if (subR) rowLines = TRSubgridLines(st->_gridTemplateRows, given->count[1], rowLines, given->names[1]);
 
   /* ---- Items and placement ---- */
   NSArray *children = TRLayoutChildren(node);
@@ -1125,7 +1399,7 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
     {
       TRGridItem *it = &items[k];
       const TRStyleStorage *r = TRResolveSizeKeywords(it->node, it->s, &it->kw, NAN, NAN, NAN, NAN, YES, dir);
-      if (r != it->s) { it->os = it->s; it->s = r; }
+      it->resolved = r != it->s;
     }
 
   BOOL colFlow = s->gridAutoFlowColumn;
@@ -1175,6 +1449,9 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
           BOOL sDef = TRResolveLine(a, aName, expl, names, YES, &si);
           BOOL eDef = TRResolveLine(b, bName, expl, names, NO, &ei);
           NSInteger span = 1;
+          /* A subgrid that names its lines spans them, unless told. */
+          if (a.kind == TRLineAuto && b.kind == TRLineAuto && items[k].s->display == TRDisplayGrid)
+            span = MAX(1, (NSInteger)[TRSubgridNames(axis == 0 ? cst->_gridTemplateRows : cst->_gridTemplateColumns, 0) count] - 1);
           BOOL def = NO;
           NSInteger start = 0;
           if (sDef && !eDef && b.kind == TRLineSpan) { ei = TRSpanLine(b, bName, si, YES, expl, names); eDef = YES; }
@@ -1185,6 +1462,13 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
           /* Auto-placed: a span to a named line counts as span 1 (8.3.1). */
           else if (a.kind == TRLineSpan) span = aName ? 1 : a.n;
           else if (b.kind == TRLineSpan) span = bName ? 1 : b.n;
+          if (axis == 0 ? subR : subC)
+            {
+              /* No lines outside a subgrid's own. */
+              NSInteger to = MIN(MAX(start + span, 1), expl);
+              start = MIN(MAX(start, 0), expl - 1);
+              span = def ? MAX(1, to - start) : MIN(span, expl);
+            }
           if (axis == 0) { pl[k].rDef = def; pl[k].rs = start; pl[k].rspan = span; }
           else { pl[k].cDef = def; pl[k].cs = start; pl[k].cspan = span; }
         }
@@ -1309,6 +1593,9 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
     }
   for (NSInteger k = 0; k < n; k++)
     {
+      /* What found no room in a subgrid goes over its last tracks. */
+      if (subR) pl[k].rs = MIN(pl[k].rs, nRows - pl[k].rspan);
+      if (subC) pl[k].cs = MIN(pl[k].cs, nCols - pl[k].cspan);
       items[k].r0 = pl[k].rs; items[k].r1 = pl[k].rs + pl[k].rspan;
       items[k].c0 = pl[k].cs; items[k].c1 = pl[k].cs + pl[k].cspan;
       gridRows = MAX(gridRows, items[k].r1);
@@ -1363,11 +1650,59 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
         }
     }
 
+  /* ---- Subgrids among the items ---- */
+  for (NSInteger k = 0; k < n; k++)
+    {
+      TRGridItem *it = &items[k];
+      TRStyle *cst = it->node->_style;
+      TRDirection own = cst->_s.direction == TRDirectionInherit ? dir : cst->_s.direction;
+      BOOL isGrid = it->s->display == TRDisplayGrid;
+      /* One that runs the other way would have the columns in reverse:
+         it keeps its own. */
+      it->subC = isGrid && own == dir && TRSubgridNames(cst->_gridTemplateColumns, 0) != nil;
+      it->subR = isGrid && TRSubgridNames(cst->_gridTemplateRows, 0) != nil;
+      if (!it->subC && !it->subR)
+        {
+          if (it->node->_subgrid) { it->node->_subgrid = nil; TRForgetLayout(it->node); }
+          continue;
+        }
+      node->_hasSubgrids = YES;
+      TRSubgrid *was = it->node->_subgrid, *g = [TRSubgrid new];
+      g->parent = (__bridge void *)it->node->_parent;
+      for (int axis = 0; axis < 2; axis++)
+        {
+          if (!(axis ? it->subR : it->subC)) continue;
+          NSInteger from = axis ? it->r0 : it->c0;
+          g->count[axis] = (axis ? it->r1 : it->c1) - from;
+          g->gap[axis] = axis ? rowGap : colGap;
+          NSDictionary *lines = axis ? rowLines : colLines;
+          NSMutableDictionary *mine = [NSMutableDictionary dictionary];
+          for (NSString *nm in lines)
+            {
+              NSMutableArray *at = [NSMutableArray array];
+              for (NSNumber *l in lines[nm])
+                {
+                  NSInteger i = [l integerValue] + (axis ? offR : offC) - from;
+                  if (i >= 0 && i <= g->count[axis]) [at addObject: @(i)];
+                }
+              if ([at count]) mine[nm] = at;
+            }
+          g->names[axis] = mine;
+        }
+      /* The tracks it has from the last run stay until this one has sized
+         them: the same again, and its layout is still good. */
+      BOOL same = was && was->parent == g->parent;
+      for (int axis = 0; axis < 2 && same; axis++)
+        same = was->count[axis] == g->count[axis] && was->gap[axis] == g->gap[axis]
+               && (was->names[axis] == g->names[axis] || [was->names[axis] isEqual: g->names[axis]]);
+      if (!same) { it->node->_subgrid = g; TRForgetLayout(it->node); }
+    }
+
   /* ---- Item resolved margins and content widths ---- */
   for (NSInteger k = 0; k < n; k++)
     {
       TRGridItem *it = &items[k];
-      const TRStyleStorage *cs = it->s;
+      const TRStyleStorage *cs = TRItemStyle(it);
       for (int e = 0; e < 4; e++)
         {
           it->marginAuto[e] = cs->margin[e].unit == TRUnitAuto;
@@ -1379,6 +1714,12 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
       double mh = it->margin[TREdgeLeft] + it->margin[TREdgeRight];
       it->autoMinW = cs->width.unit != TRUnitPoint && !TRIsPct(cs->width.unit) && cs->minWidth.unit == TRUnitAuto;
       it->autoMinH = cs->height.unit != TRUnitPoint && !TRIsPct(cs->height.unit) && cs->minHeight.unit == TRUnitAuto;
+      if (it->subC)
+        {
+          /* Always as wide as its columns, whatever its style. */
+          it->marginAuto[TREdgeLeft] = it->marginAuto[TREdgeRight] = NO;
+          continue;
+        }
       double sw = TRGBox(cs, cs->width, NAN, YES, NAN);
       if (!isnan(sw))
         it->minW = it->maxW = sw + mh;
@@ -1392,6 +1733,15 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
     }
 
   /* ---- Columns ---- */
+  NSMutableData *forCols = TRTrackItems(items, n, 0, dir, NULL);
+  TRGridItem *colItems = forCols ? [forCols mutableBytes] : items;
+  const NSInteger nColItems = forCols ? (NSInteger)([forCols length] / sizeof(TRGridItem)) : n;
+  if (up && up->axis == 0)
+    {
+      [up->items appendBytes: colItems length: sizeof(TRGridItem) * (size_t)nColItems];
+      free(items); free(colsT); free(rowsT);
+      return TRSizeMake(0, 0);
+    }
   /* Percentage columns in a grid whose width depends on its tracks (CSS
      Grid 7.2.1): sized as auto to find the width, then resolved against
      it; the grid keeps that width. */
@@ -1408,7 +1758,7 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
      grid whose width is only bounded (shrink-to-fit) sizes to its tracks,
      and stretches once it is laid out at that width. */
   TRAlign colStretch = wm == TRMeasureModeAtMost ? TRAlignStart : s->justifyContent;
-  TRSizeTracks(colsT, nCols, innerW, colGap, items, n, YES, colStretch, minInnerW, maxInnerW);
+  if (!hasC) TRSizeTracks(colsT, nCols, innerW, colGap, colItems, nColItems, YES, colStretch, minInnerW, maxInnerW);
   double contentW = NAN;
   if (percentCols)
     {
@@ -1422,14 +1772,15 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
       if (!isnan(minInnerW)) contentW = MAX(contentW, minInnerW);
       if (!isnan(maxInnerW)) contentW = MIN(contentW, maxInnerW);
       for (NSInteger i = 0; i < nCols; i++) colsT[i].size = savedCols[i];
-      TRSizeTracks(colsT, nCols, contentW, colGap, items, n, YES, colStretch, minInnerW, maxInnerW);
+      TRSizeTracks(colsT, nCols, contentW, colGap, colItems, nColItems, YES, colStretch, minInnerW, maxInnerW);
     }
   /* left/right are physical: columns are placed from the inline start and
      mirrored for rtl, where left is the end and right the start. */
   TRAlign colAlign = s->justifyContent;
   if (colAlign == TRAlignLeft) colAlign = rtl ? TRAlignEnd : TRAlignStart;
   else if (colAlign == TRAlignRight) colAlign = rtl ? TRAlignStart : TRAlignEnd;
-  double colsTotal = TRPlaceTracks(colsT, nCols, colGap, isnan(contentW) ? innerW : contentW, colAlign, s->justifyContentSafe);
+  double colsTotal = hasC ? colsT[nCols - 1].pos + colsT[nCols - 1].base
+    : TRPlaceTracks(colsT, nCols, colGap, isnan(contentW) ? innerW : contentW, colAlign, s->justifyContentSafe);
   if (!isnan(contentW)) colsTotal = contentW;
 
   /* Percentage margins, against each item's grid-area width (CSS Grid 6.5). */
@@ -1442,22 +1793,34 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
           it->margin[e] = TRGResolve(it->s->margin[e], areaW);
     }
 
+  for (NSInteger k = 0; k < n; k++) if (items[k].subC) TRGiveTracks(&items[k], 0, colsT, NULL);
+
   /* ---- Row contributions: content height at the resolved column width ---- */
   for (NSInteger k = 0; k < n; k++)
     {
       TRGridItem *it = &items[k];
       double areaW = TRSpanSize(colsT, it->c0, it->c1);
       TRStyleStorage kwArea;
-      const TRStyleStorage *cs = it->os ? TRResolveSizeKeywords(it->node, it->os, &kwArea, areaW, NAN, areaW, NAN, YES, dir) : it->s;
+      const TRStyleStorage *cs = it->resolved ? TRResolveSizeKeywords(it->node, it->s, &kwArea, areaW, NAN, areaW, NAN, YES, dir) : it->s;
       double mh = it->margin[TREdgeLeft] + it->margin[TREdgeRight];
       double mv = it->margin[TREdgeTop] + it->margin[TREdgeBottom];
       double sh = TRGBox(cs, cs->height, NAN, NO, NAN);
-      if (!isnan(sh)) { it->h = sh + mv; continue; }
+      if (!isnan(sh) && !it->subR) { it->h = sh + mv; continue; }
       TRAlign js = TRGJustifySelf(cs, s, dir);
-      double sw = TRGBox(cs, cs->width, areaW, YES, areaW);
+      double sw = it->subC ? NAN : TRGBox(cs, cs->width, areaW, YES, areaW);
       BOOL stretchW = isnan(sw) && (js == TRAlignNormal || js == TRAlignStretch)
                       && !it->marginAuto[TREdgeLeft] && !it->marginAuto[TREdgeRight];
+      if (it->subC) stretchW = YES;
       double w = !isnan(sw) ? sw : MAX(0, areaW - mh);
+      if (it->subR)
+        {
+          /* It counts by its own items, at this width. */
+          it->marginAuto[TREdgeTop] = it->marginAuto[TREdgeBottom] = NO;
+          if (!stretchW && isnan(sw))
+            w = TRLayoutNode(it->node, w, NAN, TRMeasureModeAtMost, TRMeasureModeUndefined, areaW, NAN, NO, dir).width;
+          it->w = w;
+          continue;
+        }
       /* A definite width transfers through the aspect ratio. This includes
          a percentage height, which counts as auto while the rows are sized. */
       if (!isnan(cs->aspectRatio) && (stretchW || !isnan(sw)))
@@ -1473,16 +1836,17 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
   for (NSInteger k = 0; k < n; k++)
     {
       TRGridItem *it = &items[k];
-      const TRStyleStorage *cs = it->s;
+      const TRStyleStorage *cs = TRItemStyle(it);
       TRAlign as = cs->alignSelf == TRAlignAuto ? s->alignItems : cs->alignSelf;
-      if (as != TRAlignBaseline || it->r1 - it->r0 != 1 || it->marginAuto[TREdgeTop] || it->marginAuto[TREdgeBottom])
+      if (it->subR || as != TRAlignBaseline || it->r1 - it->r0 != 1 || it->marginAuto[TREdgeTop] || it->marginAuto[TREdgeBottom])
         continue;
       double areaW = TRSpanSize(colsT, it->c0, it->c1);
       double mh = it->margin[TREdgeLeft] + it->margin[TREdgeRight];
       double mv = it->margin[TREdgeTop] + it->margin[TREdgeBottom];
-      double sw = TRGBox(cs, cs->width, areaW, YES, areaW), w;
+      double sw = it->subC ? NAN : TRGBox(cs, cs->width, areaW, YES, areaW), w;
       TRAlign js = TRGJustifySelf(cs, s, dir);
       if (!isnan(sw)) w = sw;
+      else if (it->subC) w = MAX(0, areaW - mh);
       else if ((js == TRAlignNormal || js == TRAlignStretch) && !it->marginAuto[TREdgeLeft] && !it->marginAuto[TREdgeRight])
         w = MAX(0, areaW - mh);
       else
@@ -1491,10 +1855,30 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
       TRLayoutNode(it->node, w, h, TRMeasureModeExactly, TRMeasureModeExactly, areaW, NAN, YES, dir);
       it->inBase = YES;
       it->baseAsc = TRComputeBaseline(it->node) + it->margin[TREdgeTop];
-      rowAsc[it->r0] = MAX(rowAsc[it->r0], it->baseAsc);
     }
-  for (NSInteger k = 0; k < n; k++)
-    if (items[k].inBase) items[k].h += rowAsc[items[k].r0] - items[k].baseAsc;
+  /* Along with the baselines in subgrids of these rows. */
+  double widths[n ? n : 1];
+  for (NSInteger k = 0; k < n; k++) widths[k] = TRSpanSize(colsT, items[k].c0, items[k].c1);
+  NSMutableData *forRows = TRTrackItems(items, n, 1, dir, widths);
+  TRGridItem *rowItems = forRows ? [forRows mutableBytes] : items;
+  const NSInteger nRowItems = forRows ? (NSInteger)([forRows length] / sizeof(TRGridItem)) : n;
+  if (up)
+    {
+      [up->items appendBytes: rowItems length: sizeof(TRGridItem) * (size_t)nRowItems];
+      free(items); free(colsT); free(rowsT); free(rowAsc);
+      return TRSizeMake(0, 0);
+    }
+  for (NSInteger k = 0; k < nRowItems; k++)
+    if (rowItems[k].inBase) rowAsc[rowItems[k].r0] = MAX(rowAsc[rowItems[k].r0], rowItems[k].baseAsc);
+  if (hasR)
+    {
+      /* The grid's own, from this one's tracks' starts. */
+      const double *v = [given->tracks[1] bytes];
+      const double shift = TRSubgridShift(s, given, 1, innerH), start = TRSubgridEdge(s, TREdgeTop, ow);
+      for (NSInteger i = 0; i < nRows; i++) rowAsc[i] = v[3 * i + 2] - (i == 0 ? start : shift);
+    }
+  for (NSInteger k = 0; k < nRowItems; k++)
+    if (rowItems[k].inBase) rowItems[k].h += rowAsc[rowItems[k].r0] - rowItems[k].baseAsc;
 
   /* Percentage rows in a grid of indefinite height (CSS Grid 7.2.1): size
      them as auto to find the grid's height, then resolve them against that
@@ -1508,19 +1892,20 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
         if (rowsT[i].size.min.kind == TRBreadthPercent) { rowsT[i].size.min.kind = TRBreadthAuto; percentRows = YES; }
         if (rowsT[i].size.max.kind == TRBreadthPercent) { rowsT[i].size.max.kind = TRBreadthAuto; percentRows = YES; }
       }
-  TRSizeTracks(rowsT, nRows, innerH, rowGap, items, n, NO, s->alignContent, minInnerH, maxInnerH);
-  double rowsTotal = TRPlaceTracks(rowsT, nRows, rowGap, innerH, s->alignContent, s->alignContentSafe);
+  if (!hasR) TRSizeTracks(rowsT, nRows, innerH, rowGap, rowItems, nRowItems, NO, s->alignContent, minInnerH, maxInnerH);
+  double rowsTotal = hasR ? rowsT[nRows - 1].pos + rowsT[nRows - 1].base
+    : TRPlaceTracks(rowsT, nRows, rowGap, innerH, s->alignContent, s->alignContentSafe);
   double contentH = rowsTotal;
   if (percentRows)
     {
       for (NSInteger i = 0; i < nRows; i++) rowsT[i].size = savedRows[i];
-      TRSizeTracks(rowsT, nRows, contentH, rowGap, items, n, NO, s->alignContent, minInnerH, maxInnerH);
+      TRSizeTracks(rowsT, nRows, contentH, rowGap, rowItems, nRowItems, NO, s->alignContent, minInnerH, maxInnerH);
       rowsTotal = TRPlaceTracks(rowsT, nRows, rowGap, contentH, s->alignContent, s->alignContentSafe);
     }
   /* A percentage row-gap in an indefinite height counts as 0 while the
      height is found, then resolves against it (the grid keeps that height,
      so the rows may overflow). */
-  if (isnan(innerH) && TRIsPct(s->rowGap.unit))
+  if (isnan(innerH) && !hasR && TRIsPct(s->rowGap.unit))
     {
       double g = MAX(0, TRValueAt(s->rowGap, contentH));
       rowsTotal = TRPlaceTracks(rowsT, nRows, g, contentH, s->alignContent, s->alignContentSafe);
@@ -1557,13 +1942,14 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
     {
       double innerFinalW = W - pbW;
       double maxX = 0, maxY = 0;
+      for (NSInteger k = 0; k < n; k++) if (items[k].subR) TRGiveTracks(&items[k], 1, rowsT, rowAsc);
       for (NSInteger k = 0; k < n; k++)
         {
           TRGridItem *it = &items[k];
           double ax = colsT[it->c0].pos, ay = rowsT[it->r0].pos;
           double areaW = TRSpanSize(colsT, it->c0, it->c1), areaH = TRSpanSize(rowsT, it->r0, it->r1);
           TRStyleStorage kwArea;
-          const TRStyleStorage *cs = it->os ? TRResolveSizeKeywords(it->node, it->os, &kwArea, areaW, areaH, areaW, areaH, YES, dir) : it->s;
+          const TRStyleStorage *cs = it->resolved ? TRResolveSizeKeywords(it->node, it->s, &kwArea, areaW, areaH, areaW, areaH, YES, dir) : it->s;
           double mh = it->margin[TREdgeLeft] + it->margin[TREdgeRight];
           double mv = it->margin[TREdgeTop] + it->margin[TREdgeBottom];
           TRAlign js = TRGJustifySelf(cs, s, dir);
@@ -1572,7 +1958,9 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
           const BOOL jsSafe = cs->justifySelf == TRAlignAuto ? s->justifyItemsSafe : cs->justifySelfSafe;
           const BOOL asSafe = cs->alignSelf == TRAlignAuto ? s->alignItemsSafe : cs->alignSelfSafe;
           double sw = TRGBox(cs, cs->width, areaW, YES, areaW), sh = TRGBox(cs, cs->height, areaH, NO, areaW);
-          double ar = cs->aspectRatio;
+          double ar = it->subC || it->subR ? NAN : cs->aspectRatio;
+          if (it->subC) sw = MAX(0, areaW - mh);
+          if (it->subR) sh = MAX(0, areaH - mv);
           if (isnan(sw) && !isnan(sh) && !isnan(ar)) sw = sh * ar;
           if (isnan(sh) && !isnan(sw) && !isnan(ar)) sh = sw / ar;
           BOOL autoL = it->marginAuto[TREdgeLeft], autoR = it->marginAuto[TREdgeRight];
@@ -1587,8 +1975,8 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
               w = sz.width;
             }
           double minw = TRGBox(cs, cs->minWidth, areaW, YES, areaW), maxw = TRGBox(cs, cs->maxWidth, areaW, YES, areaW);
-          if (!isnan(maxw)) w = MIN(w, maxw);
-          if (!isnan(minw)) w = MAX(w, minw);
+          if (!isnan(maxw) && !it->subC) w = MIN(w, maxw);
+          if (!isnan(minw) && !it->subC) w = MAX(w, minw);
           if (!isnan(sh)) h = sh;
           else if ((as == TRAlignNormal || as == TRAlignStretch) && !autoT && !autoB && isnan(ar)) h = MAX(0, areaH - mv);
           else
@@ -1597,8 +1985,8 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
               h = sz.height;
             }
           double minh = TRGBox(cs, cs->minHeight, areaH, NO, areaW), maxh = TRGBox(cs, cs->maxHeight, areaH, NO, areaW);
-          if (!isnan(maxh)) h = MIN(h, maxh);
-          if (!isnan(minh)) h = MAX(h, minh);
+          if (!isnan(maxh) && !it->subR) h = MIN(h, maxh);
+          if (!isnan(minh) && !it->subR) h = MAX(h, minh);
 
           double freeW = areaW - mh - w, freeH = areaH - mv - h;
           /* x is computed from the inline start and mirrored for rtl, so
@@ -1781,6 +2169,7 @@ TRSize TRLayoutGrid(TRNode *node, const TRStyleStorage *s, TRFloat pad[4], TRFlo
           else y = !isnan(T) ? cbY + T + mT : (!isnan(B) ? cbY + cbH - B - mB - h : cbY + mT);
           c->_rawFrame = TRRectMake(x, y, w, h);
           c->_lineIndex = -1;
+          TRNoteAnchored(c, dir, cbX, cbY, cbW, cbH, dir);
         }
       /* Abspos boxes in static descendants: the grid's padding box. */
       if (s->position != TRPositionStatic || node->_isLayoutRoot)

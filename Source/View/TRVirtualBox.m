@@ -6,7 +6,11 @@
 */
 
 #import "TRVirtualBox.h"
+#import "TRTableView+Internal.h"
+#import "TRMarkup+Internal.h"
+#import "TRLayoutAction.h"
 #include "TRTrace.h"
+#import "TRBoxView+Internal.h"
 #import "TRStyle+Internal.h"   /* grid placement text (Trellis-internal) */
 #import "TRLoader.h"
 #import "TRViewMeasure.h"
@@ -14,6 +18,8 @@
 #import "TRStyle.h"
 
 /* The document view: flipped, so offsets read top-down as in the engine. */
+void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocument * __strong *doc);   /* TRLoader.m */
+
 @interface TRVirtualDocView : NSView
 @end
 @implementation TRVirtualDocView
@@ -70,7 +76,7 @@
   TRMarkupElement *element;
   TRMarkupDocument *document;
   NSView *(^factory)(void);
-  BOOL spansRow;
+  BOOL spansRow, sticky;
   NSMutableArray<NSView *> *pool;
 }
 @end
@@ -91,6 +97,13 @@
   BOOL _batchChanged, _batchUse;
   TRVirtualAnchor _batchAnchor;
   TRVirtualMode _mode;
+  /* Section headers (0.19): the items that are ones, and the one at the
+     top of what shows, which stays built and is moved as it scrolls. */
+  BOOL _hasSticky, _headersDirty;
+  NSIndexSet *_headers;
+  NSInteger _stuck;          /* or NSNotFound */
+  __weak NSView *_stuckView;
+  NSString *_role;           /* for accessibility, if not list or grid */
   TRVirtualLayout *_layout;
   TRVirtualDocView *_doc;
   TRVirtualSentinel *_head, *_tail;
@@ -108,6 +121,7 @@
   NSMutableDictionary *_indexByKey;
   NSMutableDictionary *_heightByKey;
   CGFloat _keyedWidth;
+  NSUInteger _reloads;      /* TRDrag.m: a drag from a list without keys ends with them */
   NSMapTable *_keyOfView;   /* view -> its item's key when last configured */
 }
 
@@ -125,6 +139,7 @@
       _viewKinds = [NSMapTable weakToStrongObjectsMapTable];
       _doc = [[TRVirtualDocView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
       _focusIndex = NSNotFound;
+      _stuck = NSNotFound;
       _head = [[TRVirtualSentinel alloc] initWithFrame: NSZeroRect];
       _head->box = self;
       _tail = [[TRVirtualSentinel alloc] initWithFrame: NSZeroRect];
@@ -233,11 +248,15 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 {
   NSString *tid = element.attributes[@"id"];
   if (tid == nil) return;
+  TRTemplateForView(self, &element, &doc);
   TRVirtualKind *k = [self addKind: tid];
   k->element = element;
   k->document = doc;
   k->factory = nil;
-  k->spansRow = [element.children count] == 1 ? TRSpansRow(element.children[0], doc) : NO;
+  k->sticky = [element.children count] == 1 && [doc tr_isSticky: element.children[0]];
+  k->spansRow = [element.children count] == 1 ? k->sticky || TRSpansRow(element.children[0], doc) : NO;
+  if (k->sticky) _hasSticky = YES;
+  _headersDirty = YES;
   _needsReload = YES;
 }
 
@@ -307,6 +326,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   NSInteger n = _dataSource ? [_dataSource numberOfItemsInVirtualBox: self] : 0;
   _layout.itemCount = MAX(n, 0);
   _needsReload = NO;
+  _headersDirty = YES;
 #ifdef GNUSTEP
   _autohideDirty = YES;
 #endif
@@ -335,6 +355,11 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 
 - (void)tr_configure:(NSView *)v atIndex:(NSInteger)i
 {
+  /* For another item its looks are there at once; for the same one (by
+     its key) a transition runs. */
+  if ([v isKindOfClass: [TRBoxView class]]
+      && !([self hasKeys] && [[_keyOfView objectForKey: v] isEqual: [self keyAt: i]]))
+    [(TRBoxView *)v tr_jumpNextTransitions];
   [_dataSource virtualBox: self configureView: v atIndex: i];
   if ([self hasKeys])
     {
@@ -436,8 +461,11 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   [self updateWithAnchor: a use: an != nil];
 }
 
+- (NSUInteger)tr_reloads { return _reloads; }
+
 - (void)reloadData
 {
+  _reloads++;
   if ([self hasKeys] && _batchDepth == 0 && !_updating)
     {
       [self reloadKeyed];
@@ -520,6 +548,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
 
 - (void)insertItemsAtIndexes:(NSIndexSet *)indexes
 {
+  _headersDirty = YES;
   if (_needsReload) { [self reloadData]; return; }
   for (NSValue *run in TRRuns(indexes))
     {
@@ -539,6 +568,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
 
 - (void)removeItemsAtIndexes:(NSIndexSet *)indexes
 {
+  _headersDirty = YES;
   if (_needsReload) { [self reloadData]; return; }
   for (NSValue *run in [TRRuns(indexes) reverseObjectEnumerator])
     {
@@ -574,6 +604,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
 
 - (void)reloadItemsAtIndexes:(NSIndexSet *)indexes
 {
+  _headersDirty = YES;
   [self withAnchor: ^{
     for (NSUInteger i = [indexes firstIndex]; i != NSNotFound; i = [indexes indexGreaterThanIndex: i])
     {
@@ -647,6 +678,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   if (_updating) return;
   TR_TRACE_BEGIN("VirtualUpdate", trace);
   [self updateItemsWithAnchor: anchor use: use];
+  if (gTRScrollActions) TRScrollActionMoved(self);
   TR_TRACE_END("VirtualUpdate", trace);
 }
 
@@ -658,14 +690,19 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   _layout.width = cs.width;
   CGFloat offset = [[self contentView] bounds].origin.y;
   NSRange r = NSMakeRange(0, 0);
+  NSInteger stuck = NSNotFound;
   for (int pass = 0; pass < 4; pass++)
     {
       if (use) offset = [_layout offsetForAnchor: anchor];
       offset = MAX(0, MIN(offset, _layout.contentHeight - cs.height));
       r = [_layout itemsForViewportOffset: offset height: cs.height overscan: _overscan];
+      stuck = [self headerAtOffset: offset];
       BOOL changed = NO;
-      for (NSUInteger i = r.location; i < NSMaxRange(r); i++)
+      /* The rows near what shows, and the header over them. */
+      BOOL apart = stuck != NSNotFound && !NSLocationInRange((NSUInteger)stuck, r);
+      for (NSUInteger n = 0; n < r.length + (apart ? 1 : 0); n++)
         {
+          NSUInteger i = n < r.length ? r.location + n : (NSUInteger)stuck;
           NSView *v = _realized[@(i)];
           BOOL fresh = (v == nil);
           if (fresh)
@@ -675,7 +712,9 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
               _realized[@(i)] = v;
               _keyLoopDirty = YES;
               [self tr_configure: v atIndex: (NSInteger)i];
-              [_doc addSubview: v];
+              /* Under the header there may be. */
+              if (_hasSticky) [_doc addSubview: v positioned: NSWindowBelow relativeTo: nil];
+              else [_doc addSubview: v];
               /* Container queries in an item test the box's containers. */
               if ([v isKindOfClass: [TRBoxView class]])
                 ((TRBoxView *)v).node.containerQueryParent = [self queryParent];
@@ -706,6 +745,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       if (NSLocationInRange((NSUInteger)i, r) && i < _layout.itemCount) continue;
       NSView *v = _realized[k];
       if (v == focused && i < _layout.itemCount) continue;
+      if (i == stuck) continue;
       [self recycleView: v];
       [_realized removeObjectForKey: k];
     }
@@ -716,8 +756,8 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
     {
       NSInteger i = [k integerValue];
       NSView *v = _realized[k];
-      TRRect f = [_layout frameForItem: i];
-      NSRect nf = NSMakeRect(f.x, f.y, f.width, f.height);
+      NSRect nf = [self rectOfItem: i];
+      if (i == stuck) nf.origin.y = [self topOfHeader: i atOffset: offset];
       /* A box lays itself out when its size changes (-setFrame:). Lay out
          here only an item whose content was configured and measured at an
          unchanged size; one that merely scrolled by is left alone. */
@@ -735,6 +775,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
         TRSetAccessibilityPosition(v, i, i, 0);
     }
   [_measuredSincePlace removeAllIndexes];
+  [self putHeaderOnTop: stuck];
   /* Sentinels just outside the visible items. */
   _visible = [self computeVisibleRangeAt: offset height: cs.height];
   CGFloat top = _visible.length ? [_layout frameForItem: (NSInteger)_visible.location].y : offset;
@@ -788,6 +829,76 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   return NSMakeRect(f.x, f.y, f.width, f.height);
 }
 
+/* ---- Section headers ---- */
+
+- (BOOL)isHeader:(NSInteger)i
+{
+  if ([(id)_dataSource respondsToSelector: @selector(tr_virtualBox:isSectionAtIndex:)]
+      && ![(id<TRVirtualSections>)_dataSource tr_virtualBox: self isSectionAtIndex: i])
+    return NO;
+  return _kinds[[self kindForItem: i]]->sticky;
+}
+
+- (void)findHeaders
+{
+  if (!_headersDirty) return;
+  _headersDirty = NO;
+  NSMutableIndexSet *set = [NSMutableIndexSet indexSet];
+  if (_hasSticky)
+    for (NSInteger i = 0; i < _layout.itemCount; i++) if ([self isHeader: i]) [set addIndex: (NSUInteger)i];
+  _headers = set;
+}
+
+/* The section what's at the offset is in; NSNotFound above the first. */
+- (NSInteger)headerAtOffset:(CGFloat)offset
+{
+  if (!_hasSticky) return NSNotFound;
+  [self findHeaders];
+  NSInteger top = [_layout anchorForOffset: offset].item;
+  if (top == NSNotFound) return NSNotFound;
+  NSUInteger h = [_headers indexLessThanOrEqualToIndex: (NSUInteger)top];
+  return h == NSNotFound || [self rectOfItem: (NSInteger)h].origin.y > offset ? NSNotFound : (NSInteger)h;
+}
+
+/* At the top of what shows, or as far up as the next one pushes it. */
+- (CGFloat)topOfHeader:(NSInteger)i atOffset:(CGFloat)offset
+{
+  NSUInteger next = [_headers indexGreaterThanIndex: (NSUInteger)i];
+  CGFloat y = offset;
+  if (next != NSNotFound) y = MIN(y, NSMinY([self rectOfItem: (NSInteger)next]) - NSHeight([self rectOfItem: i]));
+  return MAX(y, NSMinY([self rectOfItem: i]));
+}
+
+/* What the header over an item covers of the top, for scrolling to it. */
+- (CGFloat)headerHeightOver:(NSInteger)i
+{
+  if (!_hasSticky) return 0;
+  [self findHeaders];
+  NSUInteger h = [_headers indexLessThanOrEqualToIndex: (NSUInteger)i];
+  return h == NSNotFound || (NSInteger)h == i ? 0 : NSHeight([self rectOfItem: (NSInteger)h]);
+}
+
+static NSComparisonResult TRLastOnTop(id a, id b, void *last)
+{
+  if (a == b) return NSOrderedSame;
+  return a == (__bridge id)last ? NSOrderedDescending : b == (__bridge id)last ? NSOrderedAscending : NSOrderedSame;
+}
+
+- (void)putHeaderOnTop:(NSInteger)i
+{
+  if (!_hasSticky) return;
+  NSView *v = i == NSNotFound ? nil : _realized[@(i)];
+  if (i != _stuck || v != _stuckView) _keyLoopDirty = YES;
+  _stuck = i;
+  _stuckView = v;
+  /* Sorted, not added again: that would take the keyboard from it. */
+  if (v != nil && [[_doc subviews] lastObject] != v)
+    {
+      [_doc sortSubviewsUsingFunction: TRLastOnTop context: (__bridge void *)v];
+      [v setNeedsDisplay: YES];
+    }
+}
+
 - (NSRange)computeVisibleRangeAt:(CGFloat)offset height:(CGFloat)h
 {
   NSRange r = [_layout itemsForViewportOffset: offset height: h overscan: 0];
@@ -816,10 +927,19 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   [self updateAccessibility];
 }
 
+- (void)tr_setSticky:(BOOL)sticky forKind:(NSString *)name
+{
+  _kinds[name]->sticky = sticky;
+  _hasSticky = _hasSticky || sticky;
+  _headersDirty = YES;
+}
+
+- (void)tr_setCollectionRole:(NSString *)role { _role = [role copy]; [self updateAccessibility]; }
+
 - (void)updateAccessibility
 {
   if (_batchDepth > 0) return;   /* once, when the batch ends */
-  TRSetAccessibilityCollection(self, _mode == TRVirtualModeGrid ? @"grid" : @"list",
+  TRSetAccessibilityCollection(self, _role ?: _mode == TRVirtualModeGrid ? @"grid" : @"list",
                                _layout.itemCount, _mode == TRVirtualModeGrid ? _layout.columnCount : 0);
 }
 
@@ -835,7 +955,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   for (NSNumber *k in keys)
     {
       NSView *v = _realized[k];
-      if (!NSLocationInRange([k unsignedIntegerValue], _visible) && v != focused) continue;
+      if (!NSLocationInRange([k unsignedIntegerValue], _visible) && v != focused && [k integerValue] != _stuck) continue;
       [out addObject: v];
       any = YES;
     }
@@ -987,15 +1107,16 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
   for (int pass = 0; pass < 2; pass++)
     {
       NSRect f = [self rectOfItem: index];
+      CGFloat over = [self headerHeightOver: index];
       CGFloat cur = [[self contentView] bounds].origin.y, y = cur;
       switch (position)
         {
-        case TRVirtualScrollPositionTop: y = NSMinY(f); break;
+        case TRVirtualScrollPositionTop: y = NSMinY(f) - over; break;
         case TRVirtualScrollPositionBottom: y = NSMaxY(f) - cs.height; break;
         case TRVirtualScrollPositionCenter: y = NSMidY(f) - cs.height / 2; break;
         default:
-          if (NSMinY(f) < cur) y = NSMinY(f);
-          else if (NSMaxY(f) > cur + cs.height) y = MIN(NSMinY(f), NSMaxY(f) - cs.height);
+          if (NSMinY(f) - over < cur) y = NSMinY(f) - over;
+          else if (NSMaxY(f) > cur + cs.height) y = MIN(NSMinY(f) - over, NSMaxY(f) - cs.height);
         }
       y = MAX(0, MIN(y, _layout.contentHeight - cs.height));
       [_doc setFrameSize: NSMakeSize(cs.width, MAX(_layout.contentHeight, cs.height))];

@@ -12,6 +12,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Changed:** a `<progress spinner="yes">` turns under reduced motion too, as the platforms' own do. It stood still since it was added, which looks as if the work had stopped. Test progress-motion. (not yet run on macOS)
 - **Tests:** escape-steps: Escape through the steps of a sheet, and a field's insertion point after a `<popover>` closes. Both already worked.
 - **Changed (GNUstep; App Starter):** Return in a several-line text area types a new line in every window, as it did in a `<dialog>`. A form's primary button took it before. Control or Command with Return presses the primary from there. An app that sent with Return through the primary has to take `insertNewline:` in the text area's delegate. Test textarea-return.
+- **Changed (GNUstep): Return in a window with more than one document.** Since 0.13.4 the first document with a Return button (`default="yes"`, a dialog's or form's primary) took every Return in its window, also one typed in another document or with the keyboard in none of them (AIManager sent answers that way). A document now takes Return only while the keyboard is inside it, unless it fills its window: it's the content view, or all there is in it. A dialog keeps Return in its own window. Test return-documents.
 
 ## 0.14.5 (unreleased)
 

@@ -374,6 +374,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/row-class.m -o obj/gui-tests/row-class $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/load-twice.m -o obj/gui-tests/load-twice $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/date-picker.m -o obj/gui-tests/date-picker $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popover-keyboard.m -o obj/gui-tests/popover-keyboard $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/value-controls.m -o obj/gui-tests/value-controls $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/drag.m -o obj/gui-tests/drag $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/each-order.m -o obj/gui-tests/each-order $(GUI_TEST_LIBS)
@@ -590,6 +591,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/date-picker > obj/gui-tests/date-picker.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/date-picker.log; then echo "DATEPICKER FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/date-picker.log | grep -E "^FAIL|DATEPICKER"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/popover-keyboard > obj/gui-tests/popover-keyboard.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/popover-keyboard.log; then echo "POPOVERKEYS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/popover-keyboard.log | grep -E "^FAIL|POPOVERKEYS"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/value-controls > obj/gui-tests/value-controls.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/value-controls.log; then echo "VALUECONTROLS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/value-controls.log | grep -E "^FAIL|VALUECONTROLS"; \

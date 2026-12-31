@@ -1,0 +1,2 @@
+<!-- expect: Put action= on them -->
+<column><button id="b">Rename</button><popover id="p" anchor="b" keyboard="yes" action="pick:"><field a11y-label="Name"/></popover></column>

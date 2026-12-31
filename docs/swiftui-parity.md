@@ -119,7 +119,7 @@ later. 0.15 and later aren't released yet.
 |---|---|---|---|
 | `.navigationTitle`, `.toolbar` | `<window-header>` | `<column><window-header title="Inbox"><button kind="primary" action="compose:">New</button></window-header><label>Mail</label></column>` | 0.13 |
 | `.alert`, `.confirmationDialog`, `.sheet` | `<dialog>`, shown with `-beginForWindow:completion:` | `<column><dialog title="Send back?" text="Say what to change."><textarea placeholder="Note"/><button kind="secondary">Cancel</button><button kind="primary" action="sendBack:">Send back</button></dialog></column>` | 0.13 |
-| `.popover` | `<popover anchor=>`, shown with `-show`; `hover-popover=` | `<column><field id="to" no-outlet="yes" placeholder="To"/><popover anchor="to"><label>Suggestion</label></popover></column>` | 0.13 |
+| `.popover` | `<popover anchor=>`, shown with `-show`; `hover-popover=`; `keyboard="yes"` (0.20) to type in it | `<column><field id="to" no-outlet="yes" placeholder="To"/><popover anchor="to"><label>Suggestion</label></popover></column>` | 0.13 |
 | `.quickLookPreview` | `<preview>` | `<column><preview hint="Space close"><label>Card</label></preview></column>` | 0.13 |
 | `TabView`, a fixed few | `<view-switcher>` with an `<if>` or `bind-hidden=` for each part | `<view-switcher a11y-label="View" bind-value="view"><view-item title="Board" value="board"/><view-item title="List" value="list"/></view-switcher>` | 0.15 |
 | `TabView`, tabs that open and close | `TRTabView` | In code | 0.14 |
@@ -193,7 +193,6 @@ several apps.
 | SwiftUI | Meanwhile |
 |---|---|
 | **`LazyHStack`, `LazyHGrid`** | `<virtual>` only scrolls down. Sideways, `<scroll horizontal="auto">` builds every view |
-| **A popover you can type in** | `<popover>` never takes the keyboard. Use a `<dialog>` |
 | **`.refreshable`** | A button |
 | **Expressions in bindings** (`count > 3`) | A property of the model |
 

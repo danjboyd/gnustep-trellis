@@ -12,4 +12,5 @@
 - (void)trellisSetRowComponent:(NSString *)name registry:(TRElementRegistry *)registry owner:(id)owner;
 - (void)trellisSetItems:(NSArray *)items;
 - (void)tr_sendAction;
+- (void)tr_fit;
 @end

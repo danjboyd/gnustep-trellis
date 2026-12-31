@@ -5963,6 +5963,13 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
         }
       TRPopover *pop = [[TRPopover alloc] initWithFrame: NSZeroRect];
       pop.anchorIdentifier = a[@"anchor"];
+      NSString *why = TRPopoverProblem(e, doc);
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
+          return nil;
+        }
+      pop.takesKeyboard = [a[@"keyboard"] isEqualToString: @"yes"];
       NSString *pl = a[@"placement"];
       if (pl && ![pl isEqualToString: @"below"] && ![pl isEqualToString: @"above"])
         {

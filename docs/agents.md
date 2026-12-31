@@ -150,6 +150,15 @@ the user's settings. trellis-render refuses to run without it.
     menu's item is what makes it work.
   - Put the commands somewhere visible as well: nobody can see that a
     context menu is there. Lint has `menu`: no such menu, one nobody opens.
+- **A small form in a pop-over** (since 0.20): `<popover anchor="rename"
+  keyboard="yes">` around a field and a button, shown with `-show` from the
+  anchor's action. The keyboard goes to its first text field, or with none
+  its first control. Tab stays inside,
+  and Escape or a click elsewhere closes it; then it's back where it was.
+  What was typed is kept, not undone, so write it to the model from a
+  "Save" button if Escape should drop it. Close it yourself (`-close`) after
+  that button. Its controls have the actions: `action=` on the pop-over is
+  an error, and so is a `hover-popover=` that takes the keyboard.
 - **Dates: `<date-picker>`** (since 0.20): `show="date"` (the default),
   `"time"` or `"date-time"`; `min=` and `max=` as `2026-08-06` or
   `2026-08-06 09:30`, local time. The order and the 12 or 24 hours are the

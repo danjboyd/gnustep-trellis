@@ -570,6 +570,8 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
       NSString *stepper = [e.name isEqualToString: @"stepper"] ? TRStepperProblem(e) : nil;
       if (stepper) TRReport(where, @"error", @"stepper", stepper);
       NSString *date = [e.name isEqualToString: @"date-picker"] ? TRDatePickerProblem(e) : nil;
+      NSString *pop = [e.name isEqualToString: @"popover"] ? TRPopoverProblem(e, doc) : nil;
+      if (pop) TRReport(where, @"error", @"popover", pop);
       if (date) TRReport(where, @"error", @"date-picker", date);
       if ([e.name isEqualToString: @"outline"])
         {

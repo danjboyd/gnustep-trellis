@@ -1380,6 +1380,21 @@ NSDate *TRDateFromMarkup(NSString *text)
   return [cal dateFromComponents: c];
 }
 
+NSString *TRPopoverProblem(TRMarkupElement *e, TRMarkupDocument *doc)
+{
+  NSDictionary *a = e.attributes;
+  if (a[@"keyboard"] == nil) return nil;
+  if (![@[ @"yes", @"no" ] containsObject: a[@"keyboard"]]) return [NSString stringWithFormat: @"<popover keyboard=\"%@\">: yes or no", a[@"keyboard"]];
+  if (![a[@"keyboard"] isEqualToString: @"yes"]) return nil;
+  for (NSString *k in @[ @"action", @"selected-style", @"kind" ])
+    if (a[k]) return [NSString stringWithFormat: @"<popover keyboard=\"yes\"> has controls, not rows to pick: %@= does nothing on it. Put action= on them", k];
+  if (a[@"id"])
+    for (TRMarkupElement *x in [doc allElements])
+      if ([x.attributes[@"hover-popover"] isEqualToString: a[@"id"]])
+        return @"a hover-popover= can't have keyboard=\"yes\": the pointer passing over would take the keyboard";
+  return nil;
+}
+
 NSString *TRDatePickerProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;

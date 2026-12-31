@@ -19,6 +19,12 @@
    on a row selects it and sends the action. It also closes when the
    anchor field ends editing and when its window stops being key.
 
+   With keyboard="yes" (since 0.20) it holds controls instead: a small form
+   or a few buttons. Showing it puts the keyboard in its first text field,
+   or with none its first control (or in what bind-focus= asks for), Tab stays inside, and Escape closes it,
+   as does a click elsewhere. The keyboard then goes back where it was.
+   Nothing is selected and no action sent: the controls have their own.
+
    Rows are the content's children: written in the markup, or, with
    items="key.path" and template="component", one row per item of the
    data context's array (props from each item), kept current. The
@@ -50,6 +56,9 @@ typedef NS_ENUM(NSInteger, TRPopoverPlacement) {
 @property (nonatomic, copy, nullable) NSString *selectedStyle;
 @property (nonatomic, weak, nullable) id target;
 @property (nonatomic, nullable) SEL action;
+
+/* keyboard="yes" (since 0.20). Set it before -show. */
+@property (nonatomic) BOOL takesKeyboard;
 
 @property (nonatomic, readonly, getter=isShown) BOOL shown;
 - (void)show;

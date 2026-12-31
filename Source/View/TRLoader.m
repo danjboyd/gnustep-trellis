@@ -3608,6 +3608,9 @@ static void TRCheckAllowedNames(NSSet *allowed, TRElementRegistry *registry)
 
 /* Runs block with the options of a load in place (nested loads restore
    the outer ones). */
+/* YES while a component's body is being built (not its slots' content). */
+BOOL TRLoadIsComponentBody(void) { return gTRLoadOptions != nil && gTRLoadOptions->_componentBody; }
+
 static id TRWithLoadOptions(TRLoadOptions *options, id (^block)(void))
 {
   TRLoadOptions *outerOptions = gTRLoadOptions;

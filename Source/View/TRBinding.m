@@ -21,8 +21,16 @@ static NSMutableArray *gTRPending;   /* the current load's bound views */
 @implementation TRComponentDataContext
 @end
 
+BOOL TRLoadIsComponentBody(void);   /* TRLoader.m */
+
 void TRBindingRecord(NSView *view, NSDictionary *spec)
 {
+  if (TRLoadIsComponentBody())
+    {
+      NSMutableDictionary *m = [spec mutableCopy];
+      m[@"component"] = @YES;
+      spec = m;
+    }
   objc_setAssociatedObject(view, &kTRBindingSpecKey, spec, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   [gTRPending addObject: view];
 }
@@ -412,7 +420,10 @@ void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, 
 void TRBindingApplyOnce(NSView *root, id context, TRElementRegistry *registry)
 {
   NSDictionary *spec = objc_getAssociatedObject(root, &kTRBindingSpecKey);
-  if (spec) TRApplySpec(root, spec, context, registry, NO, nil);
+  /* A component's bindings are to its props and provided object: they were
+     given an item's values of the same name. Its slots' content is the
+     row's. */
+  if (spec && spec[@"component"] == nil) TRApplySpec(root, spec, context, registry, NO, nil);
   for (NSView *c in [root subviews]) TRBindingApplyOnce(c, context, registry);
   if ([root isKindOfClass: [NSScrollView class]] && [(NSScrollView *)root documentView])
     TRBindingApplyOnce([(NSScrollView *)root documentView], context, registry);

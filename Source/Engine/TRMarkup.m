@@ -9,6 +9,7 @@
 #import "TRRecentCache+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRStyle.h"
+#import "TRStyle+Internal.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 NSErrorDomain const TRMarkupErrorDomain = @"TRMarkupErrorDomain";
@@ -426,6 +427,32 @@ static NSString *TRJoinDeclarations(NSArray<NSArray<NSString *> *> *pairs)
   for (NSArray *p in pairs)
     [parts addObject: [p count] > 1 ? [NSString stringWithFormat: @"%@: %@", p[0], p[1]] : p[0]];
   return [parts componentsJoinedByString: @"; "];
+}
+
+/* position: sticky (0.19). */
+static BOOL TRSaysSticky(NSString *text)
+{
+  if ([text rangeOfString: @"sticky" options: NSCaseInsensitiveSearch].location == NSNotFound) return NO;
+  for (NSArray *pair in TRSplitDeclarations(text))
+    if ([pair count] > 1 && [pair[0] isEqualToString: @"position"] && [[pair[1] lowercaseString] isEqualToString: @"sticky"]) return YES;
+  return NO;
+}
+
+static NSString *TRWithoutSticky(NSString *text)
+{
+  if (!TRSaysSticky(text)) return text;
+  NSMutableArray *keep = [NSMutableArray array];
+  for (NSArray *pair in TRSplitDeclarations(text))
+    if (!([pair count] > 1 && [pair[0] isEqualToString: @"position"] && [[pair[1] lowercaseString] isEqualToString: @"sticky"]))
+      [keep addObject: pair];
+  return TRJoinDeclarations(keep);
+}
+
+/* The root of a <template> whose copies are rows: a <virtual>'s, an
+   <outline>'s, or one that code registers with a TRVirtualBox. */
+static BOOL TRIsListRow(TRMarkupElement *e)
+{
+  return [e.parent.name isEqualToString: @"template"] && ![e.parent.parent.name isEqualToString: @"table-column"];
 }
 
 /* Replaces var(--name) and var(--name, fallback) in a value. Returns nil
@@ -1026,7 +1053,7 @@ static NSString *TRDecodeEntities(NSString *s)
           if (r == nil)
             msg = [missing hasPrefix: @"("] ? [NSString stringWithFormat: @"var(): %@", [missing substringWithRange: NSMakeRange(1, [missing length] - 2)]]
                 : [NSString stringWithFormat: @"var(%@) is not defined here (define it on this element or an ancestor, or give a fallback)", missing];
-          else if ([TRStyle styleWithDeclarations: r error: &err] == nil)
+          else if ([TRStyle styleWithDeclarations: TRWithoutSticky(r) error: &err] == nil)
             msg = [NSString stringWithFormat: @"after var(): %@", [err localizedDescription]];
           if (msg)
             {
@@ -1046,13 +1073,62 @@ static NSString *TRDecodeEntities(NSString *s)
         }
       NSString *st = e->_attributes[@"style"];
       NSError *err = nil;
-      if (st && [st rangeOfString: @"var("].location == NSNotFound && [TRStyle styleWithDeclarations: st error: &err] == nil)
+      if (st && [st rangeOfString: @"var("].location == NSNotFound && [TRStyle styleWithDeclarations: TRWithoutSticky(st) error: &err] == nil)
         {
           _error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorInvalidAttribute userInfo: @{
             NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu:%lu: <%@ style>: %@",
               _name, (unsigned long)e->_line, (unsigned long)e->_column, e->_name, [err localizedDescription]]}];
           return NO;
         }
+    }
+  return [self tr_validateSticky];
+}
+
+/* ---- position: sticky (0.19) ---- */
+
+- (BOOL)tr_isSticky:(TRMarkupElement *)e
+{
+  NSString *position = nil;
+  for (TRMatchedDeclarations *m in [self tr_declarationsWithSticky: e])
+    if (m->_condition == nil)
+      for (NSArray *pair in TRSplitDeclarations(m->_declarations))
+        if ([pair count] > 1 && [pair[0] isEqualToString: @"position"]) position = [pair[1] lowercaseString];
+  return [position isEqualToString: @"sticky"];
+}
+
+- (BOOL)tr_mentionsSticky
+{
+  for (TRRule *r in _rules)
+    if ([r->declarations rangeOfString: @"sticky" options: NSCaseInsensitiveSearch].location != NSNotFound) return YES;
+  for (TRMarkupElement *e in [self allElements])
+    if ([e->_attributes[@"style"] rangeOfString: @"sticky" options: NSCaseInsensitiveSearch].length > 0) return YES;
+  return NO;
+}
+
+- (BOOL)tr_validateSticky
+{
+  if (![self tr_mentionsSticky]) return YES;
+  for (TRMarkupElement *e in [self allElements])
+    {
+      BOOL said = NO;
+      NSString *top = nil, *why = nil;
+      for (TRMatchedDeclarations *m in [self tr_declarationsWithSticky: e])
+        {
+          BOOL here = TRSaysSticky(m->_declarations);
+          if (here && m->_condition != nil) why = @"it can't depend on a state or a container";
+          said = said || here;
+          for (NSArray *pair in TRSplitDeclarations(m->_declarations))
+            if ([pair count] > 1 && [pair[0] isEqualToString: @"top"]) top = pair[1];
+        }
+      if (!said) continue;
+      if (!TRIsListRow(e)) why = TR_STICKY_PLACE;
+      else if (why == nil && !([top length] && [[NSScanner scannerWithString: top] scanFloat: NULL] && [top doubleValue] == 0))
+        why = @"it needs top: 0, the one place it sticks to";
+      if (why == nil) continue;
+      _error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorInvalidAttribute userInfo: @{
+        NSLocalizedDescriptionKey: [NSString stringWithFormat: @"%@:%lu:%lu: <%@>: position: sticky: %@",
+          _name, (unsigned long)e->_line, (unsigned long)e->_column, e->_name, why]}];
+      return NO;
     }
   return YES;
 }
@@ -1677,7 +1753,8 @@ static TRRecentCache *gTRParsedCSS;   /* text -> @[ its rules, and with any, its
           for (NSArray *pair in TRSplitDeclarations(decls))
             if (!([pair count] > 1 && ([pair[0] hasPrefix: @"--"] || [pair[1] rangeOfString: @"var("].location != NSNotFound)))
               [plain addObject: pair];
-          if ([TRStyle styleWithDeclarations: TRJoinDeclarations(plain) error: &err] == nil)
+          /* position: sticky depends on the element: -validateStyles. */
+          if ([TRStyle styleWithDeclarations: TRWithoutSticky(TRJoinDeclarations(plain)) error: &err] == nil)
             return [self failAt: bodyOffset message: @"in rule '%@': %@", prelude, [err localizedDescription]];
           for (NSString *selTextIn in [prelude componentsSeparatedByString: @","])
             {
@@ -1814,6 +1891,27 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
 }
 
 - (NSArray<TRMatchedDeclarations *> *)tr_resolvedDeclarationsForElement:(TRMarkupElement *)e
+{
+  NSArray *all = [self tr_declarationsWithSticky: e];
+  if (!TRIsListRow(e)) return all;
+  /* The list does the sticking (TRVirtualBox), not the row's own style. */
+  NSMutableArray *out = [NSMutableArray arrayWithCapacity: [all count]];
+  for (__strong TRMatchedDeclarations *m in all)
+    {
+      if (TRSaysSticky(m->_declarations))
+        {
+          TRMatchedDeclarations *r = [TRMatchedDeclarations new];
+          r->_declarations = TRWithoutSticky(m->_declarations);
+          r->_condition = m->_condition;
+          r->_line = m->_line;
+          m = r;
+        }
+      [out addObject: m];
+    }
+  return out;
+}
+
+- (NSArray<TRMatchedDeclarations *> *)tr_declarationsWithSticky:(TRMarkupElement *)e
 {
   NSArray *raw = [self rawDeclarationsForElement: e];
   NSDictionary *vars = nil;

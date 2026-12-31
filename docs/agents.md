@@ -824,6 +824,30 @@ it a row. Lint reports this as `stretched`.
     read-only table. `selection="multiple"`: Ctrl+click, Shift+click,
     Shift+arrow keys and Ctrl+A, as in a file manager.
 
+- **Section headers that stay: `position: sticky`** (since 0.19). On the
+  root of a `<template>` in a `<virtual>`, it makes the items with that
+  template section headers: the one over the rows that show stays at the
+  top until the next one pushes it out.
+
+  ```xml
+  <virtual id="messages">
+    <template id="message"><row class="message"><label id="subject"/></row></template>
+    <template id="day"><row class="day"><label id="date"/></row></template>
+  </virtual>
+  <style>
+    .day { position: sticky; top: 0; background-color: Canvas; padding: 6px 12px; }
+  </style>
+  ```
+
+  - Give it a background: the rows go under it.
+  - It only takes `top: 0`. In a grid a header fills its row. In an
+    `<outline>` the top-level rows are the headers.
+  - Scrolling to a row, from code or with the keyboard, stops below it.
+  - It works nowhere else: not in a `<scroll>`, and not on something
+    inside a row. A `<table>`'s header stays without it.
+  - At a fractional scale, gnustep-gui before 0.33.0 paints labels of the
+    rows under it over it.
+
 - **Trees: `<outline>`** (since 0.19). A row opens to show its children;
   only the visible rows are built.
 

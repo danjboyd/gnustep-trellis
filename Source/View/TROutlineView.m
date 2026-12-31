@@ -7,6 +7,7 @@
 #import "TRBinding.h"
 #import "TRIcon.h"
 #import "TRRoles.h"
+#import "TRMarkup+Internal.h"
 
 /* The chevron; its row's click otherwise selects. */
 @interface TROutlineDisclosure : TRBoxView
@@ -65,6 +66,9 @@ static id TRItemValue(id item, NSString *path)
   [super tr_setUpWithColumns: columns];
   [self setHidden: YES forSubview: self.headerView];
   [self.bodyView tr_setCollectionRole: @"outline"];
+  TRTableColumn *c = columns[0];
+  if ([c.document tr_isSticky: c.templateElement.children[0]])
+    [self.bodyView tr_setSticky: YES forKind: self.bodyView.defaultTemplate];
 }
 
 /* ---- Rows ---- */
@@ -152,6 +156,11 @@ static id TRItemValue(id item, NSString *path)
 {
   [super virtualBox: box configureView: view atIndex: i];
   if ([view isKindOfClass: [TRTableRowView class]]) [self tr_showDisclosureOf: (TRTableRowView *)view atIndex: i];
+}
+
+- (BOOL)tr_virtualBox:(TRVirtualBox *)box isSectionAtIndex:(NSInteger)i
+{
+  return i < (NSInteger)[_levels count] && [_levels[(NSUInteger)i] integerValue] == 0;
 }
 
 - (void)tr_styleRow:(TRTableRowView *)row atIndex:(NSInteger)i

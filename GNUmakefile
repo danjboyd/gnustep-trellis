@@ -415,6 +415,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tooltip.m -o obj/gui-tests/tooltip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus.m -o obj/gui-tests/focus $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/outline.m -o obj/gui-tests/outline $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/sticky-headers.m -o obj/gui-tests/sticky-headers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/animate-changes.m -o obj/gui-tests/animate-changes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/named-motion.m -o obj/gui-tests/named-motion $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/motion-tokens.m -o obj/gui-tests/motion-tokens $(GUI_TEST_LIBS)
@@ -710,6 +711,12 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/outline > obj/gui-tests/outline.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/outline.log; then echo "OUTLINE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/outline.log | grep -E "^FAIL|OUTLINE"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/sticky-headers > obj/gui-tests/sticky-headers.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/sticky-headers.log; then echo "STICKY FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/sticky-headers.log | grep -E "^FAIL|^SKIP|STICKY"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/sticky-headers -GSScaleFactor 1.5 > obj/gui-tests/sticky-headers-15x.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/sticky-headers-15x.log; then echo "STICKY FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/sticky-headers-15x.log | grep -E "^FAIL|^SKIP|STICKY" | sed 's/^/1.5x: /'; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/animate-changes > obj/gui-tests/animate-changes.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/animate-changes.log; then echo "ANIMATECHANGES FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/animate-changes.log | grep -E "^FAIL|ANIMATECHANGES"; \

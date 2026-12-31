@@ -10,6 +10,8 @@
 #define TRELLIS_TRSTYLE_INTERNAL_H
 
 #import "TRStyle.h"
+/* Where position: sticky (0.19) works. */
+#define TR_STICKY_PLACE @"it works on the root of a <template> in a <virtual> or an <outline>, where it makes the item a section header"
 
 TR_ASSUME_NONNULL_BEGIN
 

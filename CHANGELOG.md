@@ -6,6 +6,7 @@ version may change the API listed in docs/api.md, and says so here.
 ## Unreleased (0.19)
 
 - **Added:** `<outline items="folders" children="children" key="path">`: a tree with rows that open and close, only the visible ones built. `bind-expanded="open"` keeps the open items' keys in the model, as an NSSet or an NSArray. Selection, the keyboard and `action=` are `<table>`'s; Right opens and Left closes. A pack sets the indent and the disclosure's look. trellis-lint: `outline`. docs/agents.md section 5. Test outline.
+- **Added:** `position: sticky; top: 0` on the root of a `<template>` in a `<virtual>` or an `<outline>`: its items are section headers. The one over the rows that show stays at the top until the next pushes it out; in an `<outline>`, that's the top-level rows. Anywhere else it's still an error, which says where it works. docs/agents.md section 5. Test sticky-headers.
 - **Changed:** `outline` is a built-in element name now: an app that registered an element `outline` has to rename it.
 
 ## Unreleased (0.18)

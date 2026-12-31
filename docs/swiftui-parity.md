@@ -71,6 +71,7 @@ later. 0.15 to 0.18 aren't released yet.
 | `List`, `LazyVStack`, many rows | `<virtual>`: views only for what's on screen | `<virtual items="threads" estimated-size="44"><template id="t"><row><label bind="subject"/></row></template></virtual>` | 0.13 |
 | `Table`, `sortOrder`, `selection` | `<table>`; `selection="multiple"` too | `<table items="projects" key="id" sort="name" selection="multiple" action="open:"><table-column id="name" title="Project" width="flex" sort-key="name" bind="name"/></table>` | 0.13 |
 | `OutlineGroup`, `List(children:)` | `<outline>` | `<outline items="folders" children="children" key="path" bind-expanded="open" action="show:"><template id="f"><row><label bind="name"/></row></template></outline>` | 0.19 |
+| `Section`, `pinnedViews: .sectionHeaders` | `position: sticky; top: 0` on a `<template>`'s root | `<virtual><template id="message"><row><label id="subject"/></row></template><template id="day"><row style="position: sticky; top: 0; background-color: Canvas"><label id="date"/></row></template></virtual>` | 0.19 |
 | `Section` | `heading=` on `<row-list>` or `<group>`; in a `<virtual>`, a template for the header | `<group heading="Setup" description="For everyone"><entry-row label="Name"><field placeholder="Name"/></entry-row></group>` | 0.13 |
 | `ScrollView` | `<scroll>`; `horizontal="auto"` | `<scroll horizontal="auto"><row><label>Wide</label></row></scroll>` | 0.13 |
 | `.onScrollGeometryChange` | `scroll-action=`, then `trellisScrollOffset` | `<scroll scroll-action="pageScrolled:"><label>Text</label></scroll>` | 0.17 |
@@ -186,7 +187,6 @@ several apps.
 |---|---|
 | **`NavigationStack`** (push, and back with its history) | The app keeps the path; `<if>` shows the part, with `view-transition-name` or `TRViewTransition`'s slide |
 | **`LazyHStack`, `LazyHGrid`** | `<virtual>` only scrolls down. Sideways, `<scroll horizontal="auto">` builds every view |
-| **Pinned section headers, `position: sticky`** | None. A `<table>`'s own header stays |
 | **A popover you can type in** | `<popover>` never takes the keyboard. Use a `<dialog>` |
 | **`.refreshable`** | A button |
 | **Expressions in bindings** (`count > 3`) | A property of the model |

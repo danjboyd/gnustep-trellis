@@ -19,7 +19,15 @@
 }
 @end
 
-@interface TRVirtualBox (TRCollectionRole)
+/* Which items are sections, where they all have one template (<outline>):
+   with position: sticky, those are the headers. */
+@protocol TRVirtualSections <NSObject>
+- (BOOL)tr_virtualBox:(TRVirtualBox *)box isSectionAtIndex:(NSInteger)i;
+@end
+
+@interface TRVirtualBox (TRInternal)
+/* The kind's items are section headers (position: sticky). */
+- (void)tr_setSticky:(BOOL)sticky forKind:(NSString *)kind;
 /* What accessibility calls it: "outline". */
 - (void)tr_setCollectionRole:(NSString *)role;
 @end

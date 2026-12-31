@@ -1123,7 +1123,8 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
       if (error)
         {
           BOOL known = [self _isKnownProperty: p];
-          *error = known
+          *error = known && [p isEqualToString: @"position"] && [[sv lowercaseString] isEqualToString: @"sticky"]
+            ? TRError(@"position: sticky: %@", TR_STICKY_PLACE) : known
             ? TRError(@"invalid value \"%@\" for %@", sv, p)
             : TRError(@"unknown property \"%@\"", property);
         }

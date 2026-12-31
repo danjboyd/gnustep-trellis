@@ -1163,6 +1163,8 @@ NSString *TRValueWithThemeTokens(NSString *value)
 {
   if ([value rangeOfString: @"var("].location == NSNotFound) return value;
   NSMutableDictionary *t = [[TRMarkupDocument builtinCustomProperties] mutableCopy];
+  /* Already in there once a document is loaded or a pack registered; not
+     yet for boxes made in code under a theme with a pack of its own. */
   [t addEntriesFromDictionary: [TRRolePack themeTokensForActiveTheme]];
   return TRValueWithProperties(value, t);
 }

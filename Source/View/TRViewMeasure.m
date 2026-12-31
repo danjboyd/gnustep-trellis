@@ -34,6 +34,53 @@ CGFloat TRPopUpMinWidth(NSPopUpButtonCell *cell, CGFloat natural)
   return MIN(natural, inset + ceil([@"M\u2026" sizeWithAttributes: attrs].width));
 }
 
+/* Whether a paragraph of the text is indented, by its head, its first line
+   or, from the right edge, its tail. */
+static BOOL TRTextIsIndented(NSAttributedString *as)
+{
+  NSUInteger n = [as length];
+  for (NSUInteger i = 0; i < n;)
+    {
+      NSRange r;
+      NSParagraphStyle *p = [as attribute: NSParagraphStyleAttributeName atIndex: i effectiveRange: &r];
+      if (p != nil && ([p headIndent] > 0 || [p firstLineHeadIndent] > 0 || [p tailIndent] < 0)) return YES;
+      i = NSMaxRange(r);
+    }
+  return NO;
+}
+
+/* The room text takes laid out at a width. -boundingRectWithSize: gives
+   the rect the glyphs cover, without the indent all its paragraphs have
+   (a list): it came out too narrow, and wrapped again in the box made for
+   it (aimanager-chat). Here each line counts with its own indents,
+   wherever its alignment puts it. */
+NSSize TRTextSize(NSAttributedString *as, CGFloat width)
+{
+  NSSize s = [as boundingRectWithSize: NSMakeSize(width, TRHuge) options: NSStringDrawingUsesLineFragmentOrigin].size;
+  if (!TRTextIsIndented(as)) return s;
+  NSTextStorage *storage = [[NSTextStorage alloc] initWithAttributedString: as];
+  NSLayoutManager *layout = [NSLayoutManager new];
+  NSTextContainer *room = [[NSTextContainer alloc] initWithContainerSize: NSMakeSize(width, TRHuge)];
+  [room setLineFragmentPadding: 0];
+  [layout addTextContainer: room];
+  [storage addLayoutManager: layout];
+  NSRange glyphs = [layout glyphRangeForTextContainer: room];
+  NSString *text = [as string];
+  CGFloat widest = 0;
+  for (NSUInteger g = glyphs.location; g < NSMaxRange(glyphs);)
+    {
+      NSRange line;
+      CGFloat w = NSWidth([layout lineFragmentUsedRectForGlyphAtIndex: g effectiveRange: &line]);
+      NSUInteger c = [layout characterIndexForGlyphAtIndex: g];
+      NSParagraphStyle *p = [as attribute: NSParagraphStyleAttributeName atIndex: c effectiveRange: NULL];
+      BOOL first = [text paragraphRangeForRange: NSMakeRange(c, 0)].location == c;
+      widest = MAX(widest, w + (first ? [p firstLineHeadIndent] : [p headIndent]) + MAX(0, -[p tailIndent]));
+      g = MAX(NSMaxRange(line), g + 1);
+    }
+  s.width = widest;
+  return s;
+}
+
 /* The size wrapping text needs at a given cell width. We do not use
    -[NSCell cellSizeForBounds:]: in libs-gui it ignores the width (it is a
    TODO that returns -cellSize). Instead: lay the attributed string out at
@@ -41,17 +88,15 @@ CGFloat TRPopUpMinWidth(NSPopUpButtonCell *cell, CGFloat natural)
    single-line text size). */
 static NSSize TRWrappedCellSize(NSCell *cell, CGFloat cellWidth)
 {
-  NSSize full = [cell cellSize];
+  NSSize full = TRCellSize(cell);
   NSAttributedString *as = [cell attributedStringValue];
   if ([as length] == 0) return full;
-  NSRect one = [as boundingRectWithSize: NSMakeSize(TRHuge, TRHuge)
-                                options: NSStringDrawingUsesLineFragmentOrigin];
-  CGFloat insetW = MAX(0, full.width - ceil(NSWidth(one)));
-  CGFloat insetH = MAX(0, full.height - ceil(NSHeight(one)));
+  NSSize one = TRTextSize(as, TRHuge);
+  CGFloat insetW = MAX(0, full.width - ceil(one.width));
+  CGFloat insetH = MAX(0, full.height - ceil(one.height));
   CGFloat textW = MAX(1, cellWidth - insetW);
-  NSRect r = [as boundingRectWithSize: NSMakeSize(textW, TRHuge)
-                              options: NSStringDrawingUsesLineFragmentOrigin];
-  return NSMakeSize(ceil(NSWidth(r)) + insetW, ceil(NSHeight(r)) + insetH);
+  NSSize r = TRTextSize(as, textW);
+  return NSMakeSize(ceil(r.width) + insetW, ceil(r.height) + insetH);
 }
 
 /* libs-gui's NSSliderCell has no -cellSize of its own, so it inherits
@@ -71,6 +116,10 @@ NSSize TRCellSize(NSCell *cell)
       && s.width == 0 && s.height == 0)
     s = [[cell image] size];
 #endif
+  /* -cellSize leaves the indents out too. */
+  id value = [cell type] == NSTextCellType ? [cell objectValue] : nil;
+  if ([value isKindOfClass: [NSAttributedString class]] && TRTextIsIndented(value))
+    s.width += TRTextSize(value, TRHuge).width - [(NSAttributedString *)value size].width;
   if ([cell isKindOfClass: [NSSliderCell class]])
     {
       NSSliderCell *sc = (NSSliderCell *)cell;

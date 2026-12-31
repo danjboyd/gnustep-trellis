@@ -12,6 +12,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed (aimanager-next):** a `TRTabArea`'s drop mark went behind what it marks. A canvas whose child is dragged draws at every step, over the mark, and only the part of it over the tabs showed. What it lies on is now drawn whole at each step, the mark last. Test tab-area N7b.
 - **Test harness:** two runs of `scripts/run-headless.sh` could be given one virtual display when they shared /tmp but not a network namespace (a sandbox), and the first to finish took the other's display along: a test that was killed that way said nothing. X's own lock file decides now. `scripts/check-run-headless.sh` tries that case too.
 - **Test harness:** `make check` refuses code that walks a weak NSHashTable or NSMapTable other than by `allObjects`: gnustep-base up to 1.31.1 can crash on it. Trellis had no such walk. `scripts/check-weak-tables.py`.
+- **Fixed (aimanager-chat):** a label whose paragraphs are indented (a list) was measured without the indents. In a box that shrinks to its text it wrapped once more than measured, and its last line was cut off. Head, first-line and tail indents count now. Test text-measure.
 
 ## 0.14.2 (2026-12-31)
 

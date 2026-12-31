@@ -2779,7 +2779,7 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
   _animationTimer = nil;
   /* Nodes can outlive the box (a caller may hold _node): their measure
      blocks must not reach the views. */
-  for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;
+  for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;   /* weak-table ok: the values are strong */
 #ifdef GNUSTEP
   /* libs-gui's -[NSView dealloc] doesn't release the identifier: let it go
      here, for this box and the controls it holds (a box under it does its

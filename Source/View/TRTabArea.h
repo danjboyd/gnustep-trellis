@@ -127,6 +127,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic) BOOL outlinesFocusedGroup;
 /* TRTabView's, for every group, those made later too. Since 0.14.5. */
 @property (nonatomic) BOOL loneTabFillsStrip;
+/* Since 0.14.6. The groups' showsOverflowCount (TRTabView.h). Default NO. */
+@property (nonatomic) BOOL showsOverflowCount;
 
 /* Into another group, at an index (clamped). NO if either is unknown. */
 - (BOOL)moveTabWithIdentifier:(NSString *)identifier toGroupOfTab:(NSString *)other atIndex:(NSUInteger)index;

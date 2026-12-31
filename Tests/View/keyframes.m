@@ -60,7 +60,7 @@ static void Frames(void)
   TRBoxView *b = Load(@"<column id=\"root\"><box id=\"a\" class=\"b a\"/><box id=\"part\" class=\"b part\"/><box id=\"alt\" class=\"b alt\"/>"
     @"<box id=\"fill\" class=\"b fill\"/><box id=\"wait\" class=\"b wait\"/><box id=\"two\" class=\"b two\"/><label id=\"l\" class=\"l\">x</label><box id=\"none\" class=\"b none\"/></column><style>"
     @".b { height: 9px; background: #000000; } .a { animation: go 2s linear; } .a.still { animation-play-state: paused; }"
-    @"@keyframes go { 0% { background: var(--from); } 25% { background-color: #ff0000; } 100% { background: #000000; } }"
+    @"@keyframes go { 100% { background: #000000; } 25% { background-color: #ff0000; } 0% { background: var(--from); } }"   /* any order */
     @"#root { --from: #330000; }"
     @"@keyframes dim { from { opacity: 0; } 50% { opacity: 1; animation-timing-function: ease-in; } }"
     @".part { opacity: 0.5; animation: dim 1s linear; } .alt { animation: fade 1s linear 0.25s 2.5 alternate; } .fill { animation: fade 1s linear forwards; }"

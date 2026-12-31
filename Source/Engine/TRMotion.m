@@ -325,11 +325,11 @@ NSArray<TRKeyframe *> *TRKeyframesNamed(NSString *name, NSString *text)
           k->declarations = st.otherDeclarations;
           k->timed = k->declarations[@"animation-timing-function"] != nil
             && TRTimingFromString(k->declarations[@"animation-timing-function"], &k->timing);
-          [out addObject: k];
+          /* In order of their percentages, equal ones as written. */
+          NSUInteger j = [out count];
+          while (j > 0 && ((TRKeyframe *)out[j - 1])->at > k->at) j--;
+          [out insertObject: k atIndex: j];
         }
-      [out sortWithOptions: NSSortStable usingComparator: ^NSComparisonResult(TRKeyframe *x, TRKeyframe *y) {
-        return x->at < y->at ? NSOrderedAscending : x->at > y->at ? NSOrderedDescending : NSOrderedSame;
-      }];
       return out;
     }
   return nil;

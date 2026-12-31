@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.2 (unreleased)
+
+- **Fixed:** `-tr-pulse` kept its timer running, 30 wakeups a second, in a hidden tab, a window off screen and a miniaturized one. It now stops there and goes on by itself when it can be seen again. Test pulse-unseen.
+
 ## 0.14.1 (2026-12-30)
 
 On v0.14.0: apps' reports and small additions. Nothing removed or renamed.

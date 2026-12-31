@@ -404,6 +404,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-autosave.m -o obj/gui-tests/split-autosave $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/fold-slide.m -o obj/gui-tests/fold-slide $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/paint-effects.m -o obj/gui-tests/paint-effects $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/pulse-unseen.m -o obj/gui-tests/pulse-unseen $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-connector.m -o obj/gui-tests/canvas-connector $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hover-states.m -o obj/gui-tests/hover-states $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transitions.m -o obj/gui-tests/transitions $(GUI_TEST_LIBS)
@@ -685,6 +686,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/paint-effects > obj/gui-tests/paint-effects.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/paint-effects.log; then echo "PAINTEFFECTS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/paint-effects.log | grep -E "^FAIL|PAINTEFFECTS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/pulse-unseen > obj/gui-tests/pulse-unseen.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/pulse-unseen.log; then echo "PULSEUNSEEN FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/pulse-unseen.log | grep -E "^FAIL|PULSEUNSEEN"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-connector > obj/gui-tests/canvas-connector.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/canvas-connector.log; then echo "CANVASCONNECTOR FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/canvas-connector.log | grep -E "^FAIL|CANVASCONNECTOR"; \

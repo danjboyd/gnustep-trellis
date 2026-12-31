@@ -3,7 +3,7 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## 0.14.4 (unreleased)
+## 0.14.4 (2026-12-31)
 
 - **Faster (GNUstep, aimanager-chat; since v0.13.4):** a resize step of a long `<scroll scrollbar="auto">` under a theme with always-shown scroll bars laid its content out six times: at each layout once for nothing, once at the full width to see whether the bar is needed, and once beside it. It is three now: the first is gone, and the answer is kept while the content, the scroll's size and the containers around it are the same. 300 chat entries: 91 ms a step before, 73 now, 65 with `scrollbar="always"`. When the bar shows hasn't changed. Tests speed-ids (auto against always) and scroll-overlay (step by step over the fit line, in both directions).
 - **Fixed (aimanager-chat):** each look for a link in a label with inline markup (a click on the label, and every link's cursor rectangle each time the window resets them, as scrolling does) left about 10 KB behind for good: 17 MB after scrolling through a long chat. Nothing is kept now. Test draw-leaks.
@@ -11,6 +11,8 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed (aimanager-chat):** `font-size` in `%`, `em` or `rem` on a label, a button, `<text>`, `<textarea>` or a `TRSurfaceStyle` was read as points: `115%` drew at 115 points. `%` and `em` are now of the size the text has without it, `rem` of the system font's. px and a plain number are points, as before. Test leaf-restyle.
 - **Added (aimanager-next):** `-tabArea:layoutForDrop:` on `TRTabAreaDelegate`: the app's say on a drop's layout, for places with a least size that move their neighbours or fold into one. Asked for the mark when the place under the pointer changes, and once more at the drop, whose answer is used. nil, or no method, changes nothing. Test tab-area N12.
 - **Added (aimanager-next):** `TRTabArea.outlinesFocusedGroup`: a line round the group in use, in the key window, in `--tr-tab-group-focus` (else the accent). And `-tabArea:didFocusGroup:`, sent when `focusedGroup` is another one. Off by default. Test tab-area N13.
+
+- **Known limit (packaged GNUstep):** a gnustep-base built without its new KVO code (`GNUSTEP_BASE_HAVE_NEWKVO=0` in base.make, as in some 1.31.1 packages) throws NSUnknownKeyException from an app's setter when a document binds a key that doesn't exist below the object being replaced. The `binding` check-gui test fails there for that reason. Correct keys work. A gnustep-base built with the default setting has no such fault.
 
 ## 0.14.3 (2026-12-31)
 

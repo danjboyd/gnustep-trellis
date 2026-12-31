@@ -317,7 +317,9 @@ TR_EXTERN TRAccessibilityRoleName const TRAccessibilityRoleGrid;    /* set by TR
 /* tooltip= and bind-tooltip= (since 0.18). Use this and not -setToolTip:
    for a view Trellis lays out: it covers the view whatever its size
    becomes, where gnustep-gui's covers the size it had. nil or "" for none.
-   On Cocoa it's the accessibility help too, unless that's set. */
+   On Cocoa it's the accessibility help too, unless that's set.
+   gnustep-gui's views have no accessibility help to set, and -toolTip is
+   nil for one set here: read it from this property. */
 @interface NSView (TrellisToolTip)
 @property (nonatomic, copy, nullable, setter=tr_setToolTip:) NSString *tr_toolTip TR_SWIFT_NAME(trellisToolTip);
 @end

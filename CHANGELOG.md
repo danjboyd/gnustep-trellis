@@ -6,6 +6,7 @@ version may change the API listed in docs/api.md, and says so here.
 ## Unreleased
 
 - **Fixed (aimanager-next):** dragging a group's only tab beside another group in a `TRTabArea` marked half of that group as it was. Its old group goes with it and the others grow, so the tab landed in a larger place than the mark. The mark is now worked out on a copy of the layout and is exactly the new group. Test tab-area U3c.
+- **Fixed (aimanager-next):** a `TRTabArea`'s drop mark went behind what it marks. A canvas whose child is dragged draws at every step, over the mark, and only the part of it over the tabs showed. What it lies on is now drawn whole at each step, the mark last. Test tab-area N7b.
 
 ## 0.14.2 (2026-12-31)
 

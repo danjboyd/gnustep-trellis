@@ -634,7 +634,19 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
       if ([self tr_landingAt: [self convertPoint: point fromView: nil] forTab: identifier group: NULL edge: NULL rect: &r])
         _hint = r;
     }
+  [self tr_showMarkWas: old];
+}
+
+/* At every step of the drag. What's under the mark may be drawing too (a
+   canvas whose child is dragged, a list that scrolls), and on GNUstep a
+   view with more to draw than the mark covers draws once more after it,
+   over it. So the whole of the groups it lies on is drawn, in order. */
+- (void)tr_showMarkWas:(NSRect)old
+{
   if (!NSEqualRects(old, _hint)) [self tr_showMark];
+  if (NSIsEmptyRect(_hint)) return;
+  for (TRTabView *g in [self groups])
+    if (![g isHidden] && NSIntersectsRect([g frame], _hint)) [self setNeedsDisplayInRect: [g frame]];
 }
 
 - (void)tr_showMark
@@ -658,7 +670,7 @@ static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
   BOOL ok = identifier != nil
     && [self tr_landingAt: [self convertPoint: p fromView: nil] forTab: identifier group: NULL edge: NULL rect: &r];
   _hint = ok ? r : NSZeroRect;
-  if (!NSEqualRects(old, _hint)) [self tr_showMark];
+  [self tr_showMarkWas: old];
   return ok;
 }
 

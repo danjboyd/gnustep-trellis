@@ -383,6 +383,14 @@ static void Invariants(const char *step)
 @end
 
 /* A plain view (a text view would size its own height to its text). */
+/* Draws all of itself, over what's above it too. */
+@interface Paper : NSView
+@end
+@implementation Paper
+- (BOOL)isOpaque { return YES; }
+- (void)drawRect:(NSRect)r { (void)r; [[NSColor whiteColor] set]; NSRectFill([self bounds]); }
+@end
+
 static NSView *Chat(NSString *name)
 {
   (void)name;
@@ -593,6 +601,40 @@ static void Extras(void)
            ![a dropTabWithIdentifier: @"n2" title: @"x" view: Chat(@"x") closable: YES atWindowPoint: mid]
            && [a groupForTabWithIdentifier: @"n2"] == nil && d.will == 0 && d.did == 0);
   }
+
+#ifdef GNUSTEP
+  /* N7b: what's under the mark is drawn again during the drag (a canvas
+     whose child moves). The mark still shows, on the window itself. */
+  {
+    Paper *paper = [[Paper alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+    [a removeTabWithIdentifier: @"n1"];
+    [a removeTabWithIdentifier: @"tbl"];
+    [a addTabWithIdentifier: @"tbl" title: @"Table" view: paper closable: NO besideTab: @"q1" edge: NSMinXEdge];
+    Pump();
+    NSRect f = [[a groupForTabWithIdentifier: @"tbl"] frame];
+    NSPoint p = [a convertPoint: NSMakePoint(NSMidX(f), NSMaxY(f) - 10) toView: nil];
+    CGFloat (^seen)(void) = ^{   /* how far the mark's middle is from white */
+      NSRect mk = [a tr_dropMarkFrame];
+      NSRect one = NSMakeRect(floor(NSMidX(mk)), floor(NSMidY(mk)), 4, 4);
+      [a lockFocus];
+      NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithFocusedViewRect: one];
+      [a unlockFocus];
+      NSColor *c = [[rep colorAtX: 1 y: 1] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      return (CGFloat)(3 - [c redComponent] - [c greenComponent] - [c blueComponent]);
+    };
+    [gW orderFront: nil];
+    BOOL on = [a showDropOfIdentifier: @"n3" atWindowPoint: p];
+    [gW displayIfNeeded];
+    CGFloat first = seen();
+    [paper setNeedsDisplay: YES];
+    [a showDropOfIdentifier: @"n3" atWindowPoint: NSMakePoint(p.x + 3, p.y)];
+    [gW displayIfNeeded];
+    CGFloat then = seen();
+    [a hideDrop];
+    printf("     N7b the mark's tint %.2f, and with the tab under it drawn again %.2f\n", first, then);
+    Expect("N7b: the mark still shows when what's under it draws during the drag", on && first > 0.05 && first < 2 && fabs(first - then) < 0.02);
+  }
+#endif
 
   /* N8: -setFrame: lays the area out (GNUstep doesn't route it through
      -setFrameSize:), zoomed and not; while zoomed, a layout gives the

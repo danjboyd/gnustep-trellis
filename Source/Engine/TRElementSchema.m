@@ -5,6 +5,7 @@
 */
 
 #import "TRElementSchema.h"
+#import "TRMarkup+Internal.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 /* ---- Props ---- */
@@ -179,7 +180,7 @@ NSSet<NSString *> *TRCommonElementAttributes(void)
     set = [NSSet setWithObjects: @"id", @"class", @"style", @"hidden", @"no-outlet", @"a11y-label",
                                  @"role", @"tabindex", @"label-for", @"disabled", @"dir", @"slot", @"arg",
                                  @"bind", @"bind-hidden", @"bind-invalid",
-                                 @"bind-class", @"bind-state", @"bind-enabled", @"bind-value", @"bind-var", @"format", @"icon", nil];
+                                 @"bind-class", @"bind-state", @"bind-enabled", @"bind-value", @"bind-var", @"format", @"icon", @"layout-action", nil];
   });
   return set;
 }
@@ -244,6 +245,7 @@ static NSString *TROrList(NSArray *values)
   NSMutableSet *_children;
   NSSet *_allowed;
   NSMutableDictionary *_summaries;
+  NSMutableSet *_stateful;     /* components with <state>s */
 }
 
 - (instancetype)init
@@ -253,6 +255,7 @@ static NSString *TROrList(NSArray *values)
       _elements = [NSMutableDictionary dictionary];
       _children = [NSMutableSet set];
       _summaries = [NSMutableDictionary dictionary];
+      _stateful = [NSMutableSet set];
     }
   return self;
 }
@@ -264,6 +267,7 @@ static NSString *TROrList(NSArray *values)
   [c->_elements addEntriesFromDictionary: _elements];
   [c->_children unionSet: _children];
   [c->_summaries addEntriesFromDictionary: _summaries];
+  [c->_stateful unionSet: _stateful];
   c->_allowed = _allowed;
   return c;
 }
@@ -276,13 +280,16 @@ static NSString *TROrList(NSArray *values)
     set = [NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"virtual", @"label", @"text",
                                  @"field", @"button", @"checkbox", @"radio", @"popup", @"image", @"slider",
                                  @"progress", @"separator", @"spacer", @"view", @"split", @"segmented",
-                                 @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button", @"canvas", @"table", @"rich-text", nil];
+                                 @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button", @"canvas", @"table", @"rich-text",
+                                 @"if", @"else", @"each", nil];
   });
   return set;
 }
 
 - (NSDictionary *)elements { return [_elements copy]; }
 - (NSSet *)elementsAcceptingChildren { return [_children copy]; }
+- (void)tr_setHasState:(NSString *)name { [_stateful addObject: name]; }
+- (BOOL)tr_hasState:(NSString *)name { return [_stateful containsObject: name]; }
 - (NSDictionary *)elementSummaries { return [_summaries copy]; }
 - (void)setSummary:(NSString *)summary forElement:(NSString *)name
 {
@@ -327,6 +334,7 @@ static NSString *TROrList(NSArray *values)
       NSMutableDictionary *e = [NSMutableDictionary dictionaryWithObject: props forKey: @"props"];
       if ([_children containsObject: name]) e[@"children"] = @YES;
       if (_summaries[name]) e[@"description"] = _summaries[name];
+      if ([_stateful containsObject: name]) e[@"state"] = @YES;
       els[name] = e;
     }
   NSMutableDictionary *d = [NSMutableDictionary dictionaryWithObject: els forKey: @"elements"];
@@ -360,6 +368,7 @@ static NSString *TROrList(NSArray *values)
         }
       if (![s addElement: name props: props acceptsChildren: [e[@"children"] boolValue] error: error]) return nil;
       if ([e[@"description"] isKindOfClass: [NSString class]]) [s setSummary: e[@"description"] forElement: name];
+      if ([e[@"state"] isKindOfClass: [NSNumber class]] && [e[@"state"] boolValue]) [s tr_setHasState: name];
     }
   NSArray *allowed = json[@"allowed"];
   if ([allowed isKindOfClass: [NSArray class]]) s.allowedElements = [NSSet setWithArray: allowed];
@@ -432,6 +441,137 @@ static id TRCheckValue(TRProp *p, NSString *raw, NSString *name, NSString *prop,
         return nil;
     }
   return raw;
+}
+
+id TRPropValueFromText(TRProp *p, NSString *raw, NSString *element, NSString *name, NSString **why)
+{
+  NSString *w = nil;
+  id v = TRCheckValue(p, raw, element, name, &w);
+  if (v == nil && why) *why = w;
+  return v;
+}
+
+/* ---- <state> in a <component> (0.15) ---- */
+
+id TRStateInitialValue(TRProp *p, NSString *text, NSString *name, NSString **why)
+{
+  if (text != nil) return TRPropValueFromText(p, text, @"state", name, why);
+  switch (p.type)
+    {
+      case TRPropTypeBoolean: return @NO;
+      case TRPropTypeNumber:
+        {
+          double d = 0;
+          if (p.minimum && d < [p.minimum doubleValue]) d = [p.minimum doubleValue];
+          if (p.maximum && d > [p.maximum doubleValue]) d = [p.maximum doubleValue];
+          return @(d);
+        }
+      case TRPropTypeEnum: return [p.values firstObject];
+      case TRPropTypeList: return @[];
+      default: return @"";
+    }
+}
+
+static BOOL TRSlotInRegion(TRMarkupElement *e, BOOL inside, TRMarkupElement **where)
+{
+  if (inside && [e.name isEqualToString: @"slot"]) { *where = e; return YES; }
+  for (TRMarkupElement *c in e.children)
+    if (TRSlotInRegion(c, inside || TRIsRegionName(e.name), where)) return YES;
+  return NO;
+}
+
+/* The {names} in a text, {{ and }} being braces. */
+static NSArray *TRNamesIn(NSString *t)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSUInteger i = 0; i < [t length]; i++)
+    {
+      if ([t characterAtIndex: i] != '{') continue;
+      if (i + 1 < [t length] && [t characterAtIndex: i + 1] == '{') { i++; continue; }
+      NSRange close = [t rangeOfString: @"}" options: 0 range: NSMakeRange(i, [t length] - i)];
+      if (close.location == NSNotFound) break;
+      [out addObject: [t substringWithRange: NSMakeRange(i + 1, close.location - i - 1)]];
+      i = close.location;
+    }
+  return out;
+}
+
+static TRMarkupElement *TRStateInText(TRMarkupElement *e, NSSet *states, NSString **name)
+{
+  NSMutableArray *texts = [NSMutableArray arrayWithArray: [e.attributes allValues]];
+  for (id c in e.content) if ([c isKindOfClass: [NSString class]]) [texts addObject: c];
+  for (NSString *t in texts)
+    for (NSString *n in TRNamesIn(t)) if ([states containsObject: n]) { *name = n; return e; }
+  for (TRMarkupElement *c in e.children)
+    {
+      TRMarkupElement *hit = TRStateInText(c, states, name);
+      if (hit) return hit;
+    }
+  return nil;
+}
+
+NSString *TRComponentStates(TRMarkupElement *component, NSArray **states, TRMarkupElement **where)
+{
+  NSMutableSet *props = [NSMutableSet set], *names = [NSMutableSet set];
+  NSMutableArray *out = [NSMutableArray array];
+  for (TRMarkupElement *k in component.children)
+    if ([k.name isEqualToString: @"prop"] && k.attributes[@"name"]) [props addObject: k.attributes[@"name"]];
+  for (TRMarkupElement *k in component.children)
+    {
+      *where = k;
+      if (![k.name isEqualToString: @"state"])
+        {
+          TRMarkupElement *slot = nil;
+          if (![k.name isEqualToString: @"prop"] && TRSlotInRegion(k, NO, &slot))
+            {
+              *where = slot;
+              return @"a <slot> can't be inside an <if> or <each>: put it in a <box bind-hidden=>";
+            }
+          continue;
+        }
+      NSDictionary *a = k.attributes;
+      NSString *n = a[@"name"] ?: @"", *why = nil;
+      for (NSString *attr in k.attributeOrder)
+        if (![@[ @"name", @"type", @"values", @"default", @"min", @"max", @"description" ] containsObject: attr])
+          return [NSString stringWithFormat: @"<state name=\"%@\"> doesn't take %@=", n, attr];
+      if (!TRValidName(n)) return [NSString stringWithFormat: @"<state name=\"%@\">: a name is lower-case letters, digits and -", n];
+      if ([props containsObject: n]) return [NSString stringWithFormat: @"<state name=\"%@\">: there's a <prop> with that name", n];
+      if ([names containsObject: n]) return [NSString stringWithFormat: @"<state name=\"%@\"> is there twice", n];
+      [names addObject: n];
+      /* Its default is text until a use has the props to put in. */
+      NSMutableDictionary *j = [[TRPropJSONForElement(k, &why) ?: @{} mutableCopy] ?: [NSMutableDictionary dictionary] mutableCopy];
+      if ([j count] == 0) j[@"type"] = a[@"type"] ?: @"string";
+      why = nil;
+      if (a[@"values"] && j[@"values"] == nil)
+        {
+          NSMutableArray *vs = [NSMutableArray array];
+          for (NSString *v in [a[@"values"] componentsSeparatedByString: @","])
+            [vs addObject: [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]]];
+          j[@"values"] = vs;
+        }
+      [j removeObjectForKey: @"default"];
+      TRProp *p = [TRProp propWithJSONObject: j];
+      if (p == nil || p.type == TRPropTypeKeyPath)
+        return [NSString stringWithFormat: @"<state name=\"%@\">: use a type of string, boolean, number, enum or list (enum and list need values=)", n];
+      NSString *d = a[@"default"];
+      NSArray *used = d ? TRNamesIn(d) : @[];
+      for (NSString *u in used)
+        if (![props containsObject: u]) return [NSString stringWithFormat: @"<state name=\"%@\" default=\"%@\">: no <prop> is named \"%@\"", n, d, u];
+      if ([used count] == 0 && TRStateInitialValue(p, d, n, &why) == nil) return why;
+      [out addObject: @[ n, p, d ?: [NSNull null] ]];
+    }
+  NSString *name = nil;
+  for (TRMarkupElement *k in component.children)
+    {
+      if ([k.name isEqualToString: @"prop"] || [k.name isEqualToString: @"state"] || [names count] == 0) continue;
+      TRMarkupElement *hit = TRStateInText(k, names, &name);
+      if (hit == nil) continue;
+      *where = hit;
+      return [NSString stringWithFormat: @"{%@} is a <state>, and braces are for props: use bind=\"%@\"", name, name];
+    }
+  *where = nil;
+  if (states) *states = out;
+  return nil;
 }
 
 - (NSDictionary *)checkElement:(TRMarkupElement *)e inDocument:(TRMarkupDocument *)doc error:(NSError **)error
@@ -509,7 +649,7 @@ static void TRCollectFindings(TRElementSchema *s, TRMarkupElement *e, TRMarkupDo
   /* Elements inside a view-building element that the view handles itself
      (rich-text runs, popup and segmented items, a virtual's templates). */
   BOOL handled = [inlineNames containsObject: n] || [n isEqualToString: @"item"] || [n isEqualToString: @"template"]
-                 || [n isEqualToString: @"fallback"];
+                 || [n isEqualToString: @"fallback"] || TRIsRegionName(n);
   if (!handled)
     {
       NSError *err = nil;

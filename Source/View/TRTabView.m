@@ -590,8 +590,16 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
       if (it.attention)
         {
           CGFloat x = rtl ? end - 6 : start;
+          NSRect dot = NSMakeRect(x, mid - 3, 6, 6);
+          /* On a surface it may match (a selected tab in its tint, or a
+             theme's background): a 1.5 pt ring in the text colour. */
+          if (themed || (selected && tint))
+            {
+              [fg set];
+              [[NSBezierPath bezierPathWithOvalInRect: NSInsetRect(dot, -1.5, -1.5)] fill];
+            }
           [attention set];
-          [[NSBezierPath bezierPathWithOvalInRect: NSMakeRect(x, mid - 3, 6, 6)] fill];
+          [[NSBezierPath bezierPathWithOvalInRect: dot] fill];
           if (rtl) end -= 10; else start += 10;
         }
       if ([ap.leadingBadge length])

@@ -69,7 +69,8 @@ NS_ASSUME_NONNULL_BEGIN
    "tint" (NSColor, absent when the tab has none). YES: Trellis skips its
    fill, tint line, selection indicator and the strip's hairline under
    the selected tab, and draws the title, badge, count, icon, close button
-   and attention dot over it. NO, or no method: the flat drawing. */
+   and attention dot over it (the dot with a 1.5 pt ring in the text
+   colour). NO, or no method: the flat drawing. */
 @protocol TRThemeTab
 - (BOOL)drawTrellisTabStyle:(NSString *)style frame:(NSRect)frame
                       state:(NSDictionary *)state view:(NSView *)view;

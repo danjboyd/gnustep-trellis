@@ -784,6 +784,15 @@ static void Extras(void)
            && fabs(NSHeight([c2[@"frame"] rectValue]) - NSHeight([strip bounds])) < 1.5);
     Expect("N10: what the theme drew stays (no flat fill over it), down to the strip's edge",
            c && [c greenComponent] > 0.9 && [c redComponent] < 0.1 && under && [under greenComponent] > 0.9);
+    /* The attention dot on a theme's background gets a ring in the text
+       colour, so a dot the colour of the surface still shows. */
+    [t setNeedsAttention: YES forTabWithIdentifier: @"h1"];
+    [strip display];
+    NSRect r1 = [strip convertRect: [t rectForTabWithIdentifier: @"h1"] fromView: t];
+    NSColor *ring = px(NSMinX(r1) + 12 - 0.75, NSMidY(r1));
+    printf("     N10 attention ring %.2f %.2f %.2f\n", [ring redComponent], [ring greenComponent], [ring blueComponent]);
+    Expect("N10: on a theme's background the attention dot has a ring (not the theme's colour)", ring && [ring greenComponent] < 0.8);
+    [t setNeedsAttention: NO forTabWithIdentifier: @"h1"];
     gThemeTabs = NO;
     [strip display];
     c = px(NSMinX(r2) + 3, NSMidY(r2));

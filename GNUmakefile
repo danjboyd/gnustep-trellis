@@ -202,6 +202,7 @@ check:: all
 	@scripts/check-pkgconfig.sh
 	@bash scripts/check-dispatch-include.sh
 	@bash scripts/check-volatile-domain.sh
+	@bash scripts/check-sources.sh
 	@echo "== engine cases"
 	@$(CASE_RUNNER) Tests/Engine/cases
 	@echo "== virtual layout"

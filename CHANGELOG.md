@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## 0.14.2 (unreleased)
 
+- **Fixed (macOS):** Makefile.macos left out TRPaneSheet.m (since 0.13.5), and this release's TRSurfaceStyle.m and TRTabArea.m, so the macOS library didn't link with the new header and tab area. All three are built now. Test check-sources.sh (make check) fails when GNUmakefile and Makefile.macos list different sources.
 - **Fixed:** `-setTrellisClass:enabled:forSubview:` on a view inside one copy of a `<template>` (a `<virtual>`'s row) changed the class for every other copy, and rows built later started with it. A class now belongs to the view it was set on; a class on the page around the list still reaches every row. Known limit: outside a template, two views loaded from one `TRMarkupDocument` object still share classes; parse the document once per view. Test row-class.
 - **Fixed:** after `-setTrellisClass:enabled:forSubview:` on something around a `<virtual>`, rows it had put aside for reuse, and new rows of a list that was empty at the time, had the old classes' styles. Test virtual-restyle.
 - **Faster:** a box finds a subview's node where it found the last one, in place of a copy and a scan of all of them on each call. Boxes with many subviews load and change faster. Test node-lookup.

@@ -10,7 +10,7 @@
    - +loadFile:owner:options:error: keeps bindings through hot reload,
      and a keep="yes" view leaves a disabled container enabled;
    - a view with only a state binding keeps its typed text on replaceBox;
-   - bad lists, names Trellis sets, and bind-class in a <template> are
+   - bad lists, names Trellis sets, and bind-class in a component are
      load errors.
    Prints BINDSTATE OK. */
 #import <AppKit/AppKit.h>
@@ -385,11 +385,15 @@ int main(void)
       ExpectError("bind-enabled with two paths", @"<button bind-enabled=\"a b\">B</button>", @"use a key path");
 
       NSError *err = nil;
-      TRMarkupDocument *d = [TRMarkupDocument documentWithString:
-        @"<column/>\n<template id=\"t\"><row bind-class=\"wide: x\"/></template>" name: @"t" error: &err];
-      NSView *made = d ? [TRLoader instantiateTemplate: @"t" ofDocument: d owner: nil error: &err] : nil;
+      TRElementRegistry *lib = [TRElementRegistry new];
+      [lib registerComponentsFromString: @"<components><component name=\"x-row\"><row bind-class=\"wide: x\"/></component></components>"
+                                   name: @"lib" error: &err];
+      TRLoadOptions *o = [TRLoadOptions new];
+      o.registry = lib;
+      TRMarkupDocument *d = [TRMarkupDocument documentWithString: @"<column><x-row/></column>" name: @"t" error: &err];
+      TRBoxView *made = d ? [TRLoader loadDocument: d owner: nil options: o error: &err] : nil;
       if (d == nil || made) printf("     got: %s\n", [[err localizedDescription] UTF8String]);
-      Expect("bind-class in a <template> is an error that names bind-state", d && made == nil
+      Expect("bind-class in a component is an error that names bind-state", d && made == nil
              && [[err localizedDescription] rangeOfString: @"use bind-state="].location != NSNotFound);
     }
   printf("%s\n", gFail ? "BINDSTATE FAIL" : "BINDSTATE OK");

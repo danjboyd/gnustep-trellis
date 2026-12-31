@@ -3,15 +3,47 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.17)
+
+- **Added:** container query units: `cqw`, `cqh`, `cqi`, `cqb`, `cqmin` and `cqmax` in any length, `calc()` and `clamp()` too. A container sized by its own content in them stops after 8 passes and is logged once. trellis-lint: `container-units`. docs/agents.md section 3. Tests container-units.
+- **Added:** `layout-action="chartPlaced:"` on any element: the owner hears when a layout gave it another frame. One message a turn, after the layout; an action that keeps changing its own frame ends after 4 rounds. trellis-lint checks the method with `--owner`. docs/agents.md section 5. Test layout-action.
+
+## Unreleased (0.16)
+
+- **Added:** CSS `transition` (and its four longhands): colours, `opacity`, `border-radius` and `outline-color` go from one style to the next, whatever changed it (a class, `:hover`, `bind-state=`, a container query, code). On a width, height, margin, padding, gap or inset the box glides to its new frame, and what moves with it goes along. Curves: `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier()`. trellis-lint: `transition`. docs/agents.md section 3. Test transition.
+- **Added:** `@starting-style { .toast { opacity: 0 } }`: what a view that comes, or is shown again, starts its transition from. trellis-lint: `transition`. Test transition.
+- **Added:** `-[TRBoxView animate:changes:completion:]`: animates what a block changes, colours and places, without a `transition` in the styles. docs/agents.md section 3. Test animate-changes.
+- **Added:** `@keyframes` and `animation` (with its longhands): colours, `opacity` and radii, on boxes and on text. No timer runs for an animation nobody sees. trellis-lint: `animation`. docs/agents.md section 3. Test keyframes.
+- **Added:** `color(srgb r g b / a)` as a colour.
+- **Behaviour change:** `-tr-layout-transition` works in a `<scroll>`. What's in one used to jump there; it glides now, as anywhere else. Test transition.
+- **Added:** `view-transition-name` (a name, or `auto`), for `-animate:changes:completion:`: a view that comes fades in, one that leaves fades out, and one that another takes the name of grows into it. trellis-lint: `transition-name`. docs/agents.md section 3. Test named-motion.
+- **Added:** motion tokens: `--tr-motion-fast` (120ms), `--tr-motion` (200ms), `--tr-motion-slow` (240ms) and `--tr-motion-curve` (`ease-out`). A pack's `<theme-tokens>` can set them; disclosures, folded panes and pane sheets take their times from them (the defaults are what they were). `-animate:changes:completion:` takes them in `var()`. docs/design-roles.md. Test motion-tokens.
+- **Changed:** a layout that moves nothing (a label's new text of the same size) no longer cuts a glide short.
+
 ## Unreleased (0.15)
 
 - **Added (Daniel #14906):** state from the data context on any element. `bind-class="unread: thread.unread; busy: !idle"` puts classes on and off; `bind-state="picked: isPicked"` sets a named state that the stylesheet matches with `:state(picked)`, per row in a `<virtual>` too; `bind-enabled="!sending"` enables a control or a container's controls, and on again leaves one that `disabled=` or the app turned off as it was. trellis-lint checks them (`binding`, and `state-unset` for a `:state()` nothing sets). docs/agents.md section 5; limits in docs/api.md. Test bind-state; trellis-gui-bench times 200 bound views (`bound.`, `state.`, `class.`).
+- `bind-class=`, `bind-var=`, `<if>` and `<each>` changes are taken up together at the end of the turn of the run loop, each view restyled once; a layout, a draw or `+[TRLoader applyPendingBindings]` takes them up sooner. A load reads the first values before it builds the views, so they're styled once. Test coalesce.
+- **Faster:** a box finds a subview's node where it found the last one, in place of a scan of all of them: 200 labels in a column load in about 10 ms (17 before).
 - **Added:** two-way bindings: `bind-value="draft.subject"` on fields, textareas, tokens, checkboxes, radio buttons, switches, sliders, popups and segmented controls shows the data context's value and writes the user's changes back, through KVC validation; `<item value=>` and `<radio value=>` say what a choice writes. A refused value isn't written: the control matches `:state(invalid)` and an `<entry-row>` shows the error. `action=` is sent after the write, and the field's delegate stays the app's. docs/agents.md section 5. Test bind-value; trellis-gui-bench `field.`, `value.`.
 - **Added:** `bind-var="--fill: job.percent; --tint: job.colour"` sets custom properties from the data context on any element, per row in a `<virtual>` too, for `var()` in its styles and its content's. Numbers go in as plain digits (`calc(var(--fill) * 1%)`), strings as they are, NSColors as CSS colours; a value that holds more than a value is dropped. Changes in a turn restyle once. trellis-lint warns of one no style uses (`var-unused`). docs/agents.md section 5. Test bind-var; trellis-gui-bench `vars.`.
 - **Fixed:** after `-setTrellisClass:enabled:forSubview:` on something around a `<virtual>`, rows it had kept for reuse, and new rows of a list that was empty at the time, had the page's old classes. Test bind-var.
+- **Added:** `<if test="path">` with `<else>`, and `<each items="path" key="path">`: views that come and go with the data context. They have no box of their own, so the box around lays their content out directly, and selectors see through them (`:first-child` counts the views there now). An `<each>` keeps the views, typed text and keyboard of items whose key stays, and builds only new ones. Changes in a turn make one update. trellis-lint: `region`, `each-key`. docs/agents.md section 5. Test if-each; trellis-gui-bench `each.`.
+- **Added:** `<state name="open" type="boolean" default="no"/>` in a `<component>`, beside `<prop>`: values each use has of its own. The body's bindings read them by name, `bind-value=` writes them, and `+[TRLoader stateOfComponent:]` gives them to code (KVC and KVO). Kept by an `<each key=>` with its item and by `+replaceBox:withDocument:` with the use's id. trellis-lint: `component`, `row-state`. docs/agents.md section 5. Test component-state.
+- **Changed:** a `<slot>` inside an `<if>` or `<each>` is an error when the library is registered: what was put in it never showed.
+- **Fixed:** a component in a row: bindings in its body were given the row's item. Test component-state.
+- **Fixed:** trellis-lint took a `<virtual template=>` that names a component (with `--schema`) for an error.
+- **Changed:** `if`, `else` and `each` are built-in element names now: an app that registered one with TRElementRegistry has to rename it.
+- **Added:** `bind-class=` works in a `<template>`: each copy has its own classes.
 - **Added:** `+[TRLoader loadFile:owner:options:error:]`: a file with a data context or a registry. Hot reload loads the changed file with the same options.
 - **Fixed:** `+replaceBox:withDocument:` dropped a field's typed text (and other carried-over state) when the field's only binding was `bind-hidden=`. Only `bind=` and `items=` say the model has the value.
 - **Fixed:** `-setTrellisClass:enabled:forSubview:` built a 140 KB character set at each call.
+
+## 0.14.2 (unreleased)
+
+- **Fixed:** `-setTrellisClass:enabled:forSubview:` on a view inside one copy of a `<template>` (a `<virtual>`'s row) changed the class for every other copy, and rows built later started with it. A class now belongs to the view it was set on; a class on the page around the list still reaches every row. Known limit: outside a template, two views loaded from one `TRMarkupDocument` object still share classes; parse the document once per view. Test row-class.
+- **Fixed:** each new value of a `min()`, `max()` or `clamp()` with a percentage (`width: min(50%, 301px)`, then `302px`, from code or `bind-var=`) was kept for good, and slowed the next one down: 9 µs for the first, 214 µs after 47,000. An expression now goes with the last style that has it. Test math-table.
+- **Fixed:** the caches of parsed styles, parsed stylesheets and tinted icons have a limit that holds: the last 512, 64 and 256. On GNUstep each different style set from code (`width: 301px`, then `302px`) was kept for good, about 2.2 KB each. Test recent-cache.
 
 ## 0.14.1 (2026-12-30)
 

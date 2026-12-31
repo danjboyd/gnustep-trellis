@@ -1,0 +1,2 @@
+<!-- expect: warning [each-key] <each> with something to type in needs key= -->
+<column><each items="rows"><field placeholder="Name" bind-value="name"/></each></column>

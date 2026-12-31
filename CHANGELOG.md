@@ -3,6 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.6 (unreleased)
+
+- **Added (password-manager):** a `<window-header>`'s search field with a `min-width` in px gets narrower, down to that width, before anything goes into the More menu. Until now only a theme's pack could allow that (`-tr-shrink-to`); with both, the wider one counts. In a theme's title bar row only. A field without a `min-width` keeps its width, as before; one that already had it, narrower than its width, now shrinks. Test header-min-width.
+- **Fixed (GNUstep, password-manager):** the header's More button ("…") couldn't be reached with Tab, so in a small window what had gone into it was for the mouse only. It's a stop after the header's own items while it holds something. Opened from the keyboard, its menu is under the button, not at the mouse, and works by keys: arrows, Home, End, Return, Space, Escape, and Tab to go on. An app that handles keys itself can ask the focused button for `-trellisOpenOverflowMenu`, as with an action bar, and leave them to it while that isn't nil. Test header-min-width.
+
 ## 0.14.4 (2026-12-31)
 
 - **Faster (GNUstep, aimanager-chat; since v0.13.4):** a resize step of a long `<scroll scrollbar="auto">` under a theme with always-shown scroll bars laid its content out six times: at each layout once for nothing, once at the full width to see whether the bar is needed, and once beside it. It is three now: the first is gone, and the answer is kept while the content, the scroll's size and the containers around it are the same. 300 chat entries: 91 ms a step before, 73 now, 65 with `scrollbar="always"`. When the bar shows hasn't changed. Tests speed-ids (auto against always) and scroll-overlay (step by step over the fit line, in both directions).

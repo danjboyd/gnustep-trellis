@@ -326,6 +326,24 @@ static void Starting(void)
 - (id)virtualBox:(TRVirtualBox *)box keyForItemAtIndex:(NSInteger)i { (void)box; return @(i); }
 @end
 
+/* An opacity that gets to 1, or leaves it, while a view glides. */
+static void GlideAndFade(void)
+{
+  gClock = 100;
+  [TRBoxView setAnimationTimeOverride: @(gClock)];
+  TRBoxView *b = Load(@"<column><box id=\"a\" class=\"a\"/><box id=\"f\" class=\"f\"/></column><style>.a { width: 20px; height: 20px; transition: width 2s linear; } "
+    @".a.wide { width: 100px; } .f { height: 9px; opacity: 0; transition: opacity 1s linear; } .f.in { opacity: 1; }</style>", nil);
+  NSWindow *w = Show(b);
+  NSView *a = V(b, @"a"), *f = V(b, @"f");
+  [(TRBoxView *)[a superview] setTrellisClass: @"wide" enabled: YES forSubview: a];
+  [(TRBoxView *)[f superview] setTrellisClass: @"in" enabled: YES forSubview: f];
+  Settle(b);
+  At(b, 101);
+  [b layoutTrellisIfNeeded];
+  Expect("an opacity that gets to 1 leaves a glide alone", [b isAnimatingLayout] && Near(NSWidth([a frame]), 60, 0.6));
+  [w close];
+}
+
 static void Rows(BOOL keyed)
 {
   TRBoxView *b = Load(@"<column style=\"align-items: stretch\"><virtual id=\"v\" template=\"r\" style=\"flex: 1\"><template id=\"r\">"
@@ -387,6 +405,7 @@ int main(void)
     Paint();
     Glide();
     Starting();
+    GlideAndFade();
     Rows(NO);
     Rows(YES);
     [TRBoxView setAnimationTimeOverride: nil];

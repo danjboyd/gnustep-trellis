@@ -29,6 +29,7 @@ typedef struct {
   BOOL _roundsAsBox;
   TRBaselineBlock _baselineFn;
   BOOL _dirty;
+  BOOL _rolePart;                /* a view of a role's own template, not one the app added (TRRoles.m) */
   BOOL _hidden;                  /* like display: none, independent of the style */
   /* Set by a flex parent: this node's height is not definite (css-flexbox
      9.8), so its children's percentage heights act as auto even when it

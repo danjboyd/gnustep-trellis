@@ -7,6 +7,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 - **Fixed:** v0.14.2 was built with the previous version: its VERSION file and GNUmakefile still said 0.14.1, so the library was installed as libTrellis.so.0.14.1. Test check-version.sh (make check) fails when VERSION, GNUmakefile and the newest CHANGELOG heading differ.
 - **Fixed (GNUstep builds that animate a toolbar; aimanager-next):** where libs-gui moves a visible window over a fraction of a second as its toolbar comes or goes, replacing a document with a `<window-header>` made the window shrink by the toolbar and grow back in view, and at a scale factor left it a pixel shorter each time; at 2x a window with a frame autosave name came back shorter at every launch. Trellis read the window's frame while it was on its way. A header's toolbar now goes up and comes down at once, as it does on plain libs-gui, so one that appears or goes in a window on screen isn't animated either. `Tests/View/header-replace.m` also checks the height all the way through.
+- **Fixed:** once an app had added a plain box, or a label, in front of a role's own parts (a `<list-row>`'s), `-tr_setRoleValues:` said YES and left some of the role's texts as they were, or wrote one into the app's label: the app's view was taken for the part. Only what the role was built with counts as one now. Test role-added-view.
 
 ## 0.14.2 (2026-12-31)
 

@@ -7,6 +7,7 @@
 #import "TRTableView.h"
 #import "TRBinding.h"
 #import "TRRegion.h"
+#import "TRElementSchema.h"
 #import "TRMarkup+Internal.h"
 #import "TRSwitch.h"
 #import "TRBoxView.h"
@@ -23,7 +24,121 @@ static NSMutableArray *gTRPending;   /* the current load's bound views */
 @implementation TRComponentDataContext
 @end
 
-BOOL TRLoadIsComponentBody(void);   /* TRLoader.m */
+@implementation TRComponentState
+{
+  NSMutableDictionary<NSString *, TRProp *> *_types;
+  NSMutableDictionary *_values;
+  NSDictionary *_start;      /* in a row: what they started as */
+  __weak id _item;           /* ...and the item it's for */
+}
+
+- (instancetype)init
+{
+  if ((self = [super init]) != nil)
+    {
+      _types = [NSMutableDictionary dictionary];
+      _values = [NSMutableDictionary dictionary];
+    }
+  return self;
+}
+
+- (void)tr_add:(NSString *)name type:(TRProp *)type value:(id)value
+{
+  _types[name] = type;
+  _values[name] = value;
+}
+- (NSDictionary *)tr_values { return [_values copy]; }
+
+/* A row's views are used for one item after another: a use in one starts
+   anew with each. */
+- (void)tr_startFor:(id)item
+{
+  if (_item == item && _start != nil) return;
+  _item = item;
+  if (_start == nil) { _start = [_values copy]; return; }
+  for (NSString *k in _start) [self setValue: _start[k] forKey: k];
+}
+
+/* The value as the state's type, or nil and why not. */
+- (id)tr_value:(id)v forState:(NSString *)name why:(NSString **)why
+{
+  TRProp *p = _types[name];
+  if (v == [NSNull null]) v = nil;
+  switch (p.type)
+    {
+      case TRPropTypeBoolean:
+        if (v == nil) return @NO;
+        if ([v isKindOfClass: [NSNumber class]]) return @([v boolValue]);
+        break;
+      case TRPropTypeNumber:
+        if ([v isKindOfClass: [NSNumber class]] && isfinite([v doubleValue])
+            && !(p.minimum && [v compare: p.minimum] == NSOrderedAscending)
+            && !(p.maximum && [v compare: p.maximum] == NSOrderedDescending)) return v;
+        break;
+      case TRPropTypeString:
+        if (v == nil) return @"";
+        if ([v isKindOfClass: [NSString class]]) return [v copy];
+        break;
+      case TRPropTypeEnum:
+        if (v != nil && [p.values containsObject: v]) return v;
+        break;
+      case TRPropTypeList:
+        if (v == nil) return @[];
+        if ([v isKindOfClass: [NSArray class]] && [[NSSet setWithArray: v] isSubsetOfSet: [NSSet setWithArray: p.values]]) return [v copy];
+        break;
+      default: break;
+    }
+  if (p.type == TRPropTypeNumber && [v isKindOfClass: [NSNumber class]])
+    *why = p.minimum && p.maximum ? [NSString stringWithFormat: @"%@: use a number from %@ to %@", name, p.minimum, p.maximum]
+      : (p.minimum ? [NSString stringWithFormat: @"%@: use %@ or more", name, p.minimum]
+         : [NSString stringWithFormat: @"%@: use %@ or less", name, p.maximum]);
+  else
+    *why = [NSString stringWithFormat: @"%@: %@", name,
+             p.type == TRPropTypeBoolean ? @"use yes or no"
+             : p.type == TRPropTypeNumber ? @"use a number"
+             : p.type == TRPropTypeString ? @"use a string"
+             : [NSString stringWithFormat: @"use %@%@", p.type == TRPropTypeList ? @"a list of " : @"",
+                [p.values componentsJoinedByString: @", "]]];
+  return nil;
+}
+
+/* Its own keys first: a state may be called "description". */
+- (id)valueForKey:(NSString *)k
+{
+  return _types[k] ? _values[k] : [super valueForKey: k];
+}
+
+- (void)setValue:(id)v forKey:(NSString *)k
+{
+  if (_types[k] == nil) { [super setValue: v forKey: k]; return; }
+  NSString *why = nil;
+  id now = [self tr_value: v forState: k why: &why];
+  if (now == nil) [NSException raise: NSInvalidArgumentException format: @"Trellis: <state> %@", why];
+  if ([now isEqual: _values[k]]) return;
+  [self willChangeValueForKey: k];
+  _values[k] = now;
+  [self didChangeValueForKey: k];
+}
+
+- (BOOL)validateValue:(id *)v forKey:(NSString *)k error:(NSError **)error
+{
+  if (_types[k] == nil) return [super validateValue: v forKey: k error: error];
+  NSString *why = nil;
+  id now = [self tr_value: *v forState: k why: &why];
+  if (now == nil)
+    {
+      if (error) *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorInvalidAttribute
+                                          userInfo: @{ NSLocalizedDescriptionKey: why }];
+      return NO;
+    }
+  *v = now;
+  return YES;
+}
+
++ (BOOL)automaticallyNotifiesObserversForKey:(NSString *)k { (void)k; return NO; }
+
+- (NSString *)description { return [NSString stringWithFormat: @"<%@ %@>", [self class], _values]; }
+@end
 
 void TRBindingRecord(NSView *view, NSMutableDictionary *spec)
 {
@@ -99,7 +214,7 @@ static void TRResolve(id context, NSString *path, id *target, NSString **targetP
           *fixed = dot.location == NSNotFound ? base : TRKeyPathValue(base, [path substringFromIndex: NSMaxRange(dot)]);
           return;
         }
-      *target = c->provided;
+      *target = c->state != nil && [c->state tr_values][first] != nil ? c->state : c->provided;
       *targetPath = path;
       return;
     }
@@ -1217,7 +1332,11 @@ void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, 
 static void TRApplyOnceIn(NSView *root, id context, TRElementRegistry *registry)
 {
   NSDictionary *spec = objc_getAssociatedObject(root, &kTRBindingSpecKey);
-  if (spec) TRApplySpec(root, spec, context, registry, NO, nil);
+  /* A component's bindings are to its props, states and provided object:
+     they were given an item's values of the same name. Its slots' content
+     is the row's. */
+  if (spec && spec[@"component"] == nil) TRApplySpec(root, spec, context, registry, NO, nil);
+  [TRStateOfUse(root) tr_startFor: context];
   /* What an <if> or <each> built has been bound by it. */
   NSArray *built = [TRBindingSlots(root) builtViews];
   for (NSView *c in [[root subviews] copy])

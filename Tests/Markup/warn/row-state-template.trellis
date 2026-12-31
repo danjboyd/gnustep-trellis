@@ -1,0 +1,2 @@
+<!-- expect: warning [row-state] <x-panel> has <state> -->
+<column><virtual items="rows" template="x-panel" style="flex: 1"/></column>

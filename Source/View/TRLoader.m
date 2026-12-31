@@ -7673,12 +7673,13 @@ void TRUpdateThemeTokens(void)
                                                                 inspecting: [gTRLoadOptions trellisInspecting] line: e.line];
           dc->provided = provider(ctx);
         }
+      dc->state = [registry tr_newStateForComponent: n props: props error: &err];
       inner.dataContext = dc;
       inner.interactionObserver = gTRLoadOptions.interactionObserver;   /* actions inside report to the document */
       inner->_componentBody = YES;        /* the library is trusted: no allow-list inside */
       if ([gTRLoadOptions trellisInspecting]) [inner setTrellisInspecting: YES];
       gTRComponentDepth++;
-      box = [TRLoader loadDocument: fdoc owner: owner options: inner error: &err];
+      if (err == nil) box = [TRLoader loadDocument: fdoc owner: owner options: inner error: &err];   /* else a state's default */
       gTRComponentDepth--;
     }
   if (box == nil)
@@ -7741,6 +7742,53 @@ void TRUpdateThemeTokens(void)
         }
     }
   return box;
+}
+
+/* ---- A component's state (0.15) ---- */
+
+TRComponentState *TRStateOfUse(NSView *v)
+{
+  TRMarkupDocument *d = objc_getAssociatedObject(v, &kTRComponentDocKey);
+  TRLoadOptions *o = d ? objc_getAssociatedObject(d, &kTRDocumentOptionsKey) : nil;
+  id c = o.dataContext;
+  return [c isKindOfClass: [TRComponentDataContext class]] ? ((TRComponentDataContext *)c)->state : nil;
+}
+
++ (id)stateOfComponent:(NSView *)view
+{
+  return view ? TRStateOfUse(view) : nil;
+}
+
+/* The states of the uses with an id, by the ids of the uses around them:
+   ids inside a component are each use's own. One without an id can't be
+   told from the next, nor can what's in it. */
+static void TRCollectUseState(NSView *v, NSString *path, NSMutableDictionary *out)
+{
+  if (objc_getAssociatedObject(v, &kTRComponentDocKey) != nil)
+    {
+      if ([[v identifier] length] == 0) return;
+      path = [path stringByAppendingFormat: @"%@/", [v identifier]];
+      NSDictionary *vals = [TRStateOfUse(v) tr_values];
+      if (vals && out[path] == nil) out[path] = vals;
+    }
+  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRCollectUseState(c, path, out);
+}
+
+static void TRRestoreUseState(NSView *v, NSString *path, NSDictionary *from)
+{
+  if (objc_getAssociatedObject(v, &kTRComponentDocKey) != nil)
+    {
+      if ([[v identifier] length] == 0) return;
+      path = [path stringByAppendingFormat: @"%@/", [v identifier]];
+      TRComponentState *st = TRStateOfUse(v);
+      NSDictionary *had = from[path], *has = [st tr_values];
+      for (NSString *k in had)
+        {
+          id val = had[k];
+          if (has[k] != nil && [st validateValue: &val forKey: k error: NULL]) [st setValue: val forKey: k];
+        }
+    }
+  for (NSView *c in TRSubviewsAndAuxiliary(v)) TRRestoreUseState(c, path, from);
 }
 
 /* ---- Swap in place ---- */
@@ -7932,6 +7980,9 @@ static BOOL TRViewIsInside(NSView *v, NSView *root)
 
   NSMutableDictionary *state = [NSMutableDictionary dictionary];
   TRCollectState(old, state);
+  NSMutableDictionary *uses = [NSMutableDictionary dictionary];
+  TRCollectUseState(old, @"", uses);
+  if ([uses count]) TRRestoreUseState(box, @"", uses);   /* before the first layout */
   NSWindow *win = [old window];
   NSRange sel = NSMakeRange(NSNotFound, 0);
   NSView *focused = win ? TRFocusedView(win, &sel) : nil;

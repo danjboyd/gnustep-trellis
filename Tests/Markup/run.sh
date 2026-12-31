@@ -1,15 +1,18 @@
 #!/bin/bash
 # Each bad/*.trellis must fail trellis-lint with the message in its
-# "<!-- expect: ... -->" first line. NAME.schema.json beside it is its
-# --schema.
+# "<!-- expect: ... -->" first line.
 cd "$(dirname "$0")/../.."
 LINT="${LINT:-./obj/trellis-lint}"
+# NAME.schema.json beside a case is its --schema.
+lint() {
+  local schema="${1%.trellis}.schema.json"
+  if [ -f "$schema" ]; then $LINT "$1" --schema "$schema" 2>&1; else $LINT "$1" 2>&1; fi
+}
 fail=0; n=0
 for f in Tests/Markup/bad/*.trellis; do
   n=$((n+1))
   want=$(sed -n '1s/.*expect: \(.*\) -->.*/\1/p' "$f")
-  schema="${f%.trellis}.schema.json"
-  if [ -f "$schema" ]; then out=$($LINT "$f" --schema "$schema" 2>&1); else out=$($LINT "$f" 2>&1); fi
+  out=$(lint "$f")
   if [ $? -eq 0 ] || ! grep -qF -- "$want" <<<"$out"; then
     echo "FAIL $f: wanted '$want', got: $out"; fail=$((fail+1))
   fi
@@ -19,7 +22,7 @@ echo "markup error cases: $((n-fail))/$n"
 g=0; gfail=0
 for f in Tests/Markup/good/*.trellis; do
   g=$((g+1))
-  out=$($LINT "$f" 2>&1)
+  out=$(lint "$f")
   if [ $? -ne 0 ] || grep -qE "(error|warning) \[" <<<"$out"; then
     echo "FAIL $f: wanted no findings, got: $out"; gfail=$((gfail+1))
   fi
@@ -31,7 +34,7 @@ w=0; wfail=0
 for f in Tests/Markup/warn/*.trellis; do
   w=$((w+1))
   want=$(sed -n '1s/.*expect: \(.*\) -->.*/\1/p' "$f")
-  out=$($LINT "$f" 2>&1)
+  out=$(lint "$f")
   if [ $? -ne 0 ] || ! grep -qF -- "$want" <<<"$out"; then
     echo "FAIL $f: wanted warning '$want', got: $out"; wfail=$((wfail+1))
   fi

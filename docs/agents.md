@@ -704,6 +704,44 @@ it a row. Lint reports this as `stretched`.
     `region` (misplaced or incomplete) and `each-key` (something to type in
     without `key=`).
 
+- **A component's own state: `<state>`** (since 0.15). For what only the
+  component cares about: whether it's open, which tab shows, text not
+  sent yet. What the app has to know belongs in the model.
+
+  ```xml
+  <component name="x-disclosure">
+    <prop name="title" type="string"/>
+    <state name="open" type="boolean" default="no"/>
+    <column>
+      <switch-row title="{title}" bind-value="open"/>
+      <box bind-hidden="!open"><slot/></box>
+      <if test="open"><label bind="title"/></if>
+    </column>
+  </component>
+  ```
+
+  - `type=` is string (as when left out), boolean, number, enum or list,
+    with `values=`, `min=` and `max=` as a `<prop>`'s. `default=` may have
+    props in it (`default="{start}"`). With none: no, 0, "", the first
+    value, an empty list.
+  - Each use has its own values. Any binding in the body reads one by
+    name, and `bind-value=` writes it. Braces are for props: `{open}` is an
+    error, `bind="open"` isn't.
+  - A state goes before a key of the same name in the object from
+    `-setContextProvider:forComponent:`, always. One named as a `<prop>`
+    is an error.
+  - From code: `[[TRLoader stateOfComponent: view] setValue: @YES forKey:
+    @"open"]`, with the view the use was built as (`viewWithIdentifier:`
+    with the use's id). It can be observed. A value of the wrong type
+    raises; `-validateValue:forKey:error:` asks first.
+  - It lasts as long as the use's views. An `<each>` with `key=` keeps it
+    with its item, and `+replaceBox:withDocument:` and hot reload keep it
+    for a use with an `id=` (and an id on every component around it). A
+    `<virtual>`'s row starts anew for each item, so state there is lost by
+    scrolling: keep it in the item. Lint: `row-state`.
+  - A `<slot>` can't be inside an `<if>` or `<each>`: slots are filled once.
+    Hide a box around it, as above.
+
 - **Long lists and walls (hundreds of items or more): `<virtual>`.** Only
   the items on screen get views, so 10,000 rows cost what 30 do. Each
   item is a copy of a `<template>`; the owner's code (or a sample file)

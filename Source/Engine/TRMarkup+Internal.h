@@ -6,6 +6,7 @@
 */
 
 #import "TRMarkup.h"
+#import "TRElementSchema.h"
 
 TR_ASSUME_NONNULL_BEGIN
 
@@ -96,6 +97,20 @@ TR_EXTERN NSString * _Nullable TRBindValueProblem(TRMarkupElement *element);
 /* <if>, <else> or <each> (0.15), and what's wrong with one, or nil. */
 TR_EXTERN BOOL TRIsRegionName(NSString *name);
 TR_EXTERN NSString * _Nullable TRRegionProblem(TRMarkupElement *element);
+/* Components with <state>s (0.15), for lint ("state": true in the JSON). */
+@interface TRElementSchema (TRComponentStates)
+- (void)tr_setHasState:(NSString *)name;
+- (BOOL)tr_hasState:(NSString *)name;
+@end
+/* A prop's value from an attribute's text, or nil and why. */
+TR_EXTERN id _Nullable TRPropValueFromText(TRProp *prop, NSString *text, NSString *element, NSString *name, NSString * _Nullable * _Nullable why);
+/* A <component>'s <state>s (0.15) as @[name, TRProp, default text or
+   NSNull], or what's wrong with them (or with a <slot>), and where. */
+TR_EXTERN NSString * _Nullable TRComponentStates(TRMarkupElement *component, NSArray<NSArray *> * _Nullable * _Nullable states,
+                                                 TRMarkupElement * _Nullable * _Nonnull where);
+/* What a state starts as: its default's text (props put in), or nil for
+   its type's own (no, 0, "", the first value, an empty list). */
+TR_EXTERN id _Nullable TRStateInitialValue(TRProp *prop, NSString * _Nullable text, NSString *name, NSString * _Nullable * _Nullable why);
 /* The states Trellis sets itself: hover, pressed, focus-within, checked. */
 TR_EXTERN NSSet<NSString *> *TRReservedStates(void);
 

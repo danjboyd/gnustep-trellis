@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.6 (unreleased)
+
+- **Fixed (GNUstep, password-manager):** a `<dialog>` without a text field opened with the keyboard nowhere: no ring, and Space did nothing. Its default (primary) button has it now, else the first enabled button in key-view order, which beside a destructive button is usually Cancel. Shown again, a dialog starts there again. A text field still comes first, and what the app focused itself (in `TRDialogWillShowNotification`, or the panel's `initialFirstResponder`) stays. Test dialog-focus.
+
 ## 0.14.4 (2026-12-31)
 
 - **Faster (GNUstep, aimanager-chat; since v0.13.4):** a resize step of a long `<scroll scrollbar="auto">` under a theme with always-shown scroll bars laid its content out six times: at each layout once for nothing, once at the full width to see whether the bar is needed, and once beside it. It is three now: the first is gone, and the answer is kept while the content, the scroll's size and the containers around it are the same. 300 chat entries: 91 ms a step before, 73 now, 65 with `scrollbar="always"`. When the bar shows hasn't changed. Tests speed-ids (auto against always) and scroll-overlay (step by step over the fit line, in both directions).

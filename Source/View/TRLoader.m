@@ -6846,7 +6846,7 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       if (why == nil && gTRLoadOptions.dataContext != nil && TRBindingPathIsFixed(gTRLoadOptions.dataContext, a[@"bind-value"]))
         why = [NSString stringWithFormat: @"\"%@\" is one of the component's props, which nothing can write", a[@"bind-value"]];
       valueView = [n isEqualToString: @"switch-row"] ? [[self tr_allViewsOfClass: [TRSwitch class] in: v] firstObject] : v;
-      if (why == nil && valueView == nil) why = @"the pack's switch-row has no switch";
+      if (why == nil && valueView == nil) why = @"put a <switch/> in the <switch-row>";
       if (why)
         {
           if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-value=: %@", why);

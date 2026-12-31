@@ -287,6 +287,7 @@ check:: all
 	@$(LINT) Examples/TrellisDemo/Settings.trellis --owner Examples/TrellisDemo/SettingsController.h
 	@$(LINT) Examples/TrellisDemo/Dashboard.trellis --owner Examples/TrellisDemo/DashboardController.h
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH Tests/Markup/run.sh
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH scripts/check-parity-doc.sh
 	@if [ -d Tests/Conformance/cases ] && [ -n "$$(ls -A Tests/Conformance/cases 2>/dev/null)" ]; then \
 	  echo "== conformance (report only; does not fail the build)"; \
 	  $(CASE_RUNNER) Tests/Conformance/cases | $(CONF_SUMMARY) || true; \
@@ -403,6 +404,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/component-state.m -o obj/gui-tests/component-state $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transition.m -o obj/gui-tests/transition $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyframes.m -o obj/gui-tests/keyframes $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/parity-doc.m -o obj/gui-tests/parity-doc $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/animate-changes.m -o obj/gui-tests/animate-changes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/named-motion.m -o obj/gui-tests/named-motion $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/motion-tokens.m -o obj/gui-tests/motion-tokens $(GUI_TEST_LIBS)
@@ -680,6 +682,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/keyframes > obj/gui-tests/keyframes.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/keyframes.log; then echo "KEYFRAMES FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/keyframes.log | grep -E "^FAIL|KEYFRAMES"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/parity-doc > obj/gui-tests/parity-doc.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/parity-doc.log; then echo "PARITY-DOC FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/parity-doc.log | grep -E "^FAIL|PARITY-DOC"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/animate-changes > obj/gui-tests/animate-changes.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/animate-changes.log; then echo "ANIMATECHANGES FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/animate-changes.log | grep -E "^FAIL|ANIMATECHANGES"; \

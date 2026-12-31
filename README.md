@@ -114,5 +114,6 @@ re-records a platform and regenerates the table.
 - [docs/tutorial.md](docs/tutorial.md): build your first Trellis app (CI follows it)
 - [docs/design.md](docs/design.md): architecture, API, tools, risks
 - [docs/agents.md](docs/agents.md): writing Trellis UI (for coding agents)
+- [docs/swiftui-parity.md](docs/swiftui-parity.md): from SwiftUI to Trellis, with an example each, and the gaps
 - [docs/test-case-format.md](docs/test-case-format.md): JSON layout test cases
 - [docs/known-issues.md](docs/known-issues.md)

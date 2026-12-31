@@ -4,7 +4,9 @@ Trellis lays out GNUstep and Cocoa views with CSS Flexbox and Grid. If you
 know CSS, you already know most of Trellis. This page covers what is
 different, the files you write, and the loop you use to check your work.
 The supported API, which stays stable within a version, is listed in
-[api.md](api.md).
+[api.md](api.md). If you know SwiftUI better, start from
+[swiftui-parity.md](swiftui-parity.md): each SwiftUI name with its Trellis
+markup, and what Trellis doesn't have.
 
 ## 1. The loop
 
@@ -748,7 +750,8 @@ it a row. Lint reports this as `stretched`.
     through a sort or a refresh. A click selects; Up/Down/Home/End move;
     Escape clears; a double click or Return sends `action=` with the
     row's key as `[sender tr_actionArgument]`. `selection="none"` for a
-    read-only table (multiple selection comes later).
+    read-only table. `selection="multiple"`: Ctrl+click, Shift+click,
+    Shift+arrow keys and Ctrl+A, as in a file manager.
 
 - **State from the model: `bind-class=`, `bind-state=`, `bind-enabled=`**
   (since 0.15; any element). Load with `TRLoadOptions.dataContext` and
@@ -917,7 +920,7 @@ it a row. Lint reports this as `stretched`.
     <prop name="title" type="string"/>
     <state name="open" type="boolean" default="no"/>
     <column>
-      <switch-row title="{title}" bind-value="open"/>
+      <switch-row title="{title}" bind-value="open"><switch/></switch-row>
       <box bind-hidden="!open"><slot/></box>
       <if test="open"><label bind="title"/></if>
     </column>

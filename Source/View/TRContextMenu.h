@@ -31,6 +31,22 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable NSView *)clickedView;
 /* The menu a right click on this view opens, or nil. */
 + (nullable NSMenu *)menuForView:(NSView *)view;
+
+/* From code (since 0.22), for a button of your own, or a place a click
+   chose. */
+
+/* The items of <menu id="ident"> in the document `view` was loaded from,
+   sending to owner; nil if it has no such menu. Each item's
+   tr_actionArgument is its arg=, else `argument`. Needs no menu=. */
++ (nullable NSMenu *)menuWithIdentifier:(NSString *)ident forView:(NSView *)view
+                                  owner:(nullable id)owner argument:(nullable NSString *)argument;
+/* Opens any NSMenu under view, or at a point of it: above when there's no
+   room below, and always whole on the screen if it fits there. Up, Down,
+   Home, End, Return and Escape work it; a click elsewhere or another
+   window closes it. Under GNUstep these return at once, on macOS when the
+   menu has closed. NO without a window, or an item. */
++ (BOOL)openMenu:(NSMenu *)menu fromView:(NSView *)view;
++ (BOOL)openMenu:(NSMenu *)menu atPoint:(NSPoint)point inView:(NSView *)view;
 @end
 
 NS_ASSUME_NONNULL_END

@@ -29,5 +29,8 @@ NSInteger TRMenuKey(NSMenu *menu, NSEvent *event);
 
 /* TRLoader.m: an NSMenuItem for each <item> and <separator/>. */
 NSArray<NSMenuItem *> *TRMenuItemsFrom(TRMarkupElement *menu, id owner);
+/* TRLoader.m: the <menu> with this id in the document a view, or the
+   nearest view around it that was loaded, is from. */
+TRMarkupElement *TRMenuForCode(NSString *ident, NSView *view);
 /* TRRegion.m: the key of the <each> copy a view is in, if it has key=. */
 id TREachKeyForView(NSView *view);

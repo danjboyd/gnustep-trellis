@@ -11,8 +11,10 @@
 #import "TRVirtualBox.h"
 #import "TRTableView.h"
 #import "TRPress.h"
+#import "TRMarkup+Internal.h"
 
 BOOL gTRContextMenus = NO;
+static void TROpenUnder(NSMenu *menu, NSView *view, NSRect at);
 
 @interface TRTableView (TRContextMenu)
 - (NSView *)tr_keyboardRowView;
@@ -103,6 +105,37 @@ static NSString *TRArgumentFor(NSView *holder, NSView *clicked)
   return m;
 }
 
++ (NSMenu *)menuWithIdentifier:(NSString *)ident forView:(NSView *)view owner:(id)owner argument:(NSString *)argument
+{
+  TRMarkupElement *e = TRMenuForCode(ident, view);
+  if (e == nil) return nil;
+  NSString *why = TRMenuProblem(e);
+  if (why) { NSLog(@"Trellis: <menu id=\"%@\">: %@", ident, why); return nil; }
+  NSMenu *m = [[NSMenu alloc] initWithTitle: @""];
+  for (NSMenuItem *mi in TRMenuItemsFrom(e, owner))
+    {
+      if ([mi representedObject] == nil && ![mi isSeparatorItem]) [mi setRepresentedObject: argument];
+      [m addItem: mi];
+    }
+  return m;
+}
+
++ (BOOL)openMenu:(NSMenu *)menu fromView:(NSView *)view { return [self tr_open: menu at: [view visibleRect] in: view]; }
+
++ (BOOL)openMenu:(NSMenu *)menu atPoint:(NSPoint)point inView:(NSView *)view
+{
+  return [self tr_open: menu at: NSMakeRect(point.x, point.y, 1, 1) in: view];
+}
+
++ (BOOL)tr_open:(NSMenu *)menu at:(NSRect)at in:(NSView *)view
+{
+  if ([view window] == nil || [menu numberOfItems] == 0) return NO;
+  gClicked = view;
+  gTRContextMenus = YES;   /* boxes pass it their keys */
+  TROpenUnder(menu, view, at);
+  return YES;
+}
+
 @end
 
 /* ---- From the keyboard ---- */
@@ -172,7 +205,20 @@ BOOL TRContextMenuTakesKey(NSEvent *event, NSWindow *window)
   return YES;
 }
 
-static void TROpenUnder(NSMenu *menu, NSView *view)
+/* gnustep-gui lets a pop-up go off the side of the screen. Below what
+   opened it, else above, else as far in as it goes. */
+static void TRKeepOnScreen(NSWindow *w, NSRect from, NSScreen *screen)
+{
+  NSRect all = [screen visibleFrame], f = [w frame];
+  if (NSWidth(all) <= 0 || NSHeight(all) <= 0) return;
+  NSPoint p = NSMakePoint(NSMinX(f), NSMinY(from) - NSHeight(f));
+  if (p.y < NSMinY(all) && NSMaxY(from) + NSHeight(f) <= NSMaxY(all)) p.y = NSMaxY(from);
+  p.y = MAX(NSMinY(all), MIN(p.y, NSMaxY(all) - NSHeight(f)));
+  p.x = MAX(NSMinX(all), MIN(p.x, NSMaxX(all) - NSWidth(f)));
+  if (!NSEqualPoints(p, f.origin)) [w setFrameOrigin: p];
+}
+
+static void TROpenUnder(NSMenu *menu, NSView *view, NSRect at)
 {
   TRContextMenuClose();
   [menu update];   /* the owner validates */
@@ -189,16 +235,18 @@ static void TROpenUnder(NSMenu *menu, NSView *view)
              name: NSWindowDidUpdateNotification object: gOpenWindow];
   [nc addObserver: [TRContextMenuWatcher class] selector: @selector(windowDidResignKey:)
              name: NSWindowDidResignKeyNotification object: gOpenWindow];
-  [pc attachPopUpWithFrame: [view visibleRect] inView: view];
+  [pc attachPopUpWithFrame: at inView: view];
+  NSRect from = [view convertRect: at toView: nil];
+  from.origin = [gOpenWindow convertBaseToScreen: from.origin];
+  TRKeepOnScreen([(NSMenuView *)[[pc menu] menuRepresentation] window], from, [gOpenWindow screen]);
   for (NSInteger j = 1; j < [[pc menu] numberOfItems]; j++)
     if (TRMenuChoosable([pc menu], j)) { [(NSMenuView *)[[pc menu] menuRepresentation] setHighlightedItemIndex: j]; break; }
 }
 #else
 void TRContextMenuClose(void) {}
 BOOL TRContextMenuTakesKey(NSEvent *event, NSWindow *window) { (void)event; (void)window; return NO; }
-static void TROpenUnder(NSMenu *menu, NSView *view)
+static void TROpenUnder(NSMenu *menu, NSView *view, NSRect r)
 {
-  NSRect r = [view visibleRect];
   [menu popUpMenuPositioningItem: nil atLocation: NSMakePoint(NSMinX(r), [view isFlipped] ? NSMaxY(r) : NSMinY(r)) inView: view];
 }
 #endif
@@ -218,6 +266,6 @@ BOOL TRContextMenuFromKey(NSEvent *event, NSWindow *window)
     view = [(TRTableView *)view tr_keyboardRowView] ?: view;
   NSMenu *menu = [TRContextMenu menuForView: view];
   if (menu == nil) return NO;
-  TROpenUnder(menu, view);
+  TROpenUnder(menu, view, [view visibleRect]);
   return YES;
 }

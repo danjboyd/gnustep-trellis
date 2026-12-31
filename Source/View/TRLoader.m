@@ -7887,7 +7887,10 @@ void TRUpdateThemeTokens(void)
   TR_TRACE_BEGIN("Load", trace);
   if (options == nil || !options->_componentBody) doc = [doc tr_documentForLoad];
   /* Template copies made later (a <virtual>'s rows) use these options. */
-  objc_setAssociatedObject(doc, &kTRDocumentOptionsKey, options, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  /* None to keep and none kept: nothing to set. Setting nil has libobjc2
+     make a class for the document all the same, 6.7 KB. */
+  if (options != nil || objc_getAssociatedObject(doc, &kTRDocumentOptionsKey) != nil)
+    objc_setAssociatedObject(doc, &kTRDocumentOptionsKey, options, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   __block NSError *err = nil;
   BOOL outerFailed = gTRPrimeFailed;
   gTRPrimeFailed = NO;

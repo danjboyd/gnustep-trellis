@@ -766,6 +766,13 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
 
 /* ------------------------------------------------------------------ */
 
+/* The edges of a style as mapped for a right-to-left box, and its values
+   with them (built on demand). Only a style with a logical side set has one. */
+typedef struct {
+  TRValue edges[4][4];          /* margin, padding, border, inset */
+  TRStyleStorage s;
+} TRStyleRTL;
+
 @implementation TRStyle
 {
   NSMutableDictionary<NSString *, NSString *> *_other;
@@ -773,14 +780,14 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   NSDictionary<NSString *, NSString *> *_otherSnapshot;   /* -otherDeclarations' copy until the next change */
   /* Logical sides (margin-inline-start and so on) map to different
      physical edges in a right-to-left box. _s holds the edges as mapped
-     for ltr; once a logical side is set, _rtlEdges holds them as mapped
-     for rtl, kept in step with every later declaration, so declaration
-     order decides between a logical and a physical side as in CSS. */
+     for ltr; once a logical side is set (_hasLogical), _rtl holds them as
+     mapped for rtl, kept in step with every later declaration, so
+     declaration order decides between a logical and a physical side as in
+     CSS. It's 1 KB that few styles need, so it's made then. */
   BOOL _hasLogical, _mapRTL, _rtlValid;
   BOOL _touched;                /* anything set since -init (see -applyDeclarations:) */
   BOOL _writing;                /* in a declaration that is kept as written, or in one again */
-  TRValue _rtlEdges[4][4];      /* margin, padding, border, inset */
-  TRStyleStorage _rtlS;         /* _s with _rtlEdges; built on demand */
+  TRStyleRTL *_rtl;
 }
 
 @synthesize owner = _owner;
@@ -819,6 +826,21 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   return self;
 }
 
+- (void)dealloc
+{
+  free(_rtl);
+}
+
+/* The logical sides of another style, or none. */
+- (void)_takeLogicalOf:(TRStyle *)o
+{
+  _hasLogical = o->_hasLogical;
+  _rtlValid = NO;
+  if (!_hasLogical) return;
+  if (_rtl == NULL) _rtl = calloc(1, sizeof *_rtl);
+  memcpy(_rtl->edges, o->_rtl->edges, sizeof _rtl->edges);
+}
+
 - (id)copyWithZone:(NSZone *)zone
 {
   TRStyle *c = [[[self class] allocWithZone: zone] init];
@@ -834,8 +856,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   c->_gridRowEnd = _gridRowEnd;
   c->_gridColumnStart = _gridColumnStart;
   c->_gridColumnEnd = _gridColumnEnd;
-  c->_hasLogical = _hasLogical;
-  memcpy(c->_rtlEdges, _rtlEdges, sizeof _rtlEdges);
+  [c _takeLogicalOf: self];
   c->_touched = _touched;   /* a copy of a set style isn't fresh */
   c->_written = [_written mutableCopy];
   c->_anchor = _anchor;
@@ -891,11 +912,11 @@ const TRStyleStorage *TRStyleStorageForDirection(TRStyle *st, TRDirection dir)
   if (dir != TRDirectionRTL || !st->_hasLogical) return &st->_s;
   if (!st->_rtlValid)
     {
-      st->_rtlS = st->_s;
-      TRPutEdges(&st->_rtlS, st->_rtlEdges);
+      st->_rtl->s = st->_s;
+      TRPutEdges(&st->_rtl->s, st->_rtl->edges);
       st->_rtlValid = YES;
     }
-  return &st->_rtlS;
+  return &st->_rtl->s;
 }
 
 /* Declarations applied to a fresh style, parsed once per text: the same
@@ -919,8 +940,7 @@ static TRRecentCache *gTRFreshStyles;
   _gridRowEnd = o->_gridRowEnd;
   _gridColumnStart = o->_gridColumnStart;
   _gridColumnEnd = o->_gridColumnEnd;
-  _hasLogical = o->_hasLogical;
-  memcpy(_rtlEdges, o->_rtlEdges, sizeof _rtlEdges);
+  [self _takeLogicalOf: o];
   _written = [o->_written mutableCopy];
   _anchor = o->_anchor;
   if (_written && (_cqWidth != o->_cqWidth || _cqHeight != o->_cqHeight))
@@ -1029,13 +1049,13 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
    value still has. */
 - (void)_holdMath:(NSArray<TRMathHold *> *)parsed
 {
-  TRValue all[42];
+  TRValue all[42];   /* 9, 16 edges, and 16 more as mapped for rtl */
   int n = 0;
   const TRValue own[9] = { _s.flexBasis, _s.width, _s.height, _s.minWidth, _s.minHeight, _s.maxWidth, _s.maxHeight, _s.rowGap, _s.columnGap };
   for (int i = 0; i < 9; i++) all[n++] = own[i];
   TRValue ltr[4][4];
   TRGetEdges(&_s, ltr);
-  for (int i = 0; i < 16; i++) { all[n++] = ltr[i / 4][i % 4]; all[n++] = _rtlEdges[i / 4][i % 4]; }
+  for (int i = 0; i < 16; i++) { all[n++] = ltr[i / 4][i % 4]; if (_hasLogical) all[n++] = _rtl->edges[i / 4][i % 4]; }
   NSMutableArray *keep = [NSMutableArray array];
   for (NSArray *some in @[ _math ?: @[], parsed ])
     for (TRMathHold *h in some)
@@ -1093,7 +1113,8 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
   BOOL edges = TRIsEdgeProperty(p);
   if (edges && !_hasLogical && [p rangeOfString: @"inline"].location != NSNotFound)
     {
-      TRGetEdges(&_s, _rtlEdges);
+      if (_rtl == NULL) _rtl = calloc(1, sizeof *_rtl);
+      TRGetEdges(&_s, _rtl->edges);
       _hasLogical = YES;
     }
   NSMutableArray *math = [sv rangeOfString: @"("].location != NSNotFound ? [NSMutableArray array] : nil;
@@ -1101,17 +1122,17 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
   BOOL ok = YES;
   if (edges && _hasLogical)
     {
-      /* The same declaration as mapped for rtl, into _rtlEdges. Side
+      /* The same declaration as mapped for rtl, into _rtl. Side
          styles and colours (border-inline-start: 1px solid red) are kept
          for ltr only, so -otherDeclarations comes from the ltr pass. */
       TRValue ltr[4][4];
       TRGetEdges(&_s, ltr);
-      TRPutEdges(&_s, _rtlEdges);
+      TRPutEdges(&_s, _rtl->edges);
       NSMutableDictionary *other = [_other mutableCopy];
       _mapRTL = YES;
       ok = [self _set: p value: value string: sv];
       _mapRTL = NO;
-      if (ok) TRGetEdges(&_s, _rtlEdges);
+      if (ok) TRGetEdges(&_s, _rtl->edges);
       TRPutEdges(&_s, ltr);
       _other = other;
       _otherSnapshot = nil;
@@ -1717,15 +1738,15 @@ ACCESSOR(NSInteger, order, setOrder, order)
 #undef VALUE_ACCESSOR
 
 - (TRValue)marginForEdge:(TREdge)e { return [self _given: _s.margin[e]]; }
-- (void)setMargin:(TRValue)v forEdge:(TREdge)e { _s.margin[e] = v; _rtlEdges[0][e] = v; [self changed]; }
+- (void)setMargin:(TRValue)v forEdge:(TREdge)e { _s.margin[e] = v; if (_hasLogical) _rtl->edges[0][e] = v; [self changed]; }
 - (TRValue)paddingForEdge:(TREdge)e { return [self _given: _s.padding[e]]; }
-- (void)setPadding:(TRValue)v forEdge:(TREdge)e { _s.padding[e] = v; _rtlEdges[1][e] = v; [self changed]; }
+- (void)setPadding:(TRValue)v forEdge:(TREdge)e { _s.padding[e] = v; if (_hasLogical) _rtl->edges[1][e] = v; [self changed]; }
 - (TRValue)borderWidthForEdge:(TREdge)e { return [self _given: _s.border[e]]; }
-- (void)setBorderWidth:(TRValue)v forEdge:(TREdge)e { _s.border[e] = v; _rtlEdges[2][e] = v; [self changed]; }
+- (void)setBorderWidth:(TRValue)v forEdge:(TREdge)e { _s.border[e] = v; if (_hasLogical) _rtl->edges[2][e] = v; [self changed]; }
 - (TRValue)insetForEdge:(TREdge)e { return [self _given: _s.inset[e]]; }
-- (void)setInset:(TRValue)v forEdge:(TREdge)e { _s.inset[e] = v; _rtlEdges[3][e] = v; [self changed]; }
-- (void)setMarginForAllEdges:(TRValue)v { for (int i = 0; i < 4; i++) _s.margin[i] = _rtlEdges[0][i] = v; [self changed]; }
-- (void)setPaddingForAllEdges:(TRValue)v { for (int i = 0; i < 4; i++) _s.padding[i] = _rtlEdges[1][i] = v; [self changed]; }
+- (void)setInset:(TRValue)v forEdge:(TREdge)e { _s.inset[e] = v; if (_hasLogical) _rtl->edges[3][e] = v; [self changed]; }
+- (void)setMarginForAllEdges:(TRValue)v { for (int i = 0; i < 4; i++) { _s.margin[i] = v; if (_hasLogical) _rtl->edges[0][i] = v; } [self changed]; }
+- (void)setPaddingForAllEdges:(TRValue)v { for (int i = 0; i < 4; i++) { _s.padding[i] = v; if (_hasLogical) _rtl->edges[1][i] = v; } [self changed]; }
 - (TRValue)rowGap { return [self _given: _s.rowGap]; }
 - (void)setRowGap:(TRValue)v { _s.rowGap = v; _s.rowGapSet = YES; [self changed]; }
 - (TRValue)columnGap { return [self _given: _s.columnGap]; }
@@ -1827,8 +1848,8 @@ static NSString *TRSelfAlignName(const TRKeyword *table, TRAlign a, BOOL isSelf)
          are written back as such, so the string reads the same in rtl. A
          mix of logical and physical sides that no single list of
          declarations can say is written as mapped for ltr. */
-      const TRValue *rtl = _rtlEdges[k];
-      BOOL logical = _hasLogical
+      const TRValue *rtl = _hasLogical ? _rtl->edges[k] : NULL;
+      BOOL logical = rtl != NULL
         && !(TRValueEqual(ltr[k][TREdgeLeft], rtl[TREdgeLeft]) && TRValueEqual(ltr[k][TREdgeRight], rtl[TREdgeRight]))
         && TRValueEqual(ltr[k][TREdgeLeft], rtl[TREdgeRight]) && TRValueEqual(ltr[k][TREdgeRight], rtl[TREdgeLeft]);
       for (int i = 0; i < 4; i++)

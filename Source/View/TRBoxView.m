@@ -2182,6 +2182,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
 {
   TRNode *_node;
   NSString *_pendingDeclarations;
+  /* These three and _placed are made when there's something to put in. */
   NSMapTable *_signatures;        /* view -> TRLeafFingerprint */
   NSMapTable *_textCaches;        /* view -> TRTextMeasureCache */
   NSMapTable *_appliedStyles;     /* view -> style last pushed to the control */
@@ -3354,10 +3355,6 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
       _node = [TRNode node];
       _node.context = self;
       _colourGeneration = gTRColourGeneration;
-      _signatures = [NSMapTable weakToStrongObjectsMapTable];
-      _textCaches = [NSMapTable weakToStrongObjectsMapTable];
-      _placed = [NSHashTable weakObjectsHashTable];
-      _appliedStyles = [NSMapTable weakToWeakObjectsMapTable];
       _managesKeyViewLoop = YES;
       _keyLoopDirty = YES;
       [self setAutoresizesSubviews: NO];
@@ -3763,6 +3760,7 @@ static NSInteger TRBoxOrder(id a, id b, void *order)
       /* Width-dependent views (TRSizeForWidth) are never memoized. */
       cache->_cellBased = ![view respondsToSelector: @selector(trellisSizeForWidth:)]
                           && [view isKindOfClass: [NSControl class]];
+      if (_textCaches == nil) _textCaches = [NSMapTable weakToStrongObjectsMapTable];
       [_textCaches setObject: cache forKey: view];
       __unsafe_unretained TRNode *un = n;   /* the node owns this block */
       n.measureBlock = ^TRSize(TRSize avail, TRMeasureMode wm, TRMeasureMode hm) {
@@ -4087,6 +4085,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       if (fp == nil)
         {
           fp = [TRLeafFingerprint new];
+          if (_signatures == nil) _signatures = [NSMapTable weakToStrongObjectsMapTable];
           [_signatures setObject: fp forKey: v];
         }
       if (TRFingerprintUpdate(fp, v))
@@ -4808,6 +4807,7 @@ static NSUInteger gTRAppliedStamp = 0;
           TRTextMeasureCache *tc = [_textCaches objectForKey: v];
           if (tc == nil || tc->_textStyle != st) TRApplyTextStyle(v, st.otherDeclarations);   /* the measure may have */
           if (tc) tc->_textStyle = st;
+          if (_appliedStyles == nil) _appliedStyles = [NSMapTable weakToWeakObjectsMapTable];
           [_appliedStyles setObject: st forKey: v];
           if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v trellisStyleDidChange];
         }
@@ -4864,6 +4864,7 @@ static NSUInteger gTRAppliedStamp = 0;
           /* A box invalidates itself in -setFrame:; other views here. */
           if (![v isKindOfClass: [TRBoxView class]] && !NSEqualRects(old, nf))
             TRInvalidateFrameChange(v, old);
+          if (_placed == nil) _placed = [NSHashTable weakObjectsHashTable];
           [_placed addObject: v];
         }
       /* A nested box whose subtree the engine didn't touch (served from

@@ -140,10 +140,21 @@ static BOOL Shown(NSView *c)
   return NSWidth(v) >= 1 && NSHeight(v) >= 1 && ToolbarShows(c);
 }
 
+/* The window's frame units per point: GNUstep's frames are in device
+   pixels at a -GSScaleFactor. */
+static CGFloat FrameScale(void)
+{
+#ifdef GNUSTEP
+  return [gW userSpaceScaleFactor];
+#else
+  return 1;
+#endif
+}
+
 static void Width(CGFloat W)
 {
   NSRect f = [gW frame];
-  f.size.width = W;
+  f.size.width = W * FrameScale();
   [gW setFrame: f display: YES];
   Settle();
 }
@@ -433,6 +444,11 @@ int main(void)
       gW = [[NSWindow alloc] initWithContentRect: NSMakeRect(40, 80, 1200, 240) styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
                                           backing: NSBackingStoreBuffered defer: NO];
       [gW setReleasedWhenClosed: NO];
+      if (NSWidth([[NSScreen mainScreen] frame]) < 1200 * FrameScale())
+        {
+          printf("HEADERTOOLBAR SKIP: the screen is %g wide, and 1200 pt is %g here\n", NSWidth([[NSScreen mainScreen] frame]), 1200 * FrameScale());
+          return 0;
+        }
       [gW setContentView: root];
       [gW makeKeyAndOrderFront: nil];
       Settle();

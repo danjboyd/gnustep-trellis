@@ -93,13 +93,14 @@ runs="$out/runs.tsv"; : > "$runs"
 # It runs in the toolchain's environment, as the renders do (run-headless.sh
 # sources env.sh): from a shell without it, the loader couldn't find
 # gnustep-base, and its "error while loading shared libraries" read as a
-# lint error. A lint that doesn't run is a usage failure (2), said as such.
+# lint error. In the private home too. A lint that doesn't run is a usage failure (2), said as such.
 packfile=$pack
 [ -n "$packfile" ] || [ -z "$bundle" ] || packfile="$bundle/Resources/Trellis/roles.trellis"
 if [ -n "$packfile" ] && [ -f "$packfile" ] && [ -x "$build/trellis-lint" ]; then
   ( [ $cocoa = yes ] || . "$HERE/env.sh" >/dev/null 2>&1
     export LD_LIBRARY_PATH="$build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    "$build/trellis-lint" "$packfile" ) > "$out/log/pack-lint.log" 2>&1
+    if [ $cocoa = yes ]; then "$build/trellis-lint" "$packfile"
+    else TRELLIS_NO_DISPLAY=1 "$HERE/run-headless.sh" env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$build/trellis-lint" "$packfile"; fi ) > "$out/log/pack-lint.log" 2>&1
   lrc=$?
   if [ $lrc -eq 1 ] && grep -q ": error" "$out/log/pack-lint.log"; then
     status=1

@@ -91,6 +91,13 @@ if [ -n "$RH_CONF" ] && [ -f "$RH_CONF" ]; then
   export GNUSTEP_CONFIG_FILE="$(cd "$PRIV" && pwd -P)/GNUstep.conf"
 fi
 
+# TRELLIS_NO_DISPLAY=1: the private home alone, for a tool that shows nothing
+# (trellis-lint).
+if [ -n "${TRELLIS_NO_DISPLAY:-}" ]; then
+  export GNUSTEP_NO_GDNC=1
+  exec "$@"
+fi
+
 command -v Xvfb >/dev/null || { echo "run-headless: Xvfb not installed" >&2; exit 3; }
 XPID= DISP=
 trap '[ -z "$XPID" ] || kill "$XPID" 2>/dev/null || true' EXIT

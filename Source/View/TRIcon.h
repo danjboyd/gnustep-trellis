@@ -26,7 +26,8 @@ NS_ASSUME_NONNULL_BEGIN
    chevron-right, search, more, check, plus, minus, attach, sidebar-show;
    since 0.13.1 the formatting set: bold, italic, underline, list-bullet,
    list-numbered, link, quote; since 0.13.4 grid, list, filter, image,
-   open-menu (a grid or list view, a filter, a picture, a menu). */
+   open-menu (a grid or list view, a filter, a picture, a menu);
+   unreleased: pencil (edit). */
 NSArray<NSString *> *TRIconNames(void);
 /* The freedesktop symbolic name for an icon, or nil if it isn't one. */
 NSString * _Nullable TRIconSymbolicName(NSString *icon);

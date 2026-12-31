@@ -5,6 +5,7 @@
 */
 
 #import "TRBindingTest.h"
+#include <dispatch/dispatch.h>
 
 typedef enum { TRTestPath, TRTestConstant, TRTestNot, TRTestAnd, TRTestOr, TRTestCompare } TRTestKind;
 typedef enum { TROpEqual, TROpNotEqual, TROpLess, TROpLessOrEqual, TROpGreater, TROpGreaterOrEqual } TRTestOp;

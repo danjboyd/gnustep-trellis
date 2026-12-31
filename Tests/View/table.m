@@ -173,6 +173,17 @@ static void PhaseThree(void)
   Expect("a double click on a selected row opens it and keeps the selection", o.opens == opens + 1 && [t.selectedKeys count] == 3);
   [t removeObserver: kvo forKeyPath: @"selectedKeys"];
 
+  /* Four items of each kind: equal ones stay in the app's order, both ways. */
+  t.sortColumn = @"kind";
+  t.sortAscending = YES;
+  Expect("equal values keep the app's order",
+         [[t.arrangedItems valueForKey: @"id"] isEqual: (@[ @"i1", @"i3", @"i5", @"i7", @"i2", @"i4", @"i6", @"i8" ])]);
+  t.sortAscending = NO;
+  Expect("...reversed too",
+         [[t.arrangedItems valueForKey: @"id"] isEqual: (@[ @"i2", @"i4", @"i6", @"i8", @"i1", @"i3", @"i5", @"i7" ])]);
+  t.sortColumn = @"name";
+  t.sortAscending = YES;
+
   /* Column resize: the edge between two headers. */
   NSArray *hc = [t.headerView subviews];
   CGFloat kind0 = NSWidth([hc[1] frame]), name0 = NSWidth([hc[0] frame]);

@@ -1,0 +1,12 @@
+<components roles-version="1">
+<!-- Written for a newer Trellis: each name below is unknown here, and the
+     loader drops what uses it and loads the rest (0.14.2). The lint has
+     a warning for each and no error. -->
+<theme-tokens>--tr-radius: 4px</theme-tokens>
+<inherit roles="avatar, tab-strip"/>
+<kind element="header-button" name="search">background-color: var(--tr-tab-fill)</kind>
+<component name="kbd"><prop name="text" type="string"/>
+  <row style="padding: 2px; frobnicate: 3px; margin-top: var(--tr-future-gap); gap: 2px"><label>{text}</label></row>
+</component>
+<component name="tab-strip"><row/></component>
+</components>

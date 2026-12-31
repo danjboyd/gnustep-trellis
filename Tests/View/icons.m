@@ -117,7 +117,7 @@ int main(void)
     {
       [NSApplication sharedApplication];
       NSArray *names = TRIconNames();
-      Expect("the view layer's names match the engine's list", [names isEqual: TRIconNameList()] && [names count] == 29);
+      Expect("the view layer's names match the engine's list", [names isEqual: TRIconNameList()] && [names count] == 30);
 
       /* 1. Vector icons. */
       NSMutableArray *drawn = [NSMutableArray array];
@@ -273,6 +273,16 @@ int main(void)
         }
         Expect("sidebar-show is a Trellis icon", TRIconVectorImage(@"sidebar-show", 16, NO) != nil
                && [TRIconNames() containsObject: @"sidebar-show"]);
+        /* pencil (edit; aimanager-next: Card Table's Draw used U+270E, which
+           Windows' UI font lacks). */
+        {
+          NSError *pe = nil;
+          TRBoxView *pb = Load(@"<row><button id=\"d\" no-outlet=\"yes\" icon=\"pencil\">Draw</button></row>", &pe);
+          NSButton *d = (NSButton *)Find(pb, @"d");
+          Expect("pencil is a Trellis icon (vector, document-edit-symbolic), and <button icon=\"pencil\"> shows it",
+                 TRIconVectorImage(@"pencil", 16, NO) != nil && [TRIconNames() containsObject: @"pencil"]
+                 && [TRIconSymbolicName(@"pencil") isEqual: @"document-edit-symbolic"] && [d image] != nil);
+        }
       }
 
       /* 5. Errors. */

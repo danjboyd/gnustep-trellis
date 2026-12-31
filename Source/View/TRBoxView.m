@@ -832,6 +832,17 @@ NSFont *TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weigh
   return nil;
 }
 
+/* For code reading a pack's kind (TRSurfaceStyle): the font CSS names,
+   else the system font at that size and weight. */
+NSFont *TRFontForCSS(NSString *family, CGFloat size, NSString *weight);
+NSFont *TRFontForCSS(NSString *family, CGFloat size, NSString *weight)
+{
+  NSInteger w = TRFontManagerWeightForCSS(weight);
+  BOOL bold = w >= 7;
+  NSFont *f = TRFontForFamily(family, size, bold, w);
+  return f ?: (bold ? [NSFont boldSystemFontOfSize: size] : [NSFont systemFontOfSize: size]);
+}
+
 /* A leaf style changes the control's own look: what it names becomes
    what a later box style puts back when it names neither, and what it
    doesn't name stays as it is (a colour alone keeps a class's font size;
@@ -3927,6 +3938,9 @@ static void TRSyncScrollMeasure(TRNode *n, NSView *view)
 {
   [[self nodeForSubview: view] markDirty];
   [_signatures removeObjectForKey: view];
+  /* The leaf's measure cache too: it keys on value and font only, so a
+     change it can't see (an image position, a bezel) measured as before. */
+  [(TRTextMeasureCache *)[_textCaches objectForKey: view] invalidate];
   [self scheduleLayout];
 }
 
@@ -4453,7 +4467,9 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
      or the title bar, in its place. */
   if ([v respondsToSelector: @selector(trellisInstalledKeyViewItems)])
     {
-      for (NSView *item in [(id<TRInstalledKeyViewItems>)v trellisInstalledKeyViewItems]) TRCollectKeyViews(item, out);
+      NSArray *items = [v respondsToSelector: @selector(trellisKeyViewItemsForLoop)]
+        ? [v performSelector: @selector(trellisKeyViewItemsForLoop)] : [(id<TRInstalledKeyViewItems>)v trellisInstalledKeyViewItems];
+      for (NSView *item in items) TRCollectKeyViews(item, out);
       return;
     }
   if ([v isHidden]) return;
@@ -5581,6 +5597,14 @@ static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
   return YES;
 }
 
+/* Whether anyone can see the box: its window is up, and nothing around
+   it is hidden. */
+- (BOOL)tr_canBeSeen
+{
+  NSWindow *w = [self window];
+  return [w isVisible] && ![w isMiniaturized] && ![self isHiddenOrHasHiddenAncestor];
+}
+
 - (void)tr_drawPulse
 {
   NSTimeInterval period;
@@ -5592,7 +5616,8 @@ static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
       if (_pulseTimer) { [_pulseTimer stop]; _pulseTimer = nil; }
       return;
     }
-  if (_pulseTimer == nil)
+  if (_pulseTimer == nil && ![self tr_canBeSeen]) [self tr_drawAgainWhenSeen];
+  else if (_pulseTimer == nil)
     {
       _pulseTimer = TRRearmTimerMake(self, @selector(tr_pulseTick:), @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode ]);
       [_pulseTimer repeatEvery: 1.0 / 30];
@@ -5608,7 +5633,9 @@ static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
 
 - (void)tr_pulseTick:(TRRearmTimer *)t
 {
-  if ([self window] == nil || _node.style.otherDeclarations[@"-tr-pulse"] == nil || [[self class] reducesMotion])
+  /* Unseen, it stops, and stays marked for display: drawn when it's seen
+     again, it goes on. */
+  if (![self tr_canBeSeen] || _node.style.otherDeclarations[@"-tr-pulse"] == nil || [[self class] reducesMotion])
     {
       [_pulseTimer stop];
       _pulseTimer = nil;

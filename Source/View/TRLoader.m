@@ -266,6 +266,11 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
      title keeps its whole rect: 4px off the end cut a bold "System"
      that fit to "Syst...". */
   if (NSWidth(img) <= 0 || NSMinX(img) <= NSMinX(t)) return t;
+  /* Wide enough for its widest title: nothing to cut. A theme may inset
+     the title rect and draw from further left (Cromatica: a 34pt arrow, a
+     title rect from 26, drawn from 12), so what is left of the rect before
+     the arrow can be too little for a title that fits. */
+  if (NSWidth(r) + 0.5 >= [self cellSize].width) return t;
   CGFloat maxX = NSMinX(img) - 4;
   if (NSMaxX(t) > maxX) t.size.width = MAX(0, maxX - NSMinX(t));
   return t;

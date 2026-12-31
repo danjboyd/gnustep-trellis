@@ -14,6 +14,7 @@
   TRFloat min, max;          /* NAN = unbounded */
   BOOL minStrict, maxStrict;
   NSString *state;           /* "(-tr-state: focus-within)": a state, not a width */
+  BOOL starting;             /* "(-tr-starting)": @starting-style, never in effect itself */
   TRFloat zoomMin, zoomMax;  /* "(min-scale: 1.6)", "(max-scale: 0.4)": NAN = unbounded */
 }
 @end
@@ -49,6 +50,7 @@ static TRCondition *TRParseCondition(NSString *cond, NSError **error)
     {
       NSString *part = [raw stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
       if ([part length] == 0) continue;
+      if ([part isEqualToString: @"-tr-starting"]) { c->starting = YES; continue; }
       TRFloat v;
       NSRange colon = [part rangeOfString: @":"];
       if (colon.location != NSNotFound)
@@ -84,7 +86,7 @@ static TRCondition *TRParseCondition(NSString *cond, NSError **error)
       else if ([rest hasPrefix: @"<"]) { if (!TRParsePx([rest substringFromIndex: 1], &v)) goto bad; c->max = v; c->maxStrict = YES; }
       else goto bad;
     }
-  if (isnan(c->min) && isnan(c->max) && c->state == nil && isnan(c->zoomMin) && isnan(c->zoomMax)) goto bad;
+  if (!c->starting && isnan(c->min) && isnan(c->max) && c->state == nil && isnan(c->zoomMin) && isnan(c->zoomMax)) goto bad;
   return c;
 bad:
   if (error) *error = TRCQError([NSString stringWithFormat: @"cannot parse container condition \"%@\"", cond]);
@@ -223,31 +225,60 @@ static TRFloat TRZoomOf(TRNode *n)
   return r->_zoom > 0 ? r->_zoom : 1;
 }
 
+/* The conditions that hold for a node now, a bit each; those of
+   @starting-style only when asked for. */
+static uint64_t TRMatchingMask(TRNode *n, TRNode *root, BOOL starting)
+{
+  uint64_t mask = 0;
+  TRNode *c = TRFindContainer(n, root);
+  TRFloat w = c->_rawFrame.width - c->_lpad[TREdgeLeft] - c->_lpad[TREdgeRight]
+            - c->_lborder[TREdgeLeft] - c->_lborder[TREdgeRight];
+  for (NSUInteger i = 0; i < [n->_conditions count]; i++)
+    {
+      TRCondition *cd = n->_conditions[i];
+      if (cd->starting && !starting) continue;
+      BOOL m = cd->state ? [n->_states containsObject: cd->state]
+                           && ((isnan(cd->min) && isnan(cd->max)) || TRConditionMatches(cd, w))
+                         : TRConditionMatches(cd, w);
+      if (m && (!isnan(cd->zoomMin) || !isnan(cd->zoomMax))) m = TRZoomMatches(cd, TRZoomOf(n));
+      if (m) mask |= (1ULL << i);
+    }
+  return mask;
+}
+
+/* The base style with the conditions of a mask over it, in their order. */
+static TRStyle *TRStyleForMask(TRNode *n, uint64_t mask)
+{
+  TRStyle *st = [n->_baseStyle copy];
+  for (NSUInteger i = 0; i < [n->_conditions count]; i++)
+    if (mask & (1ULL << i))
+      [st applyDeclarations: ((TRCondition *)n->_conditions[i])->declarations error: NULL];
+  return st;
+}
+
+/* What a view that appears starts from (@starting-style), nil when no
+   rule says. */
+TRStyle *TRStartingStyle(TRNode *n)
+{
+  BOOL any = NO;
+  for (TRCondition *c in n->_conditions) if (c->starting) { any = YES; break; }
+  if (!any) return nil;
+  TRNode *root = n;
+  while (root->_parent) root = root->_parent;
+  uint64_t mask = TRMatchingMask(n, root, YES);
+  return mask == n->_matchedMask ? nil : TRStyleForMask(n, mask);
+}
+
 static BOOL TRApply(TRNode *n, TRNode *root)
 {
   BOOL changed = NO;
   if (n->_conditions != nil)
     {
-      TRNode *c = TRFindContainer(n, root);
-      TRFloat w = c->_rawFrame.width - c->_lpad[TREdgeLeft] - c->_lpad[TREdgeRight]
-                - c->_lborder[TREdgeLeft] - c->_lborder[TREdgeRight];
-      uint64_t mask = 0;
-      for (NSUInteger i = 0; i < [n->_conditions count]; i++)
-        {
-          TRCondition *cd = n->_conditions[i];
-          BOOL m = cd->state ? [n->_states containsObject: cd->state]
-                               && ((isnan(cd->min) && isnan(cd->max)) || TRConditionMatches(cd, w))
-                             : TRConditionMatches(cd, w);
-          if (m && (!isnan(cd->zoomMin) || !isnan(cd->zoomMax))) m = TRZoomMatches(cd, TRZoomOf(n));
-          if (m) mask |= (1ULL << i);
-        }
+      uint64_t mask = TRMatchingMask(n, root, NO);
       if (mask != n->_matchedMask)
         {
           n->_matchedMask = mask;
-          TRStyle *st = [n->_baseStyle copy];
-          for (NSUInteger i = 0; i < [n->_conditions count]; i++)
-            if (mask & (1ULL << i))
-              [st applyDeclarations: ((TRCondition *)n->_conditions[i])->declarations error: NULL];
+          TRStyle *st = TRStyleForMask(n, mask);
           st.owner = n;
           n->_style = st;
           [n markDirty];

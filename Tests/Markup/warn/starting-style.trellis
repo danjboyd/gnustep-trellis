@@ -1,0 +1,3 @@
+<!-- expect: warning [transition] <box> has an @starting-style and no transition -->
+<column><box class="a"/></column>
+<style>.a { height: 9px; } @starting-style { .a { opacity: 0; } }</style>

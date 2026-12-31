@@ -569,6 +569,8 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
       if (drag && !TRIsRegionName(e.name)) TRReport(where, @"error", @"drag", drag);
       NSString *stepper = [e.name isEqualToString: @"stepper"] ? TRStepperProblem(e) : nil;
       if (stepper) TRReport(where, @"error", @"stepper", stepper);
+      NSString *date = [e.name isEqualToString: @"date-picker"] ? TRDatePickerProblem(e) : nil;
+      if (date) TRReport(where, @"error", @"date-picker", date);
       if ([e.name isEqualToString: @"outline"])
         {
           NSString *problem = TROutlineProblem(e);

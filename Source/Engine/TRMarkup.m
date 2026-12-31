@@ -1355,6 +1355,45 @@ NSString *TRStepperProblem(TRMarkupElement *e)
   return nil;
 }
 
+/* gnustep-base's -rangeOfUnit:inUnit:forDate: has no answer for this. */
+NSInteger TRDaysIn(NSInteger month, NSInteger year)
+{
+  if (month == 2) return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28;
+  return month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31;
+}
+
+NSDate *TRDateFromMarkup(NSString *text)
+{
+  int y = 0, m = 0, d = 0, h = 0, min = 0, used = 0;
+  const char *s = [text UTF8String];
+  BOOL ok = sscanf(s, "%4d-%2d-%2d%n", &y, &m, &d, &used) == 3;
+  if (ok && s[used] != 0)
+    {
+      int more = 0;
+      ok = (s[used] == ' ' || s[used] == 'T') && sscanf(s + used + 1, "%2d:%2d%n", &h, &min, &more) == 2 && s[used + 1 + more] == 0;
+    }
+  if (!ok || y < 1 || m < 1 || m > 12 || d < 1 || d > TRDaysIn(m, y) || h < 0 || h > 23 || min < 0 || min > 59) return nil;
+  NSDateComponents *c = [NSDateComponents new];
+  [c setYear: y]; [c setMonth: m]; [c setDay: d]; [c setHour: h]; [c setMinute: min]; [c setSecond: 0];
+  NSCalendar *cal = [[NSCalendar alloc] initWithCalendarIdentifier: NSCalendarIdentifierGregorian];
+  [cal setTimeZone: [NSTimeZone localTimeZone]];
+  return [cal dateFromComponents: c];
+}
+
+NSString *TRDatePickerProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *show = a[@"show"];
+  if (show && ![@[ @"date", @"time", @"date-time" ] containsObject: show])
+    return [NSString stringWithFormat: @"<date-picker show=\"%@\">: date, time or date-time", show];
+  for (NSString *k in @[ @"min", @"max" ])
+    if (a[k] && TRDateFromMarkup(a[k]) == nil)
+      return [NSString stringWithFormat: @"<date-picker %@=\"%@\">: a date as 2026-08-06, or 2026-08-06 09:30", k, a[k]];
+  if (a[@"min"] && a[@"max"] && [TRDateFromMarkup(a[@"min"]) compare: TRDateFromMarkup(a[@"max"])] == NSOrderedDescending)
+    return @"<date-picker>: min= is after max=";
+  return nil;
+}
+
 NSString *TRDragProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;

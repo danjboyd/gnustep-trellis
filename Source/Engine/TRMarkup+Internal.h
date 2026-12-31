@@ -121,6 +121,10 @@ TR_EXTERN NSString * _Nullable TRBindFocusProblem(TRMarkupElement *e);
 /* What's wrong with an <outline>, or nil. */
 TR_EXTERN NSString * _Nullable TROutlineProblem(TRMarkupElement *e);
 TR_EXTERN NSString * _Nullable TRStepperProblem(TRMarkupElement *e);
+TR_EXTERN NSString * _Nullable TRDatePickerProblem(TRMarkupElement *e);
+/* <date-picker min=>: "2026-08-06", or "2026-08-06 09:30", local time. */
+TR_EXTERN NSDate * _Nullable TRDateFromMarkup(NSString *text);
+TR_EXTERN NSInteger TRDaysIn(NSInteger month, NSInteger year);
 /* draggable=, drop-types= and reorder-action=, on any element. */
 TR_EXTERN NSString * _Nullable TRDragProblem(TRMarkupElement *e);
 /* ...or a <nav-stack> or <nav-page>. */

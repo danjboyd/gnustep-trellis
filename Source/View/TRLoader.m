@@ -6607,24 +6607,15 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
     }
   else if ([n isEqualToString: @"date-picker"])
     {
-      NSString *show = a[@"show"] ?: @"date";
-      if (![@[ @"date", @"time", @"date-time" ] containsObject: show])
+      NSString *why = TRDatePickerProblem(e), *show = a[@"show"] ?: @"date";
+      if (why)
         {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<date-picker show=\"%@\">: date, time or date-time", show);
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
           return nil;
         }
       NSView<TRDatePicking> *dp = TRDatePickerMake(![show isEqualToString: @"time"], ![show isEqualToString: @"date"]);
-      for (NSString *k in @[ @"min", @"max" ])
-        {
-          if (a[k] == nil) continue;
-          NSDate *d = TRDateFromMarkup(a[k]);
-          if (d == nil)
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<date-picker %@=\"%@\">: a date as 2026-08-06, or 2026-08-06 09:30", k, a[k]);
-              return nil;
-            }
-          if ([k isEqualToString: @"min"]) dp.minDate = d; else dp.maxDate = d;
-        }
+      if (a[@"min"]) dp.minDate = TRDateFromMarkup(a[@"min"]);
+      if (a[@"max"]) dp.maxDate = TRDateFromMarkup(a[@"max"]);
       v = dp;
     }
   else if ([n isEqualToString: @"color-well"])

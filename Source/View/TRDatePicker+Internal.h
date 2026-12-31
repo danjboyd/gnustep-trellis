@@ -5,5 +5,3 @@
 #import "TRDatePicker.h"
 
 NSView<TRDatePicking> *TRDatePickerMake(BOOL date, BOOL time);
-/* min= and max=: "2026-08-06", or "2026-08-06 09:30", local time. */
-NSDate *TRDateFromMarkup(NSString *text);

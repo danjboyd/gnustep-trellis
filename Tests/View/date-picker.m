@@ -218,6 +218,7 @@ int main(void)
         { @"<column><date-picker show=\"week\"/></column>", @"date, time or date-time" },
         { @"<column><date-picker min=\"2026-02-30\"/></column>", @"a date as" },
         { @"<column><date-picker max=\"soon\"/></column>", @"a date as" },
+        { @"<column><date-picker min=\"2026-05-01\" max=\"2026-04-01\"/></column>", @"after max=" },
       };
       for (NSUInteger i = 0; i < sizeof bad / sizeof *bad; i++)
         Expect([[@"an error: " stringByAppendingString: bad[i].src] UTF8String],

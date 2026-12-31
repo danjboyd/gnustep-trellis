@@ -6,35 +6,13 @@
 #import "TRBoxView.h"
 #import "TRRoles.h"
 #import "TRValueControls.h"
+#import "TRMarkup+Internal.h"
 
 static NSCalendar *TRGregorian(NSTimeZone *zone)
 {
   NSCalendar *c = [[NSCalendar alloc] initWithCalendarIdentifier: NSCalendarIdentifierGregorian];
   [c setTimeZone: zone ?: [NSTimeZone localTimeZone]];
   return c;
-}
-
-/* gnustep-base's -rangeOfUnit:inUnit:forDate: has no answer for this. */
-static NSInteger TRDaysIn(NSInteger month, NSInteger year)
-{
-  if (month == 2) return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28;
-  return month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31;
-}
-
-NSDate *TRDateFromMarkup(NSString *text)
-{
-  int y = 0, m = 0, d = 0, h = 0, min = 0, used = 0;
-  const char *s = [text UTF8String];
-  BOOL ok = sscanf(s, "%4d-%2d-%2d%n", &y, &m, &d, &used) == 3;
-  if (ok && s[used] != 0)
-    {
-      int more = 0;
-      ok = (s[used] == ' ' || s[used] == 'T') && sscanf(s + used + 1, "%2d:%2d%n", &h, &min, &more) == 2 && s[used + 1 + more] == 0;
-    }
-  if (!ok || y < 1 || m < 1 || m > 12 || d < 1 || d > TRDaysIn(m, y) || h < 0 || h > 23 || min < 0 || min > 59) return nil;
-  NSDateComponents *c = [NSDateComponents new];
-  [c setYear: y]; [c setMonth: m]; [c setDay: d]; [c setHour: h]; [c setMinute: min]; [c setSecond: 0];
-  return [TRGregorian(nil) dateFromComponents: c];
 }
 
 #ifndef GNUSTEP
@@ -83,6 +61,14 @@ static NSString *TRCSSValue(NSString *css, NSString *name)
 @end
 @implementation TRDatePart
 @end
+
+/* What a screen reader says, from Trellis's own table (Trellis.strings in
+   its bundle), or the English when there's none. */
+static NSString *TRText(NSString *key)
+{
+  NSBundle *b = [NSBundle bundleForClass: [TRBoxView class]] ?: [NSBundle mainBundle];
+  return NSLocalizedStringFromTableInBundle(key, @"Trellis", b, @"A part of a date") ?: key;
+}
 
 @interface TRDateField : TRBoxView <TRDatePicking>
 - (void)tr_setShowsDate:(BOOL)date time:(BOOL)time;
@@ -212,12 +198,12 @@ static NSString *TRCSSValue(NSString *css, NSString *name)
 {
   switch (p->letter)
     {
-    case 'y': return @"Year";
-    case 'M': case 'L': return @"Month";
-    case 'd': return @"Day";
-    case 'm': return @"Minute";
-    case 'a': return @"AM/PM";
-    case 'H': case 'h': case 'K': case 'k': return @"Hour";
+    case 'y': return TRText(@"Year");
+    case 'M': case 'L': return TRText(@"Month");
+    case 'd': return TRText(@"Day");
+    case 'm': return TRText(@"Minute");
+    case 'a': return TRText(@"AM/PM");
+    case 'H': case 'h': case 'K': case 'k': return TRText(@"Hour");
     }
   return nil;   /* a day period, an era: shown, not edited */
 }

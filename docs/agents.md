@@ -154,7 +154,8 @@ the user's settings. trellis-render refuses to run without it.
   `"time"` or `"date-time"`; `min=` and `max=` as `2026-08-06` or
   `2026-08-06 09:30`, local time. The order and the 12 or 24 hours are the
   locale's. A model's `nil` shows now, and is written only by a change. In
-  code the view is `TRDatePicking`: don't rely on its class. No calendar to
+  code the view is `TRDatePicking`: don't rely on its class. A screen reader
+  hears the parts' names from the `Trellis` strings table, English for now. No calendar to
   pick from, and no ranges.
 - **Dragging** (since 0.20), within one window. Three attributes, for
   three jobs:

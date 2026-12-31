@@ -20,7 +20,6 @@ extern int gTRInEach;
 id TRWithLoadOptions(TRLoadOptions *options, id (^block)(void));
 NSArray *TRLendAround(NSView *view, TRMarkupDocument *doc);
 void TRReturnAll(NSArray *lent, TRMarkupDocument *doc);
-void TRRestylePlaces(NSView *view, TRMarkupDocument *doc);
 TRMarkupElement *TRSourceElement(NSView *view);
 void TRSetSourceElement(NSView *view, TRMarkupElement *element);
 void TRClearOutlet(id owner, NSView *view);
@@ -93,25 +92,21 @@ BOOL TRLoadBindsOutlets(TRLoadOptions *options);
 
 /* ---- Once per turn ---- */
 
-static NSMutableArray<TRRegion *> *gPending;
-static NSMutableArray *gPlaces;       /* views whose children changed in this update */
 static NSMutableArray *gFocusNext;    /* @[window, view or NSNull]: where the keyboard goes on */
 static int gUpdating;
 
-static void TRUpdateBegin(void)
+void TRRegionUpdateBegin(void)
 {
-  if (gUpdating++ > 0) return;
-  gPlaces = [NSMutableArray array];
-  gFocusNext = [NSMutableArray array];
+  TRRestyleBegin();
+  if (gUpdating++ == 0) gFocusNext = [NSMutableArray array];
 }
 
-static void TRUpdateEnd(void)
+void TRRegionUpdateEnd(void)
 {
+  TRRestyleEnd();
   if (--gUpdating > 0) return;
-  NSArray *places = gPlaces, *focus = gFocusNext;
-  gPlaces = nil;
+  NSArray *focus = gFocusNext;
   gFocusNext = nil;
-  for (NSArray *p in places) TRRestylePlaces(p[0], p[1]);
   for (NSArray *f in focus)
     {
       NSView *v = f[1] == [NSNull null] ? nil : f[1];
@@ -125,16 +120,7 @@ static void TRRegionSoon(TRRegion *r)
 {
   if (r->pending) return;
   r->pending = YES;
-  if (gPending != nil) { [gPending addObject: r]; return; }
-  gPending = [NSMutableArray arrayWithObject: r];
-  dispatch_async(dispatch_get_main_queue(), ^{
-    NSArray *all = gPending;
-    gPending = nil;
-    TRUpdateBegin();
-    for (TRRegion *g in all)
-      if (g->pending) [g update: NO];   /* one taken out meanwhile isn't */
-    TRUpdateEnd();
-  });
+  TRBindingSoon(r->box, TRTurnRegions, ^{ if (r->pending) [r update: NO]; });   /* one taken out meanwhile isn't */
 }
 
 /* ---- Lists ---- */
@@ -195,9 +181,9 @@ static void TRRegionSoon(TRRegion *r)
 
 - (void)bindTo:(id)context observe:(BOOL)observe
 {
-  TRUpdateBegin();
+  TRRegionUpdateBegin();
   for (TRSlot *s in _slots) [s->region bindTo: context observe: observe];
-  TRUpdateEnd();
+  TRRegionUpdateEnd();
 }
 
 - (void)forget { for (TRSlot *s in _slots) [s->region forget]; }
@@ -310,9 +296,9 @@ static void TRClearOutletsIn(id owner, NSView *v)
         if (r) TRRegionSoon(r);
       });
     }
-  TRUpdateBegin();
+  TRRegionUpdateBegin();
   [self update: changed];
-  TRUpdateEnd();
+  TRRegionUpdateEnd();
 }
 
 /* What to show now: a key and an item each. */
@@ -380,8 +366,10 @@ static void TRClearOutletsIn(id owner, NSView *v)
   NSArray *lent = TRLendAround([b window] || [b superview] ? b : nil, doc);
   if (inEach) gTRInEach++;
   NSMutableArray *views = [NSMutableArray array];
+  gTRPrimed++;
   @try
     {
+      if (!inEach && context != nil) TRBindingPrime(from.children, doc, context);
       id ok = TRWithLoadOptions(options, ^id {
         for (TRMarkupElement *c in from.children)
           {
@@ -408,6 +396,7 @@ static void TRClearOutletsIn(id owner, NSView *v)
     }
   @finally
     {
+      gTRPrimed--;
       if (inEach) gTRInEach--;
       TRReturnAll(lent, doc);
       e->bound = TRBindingEndLoad(outer);
@@ -434,6 +423,8 @@ static void TRClearOutletsIn(id owner, NSView *v)
   NSMutableDictionary *old = [NSMutableDictionary dictionary];
   for (TRRegionEntry *e in entries) old[e->key] = e;
   NSArray *before = [entries copy];
+  BOOL outerFailed = gTRPrimeFailed;
+  gTRPrimeFailed = NO;
   NSMutableArray *next = [NSMutableArray array];
   for (id k in keys)
     {
@@ -441,7 +432,7 @@ static void TRClearOutletsIn(id owner, NSView *v)
       if (e) [old removeObjectForKey: k];
       [next addObject: e ?: [NSNull null]];
     }
-  TRUpdateBegin();
+  TRRegionUpdateBegin();
   for (TRRegionEntry *e in before) if (old[e->key] == e) [self remove: e];
   NSMutableArray *fresh = [NSMutableArray array];
   for (NSUInteger i = 0; i < [next count]; i++)
@@ -468,14 +459,10 @@ static void TRClearOutletsIn(id owner, NSView *v)
       [all putInOrder];
       TRMarkupElement *me = TRSourceElement(bv);
       if (me != nil && ![me tr_isInTemplate]) [me tr_setLiveChildren: [all liveElements]];
-      if ([doc tr_hasPositionalRules])
-        {
-          BOOL there = NO;
-          for (NSArray *p in gPlaces) if (p[0] == bv) there = YES;
-          if (!there) [gPlaces addObject: @[ bv, doc ]];
-        }
+      if ([doc tr_hasPositionalRules] || gTRPrimeFailed) TRRestyleLater(bv, TRRestylePlaces, nil);
       [b setNeedsTrellisLayout];
     }
-  TRUpdateEnd();
+  gTRPrimeFailed = outerFailed;
+  TRRegionUpdateEnd();
 }
 @end

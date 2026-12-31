@@ -549,8 +549,8 @@ static void Bound(NSString *key, NSString *view, BOOL flag)
         usleep(20000);   /* past the frame interval, so the change isn't deferred */
         t0 = Now();
         if (flag) m.on = YES; else m.name = @"Changed";
-        /* bind-var= restyles at the end of the turn. */
-        if ([key isEqual: @"vars"]) [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate date]];
+        /* bind-class= and bind-var= are taken up at the end of the turn. */
+        if (flag) [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate date]];
         [b layoutTrellisIfNeeded];
         [w displayIfNeeded];
         change[i] = (Now() - t0) * 1e3;

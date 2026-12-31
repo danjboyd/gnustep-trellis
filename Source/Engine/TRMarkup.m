@@ -465,6 +465,43 @@ static NSString *TRSubstituteVars(NSString *value, NSDictionary *vars, int depth
   return out;
 }
 
+/* An element's custom properties with its bind-var= values over them. A
+   copy per element was a third of the load of a page of bound views: a
+   theme has over a hundred tokens. */
+@interface TRPropertiesOver : NSDictionary
+{
+  NSDictionary *_over, *_base;
+  NSArray *_keys;
+}
+- (instancetype)initWithValues:(NSDictionary *)over base:(NSDictionary *)base;
+@end
+
+@implementation TRPropertiesOver
+- (instancetype)initWithValues:(NSDictionary *)over base:(NSDictionary *)base
+{
+  if ((self = [super init]) != nil)
+    {
+      _over = [over copy];
+      _base = base;   /* a cached one: never changed */
+    }
+  return self;
+}
+- (NSArray *)tr_keys
+{
+  if (_keys == nil)
+    {
+      NSMutableArray *k = [[_base allKeys] mutableCopy];
+      for (NSString *n in _over) if (_base[n] == nil) [k addObject: n];
+      _keys = k;
+    }
+  return _keys;
+}
+- (NSUInteger)count { return [[self tr_keys] count]; }
+- (id)objectForKey:(id)k { return [_over objectForKey: k] ?: [_base objectForKey: k]; }
+- (NSEnumerator *)keyEnumerator { return [[self tr_keys] objectEnumerator]; }
+- (id)copyWithZone:(NSZone *)z { (void)z; return self; }
+@end
+
 @implementation TRMarkupDocument
 
 + (instancetype)documentWithContentsOfFile:(NSString *)path error:(NSError **)error
@@ -662,12 +699,8 @@ static NSSet<NSString *> *gThemeTokenNames;
     }
   /* bind-var= (0.15) comes last, as style= would. */
   NSDictionary *bound = [_boundProperties objectForKey: e->_shared ?: e];
-  if ([bound count])
-    {
-      if (vars == nil) vars = [inherited mutableCopy];
-      [vars addEntriesFromDictionary: bound];
-    }
   NSDictionary *result = vars ? (NSDictionary *)vars : inherited;
+  if ([bound count]) result = [[TRPropertiesOver alloc] initWithValues: bound base: result];
   [_customCache setObject: result forKey: e];
   return result;
 }
@@ -1819,6 +1852,8 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
 
 - (void)tr_setBoundProperties:(NSDictionary *)values forElement:(TRMarkupElement *)e
 {
+  NSDictionary *was = [_boundProperties objectForKey: e];
+  if ([values count] ? [was isEqual: values] : was == nil) return;
   if (_boundProperties == nil) _boundProperties = [NSMapTable strongToStrongObjectsMapTable];
   if ([values count]) [_boundProperties setObject: values forKey: e];
   else [_boundProperties removeObjectForKey: e];
@@ -1841,6 +1876,13 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
   return NO;
 }
 
+- (NSMapTable *)tr_swapBoundProperties:(NSMapTable *)table
+{
+  NSMapTable *was = _boundProperties;
+  _boundProperties = table;
+  [self tr_forgetCachedStyles];
+  return was;
+}
 - (NSUInteger)tr_styleGeneration { return _styleGeneration; }
 - (void)tr_compiledStylesChanged { _styleGeneration++; }
 

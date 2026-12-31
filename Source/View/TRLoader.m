@@ -3454,6 +3454,8 @@ void TRClearOutlet(id owner, NSView *view)
 @end
 
 static int gTRCompilingTemplate = 0;
+int gTRPrimed = 0;          /* building with bind-var= values nothing has tried yet */
+BOOL gTRPrimeFailed = NO;   /* ...and one was bad */
 int gTRInEach = 0;   /* building an <each>'s content (TRRegion.m): ids there aren't outlets */
 
 /* The options of the load in progress (main thread only), and the schema
@@ -6946,7 +6948,26 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   return cv;
 }
 
+/* While building, a bind-var= value that doesn't parse where a rule uses
+   it is no reason for the load to fail: the element gets its style
+   without them, and TRBinding.m finds out which one it was. */
 + (BOOL)applyStylesOf:(TRMarkupElement *)e toView:(NSView *)v inBox:(TRBoxView *)box
+             document:(TRMarkupDocument *)doc error:(NSError **)error
+{
+  NSError *err = nil;
+  if ([self tr_applyStylesOf: e toView: v inBox: box document: doc error: &err]) return YES;
+  if (gTRPrimed > 0)
+    {
+      NSMapTable *bound = [doc tr_swapBoundProperties: nil];
+      BOOL ok = [bound count] > 0 && [self tr_applyStylesOf: e toView: v inBox: box document: doc error: NULL];
+      [doc tr_swapBoundProperties: bound];
+      if (ok) { gTRPrimeFailed = YES; return YES; }
+    }
+  if (error) *error = err;
+  return NO;
+}
+
++ (BOOL)tr_applyStylesOf:(TRMarkupElement *)e toView:(NSView *)v inBox:(TRBoxView *)box
              document:(TRMarkupDocument *)doc error:(NSError **)error
 {
   /* For -setTrellisClass:enabled:forSubview: (the cascade runs again). */
@@ -7270,6 +7291,12 @@ void TRUpdateThemeTokens(void)
   [TRMarkupDocument setBuiltinCustomProperties: t];
 }
 
++ (void)applyPendingBindings
+{
+  NSAssert([NSThread isMainThread], @"applyPendingBindings is for the main thread");
+  TRBindingFlush();
+}
+
 + (TRBoxView *)loadDocument:(TRMarkupDocument *)doc owner:(id)owner error:(NSError **)error
 {
   return [self loadDocument: doc owner: owner options: nil error: error];
@@ -7282,10 +7309,14 @@ void TRUpdateThemeTokens(void)
   /* Template copies made later (a <virtual>'s rows) use these options. */
   objc_setAssociatedObject(doc, &kTRDocumentOptionsKey, options, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   __block NSError *err = nil;
+  BOOL outerFailed = gTRPrimeFailed;
+  gTRPrimeFailed = NO;
   NSMutableArray *outerBindings = TRBindingBeginLoad();
   TRBoxView *box = nil;
   @try
     {
+      gTRPrimed++;
+      if (options.dataContext != nil && !options->_componentBody) TRBindingPrime(doc.root ? @[ doc.root ] : @[], doc, options.dataContext);
       box = TRWithLoadOptions(options, ^id {
         NSError *e = nil;
         TRBoxView *b = [self buildDocument: doc owner: owner error: &e];
@@ -7296,6 +7327,7 @@ void TRUpdateThemeTokens(void)
     }
   @finally
     {
+      gTRPrimed--;
       NSArray *bound = TRBindingEndLoad(outerBindings);
       if (box != nil && options.dataContext != nil)
         TRBindingActivate(bound, options.dataContext, options.registry, owner, YES);
@@ -7303,6 +7335,7 @@ void TRUpdateThemeTokens(void)
         TRBindingActivateSlots(bound);   /* <if test="!x"> and <else> show without data */
       if (box != nil && options.interactionObserver != nil && !options->_componentBody)
         TRTelemetryStart(box, options.interactionObserver, options.documentIdentifier ?: [doc name]);
+      gTRPrimeFailed = outerFailed;
     }
   if (box == nil && error) *error = err;
   TR_TRACE_END("Load", trace);
@@ -8374,6 +8407,8 @@ void TRSetSourceElement(NSView *v, TRMarkupElement *e)
 /* Runs the cascade again for every view under (and including) v that
    was loaded from doc; varsOnly: those a var() styles. NO and the first
    error if a style didn't parse. */
+NSUInteger gTRRestyled = 0;   /* views styled again, for tests */
+
 static BOOL TRRestyleTree(NSView *v, TRMarkupDocument *doc, BOOL varsOnly, NSError **error)
 {
   BOOL ok = YES;
@@ -8383,6 +8418,7 @@ static BOOL TRRestyleTree(NSView *v, TRMarkupDocument *doc, BOOL varsOnly, NSErr
   if (e != nil && objc_getAssociatedObject(v, &kTRSourceDocumentKey) == doc && TRStyleHome(v, &box)
       && (!varsOnly || [doc tr_elementUsesVars: e]))
     {
+      gTRRestyled++;
       objc_setAssociatedObject(e, &kTRCompiledStyleKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       if (box) [box trellisResetStyleForSubview: v];
       else [(TRBoxView *)v trellisResetStyleForSubview: nil];
@@ -8408,33 +8444,126 @@ static BOOL TRRestyleTree(NSView *v, TRMarkupDocument *doc, BOOL varsOnly, NSErr
   return ok;
 }
 
-/* A box's views changed places (<if>, <each>): :first-child and such. */
-void TRRestylePlaces(NSView *view, TRMarkupDocument *doc)
+/* ---- Restyles, collected (0.15) ----
+
+   Between Begin and End each view asked for is noted; End restyles each
+   once, and none that is under another restyled as thoroughly. */
+
+@interface TRRestyle : NSObject
 {
-  NSArray *lent = TRLendAround(view, doc), *mine = TRLend(view, doc);
-  NSError *err = nil;
+@public
+  NSView *view;
+  TRMarkupDocument *doc;
+  TRRestyleKind kind;
+  void (^failed)(void);
+}
+@end
+@implementation TRRestyle
+@end
+
+static int gRestyling = 0;
+static NSMutableArray<TRRestyle *> *gRestyles;
+static NSMutableDictionary<NSValue *, TRRestyle *> *gRestyleOf;
+
+static BOOL TRRestyleNow(NSView *view, TRMarkupDocument *doc, TRRestyleKind kind, NSError **error)
+{
+  NSArray *lent = TRLendAround(view, doc);
   BOOL ok = YES;
-  for (NSView *s in [[view subviews] copy]) if (!TRRestyleTree(s, doc, NO, &err)) ok = NO;
-  TRReturn(mine, doc);
+  if (kind == TRRestylePlaces)
+    {
+      NSArray *mine = TRLend(view, doc);
+      for (NSView *s in [[view subviews] copy])
+        {
+          NSError *err = nil;
+          if (TRRestyleTree(s, doc, NO, &err)) continue;
+          if (ok && error) *error = err;
+          ok = NO;
+        }
+      TRReturn(mine, doc);
+    }
+  else ok = TRRestyleTree(view, doc, kind == TRRestyleVars, error);
   TRReturnAll(lent, doc);
-  if (!ok) NSLog(@"Trellis: restyling after a change of children: %@", [err localizedDescription]);
+  return ok;
+}
+
+void TRRestyleBegin(void) { gRestyling++; }
+
+void TRRestyleLater(NSView *view, TRRestyleKind kind, void (^failed)(void))
+{
+  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
+  if (doc == nil) return;
+  if (gRestyles == nil) { gRestyles = [NSMutableArray array]; gRestyleOf = [NSMutableDictionary dictionary]; }
+  NSValue *k = [NSValue valueWithNonretainedObject: view];
+  TRRestyle *r = gRestyleOf[k];
+  if (r == nil)
+    {
+      gRestyleOf[k] = r = [TRRestyle new];
+      r->view = view;
+      r->doc = doc;
+      r->kind = kind;
+      [gRestyles addObject: r];
+    }
+  else if (r->kind != kind) r->kind = TRRestyleAll;
+  if (failed) r->failed = [failed copy];
+}
+
+void TRRestyleEnd(void)
+{
+  if (--gRestyling > 0 || gRestyles == nil) return;
+  NSArray *all = gRestyles;
+  NSDictionary *of = gRestyleOf;
+  gRestyles = nil;
+  gRestyleOf = nil;
+  NSMutableArray *tops = [NSMutableArray array];
+  NSMutableDictionary *under = [NSMutableDictionary dictionary];   /* a top -> what to tell if it fails */
+  for (TRRestyle *r in all)
+    {
+      TRRestyle *top = r;
+      for (NSView *p = [r->view superview]; p != nil; p = [p superview])
+        {
+          TRRestyle *o = of[[NSValue valueWithNonretainedObject: p]];
+          if (o != nil && o->doc == r->doc && (o->kind != TRRestyleVars || r->kind == TRRestyleVars)) top = o;
+        }
+      if (top == r) [tops addObject: r];
+      if (r->failed == nil) continue;
+      NSValue *k = [NSValue valueWithNonretainedObject: top->view];
+      if (under[k] == nil) under[k] = [NSMutableArray array];
+      [under[k] addObject: r->failed];
+    }
+  for (TRRestyle *r in tops)
+    {
+      NSError *err = nil;
+      if (TRRestyleNow(r->view, r->doc, r->kind, &err)) continue;
+      NSArray *tell = under[[NSValue valueWithNonretainedObject: r->view]];
+      if (tell == nil) NSLog(@"Trellis: restyling after a change: %@", [err localizedDescription]);
+      for (void (^f)(void) in tell) f();
+    }
 }
 
 BOOL TRRestyleForVars(NSView *view, NSError **error)
 {
+  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
+  if (objc_getAssociatedObject(view, &kTRSourceElementKey) == nil || doc == nil) return YES;
+  TRVarsAreNow(view);
+  return TRRestyleNow(view, doc, TRRestyleVars, error);
+}
+
+/* A view's values for the document: rows built later are under it too. */
+void TRVarsAreNow(NSView *view)
+{
   TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
   TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
-  if (e == nil || doc == nil) return YES;
-  if (![e tr_isInTemplate])
-    {
-      /* Rows built later are under it too: it keeps them. */
-      [doc tr_setBoundProperties: TRBindingVars(view) forElement: e];
-      [doc tr_compiledStylesChanged];
-    }
-  NSArray *lent = TRLendAround(view, doc);
-  BOOL ok = TRRestyleTree(view, doc, YES, error);
-  TRReturnAll(lent, doc);
-  return ok;
+  if (e == nil || doc == nil || [e tr_isInTemplate]) return;
+  [doc tr_setBoundProperties: TRBindingVars(view) forElement: e];
+  [doc tr_compiledStylesChanged];
+}
+
+/* The values a view was built with (TRBindingPrime). */
+NSDictionary *TRVarsBuiltWith(NSView *view)
+{
+  TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
+  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
+  return e == nil || [e tr_isInTemplate] ? nil : [doc tr_boundPropertiesForElement: e];
 }
 
 @implementation TRBoxView (TRCodeBlock)
@@ -8447,6 +8576,38 @@ BOOL TRRestyleForVars(NSView *view, NSError **error)
   [pb setString: code forType: NSPasteboardTypeString];
 }
 @end
+
+/* Turns classes (@[name, on]) on and off, without restyling. NO if the
+   view can't have any. */
+BOOL TRSetClasses(NSView *view, NSArray<NSArray *> *classes, BOOL *changed)
+{
+  TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
+  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
+  /* A role's parts are its pack's (a copy of its body): the document's
+     rules don't reach them, so a class there would do nothing. */
+  if (e == nil || doc == nil || [e tr_isCopy]) return NO;
+  NSMutableArray *now = [[e classes] mutableCopy] ?: [NSMutableArray array];
+  for (NSArray *c in classes)
+    {
+      BOOL has = [now containsObject: c[0]], on = [c[1] boolValue];
+      if (has == on) continue;
+      *changed = YES;
+      if (on) [now addObject: c[0]];
+      else [now removeObject: c[0]];
+    }
+  if (!*changed) return YES;
+  /* A <template>'s copies are all built from its one element: this view
+     gets its own, or every row (and every later one) took the class. */
+  if ([e tr_shared] == nil && [e tr_isInTemplate])
+    {
+      e = [e tr_copyForOneView];
+      objc_setAssociatedObject(view, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+  [e tr_setClassAttribute: [now count] ? [now componentsJoinedByString: @" "] : nil];
+  [doc tr_forgetCachedStyles];
+  if (![e tr_isInTemplate]) [doc tr_compiledStylesChanged];   /* a list with no rows now builds them later */
+  return YES;
+}
 
 @implementation TRBoxView (TRTrellisClasses)
 
@@ -8462,31 +8623,12 @@ BOOL TRRestyleForVars(NSView *view, NSError **error)
   if (view == nil || [name length] == 0) return NO;
   if (view != self && ![view isDescendantOf: self]) return NO;
   if (!TRIsClassName(name)) return NO;
-  TRMarkupElement *e = objc_getAssociatedObject(view, &kTRSourceElementKey);
-  TRMarkupDocument *doc = objc_getAssociatedObject(view, &kTRSourceDocumentKey);
-  /* A role's parts are its pack's (a copy of its body): the document's
-     rules don't reach them, so a class there would do nothing. */
-  if (e == nil || doc == nil || [e tr_isCopy]) return NO;
-  NSMutableArray *classes = [[e classes] mutableCopy] ?: [NSMutableArray array];
-  BOOL has = [classes containsObject: name];
-  if (has == enabled) return YES;
-  if (enabled) [classes addObject: name];
-  else [classes removeObject: name];
-  /* A <template>'s copies are all built from its one element: this view
-     gets its own, or every row (and every later one) took the class. */
-  if ([e tr_shared] == nil && [e tr_isInTemplate])
-    {
-      e = [e tr_copyForOneView];
-      objc_setAssociatedObject(view, &kTRSourceElementKey, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-  [e tr_setClassAttribute: [classes count] ? [classes componentsJoinedByString: @" "] : nil];
-  [doc tr_forgetCachedStyles];
-  if (![e tr_isInTemplate]) [doc tr_compiledStylesChanged];   /* a list with no rows now builds them later */
-  NSArray *lent = TRLendAround(view, doc);
+  BOOL changed = NO;
+  if (!TRSetClasses(view, @[ @[ name, @(enabled) ] ], &changed)) return NO;
+  if (!changed) return YES;
   NSError *err = nil;
-  if (!TRRestyleTree(view, doc, NO, &err))
+  if (!TRRestyleNow(view, objc_getAssociatedObject(view, &kTRSourceDocumentKey), TRRestyleAll, &err))
     NSLog(@"Trellis: restyling after a class change: %@", [err localizedDescription]);
-  TRReturnAll(lent, doc);
   return YES;
 }
 

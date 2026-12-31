@@ -69,6 +69,10 @@ typedef struct {
   NSMutableSet *_states;          /* "(-tr-state: X)" conditions match these */
   TRFloat _zoom;                  /* as a root: the scale "(min-scale:)" conditions see (0 = 1) */
 }
+/* The child with a context, looking from *at on (and around), where it
+   leaves the index it found: callers go through a box in order, and a
+   scan from the start each time was half the load of a box of 200. */
+- (TRNode *)tr_childWithContext:(id)context near:(NSUInteger *)at;
 @end
 
 /* Out of the layout: hidden, or display: none. */

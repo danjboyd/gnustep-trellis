@@ -115,6 +115,23 @@ static BOOL TRIsScrollContentBox(TRBoxView *b)
 - (void)scheduleLayout;
 @end
 
+/* What bindings hold for the end of the turn, before a layout or a draw
+   shows the views without it. Not from within a layout, whose boxes are
+   being walked. */
+void TRBindingFlush(void);   /* TRBinding.m */
+static int gTRLayoutDepth = 0;
+static void TRTakePendingBindings(void)
+{
+  if (gTRLayoutDepth == 0 && [NSThread isMainThread]) TRBindingFlush();
+}
+BOOL TRBindingPending(void);
+/* The outermost draw only: a draw walks the subviews too. */
+static int gTRDrawDepth = 0;
+static void TRLayOutPendingBindings(TRBoxView *box)
+{
+  if (gTRDrawDepth == 0 && gTRLayoutDepth == 0 && [NSThread isMainThread] && TRBindingPending()) [box layoutTrellisIfNeeded];
+}
+
 static void TRSetTabIndexImpl(NSView *, NSInteger);
 BOOL TRTransitionHoldsHidden(NSView *v);   /* TRTransition.m: a view a running transition hides */
 static NSInteger TRTabIndexImpl(NSView *);
@@ -2078,6 +2095,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
      scheduled layout (the tree, a style, a hidden flag or a tab index
      changed) and by a pass that shows or hides a view; a pass caused
      only by a new frame (live resize) leaves it alone. */
+  NSUInteger _nodeAt;      /* where -nodeForSubview: found the last one */
   BOOL _keyLoopDirty;
   __weak NSCell *_defaultCell;   /* the window's default button cell this root set (a Return button) */
   TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
@@ -2900,6 +2918,7 @@ static void TRNoteShadowSpills(TRBoxView *b);
 
 - (void)layoutTrellisIfNeeded
 {
+  TRTakePendingBindings();
   TRBoxView *root = [self rootBox];
   if (!root->_layoutScheduled) return;
   /* The performer would find nothing to do; take it off the run loop. */
@@ -3183,9 +3202,7 @@ static NSInteger TRBoxOrder(id a, id b, void *order)
 
 - (TRNode *)nodeForSubview:(NSView *)view
 {
-  for (TRNode *c in _node.children)
-    if (c.context == view) return c;
-  return nil;
+  return view ? [_node tr_childWithContext: view near: &_nodeAt] : nil;
 }
 
 - (void)setHidden:(BOOL)hidden forSubview:(NSView *)view
@@ -3517,8 +3534,11 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       return;
     }
   TRCheckMainThread("-layoutTrellis");
+  TRTakePendingBindings();
   TR_TRACE_BEGIN("Layout", trace);
-  [self layoutRoot];
+  gTRLayoutDepth++;
+  @try { [self layoutRoot]; }
+  @finally { gTRLayoutDepth--; }
   TRNoteShadowSpills(self);
   TR_TRACE_END("Layout", trace);
 }
@@ -4201,26 +4221,51 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 #endif
 }
 
+#ifdef GNUSTEP
+- (void)displayRectIgnoringOpacity:(NSRect)r inContext:(NSGraphicsContext *)ctx
+{
+  TRLayOutPendingBindings(self);
+  gTRDrawDepth++;
+  @try { [super displayRectIgnoringOpacity: r inContext: ctx]; }
+  @finally { gTRDrawDepth--; }
+}
+
+/* GNUstep's copies what the window shows, without drawing. */
+- (void)cacheDisplayInRect:(NSRect)r toBitmapImageRep:(NSBitmapImageRep *)rep
+{
+  if (gTRDrawDepth == 0 && gTRLayoutDepth == 0 && TRBindingPending())
+    {
+      TRLayOutPendingBindings(self);
+      [self displayIfNeeded];
+    }
+  [super cacheDisplayInRect: r toBitmapImageRep: rep];
+}
+#endif
+
 - (void)displayIfNeeded
 {
+  TRLayOutPendingBindings(self);
   if (_layoutDeferred && ![self isNestedBox]) return;
   [super displayIfNeeded];
 }
 
 - (void)displayIfNeededInRect:(NSRect)r
 {
+  TRLayOutPendingBindings(self);
   if (_layoutDeferred && ![self isNestedBox]) return;
   [super displayIfNeededInRect: r];
 }
 
 - (void)displayIfNeededInRectIgnoringOpacity:(NSRect)r
 {
+  TRLayOutPendingBindings(self);
   if (_layoutDeferred && ![self isNestedBox]) return;
   [super displayIfNeededInRectIgnoringOpacity: r];
 }
 
 - (void)displayIfNeededIgnoringOpacity
 {
+  TRLayOutPendingBindings(self);
   if (_layoutDeferred && ![self isNestedBox]) return;
   [super displayIfNeededIgnoringOpacity];
 }
@@ -4230,6 +4275,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 {
   /* A draw that comes anyway (Cocoa's display cycle, -display) lays out
      first. */
+  if (![self isNestedBox]) TRLayOutPendingBindings(self);
   if (_layoutScheduled && ![self isNestedBox]) [self layoutTrellisIfNeeded];
   [super viewWillDraw];
 }

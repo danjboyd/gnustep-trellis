@@ -63,6 +63,8 @@ TR_ASSUME_NONNULL_BEGIN
 /* A style compiled for a template's copies holds for one generation. */
 - (BOOL)tr_hasRegions;           /* an <if> or <each> somewhere */
 - (BOOL)tr_hasPositionalRules;   /* :first-child and such */
+/* All of them at once (nil: none), giving back those there were. */
+- (nullable NSMapTable *)tr_swapBoundProperties:(nullable NSMapTable *)table;
 - (NSUInteger)tr_styleGeneration;
 - (void)tr_compiledStylesChanged;
 /* A rule for the element, or its style=, has a var(). */

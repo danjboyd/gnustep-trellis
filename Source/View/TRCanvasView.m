@@ -73,6 +73,8 @@ static int gTRUnhintedText;   /* > 0 while a scaled canvas world draws */
 static char kTRUnhintedFontKey;
 
 /* Owns an unhinted cairo font for one CairoFontInfo (an associated object). */
+void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocument * __strong *doc);   /* TRLoader.m */
+
 @interface TRUnhintedFont : NSObject
 {
 @public
@@ -952,6 +954,7 @@ static NSPoint TRRectExit(NSRect r, NSPoint p)
 {
   NSString *name = element.attributes[@"id"];
   if (name == nil) return;
+  TRTemplateForView(self, &element, &document);
   TRCanvasTemplate *t = [TRCanvasTemplate new];
   t->element = element;
   t->document = document;

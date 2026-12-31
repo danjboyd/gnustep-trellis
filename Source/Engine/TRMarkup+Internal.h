@@ -27,6 +27,12 @@ TR_ASSUME_NONNULL_BEGIN
                                           validate:(BOOL)validate
                                         cascadeKey:(nullable NSString *)cascadeKey
                                              error:(NSError **)error;
+/* The document to build views from: itself the first time, then a copy
+   with the same rules and the elements as parsed. Bound classes and
+   values are kept on the elements, which rows built later see as their
+   ancestors, so two loads can't share them. */
+- (TRMarkupDocument *)tr_documentForLoad;
+- (nullable TRMarkupDocument *)tr_loadedFrom;   /* the one a copy is of */
 @end
 
 /* Classes set from code (0.14, -[TRBoxView setTrellisClass:...]). */

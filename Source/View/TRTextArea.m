@@ -7,6 +7,7 @@
 #import "TRTextArea.h"
 #import "TRBoxView.h"
 #import "TRRoles.h"
+#import "TRBoxView+Internal.h"
 #import <objc/runtime.h>   /* sel_isEqual (macOS needs it too) */
 
 @interface TRTextArea ()
@@ -120,6 +121,7 @@ void TRTextViewTakeApartOwnNetwork(__unsafe_unretained NSTextView *tv)
   BOOL _rich;
   NSRange _editRange;
   NSFont *_baseFont;     /* its CSS font and colour: -font and -textColor */
+  NSFont *_ownFont;      /* its font as it was before a style set one */
   NSColor *_baseColor;   /* report the first character's, which rich text varies */    /* rich: where the pending edit lands, for its paragraph */
 }
 
@@ -204,7 +206,7 @@ static NSString *const TRMarkAttribute = @"TRMark";
 /* The textarea's own font and colour, whatever the text's runs are. */
 - (void)setFont:(NSFont *)font
 {
-  if (font) _baseFont = font;
+  if (font) _baseFont = _ownFont = font;
   [super setFont: font];
 }
 - (void)setTextColor:(NSColor *)color
@@ -431,7 +433,9 @@ static CGFloat TRLineHeightValue(NSString *v, CGFloat size)
   NSFont *font = [self tr_baseFont];
   if ((v = decls[@"font-size"]) != nil || decls[@"font-weight"] != nil || decls[@"font-style"] != nil)
     {
-      CGFloat size = v ? [v doubleValue] : [font pointSize];
+      /* A % or em is of the size it has without a style, however often
+         this one is applied. */
+      CGFloat size = v ? TRFontSizeFor(v, [_ownFont ?: font pointSize]) : [font pointSize];
       NSString *w = decls[@"font-weight"], *fs = decls[@"font-style"];
       BOOL bold = w && ([w isEqualToString: @"bold"] || [w integerValue] >= 600);
       BOOL italic = fs && ([fs isEqualToString: @"italic"] || [fs hasPrefix: @"oblique"]);
@@ -439,7 +443,12 @@ static CGFloat TRLineHeightValue(NSString *v, CGFloat size)
       NSFontManager *fm = [NSFontManager sharedFontManager];
       if (bold) f = [fm convertFont: f toHaveTrait: NSBoldFontMask];
       if (italic) f = [fm convertFont: f toHaveTrait: NSItalicFontMask];
-      if (f) [self setFont: f];
+      if (f)
+        {
+          NSFont *own = _ownFont ?: font;
+          [self setFont: f];
+          _ownFont = own;
+        }
     }
   if ((v = decls[@"color"]) != nil && TRColorFromCSS(v)) [self setTextColor: TRColorFromCSS(v)];
   _lineHeight = (v = decls[@"line-height"]) != nil ? TRLineHeightValue(v, [[self tr_baseFont] pointSize]) : 0;
@@ -1397,7 +1406,8 @@ static NSString *TRHTMLAttribute(NSString *tagBody, NSString *name)
   _baseColor = nil;
   if ((v = decls[@"font-size"]) != nil || decls[@"font-weight"] != nil || decls[@"font-style"] != nil)
     {
-      CGFloat size = v ? [v doubleValue] : [[self tr_baseFont] pointSize];
+      CGFloat size = [[self tr_baseFont] pointSize];
+      if (v) size = TRFontSizeFor(v, size);
       NSString *w = decls[@"font-weight"], *fs = decls[@"font-style"];
       NSFont *f = [NSFont systemFontOfSize: size];
       NSFontManager *fm = [NSFontManager sharedFontManager];

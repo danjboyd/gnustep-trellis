@@ -32,6 +32,15 @@ static BOOL Bold(NSFont *f)
   return ([[NSFontManager sharedFontManager] traitsOfFont: f] & NSBoldFontMask) != 0;
 }
 
+static CGFloat Points(NSView *v)
+{
+  if ([v isKindOfClass: [NSScrollView class]]) v = [(NSScrollView *)v documentView];
+  if ([v isKindOfClass: [NSTextView class]] && [[(NSTextView *)v textStorage] length])
+    return [[[(NSTextView *)v textStorage] attribute: NSFontAttributeName atIndex: 0 effectiveRange: NULL] pointSize];
+  return [[(NSTextField *)v font] pointSize];
+}
+static BOOL Near(CGFloat a, CGFloat b) { return fabs(a - b) < 0.05; }
+
 int main(void)
 {
   @autoreleasepool
@@ -78,6 +87,53 @@ int main(void)
       Expect("and keeps its size after its first layout in a box", fabs([[t font] pointSize] - 11) < 0.01);
       Expect("and its weight", Bold([t font]));
       Expect("and its colour", ![[t textColor] isEqual: [NSColor controlTextColor]]);
+
+      /* font-size in % and em is of the size the text has without it,
+         however often the style is applied (aimanager-chat: 115% drew at
+         115 points). */
+      NSString *sizes = @"<column><label id=\"l0\" no-outlet=\"yes\">x</label><label id=\"l1\" no-outlet=\"yes\" style=\"font-size: 115%\">x</label>"
+        "<label id=\"l2\" no-outlet=\"yes\" style=\"font-size: 1.5em\">x</label><label id=\"l3\" no-outlet=\"yes\" style=\"font-size: 2rem\">x</label>"
+        "<label id=\"l4\" no-outlet=\"yes\" style=\"font-size: 15px\">x</label><label id=\"l5\" no-outlet=\"yes\" style=\"font-size: 15\">x</label>"
+        "<text id=\"r0\" no-outlet=\"yes\">x</text><text id=\"r1\" no-outlet=\"yes\" style=\"font-size: 150%\">x</text>"
+        "<textarea id=\"t0\" no-outlet=\"yes\"/><textarea id=\"t1\" no-outlet=\"yes\" style=\"font-size: 150%\"/></column>";
+      TRMarkupDocument *sd = [TRMarkupDocument documentWithString: sizes name: @"sizes" error: &e];
+      TRBoxView *sr = sd ? [TRLoader loadDocument: sd owner: nil error: &e] : nil;
+      if (sr == nil) { printf("     load: %s\n", [[e localizedDescription] UTF8String]); gFail++; }
+      [sr setFrame: NSMakeRect(0, 0, 300, 600)];
+      for (int pass = 0; pass < 3; pass++)
+        {
+          if (pass)
+            for (NSString *i in @[ @"l1", @"l2", @"r1", @"t1" ])
+              {
+                NSView *v = [TRLoader viewWithIdentifier: i inView: sr];
+                NSView *held = [v superview];
+                while (held != nil && ![held isKindOfClass: [TRBoxView class]]) { v = held; held = [v superview]; }
+                NSString *size = [i isEqual: @"l1"] ? @"115%" : [i isEqual: @"l2"] ? @"1.5em" : @"150%";
+                [(TRBoxView *)held setStyleDeclarations: [NSString stringWithFormat: @"font-size: %@; min-width: %dpx", size, pass] forSubview: v error: NULL];
+              }
+          [sr layoutTrellis];
+          CGFloat (^P)(NSString *) = ^CGFloat (NSString *i) { return Points([TRLoader viewWithIdentifier: i inView: sr]); };
+          CGFloat own = P(@"l0"), rich = P(@"r0"), area = P(@"t0"), sys = [NSFont systemFontSize];
+          printf("     pass %d: own %g, 115%% %g, 1.5em %g, 2rem %g, 15px %g, 15 %g; text %g, 150%% %g; textarea %g, 150%% %g\n", pass, own,
+                 P(@"l1"), P(@"l2"), P(@"l3"), P(@"l4"), P(@"l5"), rich, P(@"r1"), area, P(@"t1"));
+          Expect("font-size: 115% and 1.5em on a label", own > 5 && Near(P(@"l1"), own * 1.15) && Near(P(@"l2"), own * 1.5));
+          Expect("...rem is of the system font, px and a plain number are points",
+                 Near(P(@"l3"), sys * 2) && Near(P(@"l4"), 15) && Near(P(@"l5"), 15));
+          Expect("...the same in <text> and <textarea>", rich > 5 && area > 5 && Near(P(@"r1"), rich * 1.5) && Near(P(@"t1"), area * 1.5));
+        }
+      /* A template's root, whose style is there before it's in a box. */
+      TRMarkupDocument *td = [TRMarkupDocument documentWithString: @"<column id=\"host\" no-outlet=\"yes\"><style>.big { font-size: 200% }</style></column>"
+        "<template id=\"big\"><label class=\"big\">x</label></template>" name: @"big" error: &e];
+      TRBoxView *th = [TRLoader loadDocument: td owner: nil error: &e];
+      NSView *big = [TRLoader instantiateTemplate: @"big" ofDocument: td owner: nil error: &e];
+      CGFloat own = Points([TRLoader viewWithIdentifier: @"l0" inView: sr]), made = Points(big);
+      [th addSubview: big];
+      [th setFrame: NSMakeRect(0, 0, 200, 100)];
+      [th layoutTrellis];
+      [th setTrellisClass: @"other" enabled: YES forSubview: big];
+      [th layoutTrellis];
+      printf("     a template's root at 200%%: %g made, %g later\n", made, Points(big));
+      Expect("...and on a template's root, also after a restyle", Near(made, own * 2) && Near(Points(big), own * 2));
 
       printf("LEAFRESTYLE %s\n", gFail ? "FAIL" : "OK");
       fflush(stdout);

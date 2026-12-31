@@ -7,6 +7,7 @@
 #import "TRSurfaceStyle.h"
 #import "TRRoles.h"
 #import "TRBoxView.h"
+#import "TRBoxView+Internal.h"
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
 #endif
@@ -107,8 +108,8 @@ static NSBezierPath *TRSurfacePath(NSRect r, const CGFloat rad[4], BOOL flipped)
 {
   NSString *fam = _d[@"font-family"], *size = _d[@"font-size"], *weight = _d[@"font-weight"];
   if (fam == nil && size == nil && weight == nil) return nil;
-  CGFloat pt = size ? TRSurfacePx(size) : 0;
-  if (pt <= 0) pt = [NSFont systemFontSize];
+  CGFloat pt = [NSFont systemFontSize];
+  if (size) pt = TRFontSizeFor(size, pt);
   return TRFontForCSS(fam, pt, weight);
 }
 

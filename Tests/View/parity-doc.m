@@ -46,7 +46,7 @@ int main(void)
             NSString *p = parts[i];
             if (![p hasPrefix: @"<"] || !([p hasSuffix: @"/>"] || ([p hasSuffix: @">"] && [p rangeOfString: @"</"].location != NSNotFound))) continue;
             n++;
-            NSString *why = Try([NSString stringWithFormat: @"<column>%@</column>", p],
+            NSString *why = Try([p hasPrefix: @"<column size-window="] ? p : [NSString stringWithFormat: @"<column>%@</column>", p],   /* that one is a root */
                                 [NSString stringWithFormat: @"line %lu", (unsigned long)line], r, [NSMutableDictionary dictionary]);
             if (why) Expect([NSString stringWithFormat: @"%@", why], NO);
             else loaded++;

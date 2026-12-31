@@ -14,7 +14,7 @@
 /* A box's outline as declared. The colour is nil when none is said. */
 BOOL TROutlineOf(NSDictionary *decls, CGFloat *width, NSString **colour);
 
-/* One view's running transitions. */
+/* One view's running transitions and animations. */
 @interface TRPaintMotion : NSObject
 {
 @public
@@ -23,9 +23,19 @@ BOOL TROutlineOf(NSDictionary *decls, CGFloat *width, NSString **colour);
 /* The style in effect went from one to the other: starts, turns or ends
    each property's run, as CSS Transitions 1 (section 3) says. */
 - (void)from:(NSDictionary *)old to:(NSDictionary *)now at:(NSTimeInterval)clock;
+/* No transitions any more: each value as the style says. */
+- (void)stopTransitions;
+/* The animations the style in effect asks for (nil: none). One that runs
+   already goes on; another starts. `still`: under reduced motion, where
+   each is over at once. */
+- (void)animate:(NSArray<TRAnimationItem *> *)items at:(NSTimeInterval)clock still:(BOOL)still;
 /* The declarations to paint at a time (`now` with the values on their
-   way), nil once every run is over. */
+   way), nil when that's `now` itself. */
 - (NSDictionary *)declarations:(NSDictionary *)now at:(NSTimeInterval)clock;
+/* Whether anything is still to change by itself, and whether there's
+   nothing left at all (a finished animation may hold its last frame). */
+- (BOOL)movesAt:(NSTimeInterval)clock;
+- (BOOL)isEmpty;
 @end
 
 #endif

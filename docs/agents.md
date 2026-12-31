@@ -354,6 +354,31 @@ font has one (nothing otherwise); in runs it slants if there is none.
   - On GNUstep a box's `opacity` is a veil in the colour behind it, so a fade
     over a picture isn't exact.
   - Lint: `transition` for a property with no values between.
+- **Animations: `@keyframes`** (since 0.16), as in CSS:
+
+  ```css
+  @keyframes breathe { 50% { opacity: 0.4; } }
+  .running { animation: breathe 2s ease-in-out infinite; }
+  ```
+
+  - `animation:` takes a name, time, curve, delay, count (`infinite`),
+    direction, fill mode and `paused`, in a list for several; or say each by
+    its longhand. Frames are `from`, `to` and percentages; a property without
+    a first or last frame goes from or to the style's own value. A frame's
+    `animation-timing-function` is its way to the next one.
+  - Colours, `opacity` and radii, as for `transition`. Lint: `animation`
+    for a layout property in a frame, or a name with no `@keyframes` in the
+    document.
+  - It runs from when its view is on screen, a window's first showing
+    included (unlike `@starting-style`), and starts over when the view was
+    hidden. A `<virtual>`'s row used for another item goes on with its own.
+  - It costs a repaint of its view 60 times a second, and nothing when the
+    view is hidden or its window isn't shown.
+  - Under reduced motion nothing moves: a finite one is over at once
+    (`forwards` and `both` show its last frame), an infinite one isn't there.
+    Don't let motion be the only sign that something runs.
+  - Frames come from the document's own stylesheet: `animation:` set from
+    code with `-setStyleDeclarations:` finds none. Set a class.
 - **Colours: use system colours,** so the UI follows Light/Dark on macOS
   and the GNUstep theme (Adwaita light or dark, Gumdrop). Use `Canvas` with
   `CanvasText` for a content background and its text,

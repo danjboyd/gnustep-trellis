@@ -54,6 +54,8 @@ TR_ASSUME_NONNULL_BEGIN
 /* The states its rules' :state(name) selectors name, as @[name, @line]
    in rule order (0.15; Trellis's own states left out): for the lint. */
 - (NSArray<NSArray *> *)tr_customStatesUsed;
+/* Its @keyframes: name -> @[ text (TRMotion.h), offset, @line ]. */
+- (NSDictionary<NSString *, NSArray *> *)tr_keyframes;
 /* Forget the custom properties worked out per element, after an
    element's classes changed. */
 - (void)tr_forgetCachedStyles;

@@ -629,6 +629,8 @@ static NSSet *TRVisualProperties(void)
       @"border-bottom-style", @"border-left-style", @"box-shadow", @"visibility", @"z-index",
       @"cursor", @"content", @"container-type", @"container-name",
       @"outline", @"outline-color", @"outline-style", @"outline-width", @"outline-offset",
+      @"animation", @"animation-name", @"animation-duration", @"animation-timing-function", @"animation-delay",
+      @"animation-iteration-count", @"animation-direction", @"animation-fill-mode", @"animation-play-state",
       @"transition", @"transition-property", @"transition-duration", @"transition-timing-function", @"transition-delay",
       @"-tr-layout-transition", @"-tr-separators", @"-tr-tint", @"-tr-hatch", @"-tr-pulse", @"-tr-theme-style", @"-tr-max-lines", nil];
   });
@@ -972,7 +974,8 @@ static NSCache *gTRFreshStyles;
       @"grid-column-start", @"grid-column-end", @"justify-items", @"justify-self",
       @"place-items", @"place-self", nil];
   });
-  return [layout containsObject: p] || [p isEqualToString: @"transition"] || [p hasPrefix: @"transition-"];
+  return [layout containsObject: p] || [p isEqualToString: @"transition"] || [p isEqualToString: @"animation"]
+    || (([p hasPrefix: @"transition-"] || [p hasPrefix: @"animation-"]) && [TRVisualProperties() containsObject: p]);
 }
 
 /* Sets one kebab-case property. Returns NO on an invalid value or an
@@ -1290,17 +1293,17 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
         }
       return YES;
     }
-  if ([p isEqualToString: @"transition"])
+  if ([p isEqualToString: @"transition"] || [p isEqualToString: @"animation"])
     {
-      NSDictionary *l = TRTransitionLonghands(v);
+      NSDictionary *l = [p isEqualToString: @"animation"] ? TRAnimationLonghands(v) : TRTransitionLonghands(v);
       if (l == nil) return NO;
       [_other addEntriesFromDictionary: l];
       gTRTransitionsSeen = YES;
       return YES;
     }
-  if ([p hasPrefix: @"transition-"] && [TRVisualProperties() containsObject: p])
+  if (([p hasPrefix: @"transition-"] || [p hasPrefix: @"animation-"]) && [TRVisualProperties() containsObject: p])
     {
-      if (!TRTransitionValueIsValid(p, v)) return NO;
+      if (!([p hasPrefix: @"a"] ? TRAnimationValueIsValid(p, v) : TRTransitionValueIsValid(p, v))) return NO;
       _other[p] = v;
       gTRTransitionsSeen = YES;
       return YES;

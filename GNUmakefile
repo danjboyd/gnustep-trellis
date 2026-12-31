@@ -377,6 +377,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/coalesce.m -o obj/gui-tests/coalesce $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/component-state.m -o obj/gui-tests/component-state $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transition.m -o obj/gui-tests/transition $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyframes.m -o obj/gui-tests/keyframes $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icons.m -o obj/gui-tests/icons $(GUI_TEST_LIBS)
@@ -644,6 +645,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/component-state > obj/gui-tests/component-state.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/component-state.log; then echo "COMPONENTSTATE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/component-state.log | grep -E "^FAIL|COMPONENTSTATE"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/keyframes > obj/gui-tests/keyframes.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/keyframes.log; then echo "KEYFRAMES FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/keyframes.log | grep -E "^FAIL|KEYFRAMES"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/transition > obj/gui-tests/transition.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/transition.log; then echo "CSSTRANSITION FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/transition.log | grep -E "^FAIL|CSSTRANSITION"; \

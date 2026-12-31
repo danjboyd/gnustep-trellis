@@ -508,6 +508,36 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
         @":state(%@): no bind-state= in this document sets it (fine if your code does)", u[0]]);
 }
 
+/* animation (0.16): names with no @keyframes, and frames that say what
+   can't be painted between. */
+static void TRLintAnimations(TRMarkupDocument *doc, NSString *path)
+{
+  NSDictionary *frames = [doc tr_keyframes];
+  for (NSString *name in [[frames allKeys] sortedArrayUsingSelector: @selector(compare:)])
+    {
+      NSMutableSet *said = [NSMutableSet set];
+      for (TRKeyframe *k in TRKeyframesNamed(name, frames[name][0]))
+        {
+          for (NSString *p in k->names)
+            if (TRMotionKindOf(p) == TRMotionLayout || (TRMotionKindOf(p) == TRMotionNone && ![p hasPrefix: @"animation-"])) [said addObject: p];
+        }
+      if ([said count])
+        TRReport([NSString stringWithFormat: @"%@:%@", path, frames[name][2]], @"warning", @"animation", [NSString stringWithFormat:
+          @"@keyframes %@: %@ does nothing there: only colours, opacity and border-radius do", name,
+          [[[said allObjects] sortedArrayUsingSelector: @selector(compare:)] componentsJoinedByString: @", "]]);
+    }
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSMutableSet *missing = [NSMutableSet set];
+      for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+        for (NSString *n in TRAnimationNames(TRMotionDeclarations(m.declarations)))
+          if (frames[n] == nil) [missing addObject: n];
+      for (NSString *n in [[missing allObjects] sortedArrayUsingSelector: @selector(compare:)])
+        TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"warning", @"animation",
+          [NSString stringWithFormat: @"<%@> animation: no @keyframes %@ in this document", e.name, n]);
+    }
+}
+
 static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
 {
   NSSet *unsupported = TRUnsupportedProperties();
@@ -836,6 +866,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintLeafBoxStyles(doc, path);
   TRLintPhysicalAlign(doc, path);
   TRLintUnsupported(doc, path);
+  TRLintAnimations(doc, path);
   TRLintElements(doc, path);
   TRLintTemplateStructural(doc, path);
   TRLintStateBindings(doc, path);

@@ -1943,7 +1943,7 @@ static BOOL TRIsPaintOnlyProperty(NSString *name)
              @"cursor", @"outline", @"outline-color", @"outline-style", @"outline-width", @"outline-offset",
              @"-tr-layout-transition", nil];
   });
-  if ([name hasPrefix: @"transition-"]) return YES;
+  if ([name hasPrefix: @"transition-"] || [name hasPrefix: @"animation-"] || [name isEqualToString: TRKeyframesProperty]) return YES;
   return [paint containsObject: name];
 }
 
@@ -2755,7 +2755,7 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
 
 - (void)finishLayoutAnimation
 {
-  if ([_motions count] == 0) [_animationTimer stop];
+  if (![self tr_paintMovesAt: TRAnimationNow()]) [_animationTimer stop];
   for (TRFrameAnimation *a in _animations)
     {
       NSView *v = a->view;
@@ -2791,11 +2791,27 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
       if (box) [(TRBoxView *)v tr_setPaint: nil];
       return NO;
     }
+  if ([m isEmpty])
+    {
+      NSDictionary *own = (v == self ? _node : [holder nodeForSubview: v]).style.otherDeclarations;
+      if (box) [(TRBoxView *)v tr_setPaint: nil]; else TRApplyTextStyle(v, own);
+      return NO;
+    }
   NSDictionary *now = (v == self ? _node : [holder nodeForSubview: v]).style.otherDeclarations;
   NSDictionary *d = [m declarations: now at: clock];
   if (box) [(TRBoxView *)v tr_setPaint: d];
   else TRApplyTextStyle(v, d ?: now);
-  return d != nil;
+  return ![m isEmpty];
+}
+
+/* Whether any of them still changes by itself, in a window that shows. */
+- (BOOL)tr_paintMovesAt:(NSTimeInterval)clock
+{
+  NSWindow *w = [self window];
+  if (_motions == nil || ![w isVisible] || [w isMiniaturized] || [self isHiddenOrHasHiddenAncestor]) return NO;
+  for (TRPaintMotion *m in _motions)
+    if ([m movesAt: clock] && ![m->view isHiddenOrHasHiddenAncestor]) return YES;
+  return NO;
 }
 
 - (void)tr_stepPaintAt:(NSTimeInterval)clock
@@ -2836,6 +2852,24 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
   return names;
 }
 
+/* The animations v's style asks for: from when it's first on screen, or
+   shown again, until the style says otherwise or it's hidden. */
+- (void)tr_animate:(NSView *)v node:(TRNode *)n shown:(BOOL)shown clock:(NSTimeInterval)clock
+{
+  NSArray *items = shown ? TRAnimationItems(n.style.otherDeclarations) : nil;
+  TRPaintMotion *m = nil;
+  for (TRPaintMotion *k in _motions) if (k->view == v) { m = k; break; }
+  if (items == nil && m == nil) return;
+  if (m == nil)
+    {
+      m = [TRPaintMotion new];
+      m->view = v;
+      if (_motions == nil) _motions = [NSMutableArray array];
+      [_motions addObject: m];
+    }
+  [m animate: items at: clock still: [[self class] reducesMotion]];
+}
+
 /* v's style in effect against the one at the last layout: what its
    transition says about the difference. */
 - (void)tr_settle:(NSView *)v node:(TRNode *)n holder:(TRBoxView *)holder animate:(BOOL)animate shown:(BOOL)shown appears:(BOOL)appears clock:(NSTimeInterval)clock
@@ -2849,15 +2883,7 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
   NSArray *items = was != nil && animate && shown ? TRTransitionItems(d) : nil;
   TRPaintMotion *m = nil;
   for (TRPaintMotion *k in _motions) if (k->view == v) { m = k; break; }
-  if (items == nil)
-    {
-      if (m)
-        {
-          [_motions removeObjectIdenticalTo: m];
-          if ([v isKindOfClass: [TRBoxView class]]) [(TRBoxView *)v tr_setPaint: nil];
-          else TRApplyTextStyle(v, d);
-        }
-    }
+  if (items == nil) [m stopTransitions];
   else
     {
       if (m == nil)
@@ -2884,7 +2910,7 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
   [holder->_shown setObject: keep forKey: v];
 }
 
-- (void)tr_settleChildren:(BOOL)animate appear:(BOOL)all root:(TRBoxView *)root clock:(NSTimeInterval)clock
+- (void)tr_settleChildren:(BOOL)animate appear:(BOOL)all visible:(BOOL)visible root:(TRBoxView *)root clock:(NSTimeInterval)clock
 {
   for (TRNode *c in _node.children)
     {
@@ -2894,9 +2920,10 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
       BOOL here = !all && ![v isHidden] && [_placed containsObject: v];
       /* New in a box that's on screen, or shown again; with all in it. */
       BOOL appears = shows && !here;
+      [root tr_animate: v node: c shown: visible && shows clock: clock];
       [root tr_settle: v node: c holder: self animate: animate shown: here && shows appears: appears clock: clock];
       if ([v isKindOfClass: [TRBoxView class]])
-        [(TRBoxView *)v tr_settleChildren: animate && shows appear: appears root: root clock: clock];
+        [(TRBoxView *)v tr_settleChildren: animate && shows appear: appears visible: visible && shows root: root clock: clock];
     }
 }
 
@@ -2910,7 +2937,7 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
   if (_motions) [self tr_stepPaintAt: clock];
   if (_animations == nil)
     {
-      if (_motions == nil) [_animationTimer stop];
+      if (![self tr_paintMovesAt: clock]) [_animationTimer stop];   /* drawing starts it again */
       return;
     }
   NSTimeInterval t = _animationDuration > 0
@@ -3123,7 +3150,7 @@ static void TRNoteShadowSpills(TRBoxView *b);
 }
 
 /* A style with transitions: its changes are taken up at the layout. */
-static BOOL TRMoves(TRStyle *st) { return gTRTransitionsSeen && TRTransitionItems(st.otherDeclarations) != nil; }
+static BOOL TRMoves(TRStyle *st) { return gTRTransitionsSeen && (TRTransitionItems(st.otherDeclarations) != nil || st.otherDeclarations[@"animation-name"] != nil); }
 
 - (void)setStyle:(TRStyle *)style
 {
@@ -3786,7 +3813,9 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
          that it isn't a resize. */
       BOOL may = !jump && _onScreen && [self window] != nil && ![[self class] reducesMotion];
       [self tr_settle: self node: _node holder: self animate: may shown: YES appears: NO clock: clock];
-      [self tr_settleChildren: may appear: NO root: self clock: clock];
+      BOOL seen = [self window] != nil;
+      [self tr_animate: self node: _node shown: seen clock: clock];
+      [self tr_settleChildren: may appear: NO visible: seen root: self clock: clock];
     }
   _onScreen = [self window] != nil;
   /* A running animation ends where it was heading before the new frames
@@ -3889,7 +3918,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   if (_motions)
     {
       [self tr_stepPaintAt: TRAnimationNow()];
-      if (_motions) [self tr_startAnimationTimer];
+      if ([self tr_paintMovesAt: TRAnimationNow()]) [self tr_startAnimationTimer];
       else if (_animations == nil) [_animationTimer stop];
     }
   if (_keyLoopDirty)
@@ -4129,6 +4158,7 @@ void TRRefreshVeils(NSView *v)
   if ([self window] != nil && _colourGeneration != gTRColourGeneration) TRRefreshColours(self);
   if ([self window] != nil) TRRefreshVeils(self);
   if ([self window] != nil) [self tr_syncDefaultButton];
+  if ([self window] != nil && gTRTransitionsSeen && ![self isNestedBox]) [self scheduleLayout];   /* its animations start */
 #ifdef GNUSTEP
   if (_tracksStates) [self tr_updateHoverTracking];
 #endif
@@ -5001,6 +5031,7 @@ static void TRPaintShadow(NSView *in, TRBoxView *k, NSRect skip)
 
 - (void)drawRect:(NSRect)dirty
 {
+  if (_motions != nil && ![_animationTimer armed] && [self tr_paintMovesAt: TRAnimationNow()]) [self tr_startAnimationTimer];   /* seen again */
   if (_node.style.display == TRDisplayContents) return;   /* no box to draw */
   TR_TRACE_BEGIN("Draw", trace);
   [self drawBoxInRect: dirty];

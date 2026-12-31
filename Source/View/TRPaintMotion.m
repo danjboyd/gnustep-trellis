@@ -112,9 +112,23 @@ static NSString *TRPartsText(int ch, const double v[4])
                    MAX(0, MIN(1, v[2] * k)), a];
 }
 
+/* An animation under way. */
+@interface TRAnimationRun : NSObject
+{
+@public
+  TRAnimationItem *item;
+  double start;        /* before the delay */
+  double paused;       /* the time it was paused at, NAN while it runs */
+  BOOL still;
+}
+@end
+@implementation TRAnimationRun
+@end
+
 @implementation TRPaintMotion
 {
   TRRun _runs[ChCount];
+  NSMutableArray<TRAnimationRun *> *_animations;
 }
 
 static double TROutput(const TRRun *r, double clock)
@@ -160,10 +174,135 @@ static void TRRunValue(const TRRun *r, double clock, double out[4])
     }
 }
 
+- (void)stopTransitions
+{
+  for (int ch = 0; ch < ChCount; ch++) _runs[ch].on = NO;
+}
+
+- (void)animate:(NSArray<TRAnimationItem *> *)items at:(NSTimeInterval)clock still:(BOOL)still
+{
+  if (items == nil) { _animations = nil; return; }
+  NSMutableArray *next = [NSMutableArray array];
+  for (TRAnimationItem *it in items)
+    {
+      TRAnimationRun *run = nil;
+      for (TRAnimationRun *r in _animations)
+        if ([r->item->name isEqualToString: it->name] && [next indexOfObjectIdenticalTo: r] == NSNotFound) { run = r; break; }
+      if (run == nil)
+        {
+          run = [TRAnimationRun new];
+          run->start = clock;
+          run->paused = NAN;
+        }
+      run->item = it;
+      run->still = still;
+      if (it->paused && isnan(run->paused)) run->paused = clock;
+      else if (!it->paused && !isnan(run->paused)) { run->start += clock - run->paused; run->paused = NAN; }
+      [next addObject: run];
+    }
+  _animations = next;
+}
+
+/* How far a run is in its frames, 0 to 1; NO when it has no say now. */
+static BOOL TRProgress(TRAnimationRun *r, double clock, double *out)
+{
+  TRAnimationItem *it = r->item;
+  double t = (isnan(r->paused) ? clock : r->paused) - r->start - it->delay, times;
+  BOOL over = it->duration <= 0 ? t >= 0 : t >= it->duration * it->count;
+  if (r->still)
+    {
+      /* As if it were over; one that never is stands at the style's own. */
+      if (isinf(it->count)) return NO;
+      over = YES;
+    }
+  if (!over && t < 0)
+    {
+      if (!it->holdsBefore) return NO;
+      times = 0;
+    }
+  else if (over)
+    {
+      if (!it->holdsAfter || isinf(it->count)) return NO;
+      times = it->count;
+    }
+  else times = t / it->duration;
+  double whole = floor(times), part = times - whole;
+  if (over && part == 0 && times > 0) { whole -= 1; part = 1; }   /* the end of the last time, not the start of another */
+  BOOL back = it->reversed;
+  if (it->alternates && fmod(whole, 2) == 1) back = !back;
+  *out = back ? 1 - part : part;
+  return YES;
+}
+
+/* Whether a keyframe says something about a property. */
+static BOOL TRSays(NSDictionary *d, int ch)
+{
+  if (d[kNames[ch]]) return YES;
+  if (ch == ChBackground) return d[@"background"] != nil;
+  if (ch == ChOutline) return d[@"outline"] != nil;
+  if (ch >= ChRadius) return d[@"border-radius"] != nil;
+  return ch >= ChBorder && ch < ChOutline && d[@"border-color"] != nil;
+}
+
+/* A property's value at a point of an animation; NO when its frames
+   don't mention it. Where they have no first or last value, the style's. */
+static BOOL TRFrameValue(TRAnimationItem *it, double p, int ch, NSDictionary *now, double out[4])
+{
+  TRKeyframe *a = nil, *b = nil;
+  BOOL any = NO;
+  for (TRKeyframe *k in it->frames)
+    {
+      if (!TRSays(k->declarations, ch)) continue;
+      any = YES;
+      if (k->at <= p) a = k;
+      else if (b == nil) b = k;
+    }
+  if (!any) return NO;
+  double x[4], y[4];
+  if (!TRPartsOf(a ? a->declarations : now, ch, x)) return NO;
+  if (b == nil && a != nil && a->at >= 1) { memcpy(out, x, sizeof x); return YES; }
+  if (!TRPartsOf(b ? b->declarations : now, ch, y)) return NO;
+  double from = a ? a->at : 0, to = b ? b->at : 1;
+  double k = to > from ? TRTimingAt(a && a->timed ? a->timing : it->timing, (p - from) / (to - from)) : 1;
+  for (int i = 0; i < 4; i++) out[i] = x[i] + (y[i] - x[i]) * k;
+  return YES;
+}
+
+- (BOOL)movesAt:(NSTimeInterval)clock
+{
+  for (int ch = 0; ch < ChCount; ch++) if (_runs[ch].on) return YES;
+  for (TRAnimationRun *r in _animations)
+    {
+      TRAnimationItem *it = r->item;
+      if (r->still || !isnan(r->paused) || it->duration <= 0) continue;
+      if (clock - r->start - it->delay < it->duration * it->count) return YES;
+    }
+  return NO;
+}
+
+- (BOOL)isEmpty
+{
+  for (int ch = 0; ch < ChCount; ch++) if (_runs[ch].on) return NO;
+  return [_animations count] == 0;
+}
+
 - (NSDictionary *)declarations:(NSDictionary *)now at:(NSTimeInterval)clock
 {
   NSMutableDictionary *d = nil;
   BOOL sides = NO;
+  for (TRAnimationRun *r in _animations)
+    {
+      double p = 0, v[4];
+      if (!TRProgress(r, clock, &p)) continue;
+      for (int ch = 0; ch < ChCount; ch++)
+        {
+          if (!TRFrameValue(r->item, p, ch, now, v)) continue;
+          if (d == nil) d = [now mutableCopy];
+          d[kNames[ch]] = TRPartsText(ch, v);
+          if (ch >= ChBorder && ch < ChOutline) sides = YES;
+        }
+    }
+  /* A transition goes before an animation of the same property. */
   for (int ch = 0; ch < ChCount; ch++)
     {
       TRRun *r = &_runs[ch];

@@ -4,6 +4,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRMotion.h"
 #import "TRMarkup.h"
 #import "TRMarkup+Internal.h"
 #import "TRStyle.h"
@@ -381,6 +382,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSMutableDictionary<NSString *, NSMutableArray *> *_rulesById, *_rulesByClass, *_rulesByType;
   NSMutableArray *_rulesAnywhere;
   NSUInteger _indexedRuleCount;
+  NSMutableDictionary<NSString *, NSArray *> *_keyframes;   /* name -> @[ text, offset in the stylesheet, line ] */
   BOOL _parseDefaults;                 /* inside @layer defaults while parsing */
 }
 @end
@@ -1322,7 +1324,78 @@ static TRCompound *TRParseCompound(NSString *tok, NSUInteger *a, NSUInteger *b, 
    screen's load time (fun-themes' allocation trace). Rules are read-only
    once made; each document gets its own copies with its own order and
    line numbers. */
-static NSCache *gTRParsedCSS;
+static NSCache *gTRParsedCSS, *gTRParsedFrames;   /* text -> its rules; its @keyframes */
+
+/* The last @keyframes of a name counts. */
+- (void)tr_addKeyframes:(NSDictionary *)frames
+{
+  if ([frames count] == 0) return;
+  if (_keyframes == nil) _keyframes = [NSMutableDictionary dictionary];
+  [_keyframes addEntriesFromDictionary: frames];
+}
+
+/* @keyframes name { from { ... } 40%, 60% { ... } to { ... } } (0.16). */
+- (BOOL)tr_parseKeyframes:(NSString *)name body:(NSString *)body offset:(NSUInteger)offset at:(NSUInteger)at
+{
+  NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  if ([TRAnimationNames(@{ @"animation-name": name }) count] != 1 || !TRAnimationValueIsValid(@"animation-name", name))
+    return [self failAt: at message: @"@keyframes needs a name, not '%@'", name];
+  NSMutableArray *steps = [NSMutableArray array];
+  NSUInteger i = 0, n = [body length];
+  while (i < n)
+    {
+      while (i < n && [ws characterIsMember: [body characterAtIndex: i]]) i++;
+      if (i + 1 < n && [body characterAtIndex: i] == '/' && [body characterAtIndex: i + 1] == '*')
+        {
+          NSRange e = [body rangeOfString: @"*/" options: 0 range: NSMakeRange(i + 2, n - i - 2)];
+          if (e.location == NSNotFound) return [self failAt: offset + i message: @"unterminated CSS comment"];
+          i = NSMaxRange(e);
+          continue;
+        }
+      if (i >= n) break;
+      NSRange open = [body rangeOfString: @"{" options: 0 range: NSMakeRange(i, n - i)];
+      NSRange close = open.location == NSNotFound ? open : [body rangeOfString: @"}" options: 0 range: NSMakeRange(open.location, n - open.location)];
+      if (close.location == NSNotFound) return [self failAt: offset + i message: @"in @keyframes %@: expected '{ ... }'", name];
+      NSString *decls = [[body substringWithRange: NSMakeRange(NSMaxRange(open), close.location - NSMaxRange(open))] stringByTrimmingCharactersInSet: ws];
+      NSMutableArray *plain = [NSMutableArray array];
+      for (NSArray *pair in TRSplitDeclarations(decls))
+        if (!([pair count] > 1 && [pair[1] rangeOfString: @"var("].location != NSNotFound)) [plain addObject: pair];
+      NSError *err = nil;
+      if ([TRStyle styleWithDeclarations: TRJoinDeclarations(plain) error: &err] == nil)
+        return [self failAt: offset + i message: @"in @keyframes %@: %@", name, [err localizedDescription]];
+      for (NSString *piece in [[body substringWithRange: NSMakeRange(i, open.location - i)] componentsSeparatedByString: @","])
+        {
+          NSString *k = [[piece stringByTrimmingCharactersInSet: ws] lowercaseString];
+          NSScanner *sc = [NSScanner scannerWithString: k];
+          double d = 0;
+          if ([k isEqualToString: @"from"]) d = 0;
+          else if ([k isEqualToString: @"to"]) d = 100;
+          else if (![sc scanDouble: &d] || ![sc scanString: @"%" intoString: NULL] || ![sc isAtEnd] || d < 0 || d > 100)
+            return [self failAt: offset + i message: @"in @keyframes %@: '%@' isn't from, to or a percentage from 0%% to 100%%", name, k];
+          [steps addObject: @[ @(d / 100), decls ]];
+        }
+      i = NSMaxRange(close);
+    }
+  if ([steps count] == 0) return [self failAt: at message: @"@keyframes %@ is empty", name];
+  NSUInteger l, cc;
+  [self lineCol: at line: &l col: &cc];
+  [self tr_addKeyframes: @{ name: @[ TRKeyframesText(name, steps), @(at), @(l) ] }];
+  return YES;
+}
+
+/* A rule that names animations carries their frames along: the box that
+   runs them knows no stylesheet. */
+- (NSString *)tr_withKeyframes:(NSString *)decls vars:(NSDictionary *)vars
+{
+  NSMutableDictionary *d = [NSMutableDictionary dictionary];
+  for (NSArray *p in TRSplitDeclarations(decls)) if ([p count] > 1) d[[p[0] lowercaseString]] = p[1];
+  NSMutableArray *texts = [NSMutableArray array];
+  for (NSString *n in TRAnimationNames(d)) if (_keyframes[n]) [texts addObject: _keyframes[n][0]];
+  if ([texts count] == 0) return decls;
+  NSString *t = TRKeyframesJoin(texts);
+  if ([t rangeOfString: @"var("].location != NSNotFound) t = TRSubstituteVars(t, vars, 0, NULL) ?: t;
+  return [decls stringByAppendingFormat: @"; %@: %@", TRKeyframesProperty, t];
+}
 
 - (BOOL)parseCSS:(NSString *)css offset:(NSUInteger)offset condition:(NSString *)cond
 {
@@ -1330,13 +1403,18 @@ static NSCache *gTRParsedCSS;
   NSArray<TRRule *> *shared;
   @synchronized ([TRMarkupDocument class])
     {
-      if (gTRParsedCSS == nil) { gTRParsedCSS = [NSCache new]; [gTRParsedCSS setCountLimit: 64]; }
+      if (gTRParsedCSS == nil) { gTRParsedCSS = [NSCache new]; [gTRParsedCSS setCountLimit: 64]; gTRParsedFrames = [NSCache new]; }
       shared = [gTRParsedCSS objectForKey: css];
     }
   if (shared == nil)
     {
       NSUInteger before = [_rules count];
+      NSMutableDictionary *framesBefore = _keyframes;
+      _keyframes = nil;
       if (![self tr_parseCSS: css offset: offset condition: nil]) return NO;
+      NSMutableDictionary *frames = _keyframes;
+      _keyframes = framesBefore;
+      [self tr_addKeyframes: frames];
       NSMutableArray *protos = [NSMutableArray array];
       for (NSUInteger k = before; k < [_rules count]; k++)
         {
@@ -1346,8 +1424,21 @@ static NSCache *gTRParsedCSS;
           p->pos = r->pos - offset;   /* relative to the stylesheet */
           [protos addObject: p];
         }
-      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: protos forKey: [css copy]]; }
+      @synchronized ([TRMarkupDocument class]) { [gTRParsedCSS setObject: protos forKey: [css copy]]; if (frames) [gTRParsedFrames setObject: @[ frames, @(offset) ] forKey: [css copy]]; }
       return YES;
+    }
+  NSArray *kept;
+  @synchronized ([TRMarkupDocument class]) { kept = [gTRParsedFrames objectForKey: css]; }
+  if (kept)
+    {
+      NSMutableDictionary *mine = [NSMutableDictionary dictionary];
+      for (NSString *k in kept[0])
+        {
+          NSUInteger l, cc;
+          [self lineCol: offset + [kept[0][k][1] unsignedIntegerValue] - [kept[1] unsignedIntegerValue] line: &l col: &cc];
+          mine[k] = @[ kept[0][k][0], kept[0][k][1], @(l) ];
+        }
+      [self tr_addKeyframes: mine];
     }
   for (TRRule *p in shared)
     {
@@ -1416,6 +1507,12 @@ static NSCache *gTRParsedCSS;
           if ([c rangeOfString: @"scale"].location == NSNotFound)
             return [self failAt: offset + i message: @"@zoom takes (min-scale: N) or (max-scale: N), not %@", c];
           if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
+        }
+      else if ([prelude hasPrefix: @"@keyframes"])
+        {
+          if (cond != nil) return [self failAt: offset + i message: @"@keyframes must be at the top level of a stylesheet"];
+          NSString *name = [[prelude substringFromIndex: 10] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if (![self tr_parseKeyframes: name body: body offset: bodyOffset at: offset + i]) return NO;
         }
       else if ([prelude isEqualToString: @"@starting-style"])
         {
@@ -1606,6 +1703,15 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
           /* An undefined variable leaves var() in place: the style then
              reports it (and -validateStyles names the element). */
           r->_declarations = [self resolveDeclarations: d vars: vars missing: NULL] ?: d;
+          r->_condition = m->_condition;
+          r->_line = m->_line;
+          m = r;
+        }
+      if (_keyframes != nil && [m->_declarations rangeOfString: @"animation"].location != NSNotFound)
+        {
+          if (vars == nil) vars = [self customPropertiesForElement: e];
+          TRMatchedDeclarations *r = [TRMatchedDeclarations new];
+          r->_declarations = [self tr_withKeyframes: m->_declarations vars: vars];
           r->_condition = m->_condition;
           r->_line = m->_line;
           m = r;
@@ -1817,6 +1923,7 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
   d->_len = d->_pos = _len;
   d->_owner = _owner;
   d->_rules = _rules;
+  d->_keyframes = _keyframes;
   @synchronized (self)
     {
       /* Index once here and share it: the copies only read it. */
@@ -1841,6 +1948,7 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
 @end
 
 @implementation TRMarkupDocument (TRInternalClasses)
+- (NSDictionary *)tr_keyframes { return _keyframes ?: @{}; }
 - (NSArray<NSArray *> *)tr_customStatesUsed
 {
   NSMutableArray *out = [NSMutableArray array];

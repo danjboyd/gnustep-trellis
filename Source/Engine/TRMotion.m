@@ -5,6 +5,7 @@
 */
 
 #import "TRMotion.h"
+#import "TRStyle.h"
 #include <math.h>
 #include <dispatch/dispatch.h>
 
@@ -245,4 +246,205 @@ TRMotionKind TRMotionKindOf(NSString *p)
   if ([layout containsObject: p] || [p hasPrefix: @"margin-"] || [p hasPrefix: @"padding-"] || [p hasPrefix: @"inset-"]
       || ([p hasPrefix: @"border-"] && [p hasSuffix: @"-width"])) return TRMotionLayout;
   return TRMotionNone;
+}
+
+/* ---- animation and @keyframes ---- */
+
+@implementation TRKeyframe
+@end
+@implementation TRAnimationItem
+@end
+
+NSString *const TRKeyframesProperty = @"-trellis-keyframes";
+
+/* Private characters between the parts, so that what splits declarations
+   at ; and : leaves the text whole. */
+static NSString *const kAnim = @"\uE000", *const kStep = @"\uE001", *const kPart = @"\uE002", *const kSemi = @"\uE003";
+
+NSString *TRKeyframesText(NSString *name, NSArray<NSArray *> *steps)
+{
+  NSMutableString *t = [NSMutableString stringWithString: name];
+  for (NSArray *s in steps)
+    [t appendFormat: @"%@%@%@%@", kStep, s[0], kPart, [s[1] stringByReplacingOccurrencesOfString: @";" withString: kSemi]];
+  return t;
+}
+
+NSString *TRKeyframesJoin(NSArray<NSString *> *texts) { return [texts componentsJoinedByString: kAnim]; }
+
+NSDictionary *TRMotionDeclarations(NSString *text)
+{
+  NSMutableDictionary *out = [NSMutableDictionary dictionary];
+  for (NSString *decl in [text componentsSeparatedByString: @";"])
+    {
+      NSRange colon = [decl rangeOfString: @":"];
+      if (colon.location != NSNotFound)
+        out[[TRTrim([decl substringToIndex: colon.location]) lowercaseString]] = TRTrim([decl substringFromIndex: NSMaxRange(colon)]);
+    }
+  return out;
+}
+
+NSArray<TRKeyframe *> *TRKeyframesNamed(NSString *name, NSString *text)
+{
+  for (NSString *a in [text componentsSeparatedByString: kAnim])
+    {
+      NSArray *steps = [a componentsSeparatedByString: kStep];
+      if (![steps[0] isEqualToString: name]) continue;
+      NSMutableArray *out = [NSMutableArray array];
+      for (NSUInteger i = 1; i < [steps count]; i++)
+        {
+          NSArray *p = [steps[i] componentsSeparatedByString: kPart];
+          if ([p count] != 2) continue;
+          TRKeyframe *k = [TRKeyframe new];
+          k->at = [p[0] doubleValue];
+          TRStyle *st = [TRStyle new];
+          NSString *said = [p[1] stringByReplacingOccurrencesOfString: kSemi withString: @";"];
+          [st applyDeclarations: said error: NULL];
+          k->names = [TRMotionDeclarations(said) allKeys];
+          k->declarations = st.otherDeclarations;
+          k->timed = k->declarations[@"animation-timing-function"] != nil
+            && TRTimingFromString(k->declarations[@"animation-timing-function"], &k->timing);
+          [out addObject: k];
+        }
+      [out sortWithOptions: NSSortStable usingComparator: ^NSComparisonResult(TRKeyframe *x, TRKeyframe *y) {
+        return x->at < y->at ? NSOrderedAscending : x->at > y->at ? NSOrderedDescending : NSOrderedSame;
+      }];
+      return out;
+    }
+  return nil;
+}
+
+/* animation's longhands, and their values when it doesn't say. */
+static NSArray *TRAnimationKeys(void)
+{
+  return @[ @"animation-name", @"animation-duration", @"animation-timing-function", @"animation-delay",
+            @"animation-iteration-count", @"animation-direction", @"animation-fill-mode", @"animation-play-state" ];
+}
+static NSArray *TRAnimationInitials(void) { return @[ @"none", @"0s", @"ease", @"0s", @"1", @"normal", @"none", @"running" ]; }
+
+static BOOL TRIsAnimationName(NSString *s)
+{
+  static NSCharacterSet *other;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSMutableCharacterSet *m = [NSMutableCharacterSet alphanumericCharacterSet];
+    [m addCharactersInString: @"-_"];
+    other = [m invertedSet];
+  });
+  if ([s length] == 0 || [s rangeOfCharacterFromSet: other].location != NSNotFound) return NO;
+  unichar c = [s characterAtIndex: 0];
+  return !(c >= '0' && c <= '9');
+}
+
+static BOOL TRCountFromString(NSString *s, double *out)
+{
+  if ([[TRTrim(s) lowercaseString] isEqualToString: @"infinite"]) { *out = INFINITY; return YES; }
+  return TRNumberIn(s, out) && *out >= 0;
+}
+
+static NSArray *TRDirections(void) { return @[ @"normal", @"reverse", @"alternate", @"alternate-reverse" ]; }
+static NSArray *TRFills(void) { return @[ @"none", @"forwards", @"backwards", @"both" ]; }
+
+NSDictionary *TRAnimationLonghands(NSString *value)
+{
+  NSArray *keys = TRAnimationKeys(), *initial = TRAnimationInitials();
+  NSMutableArray *lists = [NSMutableArray array];
+  for (NSUInteger i = 0; i < [keys count]; i++) [lists addObject: [NSMutableArray array]];
+  for (NSString *entry in TRSplitOutside(value, NO))
+    {
+      NSMutableDictionary *got = [NSMutableDictionary dictionary];
+      double d;
+      for (NSString *word in TRSplitOutside(entry, YES))
+        {
+          NSString *w = [word lowercaseString];
+          if (TRTimeFromString(w, &d))
+            {
+              if (got[@1] == nil) { if (d < 0) return nil; got[@1] = w; }
+              else if (got[@3] == nil) got[@3] = w;
+              else return nil;
+            }
+          else if (got[@2] == nil && TRTimingFromString(w, NULL)) got[@2] = w;
+          else if (got[@4] == nil && TRCountFromString(w, &d)) got[@4] = w;
+          else if (got[@5] == nil && [TRDirections() containsObject: w]) got[@5] = w;
+          else if (got[@6] == nil && [TRFills() containsObject: w]) got[@6] = w;
+          else if (got[@7] == nil && [@[ @"running", @"paused" ] containsObject: w]) got[@7] = w;
+          else if (got[@0] == nil && TRIsAnimationName(word)) got[@0] = word;
+          else return nil;
+        }
+      if ([got count] == 0) return nil;
+      for (NSUInteger i = 0; i < [keys count]; i++) [lists[i] addObject: got[@(i)] ?: initial[i]];
+    }
+  NSMutableDictionary *out = [NSMutableDictionary dictionary];
+  for (NSUInteger i = 0; i < [keys count]; i++)
+    out[keys[i]] = [lists[i] componentsJoinedByString: @", "];
+  return out;
+}
+
+BOOL TRAnimationValueIsValid(NSString *longhand, NSString *value)
+{
+  NSString *k = [longhand substringFromIndex: 10];
+  NSArray *list = TRSplitOutside(value, NO);
+  double d = 0;
+  for (NSString *word in list)
+    {
+      NSString *v = [word lowercaseString];
+      BOOL ok = [k isEqualToString: @"name"] ? TRIsAnimationName(word)
+        : [k isEqualToString: @"duration"] ? TRTimeFromString(v, &d) && d >= 0
+        : [k isEqualToString: @"delay"] ? TRTimeFromString(v, &d)
+        : [k isEqualToString: @"timing-function"] ? TRTimingFromString(v, NULL)
+        : [k isEqualToString: @"iteration-count"] ? TRCountFromString(v, &d)
+        : [k isEqualToString: @"direction"] ? [TRDirections() containsObject: v]
+        : [k isEqualToString: @"fill-mode"] ? [TRFills() containsObject: v]
+        : [k isEqualToString: @"play-state"] && [@[ @"running", @"paused" ] containsObject: v];
+      if (!ok) return NO;
+    }
+  return [list count] > 0;
+}
+
+NSArray *TRAnimationNames(NSDictionary *d)
+{
+  NSString *names = d[@"animation-name"] ?: (d[@"animation"] ? TRAnimationLonghands(d[@"animation"])[@"animation-name"] : nil);
+  if (names == nil) return @[];
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSString *n in TRSplitOutside(names, NO)) if (![[n lowercaseString] isEqualToString: @"none"]) [out addObject: n];
+  return out;
+}
+
+NSArray *TRAnimationItems(NSDictionary *decls)
+{
+  NSString *names = decls[@"animation-name"], *frames = decls[TRKeyframesProperty];
+  if (names == nil || frames == nil) return nil;
+  static NSMutableDictionary *cache;   /* main thread, as every box */
+  if (cache == nil) cache = [NSMutableDictionary dictionary];
+  NSArray *keys = TRAnimationKeys(), *initial = TRAnimationInitials();
+  NSMutableArray *values = [NSMutableArray array];
+  for (NSUInteger i = 1; i < [keys count]; i++) [values addObject: decls[keys[i]] ?: initial[i]];
+  NSString *key = [[@[ names, frames ] arrayByAddingObjectsFromArray: values] componentsJoinedByString: @"|"];
+  NSArray *was = cache[key];
+  if (was) return [was count] ? was : nil;
+  NSMutableArray *lists = [NSMutableArray array];
+  for (NSString *v in values) [lists addObject: TRSplitOutside([v lowercaseString], NO)];
+  NSMutableArray *out = [NSMutableArray array];
+  NSUInteger i = 0;
+  for (NSString *n in TRSplitOutside(names, NO))
+    {
+      NSString *w[7];
+      for (int k = 0; k < 7; k++) w[k] = lists[k][i % [lists[k] count]];
+      i++;
+      TRAnimationItem *it = [TRAnimationItem new];
+      it->name = n;
+      it->frames = TRKeyframesNamed(n, frames);
+      if ([it->frames count] == 0) continue;
+      TRTimeFromString(w[0], &it->duration);
+      TRTimingFromString(w[1], &it->timing);
+      TRTimeFromString(w[2], &it->delay);
+      TRCountFromString(w[3], &it->count);
+      it->reversed = [w[4] isEqualToString: @"reverse"] || [w[4] isEqualToString: @"alternate-reverse"];
+      it->alternates = [w[4] hasPrefix: @"alternate"];
+      it->holdsBefore = [w[5] isEqualToString: @"backwards"] || [w[5] isEqualToString: @"both"];
+      it->holdsAfter = [w[5] isEqualToString: @"forwards"] || [w[5] isEqualToString: @"both"];
+      it->paused = [w[6] isEqualToString: @"paused"];
+      [out addObject: it];
+    }
+  if ([cache count] < 512) cache[key] = out;
+  return [out count] ? out : nil;
 }

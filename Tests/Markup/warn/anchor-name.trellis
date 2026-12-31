@@ -1,0 +1,2 @@
+<!-- expect: warning [anchor-name] <label> position-anchor: nothing in this document has anchor-name: --svae -->
+<column><button style="anchor-name: --save">Save</button><label style="position: absolute; position-anchor: --svae; position-area: bottom">Saved</label></column>

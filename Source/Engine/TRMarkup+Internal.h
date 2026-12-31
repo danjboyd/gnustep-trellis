@@ -54,6 +54,8 @@ TR_ASSUME_NONNULL_BEGIN
 /* The states its rules' :state(name) selectors name, as @[name, @line]
    in rule order (0.15; Trellis's own states left out): for the lint. */
 - (NSArray<NSArray *> *)tr_customStatesUsed;
+/* Its @keyframes: name -> @[ text (TRMotion.h), offset, @line ]. */
+- (NSDictionary<NSString *, NSArray *> *)tr_keyframes;
 /* Forget the custom properties worked out per element, after an
    element's classes changed. */
 - (void)tr_forgetCachedStyles;
@@ -74,6 +76,9 @@ TR_ASSUME_NONNULL_BEGIN
 - (BOOL)tr_usesProperty:(NSString *)name;
 @end
 
+/* var()s replaced from these properties; nil when one is missing. */
+NSString *_Nullable TRValueWithProperties(NSString *value, NSDictionary<NSString *, NSString *> *properties);
+
 /* bind-class= and bind-state= (0.15): "name: key.path; other: !path" as
    @[name, path, @negate] in order, or nil and why it doesn't parse.
    bind-var='s names are custom properties, and it has no !path. */
@@ -93,6 +98,18 @@ TR_EXTERN BOOL TRIsBindingPath(NSString *text);
    (0.15): the elements with a value, a plain key path, no bind= or
    format= beside it. */
 TR_EXTERN NSString * _Nullable TRBindValueProblem(TRMarkupElement *element);
+/* key= on a <button> (0.18): "s", "shift+s", "f5", "command+return".
+   The key equivalent (an upper-case letter with shift) and the modifiers;
+   nil and why when it isn't one. Command goes with everything but
+   return, escape and f1 to f12, which work alone. */
+typedef NS_OPTIONS(NSUInteger, TRKeyModifiers) {
+  TRKeyShift = 1, TRKeyAlt = 2, TRKeyCommand = 4
+};
+TR_EXTERN NSString * _Nullable TRParseKey(NSString *text, TRKeyModifiers * _Nullable modifiers, NSString * _Nullable * _Nullable why);
+/* <menu> (0.18): what's wrong with one, or nil; and the one a menu=
+   names, in the element's own tree, else in the document. */
+TR_EXTERN NSString * _Nullable TRMenuProblem(TRMarkupElement *menu);
+TR_EXTERN TRMarkupElement * _Nullable TRMenuNamed(NSString *ident, TRMarkupElement *from, TRMarkupDocument * _Nullable document);
 #define TR_BIND_VAR_SHARED "bind-var= can't be used inside a component; put it on the element around the component's use, or in a <template>"
 /* <if>, <else> or <each> (0.15), and what's wrong with one, or nil. */
 TR_EXTERN BOOL TRIsRegionName(NSString *name);

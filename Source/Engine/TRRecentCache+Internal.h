@@ -12,8 +12,11 @@
 
 /* Never more than `limit` objects, and always the limit / 2 last put in or
    asked for. For any thread. Not an NSCache: its countLimit is a hint,
-   which an implementation may take no notice of, and what's in these
-   grows for as long as the app runs without a limit that holds. */
+   and what's in these grows for as long as the app runs without a limit
+   that holds. libs-base says so of its own: "advisory; caches may choose to
+   disregard it temporarily or permanently" (NSCache.h), and its
+   Tests/base/NSCache/cache.m has the count and cost evictions as
+   testHopeful, since only NSDiscardableContent is evicted. */
 @interface TRRecentCache : NSObject
 - (instancetype)initWithLimit:(NSUInteger)limit;
 - (id)objectForKey:(id)key;

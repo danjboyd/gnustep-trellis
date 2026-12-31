@@ -668,9 +668,11 @@ static BOOL gTurnSet;
 
 BOOL TRBindingPending(void) { return gTurnSet; }
 
+int gTRListUpdates = 0;
+
 void TRBindingFlush(void)
 {
-  if (!gTurnSet || gTRPrimed > 0) return;   /* not halfway through building */
+  if (!gTurnSet || gTRPrimed > 0 || gTRListUpdates > 0) return;   /* not halfway through building, or a list's update */
   gTurnSet = NO;
   NSArray *work[3];
   for (int i = 0; i < 3; i++) { work[i] = gTurn[i]; gTurn[i] = nil; }

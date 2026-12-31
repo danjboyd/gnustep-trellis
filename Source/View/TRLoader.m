@@ -7121,12 +7121,13 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
 
   /* Bindings: recorded now, bound to the data context once loaded. */
   NSArray *classList = nil, *stateList = nil, *varList = nil;
-  if (a[@"bind-class"] || a[@"bind-state"] || a[@"bind-enabled"] || a[@"bind-var"])
+  id enabledTest = nil, hiddenTest = nil;
+  if (a[@"bind-class"] || a[@"bind-state"] || a[@"bind-enabled"] || a[@"bind-hidden"] || a[@"bind-var"])
     {
       NSString *why = nil, *which = @"bind-class";
       if (a[@"bind-class"])
         {
-          classList = TRParseBindingList(a[@"bind-class"], TRBindingNamesClasses, &why);
+          classList = [e tr_listForAttribute: @"bind-class" names: TRBindingNamesClasses why: &why];
           if (classList && gTRLoadOptions != nil && gTRLoadOptions->_componentBody)
             {
               if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%s", TR_BIND_CLASS_SHARED);
@@ -7136,22 +7137,27 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (why == nil && a[@"bind-state"])
         {
           which = @"bind-state";
-          stateList = TRParseBindingList(a[@"bind-state"], TRBindingNamesStates, &why);
+          stateList = [e tr_listForAttribute: @"bind-state" names: TRBindingNamesStates why: &why];
         }
       if (why == nil && a[@"bind-var"])
         {
           which = @"bind-var";
-          varList = TRParseBindingList(a[@"bind-var"], TRBindingNamesProperties, &why);
+          varList = [e tr_listForAttribute: @"bind-var" names: TRBindingNamesProperties why: &why];
           if (varList && gTRLoadOptions != nil && gTRLoadOptions->_componentBody)
             {
               if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%s", TR_BIND_VAR_SHARED);
               return nil;
             }
         }
-      if (why == nil && a[@"bind-enabled"] && !TRIsBindingPath(a[@"bind-enabled"]))
+      if (why == nil && a[@"bind-enabled"])
         {
           which = @"bind-enabled";
-          why = @"use a key path, or !path";
+          enabledTest = [e tr_testForAttribute: which why: &why];
+        }
+      if (why == nil && a[@"bind-hidden"])
+        {
+          which = @"bind-hidden";
+          hiddenTest = [e tr_testForAttribute: which why: &why];
         }
       if (why)
         {
@@ -7201,9 +7207,11 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"key", @"template", @"bind-expanded", @"bind-path", @"bind-src"])
+      for (NSString *k in @[@"bind", @"bind-invalid", @"bind-tooltip", @"bind-focus", @"format", @"items", @"key", @"template", @"bind-expanded", @"bind-path", @"bind-src"])
         if (a[k]) spec[k] = a[k];
       if (gTRLoadOptions.loadsRemoteImages) spec[@"remote-images"] = @YES;   /* for rows made from components */
+      if (hiddenTest) spec[@"bind-hidden"] = hiddenTest;
+      if (enabledTest) spec[@"bind-enabled"] = enabledTest;
       if (classList) spec[@"bind-class"] = classList;
       if (stateList) spec[@"bind-state"] = stateList;
       if (valueView == v)

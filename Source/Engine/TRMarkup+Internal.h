@@ -90,7 +90,8 @@ TR_ASSUME_NONNULL_BEGIN
 NSString *_Nullable TRValueWithProperties(NSString *value, NSDictionary<NSString *, NSString *> *properties);
 
 /* bind-class= and bind-state= (0.15): "name: key.path; other: !path" as
-   @[name, path, @negate] in order, or nil and why it doesn't parse.
+   @[name, path, @negate] in order, or nil and why it doesn't parse. A
+   condition (0.22) is a TRBindingTest in the path's place.
    bind-var='s names are custom properties, and it has no !path. */
 typedef NS_ENUM(NSInteger, TRBindingNames) {
   TRBindingNamesClasses = 0, TRBindingNamesStates, TRBindingNamesProperties

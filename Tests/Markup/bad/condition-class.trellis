@@ -1,0 +1,2 @@
+<!-- expect: bind-class=: "count >> 3": column 8: -->
+<column><label bind-class="many: count >> 3">Card</label></column>

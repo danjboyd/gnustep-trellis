@@ -1104,6 +1104,15 @@ it a row. Lint reports this as `stretched`.
   - `name: key.path` entries separated by `;`, with `!key.path` for "while
     false". True is as for `bind-hidden=`: yes, a nonzero number, a
     non-empty string or collection. A missing key is false.
+  - A condition can stand for the path (since 0.22), here and in
+    `bind-hidden=` and `<if test=>`: `bind-enabled="to and not sending"`,
+    `bind-state="late: days > 3 and kind != 'draft'"`. Comparisons are
+    `=`, `!=`, `<`, `<=`, `>` and `>=`; joined with `and`, `or`, `not`
+    and brackets, not `&&` or `||`. In an attribute XML wants `&lt;` for `<`:
+    write `lt` and `le` (and `gt`, `ge`) instead. Text goes in
+    `'quotes'`; `nil` is a missing value. There's no arithmetic and
+    there are no calls: give the model a property for those. A mistake is
+    a load error, and lint's, with its column.
   - Prefer `bind-state=` with `:state(name)`: it's cheaper than a class and
     works in `<virtual>` rows. Names are lower case; `hover`, `pressed`,
     `focus`, `focus-within` and `checked` are Trellis's own. A state styles its own
@@ -1216,7 +1225,9 @@ it a row. Lint reports this as `stretched`.
     box around them (its gap, flex and grid), and selectors see through
     them: `.mails > .draft`. `:first-child` and `:nth-child()` count the
     views that are there now. They take no `class=`, `id=` or `style=`.
-  - `test=` is a key path or `!path`, true as for `bind-hidden=`.
+  - `test=` is a key path, `!path` or a condition (`count > 3`, since
+    0.22; the state bindings above have the rules), true as for
+    `bind-hidden=`.
     `<else>` comes right after its `<if>` (a comment may come between).
   - An `<if>`'s content is built when it's first needed and let go when
     it isn't, with any text typed in it. To hide something and keep it,

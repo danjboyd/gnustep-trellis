@@ -3,6 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.22)
+
+- **Added (cocoaterminal, password-manager, aimanager-next):** conditions in the yes/no bindings: `<if test="count > 3 and kind != 'card'">`, and the same in `bind-hidden=`, `bind-enabled=`, `bind-class=` and `bind-state=`. Comparisons, `and`, `or`, `not` and brackets; no arithmetic and no calls. `lt`, `le`, `gt` and `ge` can be written for the signs. Each path named is followed. Tests binding-test, binding-conditions.
+- **Changed:** a `bind-hidden=` that isn't a key path or a condition (`bind-hidden="a b"`) is a load error with the column, and lint's. It was silently false before. The wording of the errors for the other four changed too.
+
 ## Unreleased (0.21)
 
 - **Added:** `transform: rotate(5deg) scale(1.05)` with `transform-origin`, in styles, `transition`, `@keyframes`, `@starting-style` and `-animate:changes:completion:`. It's paint only: the layout, the mouse and the keyboard go by where the view is. A view with one is drawn above all the others in its tree; lint `transform-covers` says when that covers a later sibling. docs/agents.md section 5. Test transform.

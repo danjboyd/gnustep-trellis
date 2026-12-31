@@ -1,0 +1,2 @@
+<!-- expect: error [binding] bind-hidden="kind != ": column 9: needs a key path, a number, 'text' or nil here, not the end -->
+<column><label bind-hidden="kind != ">Card</label></column>

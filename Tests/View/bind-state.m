@@ -381,8 +381,8 @@ int main(void)
       ExpectError("bind-state on a state Trellis sets", @"<row bind-state=\"hover: x\"/>", @"Trellis sets the state");
       ExpectError("a name twice", @"<row bind-state=\"a: x; a: y\"/>", @"there twice");
       ExpectError("a path with an empty key", @"<row bind-state=\"a: x..y\"/>", @"isn't a key path");
-      ExpectError("bind-enabled with a path ending in a dot", @"<button bind-enabled=\"x.\">B</button>", @"use a key path");
-      ExpectError("bind-enabled with two paths", @"<button bind-enabled=\"a b\">B</button>", @"use a key path");
+      ExpectError("bind-enabled with a path ending in a dot", @"<button bind-enabled=\"x.\">B</button>", @"isn't a key path");
+      ExpectError("bind-enabled with two paths", @"<button bind-enabled=\"a b\">B</button>", @"column 3: \"b\" isn't expected");
 
       NSError *err = nil;
       TRElementRegistry *lib = [TRElementRegistry new];

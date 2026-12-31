@@ -22,6 +22,7 @@
 #import "TRGradient.h"
 #import "TRTransform.h"
 #import "TRMarkup+Internal.h"
+#import "TRBindingTest.h"
 #import "TRStyle.h"
 #import "TRElementSchema.h"
 
@@ -635,9 +636,12 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
           NSString *problem = TRBindFocusProblem(e);
           if (problem) TRReport(where, @"error", @"binding", [@"bind-focus=: " stringByAppendingString: problem]);
         }
-      NSString *en = e.attributes[@"bind-enabled"];
-      if (en && !TRIsBindingPath(en))
-        TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-enabled=\"%@\": use a key path, or !path", en]);
+      for (NSString *k in @[ @"bind-hidden", @"bind-enabled" ])
+        {
+          NSString *v = e.attributes[k], *why = nil;
+          if (v && TRParseTest(v, &why) == nil)
+            TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"%@=\"%@\": %@", k, v, why]);
+        }
     }
   if (library) return;   /* a pack styles states its users' documents set */
   for (NSArray *u in [doc tr_customStatesUsed])

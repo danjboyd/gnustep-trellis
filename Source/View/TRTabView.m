@@ -9,6 +9,7 @@
 #import "TRIcon.h"
 #import "TRRoles.h"
 #import "TRMarkup.h"
+#include <dispatch/dispatch.h>   /* dispatch_async: gnustep-base 1.32 no longer includes it */
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
 #endif

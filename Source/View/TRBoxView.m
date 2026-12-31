@@ -2130,6 +2130,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSRect _hoverWindowRect;
   id _hoverArea;                   /* Cocoa: an NSTrackingArea */
   TRRearmTimer *_pulseTimer;       /* -tr-pulse: redraws while it runs */
+  BOOL _marksLater;                /* tr_drawAgainWhenSeen is under way */
   TRBoxVeil *_veil;                /* GNUstep: opacity on the box */
   NSString *_hoverPopover;         /* hover-popover=: the <popover>'s id */
   TRRearmTimer *_hoverPopoverTimer;
@@ -4781,6 +4782,31 @@ static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
   return YES;
 }
 
+/* Whether anyone can see the box: its window is up, and nothing around
+   it is hidden. */
+- (BOOL)tr_canBeSeen
+{
+  NSWindow *w = [self window];
+  return [w isVisible] && ![w isMiniaturized] && ![self isHiddenOrHasHiddenAncestor];
+}
+
+/* Drawn while its window isn't up. GNUstep draws a window before it calls
+   it visible, and says nothing when it is; but one that's up draws what is
+   marked, and one that's away doesn't. So the box marks itself, once, for
+   after this draw: the draw that then comes is one that's seen. */
+- (void)tr_drawAgainWhenSeen
+{
+  if (_marksLater) return;
+  _marksLater = YES;
+  [self performSelector: @selector(tr_markAgain) withObject: nil afterDelay: 0
+                inModes: @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode ]];
+}
+- (void)tr_markAgain
+{
+  _marksLater = NO;
+  [self setNeedsDisplay: YES];
+}
+
 - (void)tr_drawPulse
 {
   NSTimeInterval period;
@@ -4792,7 +4818,8 @@ static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
       if (_pulseTimer) { [_pulseTimer stop]; _pulseTimer = nil; }
       return;
     }
-  if (_pulseTimer == nil)
+  if (_pulseTimer == nil && ![self tr_canBeSeen]) [self tr_drawAgainWhenSeen];
+  else if (_pulseTimer == nil)
     {
       _pulseTimer = TRRearmTimerMake(self, @selector(tr_pulseTick:), @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode ]);
       [_pulseTimer repeatEvery: 1.0 / 30];
@@ -4808,7 +4835,9 @@ static BOOL TRPulseSpec(NSString *v, NSTimeInterval *period, NSColor **colour)
 
 - (void)tr_pulseTick:(TRRearmTimer *)t
 {
-  if ([self window] == nil || _node.style.otherDeclarations[@"-tr-pulse"] == nil || [[self class] reducesMotion])
+  /* Unseen, it stops, and stays marked for display: drawn when it's seen
+     again, it goes on. */
+  if (![self tr_canBeSeen] || _node.style.otherDeclarations[@"-tr-pulse"] == nil || [[self class] reducesMotion])
     {
       [_pulseTimer stop];
       _pulseTimer = nil;

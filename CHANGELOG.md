@@ -24,6 +24,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added (cromatic-theme):** a GNUstep theme can draw tabs: with `--tr-tab-theme-style: NAME` in the pack, a GSTheme implementing `-drawTrellisTabStyle:frame:state:view:` (TRThemeTab) draws each tab's background with its tint and state, and Trellis draws the title, badges, close button and dot over it. `--tr-tab-strip-gap` (4; 0 joins the selected tab to the content). A state tint's selected text takes `--tr-state-NAME-text`. Test tab-area N10.
 - **Changed (aimanager-next):** the middle of a `TRTabArea` group takes a tab as its strip does, for a tab's own drag and for `-dropTabWithIdentifier:title:view:closable:atWindowPoint:`; the mark covers the whole group. It took nothing before. The outer quarter on each side still makes a new group, and a group whose strip is hidden still takes edges only.
 - **Fixed:** `-[TRTabArea restoreLayoutState:]` keeps each group's saved selection; it re-selected the tab that had the keyboard. `-setFrame:` lays a TRTabArea out on GNUstep (it doesn't go through `-setFrameSize:` there), and an enlarged group is no longer laid out narrow first or re-added at each layout, which took it out of the window and lost the keyboard (test N8).
+- **Fixed:** `-tr-pulse` kept its timer running, 30 wakeups a second, in a hidden tab, a window off screen and a miniaturized one. It now stops there and goes on by itself when it can be seen again. Test pulse-unseen.
 
 ## 0.14.1 (2026-12-30)
 

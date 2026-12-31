@@ -383,6 +383,14 @@ static void Invariants(const char *step)
 @end
 
 /* A plain view (a text view would size its own height to its text). */
+/* Draws all of itself, over what's above it too. */
+@interface Paper : NSView
+@end
+@implementation Paper
+- (BOOL)isOpaque { return YES; }
+- (void)drawRect:(NSRect)r { (void)r; [[NSColor whiteColor] set]; NSRectFill([self bounds]); }
+@end
+
 static NSView *Chat(NSString *name)
 {
   (void)name;
@@ -593,6 +601,40 @@ static void Extras(void)
            ![a dropTabWithIdentifier: @"n2" title: @"x" view: Chat(@"x") closable: YES atWindowPoint: mid]
            && [a groupForTabWithIdentifier: @"n2"] == nil && d.will == 0 && d.did == 0);
   }
+
+#ifdef GNUSTEP
+  /* N7b: what's under the mark is drawn again during the drag (a canvas
+     whose child moves). The mark still shows, on the window itself. */
+  {
+    Paper *paper = [[Paper alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+    [a removeTabWithIdentifier: @"n1"];
+    [a removeTabWithIdentifier: @"tbl"];
+    [a addTabWithIdentifier: @"tbl" title: @"Table" view: paper closable: NO besideTab: @"q1" edge: NSMinXEdge];
+    Pump();
+    NSRect f = [[a groupForTabWithIdentifier: @"tbl"] frame];
+    NSPoint p = [a convertPoint: NSMakePoint(NSMidX(f), NSMaxY(f) - 10) toView: nil];
+    CGFloat (^seen)(void) = ^{   /* how far the mark's middle is from white */
+      NSRect mk = [a tr_dropMarkFrame];
+      NSRect one = NSMakeRect(floor(NSMidX(mk)), floor(NSMidY(mk)), 4, 4);
+      [a lockFocus];
+      NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithFocusedViewRect: one];
+      [a unlockFocus];
+      NSColor *c = [[rep colorAtX: 1 y: 1] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      return (CGFloat)(3 - [c redComponent] - [c greenComponent] - [c blueComponent]);
+    };
+    [gW orderFront: nil];
+    BOOL on = [a showDropOfIdentifier: @"n3" atWindowPoint: p];
+    [gW displayIfNeeded];
+    CGFloat first = seen();
+    [paper setNeedsDisplay: YES];
+    [a showDropOfIdentifier: @"n3" atWindowPoint: NSMakePoint(p.x + 3, p.y)];
+    [gW displayIfNeeded];
+    CGFloat then = seen();
+    [a hideDrop];
+    printf("     N7b the mark's tint %.2f, and with the tab under it drawn again %.2f\n", first, then);
+    Expect("N7b: the mark still shows when what's under it draws during the drag", on && first > 0.05 && first < 2 && fabs(first - then) < 0.02);
+  }
+#endif
 
   /* N8: -setFrame: lays the area out (GNUstep doesn't route it through
      -setFrameSize:), zoomed and not; while zoomed, a layout gives the
@@ -1132,6 +1174,35 @@ int main(void)
         NSRect m3b = [gA tr_dropMarkFrame];
         [gA tr_tabView: g3v dragTab: nil overWindowPoint: NSZeroPoint];
         Expect("U3: over a strip, the mark is an insertion bar inside it", NSWidth(m3b) > 0 && NSWidth(m3b) <= 4 && NSContainsRect(ls, m3b));
+        /* U3c: a tab alone in its group takes the group with it, and the
+           others grow; the mark knows that, on every edge of every group. */
+        NSDictionary *st3 = [gA layoutState];
+        int tried = 0, wrong = 0;
+        for (NSString *over in @[@"c1", @"c2"])
+          for (int side = 0; side < 4; side++)
+            {
+              [gA restoreLayoutState: st3];
+              Pump();
+              TRTabView *src = [gA groupForTabWithIdentifier: @"c3"];
+              NSRect o = [[gA groupForTabWithIdentifier: over] frame];
+              CGFloat sh = [gA groupForTabWithIdentifier: over].stripHeight;
+              NSPoint at = side == 0 ? NSMakePoint(NSMinX(o) + 6, NSMidY(o)) : side == 1 ? NSMakePoint(NSMaxX(o) - 6, NSMidY(o))
+                : side == 2 ? NSMakePoint(NSMidX(o), NSMinY(o) + sh + 4) : NSMakePoint(NSMidX(o), NSMaxY(o) - 4);
+              if ([[src tabIdentifiers] count] != 1) { wrong++; continue; }
+              [gA tr_tabView: src dragTab: @"c3" overWindowPoint: W(at)];
+              NSRect mark = [gA tr_dropMarkFrame];
+              BOOL ok = [gA tr_tabView: src dropTab: @"c3" atWindowPoint: W(at)];
+              [gA tr_tabView: src dragTab: nil overWindowPoint: NSZeroPoint];
+              Pump();
+              NSRect is = [[gA groupForTabWithIdentifier: @"c3"] frame];
+              tried++;
+              if (!ok || !NSEqualRects(mark, is))
+                {
+                  wrong++;
+                  printf("     U3c %s side %d: mark %s, new group %s\n", [over UTF8String], side, [NSStringFromRect(mark) UTF8String], [NSStringFromRect(is) UTF8String]);
+                }
+            }
+        Expect("U3c: a group's only tab: the mark is exactly where it'll be, once its old group is gone", tried == 8 && wrong == 0);
         [gA restoreLayoutState: st0];
         Pump();
         /* U4: drag the divider far left with a 200-pt minimum. */

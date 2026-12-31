@@ -23,8 +23,24 @@ static NSMutableArray *gTRPending;   /* the current load's bound views */
 @implementation TRComponentDataContext
 @end
 
+BOOL TRLoadIsComponentBody(void);   /* TRLoader.m */
+
 void TRBindingRecord(NSView *view, NSMutableDictionary *spec)
 {
+  NSDictionary *was = objc_getAssociatedObject(view, &kTRBindingSpecKey);
+  if (TRLoadIsComponentBody()) spec[@"component"] = @YES;
+  else if (was[@"component"])
+    {
+      /* A use with bindings of its own, on the view its body's root was
+         built as: the body's stay, apart from the use's (which another
+         item's take the place of). */
+      if (was[@"slots"]) spec[@"component-slots"] = was[@"slots"];
+      if (was[@"hold"]) spec[@"hold"] = was[@"hold"];
+      if (was[@"writer"]) spec[@"component-writer"] = was[@"writer"];
+      id obs = objc_getAssociatedObject(view, &kTRBindingObserversKey);
+      if (obs) spec[@"component-observers"] = obs;
+      objc_setAssociatedObject(view, &kTRBindingObserversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
   objc_setAssociatedObject(view, &kTRBindingSpecKey, spec, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   [gTRPending addObject: view];
 }
@@ -239,7 +255,7 @@ void TRBindingForget(NSArray *views)
   for (NSView *v in views)
     {
       objc_setAssociatedObject(v, &kTRBindingObserversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-      [TRBindingSlots(v) forget];
+      [(TRSlotList *)((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"slots"] forget];
     }
 }
 
@@ -254,12 +270,14 @@ void TRBindingRecordSlots(NSView *view, TRSlotList *slots)
 
 TRSlotList *TRBindingSlots(NSView *view)
 {
-  return view ? ((NSDictionary *)objc_getAssociatedObject(view, &kTRBindingSpecKey))[@"slots"] : nil;
+  NSDictionary *spec = view ? objc_getAssociatedObject(view, &kTRBindingSpecKey) : nil;
+  return spec[@"slots"] ?: spec[@"component-slots"];
 }
 
 void TRBindingActivateSlots(NSArray *views)
 {
-  for (NSView *v in views) [TRBindingSlots(v) bindTo: nil observe: NO];
+  for (NSView *v in views)
+    [(TRSlotList *)((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"slots"] bindTo: nil observe: NO];
 }
 
 /* ---- Lists ---- */

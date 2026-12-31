@@ -3624,6 +3624,7 @@ static void TRCheckAllowedNames(NSSet *allowed, TRElementRegistry *registry)
    the outer ones). */
 /* For TRRegion.m. */
 TRLoadOptions *TRCurrentLoadOptions(void) { return gTRLoadOptions; }
+BOOL TRLoadIsComponentBody(void) { return gTRLoadOptions != nil && gTRLoadOptions->_componentBody; }
 BOOL TRLoadBindsOutlets(TRLoadOptions *options)
 {
   return options == nil || (!options->_componentBody && options.bindsOutlets);

@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.14.5
+VERSION = 0.14.6
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 
@@ -452,6 +452,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-toolbar-overflow.m -o obj/gui-tests/header-toolbar-overflow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-keep-primaries.m -o obj/gui-tests/header-keep-primaries $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-search-shrink.m -o obj/gui-tests/header-search-shrink $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-min-width.m -o obj/gui-tests/header-min-width $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-search-overflow.m -o obj/gui-tests/header-search-overflow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-search-keys.m -o obj/gui-tests/header-search-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-presentation.m -o obj/gui-tests/header-presentation $(GUI_TEST_LIBS)
@@ -809,6 +810,10 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/header-keep-primaries.log | grep -E "^FAIL|HEADERKEEP"; \
 	  timeout 180 scripts/run-headless.sh obj/gui-tests/header-search-shrink > obj/gui-tests/header-search-shrink.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-search-shrink.log | grep -E "^FAIL|HEADERSHRINK"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-min-width > obj/gui-tests/header-min-width.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-min-width.log | grep -E "^FAIL|HEADERMINWIDTH"; \
+	  TRSCALE=2 timeout 60 scripts/run-headless.sh obj/gui-tests/header-min-width > obj/gui-tests/header-min-width-2x.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-min-width-2x.log | grep -E "^FAIL|HEADERMINWIDTH"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-search-overflow > obj/gui-tests/header-search-overflow.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-search-overflow.log | grep -E "^FAIL|HEADERSEARCHMENU"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-search-keys > obj/gui-tests/header-search-keys.log 2>&1 || status=1; \

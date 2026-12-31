@@ -1,0 +1,2 @@
+<!-- expect: error [component] <state name="open">: there's a <prop> with that name -->
+<components><component name="list-row"><prop name="open" type="string"/><state name="open"/><row/></component></components>

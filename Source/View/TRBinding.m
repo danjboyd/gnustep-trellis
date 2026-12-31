@@ -6,6 +6,9 @@
 
 #import "TRTableView.h"
 #import "TRBinding.h"
+#import "TRRegion.h"
+#import "TRElementSchema.h"
+#import "TRMarkup+Internal.h"
 #import "TRSwitch.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -21,8 +24,138 @@ static NSMutableArray *gTRPending;   /* the current load's bound views */
 @implementation TRComponentDataContext
 @end
 
-void TRBindingRecord(NSView *view, NSDictionary *spec)
+@implementation TRComponentState
 {
+  NSMutableDictionary<NSString *, TRProp *> *_types;
+  NSMutableDictionary *_values;
+  NSDictionary *_start;      /* in a row: what they started as */
+  __weak id _item;           /* ...and the item it's for */
+}
+
+- (instancetype)init
+{
+  if ((self = [super init]) != nil)
+    {
+      _types = [NSMutableDictionary dictionary];
+      _values = [NSMutableDictionary dictionary];
+    }
+  return self;
+}
+
+- (void)tr_add:(NSString *)name type:(TRProp *)type value:(id)value
+{
+  _types[name] = type;
+  _values[name] = value;
+}
+- (NSDictionary *)tr_values { return [_values copy]; }
+
+/* A row's views are used for one item after another: a use in one starts
+   anew with each. */
+- (void)tr_startFor:(id)item
+{
+  if (_item == item && _start != nil) return;
+  _item = item;
+  if (_start == nil) { _start = [_values copy]; return; }
+  for (NSString *k in _start) [self setValue: _start[k] forKey: k];
+}
+
+/* The value as the state's type, or nil and why not. */
+- (id)tr_value:(id)v forState:(NSString *)name why:(NSString **)why
+{
+  TRProp *p = _types[name];
+  if (v == [NSNull null]) v = nil;
+  switch (p.type)
+    {
+      case TRPropTypeBoolean:
+        if (v == nil) return @NO;
+        if ([v isKindOfClass: [NSNumber class]]) return @([v boolValue]);
+        break;
+      case TRPropTypeNumber:
+        if ([v isKindOfClass: [NSNumber class]] && isfinite([v doubleValue])
+            && !(p.minimum && [v compare: p.minimum] == NSOrderedAscending)
+            && !(p.maximum && [v compare: p.maximum] == NSOrderedDescending)) return v;
+        break;
+      case TRPropTypeString:
+        if (v == nil) return @"";
+        if ([v isKindOfClass: [NSString class]]) return [v copy];
+        break;
+      case TRPropTypeEnum:
+        if (v != nil && [p.values containsObject: v]) return v;
+        break;
+      case TRPropTypeList:
+        if (v == nil) return @[];
+        if ([v isKindOfClass: [NSArray class]] && [[NSSet setWithArray: v] isSubsetOfSet: [NSSet setWithArray: p.values]]) return [v copy];
+        break;
+      default: break;
+    }
+  if (p.type == TRPropTypeNumber && [v isKindOfClass: [NSNumber class]])
+    *why = p.minimum && p.maximum ? [NSString stringWithFormat: @"%@: use a number from %@ to %@", name, p.minimum, p.maximum]
+      : (p.minimum ? [NSString stringWithFormat: @"%@: use %@ or more", name, p.minimum]
+         : [NSString stringWithFormat: @"%@: use %@ or less", name, p.maximum]);
+  else
+    *why = [NSString stringWithFormat: @"%@: %@", name,
+             p.type == TRPropTypeBoolean ? @"use yes or no"
+             : p.type == TRPropTypeNumber ? @"use a number"
+             : p.type == TRPropTypeString ? @"use a string"
+             : [NSString stringWithFormat: @"use %@%@", p.type == TRPropTypeList ? @"a list of " : @"",
+                [p.values componentsJoinedByString: @", "]]];
+  return nil;
+}
+
+/* Its own keys first: a state may be called "description". */
+- (id)valueForKey:(NSString *)k
+{
+  return _types[k] ? _values[k] : [super valueForKey: k];
+}
+
+- (void)setValue:(id)v forKey:(NSString *)k
+{
+  if (_types[k] == nil) { [super setValue: v forKey: k]; return; }
+  NSString *why = nil;
+  id now = [self tr_value: v forState: k why: &why];
+  if (now == nil) [NSException raise: NSInvalidArgumentException format: @"Trellis: <state> %@", why];
+  if ([now isEqual: _values[k]]) return;
+  [self willChangeValueForKey: k];
+  _values[k] = now;
+  [self didChangeValueForKey: k];
+}
+
+- (BOOL)validateValue:(id *)v forKey:(NSString *)k error:(NSError **)error
+{
+  if (_types[k] == nil) return [super validateValue: v forKey: k error: error];
+  NSString *why = nil;
+  id now = [self tr_value: *v forState: k why: &why];
+  if (now == nil)
+    {
+      if (error) *error = [NSError errorWithDomain: TRMarkupErrorDomain code: TRMarkupErrorInvalidAttribute
+                                          userInfo: @{ NSLocalizedDescriptionKey: why }];
+      return NO;
+    }
+  *v = now;
+  return YES;
+}
+
++ (BOOL)automaticallyNotifiesObserversForKey:(NSString *)k { (void)k; return NO; }
+
+- (NSString *)description { return [NSString stringWithFormat: @"<%@ %@>", [self class], _values]; }
+@end
+
+void TRBindingRecord(NSView *view, NSMutableDictionary *spec)
+{
+  NSDictionary *was = objc_getAssociatedObject(view, &kTRBindingSpecKey);
+  if (TRLoadIsComponentBody()) spec[@"component"] = @YES;
+  else if (was[@"component"])
+    {
+      /* A use with bindings of its own, on the view its body's root was
+         built as: the body's stay, apart from the use's (which another
+         item's take the place of). */
+      if (was[@"slots"]) spec[@"component-slots"] = was[@"slots"];
+      if (was[@"hold"]) spec[@"hold"] = was[@"hold"];
+      if (was[@"writer"]) spec[@"component-writer"] = was[@"writer"];
+      id obs = objc_getAssociatedObject(view, &kTRBindingObserversKey);
+      if (obs) spec[@"component-observers"] = obs;
+      objc_setAssociatedObject(view, &kTRBindingObserversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
   objc_setAssociatedObject(view, &kTRBindingSpecKey, spec, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   [gTRPending addObject: view];
 }
@@ -43,7 +176,8 @@ NSArray *TRBindingEndLoad(NSMutableArray *outer)
 
 BOOL TRBindingIsBound(NSView *v)
 {
-  return objc_getAssociatedObject(v, &kTRBindingSpecKey) != nil;
+  NSDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  return spec[@"bind"] != nil || spec[@"bind-value"] != nil || spec[@"items"] != nil;
 }
 
 BOOL TRBindingTruthy(id v)
@@ -80,7 +214,7 @@ static void TRResolve(id context, NSString *path, id *target, NSString **targetP
           *fixed = dot.location == NSNotFound ? base : TRKeyPathValue(base, [path substringFromIndex: NSMaxRange(dot)]);
           return;
         }
-      *target = c->provided;
+      *target = c->state != nil && [c->state tr_values][first] != nil ? c->state : c->provided;
       *targetPath = path;
       return;
     }
@@ -199,20 +333,29 @@ static void TRSetHidden(NSView *v, BOOL hide)
 }
 @end
 
-static void TRObserve(NSView *v, id context, NSString *path, void (^apply)(NSView *))
+id TRBindingWatch(NSView *v, id context, NSString *path, void (^apply)(NSView *))
 {
   id target = nil, fixed = nil;
   NSString *tp = nil;
   BOOL isFixed = NO;
   TRResolve(context, path, &target, &tp, &fixed, &isFixed);
-  if (isFixed || target == nil || [tp length] == 0) return;
+  if (isFixed || target == nil || [tp length] == 0) return nil;
   TRBindingObserver *o = [TRBindingObserver new];
   o->view = v;
   o->target = target;
   o->path = [tp copy];
   o->apply = [apply copy];
   @try { [target addObserver: o forKeyPath: tp options: 0 context: NULL]; }
-  @catch (NSException *x) { return; }
+  @catch (NSException *x) { return nil; }
+  return o;
+}
+
+id TRBindingValue(id context, NSString *path) { return TRCurrentValue(context, path); }
+
+static void TRObserve(NSView *v, id context, NSString *path, void (^apply)(NSView *))
+{
+  id o = TRBindingWatch(v, context, path, apply);
+  if (o == nil) return;
   NSMutableArray *list = objc_getAssociatedObject(v, &kTRBindingObserversKey);
   if (list == nil)
     {
@@ -220,6 +363,36 @@ static void TRObserve(NSView *v, id context, NSString *path, void (^apply)(NSVie
       objc_setAssociatedObject(v, &kTRBindingObserversKey, list, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
   [list addObject: o];
+}
+
+void TRBindingForget(NSArray *views)
+{
+  for (NSView *v in views)
+    {
+      objc_setAssociatedObject(v, &kTRBindingObserversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      [(TRSlotList *)((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"slots"] forget];
+    }
+}
+
+/* ---- <if> and <each> (0.15) ---- */
+
+void TRBindingRecordSlots(NSView *view, TRSlotList *slots)
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(view, &kTRBindingSpecKey);
+  if (spec) spec[@"slots"] = slots;
+  else TRBindingRecord(view, [@{ @"slots": slots } mutableCopy]);
+}
+
+TRSlotList *TRBindingSlots(NSView *view)
+{
+  NSDictionary *spec = view ? objc_getAssociatedObject(view, &kTRBindingSpecKey) : nil;
+  return spec[@"slots"] ?: spec[@"component-slots"];
+}
+
+void TRBindingActivateSlots(NSArray *views)
+{
+  for (NSView *v in views)
+    [(TRSlotList *)((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"slots"] bindTo: nil observe: NO];
 }
 
 /* ---- Lists ---- */
@@ -315,10 +488,752 @@ static void TRBindList(TRVirtualBox *vb, NSDictionary *spec, id context, TREleme
   });
 }
 
+/* ---- Classes, states and enabling (0.15) ---- */
+
+void TRCollectEnableable(NSView *view, NSMutableArray *out);   /* TRBoxView.m */
+
+@interface TRHeldControl : NSObject
+{
+@public
+  __weak NSView *view;
+}
+@end
+@implementation TRHeldControl
+@end
+
+/* The controls one bind-enabled= turned off: only those that were on, so
+   turning it on again leaves a control the markup or the app disabled as
+   it was. In the view's binding spec under "hold"; when the view goes, a
+   control that outlives it (a keep="yes" view) is turned on again. */
+@interface TREnableHold : NSObject
+{
+@public
+  BOOL off;
+  NSMutableArray *held;   /* TRHeldControl */
+}
+@end
+
+static TREnableHold *TRHoldOf(NSView *v)
+{
+  return ((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"hold"];
+}
+
+/* The nearest hold that is off on v or a view around it, up to and
+   including last (nil: to the top), other than one. */
+static TREnableHold *TRHoldOver(NSView *v, NSView *last, TREnableHold *__unsafe_unretained other)
+{
+  for (; v != nil; v = [v superview])
+    {
+      TREnableHold *h = TRHoldOf(v);
+      if (h != nil && h != other && h->off) return h;
+      if (v == last) break;
+    }
+  return nil;
+}
+
+static void TRHoldAdd(TREnableHold *h, NSView *c)
+{
+  TRHeldControl *w = [TRHeldControl new];
+  w->view = c;
+  [h->held addObject: w];
+}
+
+static void TRHoldControlsIn(TREnableHold *h, NSView *root)
+{
+  NSMutableArray *all = [NSMutableArray array];
+  TRCollectEnableable(root, all);
+  /* Controls, and splits: a TRSplitView isn't an NSControl but has the
+     same -isEnabled and -setEnabled:. */
+  for (id c in all)
+    if ([(NSControl *)c isEnabled])
+      {
+        [(NSControl *)c setEnabled: NO];
+        TRHoldAdd(h, c);
+      }
+}
+
+/* Gives back the held controls (those inside a view, or all with nil):
+   on again, or on to another hold that still wants them off, looking no
+   further up than inside. */
+static void TRHoldGiveBack(TREnableHold *__unsafe_unretained h, NSView *inside)
+{
+  NSArray *was = h->held;
+  h->held = [NSMutableArray array];
+  for (TRHeldControl *w in was)
+    {
+      NSView *c = w->view;
+      if (c == nil) continue;
+      if (inside != nil && c != inside && ![c isDescendantOf: inside]) { [h->held addObject: w]; continue; }
+      TREnableHold *over = TRHoldOver(c, inside, h);
+      if (over) TRHoldAdd(over, c);
+      else [(NSControl *)c setEnabled: YES];
+    }
+}
+
+@implementation TREnableHold
+- (instancetype)init
+{
+  if ((self = [super init])) held = [NSMutableArray array];
+  return self;
+}
+- (void)dealloc
+{
+  if (off) TRHoldGiveBack(self, nil);
+}
+@end
+
+static void TRSetBoundEnabled(NSView *v, BOOL on)
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  TREnableHold *h = spec[@"hold"];
+  if (on == (h == nil || !h->off)) return;
+  if (h == nil) spec[@"hold"] = h = [TREnableHold new];
+  h->off = !on;
+  if (on) TRHoldGiveBack(h, nil);
+  else TRHoldControlsIn(h, v);
+}
+
+void TRBindingWillMove(NSView *view)
+{
+  for (NSView *p = [view superview]; p != nil; p = [p superview])
+    {
+      TREnableHold *h = TRHoldOf(p);
+      if (h != nil && h->off) TRHoldGiveBack(h, view);
+    }
+}
+
+void TRBindingDidMove(NSView *view)
+{
+  TREnableHold *h = TRHoldOver([view superview], nil, nil);
+  if (h) TRHoldControlsIn(h, view);
+}
+
+/* ---- Once per turn (0.15) ---- */
+
+static NSMutableArray *gTurn[3];
+static BOOL gTurnSet;
+
+BOOL TRBindingPending(void) { return gTurnSet; }
+
+void TRBindingFlush(void)
+{
+  if (!gTurnSet || gTRPrimed > 0) return;   /* not halfway through building */
+  gTurnSet = NO;
+  NSArray *work[3];
+  for (int i = 0; i < 3; i++) { work[i] = gTurn[i]; gTurn[i] = nil; }
+  TRRegionUpdateBegin();
+  @try { for (int i = 0; i < 3; i++) for (void (^w)(void) in work[i]) w(); }
+  @finally { TRRegionUpdateEnd(); }
+}
+
+/* view: a pixel of it is marked, so that a draw of its window in this
+   turn gets to its box, which takes the changes up first. */
+void TRBindingSoon(NSView *view, TRTurnPhase phase, void (^work)(void))
+{
+  if ([view window] != nil) [view setNeedsDisplayInRect: NSMakeRect(0, 0, 1, 1)];
+  if (gTurn[phase] == nil) gTurn[phase] = [NSMutableArray array];
+  [gTurn[phase] addObject: [work copy]];
+  if (gTurnSet) return;
+  gTurnSet = YES;
+  dispatch_async(dispatch_get_main_queue(), ^{ TRBindingFlush(); });
+}
+
+@interface TRSoonMark : NSObject
+{
+@public
+  __weak id context;
+}
+@end
+@implementation TRSoonMark
+@end
+
+/* Runs update for v at the end of the turn, once however often it's
+   asked for, unless v or the data context has gone by then. The mark in
+   its spec says it's coming; taking the mark away calls it off (a view
+   bound to another item). */
+static void TRViewSoon(NSView *v, id context, NSString *key, TRTurnPhase phase, void (*update)(NSView *, id))
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  if (context == nil) return;
+  TRSoonMark *mark = spec[key];
+  if (mark != nil && mark->context == context) return;
+  spec[key] = mark = [TRSoonMark new];
+  mark->context = context;
+  __weak NSView *weakView = v;
+  TRBindingSoon(v, phase, ^{
+    NSView *view = weakView;
+    if (view == nil) return;
+    NSMutableDictionary *sp = objc_getAssociatedObject(view, &kTRBindingSpecKey);
+    if (sp[key] != mark) return;
+    [sp removeObjectForKey: key];
+    id ctx = mark->context;
+    if (ctx != nil) update(view, ctx);
+  });
+}
+
+static NSArray *TRClassesNow(NSArray *list, id context)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSArray *p in list)
+    [out addObject: @[ p[0], @(TRBindingTruthy(TRCurrentValue(context, p[1])) != [p[2] boolValue]) ]];
+  return out;
+}
+
+static void TRUpdateClasses(NSView *v, id context)
+{
+  NSDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  BOOL changed = NO;
+  if (!TRSetClasses(v, TRClassesNow(spec[@"bind-class"], context), &changed) || !changed) return;
+  TRRestyleBegin();
+  TRRestyleLater(v, TRRestyleAll, nil);
+  TRRestyleEnd();
+}
+
+/* The state goes on the node that styles the view: its box's node for
+   it, or its own as a root (a row). */
+static void TRSetBoundState(NSView *v, NSString *name, BOOL on)
+{
+  NSView *sup = [v superview];
+  TRBoxView *box = nil;
+  TRNode *n = nil;
+  if ([sup isKindOfClass: [TRBoxView class]])
+    {
+      box = (TRBoxView *)sup;
+      n = [box nodeForSubview: v];
+    }
+  if (n == nil && [v isKindOfClass: [TRBoxView class]])
+    {
+      box = (TRBoxView *)v;
+      n = [box node];
+    }
+  if (n == nil || [n hasTrellisState: name] == on) return;
+  [n setTrellisState: name active: on];
+  [box setNeedsTrellisLayout];
+  [v setNeedsDisplay: YES];
+}
+
+/* Applies a truth value now and, observing, whenever it changes. The
+   value is read when it is applied, on the main thread. */
+static void TRBindFlag(NSView *v, id context, NSString *path, BOOL negate, BOOL observe, void (^set)(NSView *, BOOL))
+{
+  set(v, TRBindingTruthy(TRCurrentValue(context, path)) != negate);
+  if (!observe) return;
+  __weak id weakContext = context;
+  TRObserve(v, context, path, ^(NSView *view) {
+    set(view, TRBindingTruthy(TRCurrentValue(weakContext, path)) != negate);
+  });
+}
+
+/* ---- bind-var= (0.15) ---- */
+
+NSDictionary *TRBindingVars(NSView *view)
+{
+  return ((NSDictionary *)objc_getAssociatedObject(view, &kTRBindingSpecKey))[@"vars"];
+}
+
+static void TRVarTell(NSString *path, NSString *what)
+{
+  static NSMutableSet *told;
+  if (told == nil) told = [NSMutableSet set];
+  if ([told containsObject: path]) return;
+  [told addObject: path];
+  NSLog(@"Trellis: bind-var=: %@ (from %@); not used", what, path);
+}
+
+/* A model's value as a property's: a string, a number in plain digits or
+   a colour. Data reaches nothing else: no other token, file or
+   declaration. */
+static NSString *TRVarText(id v, NSString *path)
+{
+  if (v == nil || v == [NSNull null]) return nil;
+  if ([v isKindOfClass: [NSNumber class]])
+    {
+      double d = [v doubleValue];
+      if (!isfinite(d)) return nil;
+      NSString *s = [NSString stringWithFormat: @"%.6f", d];
+      while ([s hasSuffix: @"0"]) s = [s substringToIndex: [s length] - 1];
+      if ([s hasSuffix: @"."]) s = [s substringToIndex: [s length] - 1];
+      return [s isEqualToString: @"-0"] ? @"0" : s;
+    }
+  if ([v isKindOfClass: [NSColor class]])
+    {
+      NSColor *c = [v colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      if (c != nil)
+        return [NSString stringWithFormat: @"rgba(%d, %d, %d, %.3f)", (int)lround([c redComponent] * 255),
+                         (int)lround([c greenComponent] * 255), (int)lround([c blueComponent] * 255), [c alphaComponent]];
+    }
+  if (![v isKindOfClass: [NSString class]])
+    {
+      TRVarTell(path, [NSString stringWithFormat: @"a %@ isn't a string, a number or a colour", NSStringFromClass([v class])]);
+      return nil;
+    }
+  NSString *s = [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  NSString *low = [s lowercaseString];
+  for (NSString *bad in @[ @";", @"{", @"}", @"/*", @"\\", @"url(", @"var(", @"calc(", @"expression" ])
+    if ([low rangeOfString: bad].location != NSNotFound)
+      {
+        TRVarTell(path, [NSString stringWithFormat: @"a value can't have \"%@\"", bad]);
+        return nil;
+      }
+  return [s length] ? s : nil;
+}
+
+static NSDictionary *TRVarsNow(NSArray *list, id context)
+{
+  NSMutableDictionary *now = [NSMutableDictionary dictionary];
+  for (NSArray *p in list)
+    {
+      NSString *s = TRVarText(TRCurrentValue(context, p[1]), p[1]);
+      if (s) now[p[0]] = s;
+    }
+  return now;
+}
+
+/* One of a view's values doesn't parse where a rule uses it (or one of
+   another view restyled with it): tries them one by one. */
+static void TRSortOutVars(NSView *v)
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  NSDictionary *now = spec[@"vars-asked"];
+  NSMutableDictionary *good = [NSMutableDictionary dictionary];
+  for (NSArray *p in spec[@"bind-var"])
+    {
+      NSString *s = now[p[0]];
+      if (s == nil) continue;
+      good[p[0]] = s;
+      spec[@"vars"] = [good copy];
+      NSError *err = nil;
+      if (TRRestyleForVars(v, &err)) continue;
+      TRVarTell(p[1], [NSString stringWithFormat: @"%@: %@", p[0], [err localizedDescription]]);
+      [good removeObjectForKey: p[0]];
+    }
+  spec[@"vars"] = good;
+  NSError *err = nil;
+  if (!TRRestyleForVars(v, &err)) NSLog(@"Trellis: restyling for bind-var=: %@", [err localizedDescription]);
+}
+
+/* Reads a view's values and restyles it if they changed. */
+static void TRUpdateVars(NSView *v, id context)
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  NSDictionary *now = TRVarsNow(spec[@"bind-var"], context);
+  /* Compared with what was asked for, so a bad value is tried once; at
+     first with what it was built with. */
+  NSDictionary *was = spec[@"vars-asked"] ?: TRVarsBuiltWith(v);
+  BOOL same = [now isEqual: was ?: @{}] && !(gTRPrimeFailed && spec[@"vars-asked"] == nil);
+  spec[@"vars-asked"] = now;
+  if (same)
+    {
+      if (spec[@"vars"] == nil) spec[@"vars"] = now;
+      return;
+    }
+  spec[@"vars"] = now;
+  TRVarsAreNow(v);
+  __weak NSView *weakView = v;
+  TRRestyleBegin();
+  TRRestyleLater(v, TRRestyleVars, ^{ NSView *view = weakView; if (view) TRSortOutVars(view); });
+  TRRestyleEnd();
+}
+
+void TRBindingPrime(NSArray *elements, TRMarkupDocument *doc, id context)
+{
+  for (TRMarkupElement *e in elements)
+    {
+      NSString *cls = e.attributes[@"bind-class"], *vars = e.attributes[@"bind-var"];
+      /* Not a row's, and an <if>'s when that's built. */
+      if ([e.name isEqualToString: @"template"] || TRIsRegionName(e.name)) continue;
+      TRBindingPrime(e.children, doc, context);
+      if (cls == nil && vars == nil) continue;
+      /* A bad list is the loader's to report. */
+      NSArray *list = cls ? TRParseBindingList(cls, TRBindingNamesClasses, NULL) : nil;
+      if (list)
+        {
+          NSMutableArray *now = [[e classes] mutableCopy] ?: [NSMutableArray array];
+          for (NSArray *c in TRClassesNow(list, context))
+            {
+              if ([c[1] boolValue] && ![now containsObject: c[0]]) [now addObject: c[0]];
+              else if (![c[1] boolValue]) [now removeObject: c[0]];
+            }
+          if (![now isEqualToArray: [e classes] ?: @[]])
+            {
+              [e tr_setClassAttribute: [now count] ? [now componentsJoinedByString: @" "] : nil];
+              [doc tr_forgetCachedStyles];
+              [doc tr_compiledStylesChanged];
+            }
+        }
+      list = vars ? TRParseBindingList(vars, TRBindingNamesProperties, NULL) : nil;
+      if (list)
+        {
+          NSDictionary *now = TRVarsNow(list, context);
+          if ([now isEqual: [doc tr_boundPropertiesForElement: e] ?: @{}]) continue;
+          [doc tr_setBoundProperties: now forElement: e];
+          [doc tr_compiledStylesChanged];
+        }
+    }
+}
+
+static void TRApplyVars(NSView *v, NSDictionary *spec, id context, BOOL observe)
+{
+  if (spec[@"bind-var"] == nil) return;
+  [(NSMutableDictionary *)spec removeObjectForKey: @"vars-pending"];
+  TRUpdateVars(v, context);
+  if (!observe) return;
+  __weak id weakContext = context;
+  for (NSArray *p in spec[@"bind-var"])
+    TRObserve(v, context, p[1], ^(NSView *view) {
+      id c = weakContext;
+      if (c) TRViewSoon(view, c, @"vars-pending", TRTurnVars, TRUpdateVars);
+    });
+}
+
+static void TRApplyFlags(NSView *v, NSDictionary *spec, id context, BOOL observe)
+{
+  if (spec[@"bind-class"])
+    {
+      [(NSMutableDictionary *)spec removeObjectForKey: @"classes-pending"];
+      TRUpdateClasses(v, context);
+      __weak id weakContext = context;
+      if (observe)
+        for (NSArray *p in spec[@"bind-class"])
+          TRObserve(v, context, p[1], ^(NSView *view) {
+            TRViewSoon(view, weakContext, @"classes-pending", TRTurnClasses, TRUpdateClasses);
+          });
+    }
+  for (NSArray *p in spec[@"bind-state"])
+    {
+      NSString *name = p[0];
+      TRBindFlag(v, context, p[1], [p[2] boolValue], observe, ^(NSView *view, BOOL on) { TRSetBoundState(view, name, on); });
+    }
+  NSString *en = spec[@"bind-enabled"];
+  if (en)
+    {
+      BOOL negate = [en hasPrefix: @"!"];
+      TRBindFlag(v, context, negate ? [en substringFromIndex: 1] : en, negate, observe,
+                 ^(NSView *view, BOOL on) { TRSetBoundEnabled(view, on); });
+    }
+}
+
+/* ---- Two ways: bind-value= (0.15) ---- */
+
+NSView *TREntryRowAround(NSView *view);   /* TRLoader.m */
+@interface NSView (TREntryRowMessage)
+- (void)tr_setEntryRowInvalid:(NSString *)message;
+- (NSString *)tr_entryRowInvalid;
+@end
+
+/* One control's side of bind-value=: reads the control, writes the model
+   and shows the model's value. In the control's binding spec under
+   "writer". Text controls are heard through their own notifications, so
+   an app's delegate stays; the others through their action, which goes
+   on to where it went once the model has the value. */
+@interface TRValueWriter : NSObject
+{
+@public
+  __weak NSView *view;
+  __weak id context;
+  NSString *path;
+  NSArray *values;          /* segments: each one's value */
+  NSDictionary *byTitle;    /* a pop-up: title -> value, where they differ */
+  NSString *radioValue;
+  __weak id nextTarget;
+  SEL nextAction;
+  id seen;                  /* what the control held when last written or shown */
+  BOOL writing;             /* the model is being set: its KVO is our echo */
+  BOOL applying;            /* the control is being set: its notifications are ours */
+  BOOL refused;
+  NSString *rowMessage;     /* the entry row's before a refusal */
+}
+@end
+
+static BOOL TRIsText(NSView *v) { return [v isKindOfClass: [NSTextField class]] || [v isKindOfClass: [NSTextView class]]; }
+
+static BOOL TRButtonIsOn(NSButton *b)
+{
+#ifdef GNUSTEP
+  return [[[b cell] objectValue] integerValue] == NSControlStateValueOn;   /* see TRToggleButton.m */
+#else
+  return [b state] == NSControlStateValueOn;
+#endif
+}
+
+static NSString *TRPlainText(id v)
+{
+  if (v == nil || v == [NSNull null]) return @"";
+  return [v isKindOfClass: [NSAttributedString class]] ? [v string] : [v description];
+}
+
+static BOOL TRSameValue(id a, id b)
+{
+  if (a == [NSNull null]) a = nil;
+  if (b == [NSNull null]) b = nil;
+  return a == b || [a isEqual: b] || (a && b && [[a description] isEqualToString: [b description]]);
+}
+
+@implementation TRValueWriter
+
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver: self]; }
+
+/* The control's value; nil for a radio button that's off (nothing to say). */
+- (id)controlValue
+{
+  NSView *v = view;
+  if ([v isKindOfClass: [NSTextView class]]) return [[(NSTextView *)v string] copy];
+  if ([v isKindOfClass: [NSTextField class]])
+    {
+      NSText *ed = [(NSTextField *)v currentEditor];
+      return [(ed ? [ed string] : [(NSTextField *)v stringValue]) copy];
+    }
+  if ([v isKindOfClass: [TRTokenField class]]) return [[(TRTokenField *)v tokens] copy];
+  if ([v isKindOfClass: [TRSwitch class]]) return @([(TRSwitch *)v isOn]);
+  if ([v isKindOfClass: [NSPopUpButton class]])
+    {
+      NSString *t = [(NSPopUpButton *)v titleOfSelectedItem];
+      return t ? (byTitle[t] ?: t) : nil;
+    }
+  if ([v isKindOfClass: [NSSegmentedControl class]])
+    {
+      NSSegmentedControl *sc = (NSSegmentedControl *)v;
+      NSMutableArray *on = [NSMutableArray array];
+      for (NSInteger i = 0; i < [sc segmentCount]; i++)
+        if ([sc isSelectedForSegment: i]) [on addObject: i < (NSInteger)[values count] ? values[i] : ([sc labelForSegment: i] ?: @"")];
+      return [[sc cell] trackingMode] == NSSegmentSwitchTrackingSelectAny ? on : [on firstObject];
+    }
+  if ([v isKindOfClass: [NSSlider class]]) return @([(NSSlider *)v doubleValue]);
+  if ([v isKindOfClass: [NSButton class]])
+    {
+      BOOL on = TRButtonIsOn((NSButton *)v);
+      return radioValue ? (on ? radioValue : nil) : @(on);
+    }
+  return nil;
+}
+
+- (void)setControlValue:(id)value
+{
+  NSView *v = view;
+  if (value == [NSNull null]) value = nil;
+  if ([v isKindOfClass: [NSTextField class]])
+    {
+      NSString *s = TRPlainText(value);
+      NSText *ed = [(NSTextField *)v currentEditor];
+      if ([[self controlValue] isEqual: s]) return;
+      if (ed)
+        {
+          /* Being typed in: its editor, so it keeps the keyboard. */
+          [ed setString: s];
+          [ed setSelectedRange: NSMakeRange([s length], 0)];
+        }
+      else [(NSTextField *)v setStringValue: s];
+      TRInvalidate(v);
+    }
+  else if ([v isKindOfClass: [NSPopUpButton class]])
+    {
+      NSPopUpButton *p = (NSPopUpButton *)v;
+      NSInteger pick = -1;
+      for (NSInteger i = 0; value != nil && pick < 0 && i < [p numberOfItems]; i++)
+        {
+          NSString *t = [p itemTitleAtIndex: i];
+          if (TRSameValue(byTitle[t] ?: t, value)) pick = i;
+        }
+      if ([p indexOfSelectedItem] != pick) [p selectItemAtIndex: pick];
+    }
+  else if ([v isKindOfClass: [NSSegmentedControl class]])
+    {
+      NSSegmentedControl *sc = (NSSegmentedControl *)v;
+      NSArray *want = [value isKindOfClass: [NSArray class]] ? value : (value ? @[ value ] : @[]);
+      NSMutableIndexSet *on = [NSMutableIndexSet indexSet];
+      for (NSInteger i = 0; i < [sc segmentCount]; i++)
+        for (id w in want)
+          if (TRSameValue(i < (NSInteger)[values count] ? values[i] : [sc labelForSegment: i], w)) [on addIndex: i];
+      /* Off first: on a pick-one control a later NO clears the pick. */
+      for (NSInteger i = 0; i < [sc segmentCount]; i++)
+        if (![on containsIndex: i] && [sc isSelectedForSegment: i]) [sc setSelected: NO forSegment: i];
+      for (NSInteger i = 0; i < [sc segmentCount]; i++)
+        if ([on containsIndex: i] && ![sc isSelectedForSegment: i])
+          {
+            if ([[sc cell] trackingMode] == NSSegmentSwitchTrackingSelectOne) { [sc setSelectedSegment: i]; break; }
+            [sc setSelected: YES forSegment: i];
+          }
+    }
+  else if (radioValue)
+    [(NSButton *)v setState: TRSameValue(radioValue, value) ? NSControlStateValueOn : NSControlStateValueOff];
+  else if ([v isKindOfClass: [NSButton class]])
+    [(NSButton *)v setState: TRBindingTruthy(value) ? NSControlStateValueOn : NSControlStateValueOff];
+  else TRSetContent(v, value, nil, nil);
+}
+
+- (void)showModel
+{
+  applying = YES;
+  [self setControlValue: TRCurrentValue(context, path)];
+  applying = NO;
+  seen = [self controlValue];
+  [self setRefused: NO error: nil];
+}
+
+/* A value the model refused: the control's "invalid" state, and an
+   <entry-row>'s error look with the reason. */
+- (void)setRefused:(BOOL)no error:(NSError *)error
+{
+  NSView *v = view;
+  if (v == nil || (!no && !refused)) return;
+  NSView *row = TREntryRowAround(v);
+  if (no && !refused) rowMessage = [[row tr_entryRowInvalid] copy];
+  refused = no;
+  TRSetBoundState(v, @"invalid", no);
+  if (row) [row tr_setEntryRowInvalid: no ? ([error localizedDescription] ?: @"") : rowMessage];
+  if (!no) rowMessage = nil;
+}
+
+- (void)write
+{
+  id value = [self controlValue], target = nil, fixed = nil;
+  NSString *tp = nil;
+  BOOL isFixed = NO;
+  seen = value;
+  if (value == nil && radioValue) return;
+  TRResolve(context, path, &target, &tp, &fixed, &isFixed);
+  if (isFixed || target == nil) return;
+  id now = TRKeyPathValue(target, tp);
+  /* A field on a number, tokens on a string: the model's kind of value. */
+  if ([now isKindOfClass: [NSNumber class]] && [value isKindOfClass: [NSString class]])
+    {
+      NSScanner *sc = [NSScanner scannerWithString: value];
+      double d;
+      if (![sc scanDouble: &d] || ![sc isAtEnd])
+        {
+          [self setRefused: YES error: [NSError errorWithDomain: @"TRBinding" code: 1 userInfo:
+            @{NSLocalizedDescriptionKey: @"Enter a number"}]];
+          return;
+        }
+      value = d == floor(d) && fabs(d) < 1e15 ? @((long long)d) : @(d);
+    }
+  else if ([now isKindOfClass: [NSString class]] && [value isKindOfClass: [NSArray class]])
+    value = [value componentsJoinedByString: @", "];
+  NSError *err = nil;
+  BOOL ok = NO;
+  writing = YES;
+  @try
+    {
+      id v = value;
+      ok = [target validateValue: &v forKeyPath: tp error: &err];
+      if (ok && !(v == now || [v isEqual: now])) [target setValue: v forKeyPath: tp];
+    }
+  @catch (NSException *x)
+    {
+      static NSMutableSet *told;
+      if (told == nil) told = [NSMutableSet set];
+      if (![told containsObject: path]) NSLog(@"Trellis: bind-value=\"%@\": %@", path, [x reason]);
+      [told addObject: path];
+      writing = NO;
+      return;
+    }
+  writing = NO;
+  [self setRefused: !ok error: err];
+  /* What the model made of it: a slider's step, say. Text waits for the
+     end of editing, or a trimmed space couldn't be typed. */
+  if (ok && !TRIsText(view)) [self showModel];
+  if (radioValue)
+    for (NSView *s in [[view superview] subviews])
+      {
+        /* The group's others, in a list row (no KVO there), and another
+           group's, which AppKit turns off with the same action. */
+        TRValueWriter *w = s == view ? nil : ((NSDictionary *)objc_getAssociatedObject(s, &kTRBindingSpecKey))[@"writer"];
+        if (w != nil && w->radioValue) [w showModel];
+      }
+}
+
+- (void)textChanged:(NSNotification *)n { (void)n; if (!applying) [self write]; }
+
+- (void)textEnded:(NSNotification *)n
+{
+  (void)n;
+  if (applying) return;
+  if (!TRSameValue([self controlValue], seen)) [self write];
+  if (!refused) [self performSelector: @selector(showAfterEditing) withObject: nil afterDelay: 0];
+}
+
+/* Once the editor has gone, what the model kept. */
+- (void)showAfterEditing
+{
+  if (view != nil && !refused && !([view isKindOfClass: [NSTextField class]] && [(NSTextField *)view currentEditor]))
+    [self showModel];
+}
+
+- (void)acted:(id)sender
+{
+  if (!applying) [self write];
+  if (nextAction) [NSApp sendAction: nextAction to: nextTarget from: sender];
+}
+
+- (void)listen
+{
+  NSView *v = view;
+  NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+  if ([v isKindOfClass: [NSTextView class]])
+    {
+      [nc addObserver: self selector: @selector(textChanged:) name: NSTextDidChangeNotification object: v];
+      [nc addObserver: self selector: @selector(textEnded:) name: NSTextDidEndEditingNotification object: v];
+      return;
+    }
+  if ([v isKindOfClass: [NSTextField class]])
+    {
+      [nc addObserver: self selector: @selector(textChanged:) name: NSControlTextDidChangeNotification object: v];
+      [nc addObserver: self selector: @selector(textEnded:) name: NSControlTextDidEndEditingNotification object: v];
+      if (![v isKindOfClass: [NSSearchField class]]) return;   /* its clear button only sends the action */
+    }
+  nextTarget = [(NSControl *)v target];
+  nextAction = [(NSControl *)v action];
+  [(NSControl *)v setTarget: self];
+  [(NSControl *)v setAction: @selector(acted:)];
+}
+@end
+
+static void TRBindValue(NSView *v, NSDictionary *spec, id context, BOOL observe)
+{
+  TRValueWriter *w = spec[@"writer"];
+  if (w == nil)
+    {
+      w = [TRValueWriter new];
+      w->view = v;
+      w->path = spec[@"bind-value"];
+      w->values = spec[@"values"];
+      w->byTitle = spec[@"by-title"];
+      w->radioValue = spec[@"radio-value"];
+      ((NSMutableDictionary *)spec)[@"writer"] = w;
+      [w listen];
+    }
+  w->context = context;
+  [w showModel];
+  if (!observe) return;
+  __weak TRValueWriter *weakWriter = w;
+  TRObserve(v, context, w->path, ^(NSView *view) {
+    TRValueWriter *s = weakWriter;
+    (void)view;
+    if (s && !s->writing) [s showModel];
+  });
+}
+
+BOOL TRBindingPathIsFixed(id context, NSString *path)
+{
+  id target = nil, fixed = nil;
+  NSString *tp = nil;
+  BOOL isFixed = NO;
+  TRResolve(context, path, &target, &tp, &fixed, &isFixed);
+  return isFixed;
+}
+
 /* ---- Activation ---- */
 
 static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegistry *registry, BOOL observe, id owner)
 {
+  TRApplyFlags(v, spec, context, observe);
+  TRApplyVars(v, spec, context, observe);
+  [(TRSlotList *)spec[@"slots"] bindTo: context observe: observe];
+  if (spec[@"bind-value"])
+    {
+      TRBindValue(v, spec, context, observe);
+      if (spec[@"bind-hidden"] == nil) return;
+    }
   if (spec[@"items"] && [v isKindOfClass: [TRPopover class]])
     {
       TRPopover *pop = (TRPopover *)v;
@@ -399,21 +1314,41 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
     }
 }
 
-void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner)
+void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner, BOOL observe)
 {
   if (context == nil) return;
-  for (NSView *v in views)
+  TRRegionUpdateBegin();
+  @try
     {
-      NSDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
-      if (spec) TRApplySpec(v, spec, context, registry, YES, owner);
+      for (NSView *v in views)
+        {
+          NSDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+          if (spec) TRApplySpec(v, spec, context, registry, observe, owner);
+        }
     }
+  @finally { TRRegionUpdateEnd(); }
 }
 
-void TRBindingApplyOnce(NSView *root, id context, TRElementRegistry *registry)
+static void TRApplyOnceIn(NSView *root, id context, TRElementRegistry *registry)
 {
   NSDictionary *spec = objc_getAssociatedObject(root, &kTRBindingSpecKey);
-  if (spec) TRApplySpec(root, spec, context, registry, NO, nil);
-  for (NSView *c in [root subviews]) TRBindingApplyOnce(c, context, registry);
+  /* A component's bindings are to its props, states and provided object:
+     they were given an item's values of the same name. Its slots' content
+     is the row's. */
+  if (spec && spec[@"component"] == nil) TRApplySpec(root, spec, context, registry, NO, nil);
+  [TRStateOfUse(root) tr_startFor: context];
+  /* What an <if> or <each> built has been bound by it. */
+  NSArray *built = [TRBindingSlots(root) builtViews];
+  for (NSView *c in [[root subviews] copy])
+    if (built == nil || [built indexOfObjectIdenticalTo: c] == NSNotFound) TRApplyOnceIn(c, context, registry);
   if ([root isKindOfClass: [NSScrollView class]] && [(NSScrollView *)root documentView])
-    TRBindingApplyOnce([(NSScrollView *)root documentView], context, registry);
+    TRApplyOnceIn([(NSScrollView *)root documentView], context, registry);
+}
+
+/* A row filled for an item: styled once, whatever changed in it. */
+void TRBindingApplyOnce(NSView *root, id context, TRElementRegistry *registry)
+{
+  TRRegionUpdateBegin();
+  @try { TRApplyOnceIn(root, context, registry); }
+  @finally { TRRegionUpdateEnd(); }
 }

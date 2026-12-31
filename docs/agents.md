@@ -309,6 +309,51 @@ font has one (nothing otherwise); in runs it slants if there is none.
   When the app rebuilds a box's children (new views), a child with the
   same `data-key="..."` as one it replaced glides from where that one was
   (since 0.13); others just appear.
+- **Transitions: `transition`** (since 0.16), as in CSS:
+
+  ```css
+  .card { background: Canvas; transition: background-color 150ms, width 200ms ease-out; }
+  .card:hover { background: -tr-hover-fill; }
+  ```
+
+  - Painted from one value to the next: `background-color` (or
+    `background`), `color`, `border-color` and its sides, `outline-color`,
+    `opacity`, `border-radius` and its corners. It doesn't matter what
+    changed the style: a class, `:hover`, `:state()`, a container query, code.
+  - `width`, `height`, their `min-` and `max-`, `margin`, `padding`,
+    `border-width`, `gap`, `flex-basis`, `inset` and the like: the box glides
+    to its new frame, with what moves beside it. **Unlike a browser,** its
+    content is laid out once, at the final size, not at every step.
+  - Curves: `ease` (when none is named), `linear`, `ease-in`, `ease-out`,
+    `ease-in-out`, `cubic-bezier()`. A second time is the delay. `all` works.
+  - Turned back halfway (the pointer leaves), it starts from where it is and
+    takes only as long as it had come.
+  - **`@starting-style`:** where a view starts from when it comes (an `<if>`,
+    an `<each>`'s new item, `-addSubview:`) or is shown again, with all
+    that's in it:
+
+    ```css
+    .toast { opacity: 1; transition: opacity 200ms; }
+    @starting-style { .toast { opacity: 0; } }
+    ```
+
+    At the top level of a stylesheet or in a `@container`. Unlike a
+    browser's: not when a window opens; colours, opacity and radii only
+    (its place is there at once); and it counts over the element's own rules
+    whatever their selectors. A view that goes is gone at once.
+  - Otherwise nothing moves at the first layout, when a view is shown, in a
+    `<virtual>`'s row filled for another item (a reload with keys goes over
+    for the same item), under reduced motion, and,
+    for glides, while the window is resized.
+  - Put `color`'s on the element with the text: a label that inherits its
+    colour changes at once.
+  - With `-tr-layout-transition` in the same place, a glide `transition` asks
+    for uses `transition`'s time and curve. `-tr-layout-transition` is for
+    layouts that change without a style of their own changing (an item added,
+    a text that grew).
+  - On GNUstep a box's `opacity` is a veil in the colour behind it, so a fade
+    over a picture isn't exact.
+  - Lint: `transition` for a property with no values between.
 - **Colours: use system colours,** so the UI follows Light/Dark on macOS
   and the GNUstep theme (Adwaita light or dark, Gumdrop). Use `Canvas` with
   `CanvasText` for a content background and its text,
@@ -352,7 +397,10 @@ font has one (nothing otherwise); in runs it slants if there is none.
   still counts) and are matched when the screen loads, so views added
   later through the API don't re-match. In a `<template>` they match the
   template once, not each `<virtual>` row (lint: `template-structural`).
-  **Not supported:** `:hover` and other state pseudo-classes, attribute
+  At the end of a selector only: `:hover` and `:active` (since 0.14), and
+  `:state(name)` (since 0.15), a state `bind-state=` sets (section 5).
+  Like `@container` rules, these apply over `style=`.
+  **Not supported:** `:focus` and other state pseudo-classes, attribute
   selectors, `+`, `~`, and `!important` ordering.
 - **Container queries:**
   `@container (min-width: 560px) { ... }` and `(max-width: ...)`. The
@@ -542,6 +590,202 @@ it a row. Lint reports this as `stretched`.
     Escape clears; a double click or Return sends `action=` with the
     row's key as `[sender tr_actionArgument]`. `selection="none"` for a
     read-only table (multiple selection comes later).
+
+- **State from the model: `bind-class=`, `bind-state=`, `bind-enabled=`**
+  (since 0.15; any element). Load with `TRLoadOptions.dataContext` and
+  change the model; don't restyle or disable views from code.
+
+  ```xml
+  <column bind-enabled="!sending">
+    <row class="msg" bind-state="picked: isPicked; late: job.isLate">
+      <label bind="subject"/>
+    </row>
+    <button bind-enabled="canSend" action="send:">Send</button>
+  </column>
+  <style>
+    .msg:state(picked) { background-color: var(--tr-state-accent-tint); }
+  </style>
+  ```
+
+  - `name: key.path` entries separated by `;`, with `!key.path` for "while
+    false". True is as for `bind-hidden=`: yes, a nonzero number, a
+    non-empty string or collection. A missing key is false.
+  - Prefer `bind-state=` with `:state(name)`: it's cheaper than a class and
+    works in `<virtual>` rows. Names are lower case; `hover`, `pressed`,
+    `focus-within` and `checked` are Trellis's own. A state styles its own
+    element, not what's inside it (`.a:state(x) .b` isn't supported).
+  - `bind-class=` turns a class on and off, so descendant rules
+    (`.wide .inner`) follow. Each copy of a `<template>` has its own.
+    Inside a component it's a load error: every use shares its classes.
+  - `bind-enabled="path"` enables a control, or every control in a
+    container. A control is on only when every binding around it agrees;
+    one that `disabled="yes"` or the app turned off stays off.
+  - Changes in one turn of the run loop make one layout. `bind-class=`,
+    `bind-var=`, `<if>` and `<each>` are taken up together at the end of
+    the turn, or sooner if a layout or a draw comes first; the others at
+    once. Code that needs the new views or classes right after changing the
+    model calls `[TRLoader applyPendingBindings]`. A change made on another
+    thread is applied on the main thread.
+  - `[TRLoader loadFile:owner:options:error:]` keeps the bindings through
+    hot reload.
+  - Lint: `binding` (an entry that doesn't parse), `state-unset` (a
+    `:state(name)` no `bind-state=` in the document sets).
+
+- **Forms: `bind-value="key.path"`, both ways** (since 0.15). The control
+  shows the data context's value and writes the user's changes back.
+  `bind=` stays one-way (for labels, and fields only shown). Load with
+  `TRLoadOptions.dataContext`; no outlets or delegate needed.
+
+  ```xml
+  <column>
+    <entry-row label="Subject"><field bind-value="draft.subject"/></entry-row>
+    <checkbox title="Urgent" bind-value="draft.urgent"/>
+    <popup a11y-label="Colour" bind-value="draft.colour"><item value="r">Red</item><item value="g">Green</item></popup>
+    <button bind-enabled="draft.subject" action="send:">Send</button>
+  </column>
+  ```
+
+  | Element | Writes | When |
+  |---|---|---|
+  | `<field>`, `<textarea>` | a string; a number if the model's value is one now | each change while typing |
+  | `<tokens>` | an array of strings (joined with ", " if the model's value is a string) | a token comes or goes |
+  | `<checkbox>`, `<switch>`, `<switch-row>`, `<button checked=>` | a BOOL (NSNumber) | the click |
+  | `<radio>` | its `value=`, else its title; give the group one path | turned on |
+  | `<slider>` | a double | its action |
+  | `<popup>`, `<segmented>`, `<view-switcher>` | the item's `value=`, else its title | the choice |
+  | `<segmented tracking="any">` | an array of those | each click |
+
+  - The control's `action=` is sent after the write, so it reads the new
+    value from the model. Name it in the markup: code that sets the
+    control's target or action later takes the writes' place. The field's
+    delegate is the app's.
+  - A value is checked first with KVC validation
+    (`-validateSubject:error:`), which may also replace it. A refused one
+    isn't written: the control matches `:state(invalid)`, an `<entry-row>`
+    around it shows the error's description, and the next good value
+    clears both. So does a letter typed in a number's field.
+  - What the model makes of a value (trimmed, rounded) shows at once in
+    other controls, and in text when editing ends.
+  - A `<virtual>`'s row writes to its own item. Scrolling writes nothing.
+  - Not for a component's props (nothing can write those), `!path`, or
+    with `format=`: load errors, and lint's `binding`.
+- **Values for the stylesheet: `bind-var="--name: key.path; ..."`** (since
+  0.15; any element, `<virtual>` rows too). It sets custom properties from
+  the data context, for `var(--name)` in the element's styles and its
+  content's. Use it for amounts and colours that come from data, in place
+  of `-setStyleDeclarations:` from code.
+
+  ```xml
+  <row class="track" bind-var="--fill: job.percent; --tint: job.colour">
+    <row class="bar"/>
+  </row>
+  <style>
+    .track { --fill: 0; }
+    .bar { width: calc(var(--fill) * 1%); height: 6px; background-color: var(--tint, #3584e4); }
+  </style>
+  ```
+
+  - A number goes in as plain digits: the unit is the stylesheet's
+    (`calc(var(--fill) * 1%)`). A string goes in as it is (`12px`,
+    `#ff0000`), an NSColor as a CSS colour.
+  - nil, or a missing key, gives the stylesheet's own value back, so
+    declare a default or give `var()` a fallback; the parser asks for one.
+  - A string with `;`, `{`, `}`, `/*`, a backslash, `url(`, `var(`,
+    `calc(` or `expression` isn't used, nor is a value that doesn't parse
+    where a rule uses it: each key path is logged once.
+  - Changes in one turn of the run loop restyle once, at its end. Only
+    views whose rules have a `var()` are styled again; those lose what
+    `-setStyleDeclarations:forSubview:` set on them.
+  - Not inside a component (a load error): bind it on the element around.
+    A component's own rules don't see the page's properties.
+  - For yes or no, use `bind-state=`: it's cheaper.
+  - Lint: `binding`, and `var-unused` (no style here has `var(--name)`).
+
+- **Parts that come and go: `<if>`, `<else>`, `<each>`** (since 0.15).
+  Load with `TRLoadOptions.dataContext`; don't add and remove subviews
+  from code for this.
+
+  ```xml
+  <column class="mails">
+    <if test="error"><label class="error" bind="error"/></if>
+    <else><label>Up to date</label></else>
+    <each items="drafts" key="ident">
+      <row class="draft"><label bind="subject"/><field bind-value="note" placeholder="Note"/></row>
+    </each>
+  </column>
+  ```
+
+  - They have no view or box: what's inside is laid out directly in the
+    box around them (its gap, flex and grid), and selectors see through
+    them: `.mails > .draft`. `:first-child` and `:nth-child()` count the
+    views that are there now. They take no `class=`, `id=` or `style=`.
+  - `test=` is a key path or `!path`, true as for `bind-hidden=`.
+    `<else>` comes right after its `<if>` (a comment may come between).
+  - An `<if>`'s content is built when it's first needed and let go when
+    it isn't, with any text typed in it. To hide something and keep it,
+    use `bind-hidden=`. Outlets inside are set when it's built and set to
+    nil when it goes: expect nil. If the keyboard was in it, it goes to
+    the next key view.
+  - `<each>` has one copy of its content per item, whose bindings read the
+    item and follow it. `key=` names what tells items apart: a copy whose
+    key stays keeps its views, typed text and the keyboard, even when the
+    model hands over new objects or another order. Without `key=`, the
+    same object is the same item. Give every item its own key. Ids inside
+    aren't outlets: use bindings.
+  - Changes in one turn of the run loop make one update and one layout.
+    Change a list by setting it (or through `-mutableArrayValueForKey:`):
+    KVO doesn't see an array changed in place.
+  - They go directly in `<column>`, `<row>`, `<box>`, `<scroll>`,
+    `<popover>`, `<preview>` or each other, and work in a component and in
+    a `<virtual>`'s rows. Not as a component's own children (put a
+    `<column>` around), and not around `<item>`s.
+  - `<each>` builds a view for every item: for more than about a hundred,
+    use `<virtual>`.
+  - In a stylesheet with positional rules (`:first-child`), a change styles
+    the box's children again: they lose what
+    `-setStyleDeclarations:forSubview:` set on them.
+  - An error in the content (an unknown element, say) shows when it's
+    first built, in the log. Lint finds most of them: run it. Lint also has
+    `region` (misplaced or incomplete) and `each-key` (something to type in
+    without `key=`).
+
+- **A component's own state: `<state>`** (since 0.15). For what only the
+  component cares about: whether it's open, which tab shows, text not
+  sent yet. What the app has to know belongs in the model.
+
+  ```xml
+  <component name="x-disclosure">
+    <prop name="title" type="string"/>
+    <state name="open" type="boolean" default="no"/>
+    <column>
+      <switch-row title="{title}" bind-value="open"/>
+      <box bind-hidden="!open"><slot/></box>
+      <if test="open"><label bind="title"/></if>
+    </column>
+  </component>
+  ```
+
+  - `type=` is string (as when left out), boolean, number, enum or list,
+    with `values=`, `min=` and `max=` as a `<prop>`'s. `default=` may have
+    props in it (`default="{start}"`). With none: no, 0, "", the first
+    value, an empty list.
+  - Each use has its own values. Any binding in the body reads one by
+    name, and `bind-value=` writes it. Braces are for props: `{open}` is an
+    error, `bind="open"` isn't.
+  - A state goes before a key of the same name in the object from
+    `-setContextProvider:forComponent:`, always. One named as a `<prop>`
+    is an error.
+  - From code: `[[TRLoader stateOfComponent: view] setValue: @YES forKey:
+    @"open"]`, with the view the use was built as (`viewWithIdentifier:`
+    with the use's id). It can be observed. A value of the wrong type
+    raises; `-validateValue:forKey:error:` asks first.
+  - It lasts as long as the use's views. An `<each>` with `key=` keeps it
+    with its item, and `+replaceBox:withDocument:` and hot reload keep it
+    for a use with an `id=` (and an id on every component around it). A
+    `<virtual>`'s row starts anew for each item, so state there is lost by
+    scrolling: keep it in the item. Lint: `row-state`.
+  - A `<slot>` can't be inside an `<if>` or `<each>`: slots are filled once.
+    Hide a box around it, as above.
 
 - **Long lists and walls (hundreds of items or more): `<virtual>`.** Only
   the items on screen get views, so 10,000 rows cost what 30 do. Each

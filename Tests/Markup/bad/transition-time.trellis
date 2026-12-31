@@ -1,0 +1,2 @@
+<!-- expect: error [syntax] -->
+<column><box style="transition: opacity 200"/></column>

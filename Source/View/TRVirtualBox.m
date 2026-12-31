@@ -7,6 +7,7 @@
 
 #import "TRVirtualBox.h"
 #include "TRTrace.h"
+#import "TRBoxView+Internal.h"
 #import "TRStyle+Internal.h"   /* grid placement text (Trellis-internal) */
 #import "TRLoader.h"
 #import "TRViewMeasure.h"
@@ -323,8 +324,23 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   else [_viewKinds removeObjectForKey: v];
 }
 
+- (void)tr_dropSpareViews
+{
+  for (NSString *k in _kinds)
+    {
+      TRVirtualKind *kind = _kinds[k];
+      for (NSView *v in kind->pool) [_viewKinds removeObjectForKey: v];
+      [kind->pool removeAllObjects];
+    }
+}
+
 - (void)tr_configure:(NSView *)v atIndex:(NSInteger)i
 {
+  /* For another item its looks are there at once; for the same one (by
+     its key) a transition runs. */
+  if ([v isKindOfClass: [TRBoxView class]]
+      && !([self hasKeys] && [[_keyOfView objectForKey: v] isEqual: [self keyAt: i]]))
+    [(TRBoxView *)v tr_jumpNextTransitions];
   [_dataSource virtualBox: self configureView: v atIndex: i];
   if ([self hasKeys])
     {

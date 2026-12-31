@@ -1,0 +1,3 @@
+<column><box class="a"/></column>
+<style>.a { height: 9px; transition: opacity 200ms; } @starting-style { .a { opacity: 0; } }
+@container (min-width: 400px) { @starting-style { .a { opacity: 0.5; } } }</style>

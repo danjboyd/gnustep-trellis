@@ -64,7 +64,8 @@ typedef NS_ENUM(NSInteger, TRPropType) {
    style, hidden, no-outlet, a11y-label, role, tabindex, label-for,
    disabled, dir, slot (which slot of the enclosing component a child
    fills), arg (the argument a control's action reads), bind,
-   bind-hidden and format (since 0.13). */
+   bind-hidden and format (since 0.13), bind-class, bind-state,
+   bind-enabled, bind-value and bind-var (since 0.15). */
 TR_EXTERN NSSet<NSString *> *TRCommonElementAttributes(void);
 
 /* The role elements (since 0.13; docs/design-roles.md), drawn by the

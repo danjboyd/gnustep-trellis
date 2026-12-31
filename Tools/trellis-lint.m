@@ -582,7 +582,10 @@ static void TRLintRolePack(TRMarkupDocument *doc, NSString *path)
       if ([c.name isEqualToString: @"component"])
         {
           NSString *n = c.attributes[@"name"] ?: @"";
-          if (![TRRoleElementNames() containsObject: n])
+          if (TRIsRegionName(n))
+            TRReport(where, @"error", @"region", [NSString stringWithFormat:
+              @"<component name=\"%@\">: <%@> is a built-in element since 0.15; rename the component", n, n]);
+          else if (![TRRoleElementNames() containsObject: n])
             TRReport(where, @"error", @"role-pack", [NSString stringWithFormat:
               @"<component name=\"%@\"> in a role pack: not a role (trellis-lint --print-roles lists them)", n]);
           NSMutableArray *stack = [NSMutableArray arrayWithArray: c.children];

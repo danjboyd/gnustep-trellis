@@ -116,7 +116,7 @@ for k in $(seq 0 499); do
   XPID=$!
   for i in $(seq 1 100); do
     # Ours only when the lock file names our server.
-    [ "$(tr -d ' \n' < "/tmp/.X$n-lock" 2>/dev/null)" = "$XPID" ] && [ -e "/tmp/.X11-unix/X$n" ] && { DISP=":$n"; break 2; }
+    [ "$(tr -d ' \n' 2>/dev/null < "/tmp/.X$n-lock")" = "$XPID" ] && [ -e "/tmp/.X11-unix/X$n" ] && { DISP=":$n"; break 2; }
     kill -0 "$XPID" 2>/dev/null || break
     sleep 0.1
   done

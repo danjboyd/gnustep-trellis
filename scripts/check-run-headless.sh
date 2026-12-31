@@ -26,6 +26,8 @@ for round in $(seq 1 "$ROUNDS"); do
   for r in $(seq 1 "$RUNS"); do
     wait "${pids[$((r - 1))]}" || { echo "check-run-headless: FAIL: run $r of round $round didn't start:"; head -5 "$T/err.$r"; wait; exit 1; }
   done
+  # Nothing of the script's own search for a display.
+  if grep -h "run-headless" "$T"/err.*; then echo "check-run-headless: FAIL: the script printed that"; exit 1; fi
   got=$(cat "$T"/out.* | sort -u | grep -c '^:[0-9]') || got=0
   echo "round $round${ns:+, own network namespaces}: $got displays for $RUNS runs ($(cat "$T"/out.* | tr '\n' ' '))"
   [ "$got" -eq "$RUNS" ] || bad=1

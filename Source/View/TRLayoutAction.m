@@ -10,10 +10,10 @@
 */
 
 #import "TRLayoutAction.h"
-#import "TRBoxView.h"
+#import "TRScrolling.h"
 #import "TRNode.h"
 
-BOOL gTRLayoutActions = NO;
+BOOL gTRLayoutActions = NO, gTRScrollActions = NO;
 
 /* After the layouts of the turn (TRBoxView.m's are at 500000). */
 static const NSUInteger TRLayoutActionOrder = 500100;
@@ -25,30 +25,56 @@ static const int TRLayoutActionRounds = 4;
   SEL action;
   __weak id target;
   BOOL chain;            /* never had a target: the responder chain */
+  BOOL scroll;           /* a scroll-action */
   BOOL told, waiting;
-  NSRect said, now;      /* the frame it was last told of, and the last laid out */
+  NSRect said, now;      /* the frame it was last told of, and the last laid out; */
+  NSSize saidAll, all;   /* for a scroll view its offset and what shows, and the whole content */
 }
 @end
 @implementation TRLayoutAction
+- (BOOL)same { return told && NSEqualRects(said, now) && NSEqualSizes(saidAll, all); }
+/* Where a scroll view is now; NO for one that's hidden or without a size
+   (the layout that shows it asks again). */
+- (BOOL)read:(NSScrollView *)v
+{
+  now.origin = [v trellisScrollOffset];
+  now.size = [[v contentView] bounds].size;
+  all = [[v documentView] frame].size;
+  return now.size.width > 0 && now.size.height > 0 && ![v isHiddenOrHasHiddenAncestor];
+}
 @end
 
 /* Main thread, as every box. */
-static NSMapTable<NSView *, TRLayoutAction *> *gActions;
+static NSMapTable<NSView *, TRLayoutAction *> *gActions, *gScrolls;
 static NSMutableArray<NSArray *> *gWaiting;   /* @[ view, action ]: held for the rest of the turn */
 
 @interface TRLayoutActionSender : NSObject
 + (void)send;
 @end
 
-void TRLayoutActionSet(NSView *view, SEL action, id target)
+static TRLayoutAction *TRActionMake(SEL action, id target)
 {
-  if (gActions == nil) gActions = [NSMapTable weakToStrongObjectsMapTable];
-  gTRLayoutActions = YES;
   TRLayoutAction *a = [TRLayoutAction new];
   a->action = action;
   a->target = target;
   a->chain = target == nil;
-  [gActions setObject: a forKey: view];
+  return a;
+}
+
+void TRLayoutActionSet(NSView *view, SEL action, id target)
+{
+  if (gActions == nil) gActions = [NSMapTable weakToStrongObjectsMapTable];
+  gTRLayoutActions = YES;
+  [gActions setObject: TRActionMake(action, target) forKey: view];
+}
+
+void TRScrollActionSet(NSScrollView *view, SEL action, id target)
+{
+  if (gScrolls == nil) gScrolls = [NSMapTable weakToStrongObjectsMapTable];
+  gTRScrollActions = YES;
+  TRLayoutAction *a = TRActionMake(action, target);
+  a->scroll = YES;
+  [gScrolls setObject: a forKey: view];
 }
 
 static BOOL gSoon;
@@ -61,16 +87,27 @@ static void TRSendSoon(void)
                                         modes: @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode, NSEventTrackingRunLoopMode ]];
 }
 
+static void TRActionWaits(NSView *view, TRLayoutAction *a)
+{
+  if (a->waiting || [a same]) return;
+  a->waiting = YES;
+  if (gWaiting == nil) gWaiting = [NSMutableArray array];
+  [gWaiting addObject: @[ view, a ]];
+  TRSendSoon();
+}
+
 void TRLayoutActionPlaced(NSView *view, NSRect frame)
 {
   TRLayoutAction *a = [gActions objectForKey: view];
   if (a == nil) return;
   a->now = frame;
-  if (a->waiting || (a->told && NSEqualRects(a->said, frame))) return;
-  a->waiting = YES;
-  if (gWaiting == nil) gWaiting = [NSMutableArray array];
-  [gWaiting addObject: @[ view, a ]];
-  TRSendSoon();
+  TRActionWaits(view, a);
+}
+
+void TRScrollActionMoved(NSScrollView *view)
+{
+  TRLayoutAction *a = [gScrolls objectForKey: view];
+  if (a != nil && [a read: view]) TRActionWaits(view, a);
 }
 
 static TRBoxView *TRBoxAround(NSView *v)
@@ -92,9 +129,11 @@ static TRBoxView *TRBoxAround(NSView *v)
       NSView *v = w[0];
       TRLayoutAction *a = w[1];
       a->waiting = NO;
-      if (a->told && NSEqualRects(a->said, a->now)) continue;   /* there and back */
+      if (a->scroll && ![a read: (NSScrollView *)v]) continue;
+      if ([a same]) continue;   /* there and back */
       a->told = YES;
       a->said = a->now;
+      a->saidAll = a->all;
       id target = a->target;
       if (target == nil && !a->chain) continue;
       any = YES;
@@ -106,7 +145,8 @@ static TRBoxView *TRBoxAround(NSView *v)
           NSString *name = [NSString stringWithFormat: @"%@ on %@", NSStringFromSelector(a->action), n.identifier ?: NSStringFromClass([v class])];
           if (logged == nil) logged = [NSMutableSet set];
           if (![logged containsObject: name])
-            NSLog(@"Trellis: layout-action %@ keeps changing its own frame, so it isn't sent again for now", name);
+            NSLog(@"Trellis: %@", a->scroll ? [NSString stringWithFormat: @"scroll-action %@ keeps scrolling it or sizing its content, so it isn't sent again for now", name]
+                  : [NSString stringWithFormat: @"layout-action %@ keeps changing its own frame, so it isn't sent again for now", name]);
           [logged addObject: name];
           continue;
         }

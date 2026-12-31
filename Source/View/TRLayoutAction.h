@@ -1,5 +1,6 @@
-/* TRLayoutAction.h - layout-action= (0.17): an element whose frame a layout
-   changed tells the owner. Not installed: not API.
+/* TRLayoutAction.h - layout-action= and scroll-action= (0.17): an element
+   whose frame a layout changed, or a scroll view whose place, size or
+   content's size changed, tells the owner. Not installed: not API.
 
    Copyright (C) 2026 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
@@ -18,5 +19,10 @@ extern BOOL gTRLayoutActions;
 /* A layout put a view that shows there (its final frame, for one that
    glides). */
 void TRLayoutActionPlaced(NSView *view, NSRect frame);
+
+/* The same for a scroll view: it, or its content, was scrolled or sized. */
+void TRScrollActionSet(NSScrollView *view, SEL action, id target);
+extern BOOL gTRScrollActions;
+void TRScrollActionMoved(NSScrollView *view);
 
 #endif

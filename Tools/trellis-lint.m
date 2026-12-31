@@ -1000,7 +1000,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
       if (ident && !inTemplate && ![noOutlet isEqualToString: @"yes"] && ![outlets containsObject: ident])
         TRReport(where, @"error", @"outlet", [NSString stringWithFormat:
           @"id '%@' has no matching outlet in %@ (%@)", ident, cls, header]);
-      for (NSString *k in @[@"action", @"zoom-action", @"pan-action", @"layout-action"])
+      for (NSString *k in @[@"action", @"zoom-action", @"pan-action", @"layout-action", @"scroll-action"])
         {
           NSString *action = e.attributes[k];
           if (action && ![actions containsObject: action])

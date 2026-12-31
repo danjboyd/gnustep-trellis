@@ -704,6 +704,20 @@ it a row. Lint reports this as `stretched`.
     `[(TRBoxView *)[sender superview] nodeForSubview: sender].layoutFrame`.
   - An action that keeps changing its own view's frame is sent 4 times, then
     logged and left until something else changes the frame.
+- **When it's scrolled: `scroll-action=`** (since 0.17), on a `<scroll>` or a
+  `<virtual>`: `<scroll id="page" scroll-action="pageScrolled:">`. The owner
+  gets the scroll view when its place, the size of what shows or the size of
+  its content changed, once at first, and once a turn however far it went.
+  For a shadow under a header, "back to top", or loading more near the end.
+  - `sender.trellisScrollOffset` is how far it is from the top and the
+    leading edge (the right one in right-to-left), and
+    `trellisMaximumScrollOffset` the furthest it goes. Set the offset to
+    scroll. `#import <Trellis/TRScrolling.h>`.
+  - A table of contents: `[scroll currentIdentifierAmong: ids]` in the
+    action, and `-scrollToIdentifier:position:` for a click on an entry. In a
+    `<virtual>`, use `visibleRange` and `-scrollToItemAtIndex:position:`.
+  - A chat that stays at its end: `follow="end"`, not an action.
+  - An action that scrolls again each time is stopped after 4, as above.
 - **Zoom and pan (a timeline):** `zoom-action=` and `pan-action=` on the
   row; give each child a `data-key`. The action gets a `TRGesture`: rebuild
   the children for the new range and lay out, with

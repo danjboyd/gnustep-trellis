@@ -57,6 +57,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRPaintMotion.m \
 	Source/View/TRNamedMotion.m \
 	Source/View/TRLayoutAction.m \
+	Source/View/TRScrolling.m \
 	Source/View/TRPaneSheet.m \
 	Source/View/TRSplitView.m \
 	Source/View/TRInspect.m \
@@ -84,7 +85,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRTabView.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRWrapButton.h TRGesture.h TRTabView.h TRScrolling.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -408,6 +409,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/container-units.m -o obj/gui-tests/container-units $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/anchor.m -o obj/gui-tests/anchor-view $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/layout-action.m -o obj/gui-tests/layout-action $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-action.m -o obj/gui-tests/scroll-action $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icons.m -o obj/gui-tests/icons $(GUI_TEST_LIBS)
@@ -693,6 +695,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/layout-action > obj/gui-tests/layout-action.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/layout-action.log; then echo "LAYOUTACTION FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/layout-action.log | grep -E "^FAIL|LAYOUTACTION"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-action > obj/gui-tests/scroll-action.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/scroll-action.log; then echo "SCROLLACTION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/scroll-action.log | grep -E "^FAIL|SCROLLACTION"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/named-motion > obj/gui-tests/named-motion.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/named-motion.log; then echo "NAMEDMOTION FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/named-motion.log | grep -E "^FAIL|NAMEDMOTION"; \

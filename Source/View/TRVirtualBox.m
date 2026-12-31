@@ -6,6 +6,7 @@
 */
 
 #import "TRVirtualBox.h"
+#import "TRLayoutAction.h"
 #include "TRTrace.h"
 #import "TRBoxView+Internal.h"
 #import "TRStyle+Internal.h"   /* grid placement text (Trellis-internal) */
@@ -653,6 +654,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   if (_updating) return;
   TR_TRACE_BEGIN("VirtualUpdate", trace);
   [self updateItemsWithAnchor: anchor use: use];
+  if (gTRScrollActions) TRScrollActionMoved(self);
   TR_TRACE_END("VirtualUpdate", trace);
 }
 

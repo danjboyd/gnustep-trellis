@@ -533,6 +533,7 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
   [self layoutContentNow];
   [self tr_keepEnd];
   _layingOut = NO;
+  if (gTRScrollActions) TRScrollActionMoved(self);
 }
 
 /* Follow the end: how far the visible part is from it, and back to it. */
@@ -573,6 +574,7 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
 - (void)reflectScrolledClipView:(NSClipView *)cv
 {
   [super reflectScrolledClipView: cv];
+  if (gTRScrollActions && !_layingOut) TRScrollActionMoved(self);
   if (!_follows || _ownScroll || _layingOut || _inSetFrame || cv != [self contentView]) return;
   [self tr_setFollowing: [self tr_distanceFromEnd] <= 24];
 }
@@ -6771,22 +6773,30 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
       gb.gestureTarget = owner;
     }
 
-  /* layout-action= (0.17), on any element. */
-  if (a[@"layout-action"])
+  /* layout-action= (0.17), on any element; scroll-action= on what scrolls. */
+  for (NSString *k in @[ @"layout-action", @"scroll-action" ])
     {
-      NSString *la = a[@"layout-action"];
+      NSString *la = a[k];
+      if (la == nil) continue;
+      BOOL scroll = [k isEqualToString: @"scroll-action"];
+      if (scroll && ![v isKindOfClass: [TRScrollBox class]] && ![v isKindOfClass: [TRVirtualBox class]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"<%@> has no scroll-action: put it on a <scroll> or a <virtual>", n);
+          return nil;
+        }
       if (!TRActionAllowed(la))
         {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"layout-action '%@' is not allowed here (allowed: %@)", la, TRAllowedActionList());
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@' is not allowed here (allowed: %@)", k, la, TRAllowedActionList());
           return nil;
         }
       if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(la)])
         {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"layout-action '%@': %@ does not implement -%@",
-                                                la, NSStringFromClass([owner class]), la);
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"%@ '%@': %@ does not implement -%@",
+                                                k, la, NSStringFromClass([owner class]), la);
           return nil;
         }
-      TRLayoutActionSet(v, NSSelectorFromString(la), owner);
+      if (scroll) TRScrollActionSet((NSScrollView *)v, NSSelectorFromString(la), owner);
+      else TRLayoutActionSet(v, NSSelectorFromString(la), owner);
     }
 
   /* Bindings: recorded now, bound to the data context once loaded. */

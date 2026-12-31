@@ -9,6 +9,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added:** `layout-action="chartPlaced:"` on any element: the owner hears when a layout gave it another frame. One message a turn, after the layout; an action that keeps changing its own frame ends after 4 rounds. trellis-lint checks the method with `--owner`. docs/agents.md section 5. Test layout-action.
 - **Added:** `subgrid` for `grid-template-columns` and `grid-template-rows`: a grid's child grid shares its tracks, so labels and fields line up across groups. 18 of 23 web-platform cases that were skipped pass; the other 5 fail in plain grids too (Tests/Conformance/known-gaps.json). docs/agents.md section 3. Test subgrid.
 - **Added:** anchor positioning: `anchor-name`, `position-anchor`, `position-area`, `anchor()`, `anchor-size()` and `position-try-fallbacks` place an absolutely positioned element by another one, and on its other side when there's no room. trellis-lint: `anchor-name`. docs/agents.md section 3. Tests anchor (engine and view).
+- **Added:** `scroll-action="pageScrolled:"` on `<scroll>` and `<virtual>`: the owner hears, once a turn, when it's scrolled, resized or its content is. `trellisScrollOffset` (from the leading edge; settable) and `trellisMaximumScrollOffset` on both; `-currentIdentifierAmong:` and `-scrollToIdentifier:position:` on a `<scroll>`. New header TRScrolling.h. trellis-lint checks the method with `--owner`. docs/agents.md section 5. Test scroll-action.
 
 ## Unreleased (0.16)
 

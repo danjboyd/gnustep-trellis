@@ -340,6 +340,30 @@ static void Reorder(void)
   if (!lost || [gOwner.log count] != 1) printf("     lost %d, %s\n", lost, [[gOwner.log description] UTF8String]);
   Expect("...and no other row has its state", !again);
 
+  /* One that runs across (0.21). */
+  Show(@"<column style=\"height: 300px\"><virtual id=\"v\" no-outlet=\"yes\" axis=\"horizontal\" items=\"rows\" key=\"key\" reorder-action=\"moved:\" style=\"height: 80px\">"
+       @"<template id=\"r\"><row style=\"width: 50px\"><label bind=\"key\"/></row></template></virtual></column>", m);
+  Drag(Mid(Row(@"k1")), By(Mid(Row(@"k4")), 60, 0));
+  Expect("a row of one that runs across", Said(@"k1 before k5"));
+  TRVirtualBox *across = (TRVirtualBox *)V(@"v");
+  [gOwner.log removeAllObjects];
+  r = [across convertRect: [across bounds] toView: nil];
+  NSPoint side = NSMakePoint(NSMaxX(r) - 4, NSMidY(r));
+  from = Mid(Row(@"k1"));
+  Mouse(NSEventTypeLeftMouseDown, from, 0);
+  Mouse(NSEventTypeLeftMouseDragged, By(from, 20, 0), 0);
+  Mouse(NSEventTypeLeftMouseDragged, side, 0);
+  NSDate *late = [NSDate dateWithTimeIntervalSinceNow: 8];
+  t = [NSTimer timerWithTimeInterval: 0.05 repeats: YES block: ^(NSTimer *tm) {
+    if ([across trellisScrollOffset].x < 600 && [late timeIntervalSinceNow] > 0) return;
+    [tm invalidate];
+    Mouse(NSEventTypeLeftMouseUp, side, 0);
+  }];
+  [[NSRunLoop currentRunLoop] addTimer: t forMode: NSEventTrackingRunLoopMode];
+  Pump();
+  said = [gOwner.log firstObject];
+  Expect("...held at its right edge it scrolls", [across trellisScrollOffset].x >= 600 && [said hasPrefix: @"k1 before k"] && [[said substringFromIndex: 11] intValue] >= 18);
+
   Item *b1 = I(@"b1", nil), *b2 = I(@"b2", nil);
   m.rows = @[ I(@"a", nil), I(@"b", @[ b1, b2 ]), I(@"c", @[ I(@"c1", nil) ]), I(@"d", nil) ];
   m.open = [NSSet setWithObject: @"b"];

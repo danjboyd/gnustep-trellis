@@ -69,6 +69,7 @@ later. 0.15 and later aren't released yet.
 |---|---|---|---|
 | `List`, a few rows | `<row-list>` with `<list-row>` | `<row-list heading="Needs you" count="1"><list-row title="Parser" subtitle="Waiting" action="open:"/></row-list>` | 0.13 |
 | `List`, `LazyVStack`, many rows | `<virtual>`: views only for what's on screen | `<virtual items="threads" estimated-size="44"><template id="t"><row><label bind="subject"/></row></template></virtual>` | 0.13 |
+| `LazyHStack` | `<virtual axis="horizontal">` | `<virtual axis="horizontal" items="threads" estimated-size="120" style="height: 60px"><template id="t"><row><label bind="subject"/></row></template></virtual>` | 0.21 |
 | `Table`, `sortOrder`, `selection` | `<table>`; `selection="multiple"` too | `<table items="projects" key="id" sort="name" selection="multiple" action="open:"><table-column id="name" title="Project" width="flex" sort-key="name" bind="name"/></table>` | 0.13 |
 | `OutlineGroup`, `List(children:)` | `<outline>` | `<outline items="folders" children="children" key="path" bind-expanded="open" action="show:"><template id="f"><row><label bind="name"/></row></template></outline>` | 0.19 |
 | `Section`, `pinnedViews: .sectionHeaders` | `position: sticky; top: 0` on a `<template>`'s root | `<virtual><template id="message"><row><label id="subject"/></row></template><template id="day"><row style="position: sticky; top: 0; background-color: Canvas"><label id="date"/></row></template></virtual>` | 0.19 |
@@ -199,7 +200,7 @@ several apps.
 
 | SwiftUI | Meanwhile |
 |---|---|
-| **`LazyHStack`, `LazyHGrid`** | `<virtual>` only scrolls down. Sideways, `<scroll horizontal="auto">` builds every view |
+| **`LazyHGrid`** | `<virtual axis="horizontal">` has one row; `<scroll horizontal="auto">` builds every view |
 | **`.refreshable`** | A button |
 | **Expressions in bindings** (`count > 3`) | A property of the model |
 

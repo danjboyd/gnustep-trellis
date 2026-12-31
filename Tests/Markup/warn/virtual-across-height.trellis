@@ -1,0 +1,2 @@
+<!-- expect: warning [virtual] <virtual axis="horizontal"> has no height -->
+<column><virtual axis="horizontal" style="min-height: 0; flex: none"><template id="t"><row><label no-outlet="yes" id="n">Ada</label></row></template></virtual></column>

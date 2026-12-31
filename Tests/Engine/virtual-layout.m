@@ -108,6 +108,26 @@ int main(void)
              (long)B.columnCount, ch, build, scroll);
       if (build > 50) { printf("FAIL 10k build took %.1f ms\n", build); gFail++; }
 
+      /* ---- A list that runs across (0.21) ---- */
+      TRVirtualLayout *H = [[TRVirtualLayout alloc] initWithMode: TRVirtualModeList];
+      H.horizontal = YES;
+      [H setContainerDeclarations: @"padding: 6px 10px 8px 12px; gap: 9px 4px; height: 500px; direction: rtl" error: NULL];
+      H.width = 114;       /* the box's height */
+      H.estimatedSize = 50;
+      H.itemCount = 100;
+      Eq("across: how long", H.contentHeight, 12 + 100 * 50 + 99 * 4 + 10);
+      TRRect h3 = [H frameForItem: 3];
+      Eq("across: item 3 x", h3.x, 12 + 3 * 54);
+      Eq("across: item 3 y", h3.y, 6);
+      Eq("across: item 3 width", h3.width, 50);
+      Eq("across: item 3 height", h3.height, 100);
+      [H setMeasuredHeight: 80 forItem: 1];
+      Eq("across: a wider one moves the rest", [H frameForItem: 3].x, 12 + 3 * 54 + 30);
+      Eq("across: items for a stretch of it", [H itemsForViewportOffset: 12 + 54 height: 80 overscan: 0].location, 1);
+      TRVirtualLayout *HG = [[TRVirtualLayout alloc] initWithMode: TRVirtualModeGrid];
+      HG.horizontal = YES;
+      Eq("a grid only runs down", HG.horizontal, 0);
+
       printf(gFail ? "VIRTUAL FAIL\n" : "VIRTUAL OK\n");
       return gFail ? 1 : 0;
     }

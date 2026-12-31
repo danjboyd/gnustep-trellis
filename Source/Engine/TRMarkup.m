@@ -1129,6 +1129,8 @@ static NSString *TRDecodeEntities(NSString *s)
         }
       if (!said) continue;
       if (!TRIsListRow(e)) why = TR_STICKY_PLACE;
+      else if ([e->_parent->_parent->_attributes[@"axis"] isEqualToString: @"horizontal"])
+        why = @"a <virtual axis=\"horizontal\"> has no section headers";
       else if (why == nil && !([top length] && [[NSScanner scannerWithString: top] scanFloat: NULL] && [top doubleValue] == 0))
         why = @"it needs top: 0, the one place it sticks to";
       if (why == nil) continue;
@@ -1420,6 +1422,16 @@ NSString *TRDatePickerProblem(TRMarkupElement *e)
       return [NSString stringWithFormat: @"<date-picker %@=\"%@\">: a date as 2026-08-06, or 2026-08-06 09:30", k, a[k]];
   if (a[@"min"] && a[@"max"] && [TRDateFromMarkup(a[@"min"]) compare: TRDateFromMarkup(a[@"max"])] == NSOrderedDescending)
     return @"<date-picker>: min= is after max=";
+  return nil;
+}
+
+NSString *TRVirtualProblem(TRMarkupElement *e)
+{
+  NSString *layout = e.attributes[@"layout"], *axis = e.attributes[@"axis"];
+  if (layout && ![@[ @"list", @"grid" ] containsObject: layout]) return [NSString stringWithFormat: @"<virtual layout=\"%@\">: use list or grid", layout];
+  if (axis && ![@[ @"vertical", @"horizontal" ] containsObject: axis])
+    return [NSString stringWithFormat: @"<virtual axis=\"%@\">: use vertical or horizontal", axis];
+  if ([axis isEqualToString: @"horizontal"] && [layout isEqualToString: @"grid"]) return @"<virtual axis=\"horizontal\"> is a list: a grid only runs down";
   return nil;
 }
 
@@ -2185,6 +2197,9 @@ static NSInteger TRCompareRules(id x, id y, void *ctx)
      style; WinUITheme's ProgressRing), not a 60px bar. */
   if ([e->_name isEqualToString: @"progress"] && [[e->_attributes[@"spinner"] lowercaseString] isEqualToString: @"yes"])
     def = @"width: 32px; height: 32px; min-width: 16px; min-height: 16px";
+  /* Its height is its own; one that runs down fills what's left. */
+  if ([e->_name isEqualToString: @"virtual"] && [e->_attributes[@"axis"] isEqualToString: @"horizontal"])
+    def = @"flex: none; min-height: 0; min-width: 0";
   if ([e->_name isEqualToString: @"swipe-actions"] && [e->_attributes[@"edge"] isEqualToString: @"leading"])
     def = [def stringByReplacingOccurrencesOfString: @"inset-inline-start" withString: @"inset-inline-end"];
   if (def)

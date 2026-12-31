@@ -86,6 +86,9 @@ void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocu
 
 @implementation TRVirtualBox
 {
+#ifndef GNUSTEP
+  BOOL _wheelAway;              /* the swipe under way is the page's */
+#endif
   BOOL _inSetFrame;             /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
   int _widthPasses;             /* nested updates after the scroller came or went */
 #ifdef GNUSTEP
@@ -201,6 +204,91 @@ void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocu
   return YES;
 }
 
+/* ---- Which way it runs ---- */
+
+- (CGFloat)tr_offset
+{
+  NSPoint p = [[self contentView] bounds].origin;
+  return _scrollsHorizontally ? p.x : p.y;
+}
+- (NSPoint)tr_pointAt:(CGFloat)offset { return _scrollsHorizontally ? NSMakePoint(offset, 0) : NSMakePoint(0, offset); }
+- (CGFloat)tr_along:(NSSize)s { return _scrollsHorizontally ? s.width : s.height; }
+- (CGFloat)tr_across:(NSSize)s { return _scrollsHorizontally ? s.height : s.width; }
+- (CGFloat)tr_startOf:(NSRect)r { return _scrollsHorizontally ? NSMinX(r) : NSMinY(r); }
+- (CGFloat)tr_endOf:(NSRect)r { return _scrollsHorizontally ? NSMaxX(r) : NSMaxY(r); }
+- (void)tr_sizeContent:(NSSize)shown
+{
+  CGFloat l = _layout.contentHeight;
+  [_doc setFrameSize: _scrollsHorizontally ? NSMakeSize(MAX(l, shown.width), shown.height) : NSMakeSize(shown.width, MAX(l, shown.height))];
+}
+- (BOOL)tr_hasScroller { return _scrollsHorizontally ? [self hasHorizontalScroller] : [self hasVerticalScroller]; }
+- (void)tr_setHasScroller:(BOOL)on
+{
+  if (_scrollsHorizontally) [self setHasHorizontalScroller: on];
+  else [self setHasVerticalScroller: on];
+}
+
+- (void)setScrollsHorizontally:(BOOL)on
+{
+  on = on && _mode == TRVirtualModeList;
+  if (on == _scrollsHorizontally) return;
+  _updating = YES;   /* the scrollers tile, and would lay it out half changed */
+  BOOL had = [self tr_hasScroller];
+  [self tr_setHasScroller: NO];
+  _scrollsHorizontally = _layout.horizontal = on;
+  [self tr_setHasScroller: had];
+  [[self contentView] scrollToPoint: NSZeroPoint];
+  for (NSString *k in _kinds) if (on) _kinds[k]->sticky = NO;
+  if (on) _hasSticky = NO;
+  [_heightByKey removeAllObjects];
+#ifdef GNUSTEP
+  _autohideDirty = YES;
+#endif
+  _updating = NO;
+  [self updateVirtualContent];
+}
+
+/* Nothing in an item took it. */
+- (void)keyDown:(NSEvent *)event
+{
+  NSString *c = [event charactersIgnoringModifiers];
+  NSUInteger held = [event modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagControl
+                                             | NSEventModifierFlagOption | NSEventModifierFlagCommand);
+  if (!_scrollsHorizontally) { [super keyDown: event]; return; }
+  CGFloat page = [self tr_along: [self contentSize]], max = MAX(0, _layout.contentHeight - page), to = [self tr_offset];
+  if ([c length] != 1 || held) { [[self nextResponder] keyDown: event]; return; }
+  switch ([c characterAtIndex: 0])
+    {
+    case NSLeftArrowFunctionKey: to -= 40; break;
+    case NSRightArrowFunctionKey: to += 40; break;
+    case NSPageUpFunctionKey: to -= MAX(page - 40, page / 2); break;
+    case NSPageDownFunctionKey: to += MAX(page - 40, page / 2); break;
+    case NSHomeFunctionKey: to = 0; break;
+    case NSEndFunctionKey: [self scrollToItemAtIndex: _layout.itemCount - 1 position: TRVirtualScrollPositionBottom]; return;
+    default: [[self nextResponder] keyDown: event]; return;
+    }
+  [[self contentView] scrollToPoint: [self tr_pointAt: MAX(0, MIN(to, max))]];
+  [self reflectScrolledClipView: [self contentView]];
+}
+
+/* Up and down are for the page it's in. */
+- (void)scrollWheel:(NSEvent *)event
+{
+  if (_scrollsHorizontally)
+    {
+      BOOL shift = ([event modifierFlags] & NSEventModifierFlagShift) != 0;
+      BOOL away = !shift && fabs([event deltaY]) > fabs([event deltaX]);
+#ifndef GNUSTEP
+      /* One swipe of two fingers goes one way to its end, coasting too. */
+      if ([event phase] == NSEventPhaseChanged || [event phase] == NSEventPhaseEnded || [event momentumPhase] != NSEventPhaseNone)
+        away = _wheelAway;
+      else _wheelAway = away;
+#endif
+      if (away) { [[self nextResponder] scrollWheel: event]; return; }
+    }
+  [super scrollWheel: event];
+}
+
 - (CGFloat)estimatedSize { return _layout.estimatedSize; }
 - (void)setEstimatedSize:(CGFloat)size { _layout.estimatedSize = size; }
 
@@ -254,7 +342,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   k->element = element;
   k->document = doc;
   k->factory = nil;
-  k->sticky = [element.children count] == 1 && [doc tr_isSticky: element.children[0]];
+  k->sticky = !_scrollsHorizontally && [element.children count] == 1 && [doc tr_isSticky: element.children[0]];
   k->spansRow = [element.children count] == 1 ? k->sticky || TRSpansRow(element.children[0], doc) : NO;
   if (k->sticky) _hasSticky = YES;
   _headersDirty = YES;
@@ -414,7 +502,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 - (void)reloadKeyed
 {
   if (_needsReload) [self syncCount];
-  CGFloat offset = [[self contentView] bounds].origin.y;
+  CGFloat offset = [self tr_offset];
   BOOL atTop = offset <= 0.5;
   TRVirtualAnchor a = atTop ? (TRVirtualAnchor){ NSNotFound, 0 } : [_layout anchorForOffset: offset];
   /* The data has already changed: an item's old key is the one its view
@@ -434,7 +522,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   [self syncCount];
   [self rebuildKeyIndex];
   _focusIndex = NSNotFound;
-  BOOL sameWidth = fabs(_keyedWidth - [self contentSize].width) < 0.5;
+  BOOL sameWidth = fabs(_keyedWidth - [self tr_across: [self contentSize]]) < 0.5;
   NSMutableArray *kept = [NSMutableArray array];
   for (id k in viewByKey)
     {
@@ -503,7 +591,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
       if (_needsReload && keep) [self syncCount];
       if (!_batchChanged)
         {
-          CGFloat offset = [[self contentView] bounds].origin.y;
+          CGFloat offset = [self tr_offset];
           BOOL atTop = offset <= 0.5 || !keep;
           _batchAnchor = atTop ? (TRVirtualAnchor){ NSNotFound, 0 } : [_layout anchorForOffset: offset];
           _batchUse = !atTop;
@@ -515,7 +603,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
       return;
     }
   if (_needsReload && keep) [self syncCount];
-  CGFloat offset = [[self contentView] bounds].origin.y;
+  CGFloat offset = [self tr_offset];
   BOOL atTop = offset <= 0.5 || !keep;
   TRVirtualAnchor a = atTop ? (TRVirtualAnchor){ NSNotFound, 0 } : [_layout anchorForOffset: offset];
   change();
@@ -633,7 +721,10 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
 {
   CGFloat w = [_layout widthForItem: i];
   CGFloat h;
-  if ([v isKindOfClass: [TRBoxView class]])
+  if (_scrollsHorizontally)
+    h = [v isKindOfClass: [TRBoxView class]] ? [(TRBoxView *)v tr_widthForHeight: w]
+      : TRMeasureView(v, TRSizeMake(NAN, w), TRMeasureModeUndefined, TRMeasureModeExactly).width;
+  else if ([v isKindOfClass: [TRBoxView class]])
     h = [(TRBoxView *)v heightForWidth: w];
   else if ([v respondsToSelector: @selector(trellisSizeForWidth:)])
     h = [(id<TRSizeForWidth>)v trellisSizeForWidth: w].height;
@@ -643,9 +734,9 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   [_layout setMeasuredHeight: h forItem: i];
   if ([self hasKeys])
     {
-      if (fabs(_keyedWidth - [self contentSize].width) >= 0.5)
+      if (fabs(_keyedWidth - [self tr_across: [self contentSize]]) >= 0.5)
         {
-          _keyedWidth = [self contentSize].width;
+          _keyedWidth = [self tr_across: [self contentSize]];
           [_heightByKey removeAllObjects];
         }
       id k = [self keyAt: i];
@@ -691,15 +782,16 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   _updating = YES;
   if (_needsReload) [self syncCount];
   NSSize cs = [self contentSize];
-  _layout.width = cs.width;
-  CGFloat offset = [[self contentView] bounds].origin.y;
+  CGFloat along = [self tr_along: cs], across = [self tr_across: cs];
+  _layout.width = across;
+  CGFloat offset = [self tr_offset];
   NSRange r = NSMakeRange(0, 0);
   NSInteger stuck = NSNotFound;
   for (int pass = 0; pass < 4; pass++)
     {
       if (use) offset = [_layout offsetForAnchor: anchor];
-      offset = MAX(0, MIN(offset, _layout.contentHeight - cs.height));
-      r = [_layout itemsForViewportOffset: offset height: cs.height overscan: _overscan];
+      offset = MAX(0, MIN(offset, _layout.contentHeight - along));
+      r = [_layout itemsForViewportOffset: offset height: along overscan: _overscan];
       stuck = [self headerAtOffset: offset];
       BOOL changed = NO;
       /* The rows near what shows, and the header over them. */
@@ -754,8 +846,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       [_realized removeObjectForKey: k];
     }
   /* Place. */
-  CGFloat ch = MAX(_layout.contentHeight, cs.height);
-  [_doc setFrameSize: NSMakeSize(cs.width, ch)];
+  [self tr_sizeContent: cs];
   for (NSNumber *k in _realized)
     {
       NSInteger i = [k integerValue];
@@ -781,14 +872,14 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   [_measuredSincePlace removeAllIndexes];
   [self putHeaderOnTop: stuck];
   /* Sentinels just outside the visible items. */
-  _visible = [self computeVisibleRangeAt: offset height: cs.height];
-  CGFloat top = _visible.length ? [_layout frameForItem: (NSInteger)_visible.location].y : offset;
-  CGFloat bottom = _visible.length ? NSMaxY([self rectOfItem: (NSInteger)NSMaxRange(_visible) - 1]) : offset;
-  [_head setFrame: NSMakeRect(0, top, 0, 0)];
-  [_tail setFrame: NSMakeRect(0, bottom, 0, 0)];
-  if (fabs([[self contentView] bounds].origin.y - offset) > 0.25)
+  _visible = [self computeVisibleRangeAt: offset height: along];
+  CGFloat top = _visible.length ? [self tr_startOf: [self rectOfItem: (NSInteger)_visible.location]] : offset;
+  CGFloat bottom = _visible.length ? [self tr_endOf: [self rectOfItem: (NSInteger)NSMaxRange(_visible) - 1]] : offset;
+  [_head setFrame: (NSRect){ [self tr_pointAt: top], NSZeroSize }];
+  [_tail setFrame: (NSRect){ [self tr_pointAt: bottom], NSZeroSize }];
+  if (fabs([self tr_offset] - offset) > 0.25)
     {
-      [[self contentView] scrollToPoint: NSMakePoint(0, offset)];
+      [[self contentView] scrollToPoint: [self tr_pointAt: offset]];
       [self reflectScrolledClipView: [self contentView]];
     }
   /* Placing the items can show or hide an auto-hiding vertical scroller,
@@ -800,15 +891,15 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   if (_autohide && _autohideDirty && _widthPasses < 2)
     {
       _autohideDirty = NO;
-      BOOL show = [self tr_needsVerticalScroller: cs.height];
-      if (show != [self hasVerticalScroller]) [self setHasVerticalScroller: show];
+      BOOL show = [self tr_needsScroller: along];
+      if (show != [self tr_hasScroller]) [self tr_setHasScroller: show];
     }
 #endif
-  if (fabs([self contentSize].width - cs.width) >= 0.5 && _widthPasses < 2)
+  if (fabs([self tr_across: [self contentSize]] - across) >= 0.5 && _widthPasses < 2)
     {
       _widthPasses++;
-      TRVirtualAnchor a = [_layout anchorForOffset: [[self contentView] bounds].origin.y];
-      [self updateItemsWithAnchor: a use: [[self contentView] bounds].origin.y > 0.5];
+      TRVirtualAnchor a = [_layout anchorForOffset: [self tr_offset]];
+      [self updateItemsWithAnchor: a use: [self tr_offset] > 0.5];
       _widthPasses--;
       return;
     }
@@ -1106,25 +1197,26 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
   if (_needsReload) [self syncCount];
   if (index < 0 || index >= _layout.itemCount) return;
   NSSize cs = [self contentSize];
-  _layout.width = cs.width;
+  CGFloat along = [self tr_along: cs], across = [self tr_across: cs];
+  _layout.width = across;
   /* Twice: the first pass measures what comes on screen. */
   for (int pass = 0; pass < 2; pass++)
     {
       NSRect f = [self rectOfItem: index];
       CGFloat over = [self headerHeightOver: index];
-      CGFloat cur = [[self contentView] bounds].origin.y, y = cur;
+      CGFloat cur = [self tr_offset], y = cur;
       switch (position)
         {
-        case TRVirtualScrollPositionTop: y = NSMinY(f) - over; break;
-        case TRVirtualScrollPositionBottom: y = NSMaxY(f) - cs.height; break;
-        case TRVirtualScrollPositionCenter: y = NSMidY(f) - cs.height / 2; break;
+        case TRVirtualScrollPositionTop: y = [self tr_startOf: f] - over; break;
+        case TRVirtualScrollPositionBottom: y = [self tr_endOf: f] - along; break;
+        case TRVirtualScrollPositionCenter: y = ([self tr_startOf: f] + [self tr_endOf: f] - along) / 2; break;
         default:
-          if (NSMinY(f) - over < cur) y = NSMinY(f) - over;
-          else if (NSMaxY(f) > cur + cs.height) y = MIN(NSMinY(f) - over, NSMaxY(f) - cs.height);
+          if ([self tr_startOf: f] - over < cur) y = [self tr_startOf: f] - over;
+          else if ([self tr_endOf: f] > cur + along) y = MIN([self tr_startOf: f] - over, [self tr_endOf: f] - along);
         }
-      y = MAX(0, MIN(y, _layout.contentHeight - cs.height));
-      [_doc setFrameSize: NSMakeSize(cs.width, MAX(_layout.contentHeight, cs.height))];
-      [[self contentView] scrollToPoint: NSMakePoint(0, y)];
+      y = MAX(0, MIN(y, _layout.contentHeight - along));
+      [self tr_sizeContent: cs];
+      [[self contentView] scrollToPoint: [self tr_pointAt: y]];
       _updating = YES;
       [self reflectScrolledClipView: [self contentView]];
       _updating = NO;
@@ -1145,7 +1237,7 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
   if (flag == _autohide) return;
   _autohide = flag;
   _autohideDirty = YES;
-  if (!flag) [self setHasVerticalScroller: YES];
+  if (!flag) [self tr_setHasScroller: YES];
   [self updateVirtualContent];
 }
 
@@ -1158,14 +1250,14 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
    measured at the full width, and again at the current one if they
    don't fit there. Rows taller at the full width than beside the
    scroller (custom rows may be) keep it: that state is stable. */
-- (BOOL)tr_needsVerticalScroller:(CGFloat)vh
+- (BOOL)tr_needsScroller:(CGFloat)vh
 {
   BOOL fitsHere = _layout.contentHeight <= vh + 0.25;
-  if (![self hasVerticalScroller]) return !fitsHere;
+  if (![self tr_hasScroller]) return !fitsHere;
   if ((NSInteger)[_realized count] < _layout.itemCount) return YES;
   CGFloat narrow = _layout.width;
-  CGFloat full = [NSScrollView contentSizeForFrameSize: [self frame].size hasHorizontalScroller: NO
-                                   hasVerticalScroller: NO borderType: [self borderType]].width;
+  CGFloat full = [self tr_across: [NSScrollView contentSizeForFrameSize: [self frame].size hasHorizontalScroller: NO
+                                                   hasVerticalScroller: NO borderType: [self borderType]]];
   if (full <= narrow + 0.5) return !fitsHere;   /* overlay scrollers: no width to win */
   _layout.width = MAX(0, full);
   for (NSNumber *k in _realized) [self measureView: _realized[k] atIndex: [k integerValue]];
@@ -1192,7 +1284,7 @@ static void TRAddKeyViews(NSView *v, NSMutableArray *out)
 #ifdef GNUSTEP
   _autohideDirty = YES;
 #endif
-  CGFloat offset = [[self contentView] bounds].origin.y;
+  CGFloat offset = [self tr_offset];
   BOOL anchored = !_updating && offset > 0.5 && _layout.itemCount > 0;
   TRVirtualAnchor a = anchored ? [_layout anchorForOffset: offset] : (TRVirtualAnchor){ NSNotFound, 0 };
   change();

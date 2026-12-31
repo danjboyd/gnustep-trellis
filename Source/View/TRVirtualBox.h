@@ -76,6 +76,14 @@ TR_MAIN_THREAD
 
 - (instancetype)initWithMode:(TRVirtualMode)mode;
 @property (nonatomic, readonly) TRVirtualMode mode;
+/* A list that runs and scrolls from left to right (since 0.21; markup:
+   axis="horizontal"), item 0 at the left in a right-to-left app too.
+   Items are as tall as the box and as wide as they measure;
+   estimatedSize is a width. TRVirtualScrollPositionTop is the left edge,
+   ...Bottom the right. No section headers, and not for a grid. The keys
+   nothing in an item takes scroll it (Left, Right, Page Up, Page Down,
+   Home, End); a wheel turned up or down is left to what's around it. */
+@property (nonatomic) BOOL scrollsHorizontally;
 /* The window engine (read its results; don't change its items directly). */
 @property (nonatomic, readonly) TRVirtualLayout *virtualLayout;
 

@@ -5335,13 +5335,15 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
   else if ([n isEqualToString: @"virtual"])
     {
       NSString *layout = a[@"layout"] ?: @"list";
-      if (![layout isEqualToString: @"list"] && ![layout isEqualToString: @"grid"])
+      NSString *why = TRVirtualProblem(e);
+      if (why)
         {
-          if (error) *error = TRLoadError(doc, e, @"<virtual layout=\"%@\">: use list or grid", layout);
+          if (error) *error = TRLoadError(doc, e, @"%@", why);
           return nil;
         }
       TRVirtualBox *vb = [[TRVirtualBox alloc] initWithMode: [layout isEqualToString: @"grid"]
                                                           ? TRVirtualModeGrid : TRVirtualModeList];
+      vb.scrollsHorizontally = [a[@"axis"] isEqualToString: @"horizontal"];
       for (TRMarkupElement *c in e.children)
         {
           if (![c.name isEqualToString: @"template"] || c.attributes[@"id"] == nil || [c.children count] != 1)

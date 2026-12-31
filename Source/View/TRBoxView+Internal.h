@@ -24,6 +24,8 @@ NSTimeInterval TRMotionTime(NSString *token, NSTimeInterval fallback);
 /* The next layout of this tree shows each style at once: its row was
    filled for another item. */
 - (void)tr_jumpNextTransitions;
+/* What -heightForWidth: is the other way round (a horizontal <virtual>). */
+- (CGFloat)tr_widthForHeight:(CGFloat)height;
 /* For tests: the views whose colours and the like are on their way, and
    whether the tree has a timer going. */
 - (NSUInteger)tr_paintMotionCount;

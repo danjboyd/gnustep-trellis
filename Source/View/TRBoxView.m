@@ -4103,6 +4103,34 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   return h;
 }
 
+- (CGFloat)tr_widthForHeight:(CGFloat)height
+{
+  [self refreshSignatures];
+  [_node layoutWithAvailableSize: TRSizeMake(NAN, height) direction: [self inheritedLayoutDirection]];
+  CGFloat w = _node.layoutFrame.width;
+  /* aspect-ratio: the height it's given counts as its own, which a root's
+     available height doesn't. */
+  TRStyle *st = _node.style;
+  if (!isnan(st.aspectRatio) && st.width.unit == TRUnitAuto && st.height.unit == TRUnitAuto)
+    {
+      CGFloat across = 0, down = 0;   /* what the ratio leaves out */
+      if (st.boxSizing == TRBoxSizingContentBox)
+        {
+          across = [_node layoutPaddingForEdge: TREdgeLeft] + [_node layoutPaddingForEdge: TREdgeRight]
+                   + [_node layoutBorderForEdge: TREdgeLeft] + [_node layoutBorderForEdge: TREdgeRight];
+          down = [_node layoutPaddingForEdge: TREdgeTop] + [_node layoutPaddingForEdge: TREdgeBottom]
+                 + [_node layoutBorderForEdge: TREdgeTop] + [_node layoutBorderForEdge: TREdgeBottom];
+        }
+      w = MAX(0, height - down) * st.aspectRatio;
+      if (st.maxWidth.unit == TRUnitPoint) w = MIN(w, st.maxWidth.value);
+      if (st.minWidth.unit == TRUnitPoint) w = MAX(w, st.minWidth.value);
+      w += across;
+    }
+  NSSize sz = [self bounds].size;
+  [_node layoutWithAvailableSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
+  return w;
+}
+
 - (void)layoutTrellis
 {
   TRBoxView *root = [self rootBox];

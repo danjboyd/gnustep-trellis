@@ -1314,6 +1314,26 @@ it a row. Lint reports this as `stretched`.
   - Keyboard and accessibility come built in: Tab walks the items in
     order and scrolls past the edge; the box is a list or grid with the
     full count.
+  - **Sideways: `axis="horizontal"`** (since 0.21), a list that runs from
+    left to right:
+
+    ```xml
+    <virtual id="covers" axis="horizontal" items="albums" key="id" estimated-size="120" style="height: 150px; gap: 8px">
+      <template id="cover"><column><image bind-src="art" role="none"/><label bind="title"/></column></template>
+    </virtual>
+    ```
+
+    - Give it a height (in a `<row>`, `flex: 1` and the row's height):
+      items are as tall as it is, less its padding and scroller, and as
+      wide as they measure. Lint warns without one. `estimated-size=` is a
+      width.
+    - Shift and the wheel, or two fingers sideways, scroll it. Up and down
+      scroll the page it's in. With the keyboard on something in it, Left,
+      Right, Page Up, Page Down, Home and End scroll it, unless the control
+      takes them.
+    - It has no section headers and isn't for `layout="grid"`.
+    - In a right-to-left app the first item is still at the left; what's in
+      each item goes right to left.
 - **Resizable panes: `<split>`** (since 0.5). Each child is a pane, with a
   draggable divider between neighbours. Along the split, a pane's CSS
   `width` (or `height` in a column) is its starting size, `min-`/`max-`

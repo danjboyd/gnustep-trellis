@@ -10,6 +10,12 @@
 - (BOOL)trellisLayingOutContent;
 @end
 
+/* Not a list that runs across: its first item is at the left either way. */
+static BOOL TRFromTheRight(NSScrollView *v)
+{
+  return [v tr_isRightToLeft] && !([v isKindOfClass: [TRVirtualBox class]] && ((TRVirtualBox *)v).scrollsHorizontally);
+}
+
 @implementation NSScrollView (TrellisScrolling)
 
 - (NSPoint)trellisMaximumScrollOffset
@@ -21,7 +27,7 @@
 - (NSPoint)trellisScrollOffset
 {
   NSPoint p = [[self contentView] bounds].origin, max = [self trellisMaximumScrollOffset];
-  if ([self tr_isRightToLeft]) p.x = max.x - p.x;
+  if (TRFromTheRight(self)) p.x = max.x - p.x;
   if (![[self documentView] isFlipped]) p.y = max.y - p.y;
   return p;
 }
@@ -34,7 +40,7 @@
   NSPoint max = [self trellisMaximumScrollOffset];
   p.x = MAX(0, MIN(p.x, max.x));
   p.y = MAX(0, MIN(p.y, max.y));
-  if ([self tr_isRightToLeft]) p.x = max.x - p.x;
+  if (TRFromTheRight(self)) p.x = max.x - p.x;
   if (![[self documentView] isFlipped]) p.y = max.y - p.y;
   [[self contentView] scrollToPoint: p];
   [self reflectScrolledClipView: [self contentView]];

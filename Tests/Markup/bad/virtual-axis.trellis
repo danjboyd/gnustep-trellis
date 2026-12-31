@@ -1,0 +1,2 @@
+<!-- expect: use vertical or horizontal -->
+<column><virtual axis="x"><template id="t"><row><label no-outlet="yes" id="n">Ada</label></row></template></virtual></column>

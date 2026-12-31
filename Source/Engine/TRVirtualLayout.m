@@ -77,6 +77,15 @@ typedef struct {
   memset([_measured mutableBytes], 0, [_measured length]);
 }
 
+- (void)setHorizontal:(BOOL)horizontal
+{
+  horizontal = horizontal && _mode == TRVirtualModeList;
+  if (horizontal == _horizontal) return;
+  _horizontal = horizontal;
+  _dirtyColumns = YES;
+  [self forgetMeasuredHeights];
+}
+
 - (NSInteger)itemCount { return _count; }
 - (void)setItemCount:(NSInteger)count
 {
@@ -157,6 +166,12 @@ typedef struct {
 
 /* ---- Derived layout ---- */
 
+/* A frame with its axes as the rows have them, or back. */
+- (TRRect)turned:(TRRect)r
+{
+  return _horizontal ? (TRRect){ r.y, r.x, r.height, r.width } : r;
+}
+
 /* Columns, padding and row gap, from the real engine: a probe container
    with the given style and a few 1px items. */
 - (void)resolveColumns
@@ -164,23 +179,26 @@ typedef struct {
   if (!_dirtyColumns) return;
   _dirtyColumns = NO;
   BOOL grid = (_mode == TRVirtualModeGrid);
-  NSString *base = grid ? @"display: grid; " : @"display: flex; flex-direction: column; ";
+  NSString *base = grid ? @"display: grid; " : _horizontal ? @"display: flex; flex-direction: row; "
+                                             : @"display: flex; flex-direction: column; ";
   TRNode *root = [TRNode nodeWithStyle: [base stringByAppendingString: _decls]];
   /* The probe's own height must come from its items. */
-  [root.style applyDeclarations: @"height: auto; min-height: 0; max-height: none" error: NULL];
+  [root.style applyDeclarations: _horizontal ? @"width: auto; min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none; "
+                                               @"flex-direction: row; flex-wrap: nowrap; justify-content: flex-start; align-items: stretch; direction: ltr"
+                                             : @"height: auto; min-height: 0; max-height: none" error: NULL];
   NSInteger k = grid ? 64 : 2;
   for (NSInteger i = 0; i < k; i++)
-    [root addChild: [TRNode nodeWithStyle: grid ? @"height: 1px" : @"height: 1px; flex: none"]];
-  [root layoutWithAvailableSize: TRSizeMake(_width, NAN)];
+    [root addChild: [TRNode nodeWithStyle: grid ? @"height: 1px" : _horizontal ? @"width: 1px; flex: none" : @"height: 1px; flex: none"]];
+  [root layoutWithAvailableSize: _horizontal ? TRSizeMake(NAN, _width) : TRSizeMake(_width, NAN)];
   NSArray<TRNode *> *kids = root.children;
-  TRRect f0 = kids[0].layoutFrame;
+  TRRect f0 = [self turned: kids[0].layoutFrame];
   [_colX setLength: 0];
   [_colW setLength: 0];
   NSInteger cols = 0;
   TRFloat nextRowY = NAN;
   for (TRNode *c in kids)
     {
-      TRRect f = c.layoutFrame;
+      TRRect f = [self turned: c.layoutFrame];
       if (f.y != f0.y) { nextRowY = f.y; break; }
       [_colX appendBytes: &f.x length: sizeof(TRFloat)];
       [_colW appendBytes: &f.width length: sizeof(TRFloat)];
@@ -192,9 +210,9 @@ typedef struct {
   if (grid)
     _rowGap = isnan(nextRowY) ? 0 : nextRowY - (f0.y + 1);
   else
-    _rowGap = kids[1].layoutFrame.y - (f0.y + 1);
-  TRRect last = [kids lastObject].layoutFrame;
-  _padBottom = root.layoutFrame.height - (last.y + last.height);
+    _rowGap = [self turned: kids[1].layoutFrame].y - (f0.y + 1);
+  TRRect last = [self turned: [kids lastObject].layoutFrame];
+  _padBottom = [self turned: root.layoutFrame].height - (last.y + last.height);
   _dirtyRows = YES;
 }
 
@@ -319,7 +337,7 @@ typedef struct {
   if (full)
     return (TRRect){ cx[0], r->top, cx[cols - 1] + cw[cols - 1] - cx[0], r->height };
   NSInteger c = item - r->first;
-  return (TRRect){ cx[c], r->top, cw[c], r->height };
+  return [self turned: (TRRect){ cx[c], r->top, cw[c], r->height }];
 }
 
 - (NSInteger)rowForItem:(NSInteger)item column:(NSInteger *)column

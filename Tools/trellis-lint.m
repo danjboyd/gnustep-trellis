@@ -1099,9 +1099,29 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
           @"<%@> has <state>, which a <virtual>'s row loses when it scrolls away: keep it in the item, or use <each key=>", stateful]);
       if (t && !component && ![ids containsObject: t])
         TRReport(where, @"error", @"virtual", [NSString stringWithFormat: @"template=\"%@\" is not one of its <template>s", t]);
-      NSString *layout = e.attributes[@"layout"];
-      if (layout && ![layout isEqualToString: @"list"] && ![layout isEqualToString: @"grid"])
-        TRReport(where, @"error", @"virtual", [NSString stringWithFormat: @"layout=\"%@\": use list or grid", layout]);
+      NSString *why = TRVirtualProblem(e);
+      if (why) TRReport(where, @"error", @"virtual", why);
+      else if ([e.attributes[@"axis"] isEqualToString: @"horizontal"])
+        {
+          if ([[e.attributes[@"dir"] lowercaseString] isEqualToString: @"rtl"])
+            TRReport(where, @"warning", @"virtual",
+              @"<virtual axis=\"horizontal\" dir=\"rtl\">: its first item is still at the left. Only what's in each item goes right to left");
+          /* Across a row it stretches; down a column nothing gives it a height. */
+          BOOL sized = [@[ @"row", @"split" ] containsObject: e.parent.name ?: @""];
+          for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+            for (NSString *d in [m.declarations componentsSeparatedByString: @";"])
+                {
+                  NSString *k = [[[d componentsSeparatedByString: @":"][0] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+                  NSString *v = [d substringFromIndex: MIN([d length], [d rangeOfString: @":"].location == NSNotFound ? [d length] : [d rangeOfString: @":"].location + 1)];
+                  v = [v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                  if ([@[ @"height", @"aspect-ratio", @"flex-grow", @"flex-basis", @"position", @"grid-area" ] containsObject: k]
+                      || ([k isEqualToString: @"min-height"] && [v doubleValue] > 0)
+                      || ([k isEqualToString: @"flex"] && ![v isEqualToString: @"none"])) sized = YES;
+                }
+          if (!sized)
+            TRReport(where, @"warning", @"virtual",
+              @"<virtual axis=\"horizontal\"> has no height, so it doesn't show: its items are as tall as it is. Give it height: or flex:");
+        }
     }
   /* <split>: direction and divider values, at least one pane. */
   for (TRMarkupElement *e in [doc allElements])

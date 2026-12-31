@@ -486,6 +486,15 @@ static BOOL gDragging;
   NSScrollView *sv = [TRViewAt([window contentView], point) enclosingScrollView];
   if (sv == nil) return NO;
   NSRect r = TRInWindow([sv contentView]);
+  if ([sv isKindOfClass: [TRVirtualBox class]] && ((TRVirtualBox *)sv).scrollsHorizontally)
+    {
+      CGFloat side = MIN(TRDragEdge, NSWidth(r) / 4), dx = point.x > NSMaxX(r) - side ? TRDragScrollStep : point.x < NSMinX(r) + side ? -TRDragScrollStep : 0;
+      NSPoint was = [sv trellisScrollOffset];
+      CGFloat x = MAX(0, MIN(was.x + dx, [sv trellisMaximumScrollOffset].x));
+      if (x == was.x) return NO;
+      [sv setTrellisScrollOffset: NSMakePoint(x, was.y)];
+      return YES;
+    }
   CGFloat edge = MIN(TRDragEdge, NSHeight(r) / 4), by = 0;
   if (point.y > NSMaxY(r) - edge) by = -TRDragScrollStep;
   else if (point.y < NSMinY(r) + edge) by = TRDragScrollStep;

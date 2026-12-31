@@ -3,7 +3,7 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## 0.14.2 (unreleased)
+## 0.14.2 (2026-12-31)
 
 - **Fixed (GNUstep, mail-client; a v0.13.4 regression):** under a theme with a wide popup arrow and an inset title (Cromatica), a popup's title that fits was cut: "Dock: Auto" drew as "Dock: …". A popup as wide as its widest title, or wider, keeps the theme's own title area; only a narrower one ends its title before the arrow. `Tests/View/popup-narrow.m`.
 - **Fixed (macOS):** Makefile.macos left out TRPaneSheet.m (since 0.13.5), and this release's TRSurfaceStyle.m and TRTabArea.m, so the macOS library didn't link with the new header and tab area. All three are built now. Test check-sources.sh (make check) fails when GNUmakefile and Makefile.macos list different sources.

@@ -27,12 +27,12 @@
 #import <objc/message.h>
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
+#endif
 
 /* TRWindowHeader's: the controls it put in the toolbar or title bar. */
 @protocol TRInstalledKeyViewItems
 - (NSArray<NSView *> *)trellisInstalledKeyViewItems;
 @end
-#endif
 
 #ifdef GNUSTEP
 /* -tr-theme-style on a box (since 0.14; cromatic-theme): the theme paints

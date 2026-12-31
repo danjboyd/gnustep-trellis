@@ -7413,6 +7413,9 @@ void TRUpdateThemeTokens(void)
         TRTelemetryStart(box, options.interactionObserver, options.documentIdentifier ?: [doc name]);
     }
   if (box == nil && error) *error = err;
+#ifdef GNUSTEP
+  if (box != nil && !(options != nil && options->_componentBody)) [box tr_setReturnDocument: YES];
+#endif
   TR_TRACE_END("Load", trace);
   return box;
 }

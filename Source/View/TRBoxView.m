@@ -2165,6 +2165,10 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSUInteger _nodeAt;      /* where -nodeForSubview: found the last one */
   BOOL _keyLoopDirty;
   __weak NSCell *_defaultCell;   /* the window's default button cell this root set (a Return button) */
+#ifdef GNUSTEP
+  BOOL _returnDocument;          /* a document's root: Return presses its Return button, by TRReturnOnlyInside */
+  BOOL _returnWasInside;         /* ...as last put to the window */
+#endif
   TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
   BOOL _tearingDown;
   TRLayoutTrigger *_trigger;
@@ -2344,6 +2348,16 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRRoles.m */
             }
         }
     }
+#ifdef GNUSTEP
+  /* Enter isn't the button's key equivalent, so what has the keyboard (a
+     row) sees it first; then this, before the window gives it to its
+     default button, another document's. */
+  if (_returnDocument && TRIsPlainReturn(event) && TRReturnOnlyInside(self))
+    {
+      NSButton *b = TRReturnButtonAtKeyboard([self window]);
+      if (b != nil && [b isDescendantOf: self] && TRPressReturnButton(b)) return;
+    }
+#endif
   [super keyDown: event];
 }
 
@@ -3738,6 +3752,12 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       gTRKeyLoopInLayout--;
       [self tr_syncDefaultButton];   /* a Return button shown, hidden or swapped */
     }
+#ifdef GNUSTEP
+  else if (_returnDocument && TRReturnOnlyInside(self) != _returnWasInside)
+    {
+      [self tr_syncDefaultButton];   /* it came to fill its window, or no longer does */
+    }
+#endif
   /* GNUstep moves focus itself when a view holding it is hidden (to the
      next valid key view); AppKit leaves it on the hidden view. */
   NSView *now = TRFocusedViewIn(self);
@@ -3879,11 +3899,18 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
    equivalent is Return (a primary, default="yes"). Set only when the
    window has none, so an app's own default cell stays; cleared when it's
    ours and the button goes, or the root leaves the window. */
+#ifdef GNUSTEP
+static BOOL TRReturnOnlyInside(TRBoxView *b);
+#endif
 static NSButton *TRFindReturnButton(NSView *v)
 {
   for (NSView *s in [v subviews])
     {
       if ([s isHidden]) continue;
+#ifdef GNUSTEP
+      /* A document of its own in there keeps its Return to itself. */
+      if ([s isKindOfClass: [TRBoxView class]] && TRReturnOnlyInside((TRBoxView *)s)) continue;
+#endif
       if ([s isKindOfClass: [NSButton class]])
         {
           NSButton *b = (NSButton *)s;
@@ -3896,6 +3923,95 @@ static NSButton *TRFindReturnButton(NSView *v)
   return nil;
 }
 
+#ifdef GNUSTEP
+/* From where Return presses a document's Return button: several documents may share a
+   window, and the first one's primary took every Return, also one typed
+   in another (AIManager sent answers that way). A document that is the
+   window's content, or all there is in it, takes Return from anywhere as
+   an AppKit default button does; any other only while the keyboard is
+   inside it. (A dialog's content is no document's root: its primary takes
+   Return in the dialog's own window.) */
+static BOOL TRReturnOnlyInside(TRBoxView *b)
+{
+  if (!b->_returnDocument) return NO;
+  NSWindow *w = [b window];
+  NSView *cv = [w contentView];
+  if (w == nil || cv == b) return NO;
+  if ([b superview] != cv || [[cv subviews] count] != 1) return YES;
+  NSRect f = [b frame], all = [cv bounds];
+  return !(fabs(NSMinX(f) - NSMinX(all)) <= 1 && fabs(NSMinY(f) - NSMinY(all)) <= 1
+           && fabs(NSMaxX(f) - NSMaxX(all)) <= 1 && fabs(NSMaxY(f) - NSMaxY(all)) <= 1);
+}
+
+/* The document a view is in whose Return stays inside; nil when none. */
+static TRBoxView *TRReturnDocumentOf(NSView *v)
+{
+  for (; v != nil; v = [v superview])
+    if ([v isKindOfClass: [TRBoxView class]] && TRReturnOnlyInside((TRBoxView *)v)) return (TRBoxView *)v;
+  return nil;
+}
+
+/* The Return button of the document that has the keyboard: the innermost
+   one with a button. A field being edited is where its editor is. */
+static NSButton *TRReturnButtonAtKeyboard(NSWindow *w)
+{
+  id fr = [w firstResponder];
+  if ([fr isKindOfClass: [NSText class]] && [(NSText *)fr isFieldEditor]) fr = [(NSText *)fr delegate];
+  if (![fr isKindOfClass: [NSView class]]) return nil;
+  for (TRBoxView *d = TRReturnDocumentOf(fr); d != nil; d = TRReturnDocumentOf([d superview]))
+    {
+      NSButton *b = TRFindReturnButton(d);
+      if (b != nil) return b;
+    }
+  return nil;
+}
+
+/* GNUstep offers each key to the buttons before the view with the
+   keyboard; AppKit gives a text view its Return first. */
+static BOOL TRIsReturn(NSEvent *e)
+{
+  if ([e type] != NSEventTypeKeyDown) return NO;
+  NSString *c = [e charactersIgnoringModifiers];
+  return [c isEqualToString: @"\r"] || [c isEqualToString: @"\x03"];
+}
+
+/* Return alone. A key nothing took comes round again with
+   Command added (-[NSWindow keyDown:]): that's still the same key. */
+static BOOL TRIsPlainReturn(NSEvent *e)
+{
+  if (!TRIsReturn(e)) return NO;
+  NSString *c = [e charactersIgnoringModifiers];
+  NSEventModifierFlags all = NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift;
+  NSEventModifierFlags m = [e modifierFlags] & all;
+  NSEvent *now = [NSApp currentEvent];
+  if (m == NSEventModifierFlagCommand && now != e && now != nil && [now type] == NSEventTypeKeyDown
+      && [[now charactersIgnoringModifiers] isEqualToString: c])
+    m = [now modifierFlags] & all;
+  return m == 0;
+}
+
+/* Is the keyboard in a text that takes new lines? */
+static BOOL TRTypesLines(NSWindow *w)
+{
+  id fr = [w firstResponder];
+  return [fr isKindOfClass: [NSTextView class]] && ![(NSTextView *)fr isFieldEditor] && [(NSTextView *)fr isEditable];
+}
+
+static BOOL TRPressReturnButton(NSButton *b)
+{
+  NSWindow *modal = [NSApp modalWindow], *w = [b window];
+  if (modal != nil && modal != w && ![w worksWhenModal]) return NO;
+  [b performClick: nil];
+  return YES;
+}
+
+- (void)tr_setReturnDocument:(BOOL)on
+{
+  _returnDocument = on;
+  [self tr_syncDefaultButton];
+}
+#endif
+
 - (void)tr_syncDefaultButton
 {
 #ifndef GNUSTEP
@@ -3904,12 +4020,17 @@ static NSButton *TRFindReturnButton(NSView *v)
   return;
 #endif
   NSWindow *w = [self window];
-  if (w == nil || [self superview] == nil || [[self superview] isKindOfClass: [TRBoxView class]]) return;
+  if (w == nil || [self superview] == nil) return;
+  BOOL inside = NO;
+#ifdef GNUSTEP
+  inside = _returnWasInside = TRReturnDocumentOf(self) != nil;
+#endif
+  NSButton *b = TRFindReturnButton(self);
+  if ([[self superview] isKindOfClass: [TRBoxView class]]) return;
   NSButtonCell *current = [w defaultButtonCell];
   BOOL ours = current != nil && current == (id)_defaultCell;
   if (current != nil && !ours) return;   /* the app's own */
-  NSButton *b = TRFindReturnButton(self);
-  NSButtonCell *want = [b cell];
+  NSButtonCell *want = inside ? nil : [b cell];
   if (want == current) return;
   [w setDefaultButtonCell: want];
   _defaultCell = want;
@@ -3968,6 +4089,11 @@ void TRRefreshVeils(NSView *v)
   if ([self window] != nil) TRRefreshVeils(self);
   if ([self window] != nil) [self tr_syncDefaultButton];
 #ifdef GNUSTEP
+  /* A document put beside others: one that had the window to itself no
+     longer takes its Return. */
+  if ([self window] != nil && _returnDocument)
+    for (NSView *s in [[self superview] subviews])
+      if (s != self && [s isKindOfClass: [TRBoxView class]]) [(TRBoxView *)s tr_syncDefaultButton];
   if (TRIsVacantSentinel([[self window] initialFirstResponder])) [self scheduleLayout];
   if (_tracksStates) [self tr_updateHoverTracking];
 #endif
@@ -3995,6 +4121,28 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
       for (TRWindowHeader *h in headers)
         if ([h tr_performNativeKeyEquivalent: event]) return YES;
     }
+#ifdef GNUSTEP
+  if (TRIsReturn(event) && TRTypesLines([self window]))
+    {
+      /* Return in a text area is a new line, not the primary's, as in a
+         dialog (TRDialogPanel); Ctrl or Command with it is the primary's. */
+      if (TRIsPlainReturn(event)) return NO;
+      if ([super performKeyEquivalent: event]) return YES;
+      NSEventModifierFlags m = [event modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagControl
+                                                        | NSEventModifierFlagOption | NSEventModifierFlagShift);
+      if (!_returnDocument || (m != NSEventModifierFlagCommand && m != NSEventModifierFlagControl)) return NO;
+      NSButton *b = TRReturnButtonAtKeyboard([self window]) ?: (TRReturnOnlyInside(self) ? nil : TRFindReturnButton(self));
+      return b != nil && [b isDescendantOf: self] && TRPressReturnButton(b);
+    }
+  if (_returnDocument && TRIsPlainReturn(event) && ![[event characters] isEqualToString: @"\x03"])
+    {
+      /* The document with the keyboard comes first, wherever it is; one
+         whose Return stays inside takes none from elsewhere. */
+      NSButton *b = TRReturnButtonAtKeyboard([self window]);
+      if (b != nil) return [b isDescendantOf: self] && TRPressReturnButton(b);
+      if (TRReturnOnlyInside(self)) return NO;
+    }
+#endif
   return [super performKeyEquivalent: event];
 }
 

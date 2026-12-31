@@ -9,6 +9,14 @@
 
 TR_ASSUME_NONNULL_BEGIN
 
+#ifdef GNUSTEP
+/* The box +loadDocument: returns, whose Return button takes Return for that
+   document; not a component's body or a row the library builds. */
+@interface TRBoxView (TRReturnDocument)
+- (void)tr_setReturnDocument:(BOOL)on;
+@end
+#endif
+
 /* The first face of a CSS font-family list that is installed (generic
    names included: monospace, system-ui, sans-serif); nil when none is.
    weight: CSS weight in GNUstep's 0-15 scale, or 0. */

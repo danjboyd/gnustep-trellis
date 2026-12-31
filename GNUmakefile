@@ -479,6 +479,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/direction.m -o obj/gui-tests/direction $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rtl-mirror.m -o obj/gui-tests/rtl-mirror $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/placed-notes.m -o obj/gui-tests/placed-notes $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/return-documents.m -o obj/gui-tests/return-documents $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rtl-scroller.m -o obj/gui-tests/rtl-scroller $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-pixel-grid.m -o obj/gui-tests/scroll-pixel-grid $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-follow-end.m -o obj/gui-tests/scroll-follow-end $(GUI_TEST_LIBS)
@@ -487,6 +488,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-border.m -o obj/gui-tests/scroll-border $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/launch-focus.m -o obj/gui-tests/launch-focus $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-return.m -o obj/gui-tests/textarea-return $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-button.m -o obj/gui-tests/menu-button $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popup-narrow.m -o obj/gui-tests/popup-narrow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rect-in.m -o obj/gui-tests/rect-in $(GUI_TEST_LIBS)
@@ -903,6 +905,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/rtl-mirror.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/placed-notes > obj/gui-tests/placed-notes.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/placed-notes.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/return-documents > obj/gui-tests/return-documents.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/return-documents.log | grep -E "^FAIL|RETURNDOCUMENTS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/rtl-scroller > obj/gui-tests/rtl-scroller.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rtl-scroller.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-pixel-grid > obj/gui-tests/scroll-pixel-grid.log 2>&1 || status=1; \
@@ -998,6 +1002,8 @@ check-gui:: all
 	  grep -E "^FAIL|SPLITGRIP|Segmentation" obj/gui-tests/split-grip-adwaita.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/launch-focus > obj/gui-tests/launch-focus.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/launch-focus.log | grep -E "^FAIL|LAUNCHFOCUS"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-return > obj/gui-tests/textarea-return.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/textarea-return.log | grep -E "^FAIL|TEXTAREARETURN"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border > obj/gui-tests/scroll-border.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-border.log | grep -E "^FAIL|SCROLLBORDER"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border -GSTheme Adwaita > obj/gui-tests/scroll-border-adwaita.log 2>&1 || status=1; \

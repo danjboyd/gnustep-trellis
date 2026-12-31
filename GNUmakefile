@@ -409,6 +409,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tone-roles.m -o obj/gui-tests/tone-roles $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/status-mark.m -o obj/gui-tests/status-mark $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/role-added-view.m -o obj/gui-tests/role-added-view $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/role-prop-layout.m -o obj/gui-tests/role-prop-layout $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/card-parts.m -o obj/gui-tests/card-parts $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/pane-sheet.m -o obj/gui-tests/pane-sheet $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/reparent-colours.m -o obj/gui-tests/reparent-colours $(GUI_TEST_LIBS)
@@ -846,6 +847,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/status-mark.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/role-added-view > obj/gui-tests/role-added-view.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/role-added-view.log | grep -E "^FAIL|ROLEADDED"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/role-prop-layout > obj/gui-tests/role-prop-layout.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/role-prop-layout.log | grep -E "^FAIL|ROLEPROPLAYOUT"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/card-parts > obj/gui-tests/card-parts.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/card-parts.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/pane-sheet > obj/gui-tests/pane-sheet.log 2>&1 || status=1; \

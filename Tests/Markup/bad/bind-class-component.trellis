@@ -1,0 +1,2 @@
+<!-- expect: error [binding] bind-class= can't be used inside a component -->
+<components><component name="x-row"><row bind-class="on: picked"/></component></components>

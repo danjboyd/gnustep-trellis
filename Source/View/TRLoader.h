@@ -53,7 +53,26 @@ TR_MAIN_THREAD
    row's bindings read its item, or, with template= naming a registered
    component, each row is that component with props from the item. Inside
    a component, bindings read its props, then what the registry's context
-   provider returned. One way, model to view. */
+   provider returned. One way, model to view.
+   Since 0.15, on any element ("!path" negates, as in bind-hidden):
+   bind-class="unread: thread.unread; busy: !idle" puts each class on
+   while its value is true (not inside a <template> or a component, whose
+   copies share their elements' classes: a load error);
+   bind-state="selected: isSelected" sets a state that the stylesheet
+   matches with :state(selected), rows included; bind-enabled="canSend"
+   enables a control, or the controls inside a container, and on again
+   leaves a control the markup or the app disabled as it was.
+   bind-value="draft.subject" binds a control's value both ways: what the
+   user types or picks is written to the data context (after its KVC
+   validation), and its changes show in the control. A value it refuses
+   isn't written: the control gets the state :state(invalid) matches, and
+   an <entry-row> around it shows the error. docs/agents.md, section 5,
+   lists what each control writes. The control's own action is sent after
+   the write; code that sets its target or action after loading takes the
+   writes' place, so name the action in the markup.
+   bind-var="--fill: job.percent" sets custom properties, for var(--fill)
+   in the element's styles and its content's; changes in one turn of the
+   run loop restyle once, at its end. */
 @property (nonatomic, strong, nullable) id dataContext;
 /* Telemetry (since 0.13; TRInteraction.h): told about actions, focus,
    scrolling and visibility for the elements with an id. Held weakly.
@@ -115,6 +134,11 @@ TR_MAIN_THREAD
 @interface TRLoader : NSObject
 
 + (nullable TRBoxView *)loadFile:(NSString *)path owner:(nullable id)owner error:(NSError **)error;
+/* The same with options (since 0.15): a data context, a registry. Hot
+   reload loads the changed file with the same options, so its bindings
+   follow the same model. */
++ (nullable TRBoxView *)loadFile:(NSString *)path owner:(nullable id)owner
+                         options:(nullable TRLoadOptions *)options error:(NSError **)error;
 /* The same without blocking the main thread (since 0.12): reading and
    parsing the file and decoding its <image src=> files run on a
    background queue; then the views are built on the main thread, and the
@@ -156,6 +180,19 @@ TR_MAIN_THREAD
    for them) are parked, alive, until a later version has the element
    again (the same instance moves back in) or the app drops them (since
    0.13.4). */
+/* The <state>s of a component's use (since 0.15), given the view it was
+   built as: read and set them with KVC, follow them with KVO. A value is
+   checked as bind-value= checks it, and one that isn't of the state's
+   type raises (ask first with -validateValue:forKey:error:). nil for
+   any other view, and for a component with no <state>. */
++ (nullable id)stateOfComponent:(NSView *)view;
+
+/* Changes that bindings hold for the end of the turn of the run loop
+   (bind-class=, bind-var=, <if> and <each>), now: for code that changes
+   the model and needs the views or their layout right after. On the main
+   thread. Since 0.15. */
++ (void)applyPendingBindings;
+
 + (void)dropKeptView:(NSString *)identifier;
 + (nullable NSView *)parkedKeptView:(NSString *)identifier;
 

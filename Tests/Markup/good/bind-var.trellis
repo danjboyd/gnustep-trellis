@@ -1,0 +1,7 @@
+<column>
+  <row class="track" bind-var="--fill: job.percent; --tint: job.colour"><row class="bar"/></row>
+</column>
+<style>
+  .track { --fill: 0; }
+  .bar { width: calc(var(--fill) * 1%); height: 6px; background-color: var( --tint , #3584e4); }
+</style>

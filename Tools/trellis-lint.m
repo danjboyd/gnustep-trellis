@@ -15,9 +15,11 @@
 */
 
 #import <Foundation/Foundation.h>
+#import "TRMotion.h"
 #import "TRArguments.h"
 #import "TRLint.h"
 #import "TRMarkup.h"
+#import "TRMarkup+Internal.h"
 #import "TRStyle.h"
 #import "TRElementSchema.h"
 
@@ -366,7 +368,7 @@ static void TRLintBlockChildren(TRMarkupDocument *doc, NSString *path)
 static void TRLintLeafBoxStyles(TRMarkupDocument *doc, NSString *path)
 {
   /* Roles (0.13) are boxes their pack builds. */
-  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", nil]
+  NSSet *boxes = [[NSSet setWithObjects: @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template", @"popover", @"tokens", @"if", @"else", @"each", nil]
                    setByAddingObjectsFromSet: TRRoleElementNames()];
   for (TRMarkupElement *e in [doc allElements])
     {
@@ -437,6 +439,75 @@ static void TRLintTemplateStructural(TRMarkupDocument *doc, NSString *path)
 /* Properties TRStyle accepts but nothing applies (TRUnsupportedProperties):
    a stylesheet written for a browser loads, and these do nothing. One
    warning per element, naming them. */
+/* bind-class=, bind-state= and bind-enabled= (0.15): their syntax, a
+   bind-class where the loader refuses it, and :state(name) rules no
+   bind-state= in the document sets (a warning: code can set one). */
+/* <if>, <else> and <each> (0.15): in the right place, and an <each> with
+   something to type in says which copy is whose. */
+static BOOL TRHasEditable(TRMarkupElement *e)
+{
+  for (TRMarkupElement *c in e.children)
+    if ([@[ @"field", @"textarea", @"tokens" ] containsObject: c.name] || TRHasEditable(c)) return YES;
+  return NO;
+}
+
+static void TRLintRegions(TRMarkupDocument *doc, NSString *path)
+{
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      if (!TRIsRegionName(e.name)) continue;
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      NSString *why = TRRegionProblem(e);
+      if (why) TRReport(where, @"error", @"region", why);
+      else if ([e.name isEqualToString: @"each"] && e.attributes[@"key"] == nil && TRHasEditable(e))
+        TRReport(where, @"warning", @"each-key", @"<each> with something to type in needs key=: without it, new objects "
+                                                 @"for the same items build new views, and typed text is lost");
+    }
+}
+
+static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
+{
+  BOOL library = [doc.root.name isEqualToString: @"components"];
+  NSMutableSet *set = [NSMutableSet set];
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      for (NSString *k in @[ @"bind-class", @"bind-state" ])
+        {
+          NSString *v = e.attributes[k];
+          if (v == nil) continue;
+          BOOL states = [k isEqualToString: @"bind-state"];
+          NSString *why = nil;
+          NSArray *list = TRParseBindingList(v, states ? TRBindingNamesStates : TRBindingNamesClasses, &why);
+          if (list == nil) TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"%@=: %@", k, why]);
+          if (states) for (NSArray *p in list) [set addObject: p[0]];
+          if (states) continue;
+          if (library) TRReport(where, @"error", @"binding", @TR_BIND_CLASS_SHARED);
+        }
+      NSString *vp = e.attributes[@"bind-value"] ? TRBindValueProblem(e) : nil;
+      if (vp) TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-value=: %@", vp]);
+      if (e.attributes[@"bind-value"]) [set addObject: @"invalid"];   /* a refused value's */
+      if (e.attributes[@"bind-var"])
+        {
+          NSString *why = nil;
+          NSArray *list = TRParseBindingList(e.attributes[@"bind-var"], TRBindingNamesProperties, &why);
+          if (list == nil) TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-var=: %@", why]);
+          else if (library) TRReport(where, @"error", @"binding", @TR_BIND_VAR_SHARED);
+          for (NSArray *p in list)
+            if (![doc tr_usesProperty: p[0]])
+              TRReport(where, @"warning", @"var-unused", [NSString stringWithFormat: @"bind-var= sets %@, but no style here has var(%@)", p[0], p[0]]);
+        }
+      NSString *en = e.attributes[@"bind-enabled"];
+      if (en && !TRIsBindingPath(en))
+        TRReport(where, @"error", @"binding", [NSString stringWithFormat: @"bind-enabled=\"%@\": use a key path, or !path", en]);
+    }
+  if (library) return;   /* a pack styles states its users' documents set */
+  for (NSArray *u in [doc tr_customStatesUsed])
+    if (![set containsObject: u[0]])
+      TRReport([NSString stringWithFormat: @"%@:%@", path, u[1]], @"warning", @"state-unset", [NSString stringWithFormat:
+        @":state(%@): no bind-state= in this document sets it (fine if your code does)", u[0]]);
+}
+
 static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
 {
   NSSet *unsupported = TRUnsupportedProperties();
@@ -454,8 +525,20 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
         if ([unsupported containsObject: k] || ([k isEqualToString: @"box-shadow"] && ![boxes containsObject: e.name])
             || ([k isEqualToString: @"z-index"] && !canvasChild))
           [found addObject: k];
-      if ([found count] == 0) continue;
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
+      NSMutableDictionary *moves = [TRAllDecls(doc, e) mutableCopy];
+      if (moves[@"transition"])
+        {
+          NSMutableDictionary *l = [(TRTransitionLonghands(moves[@"transition"]) ?: @{}) mutableCopy];
+          [l addEntriesFromDictionary: moves];
+          moves = l;
+        }
+      for (TRTransitionItem *it in TRTransitionItems(moves))
+        if (![it->property isEqualToString: @"all"] && TRMotionKindOf(it->property) == TRMotionNone)
+          TRReport(where, @"warning", @"transition", [NSString stringWithFormat:
+            @"<%@> transition: %@ changes at once: colours, opacity, border-radius, sizes, margins, padding, gaps and insets have values between",
+            e.name, it->property]);
+      if ([found count] == 0) continue;
       TRReport(where, @"warning", @"unsupported", [NSString stringWithFormat:
         @"<%@> %@ %@ accepted but not applied by Trellis yet: %@ no effect", e.name,
         [found componentsJoinedByString: @", "], [found count] > 1 ? @"are" : @"is",
@@ -469,7 +552,7 @@ static NSSet *TRKnownElements(void)
     @"column", @"row", @"box", @"scroll", @"split", @"virtual", @"canvas", @"connector", @"template",
     @"label", @"text", @"field", @"button", @"checkbox", @"radio", @"popup", @"segmented", @"item",
     @"slider", @"progress", @"image", @"separator", @"spacer", @"view", @"textarea", @"popover", @"preview", @"tokens", @"switch", @"fold-button",
-    @"table", @"table-column", @"rich-text",
+    @"table", @"table-column", @"rich-text", @"if", @"else", @"each",
     @"a", @"b", @"strong", @"i", @"em", @"code", @"br", @"span", nil];
   return [known setByAddingObjectsFromSet: TRRoleElementNames()];
 }
@@ -481,7 +564,7 @@ static NSSet *TRKnownElements(void)
 static void TRLintRolePack(TRMarkupDocument *doc, NSString *path)
 {
   NSSet *top = [NSSet setWithObjects: @"kind", @"component", @"theme-tokens", @"inherit", @"style", nil];
-  NSSet *known = [TRKnownElements() setByAddingObjectsFromArray: @[ @"slot", @"prop", @"fallback" ]];
+  NSSet *known = [TRKnownElements() setByAddingObjectsFromArray: @[ @"slot", @"prop", @"state", @"fallback" ]];
   for (TRMarkupElement *c in doc.root.children)
     {
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)c.line, (unsigned long)c.column];
@@ -512,7 +595,15 @@ static void TRLintRolePack(TRMarkupDocument *doc, NSString *path)
       if ([c.name isEqualToString: @"component"])
         {
           NSString *n = c.attributes[@"name"] ?: @"";
-          if (![TRRoleElementNames() containsObject: n])
+          TRMarkupElement *bad = nil;
+          NSString *why = TRComponentStates(c, NULL, &bad);
+          if (why)
+            TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)(bad ?: c).line, (unsigned long)(bad ?: c).column],
+                     @"error", @"component", why);
+          if (TRIsRegionName(n))
+            TRReport(where, @"error", @"region", [NSString stringWithFormat:
+              @"<component name=\"%@\">: <%@> is a built-in element since 0.15; rename the component", n, n]);
+          else if (![TRRoleElementNames() containsObject: n])
             TRReport(where, @"error", @"role-pack", [NSString stringWithFormat:
               @"<component name=\"%@\"> in a role pack: not a role (trellis-lint --print-roles lists them)", n]);
           NSMutableArray *stack = [NSMutableArray arrayWithArray: c.children];
@@ -617,7 +708,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];
       TRMarkupElement *scope = nil;
       for (TRMarkupElement *p = e.parent; p; p = p.parent)
-        if ([p.name isEqualToString: @"template"] || [p.name isEqualToString: @"component"]) { scope = p; break; }
+        if ([p.name isEqualToString: @"template"] || [p.name isEqualToString: @"component"] || [p.name isEqualToString: @"each"]) { scope = p; break; }
       if (scope == nil)
         for (NSString *k in doc.templates)
           for (TRMarkupElement *p = e; p; p = p.parent)
@@ -657,10 +748,24 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
           else
             [ids addObject: c.attributes[@"id"]];
         }
-      if ([ids count] == 0)
-        TRReport(where, @"error", @"virtual", @"<virtual> has no <template>");
       NSString *t = e.attributes[@"template"];
-      if (t && ![ids containsObject: t])
+      /* template= may name a registered component, a row being one use. */
+      BOOL component = t != nil && ![ids containsObject: t] && gSchema.elements[t] != nil;
+      if ([ids count] == 0 && !component)
+        TRReport(where, @"error", @"virtual", @"<virtual> has no <template>");
+      NSMutableArray *in = [NSMutableArray arrayWithArray: e.children];
+      NSString *stateful = component && [gSchema tr_hasState: t] ? t : nil;
+      while (stateful == nil && [in count])
+        {
+          TRMarkupElement *c = [in lastObject];
+          [in removeLastObject];
+          [in addObjectsFromArray: c.children];
+          if ([gSchema tr_hasState: c.name]) stateful = c.name;
+        }
+      if (stateful)
+        TRReport(where, @"warning", @"row-state", [NSString stringWithFormat:
+          @"<%@> has <state>, which a <virtual>'s row loses when it scrolls away: keep it in the item, or use <each key=>", stateful]);
+      if (t && !component && ![ids containsObject: t])
         TRReport(where, @"error", @"virtual", [NSString stringWithFormat: @"template=\"%@\" is not one of its <template>s", t]);
       NSString *layout = e.attributes[@"layout"];
       if (layout && ![layout isEqualToString: @"list"] && ![layout isEqualToString: @"grid"])
@@ -723,6 +828,8 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintUnsupported(doc, path);
   TRLintElements(doc, path);
   TRLintTemplateStructural(doc, path);
+  TRLintStateBindings(doc, path);
+  TRLintRegions(doc, path);
   if (header == nil) return;
   NSMutableSet *outlets = [NSMutableSet set], *actions = [NSMutableSet set];
   NSString *cls = nil;
@@ -735,9 +842,9 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
     }
   for (TRMarkupElement *e in [doc allElements])
     {
-      BOOL inTemplate = NO;
+      BOOL inTemplate = NO;   /* an <each>'s ids aren't outlets either */
       for (TRMarkupElement *p = e; p; p = p.parent)
-        if ([p.name isEqualToString: @"template"]) inTemplate = YES;
+        if ([p.name isEqualToString: @"template"] || [p.name isEqualToString: @"each"]) inTemplate = YES;
       for (TRMarkupElement *t in [doc.templates allValues])
         for (TRMarkupElement *p = e; p; p = p.parent) if (p == t) inTemplate = YES;
       NSString *where = [NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column];

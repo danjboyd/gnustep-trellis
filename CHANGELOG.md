@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased
+
+- **Fixed (aimanager-next):** dragging a group's only tab beside another group in a `TRTabArea` marked half of that group as it was. Its old group goes with it and the others grow, so the tab landed in a larger place than the mark. The mark is now worked out on a copy of the layout and is exactly the new group. Test tab-area U3c.
+
 ## 0.14.2 (2026-12-31)
 
 - **Fixed (GNUstep, mail-client; a v0.13.4 regression):** under a theme with a wide popup arrow and an inset title (Cromatica), a popup's title that fits was cut: "Dock: Auto" drew as "Dock: …". A popup as wide as its widest title, or wider, keeps the theme's own title area; only a narrower one ends its title before the arrow. `Tests/View/popup-narrow.m`.

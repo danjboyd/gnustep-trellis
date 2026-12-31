@@ -1132,6 +1132,35 @@ int main(void)
         NSRect m3b = [gA tr_dropMarkFrame];
         [gA tr_tabView: g3v dragTab: nil overWindowPoint: NSZeroPoint];
         Expect("U3: over a strip, the mark is an insertion bar inside it", NSWidth(m3b) > 0 && NSWidth(m3b) <= 4 && NSContainsRect(ls, m3b));
+        /* U3c: a tab alone in its group takes the group with it, and the
+           others grow; the mark knows that, on every edge of every group. */
+        NSDictionary *st3 = [gA layoutState];
+        int tried = 0, wrong = 0;
+        for (NSString *over in @[@"c1", @"c2"])
+          for (int side = 0; side < 4; side++)
+            {
+              [gA restoreLayoutState: st3];
+              Pump();
+              TRTabView *src = [gA groupForTabWithIdentifier: @"c3"];
+              NSRect o = [[gA groupForTabWithIdentifier: over] frame];
+              CGFloat sh = [gA groupForTabWithIdentifier: over].stripHeight;
+              NSPoint at = side == 0 ? NSMakePoint(NSMinX(o) + 6, NSMidY(o)) : side == 1 ? NSMakePoint(NSMaxX(o) - 6, NSMidY(o))
+                : side == 2 ? NSMakePoint(NSMidX(o), NSMinY(o) + sh + 4) : NSMakePoint(NSMidX(o), NSMaxY(o) - 4);
+              if ([[src tabIdentifiers] count] != 1) { wrong++; continue; }
+              [gA tr_tabView: src dragTab: @"c3" overWindowPoint: W(at)];
+              NSRect mark = [gA tr_dropMarkFrame];
+              BOOL ok = [gA tr_tabView: src dropTab: @"c3" atWindowPoint: W(at)];
+              [gA tr_tabView: src dragTab: nil overWindowPoint: NSZeroPoint];
+              Pump();
+              NSRect is = [[gA groupForTabWithIdentifier: @"c3"] frame];
+              tried++;
+              if (!ok || !NSEqualRects(mark, is))
+                {
+                  wrong++;
+                  printf("     U3c %s side %d: mark %s, new group %s\n", [over UTF8String], side, [NSStringFromRect(mark) UTF8String], [NSStringFromRect(is) UTF8String]);
+                }
+            }
+        Expect("U3c: a group's only tab: the mark is exactly where it'll be, once its old group is gone", tried == 8 && wrong == 0);
         [gA restoreLayoutState: st0];
         Pump();
         /* U4: drag the divider far left with a 200-pt minimum. */

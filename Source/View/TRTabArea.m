@@ -31,6 +31,106 @@
 static const CGFloat kTRDivider = 1;      /* drawn */
 static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 
+/* The tree's own steps, with no view touched, so a drag can try them on a
+   copy (tr_landingAt:): each returns the root. */
+
+/* fresh gets half of leaf's part, on one side of it. */
+static TRTabAreaNode *TRNodeSplit(TRTabAreaNode *root, TRTabAreaNode *leaf, TRTabAreaNode *fresh, BOOL column, BOOL before)
+{
+  TRTabAreaNode *parent = leaf.parent;
+  if (parent != nil && parent.column == column)
+    {
+      NSUInteger i = [parent.children indexOfObjectIdenticalTo: leaf];
+      CGFloat half = [parent.fractions[i] doubleValue] / 2;
+      parent.fractions[i] = @(half);
+      NSUInteger at = before ? i : i + 1;
+      [parent.children insertObject: fresh atIndex: at];
+      [parent.fractions insertObject: @(half) atIndex: at];
+      fresh.parent = parent;
+      return root;
+    }
+  TRTabAreaNode *split = [TRTabAreaNode new];
+  split.column = column;
+  split.children = [NSMutableArray arrayWithObjects: before ? fresh : leaf, before ? leaf : fresh, nil];
+  split.fractions = [NSMutableArray arrayWithObjects: @0.5, @0.5, nil];
+  split.parent = parent;
+  if (parent == nil) root = split;
+  else parent.children[[parent.children indexOfObjectIdenticalTo: leaf]] = split;
+  leaf.parent = split;
+  fresh.parent = split;
+  return root;
+}
+
+/* leaf goes, and the others share its part. The only one stays. */
+static TRTabAreaNode *TRNodeRemove(TRTabAreaNode *root, TRTabAreaNode *leaf)
+{
+  TRTabAreaNode *parent = leaf.parent;
+  if (parent == nil) return root;
+  NSUInteger i = [parent.children indexOfObjectIdenticalTo: leaf];
+  CGFloat gone = [parent.fractions[i] doubleValue];
+  [parent.children removeObjectAtIndex: i];
+  [parent.fractions removeObjectAtIndex: i];
+  CGFloat rest = 1 - gone;
+  for (NSUInteger k = 0; k < [parent.fractions count]; k++)
+    parent.fractions[k] = @(rest > 0 ? [parent.fractions[k] doubleValue] / rest : 1.0 / [parent.fractions count]);
+  if ([parent.children count] == 1)
+    {
+      TRTabAreaNode *only = parent.children[0];
+      TRTabAreaNode *gp = parent.parent;
+      only.parent = gp;
+      if (gp == nil) root = only;
+      else gp.children[[gp.children indexOfObjectIdenticalTo: parent]] = only;
+    }
+  return root;
+}
+
+static void TRNodeLayOut(TRTabAreaNode *n, NSRect r, BOOL isRightToLeft)
+{
+  n.frame = r;
+  NSUInteger k = [n.children count];
+  if (k == 0) return;
+  CGFloat total = (n.column ? NSHeight(r) : NSWidth(r)) - kTRDivider * (k - 1);
+  CGFloat at = n.column ? NSMinY(r) : NSMinX(r);
+  BOOL rtl = !n.column && isRightToLeft;
+  for (NSUInteger i = 0; i < k; i++)
+    {
+      CGFloat len = i + 1 == k ? (n.column ? NSMaxY(r) : NSMaxX(r)) - at : floor(total * [n.fractions[i] doubleValue]);
+      NSRect c = n.column ? NSMakeRect(NSMinX(r), at, NSWidth(r), MAX(0, len))
+                          : NSMakeRect(at, NSMinY(r), MAX(0, len), NSHeight(r));
+      if (rtl) c.origin.x = NSMinX(r) + NSMaxX(r) - NSMaxX(c);
+      TRNodeLayOut(n.children[i], c, isRightToLeft);
+      at += len + kTRDivider;
+    }
+}
+
+/* A copy of the tree; leaves keep their group, to be found by. */
+static TRTabAreaNode *TRNodeCopy(TRTabAreaNode *n)
+{
+  TRTabAreaNode *c = [TRTabAreaNode new];
+  c.group = n.group;
+  c.column = n.column;
+  c.fractions = [n.fractions mutableCopy];
+  if (n.children) c.children = [NSMutableArray array];
+  for (TRTabAreaNode *k in n.children)
+    {
+      TRTabAreaNode *kc = TRNodeCopy(k);
+      kc.parent = c;
+      [c.children addObject: kc];
+    }
+  return c;
+}
+
+static TRTabAreaNode *TRNodeOfGroup(TRTabAreaNode *n, TRTabView *g)
+{
+  if (n.group == g) return n;
+  for (TRTabAreaNode *k in n.children)
+    {
+      TRTabAreaNode *f = TRNodeOfGroup(k, g);
+      if (f) return f;
+    }
+  return nil;
+}
+
 #ifdef GNUSTEP
 #define TR_AREA_DRAG_EVENTS (NSLeftMouseDraggedMask | NSLeftMouseUpMask)
 #else
@@ -221,24 +321,9 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 {
   if ([[g tabIdentifiers] count] > 0) return;
   TRTabAreaNode *leaf = [self tr_leafForGroup: g];
-  TRTabAreaNode *parent = leaf.parent;
-  if (leaf == nil || parent == nil) return;   /* the only group stays */
-  NSUInteger i = [parent.children indexOfObjectIdenticalTo: leaf];
-  CGFloat gone = [parent.fractions[i] doubleValue];
-  [parent.children removeObjectAtIndex: i];
-  [parent.fractions removeObjectAtIndex: i];
-  CGFloat rest = 1 - gone;
-  for (NSUInteger k = 0; k < [parent.fractions count]; k++)
-    parent.fractions[k] = @(rest > 0 ? [parent.fractions[k] doubleValue] / rest : 1.0 / [parent.fractions count]);
+  if (leaf == nil || leaf.parent == nil) return;   /* the only group stays */
+  _root = TRNodeRemove(_root, leaf);
   [g removeFromSuperview];
-  if ([parent.children count] == 1)
-    {
-      TRTabAreaNode *only = parent.children[0];
-      TRTabAreaNode *gp = parent.parent;
-      only.parent = gp;
-      if (gp == nil) _root = only;
-      else gp.children[[gp.children indexOfObjectIdenticalTo: parent]] = only;
-    }
   if (_focused == g) _focused = nil;
   [self tr_layout];
 }
@@ -309,29 +394,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
   BOOL before = edge == NSMinXEdge || edge == NSMinYEdge;
   if ([self tr_isRightToLeft] && !column) before = !before;   /* leading and trailing follow the layout direction */
   TRTabAreaNode *fresh = [self tr_newLeafAsking];
-  TRTabAreaNode *parent = leaf.parent;
-  if (parent != nil && parent.column == column)
-    {
-      NSUInteger i = [parent.children indexOfObjectIdenticalTo: leaf];
-      CGFloat half = [parent.fractions[i] doubleValue] / 2;
-      parent.fractions[i] = @(half);
-      NSUInteger at = before ? i : i + 1;
-      [parent.children insertObject: fresh atIndex: at];
-      [parent.fractions insertObject: @(half) atIndex: at];
-      fresh.parent = parent;
-    }
-  else
-    {
-      TRTabAreaNode *split = [TRTabAreaNode new];
-      split.column = column;
-      split.children = [NSMutableArray arrayWithObjects: before ? fresh : leaf, before ? leaf : fresh, nil];
-      split.fractions = [NSMutableArray arrayWithObjects: @0.5, @0.5, nil];
-      split.parent = parent;
-      if (parent == nil) _root = split;
-      else parent.children[[parent.children indexOfObjectIdenticalTo: leaf]] = split;
-      leaf.parent = split;
-      fresh.parent = split;
-    }
+  _root = TRNodeSplit(_root, leaf, fresh, column, before);
   return fresh.group;
 }
 
@@ -484,6 +547,22 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 
 /* ---- Dragging a tab off its strip ---- */
 
+/* Exactly the new group's frame after the drop, tried on a copy of the
+   tree: a tab that was alone in its group leaves no group behind, and the
+   others have grown. */
+- (NSRect)tr_frameOfTab:(NSString *)ident droppedOn:(TRTabView *)g edge:(NSRectEdge)edge
+{
+  BOOL column = edge == NSMinYEdge || edge == NSMaxYEdge;
+  BOOL before = edge == NSMinXEdge || edge == NSMinYEdge;
+  if ([self tr_isRightToLeft] && !column) before = !before;
+  TRTabView *src = [self groupForTabWithIdentifier: ident];
+  TRTabAreaNode *root = TRNodeCopy(_root), *fresh = [TRTabAreaNode new];
+  root = TRNodeSplit(root, TRNodeOfGroup(root, g), fresh, column, before);
+  if (src != nil && [[src tabIdentifiers] count] < 2) root = TRNodeRemove(root, TRNodeOfGroup(root, src));
+  TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft]);
+  return fresh.frame;
+}
+
 /* Where a drop at p lands: another group's strip (that group, at the end),
    a group's outer quarter (a new group on that side), else nowhere. */
 - (BOOL)tr_landingAt:(NSPoint)p forTab:(NSString *)ident group:(TRTabView **)outGroup edge:(NSRectEdge *)outEdge
@@ -536,17 +615,9 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
       edge = k == 0 ? NSMinXEdge : k == 1 ? NSMaxXEdge : k == 2 ? NSMinYEdge : NSMaxYEdge;
       if (g == [self groupForTabWithIdentifier: ident] && [[g tabIdentifiers] count] < 2) return NO;
       if (![self tr_mayMove: ident toGroupOfTab: nil]) return NO;
-      /* Exactly the new group's frame after the drop: half the group's
-         frame (strip included), less the divider, as tr_layout gives it. */
-      NSRect r = f;
-      CGFloat hw = floor((NSWidth(f) - 1) / 2), hh = floor((NSHeight(f) - 1) / 2);
-      if (k == 0) r.size.width = hw;
-      else if (k == 1) { r.origin.x = NSMaxX(f) - (NSWidth(f) - 1 - hw); r.size.width = NSWidth(f) - 1 - hw; }
-      else if (k == 2) r.size.height = hh;
-      else { r.origin.y = NSMaxY(f) - (NSHeight(f) - 1 - hh); r.size.height = NSHeight(f) - 1 - hh; }
+      if (outRect) *outRect = [self tr_frameOfTab: ident droppedOn: g edge: edge];
       if (outGroup) *outGroup = g;
       if (outEdge) *outEdge = edge;
-      if (outRect) *outRect = r;
       return YES;
     }
   return NO;
@@ -728,27 +799,10 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 
 - (void)tr_layoutNode:(TRTabAreaNode *)n inRect:(NSRect)r
 {
-  n.frame = r;
-  if ([n isLeaf])
-    {
-      /* An enlarged group gets the whole area (tr_layout), never its small
-         frame first: its content would lay out twice, once too narrow. */
-      if (n.group != _zoomed) [n.group setFrame: r];
-      return;
-    }
-  NSUInteger k = [n.children count];
-  CGFloat total = (n.column ? NSHeight(r) : NSWidth(r)) - kTRDivider * (k - 1);
-  CGFloat at = n.column ? NSMinY(r) : NSMinX(r);
-  BOOL rtl = !n.column && [self tr_isRightToLeft];
-  for (NSUInteger i = 0; i < k; i++)
-    {
-      CGFloat len = i + 1 == k ? (n.column ? NSMaxY(r) : NSMaxX(r)) - at : floor(total * [n.fractions[i] doubleValue]);
-      NSRect c = n.column ? NSMakeRect(NSMinX(r), at, NSWidth(r), MAX(0, len))
-                          : NSMakeRect(at, NSMinY(r), MAX(0, len), NSHeight(r));
-      if (rtl) c.origin.x = NSMinX(r) + NSMaxX(r) - NSMaxX(c);
-      [self tr_layoutNode: n.children[i] inRect: c];
-      at += len + kTRDivider;
-    }
+  TRNodeLayOut(n, r, [self tr_isRightToLeft]);
+  /* An enlarged group gets the whole area (tr_layout), never its small
+     frame first: its content would lay out twice, once too narrow. */
+  for (TRTabAreaNode *leaf in [self tr_leaves]) if (leaf.group != _zoomed) [leaf.group setFrame: leaf.frame];
 }
 
 - (void)tr_layout

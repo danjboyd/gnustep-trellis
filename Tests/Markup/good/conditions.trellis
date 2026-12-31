@@ -1,0 +1,7 @@
+<column>
+  <style>.many { opacity: 0.5; } label:state(odd) { opacity: 0.4; }</style>
+  <if test="count > 3 and kind != 'card'"><label>Many</label></if>
+  <else><label>Few</label></else>
+  <label bind-hidden="count le 3 or not (ready = 1)" bind-class="many: count gt 3; same: kind = 'a;b:c'" bind-state="odd: a = b">Text</label>
+  <button bind-enabled="to and !sending" action="send:">Send</button>
+</column>

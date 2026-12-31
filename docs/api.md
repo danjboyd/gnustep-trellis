@@ -154,6 +154,29 @@ of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
 `-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
 Every public header is annotated for nullability.
 
+## Since 0.22 (draft)
+
+| API | Header | |
+|---|---|---|
+| A condition in `test=`, `bind-hidden=`, `bind-enabled=`, `bind-class=` or `bind-state=`: `count > 3 and kind != 'card'` (0.22) | TRLoader.h (`TRLoadOptions.dataContext`) | Follows every key path it names. The other bindings still take a key path only. |
+
+A condition's grammar:
+
+```
+test  = and { "or" and }
+and   = not { "and" not }
+not   = "not" not | "!" path | [ "!" ] "(" test ")" | value [ op value ]
+op    = "=" "==" "!=" "<" "<=" ">" ">=", or "lt" "le" "gt" "ge" for the last four
+value = key path | number | 'text' | "text" | nil
+```
+
+- A value alone must be a key path; a comparison needs at least one.
+- Numbers compare as numbers, also with text that is one (a component's prop); text by its characters, and dates in order. Values that have no order (a missing one, a number and a word) make `<`, `<=`, `>` and `>=` false and `!=` true.
+- `nil` is a missing value or NSNull: `error = nil`. The empty text is `''`.
+- No arithmetic and no calls. That is on purpose, and won't change.
+- What doesn't parse is a load error naming the attribute and the column in it, and a lint error.
+- `and`, `or`, `not`, `nil`, `lt`, `le`, `gt` and `ge` can't be a path inside a condition. Alone, as `bind-hidden="nil"`, they are the path they always were.
+
 ## Since 0.21 (draft)
 
 | API | Header | What |

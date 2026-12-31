@@ -1,0 +1,2 @@
+<!-- expect: test="a && b": column 3: write "and" for && -->
+<column><if test="a &amp;&amp; b"><label>Card</label></if></column>

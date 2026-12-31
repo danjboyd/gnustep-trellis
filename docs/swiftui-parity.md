@@ -55,6 +55,7 @@ later. 0.15 and later aren't released yet.
 | `if`, `else` | `<if>`, `<else>`: built and let go | `<column><if test="error"><label bind="error"/></if><else><label>Up to date</label></else></column>` | 0.15 |
 | `ForEach(items, id:)` | `<each items= key=>`: up to about a hundred | `<column><each items="drafts" key="ident"><label bind="subject"/></each></column>` | 0.15 |
 | `.opacity(x ? 1 : 0)`, `.hidden()` to keep the view | `bind-hidden=` | `<label bind-hidden="!isLate">Late</label>` | 0.13 |
+| `if count > 3 && kind != .card` | A condition in `test=`, `bind-hidden=`, `bind-enabled=`, `bind-class=` or `bind-state=` | `<column><if test="count > 3 and kind != 'card'"><label>Many</label></if></column>` | 0.22 |
 | `.disabled(!canSend)` | `bind-enabled=`, on a control or a box around several | `<button bind-enabled="canSend" action="send:">Send</button>` | 0.15 |
 | A modifier with a condition | `bind-state=` with `:state()`; `bind-class=` when what's inside changes too | `<row class="msg" bind-state="picked: isPicked"><label bind="subject"/><style>.msg:state(picked) { background-color: var(--tr-state-accent-tint); }</style></row>` | 0.15 |
 | A modifier with a number or colour from data | `bind-var=` | `<row class="track" bind-var="--fill: job.percent"><row class="bar"/><style>.track { --fill: 0; } .bar { width: calc(var(--fill) * 1%); height: 6px; background-color: var(--tr-accent); }</style></row>` | 0.15 |
@@ -202,7 +203,7 @@ several apps.
 |---|---|
 | **`LazyHGrid`** | `<virtual axis="horizontal">` has one row; `<scroll horizontal="auto">` builds every view |
 | **`.refreshable`** | A button |
-| **Expressions in bindings** (`count > 3`) | A property of the model |
+| **Arithmetic and calls in bindings** (`a + b > 3`, `name.isEmpty`) | A property of the model. Comparisons with `and`, `or` and `not` work |
 
 **Drawing and motion**
 

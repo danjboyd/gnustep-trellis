@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.21.0
+VERSION = 0.22.0
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 
@@ -33,6 +33,7 @@ libTrellisEngine_OBJC_FILES = \
 	Source/Engine/TRNode.m \
 	Source/Engine/TRLayout.m \
 	Source/Engine/TRContainerQuery.m \
+	Source/Engine/TRBindingTest.m \
 	Source/Engine/TRAnchor.m \
 	Source/Engine/TRRecentCache.m \
 	Source/Engine/TRLint.m \
@@ -290,6 +291,9 @@ check:: all
 	  -o obj/recent-cache -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/recent-cache
 	@echo "== pixel-grid rounding stays inside the root's real bounds"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/binding-test.m \
+	  -o obj/binding-test -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/binding-test
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/round-within.m \
 	  -o obj/round-within -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/round-within
@@ -478,6 +482,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-roundtrip.m -o obj/gui-tests/icon-roundtrip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tone-roles.m -o obj/gui-tests/tone-roles $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/status-mark.m -o obj/gui-tests/status-mark $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/binding-conditions.m -o obj/gui-tests/binding-conditions $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/card-parts.m -o obj/gui-tests/card-parts $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/pane-sheet.m -o obj/gui-tests/pane-sheet $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/reparent-colours.m -o obj/gui-tests/reparent-colours $(GUI_TEST_LIBS)
@@ -1029,6 +1034,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/tone-roles.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/status-mark > obj/gui-tests/status-mark.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/status-mark.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/binding-conditions > obj/gui-tests/binding-conditions.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/binding-conditions.log | grep -E "^FAIL|CONDITIONS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/card-parts > obj/gui-tests/card-parts.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/card-parts.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/pane-sheet > obj/gui-tests/pane-sheet.log 2>&1 || status=1; \

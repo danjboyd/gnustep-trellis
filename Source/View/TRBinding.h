@@ -10,6 +10,7 @@
 #import <AppKit/AppKit.h>
 #import "TRElementRegistry.h"
 #import "TRVirtualBox.h"
+#import "TRBindingTest.h"
 
 @class TRProp;
 /* One use's <state>s (0.15): any KVC and KVO client's, with each value
@@ -98,8 +99,10 @@ void TRBindingWillMove(NSView *view);
 void TRBindingDidMove(NSView *view);
 /* YES if the view's value comes from the model (bind=, bind-value= or items=). */
 BOOL TRBindingIsBound(NSView *view);
-/* Truthiness for bind-hidden. */
-BOOL TRBindingTruthy(id value);
+/* A TRParseTest (a path, !path, or a condition) on a context now, and the
+   paths to follow for it. TRBindingTruthy is in TRBindingTest.h. */
+BOOL TRBindingTestNow(id test, id context);
+NSArray<NSString *> *TRBindingTestPaths(id test);
 
 @interface TRElementRegistry (TRComponentStates)
 /* A use's states as they start, nil if the component has none, or the

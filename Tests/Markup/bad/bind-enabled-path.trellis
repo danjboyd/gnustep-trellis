@@ -1,2 +1,2 @@
-<!-- expect: error [binding] bind-enabled="a; b": use a key path -->
+<!-- expect: error [binding] bind-enabled="a; b": column 2: -->
 <column><button bind-enabled="a; b" action="send:">Send</button></column>

@@ -7,6 +7,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 - **Fixed (PerformanceDashboard):** a field that had the keyboard when its box was hidden (`bind-hidden=`, `hidden`, `display: none`) didn't get it back when the box showed again, and what was typed then was lost. It has it again, with its selection, unless something else has taken it since. Test hide-show. (not yet run on macOS)
 - **Fixed (PerformanceDashboard):** a `<view type="NSTextView">` shrank to its text, one line, after an edit or when its box was hidden and shown, and grew past its box with a lot of it. One the layout gives a height, by its style or by stretching it, keeps that height: Trellis turns its `verticallyResizable` off, so an app that moves it into a scroll view of its own has to turn it on again. One the layout gives none sizes itself, as before. (not yet run on macOS)
+- **Fixed (GNUstep, aimanager-next):** since 0.14.5, a window restored by its autosave name and then given a size with `-setContentSize:` went back to the restored size at the next document swap, where the theme shows the toolbar in the title bar (Adwaita). Trellis ended a toolbar's move that was never made. It ends one now only when libs-gui is moving the window. Test header-replace.
 
 ## 0.14.6 (unreleased)
 

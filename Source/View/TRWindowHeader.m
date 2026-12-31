@@ -1248,18 +1248,17 @@ static BOOL TRThemeDrawsPopoverPanels(void)
 /* How much putting this window's toolbar up grew its frame. */
 static char kTRToolbarGrowthKey;
 
-/* The view that draws the window's frame, found from the toolbar's items:
-   the content view may be out of the window while a document is replaced. */
-static GSWindowDecorationView *TRWindowDecoration(NSWindow *w, NSToolbar *toolbar)
-{
-  NSMutableArray *from = [NSMutableArray array];
-  for (NSToolbarItem *item in [toolbar items]) if ([item view]) [from addObject: [item view]];
-  if ([w contentView]) [from addObject: [w contentView]];
-  for (NSView *v in from)
-    for (NSView *a = [v superview]; a != nil; a = [a superview])
-      if ([a isKindOfClass: [GSWindowDecorationView class]]) return (GSWindowDecorationView *)a;
-  return nil;
-}
+/* The view that draws the window's frame, whatever is in the window (the
+   content view may be out of it while a document is replaced). */
+@implementation NSWindow (TRDecoration)
+- (GSWindowDecorationView *)tr_decoration { return _wv; }
+@end
+/* In the builds of libs-gui that move the window: the move under way, or
+   nil, and its end now. */
+@interface GSWindowDecorationView (TRToolbarMove)
+- (id)_toolbarAnimation;
+- (void)_finishToolbarAnimation;
+@end
 #endif
 
 /* Puts a toolbar up or takes it down, keeping the window's autosaved
@@ -1283,21 +1282,24 @@ static GSWindowDecorationView *TRWindowDecoration(NSWindow *w, NSToolbar *toolba
    a fraction of a second, so the frame read here was one on the way: what
    it "grew" by was wrong, the pixel was lost again, and a replaced
    document's window shrank by a toolbar and grew back in view. The move
-   is ended here, at its end: -changeWindowHeight: does that first. It
-   rounds once more, so two pixels may be missing, and the top edge one out. */
+   is ended here, at its end, which rounds once more, so two pixels may be
+   missing, and the top edge one out. Only when there is one: a theme that
+   shows the toolbar in the title bar moves nothing, and asking the frame
+   view for its size there (-changeWindowHeight: 0, as this did) set one
+   from before the app's last -setContentSize: (aimanager-next, Adwaita). */
 static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
 {
 #ifdef GNUSTEP
   NSRect before = [w frame];
   BOOL wasUp = [w toolbar] != nil;
-  GSWindowDecorationView *deco = TRWindowDecoration(w, [w toolbar]);
+  GSWindowDecorationView *deco = [w tr_decoration];
 #endif
   [w setToolbar: toolbar];
 #ifdef GNUSTEP
-  /* Not yet a toolbar's height away from where it was: on its way. */
-  if ([w isVisible] && (toolbar != nil) != wasUp && fabs(NSHeight([w frame]) - NSHeight(before)) < 8)
+  if ([deco respondsToSelector: @selector(_finishToolbarAnimation)]
+      && [deco respondsToSelector: @selector(_toolbarAnimation)] && [deco _toolbarAnimation] != nil)
     {
-      [(deco ?: TRWindowDecoration(w, toolbar)) changeWindowHeight: 0];
+      [deco _finishToolbarAnimation];
       NSRect f = [w frame];
       CGFloat off = NSMaxY(before) - NSMaxY(f);
       if (off != 0 && fabs(off) <= 2.5) [w setFrame: NSOffsetRect(f, 0, off) display: NO];

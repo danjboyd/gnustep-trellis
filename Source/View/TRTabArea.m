@@ -625,11 +625,19 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
 /* ---- Layout and dividers ---- */
 
 - (void)setFrameSize:(NSSize)size { [super setFrameSize: size]; [self tr_layout]; }
+/* GNUstep's -setFrame: doesn't go through -setFrameSize: (as TRTabView). */
+- (void)setFrame:(NSRect)frame { [super setFrame: frame]; [self tr_layout]; }
 
 - (void)tr_layoutNode:(TRTabAreaNode *)n inRect:(NSRect)r
 {
   n.frame = r;
-  if ([n isLeaf]) { [n.group setFrame: r]; return; }
+  if ([n isLeaf])
+    {
+      /* An enlarged group gets the whole area (tr_layout), never its small
+         frame first: its content would lay out twice, once too narrow. */
+      if (n.group != _zoomed) [n.group setFrame: r];
+      return;
+    }
   NSUInteger k = [n.children count];
   CGFloat total = (n.column ? NSHeight(r) : NSWidth(r)) - kTRDivider * (k - 1);
   CGFloat at = n.column ? NSMinY(r) : NSMinX(r);
@@ -654,7 +662,9 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
       BOOL hide = _zoomed != nil && g != _zoomed;
       if ([g isHidden] != hide) [g setHidden: hide];
     }
-  if (_zoomed) { [_zoomed setFrame: [self bounds]]; [self addSubview: _zoomed positioned: NSWindowAbove relativeTo: nil]; }
+  /* The others are hidden, so the enlarged group needn't be moved to the
+     top: re-adding it would take it out of the window (keyboard lost). */
+  if (_zoomed && !NSEqualRects([_zoomed frame], [self bounds])) [_zoomed setFrame: [self bounds]];
   [self setNeedsDisplay: YES];
 }
 

@@ -18,7 +18,8 @@
       N3 adding into a group or beside a tab, one will/did each; N4 a
       tab's look makes room and survives moves and restores; attention
       clears on select; N5 zoom: fills, others hidden, saved, restored,
-      ends when the group goes (all since 0.14.2);
+      ends when the group goes; N8 setFrame: lays out, zoomed and not, with
+      one frame change and no re-add while zoomed (all since 0.14.2);
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
       group on its left; the emptied group goes and its space with it;
@@ -377,6 +378,14 @@ static NSView *Chat(NSString *name)
   return [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
 }
 
+@interface FrameCount : NSObject
+@property (nonatomic) int count;
+- (void)changed:(NSNotification *)n;
+@end
+@implementation FrameCount
+- (void)changed:(NSNotification *)n { (void)n; _count++; }
+@end
+
 static void Extras(void)
 {
   TRTabArea *a = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 500)];
@@ -489,6 +498,50 @@ static void Extras(void)
   allShown = YES;
   for (TRTabView *x in [a groups]) if ([x isHidden]) allShown = NO;
   Expect("N5: removing the zoomed group's tabs ends the zoom", [a zoomedTabIdentifier] == nil && allShown);
+
+  /* N8: -setFrame: lays the area out (GNUstep doesn't route it through
+     -setFrameSize:), zoomed and not; while zoomed, a layout gives the
+     group only its full frame and never takes it out of the window. */
+  {
+    TRTabArea *z = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 500)];
+    [gW setContentView: z];
+    NSTextView *tv = [[NSTextView alloc] initWithFrame: NSMakeRect(0, 0, 100, 100)];
+    [z addTabWithIdentifier: @"z1" title: @"One" view: Chat(@"z1") closable: YES];
+    [z addTabWithIdentifier: @"z2" title: @"Two" view: tv closable: YES besideTab: @"z1" edge: NSMaxXEdge];
+    Pump();
+    [z setFrame: NSMakeRect(0, 0, 700, 500)];
+    NSRect g1 = [[z groupForTabWithIdentifier: @"z1"] frame], g2 = [[z groupForTabWithIdentifier: @"z2"] frame];
+    Expect("N8: setFrame: lays the groups out across the new width", fabs(NSMaxX(g2) - 700) < 1 && NSWidth(g1) < 360);
+    [z setFrame: NSMakeRect(0, 0, 900, 500)];
+    z.zoomedTabIdentifier = @"z2";
+    Pump();
+    TRTabView *zg = [z groupForTabWithIdentifier: @"z2"];
+    [gW makeFirstResponder: tv];
+    int moved = 0;
+    FrameCount *fc = [FrameCount new];
+    [zg setPostsFrameChangedNotifications: YES];
+    [[NSNotificationCenter defaultCenter] addObserver: fc selector: @selector(changed:) name: NSViewFrameDidChangeNotification object: zg];
+    NSView *sup0 = [zg superview];
+    NSUInteger idx0 = [[sup0 subviews] indexOfObjectIdenticalTo: zg];
+    [z setFrame: NSMakeRect(0, 0, 700, 500)];
+    Pump();
+    if ([zg superview] != sup0 || [[sup0 subviews] indexOfObjectIdenticalTo: zg] != idx0) moved++;
+    printf("     N8 zoomed: group %s in area %s; frame changes %d; keyboard %s\n", [NSStringFromRect([zg frame]) UTF8String],
+           [NSStringFromRect([z bounds]) UTF8String], fc.count, [NSStringFromClass([[gW firstResponder] class]) UTF8String]);
+    Expect("N8: zoomed, setFrame: gives the group the area's bounds", NSEqualRects([zg frame], [z bounds]));
+    Expect("N8: zoomed, one frame change (no narrow pass), not re-added, the keyboard stays",
+           fc.count == 1 && moved == 0 && [gW firstResponder] == tv);
+    fc.count = 0;
+    [z setNeedsDisplay: YES];
+    [z setFrame: [z frame]];
+    Pump();
+    Expect("N8: zoomed, a layout at the same size changes nothing", fc.count == 0 && [gW firstResponder] == tv);
+    [[NSNotificationCenter defaultCenter] removeObserver: fc];
+    z.zoomedTabIdentifier = nil;
+    Pump();
+    Expect("N8: unzoomed after a resize: the groups share 700", fabs(NSMaxX([[z groupForTabWithIdentifier: @"z2"] frame]) - 700) < 1
+           && NSWidth([[z groupForTabWithIdentifier: @"z1"] frame]) < 360);
+  }
 
   /* N6: the pack's --tr-tab-* tokens: height and the selected fill. */
   {

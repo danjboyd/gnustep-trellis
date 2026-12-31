@@ -14,6 +14,9 @@
 #import "TRRoles.h"
 #import "TRNode.h"
 #import "TRIcon.h"
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSWindowDecorationView.h>
+#endif
 
 /* -[NSWindow setSubtitle:] is macOS 11 and newer libs-gui (Adwaita
    alpha26); called only where the window answers it. */
@@ -1125,6 +1128,19 @@ static BOOL TRThemeDrawsPopoverPanels(void)
 #ifdef GNUSTEP
 /* How much putting this window's toolbar up grew its frame. */
 static char kTRToolbarGrowthKey;
+
+/* The view that draws the window's frame, found from the toolbar's items:
+   the content view may be out of the window while a document is replaced. */
+static GSWindowDecorationView *TRWindowDecoration(NSWindow *w, NSToolbar *toolbar)
+{
+  NSMutableArray *from = [NSMutableArray array];
+  for (NSToolbarItem *item in [toolbar items]) if ([item view]) [from addObject: [item view]];
+  if ([w contentView]) [from addObject: [w contentView]];
+  for (NSView *v in from)
+    for (NSView *a = [v superview]; a != nil; a = [a superview])
+      if ([a isKindOfClass: [GSWindowDecorationView class]]) return (GSWindowDecorationView *)a;
+  return nil;
+}
 #endif
 
 /* Puts a toolbar up or takes it down, keeping the window's autosaved
@@ -1142,15 +1158,31 @@ static char kTRToolbarGrowthKey;
    the window a pixel shorter and lower (a view switcher in the header
    crept up the window), and an autosaved window came back a pixel
    shorter at every launch. Taking a toolbar down now takes off what
-   putting it up added, its top edge kept. */
+   putting it up added, its top edge kept.
+
+   Some builds of libs-gui move a visible window to its new height over
+   a fraction of a second, so the frame read here was one on the way: what
+   it "grew" by was wrong, the pixel was lost again, and a replaced
+   document's window shrank by a toolbar and grew back in view. The move
+   is ended here, at its end: -changeWindowHeight: does that first. It
+   rounds once more, so two pixels may be missing, and the top edge one out. */
 static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
 {
 #ifdef GNUSTEP
   NSRect before = [w frame];
   BOOL wasUp = [w toolbar] != nil;
+  GSWindowDecorationView *deco = TRWindowDecoration(w, [w toolbar]);
 #endif
   [w setToolbar: toolbar];
 #ifdef GNUSTEP
+  /* Not yet a toolbar's height away from where it was: on its way. */
+  if ([w isVisible] && (toolbar != nil) != wasUp && fabs(NSHeight([w frame]) - NSHeight(before)) < 8)
+    {
+      [(deco ?: TRWindowDecoration(w, toolbar)) changeWindowHeight: 0];
+      NSRect f = [w frame];
+      CGFloat off = NSMaxY(before) - NSMaxY(f);
+      if (off != 0 && fabs(off) <= 2.5) [w setFrame: NSOffsetRect(f, 0, off) display: NO];
+    }
   NSRect after = [w frame];
   if (toolbar != nil && !wasUp)
     objc_setAssociatedObject(w, &kTRToolbarGrowthKey, @(NSHeight(after) - NSHeight(before)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1159,7 +1191,7 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
       NSNumber *grew = objc_getAssociatedObject(w, &kTRToolbarGrowthKey);
       objc_setAssociatedObject(w, &kTRToolbarGrowthKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       CGFloat want = NSHeight(before) - [grew doubleValue];
-      if (grew != nil && NSHeight(after) != want && fabs(NSHeight(after) - want) <= 1.5)
+      if (grew != nil && NSHeight(after) != want && fabs(NSHeight(after) - want) <= 2.5)
         [w setFrame: NSMakeRect(NSMinX(after), NSMaxY(after) - want, NSWidth(after), want) display: NO];
     }
   NSString *name = [w frameAutosaveName];

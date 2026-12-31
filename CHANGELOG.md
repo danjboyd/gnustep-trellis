@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.3 (unreleased)
+
+- **Fixed (GNUstep builds that animate a toolbar; aimanager-next):** where libs-gui moves a visible window over a fraction of a second as its toolbar comes or goes, replacing a document with a `<window-header>` made the window shrink by the toolbar and grow back in view, and at a scale factor left it a pixel shorter each time; at 2x a window with a frame autosave name came back shorter at every launch. Trellis read the window's frame while it was on its way. A header's toolbar now goes up and comes down at once, as it does on plain libs-gui, so one that appears or goes in a window on screen isn't animated either. `Tests/View/header-replace.m` also checks the height all the way through.
+
 ## 0.14.2 (2026-12-31)
 
 - **Fixed (GNUstep, mail-client; a v0.13.4 regression):** under a theme with a wide popup arrow and an inset title (Cromatica), a popup's title that fits was cut: "Dock: Auto" drew as "Dock: …". A popup as wide as its widest title, or wider, keeps the theme's own title area; only a narrower one ends its title before the arrow. `Tests/View/popup-narrow.m`.

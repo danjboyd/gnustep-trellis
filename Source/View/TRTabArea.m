@@ -270,6 +270,7 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
   TRTabView *g = [[TRTabView alloc] initWithFrame: NSZeroRect];
   g.delegate = self;
   g.showsAddButton = YES;
+  g.loneTabFillsStrip = _loneTabFillsStrip;
   [g tr_setDropTarget: self];
   n.group = g;
   [self addSubview: g];
@@ -345,6 +346,12 @@ static const CGFloat kTROutline = 2;
   if (_outlinesFocusedGroup == flag) return;
   _outlinesFocusedGroup = flag;
   [self tr_layout];
+}
+
+- (void)setLoneTabFillsStrip:(BOOL)flag
+{
+  _loneTabFillsStrip = flag;
+  for (TRTabView *g in [self groups]) g.loneTabFillsStrip = flag;
 }
 
 static NSColor *TRAreaRingColour(void)

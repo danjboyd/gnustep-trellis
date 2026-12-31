@@ -26,6 +26,8 @@
 /* Layout, in the strip's coordinates. */
 @property (nonatomic) NSRect frame;
 @property (nonatomic) NSRect closeFrame;
+@property (nonatomic) BOOL alone;         /* it is the whole strip (loneTabFillsStrip) */
+@property (nonatomic) CGFloat reserved;   /* then: what the end view takes of it, beside the close button */
 @property (nonatomic) BOOL shown;
 @property (nonatomic) BOOL attention;
 @property (nonatomic) BOOL stripHidden;
@@ -600,7 +602,8 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
       TRTabAppearance *ap = it.appearance;
       NSColor *tint = [ap.tint length] ? TRColorFromCSS([NSString stringWithFormat: @"var(%@)", ap.tint]) : nil;
       NSRect body = NSInsetRect(f, 2, 4);
-      if (selected && gap < 4) body.size.height += 4 - gap;   /* flipped: grows toward the content */
+      if (it.alone) body = f;
+      else if (selected && gap < 4) body.size.height += 4 - gap;   /* flipped: grows toward the content */
       BOOL themed = NO;
 #ifdef GNUSTEP
       if (theme)
@@ -609,13 +612,14 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
             @(selected), @"selected", @(it == _hover), @"hover", @(it.attention), @"attention",
             @(it == firstShown), @"first", @(it == lastShown), @"last", nil];
           if (tint) st[@"tint"] = tint;
+          if (it.alone) st[@"alone"] = @YES;
           themed = [(id<TRThemeTab>)theme drawTrellisTabStyle: themeStyle frame: f state: st view: self];
         }
 #endif
       if (themed) ;
       else if (selected)
         {
-          [self tr_fillRounded: body colour: tint ?: pressed radius: radius];
+          [self tr_fillRounded: body colour: tint ?: pressed radius: it.alone ? 0 : radius];
           if (gap == 0 && radius > 0)   /* square where it joins the content */
             {
               [tint ?: pressed set];
@@ -629,7 +633,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
           [tint set];
           NSRectFill([self centerScanRect: NSMakeRect(NSMinX(body) + 2, NSMinY(body), NSWidth(body) - 4, 2)]);
         }
-      if (selected && indicator && !tint && !themed)
+      if (selected && indicator && !tint && !themed && !it.alone)
         {
           [indicator set];
           NSRectFill([self centerScanRect: NSMakeRect(NSMinX(f) + 8, NSMaxY(b) - 3, NSWidth(f) - 16, 3)]);
@@ -643,6 +647,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
         {
           if (rtl) start = NSMaxX(close) + 4; else end = NSMinX(close) - 4;
         }
+      if (rtl) start += it.reserved; else end -= it.reserved;
       /* Leading: the attention dot, then the badge; trailing (before the
          close button): the icon, then the count. Mirrored right to left. */
       CGFloat mid = NSMidY(f);
@@ -935,6 +940,13 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 
 - (NSRect)addButtonRect { return NSIsEmptyRect(_addFrame) ? NSZeroRect : [self tr_addFrame]; }
 - (NSRect)overflowButtonRect { return NSIsEmptyRect(_overflowFrame) ? NSZeroRect : [self tr_overflowFrame]; }
+
+- (void)setLoneTabFillsStrip:(BOOL)flag
+{
+  if (_loneTabFillsStrip == flag) return;
+  _loneTabFillsStrip = flag;
+  [self tr_relayoutStrip];
+}
 
 - (void)setShowsAddButton:(BOOL)shows { _showsAddButton = shows; [self tr_layout]; }
 - (void)setMinimumTabWidth:(CGFloat)w { _minimumTabWidth = MAX(24, w); [self tr_layout]; }
@@ -1369,7 +1381,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
         }
       for (NSUInteger i = 0; i < n; i++) widths[i] = floor(widths[i]);
     }
-  for (TRTabItem *it in _items) it.shown = !overflow;
+  for (TRTabItem *it in _items) { it.shown = !overflow; it.alone = NO; it.reserved = 0; }
   if (overflow)
     {
       CGFloat avail2 = MAX(0, avail - button);
@@ -1395,14 +1407,29 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
       it.closeFrame = showClose ? NSMakeRect(NSMaxX(it.frame) - 8 - 18, floor((H - 18) / 2), 18, 18) : NSZeroRect;
       x += widths[i];
     }
+  CGFloat endPad = pad;
+  if (_loneTabFillsStrip && n == 1 && !_items[0].stripHidden)
+    {
+      /* The whole strip: its close button last, before it the end view and
+         the add button. */
+      TRTabItem *it = _items[0];
+      it.alone = YES;
+      it.shown = YES;
+      overflow = NO;
+      it.frame = NSMakeRect(0, 0, W, H);
+      it.closeFrame = it.closable ? NSMakeRect(W - 8 - 18, floor((H - 18) / 2), 18, 18) : NSZeroRect;
+      it.reserved = accW + addW;
+      if (it.closable) endPad = 8 + 18 + pad;
+      x = MAX(0, W - endPad - accW - addW);
+    }
   _overflowFrame = overflow ? NSMakeRect(x, 2, button, button) : NSZeroRect;
   if (overflow) x += button;
   _addFrame = _showsAddButton ? NSMakeRect(x, 2, button, button) : NSZeroRect;
   if (_accessoryView)
     {
       CGFloat ah = MIN(H, ceil(acc.height > 0 ? acc.height : button));
-      NSRect af = NSMakeRect(W - pad - ceil(acc.width), floor((H - ah) / 2), ceil(acc.width), ah);
-      if ([self tr_isRightToLeft]) af.origin.x = pad;
+      NSRect af = NSMakeRect(W - endPad - ceil(acc.width), floor((H - ah) / 2), ceil(acc.width), ah);
+      if ([self tr_isRightToLeft]) af.origin.x = endPad;
       [_accessoryView setHidden: H <= 0];
       [_accessoryView setFrame: af];
     }

@@ -213,6 +213,12 @@ NS_ASSUME_NONNULL_BEGIN
 /* The app's view at the strip's trailing end (a "..." or enlarge button);
    the strip keeps its width for it, the overflow button sits before it. */
 @property (nonatomic, strong, nullable) NSView *accessoryView;
+/* Since 0.14.5. YES: a tab that's alone is the whole strip, a title bar in
+   its tint, with its close button last and the end view before it. A
+   second tab makes it a tab again. The end view then stands on the tint:
+   give its text and icons the tab's tintText. A theme that draws tabs
+   gets `alone` in the state, and the strip as the frame. Default NO. */
+@property (nonatomic) BOOL loneTabFillsStrip;
 
 @property (nonatomic, readonly) NSView *tabStrip;
 @property (nonatomic, readonly) NSView *contentView;

@@ -28,7 +28,8 @@
       --tr-tab-strip-gap, --tr-state-NAME-text;
    N14 --tr-tab-group-gap and --tr-tab-group-radius: gap, saved layout,
       corners in the window's pixels as text under them draws and scrolls,
-      divider, mark, focus line, zoom;
+      divider, mark, focus line, zoom; N15 loneTabFillsStrip: the whole
+      strip, 2 tabs and back, the theme's state, drag and close;
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
       group on its left; the emptied group goes and its space with it;
@@ -62,7 +63,6 @@
    Prints TABAREA OK. */
 #import <AppKit/AppKit.h>
 #import "TRTabArea.h"
-#import "TRBoxView.h"
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
 #endif
@@ -976,6 +976,82 @@ static void Extras(void)
     [TRRolePack registerPack: nil forTheme: themeName];
   }
 
+  /* N15: a tab that's alone is the whole strip (since 0.14.5). */
+  {
+    NSError *err = nil;
+    TRRolePack *pk = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"></components>" name: @"lone" error: &err];
+    NSString *themeName = [TRRolePack activeThemeName];
+    [pk setValue: @"TestTab" forThemeToken: @"--tr-tab-theme-style"];
+    [pk setValue: @"#ff0000" forThemeToken: @"--tr-state-info"];
+    [pk setValue: @"#00ffff" forThemeToken: @"--tr-state-info-text"];
+    [TRRolePack registerPack: pk forTheme: themeName];
+    TRTabArea *z = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 300)];
+    [gW setContentView: z];
+    z.loneTabFillsStrip = YES;
+    [z addTabWithIdentifier: @"l1" title: @"One" view: Chat(@"l1") closable: YES];
+    TRTabView *g = [z groups][0];
+    NSView *end = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 60, 24)];
+    g.accessoryView = end;
+    TRTabAppearance *ap = [TRTabAppearance new];
+    ap.tint = @"--tr-state-info";
+    [g setAppearance: ap forTabWithIdentifier: @"l1"];
+    NSRect r = [g rectForTabWithIdentifier: @"l1"], x = [g closeButtonRectForTabWithIdentifier: @"l1"], e = [g convertRect: [end bounds] fromView: end], add = [g addButtonRect];
+    Expect("N15: a lone tab is the whole strip, its close button last, the end view and + before it",
+           NSMinX(r) == 0 && NSWidth(r) == 900 && NSHeight(r) == [g stripHeight] && NSMaxX(x) > 880 && NSMaxX(e) <= NSMinX(x) && NSMaxX(add) <= NSMinX(e) + 1 && NSMinX(add) > 700);
+    gThemeTabs = YES; gThemeCalls = [NSMutableArray array];
+    [[g tabStrip] display];
+    NSDictionary *c = [gThemeCalls lastObject];
+    Expect("N15: the theme gets alone, and the whole strip", [c[@"state"] ? c[@"state"][@"alone"] : c[@"alone"] boolValue] && NSWidth([c[@"frame"] rectValue]) == 900);
+    /* A second tab, and away again: as drawn at each step. */
+    gThemeCalls = [NSMutableArray array];
+    [z addTabWithIdentifier: @"l2" title: @"Two" view: Chat(@"l2") closable: YES inGroupOfTab: @"l1"];
+    [gW displayIfNeeded];
+    BOOL two = [gThemeCalls count] >= 2;
+    for (NSDictionary *d in gThemeCalls) if ([d[@"alone"] boolValue] || NSWidth([d[@"frame"] rectValue]) > 300) two = NO;
+    Expect("N15: two tabs are tabs, from the first drawing", two && NSWidth([g rectForTabWithIdentifier: @"l1"]) <= g.maximumTabWidth);
+    gThemeCalls = [NSMutableArray array];
+    [z removeTabWithIdentifier: @"l2"];
+    [gW displayIfNeeded];
+    BOOL one = [gThemeCalls count] >= 1;
+    for (NSDictionary *d in gThemeCalls) if (![d[@"alone"] boolValue]) one = NO;
+    Expect("N15: and one is the whole strip again, with no plain strip between", one);
+    gThemeTabs = NO;
+    [pk setValue: @"" forThemeToken: @"--tr-tab-theme-style"];
+    [TRRolePack registerPack: pk forTheme: themeName];
+    [gW display];
+    NSView *st = [g tabStrip];
+    [st lockFocus];
+    NSBitmapImageRep *b = [[NSBitmapImageRep alloc] initWithFocusedViewRect: [st bounds]];
+    [st unlockFocus];
+    CGFloat k = [b pixelsWide] / 900.0;
+    BOOL filled = YES;
+    for (NSNumber *px in @[ @1, @450, @600, @898 ])
+      {
+        NSColor *q = [[b colorAtX: (NSInteger)([px doubleValue] * k) y: (NSInteger)(2 * k)] colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]];
+        if ([q redComponent] < 0.8 || [q greenComponent] > 0.3) { filled = NO; printf("     N15 at %s: %.2f %.2f %.2f\n", [[px description] UTF8String], [q redComponent], [q greenComponent], [q blueComponent]); }
+      }
+    Expect("N15: drawn flat, the tint fills it from edge to edge", filled);
+    /* The close button closes; a drag from the far end is the tab's. */
+    [z addTabWithIdentifier: @"l3" title: @"Three" view: Chat(@"l3") closable: YES besideTab: @"l1" edge: NSMaxXEdge];
+    TRTabView *g1 = [z groupForTabWithIdentifier: @"l1"], *g3 = [z groupForTabWithIdentifier: @"l3"];
+    Expect("N15: a group made later does it too", NSWidth([g3 rectForTabWithIdentifier: @"l3"]) == NSWidth([g3 frame]));
+    NSPoint from = [g3 convertPoint: NSMakePoint(NSWidth([g3 frame]) / 2, 10) toView: nil];
+    NSRect s1 = [g1 convertRect: [[g1 tabStrip] frame] toView: nil];
+    NSPoint to = NSMakePoint(NSMidX(s1), NSMidY(s1));
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, NSMakePoint(from.x - 20, from.y - 40)) atStart: NO];
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, to) atStart: NO];
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseUp, to) atStart: NO];
+    [[g3 tabStrip] mouseDown: Mouse(NSEventTypeLeftMouseDown, from)];
+    Pump();
+    Expect("N15: it drags by its middle into the other group", [[z groups] count] == 1 && [[[z groups][0] tabIdentifiers] count] == 2);
+    [z removeTabWithIdentifier: @"l1"];
+    g = [z groups][0];
+    x = [g closeButtonRectForTabWithIdentifier: @"l3"];
+    NSPoint cp = [g convertPoint: NSMakePoint(NSMidX(x), NSMidY(x)) toView: nil];
+    [[g tabStrip] mouseDown: Mouse(NSEventTypeLeftMouseDown, cp)];
+    Expect("N15: its close button closes it", [[z tabIdentifiers] count] == 0);
+    [TRRolePack registerPack: nil forTheme: themeName];
+  }
 #endif
 
   /* N8: -setFrame: lays the area out (GNUstep doesn't route it through

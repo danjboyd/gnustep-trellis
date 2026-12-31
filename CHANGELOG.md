@@ -6,6 +6,7 @@ version may change the API listed in docs/api.md, and says so here.
 ## 0.14.5 (unreleased)
 
 - **Added (aimanager-next):** a `TRTabArea`'s groups can stand apart and have round corners: `--tr-tab-group-gap` (1px, at most 24), `--tr-tab-group-radius` (0, at most 24) and `--tr-tab-group-behind` (what shows outside the corners; else `--tr-window`). The whole gap drags; a group alone or enlarged has none. The defaults draw as before. Test tab-area N14.
+- **Added (aimanager-next, cromatic-theme):** `loneTabFillsStrip` on `TRTabView` and `TRTabArea` (off by default): a group's only tab is a title bar as wide as its strip, with the same close button, menu and drag. A theme that draws tabs hears the state `alone`. Test tab-area N15.
 
 ## 0.14.4 (2026-12-31)
 

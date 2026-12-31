@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.6 (unreleased)
+
+- **Faster (mail-client):** scrolled content and panes that changed in the same layout each had the whole window's key-view loop rebuilt; the outermost one being laid out now does it once, at its end. A box laid out alone, or in another window, rebuilds at once as before, and the order hasn't changed. Test key-view-loop.
+
 ## 0.14.4 (2026-12-31)
 
 - **Faster (GNUstep, aimanager-chat; since v0.13.4):** a resize step of a long `<scroll scrollbar="auto">` under a theme with always-shown scroll bars laid its content out six times: at each layout once for nothing, once at the full width to see whether the bar is needed, and once beside it. It is three now: the first is gone, and the answer is kept while the content, the scroll's size and the containers around it are the same. 300 chat entries: 91 ms a step before, 73 now, 65 with `scrollbar="always"`. When the bar shows hasn't changed. Tests speed-ids (auto against always) and scroll-overlay (step by step over the fit line, in both directions).

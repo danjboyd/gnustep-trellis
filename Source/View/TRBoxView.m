@@ -1350,6 +1350,10 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
    object that is being deallocated; an ARC __weak load returns nil. */
 /* How many layouts are rebuilding the key-view loop, nested (main thread only). */
 static NSUInteger gTRKeyLoopInLayout;
+/* The outermost root whose views are being laid out, until it rebuilds
+   its key-view loop: a root inside it leaves its own rebuild to that one
+   (main thread only). */
+static __unsafe_unretained TRBoxView *gTRLayingOutRoot;
 
 @interface TRWeakView : NSObject
 {
@@ -3527,7 +3531,13 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
      it moves views, then draws everything held, rect by rect. */
   BOOL holding = _layoutDeferred;
   TRCancelTrigger(self, _trigger);
-  [self layoutRootBody];
+  if (gTRLayingOutRoot != nil) [self layoutRootBody];
+  else
+    {
+      gTRLayingOutRoot = self;
+      @try { [self layoutRootBody]; }
+      @finally { gTRLayingOutRoot = nil; }
+    }
   if (holding)
     {
       _layoutDeferred = NO;
@@ -3625,6 +3635,11 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
         }
       [_animationTimer repeatEvery: 1.0 / 60];
     }
+  /* Every rebuild walks the whole window. Scrolled content and panes that
+     changed in the same layout each asked for one (Mail: four for one
+     step down its list); inside another root's layout, that root does it
+     for all of them, at its end. */
+  if (gTRLayingOutRoot == self) gTRLayingOutRoot = nil;
   if (_keyLoopDirty)
     {
       _keyLoopDirty = NO;
@@ -3633,8 +3648,16 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
          nested layout waits for the run loop, instead of recursing until
          the stack overflows (adwaita and fun-themes, the pack gallery's
          sidebar-list-detail). */
+      TRBoxView *outer = gTRLayingOutRoot;
+      BOOL outerRebuilds = outer != nil && _managesKeyViewLoop && outer->_managesKeyViewLoop
+        && [self window] != nil && [self window] == [outer window] && [self isDescendantOf: outer];
       gTRKeyLoopInLayout++;
-      [self recalculateTrellisKeyViewLoop];
+      if (!outerRebuilds) [self recalculateTrellisKeyViewLoop];
+      else
+        {
+          outer->_keyLoopDirty = YES;
+          if (gTRKeyLoopInLayout <= 1) [self layoutTrellisIfNeeded];   /* as the rebuild does first */
+        }
       gTRKeyLoopInLayout--;
       [self tr_syncDefaultButton];   /* a Return button shown, hidden or swapped */
     }

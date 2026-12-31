@@ -80,7 +80,15 @@ int main(void)
       printf("%s: secondaryLabelColor %s, disabledControlTextColor %s\n", [theme UTF8String],
              [Name([[NSColorList colorListNamed: @"System"] colorWithKey: @"secondaryLabelColor"]) UTF8String],
              [Name([NSColor disabledControlTextColor]) UTF8String]);
-      Check(theme, YES);
+      /* The design: Trellis dims only where the theme's secondary colour
+         is its text colour; a theme's own secondary colour is left alone
+         (Adwaita's #828282 is libadwaita's 55% dim, 3.7:1, by its design). */
+      NSColor *sec = [[NSColorList colorListNamed: @"System"] colorWithKey: @"secondaryLabelColor"];
+      BOOL themeOwn = sec != nil && Ratio(sec, TRColorFromCSS(@"CanvasText")) > 1.01;
+      Check(theme, !themeOwn);
+      if (themeOwn)
+        Expect([NSString stringWithFormat: @"%@: its own secondary colour is left alone", theme],
+               Ratio(TRColorFromCSS(@"GrayText"), sec) < 1.01 && Ratio(TRColorFromCSS(@"-tr-secondary-text"), sec) < 1.01);
 
       NSDictionary *light = @{ @"controlTextColor": Hex(0x333333, 1), @"textColor": Hex(0x333333, 1), @"secondaryLabelColor": Hex(0x333333, 1),
                                @"disabledControlTextColor": Hex(0x828282, 1), @"windowBackgroundColor": Hex(0xfafafb, 1),

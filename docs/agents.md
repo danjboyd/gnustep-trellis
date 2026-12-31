@@ -192,6 +192,19 @@ the user's settings. trellis-render refuses to run without it.
     room, whole on the screen, and takes the arrow keys, Return and Escape.
     `m` is any NSMenu; `+menuWithIdentifier:forView:owner:argument:` makes
     one from a `<menu>` in the markup.
+- **A window as tall as its content** (since 0.22): `size-window="height"`
+  on the document's root element, whose box is the window's contentView. A
+  row that appears, or text that wraps, resizes the window; the top edge
+  stays where it was.
+  - The width stays the person's. A height they drag to goes back to the
+    content's when they let go. (GNUstep isn't told of a drag the window
+    manager does: there it's when the size has stood still for 0.4 s.)
+  - The window's `minSize` and `maxSize` hold, and it's never taller than
+    the screen. It's left alone while zoomed or full screen.
+  - A long list needs a height of its own, in a `<scroll>` with
+    `max-height`: else the window grows with it.
+  - From code: `root.sizesWindowHeight = YES`. A `<dialog>` and a
+    `<popover>` follow their content already.
 - **Pictures from an address or the model** (since 0.20):
   `<image bind-src="person.photo" placeholder="person.png" a11y-label="Photo"/>`, or
   `src="https://..."`. The value is an address, a path (beside the document

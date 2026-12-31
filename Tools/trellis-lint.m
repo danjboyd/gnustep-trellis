@@ -618,6 +618,8 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
           if (!scrolled) TRReport(where, @"warning", @"visible", @"visible-action= is sent when the element comes into sight in a <scroll>, <virtual>, <table> or <outline>: "
                                                                  @"there is none around it here");
         }
+      NSString *sizes = TRSizeWindowProblem(e);
+      if (sizes) TRReport(where, @"error", @"size-window", sizes);
       NSString *drag = TRDragProblem(e);
       if (drag && !TRIsRegionName(e.name)) TRReport(where, @"error", @"drag", drag);
       NSString *stepper = [e.name isEqualToString: @"stepper"] ? TRStepperProblem(e) : nil;

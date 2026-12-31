@@ -2227,6 +2227,12 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSHashTable *_placed;           /* subviews laid out at least once */
   /* -isOpaque, cached until the style changes (-trellisStyleDidChange). */
   BOOL _opaqueKnown, _opaque;
+  BOOL _fittingWindow;            /* sizesWindowHeight: its own -setFrame: is running */
+  BOOL _sizedOutside;             /* ...the window's size is being changed by someone else */
+  TRRearmTimer *_windowFitTimer;  /* ...for when that's over */
+  CGFloat _windowFitWant;
+  int _windowFitTries;
+  NSTimeInterval _windowFitTime;
   BOOL _inSetFrame;               /* -setFrame: is running (Cocoa calls -setFrameSize: from it) */
   __unsafe_unretained TRStyle *_opaqueStyle;
   /* Gestures: a wheel's open gesture (ended by a timer), a background drag. */
@@ -3360,6 +3366,7 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
     }
   [_deferTimer invalidate];
   [_wheelEndTimer invalidate];
+  [_windowFitTimer invalidate];
   [_animationTimer invalidate];
   _animationTimer = nil;
   /* Views that outlive this root are painted as their style says. */
@@ -4208,6 +4215,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   NSWindow *fw = [self window];
   if ([fw contentView] == self && [fw respondsToSelector: @selector(trellisFitContentBox:)])
     [(id<TRContentSizedWindow>)fw trellisFitContentBox: self];
+  else if (_sizesWindowHeight && !_fittingWindow) [self tr_fitWindowHeight];
   NSSize sz = [self bounds].size;
   [_node layoutWithAvailableSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
   /* CSS transitions: what changed in each style since the last layout. */
@@ -5041,7 +5049,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   if (!NSEqualSizes(old.size, size))
     {
       TRInvalidateFrameChange(self, old);
-      if (![self isNestedBox]) [self layoutTrellis];
+      if (![self isNestedBox]) [self tr_layoutForNewSize];
     }
 }
 
@@ -5060,7 +5068,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   if (!outer) return;
   if (!NSEqualRects(old, [self frame])) TRInvalidateFrameChange(self, old);
   if (![self isNestedBox] && !NSEqualSizes(old.size, [self frame].size))
-    [self layoutTrellis];
+    [self tr_layoutForNewSize];
 }
 
 - (void)setFrameOrigin:(NSPoint)origin
@@ -5074,6 +5082,72 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 - (void)resizeSubviewsWithOldSize:(NSSize)oldSize
 {
   /* Trellis positions the subviews; nothing to do here. */
+}
+
+- (void)setSizesWindowHeight:(BOOL)flag
+{
+  if (_sizesWindowHeight == flag) return;
+  _sizesWindowHeight = flag;
+  if (!flag) [_windowFitTimer stop];
+  _sizedOutside = NO;
+  if (flag) [self setNeedsTrellisLayout];
+}
+
+/* A size that isn't from -tr_fitWindowHeight: a dragged edge, or the
+   window manager. */
+- (void)tr_layoutForNewSize
+{
+  if (_sizesWindowHeight && !_fittingWindow && [[self window] isVisible]) _sizedOutside = YES;
+  [self layoutTrellis];
+}
+
+- (void)tr_windowFitTimer:(TRRearmTimer *)t
+{
+  (void)t;
+  _sizedOutside = NO;
+  [self layoutTrellis];
+}
+
+/* sizesWindowHeight, before a layout: the window's height becomes the
+   content's at the width there is. */
+- (void)tr_fitWindowHeight
+{
+  NSWindow *w = [self window];
+  if (w == nil || [w contentView] != self) return;
+  /* While an edge is dragged each size would be fought over: once it has
+     stood still. (GNUstep doesn't know of a window manager's drag.) */
+  if (_sizedOutside || [self inLiveResize])
+    {
+      if (_windowFitTimer == nil) _windowFitTimer = TRRearmTimerMake(self, @selector(tr_windowFitTimer:), @[ NSDefaultRunLoopMode ]);
+      [_windowFitTimer fireAfter: 0.4];
+      return;
+    }
+  if (([w styleMask] & NSWindowStyleMaskFullScreen) || [w isZoomed]) return;
+  NSSize have = [self bounds].size;
+  if (have.width < 1) return;
+  [_node layoutWithAvailableSize: TRSizeMake(have.width, NAN) direction: [self inheritedLayoutDirection]];
+  CGFloat want = ceil(_node.layoutFrame.height), k = TRWindowFrameScale(w);
+  NSRect f = [w frame], r = f;
+  r.size.height += round((want - have.height) * k);
+  NSSize min = [w minSize], max = [w maxSize];
+  if (max.height > 0) r.size.height = MIN(r.size.height, max.height);
+  r.size.height = MAX(r.size.height, min.height);
+  NSRect vis = [[w screen] ?: [NSScreen mainScreen] visibleFrame];
+  if (!NSIsEmptyRect(vis)) r.size.height = MIN(r.size.height, NSHeight(vis));
+  if (fabs(NSHeight(r) - NSHeight(f)) < 0.5) return;
+  /* The top edge stays, unless growing would take the bottom off the screen. */
+  r.origin.y = NSMaxY(f) - NSHeight(r);
+  if (!NSIsEmptyRect(vis) && NSMinY(r) < NSMinY(vis) && NSMinY(f) >= NSMinY(vis)) r.origin.y = NSMinY(vis);
+  /* One that keeps its own size (a tiling window manager): give up on this
+     height for a while. */
+  NSTimeInterval now = TRMonotonicNow();
+  if (want != _windowFitWant || now - _windowFitTime > 2) _windowFitTries = 0;
+  _windowFitWant = want;
+  _windowFitTime = now;
+  if (++_windowFitTries > 3) return;
+  _fittingWindow = YES;
+  @try { [w setFrame: r display: YES]; }
+  @finally { _fittingWindow = NO; }
 }
 
 - (void)sizeWindowToFitWidth:(CGFloat)width

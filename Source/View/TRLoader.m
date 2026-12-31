@@ -7213,6 +7213,15 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
         }
     }
 
+  NSString *sizes = TRSizeWindowProblem(e);
+  if (sizes == nil && a[@"size-window"] && TRLoadIsComponentBody()) sizes = @"size-window= goes on the document's root element, not in a component";
+  if (sizes)
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", sizes);
+      return nil;
+    }
+  if (a[@"size-window"] && [v isKindOfClass: [TRBoxView class]]) ((TRBoxView *)v).sizesWindowHeight = YES;
+
   /* layout-action= (0.17), on any element; scroll-action= on what scrolls. */
   NSString *sight = TRSightProblem(e);
   if (sight)

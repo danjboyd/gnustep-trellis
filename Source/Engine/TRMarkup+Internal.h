@@ -134,6 +134,9 @@ TR_EXTERN NSInteger TRDaysIn(NSInteger month, NSInteger year);
 /* What's wrong with visible-action= and visible-margin=, or bind-scroll=
    (0.22), or nil. */
 TR_EXTERN NSString * _Nullable TRSightProblem(TRMarkupElement *e);
+/* What's wrong with size-window= (0.22), or nil: "height", on the document's
+   root. */
+TR_EXTERN NSString * _Nullable TRSizeWindowProblem(TRMarkupElement *e);
 /* visible-margin="200px" (or 200) in points; NO if it isn't one. */
 TR_EXTERN BOOL TRVisibleMargin(NSString *text, double *margin);
 TR_EXTERN NSString * _Nullable TRDragProblem(TRMarkupElement *e);

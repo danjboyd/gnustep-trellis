@@ -407,6 +407,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dynamic-colours.m -o obj/gui-tests/dynamic-colours $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-roundtrip.m -o obj/gui-tests/icon-roundtrip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tone-roles.m -o obj/gui-tests/tone-roles $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dim-contrast.m -o obj/gui-tests/dim-contrast $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/status-mark.m -o obj/gui-tests/status-mark $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/role-added-view.m -o obj/gui-tests/role-added-view $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/card-parts.m -o obj/gui-tests/card-parts $(GUI_TEST_LIBS)
@@ -843,6 +844,14 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/icon-roundtrip.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tone-roles > obj/gui-tests/tone-roles.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/tone-roles.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/dim-contrast > obj/gui-tests/dim-contrast.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/dim-contrast.log | grep -E "^FAIL|DIMCONTRAST"; \
+	  bash Tests/Scripts/have-theme.sh; have=$$?; \
+	  if [ $$have -eq 0 ]; then \
+	    timeout 60 scripts/run-headless.sh obj/gui-tests/dim-contrast -GSTheme Adwaita > obj/gui-tests/dim-contrast-adwaita.log 2>&1 || status=1; \
+	    grep -v _NET_WORKAREA obj/gui-tests/dim-contrast-adwaita.log | grep -E "^FAIL|^Adwaita|DIMCONTRAST"; \
+	  elif [ $$have -eq 1 ]; then echo "DIMCONTRAST OK (Adwaita run skipped: Adwaita theme not installed)"; \
+	  else status=1; fi; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/status-mark > obj/gui-tests/status-mark.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/status-mark.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/role-added-view > obj/gui-tests/role-added-view.log 2>&1 || status=1; \

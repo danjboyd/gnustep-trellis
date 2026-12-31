@@ -275,6 +275,28 @@ static CGFloat TRLuminance(NSColor *c)
   return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
 }
 
+#ifdef GNUSTEP
+/* Whether text in c (RGB, with its alpha) reads on the window and on a
+   view (a list, a card): 4.5:1 or better on each, WCAG's AA. */
+static BOOL TRReadsOnBackgrounds(NSColor *c)
+{
+  NSColor *t = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+  if (t == nil) return NO;
+  for (NSString *name in @[ @"-tr-window-background", @"Canvas" ])
+    {
+      NSColor *b = [TRColorFromCSS(name) colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      if (b == nil) continue;
+      CGFloat a = [t alphaComponent];
+      CGFloat x = TRLuminance([NSColor colorWithCalibratedRed: a * [t redComponent] + (1 - a) * [b redComponent]
+                                                        green: a * [t greenComponent] + (1 - a) * [b greenComponent]
+                                                         blue: a * [t blueComponent] + (1 - a) * [b blueComponent] alpha: 1]);
+      CGFloat y = TRLuminance(b);
+      if ((MAX(x, y) + 0.05) / (MIN(x, y) + 0.05) < 4.5) return NO;
+    }
+  return YES;
+}
+#endif
+
 /* A colour for each appearance. On Cocoa a dynamic colour (it follows
    the view's appearance when drawn); on GNUstep, which has no appearance
    API, picked now by the theme's text background (a dark Canvas is the
@@ -646,8 +668,9 @@ NSColor *TRColorFromCSS(NSString *css)
     /* Secondary text that isn't the text colour: libs-gui's System list
        gives secondaryLabelColor plain black, as controlTextColor, so under
        the default theme every dim label, caption and empty-state text drew
-       full black (gallery sweep); the next name (disabledControlTextColor,
-       dark grey there) is used instead. Gumdrop and Adwaita set a grey. */
+       full black (gallery sweep). The next name, disabledControlTextColor,
+       is used instead where it reads: a theme may well make it fainter
+       than text to be read (3.2:1 on the default theme's window). */
     BOOL wantsDim = [c isEqualToString: @"graytext"] || [c isEqualToString: @"-tr-secondary-text"];
     NSColor *textRGB = wantsDim ? [[NSColor controlTextColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace] : nil;
     BOOL (^sameAsText)(NSColor *) = ^BOOL (NSColor *col) {
@@ -681,7 +704,7 @@ NSColor *TRColorFromCSS(NSString *css)
                     CGFloat r = [rgb redComponent], g = [rgb greenComponent], b = [rgb blueComponent];
                     if (rgb == nil || MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)) < 0.15) continue;
                   }
-                if (wantsDim && sameAsText(t)) continue;
+                if (wantsDim && (sameAsText(t) || ([name isEqualToString: @"disabledControlTextColor"] && !TRReadsOnBackgrounds(t)))) continue;
                 return t;
               }
         }
@@ -698,15 +721,25 @@ NSColor *TRColorFromCSS(NSString *css)
                 CGFloat r = [rgb redComponent], g = [rgb greenComponent], b = [rgb blueComponent];
                 if (rgb == nil || MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)) < 0.15) continue;
               }
-            if (wantsDim && sameAsText(col)) continue;
+            if (wantsDim && (sameAsText(col) || ([name isEqualToString: @"disabledControlTextColor"] && !TRReadsOnBackgrounds(col)))) continue;
 #endif
             return col;
           }
 #ifdef GNUSTEP
         if (wantsHue) return TRSRGB(0.16, 0.45, 0.85, 1);
-        /* No secondary colour apart from the text's: the text colour at
-           libadwaita's dim-label opacity. */
-        if (wantsDim && textRGB) return [textRGB colorWithAlphaComponent: 0.55];
+        /* No secondary colour apart from the text's, that reads: the text
+           colour at libadwaita's dim-label opacity, or as much more as it
+           takes to read. */
+        if (wantsDim && textRGB)
+          {
+            NSColor *dim = nil;
+            for (int pct = 55; pct <= 90; pct += 5)
+              {
+                dim = [textRGB colorWithAlphaComponent: pct / 100.0 * [textRGB alphaComponent]];
+                if (TRReadsOnBackgrounds(dim)) break;
+              }
+            return dim;
+          }
 #endif
       }
   }

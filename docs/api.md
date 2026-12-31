@@ -30,8 +30,10 @@ colours resolve to AppKit's dynamic colours when the view draws, so they
 follow the appearance and theme (since 0.1.1). `GrayText` and
 `-tr-secondary-text` are never the text colour: where a theme's
 secondary colour is the same as its text colour (libs-gui's default
-theme), the next one is used (`disabledControlTextColor`), else the text
-colour at 55% opacity.
+theme), the next one is used (`disabledControlTextColor`) if it reads at
+4.5:1 or better on both the window and a view's background (since
+0.14.5), else the text colour at the lowest opacity from 55% to 90% that
+does. A theme's own `secondaryLabelColor` is used as it is.
 
 Since 0.3, `<button bordered="no">` makes a flat, title-only button, and
 `color:` on a button colours its title.

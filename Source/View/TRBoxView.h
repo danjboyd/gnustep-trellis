@@ -128,6 +128,14 @@ TR_MAIN_THREAD
    window-header's command bar on some themes). The box must be in a
    window. */
 - (void)sizeWindowToFitWidth:(CGFloat)width;
+/* The window follows this box's height (since 0.22): when the content grows
+   or shrinks, the window does too, with its top edge where it was. In
+   markup, size-window="height" on the document's root. The box has to be
+   the window's contentView. The width stays the person's; a height they
+   drag to goes back to the content's when they let go. The window's
+   minSize and maxSize hold, and it is never taller than the screen. Not
+   while it's full screen or zoomed. */
+@property (nonatomic) BOOL sizesWindowHeight;           /* default NO */
 - (void)layoutTrellis;
 /* Coalesced layout, like AppKit's needsLayout (since 0.12). Changes
    (styles, subviews, content, hidden flags) mark the tree, and it is

@@ -154,6 +154,32 @@ of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
 `-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
 Every public header is annotated for nullability.
 
+## Since 0.22 (draft)
+
+| API | Header | |
+|---|---|---|
+| A condition in `test=`, `bind-hidden=`, `bind-enabled=`, `bind-class=` or `bind-state=`: `count > 3 and kind != 'card'` (0.22) | TRLoader.h (`TRLoadOptions.dataContext`) | Follows every key path it names. The other bindings still take a key path only. |
+| `+[TRContextMenu openMenu:fromView:]`, `+openMenu:atPoint:inView:`, `+menuWithIdentifier:forView:owner:argument:` | TRContextMenu.h | Opens an NSMenu from code under a view or at a point, whole on the screen, worked by keys; and makes one from a `<menu>`. On macOS the call returns when the menu has closed. |
+| `visible-action="loadMore:"`, `visible-margin="400px"` on any element | TRLoader.h | The owner hears when it comes into sight in the scroller around it, once until it has left. In a `<virtual>` by the row's key. docs/agents.md section 5. In a `<virtual>`'s rows it goes up the responder chain from the row. |
+| `bind-scroll="path"` on `<scroll>` and `<virtual>` | TRLoader.h (`TRLoadOptions.dataContext`) | The place, both ways: an NSNumber of points, or for a `<virtual key=>` an NSDictionary of `key` and `offset` (a property list when the key is one). nil: left where it is. |
+
+A condition's grammar:
+
+```
+test  = and { "or" and }
+and   = not { "and" not }
+not   = "not" not | "!" path | [ "!" ] "(" test ")" | value [ op value ]
+op    = "=" "==" "!=" "<" "<=" ">" ">=", or "lt" "le" "gt" "ge" for the last four
+value = key path | number | 'text' | "text" | nil
+```
+
+- A value alone must be a key path; a comparison needs at least one.
+- Numbers compare as numbers, also with text that is one (a component's prop); text by its characters, and dates in order. Values that have no order (a missing one, a number and a word) make `<`, `<=`, `>` and `>=` false and `!=` true.
+- `nil` is a missing value or NSNull: `error = nil`. The empty text is `''`.
+- No arithmetic and no calls. That is on purpose, and won't change.
+- What doesn't parse is a load error naming the attribute and the column in it, and a lint error.
+- `and`, `or`, `not`, `nil`, `lt`, `le`, `gt` and `ge` can't be a path inside a condition. Alone, as `bind-hidden="nil"`, they are the path they always were.
+
 ## Since 0.21 (draft)
 
 | API | Header | What |
@@ -241,6 +267,7 @@ trellis-render does, as library calls. All main thread only.
 | `TRElementRegistry` (`-registerElement:props:acceptsChildren:factory:error:`, `-registerElement:props:factory:`, `elementNames`, `-setSummary:forElement:`, `schema`, `-factoryForElement:`, `-schemaJSONWithAllowedElements:`), `TRElementContext` (`props`, `elementName`, `identifier`, `owner`, `isInspecting`, `line`), `TRElementFactory` | TRElementRegistry.h | App-defined elements: `<mail-lane kind="fyi" .../>` built by the app's factory, with props checked and typed first. id, class, style and the other common attributes work as on any element. |
 | `TRLoadOptions` (`registry`, `allowedElements`), `+[TRLoader loadDocument:owner:options:error:]` | TRLoader.h | Load with registered elements and an allow-list. An element outside the list, or unknown, is an `element` error; a bad prop is a `prop` error. An allow-list name that is neither built in nor registered raises. Template copies made later use the options the document was loaded with. |
 | `TRProp` (`string`, `boolean:`, `number`, `numberFrom:to:`, `enumOf:`, `listOf:`, `keyPath` and their `default:` forms; `required`, `describedAs:`), `TRElementSchema`, `TRCommonElementAttributes()` | TRElementSchema.h | Foundation only: the props and allow-list without factories, as JSON (`JSONObject`, `+schemaWithJSONObject:error:`) and checked per element or per document. |
+| `size-window="height"` on the root element, `TRBoxView.sizesWindowHeight` (since 0.22) | TRBoxView.h | The window is as tall as the content: it follows as that grows or shrinks, the top edge kept. Waits while the size is being dragged. Keeps to minSize, maxSize and the screen; nothing while zoomed or full screen. The box has to be the contentView. |
 | `-[TRBoxView fittingSizeForWidth:]`, `-sizeWindowToFitWidth:` (since 0.13) | TRBoxView.h | The size a box's content lays out to at a width (0: its natural width), and a window sized so its box gets that, allowing for a window-header's bar. |
 | `TRSwitch` (`on`, `tr_stateDidChange`, `-toggle`) | TRSwitch.h | `<switch>` and `<switch-row>` (since 0.13): an NSSwitch the theme draws, at the size its pack gives (`<kind element="switch" name="default">-tr-size: W H</kind>`). |
 | `TRWrapButton`, `TRWrapButtonCell` | TRWrapButton.h | `<checkbox wraps="yes">`, `<radio wraps="yes">` (since 0.13): the title wraps to the width given, the mark level with its first line. AppKit draws it natively; on GNUstep the theme draws the mark and Trellis the title. |

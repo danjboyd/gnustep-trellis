@@ -8,6 +8,7 @@
 #import "TRMarkup.h"
 #import "TRRecentCache+Internal.h"
 #import "TRMarkup+Internal.h"
+#import "TRBindingTest.h"
 #import "TRStyle.h"
 #import "TRStyle+Internal.h"
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
@@ -44,6 +45,7 @@ NSString *const TRMarkupErrorKindKey = @"kind";
   NSString *_classWritten;      /* ...nil if it had none */
   __weak TRMarkupElement *_standsFor;   /* a <nav-page>'s copy: the one among its siblings */
   TRMarkupElement *_shared;     /* one view's own copy of a template's element: the shared one */
+  NSMutableDictionary *_tests;  /* attribute -> @[its text, what it parses to] (TRBindingTest.h) */
 }
 @end
 
@@ -319,6 +321,46 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
     if (TRMatchFrom(compounds, idx - 1, p)) return YES;
   return NO;
 }
+
+@implementation TRMarkupElement (TRBindingTest)
+- (id)tr_parsed:(NSString *)name with:(id (^)(NSString *text))parse
+{
+  if (_shared) return [_shared tr_parsed: name with: parse];
+  NSString *text = _attributes[name];
+  if (text == nil) return nil;
+  NSArray *had = _tests[name];
+  if (had && [had[0] isEqualToString: text]) return had[1];
+  id made = parse(text);
+  if (made == nil) return nil;
+  if (_tests == nil) _tests = [NSMutableDictionary dictionary];
+  _tests[name] = @[ text, made ];
+  return made;
+}
+- (id)tr_testForAttribute:(NSString *)name why:(NSString **)why
+{
+  __block NSString *problem = nil;
+  id made = [self tr_parsed: name with: ^id (NSString *text) {
+    NSString *bad = nil;
+    id p = TRParseTest(text, &bad);
+    problem = bad;
+    return p;
+  }];
+  if (made == nil && why) *why = problem;
+  return made;
+}
+- (NSArray *)tr_listForAttribute:(NSString *)name names:(TRBindingNames)names why:(NSString **)why
+{
+  __block NSString *problem = nil;
+  id made = [self tr_parsed: name with: ^id (NSString *text) {
+    NSString *bad = nil;
+    id p = TRParseBindingList(text, names, &bad);
+    problem = bad;
+    return p;
+  }];
+  if (made == nil && why) *why = problem;
+  return made;
+}
+@end
 
 @implementation TRMarkupElement (TRInternalClasses)
 - (BOOL)tr_isCopy { return _source != nil; }
@@ -1298,7 +1340,12 @@ NSString *TRRegionProblem(TRMarkupElement *e)
   if ([e.children count] == 0) return [NSString stringWithFormat: @"<%@> is empty", n];
   if ([[[e text] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length])
     return [NSString stringWithFormat: @"text directly in <%@>; put it in a <label>", n];
-  if ([n isEqualToString: @"if"] && (a[@"test"] == nil || !TRIsBindingPath(a[@"test"]))) return @"<if> needs test=\"key.path\" (or \"!key.path\")";
+  if ([n isEqualToString: @"if"])
+    {
+      NSString *why = nil;
+      if ([a[@"test"] length] == 0) return @"<if> needs test=\"key.path\" (or \"!key.path\", or a condition such as \"count > 3\")";
+      if ([e tr_testForAttribute: @"test" why: &why] == nil) return [NSString stringWithFormat: @"test=\"%@\": %@", a[@"test"], why];
+    }
   if ([n isEqualToString: @"each"])
     {
       if (a[@"items"] == nil || !TRIsBindingPath(a[@"items"]) || [a[@"items"] hasPrefix: @"!"]) return @"<each> needs items=\"key.path\"";
@@ -1441,6 +1488,41 @@ NSString *TRVirtualProblem(TRMarkupElement *e)
   return nil;
 }
 
+BOOL TRVisibleMargin(NSString *text, double *margin)
+{
+  NSString *t = [text stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if ([t hasSuffix: @"px"]) t = [t substringToIndex: [t length] - 2];
+  NSScanner *sc = [NSScanner scannerWithString: t];
+  double d = 0;
+  if ([t length] == 0 || ![sc scanDouble: &d] || ![sc isAtEnd] || !(d >= 0 && d < 1e6)) return NO;
+  *margin = d;
+  return YES;
+}
+
+NSString *TRSightProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  double m = 0;
+  if (a[@"visible-margin"] && a[@"visible-action"] == nil) return @"visible-margin= says how near visible-action= counts: there is none here";
+  if (a[@"visible-margin"] && !TRVisibleMargin(a[@"visible-margin"], &m))
+    return [NSString stringWithFormat: @"visible-margin=\"%@\": use a length from 0 up, such as 200px", a[@"visible-margin"]];
+  NSString *p = a[@"bind-scroll"];
+  if (p == nil) return nil;
+  if (![e.name isEqualToString: @"scroll"] && ![e.name isEqualToString: @"virtual"])
+    return [NSString stringWithFormat: @"<%@> has no bind-scroll=: put it on a <scroll> or a <virtual>", e.name];
+  if ([p hasPrefix: @"!"] || !TRIsBindingPath(p)) return [NSString stringWithFormat: @"bind-scroll=\"%@\": use a key path", p];
+  return nil;
+}
+
+NSString *TRSizeWindowProblem(TRMarkupElement *e)
+{
+  NSString *v = e.attributes[@"size-window"];
+  if (v == nil) return nil;
+  if (e.parent != nil) return @"size-window= goes on the document's root element";
+  if (![v isEqualToString: @"height"]) return [NSString stringWithFormat: @"size-window=\"%@\": use \"height\"", v];
+  return nil;
+}
+
 NSString *TRDragProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
@@ -1573,12 +1655,33 @@ NSString *TRNavProblem(TRMarkupElement *e)
 /* --name: letters, digits, '-' and '_'. */
 static BOOL TRIsPropertyName(NSString *s) { return [s length] > 2 && [s hasPrefix: @"--"] && TRIsClassName(s); }
 
+/* Split at each ; that isn't in quoted text. */
+static NSArray *TRBindingListPieces(NSString *text)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  NSUInteger from = 0, n = [text length];
+  unichar quote = 0;
+  for (NSUInteger i = 0; i < n; i++)
+    {
+      unichar c = [text characterAtIndex: i];
+      if (quote) { if (c == quote) quote = 0; }
+      else if (c == '\'' || c == '"') quote = c;
+      else if (c == ';')
+        {
+          [out addObject: [text substringWithRange: NSMakeRange(from, i - from)]];
+          from = i + 1;
+        }
+    }
+  [out addObject: [text substringFromIndex: from]];
+  return out;
+}
+
 NSArray<NSArray *> *TRParseBindingList(NSString *text, TRBindingNames names, NSString **why)
 {
   NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
   NSMutableArray *out = [NSMutableArray array];
   NSMutableSet *seen = [NSMutableSet set];
-  for (NSString *raw in [text componentsSeparatedByString: @";"])
+  for (NSString *raw in TRBindingListPieces(text))
     {
       NSString *piece = [raw stringByTrimmingCharactersInSet: ws];
       if ([piece length] == 0) continue;
@@ -1587,12 +1690,21 @@ NSArray<NSArray *> *TRParseBindingList(NSString *text, TRBindingNames names, NSS
         : [[piece substringToIndex: colon.location] stringByTrimmingCharactersInSet: ws];
       NSString *path = colon.location == NSNotFound ? @""
         : [[piece substringFromIndex: NSMaxRange(colon)] stringByTrimmingCharactersInSet: ws];
-      BOOL negate = [path hasPrefix: @"!"];
-      if (negate) path = [[path substringFromIndex: 1] stringByTrimmingCharactersInSet: ws];
       NSString *bad = nil;
-      if ([path length] == 0)
+      id test = nil;
+      if (names != TRBindingNamesProperties && [path length] && ![path isEqualToString: @"!"])
+        {
+          test = TRParseTest(path, &bad);
+          if (bad) bad = [NSString stringWithFormat: @"\"%@\": %@ (separate entries with ;)", path, bad];
+        }
+      BOOL condition = test != nil && ![test isKindOfClass: [NSString class]];
+      BOOL negate = !condition && [path hasPrefix: @"!"];
+      if (negate) path = [[path substringFromIndex: 1] stringByTrimmingCharactersInSet: ws];
+      if (bad)
+        ;
+      else if ([path length] == 0)
         bad = [NSString stringWithFormat: @"\"%@\" needs a key path (name: key.path; other: !key.path)", piece];
-      else if (!TRIsBindingPath(path) || [path hasPrefix: @"!"])
+      else if (!condition && (!TRIsBindingPath(path) || [path hasPrefix: @"!"]))
         bad = [NSString stringWithFormat: @"\"%@\" isn't a key path (separate entries with ;)", path];
       else if (names == TRBindingNamesProperties && negate)
         bad = [NSString stringWithFormat: @"\"!%@\": it takes a value, not yes or no", path];
@@ -1608,7 +1720,7 @@ NSArray<NSArray *> *TRParseBindingList(NSString *text, TRBindingNames names, NSS
         bad = [NSString stringWithFormat: @"\"%@\" is there twice", name];
       if (bad) { if (why) *why = bad; return nil; }
       [seen addObject: name];
-      [out addObject: @[ name, path, @(negate) ]];
+      [out addObject: @[ name, condition ? test : path, @(negate) ]];
     }
   if ([out count] == 0) { if (why) *why = @"empty (name: key.path; other: !key.path)"; return nil; }
   return out;

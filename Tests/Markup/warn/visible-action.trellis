@@ -1,0 +1,2 @@
+<!-- expect: warning [visible] visible-action= is sent when the element comes into sight -->
+<column><label visible-action="more:">x</label></column>

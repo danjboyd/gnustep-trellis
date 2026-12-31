@@ -34,6 +34,7 @@
 #import "TRMarkup+Internal.h"
 #import "TRBoxView+Internal.h"
 #import "TRLayoutAction.h"
+#import "TRSight.h"
 #import "TRContextMenu+Internal.h"
 #import "TRDrag+Internal.h"
 #import "TRFocus.h"
@@ -566,6 +567,12 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
       break;
     }
   [super scrollWheel: event];
+}
+
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  if (gTRSights && [self window] != nil) TRSightMoved(self);   /* nothing is in sight before that */
 }
 
 - (void)layoutContent
@@ -3693,6 +3700,27 @@ static NSString *TRAllowedActionList(void)
 {
   return [[[[gTRLoadOptions allowedActions] allObjects] sortedArrayUsingSelector: @selector(compare:)]
            componentsJoinedByString: @", "];
+}
+/* The items' actions: allowed here, and the owner's. */
+static BOOL TRMenuActionsAllowed(TRMarkupElement *menu, TRMarkupDocument *doc, id owner, NSError **error)
+{
+  for (TRMarkupElement *c in menu.children)
+    {
+      NSString *act = c.attributes[@"action"];
+      if (act == nil) continue;
+      if (!TRActionAllowed(act))
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@' is not allowed here (allowed: %@)", act, TRAllowedActionList());
+          return NO;
+        }
+      if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(act)])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@': %@ does not implement -%@",
+                                                act, NSStringFromClass([owner class]), act);
+          return NO;
+        }
+    }
+  return YES;
 }
 static int gTRComponentDepth = 0;
 static BOOL gTRBoundaryActive = NO;
@@ -7195,22 +7223,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           if (error) *error = TRLoadErrorOfKind(doc, menu ?: e, @"prop", @"%@", why);
           return nil;
         }
-      for (TRMarkupElement *c in menu.children)
-        {
-          NSString *act = c.attributes[@"action"];
-          if (act == nil) continue;
-          if (!TRActionAllowed(act))
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@' is not allowed here (allowed: %@)", act, TRAllowedActionList());
-              return nil;
-            }
-          if (owner != nil && ![owner respondsToSelector: NSSelectorFromString(act)])
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, c, @"action", @"action '%@': %@ does not implement -%@",
-                                                    act, NSStringFromClass([owner class]), act);
-              return nil;
-            }
-        }
+      if (!TRMenuActionsAllowed(menu, doc, owner, error)) return nil;
       TRContextMenuSet(v, menu, owner);
     }
 
@@ -7242,8 +7255,28 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
         }
     }
 
+  NSString *sizes = TRSizeWindowProblem(e);
+  if (sizes == nil && a[@"size-window"] && TRLoadIsComponentBody()) sizes = @"size-window= goes on the document's root element, not in a component";
+  if (sizes)
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", sizes);
+      return nil;
+    }
+  if (a[@"size-window"] && [v isKindOfClass: [TRBoxView class]]) ((TRBoxView *)v).sizesWindowHeight = YES;
+
   /* layout-action= (0.17), on any element; scroll-action= on what scrolls. */
-  for (NSString *k in @[ @"layout-action", @"scroll-action" ])
+  NSString *sight = TRSightProblem(e);
+  if (sight)
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", sight);
+      return nil;
+    }
+  if (a[@"bind-scroll"] && gTRLoadOptions.dataContext != nil && TRBindingPathIsFixed(gTRLoadOptions.dataContext, a[@"bind-scroll"]))
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-scroll=: \"%@\" is one of the component's props, which nothing can write", a[@"bind-scroll"]);
+      return nil;
+    }
+  for (NSString *k in @[ @"layout-action", @"scroll-action", @"visible-action" ])
     {
       NSString *la = a[k];
       if (la == nil) continue;
@@ -7264,18 +7297,22 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
                                                 k, la, NSStringFromClass([owner class]), la);
           return nil;
         }
-      if (scroll) TRScrollActionSet((NSScrollView *)v, NSSelectorFromString(la), owner);
+      double margin = 0;
+      if (a[@"visible-margin"]) TRVisibleMargin(a[@"visible-margin"], &margin);
+      if ([k isEqualToString: @"visible-action"]) TRVisibleActionSet(v, e, NSSelectorFromString(la), owner, margin);
+      else if (scroll) TRScrollActionSet((NSScrollView *)v, NSSelectorFromString(la), owner);
       else TRLayoutActionSet(v, NSSelectorFromString(la), owner);
     }
 
   /* Bindings: recorded now, bound to the data context once loaded. */
   NSArray *classList = nil, *stateList = nil, *varList = nil;
-  if (a[@"bind-class"] || a[@"bind-state"] || a[@"bind-enabled"] || a[@"bind-var"])
+  id enabledTest = nil, hiddenTest = nil;
+  if (a[@"bind-class"] || a[@"bind-state"] || a[@"bind-enabled"] || a[@"bind-hidden"] || a[@"bind-var"])
     {
       NSString *why = nil, *which = @"bind-class";
       if (a[@"bind-class"])
         {
-          classList = TRParseBindingList(a[@"bind-class"], TRBindingNamesClasses, &why);
+          classList = [e tr_listForAttribute: @"bind-class" names: TRBindingNamesClasses why: &why];
           if (classList && gTRLoadOptions != nil && gTRLoadOptions->_componentBody)
             {
               if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%s", TR_BIND_CLASS_SHARED);
@@ -7285,22 +7322,27 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (why == nil && a[@"bind-state"])
         {
           which = @"bind-state";
-          stateList = TRParseBindingList(a[@"bind-state"], TRBindingNamesStates, &why);
+          stateList = [e tr_listForAttribute: @"bind-state" names: TRBindingNamesStates why: &why];
         }
       if (why == nil && a[@"bind-var"])
         {
           which = @"bind-var";
-          varList = TRParseBindingList(a[@"bind-var"], TRBindingNamesProperties, &why);
+          varList = [e tr_listForAttribute: @"bind-var" names: TRBindingNamesProperties why: &why];
           if (varList && gTRLoadOptions != nil && gTRLoadOptions->_componentBody)
             {
               if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%s", TR_BIND_VAR_SHARED);
               return nil;
             }
         }
-      if (why == nil && a[@"bind-enabled"] && !TRIsBindingPath(a[@"bind-enabled"]))
+      if (why == nil && a[@"bind-enabled"])
         {
           which = @"bind-enabled";
-          why = @"use a key path, or !path";
+          enabledTest = [e tr_testForAttribute: which why: &why];
+        }
+      if (why == nil && a[@"bind-hidden"])
+        {
+          which = @"bind-hidden";
+          hiddenTest = [e tr_testForAttribute: which why: &why];
         }
       if (why)
         {
@@ -7340,7 +7382,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (valueView != v)
         TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
     }
-  if (a[@"bind"] || [v isKindOfClass: [TRAsyncImageView class]] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+  if (a[@"bind"] || [v isKindOfClass: [TRAsyncImageView class]] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-scroll"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
       || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"] || [n isEqualToString: @"outline"]) && a[@"items"])
       || [n isEqualToString: @"nav-stack"])
     {
@@ -7350,9 +7392,11 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           return nil;
         }
       NSMutableDictionary *spec = [NSMutableDictionary dictionary];
-      for (NSString *k in @[@"bind", @"bind-hidden", @"bind-invalid", @"bind-enabled", @"bind-tooltip", @"bind-focus", @"format", @"items", @"key", @"template", @"bind-expanded", @"bind-path", @"bind-src"])
+      for (NSString *k in @[@"bind", @"bind-invalid", @"bind-tooltip", @"bind-focus", @"bind-scroll", @"format", @"items", @"key", @"template", @"bind-expanded", @"bind-path", @"bind-src"])
         if (a[k]) spec[k] = a[k];
       if (gTRLoadOptions.loadsRemoteImages) spec[@"remote-images"] = @YES;   /* for rows made from components */
+      if (hiddenTest) spec[@"bind-hidden"] = hiddenTest;
+      if (enabledTest) spec[@"bind-enabled"] = enabledTest;
       if (classList) spec[@"bind-class"] = classList;
       if (stateList) spec[@"bind-state"] = stateList;
       if (valueView == v)
@@ -7422,6 +7466,8 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
                   if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"%@", why);
                   return nil;
                 }
+              /* Code may open it, for an owner of its own (0.22). */
+              if (!TRMenuActionsAllowed(c, doc, nil, error)) return nil;
               continue;
             }
           if (TRIsRegionName(c.name))
@@ -9049,6 +9095,17 @@ void TRTemplateForView(NSView *v, TRMarkupElement * __strong *t, TRMarkupDocumen
   *doc = own;
 }
 
+TRMarkupElement *TRMenuForCode(NSString *ident, NSView *view)
+{
+  for (NSView *v = view; v != nil; v = [v superview])
+    {
+      TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
+      TRMarkupDocument *doc = objc_getAssociatedObject(v, &kTRSourceDocumentKey);
+      TRMarkupElement *m = e && doc ? TRMenuNamed(ident, e, doc) : nil;
+      if (m) return m;
+    }
+  return nil;
+}
 TRMarkupElement *TRSourceElement(NSView *v) { return objc_getAssociatedObject(v, &kTRSourceElementKey); }
 void TRSetSourceElement(NSView *v, TRMarkupElement *e)
 {

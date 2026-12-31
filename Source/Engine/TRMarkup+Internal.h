@@ -90,7 +90,8 @@ TR_ASSUME_NONNULL_BEGIN
 NSString *_Nullable TRValueWithProperties(NSString *value, NSDictionary<NSString *, NSString *> *properties);
 
 /* bind-class= and bind-state= (0.15): "name: key.path; other: !path" as
-   @[name, path, @negate] in order, or nil and why it doesn't parse.
+   @[name, path, @negate] in order, or nil and why it doesn't parse. A
+   condition (0.22) is a TRBindingTest in the path's place.
    bind-var='s names are custom properties, and it has no !path. */
 typedef NS_ENUM(NSInteger, TRBindingNames) {
   TRBindingNamesClasses = 0, TRBindingNamesStates, TRBindingNamesProperties
@@ -130,6 +131,14 @@ TR_EXTERN NSString * _Nullable TRDatePickerProblem(TRMarkupElement *e);
 TR_EXTERN NSDate * _Nullable TRDateFromMarkup(NSString *text);
 TR_EXTERN NSInteger TRDaysIn(NSInteger month, NSInteger year);
 /* draggable=, drop-types= and reorder-action=, on any element. */
+/* What's wrong with visible-action= and visible-margin=, or bind-scroll=
+   (0.22), or nil. */
+TR_EXTERN NSString * _Nullable TRSightProblem(TRMarkupElement *e);
+/* What's wrong with size-window= (0.22), or nil: "height", on the document's
+   root. */
+TR_EXTERN NSString * _Nullable TRSizeWindowProblem(TRMarkupElement *e);
+/* visible-margin="200px" (or 200) in points; NO if it isn't one. */
+TR_EXTERN BOOL TRVisibleMargin(NSString *text, double *margin);
 TR_EXTERN NSString * _Nullable TRDragProblem(TRMarkupElement *e);
 /* Whether it can be pressed (0.21): action= or long-press-action= on a box,
    a label or an image, or <swipe-actions> in a box. And what's wrong with

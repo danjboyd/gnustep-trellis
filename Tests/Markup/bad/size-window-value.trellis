@@ -1,0 +1,2 @@
+<!-- expect: error [size-window] size-window="both": use "height" -->
+<column size-window="both"><label>Name</label></column>

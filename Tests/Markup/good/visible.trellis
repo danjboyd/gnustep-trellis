@@ -1,0 +1,4 @@
+<column>
+  <scroll bind-scroll="place"><column><label visible-action="loadMore:" visible-margin="400px">Loading more</label></column></scroll>
+  <virtual items="items" key="ident" template="r" bind-scroll="listPlace" height="100"><template id="r"><row visible-action="seen:"><label bind="name"/></row></template></virtual>
+</column>

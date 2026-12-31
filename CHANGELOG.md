@@ -3,6 +3,17 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.22)
+
+- **Added (cocoaterminal):** `size-window="height"` on the document's root element, or `TRBoxView.sizesWindowHeight`: the window is as tall as its content, and follows it with the top edge kept. It waits while the size is being dragged. Test size-window.
+- **Added (aimanager-next):** `+[TRContextMenu openMenu:fromView:]` and `+openMenu:atPoint:inView:` open a menu from code: below, or above when there's no room, whole on the screen, and worked by keys. `+menuWithIdentifier:forView:owner:argument:` makes one from a `<menu>`. Test open-menu.
+- **Changed:** the context menu a key opens stays whole on the screen too, and a `<menu>` that no element names is held to the page's allowed actions when it's loaded.
+- **Added (aimanager-next, mail-client):** `visible-action="loadMore:"` on any element: the owner hears when it comes into sight in its `<scroll>`, `<virtual>`, `<table>` or `<outline>`, once until it has left it again. `visible-margin="400px"` counts it sooner. Test visible-action.
+- **Added (aimanager-next):** `bind-scroll="path"` on `<scroll>` and `<virtual>`: the place is kept in the model, and gone back to, by row in a list with `key=`. Test visible-action.
+- **Changed:** `visible-action` and `visible-margin` are attributes every element takes now: an app that registered a prop of either name has to rename it.
+- **Added (cocoaterminal, password-manager, aimanager-next):** conditions in the yes/no bindings: `<if test="count > 3 and kind != 'card'">`, and the same in `bind-hidden=`, `bind-enabled=`, `bind-class=` and `bind-state=`. Comparisons, `and`, `or`, `not` and brackets; no arithmetic and no calls. `lt`, `le`, `gt` and `ge` can be written for the signs. Each path named is followed. Tests binding-test, binding-conditions.
+- **Changed:** a `bind-hidden=` that isn't a key path or a condition (`bind-hidden="a b"`) is a load error with the column, and lint's. It was silently false before. The wording of the errors for the other four changed too.
+
 ## Unreleased (0.21)
 
 - **Added:** `transform: rotate(5deg) scale(1.05)` with `transform-origin`, in styles, `transition`, `@keyframes`, `@starting-style` and `-animate:changes:completion:`. It's paint only: the layout, the mouse and the keyboard go by where the view is. A view with one is drawn above all the others in its tree; lint `transform-covers` says when that covers a later sibling. docs/agents.md section 5. Test transform.

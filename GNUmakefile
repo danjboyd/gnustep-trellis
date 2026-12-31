@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.21.0
+VERSION = 0.22.0
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 
@@ -33,6 +33,7 @@ libTrellisEngine_OBJC_FILES = \
 	Source/Engine/TRNode.m \
 	Source/Engine/TRLayout.m \
 	Source/Engine/TRContainerQuery.m \
+	Source/Engine/TRBindingTest.m \
 	Source/Engine/TRAnchor.m \
 	Source/Engine/TRRecentCache.m \
 	Source/Engine/TRLint.m \
@@ -60,6 +61,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRPaintMotion.m \
 	Source/View/TRNamedMotion.m \
 	Source/View/TRLayoutAction.m \
+	Source/View/TRSight.m \
 	Source/View/TRToolTip.m \
 	Source/View/TROutlineView.m \
 	Source/View/TRNavStack.m \
@@ -294,6 +296,9 @@ check:: all
 	  -o obj/recent-cache -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@$(PRIVATE) ./obj/recent-cache
 	@echo "== pixel-grid rounding stays inside the root's real bounds"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/binding-test.m \
+	  -o obj/binding-test -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/binding-test
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/round-within.m \
 	  -o obj/round-within -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@$(PRIVATE) ./obj/round-within
@@ -482,6 +487,10 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tone-roles.m -o obj/gui-tests/tone-roles $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/status-mark.m -o obj/gui-tests/status-mark $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/role-added-view.m -o obj/gui-tests/role-added-view $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/binding-conditions.m -o obj/gui-tests/binding-conditions $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/visible-action.m -o obj/gui-tests/visible-action $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/open-menu.m -o obj/gui-tests/open-menu $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/size-window.m -o obj/gui-tests/size-window $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/card-parts.m -o obj/gui-tests/card-parts $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/pane-sheet.m -o obj/gui-tests/pane-sheet $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/reparent-colours.m -o obj/gui-tests/reparent-colours $(GUI_TEST_LIBS)
@@ -1038,6 +1047,17 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/status-mark.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/role-added-view > obj/gui-tests/role-added-view.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/role-added-view.log | grep -E "^FAIL|ROLEADDED"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/binding-conditions > obj/gui-tests/binding-conditions.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/binding-conditions.log | grep -E "^FAIL|CONDITIONS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/visible-action > obj/gui-tests/visible-action.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/visible-action.log; then echo "VISIBLE FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/visible-action.log | grep -E "^FAIL|VISIBLE"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/open-menu > obj/gui-tests/open-menu.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/open-menu.log; then echo "OPENMENU FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/open-menu.log | grep -E "^FAIL|OPENMENU"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/size-window > obj/gui-tests/size-window.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/size-window.log; then echo "SIZEWINDOW FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/size-window.log | grep -E "^FAIL|SIZEWINDOW"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/card-parts > obj/gui-tests/card-parts.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/card-parts.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/pane-sheet > obj/gui-tests/pane-sheet.log 2>&1 || status=1; \

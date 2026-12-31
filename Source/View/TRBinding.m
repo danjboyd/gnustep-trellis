@@ -9,6 +9,7 @@
 #import "TRNavStack+Internal.h"
 #import "TRBinding.h"
 #import "TRFocus.h"
+#import "TRSight.h"
 #import "TRRegion.h"
 #import "TRElementSchema.h"
 #import "TRMarkup+Internal.h"
@@ -186,15 +187,6 @@ BOOL TRBindingIsBound(NSView *v)
   return spec[@"bind"] != nil || spec[@"bind-value"] != nil || spec[@"items"] != nil;
 }
 
-BOOL TRBindingTruthy(id v)
-{
-  if (v == nil || v == [NSNull null]) return NO;
-  if ([v isKindOfClass: [NSNumber class]]) return [v boolValue];
-  if ([v isKindOfClass: [NSString class]]) return [v length] > 0;
-  if ([v respondsToSelector: @selector(count)]) return [(NSArray *)v count] > 0;
-  return YES;
-}
-
 /* A key path's value, nil for a missing key (it renders empty). */
 static id TRKeyPathValue(id object, NSString *path)
 {
@@ -369,6 +361,20 @@ id TRBindingWatch(NSView *v, id context, NSString *path, void (^apply)(NSView *)
 
 id TRBindingValue(id context, NSString *path) { return TRCurrentValue(context, path); }
 
+BOOL TRBindingTestNow(id test, id context)
+{
+  if ([test isKindOfClass: [TRBindingTest class]])
+    return [(TRBindingTest *)test isTrueWith: ^(NSString *path) { return TRCurrentValue(context, path); }];
+  BOOL negate = [test hasPrefix: @"!"];
+  return TRBindingTruthy(TRCurrentValue(context, negate ? [test substringFromIndex: 1] : test)) != negate;
+}
+
+NSArray *TRBindingTestPaths(id test)
+{
+  if ([test isKindOfClass: [TRBindingTest class]]) return [(TRBindingTest *)test paths];
+  return @[ [test hasPrefix: @"!"] ? [test substringFromIndex: 1] : test ];
+}
+
 static void TRObserve(NSView *v, id context, NSString *path, void (^apply)(NSView *))
 {
   id o = TRBindingWatch(v, context, path, apply);
@@ -388,6 +394,7 @@ void TRBindingForget(NSArray *views)
     {
       objc_setAssociatedObject(v, &kTRBindingObserversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       [(TRSlotList *)((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"slots"] forget];
+      [(NSMutableDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey) removeObjectForKey: @"scroll-keeper"];
     }
 }
 
@@ -721,7 +728,7 @@ static NSArray *TRClassesNow(NSArray *list, id context)
 {
   NSMutableArray *out = [NSMutableArray array];
   for (NSArray *p in list)
-    [out addObject: @[ p[0], @(TRBindingTruthy(TRCurrentValue(context, p[1])) != [p[2] boolValue]) ]];
+    [out addObject: @[ p[0], @(TRBindingTestNow(p[1], context) != [p[2] boolValue]) ]];
   return out;
 }
 
@@ -760,14 +767,13 @@ void TRSetBoundState(NSView *v, NSString *name, BOOL on)
 
 /* Applies a truth value now and, observing, whenever it changes. The
    value is read when it is applied, on the main thread. */
-static void TRBindFlag(NSView *v, id context, NSString *path, BOOL negate, BOOL observe, void (^set)(NSView *, BOOL))
+static void TRBindFlag(NSView *v, id context, id test, BOOL negate, BOOL observe, void (^set)(NSView *, BOOL))
 {
-  set(v, TRBindingTruthy(TRCurrentValue(context, path)) != negate);
+  set(v, TRBindingTestNow(test, context) != negate);
   if (!observe) return;
   __weak id weakContext = context;
-  TRObserve(v, context, path, ^(NSView *view) {
-    set(view, TRBindingTruthy(TRCurrentValue(weakContext, path)) != negate);
-  });
+  for (NSString *path in TRBindingTestPaths(test))
+    TRObserve(v, context, path, ^(NSView *view) { set(view, TRBindingTestNow(test, weakContext) != negate); });
 }
 
 /* ---- bind-var= (0.15) ---- */
@@ -891,7 +897,7 @@ void TRBindingPrime(NSArray *elements, TRMarkupDocument *doc, id context)
       TRBindingPrime(e.children, doc, context);
       if (cls == nil && vars == nil) continue;
       /* A bad list is the loader's to report. */
-      NSArray *list = cls ? TRParseBindingList(cls, TRBindingNamesClasses, NULL) : nil;
+      NSArray *list = cls ? [e tr_listForAttribute: @"bind-class" names: TRBindingNamesClasses why: NULL] : nil;
       if (list)
         {
           NSMutableArray *now = [[e classes] mutableCopy] ?: [NSMutableArray array];
@@ -941,22 +947,18 @@ static void TRApplyFlags(NSView *v, NSDictionary *spec, id context, BOOL observe
       __weak id weakContext = context;
       if (observe)
         for (NSArray *p in spec[@"bind-class"])
-          TRObserve(v, context, p[1], ^(NSView *view) {
-            TRViewSoon(view, weakContext, @"classes-pending", TRTurnClasses, TRUpdateClasses);
-          });
+          for (NSString *path in TRBindingTestPaths(p[1]))
+            TRObserve(v, context, path, ^(NSView *view) {
+              TRViewSoon(view, weakContext, @"classes-pending", TRTurnClasses, TRUpdateClasses);
+            });
     }
   for (NSArray *p in spec[@"bind-state"])
     {
       NSString *name = p[0];
       TRBindFlag(v, context, p[1], [p[2] boolValue], observe, ^(NSView *view, BOOL on) { TRSetBoundState(view, name, on); });
     }
-  NSString *en = spec[@"bind-enabled"];
-  if (en)
-    {
-      BOOL negate = [en hasPrefix: @"!"];
-      TRBindFlag(v, context, negate ? [en substringFromIndex: 1] : en, negate, observe,
-                 ^(NSView *view, BOOL on) { TRSetBoundEnabled(view, on); });
-    }
+  if (spec[@"bind-enabled"])
+    TRBindFlag(v, context, spec[@"bind-enabled"], NO, observe, ^(NSView *view, BOOL on) { TRSetBoundEnabled(view, on); });
 }
 
 /* ---- Two ways: bind-value= (0.15) ---- */
@@ -1322,6 +1324,19 @@ static void TRBindExpanded(TROutlineView *ov, NSString *path, id context)
   };
 }
 
+/* ---- bind-scroll= (0.22) ---- */
+
+/* The keeper is in the view's spec, as a bind-value='s writer. */
+static void TRBindScroll(NSView *v, NSDictionary *spec, id context, BOOL observe)
+{
+  NSString *path = spec[@"bind-scroll"];
+  if (path == nil || !observe || ![v isKindOfClass: [NSScrollView class]]) return;
+  TRScrollKeeper *k = [[TRScrollKeeper alloc] initWithView: (NSScrollView *)v context: context path: path];
+  ((NSMutableDictionary *)spec)[@"scroll-keeper"] = k;
+  __weak TRScrollKeeper *weakKeeper = k;
+  TRObserve(v, context, path, ^(NSView *view) { (void)view; [weakKeeper modelChanged]; });
+}
+
 /* ---- Activation ---- */
 
 static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegistry *registry, BOOL observe, id owner)
@@ -1408,9 +1423,11 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
   if (spec[@"items"] && [v isKindOfClass: [TRVirtualBox class]])
     {
       if (observe) TRBindList((TRVirtualBox *)v, spec, context, registry, owner);
+      TRBindScroll(v, spec, context, observe);   /* with its rows' keys */
       return;
     }
-  NSString *bind = spec[@"bind"], *format = spec[@"format"], *hidden = spec[@"bind-hidden"];
+  TRBindScroll(v, spec, context, observe);
+  NSString *bind = spec[@"bind"], *format = spec[@"format"];
   NSString *invalidPath = spec[@"bind-invalid"];
   if (invalidPath && [v respondsToSelector: @selector(tr_setEntryRowInvalid:)])
     {
@@ -1436,21 +1453,8 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
           });
         }
     }
-  if (hidden)
-    {
-      BOOL negate = [hidden hasPrefix: @"!"];
-      NSString *path = negate ? [hidden substringFromIndex: 1] : hidden;
-      BOOL t = TRBindingTruthy(TRCurrentValue(context, path));
-      TRSetHidden(v, negate ? !t : t);
-      if (observe)
-        {
-          __weak id weakContext = context;
-          TRObserve(v, context, path, ^(NSView *view) {
-            BOOL tt = TRBindingTruthy(TRCurrentValue(weakContext, path));
-            TRSetHidden(view, negate ? !tt : tt);
-          });
-        }
-    }
+  if (spec[@"bind-hidden"])
+    TRBindFlag(v, context, spec[@"bind-hidden"], NO, observe, ^(NSView *view, BOOL on) { TRSetHidden(view, on); });
 }
 
 void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner, BOOL observe)

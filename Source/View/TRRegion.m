@@ -293,16 +293,21 @@ static void TRClearOutletsIn(id owner, NSView *v)
   context = ctx;
   observes = observe;
   observer = nil;
-  NSString *path = element.attributes[@"test"] ?: element.attributes[@"items"];
-  if ([path hasPrefix: @"!"]) path = [path substringFromIndex: 1];
+  id test = [element tr_testForAttribute: @"test" why: NULL];
   if (observe && ctx != nil)
     {
       __weak TRRegion *weakSelf = self;
-      observer = TRBindingWatch(box, ctx, path, ^(NSView *v) {
-        TRRegion *r = weakSelf;
-        (void)v;
-        if (r) TRRegionSoon(r);
-      });
+      NSMutableArray *following = [NSMutableArray array];
+      for (NSString *path in test ? TRBindingTestPaths(test) : @[ element.attributes[@"items"] ])
+        {
+          id o = TRBindingWatch(box, ctx, path, ^(NSView *v) {
+            TRRegion *r = weakSelf;
+            (void)v;
+            if (r) TRRegionSoon(r);
+          });
+          if (o) [following addObject: o];
+        }
+      observer = following;
     }
   TRRegionUpdateBegin();
   [self update: changed];
@@ -315,9 +320,7 @@ static void TRClearOutletsIn(id owner, NSView *v)
   id ctx = context, null = [NSNull null];
   if ([element.name isEqualToString: @"if"])
     {
-      NSString *path = element.attributes[@"test"];
-      BOOL negate = [path hasPrefix: @"!"];
-      BOOL yes = TRBindingTruthy(TRBindingValue(ctx, negate ? [path substringFromIndex: 1] : path)) != negate;
+      BOOL yes = TRBindingTestNow([element tr_testForAttribute: @"test" why: NULL], ctx);
       if (!yes && orElse == nil) return;
       [keys addObject: yes ? @"if" : @"else"];
       [items addObject: ctx ?: null];

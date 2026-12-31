@@ -55,6 +55,7 @@ later. 0.15 and later aren't released yet.
 | `if`, `else` | `<if>`, `<else>`: built and let go | `<column><if test="error"><label bind="error"/></if><else><label>Up to date</label></else></column>` | 0.15 |
 | `ForEach(items, id:)` | `<each items= key=>`: up to about a hundred | `<column><each items="drafts" key="ident"><label bind="subject"/></each></column>` | 0.15 |
 | `.opacity(x ? 1 : 0)`, `.hidden()` to keep the view | `bind-hidden=` | `<label bind-hidden="!isLate">Late</label>` | 0.13 |
+| `if count > 3 && kind != .card` | A condition in `test=`, `bind-hidden=`, `bind-enabled=`, `bind-class=` or `bind-state=` | `<column><if test="count > 3 and kind != 'card'"><label>Many</label></if></column>` | 0.22 |
 | `.disabled(!canSend)` | `bind-enabled=`, on a control or a box around several | `<button bind-enabled="canSend" action="send:">Send</button>` | 0.15 |
 | A modifier with a condition | `bind-state=` with `:state()`; `bind-class=` when what's inside changes too | `<row class="msg" bind-state="picked: isPicked"><label bind="subject"/><style>.msg:state(picked) { background-color: var(--tr-state-accent-tint); }</style></row>` | 0.15 |
 | A modifier with a number or colour from data | `bind-var=` | `<row class="track" bind-var="--fill: job.percent"><row class="bar"/><style>.track { --fill: 0; } .bar { width: calc(var(--fill) * 1%); height: 6px; background-color: var(--tr-accent); }</style></row>` | 0.15 |
@@ -77,6 +78,8 @@ later. 0.15 and later aren't released yet.
 | `Section` | `heading=` on `<row-list>` or `<group>`; in a `<virtual>`, a template for the header | `<group heading="Setup" description="For everyone"><entry-row label="Name"><field placeholder="Name"/></entry-row></group>` | 0.13 |
 | `ScrollView` | `<scroll>`; `horizontal="auto"` | `<scroll horizontal="auto"><row><label>Wide</label></row></scroll>` | 0.13 |
 | `.onScrollGeometryChange` | `scroll-action=`, then `trellisScrollOffset` | `<scroll scroll-action="pageScrolled:"><label>Text</label></scroll>` | 0.17 |
+| `.onAppear` on a list's last row, `.onScrollVisibilityChange` | `visible-action=`, sooner with `visible-margin=` | `<scroll><column><label visible-action="loadMore:" visible-margin="400px">Loading more</label></column></scroll>` | 0.22 |
+| `.scrollPosition($position)` to come back to it | `bind-scroll=` | `<scroll bind-scroll="place"><label>Text</label></scroll>` | 0.22 |
 | `ScrollViewReader`, `.scrollPosition(id:)` | `-scrollToIdentifier:position:`, `-currentIdentifierAmong:`; in a `<virtual>`, `-scrollToItemAtIndex:position:` | In code | 0.17 |
 | `.defaultScrollAnchor(.bottom)` | `follow="end"` | `<scroll follow="end"><label>Hello</label></scroll>` | 0.14 |
 | `ContentUnavailableView` | `<empty-state>` | `<empty-state icon="search" title="No results" text="Try another word"/>` | 0.13 |
@@ -96,7 +99,7 @@ later. 0.15 and later aren't released yet.
 | `Menu` | `<button kind="menu">` | `<button kind="menu" title="More"><item action="rename:">Rename</item><separator/><item action="remove:">Remove</item></button>` | 0.13 |
 | `@FocusState`, `.focused` | `bind-focus="PATH"`, whose value is an id; `:focus` and `:focus-within` for styles | `<column bind-focus="focused"><field id="name" no-outlet="yes"/><field id="email" no-outlet="yes"/></column>` | 0.18 |
 | `.help` | `tooltip=`, `bind-tooltip=` | `<button action="send:" tooltip="Send it now">Send</button>` | 0.18 |
-| `.contextMenu` | `menu="ID"`, naming a `<menu>` | `<column><menu id="rowMenu"><item action="remove:">Remove</item></menu><row menu="rowMenu" arg="a"><label>One</label></row></column>` | 0.18 |
+| `.contextMenu` | `menu="ID"`, naming a `<menu>`. From code, since 0.22: `+[TRContextMenu openMenu:fromView:]` or `+openMenu:atPoint:inView:` | `<column><menu id="rowMenu"><item action="remove:">Remove</item></menu><row menu="rowMenu" arg="a"><label>One</label></row></column>` | 0.18 |
 | `.draggable`, `.dropDestination` | `draggable=` names a kind; `drop-action=` takes it. In one window | `<row><row draggable="card" arg="c1"><label>One</label></row><column drop-action="dropped:" drop-types="card" arg="bin"><label>Bin</label></column></row>` | 0.20 |
 | `.onMove` | `reorder-action=`, on `<virtual>` and `<outline>` too; Option and an arrow from the keyboard | `<each items="cards" key="id" reorder-action="moved:"><row><label bind="title"/></row></each>` | 0.20 |
 | `DragGesture` | `drag-action=`: began, changed, ended, cancelled | `<button drag-action="dragged:" arg="a1">Agent</button>` | 0.20 |
@@ -127,6 +130,7 @@ later. 0.15 and later aren't released yet.
 | SwiftUI | Trellis | Example | Since |
 |---|---|---|---|
 | `.navigationTitle`, `.toolbar` | `<window-header>` | `<column><window-header title="Inbox"><button kind="primary" action="compose:">New</button></window-header><label>Mail</label></column>` | 0.13 |
+| `.windowResizability(.contentSize)` | `size-window="height"` on the root: the height only, the width stays the person's | `<column size-window="height"><label>Name</label><field no-outlet="yes" placeholder="Name"/></column>` | 0.22 |
 | `.alert`, `.confirmationDialog`, `.sheet` | `<dialog>`, shown with `-beginForWindow:completion:` | `<column><dialog title="Send back?" text="Say what to change."><textarea placeholder="Note"/><button kind="secondary">Cancel</button><button kind="primary" action="sendBack:">Send back</button></dialog></column>` | 0.13 |
 | `.popover` | `<popover anchor=>`, shown with `-show`; `hover-popover=`; `keyboard="yes"` (0.20) to type in it | `<column><field id="to" no-outlet="yes" placeholder="To"/><popover anchor="to"><label>Suggestion</label></popover></column>` | 0.13 |
 | `.quickLookPreview` | `<preview>` | `<column><preview hint="Space close"><label>Card</label></preview></column>` | 0.13 |
@@ -202,7 +206,7 @@ several apps.
 |---|---|
 | **`LazyHGrid`** | `<virtual axis="horizontal">` has one row; `<scroll horizontal="auto">` builds every view |
 | **`.refreshable`** | A button |
-| **Expressions in bindings** (`count > 3`) | A property of the model |
+| **Arithmetic and calls in bindings** (`a + b > 3`, `name.isEmpty`) | A property of the model. Comparisons with `and`, `or` and `not` work |
 
 **Drawing and motion**
 

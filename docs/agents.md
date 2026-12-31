@@ -186,6 +186,25 @@ the user's settings. trellis-render refuses to run without it.
     menu's item is what makes it work.
   - Put the commands somewhere visible as well: nobody can see that a
     context menu is there. Lint has `menu`: no such menu, one nobody opens.
+  - From code (since 0.22), for a button of your own or a place that was
+    clicked: `[TRContextMenu openMenu: m fromView: button]`, or
+    `openMenu:atPoint:inView:`. It opens below, or above when there's no
+    room, whole on the screen, and takes the arrow keys, Return and Escape.
+    `m` is any NSMenu; `+menuWithIdentifier:forView:owner:argument:` makes
+    one from a `<menu>` in the markup.
+- **A window as tall as its content** (since 0.22): `size-window="height"`
+  on the document's root element, whose box is the window's contentView. A
+  row that appears, or text that wraps, resizes the window; the top edge
+  stays where it was.
+  - The width stays the person's. A height they drag to goes back to the
+    content's when they let go. (GNUstep isn't told of a drag the window
+    manager does: there it's when the size has stood still for 0.4 s.)
+  - The window's `minSize` and `maxSize` hold, and it's never taller than
+    the screen. It's left alone while zoomed or full screen.
+  - A long list needs a height of its own, in a `<scroll>` with
+    `max-height`: else the window grows with it.
+  - From code: `root.sizesWindowHeight = YES`. A `<dialog>` and a
+    `<popover>` follow their content already.
 - **Pictures from an address or the model** (since 0.20):
   `<image bind-src="person.photo" placeholder="person.png" a11y-label="Photo"/>`, or
   `src="https://..."`. The value is an address, a path (beside the document
@@ -969,6 +988,42 @@ it a row. Lint reports this as `stretched`.
     `<virtual>`, use `visibleRange` and `-scrollToItemAtIndex:position:`.
   - A chat that stays at its end: `follow="end"`, not an action.
   - An action that scrolls again each time is stopped after 4, as above.
+- **When something comes into sight: `visible-action=`** (since 0.22), on any
+  element in a `<scroll>`, `<virtual>`, `<table>` or `<outline>`. For loading
+  more, marking as read, or starting work a row needs.
+
+  ```xml
+  <scroll><column>
+    <each items="messages" key="ident"><row><label bind="text"/></row></each>
+    <if test="hasMore"><label visible-action="loadMore:" visible-margin="400px">Loading more</label></if>
+  </column></scroll>
+  ```
+
+  - Sent once when it comes into sight, and again only after it has left.
+    A reload that keeps it in sight sends nothing. So if a page of results
+    is too short to push "Loading more" out of sight, ask for the next one
+    when the page arrives.
+  - `visible-margin=` counts it from that many points away. In a list only
+    rows that are built can count, by default one viewport ahead
+    (`overscan=`).
+  - `[sender tr_actionArgument]` is its `arg=`, its `data-key=` or its row's
+    key. Give the list a `key=`: without one, a row is its number.
+  - In a `<virtual>`, for "Loading more" end the items with one of its own
+    kind, and show it with `<if test="kind = 'more'">` in the template. The
+    rows send up the responder chain, from the row and not from the key
+    window: the window's delegate gets it.
+  - Only the nearest scroller counts, and nothing is sent before it's in a
+    window. Hiding and showing the whole scroller isn't leaving.
+- **Coming back to the same place: `bind-scroll="path"`** (since 0.22), on a
+  `<scroll>` or a `<virtual>`. The model has the place after each turn that
+  scrolled, and setting it scrolls there. Rows and sizes may come later: it
+  goes there once it can, unless the person scrolls first.
+  - The value is a number of points; in a `<virtual key=>`, a dictionary
+    with the first row's `key` and the `offset` into it, as rows above are
+    measured only when seen. Keep the value as it is; don't make one up,
+    except `0` for the top.
+  - `nil` leaves it where it is. A `<scroll follow="end">` that is at its
+    end writes `nil`, and so comes back to the end.
 - **Zoom and pan (a timeline):** `zoom-action=` and `pan-action=` on the
   row; give each child a `data-key`. The action gets a `TRGesture`: rebuild
   the children for the new range and lay out, with
@@ -1105,6 +1160,15 @@ it a row. Lint reports this as `stretched`.
   - `name: key.path` entries separated by `;`, with `!key.path` for "while
     false". True is as for `bind-hidden=`: yes, a nonzero number, a
     non-empty string or collection. A missing key is false.
+  - A condition can stand for the path (since 0.22), here and in
+    `bind-hidden=` and `<if test=>`: `bind-enabled="to and not sending"`,
+    `bind-state="late: days > 3 and kind != 'draft'"`. Comparisons are
+    `=`, `!=`, `<`, `<=`, `>` and `>=`; joined with `and`, `or`, `not`
+    and brackets, not `&&` or `||`. In an attribute XML wants `&lt;` for `<`:
+    write `lt` and `le` (and `gt`, `ge`) instead. Text goes in
+    `'quotes'`; `nil` is a missing value. There's no arithmetic and
+    there are no calls: give the model a property for those. A mistake is
+    a load error, and lint's, with its column.
   - Prefer `bind-state=` with `:state(name)`: it's cheaper than a class and
     works in `<virtual>` rows. Names are lower case; `hover`, `pressed`,
     `focus`, `focus-within` and `checked` are Trellis's own. A state styles its own
@@ -1217,7 +1281,9 @@ it a row. Lint reports this as `stretched`.
     box around them (its gap, flex and grid), and selectors see through
     them: `.mails > .draft`. `:first-child` and `:nth-child()` count the
     views that are there now. They take no `class=`, `id=` or `style=`.
-  - `test=` is a key path or `!path`, true as for `bind-hidden=`.
+  - `test=` is a key path, `!path` or a condition (`count > 3`, since
+    0.22; the state bindings above have the rules), true as for
+    `bind-hidden=`.
     `<else>` comes right after its `<if>` (a comment may come between).
   - An `<if>`'s content is built when it's first needed and let go when
     it isn't, with any text typed in it. To hide something and keep it,

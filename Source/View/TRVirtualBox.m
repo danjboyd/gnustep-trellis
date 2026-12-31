@@ -10,6 +10,7 @@
 #import "TRTableView+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRLayoutAction.h"
+#import "TRSight.h"
 #include "TRTrace.h"
 #import "TRBoxView+Internal.h"
 #import "TRStyle+Internal.h"   /* grid placement text (Trellis-internal) */
@@ -760,6 +761,12 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   for (NSNumber *k in _realized)
     if ([(NSView *)r isDescendantOf: _realized[k]]) return _realized[k];
   return nil;
+}
+
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  if (gTRSights && [self window] != nil) TRSightMoved(self);   /* nothing is in sight before that */
 }
 
 - (void)updateVirtualContent

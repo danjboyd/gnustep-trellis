@@ -1,0 +1,3 @@
+<!-- expect: error [syntax] -->
+<column/>
+<style>@starting-style { .a { opacity: 0; colour: red; } }</style>

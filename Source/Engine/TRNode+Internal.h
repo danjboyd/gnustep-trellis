@@ -44,6 +44,8 @@ typedef struct {
   TRFloat _lpad[4], _lborder[4], _lmargin[4];
   TRDirection _ldir;
   TRSize _contentSize;
+  id _subgrid;                    /* a grid's tracks for this subgrid in it (TRGrid.m) */
+  BOOL _hasSubgrids;              /* a grid that gave some out */
   NSInteger _lineIndex;
 
   /* Measurement cache, cleared by -markDirty. */
@@ -66,10 +68,22 @@ typedef struct {
   TRStyle *_baseStyle;            /* the style without conditional overlays */
   NSMutableArray *_conditions;    /* TRCondition objects, in order */
   uint64_t _matchedMask;
+  BOOL _cqUnsettled;              /* as a root: its last layout gave up on a container's units */
   NSMutableSet *_states;          /* "(-tr-state: X)" conditions match these */
   TRFloat _zoom;                  /* as a root: the scale "(min-scale:)" conditions see (0 = 1) */
 }
+/* The child with a context, looking from *at on (and around), where it
+   leaves the index it found: callers go through a box in order, and a
+   scan from the start each time was half the load of a box of 200. */
+- (TRNode *)tr_childWithContext:(id)context near:(NSUInteger *)at;
 @end
+
+/* A layout may give the node another style: conditions, or container
+   query units. */
+static inline BOOL TRNodeVaries(TRNode *n)
+{
+  return n->_conditions != nil || n->_style->_written != nil;
+}
 
 /* Out of the layout: hidden, or display: none. */
 static inline BOOL TRNodeIsNone(TRNode *n)
@@ -144,7 +158,10 @@ TRSize TRLayoutNode(TRNode *node, TRFloat aw, TRFloat ah,
 
 /* Re-evaluates container queries after a layout pass; YES if any node's
    effective style changed (and so another pass is needed). */
-BOOL TRApplyContainerQueries(TRNode *root);
+/* The last pass leaves container units as they were laid out, and notes on
+   the root (and once in the log) that they hadn't settled. */
+BOOL TRApplyContainerQueries(TRNode *root, BOOL last);
+void TRRestartContainerUnits(TRNode *root);
 
 void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale);
 /* The stamp of the layout running on this thread (one tree per thread). */
@@ -163,3 +180,6 @@ TR_EXTERN void TRNodeSetFillsAvailable(TRNode *node, BOOL fills);
 TR_EXTERN BOOL TRNodeSubtreeUnchangedSinceStamp(TRNode *node, NSUInteger stamp);
 void TRBeginLayoutStamp(void);
 TRFloat TRComputeBaseline(TRNode *node);
+
+/* @starting-style: what a node that appears starts from, or nil. */
+TRStyle *TRStartingStyle(TRNode *n);

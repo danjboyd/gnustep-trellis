@@ -38,6 +38,7 @@ typedef struct {
   TRValue border[4];            /* border widths; auto is treated as 0 */
   TRValue inset[4];             /* left/top/right/bottom */
   TRValue rowGap, columnGap;
+  BOOL rowGapSet, columnGapSet;  /* else normal: a subgrid takes its parent's */
   NSInteger order;
   /* Grid */
   TRAlign justifyItems;         /* normal = stretch */
@@ -65,8 +66,21 @@ TR_EXTERN TRStyleStorage TRStyleStorageInitial(void);
   NSArray<NSArray<NSString *> *> *_Nullable _gridTemplateAreas;   /* rows of cell names; "." = empty */
   NSString *_Nullable _gridRowStart, *_Nullable _gridRowEnd;
   NSString *_Nullable _gridColumnStart, *_Nullable _gridColumnEnd;
+  /* cqw and its kin (0.17): the declarations as written, @[property,
+     value], from the first that has one on, and the container's content
+     size their px are for now. nil: no such unit. */
+  NSMutableArray<NSArray *> *_Nullable _written;
+  TRFloat _cqWidth, _cqHeight;
 }
+/* Those declarations again, for another container's size. */
+- (void)tr_resolveForContainerWidth:(TRFloat)width height:(TRFloat)height;
+- (void)tr_shareDeclarationsOf:(TRStyle *)s;
 @end
+
+/* min() and the like of px and % held now, by all styles (for tests). */
+TR_EXTERN int TRMathSlotsInUse(void);
+/* ...and the texts they're looked up by: as many. */
+TR_EXTERN int TRMathTextsKnown(void);
 
 TR_ASSUME_NONNULL_END
 

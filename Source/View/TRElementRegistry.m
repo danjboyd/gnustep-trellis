@@ -5,6 +5,8 @@
 */
 
 #import "TRElementRegistry.h"
+#import "TRBinding.h"
+#import "TRMarkup+Internal.h"
 #import "TRMarkup+Internal.h"
 
 @implementation TRElementContext
@@ -46,6 +48,7 @@
   NSString *name;
   NSString *template;     /* the body as markup, slots as placeholders, {prop} left in */
   NSString *styles;       /* the library's <style> blocks */
+  NSArray *states;        /* TRComponentStates' */
   NSArray *slots;         /* slot names, "" for the unnamed one */
   /* Parsed once: the body with each {prop} a placeholder character, and
      copied per use (-tr_documentForComponent:...). */
@@ -246,9 +249,17 @@ static NSString *TRPropText(id v)
         }
       NSString *cn = c.attributes[@"name"];
       NSMutableDictionary *props = [NSMutableDictionary dictionary];
-      TRMarkupElement *body = nil;
+      TRMarkupElement *body = nil, *bad = nil;
+      NSArray *states = nil;
+      NSString *stateWhy = TRComponentStates(c, &states, &bad);
+      if (stateWhy)
+        {
+          if (error) *error = TRComponentError(name, bad ?: c, stateWhy);
+          return NO;
+        }
       for (TRMarkupElement *k in c.children)
         {
+          if ([k.name isEqualToString: @"state"]) continue;
           if ([k.name isEqualToString: @"prop"])
             {
               NSString *pn = k.attributes[@"name"];
@@ -297,6 +308,7 @@ static NSString *TRPropText(id v)
       d->template = tpl;
       d->styles = styles;
       d->slots = slots;
+      d->states = states;
       [pending addObject: @[d, props, c.attributes[@"description"] ?: @""]];
     }
   for (NSArray *p in pending)
@@ -309,10 +321,32 @@ static NSString *TRPropText(id v)
           return NO;
         }
       if ([p[2] length]) [_schema setSummary: p[2] forElement: d->name];
+      if ([d->states count]) [_schema tr_setHasState: d->name];
       _components[d->name] = d;
       _elementNames = _componentNames = nil;
     }
   return YES;
+}
+
+- (TRComponentState *)tr_newStateForComponent:(NSString *)name props:(NSDictionary *)props error:(NSError **)error
+{
+  TRComponentDefinition *d = _components[name];
+  if ([d->states count] == 0) return nil;
+  TRComponentState *st = [TRComponentState new];
+  for (NSArray *s in d->states)
+    {
+      NSString *text = s[2] == [NSNull null] ? nil : s[2], *why = nil;
+      for (NSString *p in props)
+        text = [text stringByReplacingOccurrencesOfString: [NSString stringWithFormat: @"{%@}", p] withString: TRPropText(props[p])];
+      id v = TRStateInitialValue(s[1], text, s[0], &why);
+      if (v == nil)
+        {
+          if (error) *error = TRComponentError(name, nil, why);
+          return nil;
+        }
+      [st tr_add: s[0] type: s[1] value: v];
+    }
+  return st;
 }
 
 - (NSString *)expandedMarkupForComponent:(NSString *)name props:(NSDictionary *)props

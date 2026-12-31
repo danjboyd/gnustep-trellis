@@ -1,0 +1,1 @@
+<column style="container-type: size"><label style="font-size: clamp(12px, 4cqi, 20px); width: calc(50cqw - 8px)">Hello</label><row><column style="container-type: inline-size; flex-grow: 1"><label style="padding: 1CQMIN 2cqmax; height: 5cqh">Hello</label></column></row></column>

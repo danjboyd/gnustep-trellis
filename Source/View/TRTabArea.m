@@ -220,6 +220,9 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
   __weak TRTabView *_zoomed;              /* the enlarged group, or nil */
   BOOL _asking, _saidBusy, _saidRefused;  /* in -tabArea:layoutForDrop:; what was logged */
   NSArray *_askedFor;                     /* the place the app was last asked about in this drag, */
+  __weak TRTabView *_told;                /* the focused group the app and the line know of */
+  BOOL _away;                             /* the keyboard was outside the area */
+  __weak NSWindow *_watched;              /* whose updates and key state are observed */
   NSValue *_askedMark;                    /* and the mark that gave, or nil: the area's own */
 }
 
@@ -309,13 +312,89 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
   return [gs firstObject];
 }
 
-/* The group holding the keyboard now, if any. */
-- (TRTabView *)tr_groupWithKeyboard
+/* ---- The focused group's line ---- */
+
+static const CGFloat kTROutline = 2;
+
+/* A place's group lies inside the line's room, whether it's drawn or not:
+   nothing moves when the focus does. A view above the groups wouldn't do:
+   on GNUstep what's under it draws over it whenever it draws alone. */
+- (NSRect)tr_insideOf:(NSRect)place alone:(BOOL)alone
+{
+  if (!_outlinesFocusedGroup || alone || NSWidth(place) < 4 * kTROutline || NSHeight(place) < 4 * kTROutline) return place;
+  return NSInsetRect(place, kTROutline, kTROutline);
+}
+
+- (void)setOutlinesFocusedGroup:(BOOL)flag
+{
+  if (_outlinesFocusedGroup == flag) return;
+  _outlinesFocusedGroup = flag;
+  [self tr_layout];
+}
+
+/* The keyboard is in a view beside this area: another area, a list. */
+- (BOOL)tr_keyboardElsewhere
+{
+  NSView *v = [self tr_keyboardView];
+  return v != nil && ![v isDescendantOf: self] && ![self isDescendantOf: v];
+}
+
+/* Where the line is drawn, or an empty rect. */
+- (NSRect)tr_outlineFrame
+{
+  if (!_outlinesFocusedGroup || _zoomed || [_root isLeaf] || !NSIsEmptyRect(_hint) || ![[self window] isKeyWindow]
+      || [self tr_keyboardElsewhere]) return NSZeroRect;
+  return [self tr_leafForGroup: [self focusedGroup]].frame;
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)w
+{
+  [super viewWillMoveToWindow: w];
+  NSNotificationCenter *c = [NSNotificationCenter defaultCenter];
+  NSArray *names = @[ NSWindowDidUpdateNotification, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification ];
+  if (_watched) for (NSString *n in names) [c removeObserver: self name: n object: _watched];
+  _watched = w;
+  if (w == nil) return;
+  [c addObserver: self selector: @selector(tr_focusMayHaveMoved:) name: names[0] object: w];
+  [c addObserver: self selector: @selector(tr_keyChanged:) name: names[1] object: w];
+  [c addObserver: self selector: @selector(tr_keyChanged:) name: names[2] object: w];
+}
+
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver: self]; }
+
+- (void)tr_keyChanged:(NSNotification *)n { (void)n; if (_outlinesFocusedGroup) [self setNeedsDisplay: YES]; }
+
+/* After each event the window updates: the keyboard may be elsewhere (a
+   click in a field, Tab), and nothing else says so. */
+- (void)tr_focusMayHaveMoved:(NSNotification *)n
+{
+  (void)n;
+  TRTabView *k = [self tr_groupWithKeyboard];
+  if (k) _focused = k;
+  TRTabView *g = [self focusedGroup];
+  BOOL away = [self tr_keyboardElsewhere];
+  if (away != _away && _outlinesFocusedGroup) [self setNeedsDisplay: YES];
+  _away = away;
+  if (g == _told) return;
+  _told = g;
+  if (_outlinesFocusedGroup) [self setNeedsDisplay: YES];
+  if ([_delegate respondsToSelector: @selector(tabArea:didFocusGroup:)]) [_delegate tabArea: self didFocusGroup: g];
+}
+
+/* The view with the keyboard (the field, not its editor), or nil. */
+- (NSView *)tr_keyboardView
 {
   id fr = [[self window] firstResponder];
   if ([fr isKindOfClass: [NSText class]] && [(NSText *)fr isFieldEditor] && [[(NSText *)fr delegate] isKindOfClass: [NSView class]])
     fr = [(NSText *)fr delegate];
-  if (![fr isKindOfClass: [NSView class]]) return nil;
+  return [fr isKindOfClass: [NSView class]] ? fr : nil;
+}
+
+/* The group holding the keyboard now, if any. */
+- (TRTabView *)tr_groupWithKeyboard
+{
+  NSView *fr = [self tr_keyboardView];
+  if (fr == nil) return nil;
   for (TRTabView *g in [self groups]) if ([(NSView *)fr isDescendantOf: g]) return g;
   return nil;
 }
@@ -335,6 +414,7 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
 - (void)tr_noteChange
 {
   if ([_delegate respondsToSelector: @selector(tabAreaLayoutDidChange:)]) [_delegate tabAreaLayoutDidChange: self];
+  [self tr_focusMayHaveMoved: nil];
 }
 
 /* ---- Tabs ---- */
@@ -685,7 +765,7 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
     }
   TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft]);
   TRTabAreaNode *on = TRNodeOfTab(root, ident);
-  return state[@"zoomed"] && [on.tabs containsObject: state[@"zoomed"]] ? [self bounds] : on.frame;
+  return state[@"zoomed"] && [on.tabs containsObject: state[@"zoomed"]] ? [self bounds] : [self tr_insideOf: on.frame alone: [root.children count] == 0];
 }
 
 /* The mark for a drop there: r is the area's own (a bar over a strip). The
@@ -756,7 +836,11 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
       edge = k == 0 ? NSMinXEdge : k == 1 ? NSMaxXEdge : k == 2 ? NSMinYEdge : NSMaxYEdge;
       if (g == [self groupForTabWithIdentifier: ident] && [[g tabIdentifiers] count] < 2) return NO;
       if (![self tr_mayMove: ident toGroupOfTab: nil]) return NO;
-      if (outRect) *outRect = TRNodeOfTab([self tr_treeWithTab: ident droppedOn: g edge: edge], ident).frame;
+      if (outRect)
+        {
+          TRTabAreaNode *tree = [self tr_treeWithTab: ident droppedOn: g edge: edge];
+          *outRect = [self tr_insideOf: TRNodeOfTab(tree, ident).frame alone: [tree.children count] == 0];
+        }
       if (outGroup) *outGroup = g;
       if (outEdge) *outEdge = edge;
       return YES;
@@ -779,6 +863,7 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
 - (void)tr_showMarkWas:(NSRect)old
 {
   if (!NSEqualRects(old, _hint)) [self tr_showMark];
+  if (_outlinesFocusedGroup && NSIsEmptyRect(old) != NSIsEmptyRect(_hint)) [self setNeedsDisplay: YES];   /* the line goes, or is back */
   if (NSIsEmptyRect(_hint)) return;
   for (TRTabView *g in [self groups])
     if (![g isHidden] && NSIntersectsRect([g frame], _hint)) [self setNeedsDisplayInRect: [g frame]];
@@ -819,6 +904,7 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
   if (NSIsEmptyRect(_hint)) return;
   _hint = NSZeroRect;
   [self tr_showMark];
+  if (_outlinesFocusedGroup) [self setNeedsDisplay: YES];
 }
 
 - (BOOL)dropTabWithIdentifier:(NSString *)identifier title:(NSString *)title view:(NSView *)view
@@ -946,7 +1032,7 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
   TRNodeLayOut(n, r, [self tr_isRightToLeft]);
   /* An enlarged group gets the whole area (tr_layout), never its small
      frame first: its content would lay out twice, once too narrow. */
-  for (TRTabAreaNode *leaf in [self tr_leaves]) if (leaf.group != _zoomed) [leaf.group setFrame: leaf.frame];
+  for (TRTabAreaNode *leaf in [self tr_leaves]) if (leaf.group != _zoomed) [leaf.group setFrame: [self tr_insideOf: leaf.frame alone: [_root isLeaf]]];
 }
 
 - (void)tr_layout
@@ -987,6 +1073,10 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
   NSColor *line = TRColorFromCSS(@"var(--tr-border)") ?: [NSColor gridColor];
   [line set];
   for (NSArray *d in ds) NSRectFill([d[0] rectValue]);
+  NSRect ring = [self tr_outlineFrame];
+  if (NSIsEmptyRect(ring)) return;
+  [(TRColorFromCSS(@"var(--tr-tab-group-focus)") ?: TRColorFromCSS(@"var(--tr-accent)") ?: [NSColor selectedControlColor]) set];
+  NSFrameRectWithWidth(ring, kTROutline);
 }
 
 - (void)mouseDown:(NSEvent *)e

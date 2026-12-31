@@ -6,6 +6,7 @@ version may change the API listed in docs/api.md, and says so here.
 ## Unreleased
 
 - **Added (aimanager-next):** `-tabArea:layoutForDrop:` on `TRTabAreaDelegate`: the app's say on a drop's layout, for places with a least size that move their neighbours or fold into one. Asked for the mark when the place under the pointer changes, and once more at the drop, whose answer is used. nil, or no method, changes nothing. Test tab-area N12.
+- **Added (aimanager-next):** `TRTabArea.outlinesFocusedGroup`: a line round the group in use, in the key window, in `--tr-tab-group-focus` (else the accent). And `-tabArea:didFocusGroup:`, sent when `focusedGroup` is another one. Off by default. Test tab-area N13.
 - **Fixed (aimanager-next):** dragging a group's only tab beside another group in a `TRTabArea` marked half of that group as it was. Its old group goes with it and the others grow, so the tab landed in a larger place than the mark. The mark is now worked out on a copy of the layout and is exactly the new group. Test tab-area U3c.
 - **Fixed (aimanager-next):** a `TRTabArea`'s drop mark went behind what it marks. A canvas whose child is dragged draws at every step, over the mark, and only the part of it over the tabs showed. What it lies on is now drawn whole at each step, the mark last. Test tab-area N7b.
 

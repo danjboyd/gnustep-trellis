@@ -72,6 +72,7 @@ static void Expect(const char *what, BOOL ok)
   if (!ok) gFail++;
 }
 
+static BOOL gNotKey;   /* the test's window isn't the key one just now */
 @interface KeyWindow : NSWindow
 @end
 static BOOL gRecordEvents = NO;   /* D2: print each event the window dispatches */
@@ -95,7 +96,7 @@ static NSView *Hit(NSPoint windowPoint);
     }
   [super sendEvent: e];
 }
-- (BOOL)isKeyWindow { return YES; }
+- (BOOL)isKeyWindow { return !gNotKey; }
 - (BOOL)canBecomeKeyWindow { return YES; }
 @end
 
@@ -388,8 +389,11 @@ static void Invariants(const char *step)
 @property (nonatomic, copy) NSDictionary *(^fit)(NSDictionary *state, int time);
 @property (nonatomic) int asked, will, did;
 @property (nonatomic, strong) NSDictionary *last;
+@property (nonatomic, weak) TRTabView *focus;
+@property (nonatomic) int focused;
 @end
 @implementation Fits
+- (void)tabArea:(TRTabArea *)a didFocusGroup:(TRTabView *)g { (void)a; _focus = g; _focused++; }
 - (NSDictionary *)tabArea:(TRTabArea *)a layoutForDrop:(NSDictionary *)state { (void)a; _asked++; _last = state; return _fit ? _fit(state, _asked) : nil; }
 - (void)tabAreaLayoutWillChange:(TRTabArea *)a { (void)a; _will++; }
 - (void)tabAreaLayoutDidChange:(TRTabArea *)a { (void)a; _did++; }
@@ -731,6 +735,75 @@ static void Extras(void)
     mark = [[z valueForKey: @"tr_dropMarkFrame"] rectValue];
     ok = [z tr_tabView: src dropTab: @"a" atWindowPoint: at];
     Expect("N12: the same for a tab of its own", ok && NSEqualRects(mark, where(@"a")) && NSWidth(mark) > 660 && NSMinX(where(@"b")) == 0);
+    z.delegate = nil;
+  }
+
+  /* N13: the focused group's line, and -tabArea:didFocusGroup:. */
+  {
+    Fits *f = [Fits new];
+    TRTabArea *z = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 500)];
+    [gW setContentView: z];
+    [gW makeKeyAndOrderFront: nil];
+    NSRect (^line)(void) = ^{ return [[z valueForKey: @"tr_outlineFrame"] rectValue]; };
+    void (^update)(void) = ^{ [[NSNotificationCenter defaultCenter] postNotificationName: NSWindowDidUpdateNotification object: gW]; };
+    NSTextField *fa = [[NSTextField alloc] initWithFrame: NSMakeRect(10, 10, 100, 24)], *fb = [[NSTextField alloc] initWithFrame: NSMakeRect(10, 10, 100, 24)];
+    NSView *va = Chat(@"a"), *vb = Chat(@"b");
+    [va addSubview: fa]; [vb addSubview: fb];
+    [z addTabWithIdentifier: @"a" title: @"A" view: va closable: YES];
+    z.delegate = f;
+    z.outlinesFocusedGroup = YES;
+    Expect("N13: one group: no line, and it fills the area", NSIsEmptyRect(line()) && NSEqualRects([[z groups][0] frame], [z bounds]));
+    [z addTabWithIdentifier: @"b" title: @"B" view: vb closable: YES besideTab: @"a" edge: NSMaxXEdge];
+    TRTabView *ga = [z groupForTabWithIdentifier: @"a"], *gb = [z groupForTabWithIdentifier: @"b"];
+    [gW makeFirstResponder: fa]; update();
+    BOOL key = [gW isKeyWindow];
+    int n = f.focused;
+    Expect("N13: a click in a's field: the app is told", f.focus == ga && z.focusedGroup == ga);
+    NSRect la = line();
+    Expect("N13: the line is round it, outside its views", key && NSEqualRects(la, NSInsetRect([ga frame], -2, -2)) && !NSIntersectsRect(la, [gb frame]));
+    [gW makeFirstResponder: fb]; update(); update();
+    Expect("N13: it goes with the keyboard, said once", f.focus == gb && f.focused == n + 1 && NSEqualRects(line(), NSInsetRect([gb frame], -2, -2)));
+    z.zoomedTabIdentifier = @"b";
+    Expect("N13: none while one is enlarged, which has the whole area", NSIsEmptyRect(line()) && NSEqualRects([gb frame], [z bounds]));
+    z.zoomedTabIdentifier = nil;
+    NSPoint p = [z convertPoint: NSMakePoint(8, 250) toView: nil];
+    [z showDropOfIdentifier: @"c" atWindowPoint: p];
+    NSRect mark = [[z valueForKey: @"tr_dropMarkFrame"] rectValue];
+    BOOL hidden = NSIsEmptyRect(line());
+    [z hideDrop];
+    Expect("N13: none while a drag shows its mark, and back after it", hidden && !NSIsEmptyRect(line()));
+    NSDictionary *was = [z layoutState];
+    [z dropTabWithIdentifier: @"c" title: @"C" view: Chat(@"c") closable: YES atWindowPoint: p];
+    Expect("N13: the mark is still exactly where it lands", NSEqualRects(mark, [[z groupForTabWithIdentifier: @"c"] frame]));
+    [z removeTabWithIdentifier: @"c"];
+    [z moveTabWithIdentifier: @"b" toGroupOfTab: @"a" atIndex: 1];
+    n = f.focused;
+    [z restoreLayoutState: was];
+    Expect("N13: a restore tells the app too", f.focused > n && f.focus == z.focusedGroup);
+    NSTextField *out = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 100, 24)];
+    NSView *both = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 900, 524)];
+    [gW setContentView: both]; [both addSubview: z]; [both addSubview: out];
+    [gW makeFirstResponder: fb]; update(); [gW displayIfNeeded];
+    BOOL in = !NSIsEmptyRect(line());
+    n = f.focused;
+    [gW makeFirstResponder: out]; update();
+    Expect("N13: none while the keyboard is outside the area; the group is still the focused one", in && NSIsEmptyRect(line()) && [z needsDisplay] && f.focused == n);
+    [gW makeFirstResponder: fb]; update();
+    [gW displayIfNeeded];
+    gNotKey = YES;
+    [[NSNotificationCenter defaultCenter] postNotificationName: NSWindowDidResignKeyNotification object: gW];
+    Expect("N13: none in a window that isn't key, drawn anew as it stops being", NSIsEmptyRect(line()) && [z needsDisplay]);
+    gNotKey = NO;
+    [[NSNotificationCenter defaultCenter] postNotificationName: NSWindowDidBecomeKeyNotification object: gW];
+    Expect("N13: and back with it", !NSIsEmptyRect(line()));
+    /* What's in the group draws alone: the line isn't under it. */
+    [[z groupForTabWithIdentifier: @"b"] setNeedsDisplay: YES];
+    [gW displayIfNeeded];
+    BOOL clear = YES;
+    for (TRTabView *g in [z groups]) if (NSIntersectsRect(NSInsetRect(line(), 2, 2), [g frame]) && !NSContainsRect(NSInsetRect(line(), 2, 2), [g frame])) clear = NO;
+    Expect("N13: no group lies under the line", clear);
+    z.outlinesFocusedGroup = NO;
+    Expect("N13: off: no line, no room for it", NSIsEmptyRect(line()) && NSMinX([[z groups][0] frame]) == 0 && NSMinY([[z groups][0] frame]) == 0);
     z.delegate = nil;
   }
 

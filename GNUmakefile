@@ -466,6 +466,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog.m -o obj/gui-tests/dialog $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog-transient.m -o obj/gui-tests/dialog-transient $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog-modal.m -o obj/gui-tests/dialog-modal $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog-focus.m -o obj/gui-tests/dialog-focus $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dialog-follow.m -o obj/gui-tests/dialog-follow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented-frame.m -o obj/gui-tests/segmented-frame $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/segmented-height.m -o obj/gui-tests/segmented-height $(GUI_TEST_LIBS)
@@ -789,6 +790,12 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/dialog-modal > obj/gui-tests/dialog-modal.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/dialog-modal.log; then echo "DIALOGMODAL FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/dialog-modal.log | grep -E "^FAIL|DIALOGMODAL"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/dialog-focus > obj/gui-tests/dialog-focus.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/dialog-focus.log; then echo "DIALOGFOCUS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/dialog-focus.log | grep -E "^FAIL|DIALOGFOCUS"; \
+	  NSZombieEnabled=YES TRSCALE=2 timeout 60 scripts/run-headless.sh obj/gui-tests/dialog-focus > obj/gui-tests/dialog-focus-2x.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/dialog-focus-2x.log; then echo "DIALOGFOCUS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/dialog-focus-2x.log | grep -E "^FAIL|DIALOGFOCUS"; \
 	  NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/dialog-follow > obj/gui-tests/dialog-follow.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/dialog-follow.log; then echo "DIALOGFOLLOW FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/dialog-follow.log | grep -E "^FAIL|^UNSUPPORTED|DIALOGFOLLOW"; \

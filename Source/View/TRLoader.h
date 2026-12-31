@@ -180,6 +180,12 @@ TR_MAIN_THREAD
    for them) are parked, alive, until a later version has the element
    again (the same instance moves back in) or the app drops them (since
    0.13.4). */
+/* Changes that bindings hold for the end of the turn of the run loop
+   (bind-class=, bind-var=, <if> and <each>), now: for code that changes
+   the model and needs the views or their layout right after. On the main
+   thread. Since 0.15. */
++ (void)applyPendingBindings;
+
 + (void)dropKeptView:(NSString *)identifier;
 + (nullable NSView *)parkedKeptView:(NSString *)identifier;
 

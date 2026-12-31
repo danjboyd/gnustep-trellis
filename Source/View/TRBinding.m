@@ -7,6 +7,7 @@
 #import "TRTableView.h"
 #import "TRBinding.h"
 #import "TRRegion.h"
+#import "TRMarkup+Internal.h"
 #import "TRSwitch.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -474,12 +475,85 @@ void TRBindingDidMove(NSView *view)
   if (h) TRHoldControlsIn(h, view);
 }
 
-static void TRSetBoundClass(NSView *v, NSString *name, BOOL on)
+/* ---- Once per turn (0.15) ---- */
+
+static NSMutableArray *gTurn[3];
+static BOOL gTurnSet;
+
+BOOL TRBindingPending(void) { return gTurnSet; }
+
+void TRBindingFlush(void)
 {
-  NSView *sup = [v superview];
-  TRBoxView *box = [v isKindOfClass: [TRBoxView class]] ? (TRBoxView *)v
-    : ([sup isKindOfClass: [TRBoxView class]] ? (TRBoxView *)sup : nil);
-  [box setTrellisClass: name enabled: on forSubview: v];
+  if (!gTurnSet || gTRPrimed > 0) return;   /* not halfway through building */
+  gTurnSet = NO;
+  NSArray *work[3];
+  for (int i = 0; i < 3; i++) { work[i] = gTurn[i]; gTurn[i] = nil; }
+  TRRegionUpdateBegin();
+  @try { for (int i = 0; i < 3; i++) for (void (^w)(void) in work[i]) w(); }
+  @finally { TRRegionUpdateEnd(); }
+}
+
+/* view: a pixel of it is marked, so that a draw of its window in this
+   turn gets to its box, which takes the changes up first. */
+void TRBindingSoon(NSView *view, TRTurnPhase phase, void (^work)(void))
+{
+  if ([view window] != nil) [view setNeedsDisplayInRect: NSMakeRect(0, 0, 1, 1)];
+  if (gTurn[phase] == nil) gTurn[phase] = [NSMutableArray array];
+  [gTurn[phase] addObject: [work copy]];
+  if (gTurnSet) return;
+  gTurnSet = YES;
+  dispatch_async(dispatch_get_main_queue(), ^{ TRBindingFlush(); });
+}
+
+@interface TRSoonMark : NSObject
+{
+@public
+  __weak id context;
+}
+@end
+@implementation TRSoonMark
+@end
+
+/* Runs update for v at the end of the turn, once however often it's
+   asked for, unless v or the data context has gone by then. The mark in
+   its spec says it's coming; taking the mark away calls it off (a view
+   bound to another item). */
+static void TRViewSoon(NSView *v, id context, NSString *key, TRTurnPhase phase, void (*update)(NSView *, id))
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  if (context == nil) return;
+  TRSoonMark *mark = spec[key];
+  if (mark != nil && mark->context == context) return;
+  spec[key] = mark = [TRSoonMark new];
+  mark->context = context;
+  __weak NSView *weakView = v;
+  TRBindingSoon(v, phase, ^{
+    NSView *view = weakView;
+    if (view == nil) return;
+    NSMutableDictionary *sp = objc_getAssociatedObject(view, &kTRBindingSpecKey);
+    if (sp[key] != mark) return;
+    [sp removeObjectForKey: key];
+    id ctx = mark->context;
+    if (ctx != nil) update(view, ctx);
+  });
+}
+
+static NSArray *TRClassesNow(NSArray *list, id context)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSArray *p in list)
+    [out addObject: @[ p[0], @(TRBindingTruthy(TRCurrentValue(context, p[1])) != [p[2] boolValue]) ]];
+  return out;
+}
+
+static void TRUpdateClasses(NSView *v, id context)
+{
+  NSDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  BOOL changed = NO;
+  if (!TRSetClasses(v, TRClassesNow(spec[@"bind-class"], context), &changed) || !changed) return;
+  TRRestyleBegin();
+  TRRestyleLater(v, TRRestyleAll, nil);
+  TRRestyleEnd();
 }
 
 /* The state goes on the node that styles the view: its box's node for
@@ -571,22 +645,23 @@ static NSString *TRVarText(id v, NSString *path)
   return [s length] ? s : nil;
 }
 
-/* Reads a view's values and restyles it if they changed. A value that
-   doesn't parse where a rule uses it is left out. */
-static void TRUpdateVars(NSView *v, id context)
+static NSDictionary *TRVarsNow(NSArray *list, id context)
 {
-  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
   NSMutableDictionary *now = [NSMutableDictionary dictionary];
-  for (NSArray *p in spec[@"bind-var"])
+  for (NSArray *p in list)
     {
       NSString *s = TRVarText(TRCurrentValue(context, p[1]), p[1]);
       if (s) now[p[0]] = s;
     }
-  /* Compared with what was asked for, so a bad value is tried once. */
-  if ([now isEqual: spec[@"vars-asked"] ?: @{}]) return;
-  spec[@"vars-asked"] = now;
-  spec[@"vars"] = now;
-  if (TRRestyleForVars(v, NULL)) return;
+  return now;
+}
+
+/* One of a view's values doesn't parse where a rule uses it (or one of
+   another view restyled with it): tries them one by one. */
+static void TRSortOutVars(NSView *v)
+{
+  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  NSDictionary *now = spec[@"vars-asked"];
   NSMutableDictionary *good = [NSMutableDictionary dictionary];
   for (NSArray *p in spec[@"bind-var"])
     {
@@ -604,63 +679,92 @@ static void TRUpdateVars(NSView *v, id context)
   if (!TRRestyleForVars(v, &err)) NSLog(@"Trellis: restyling for bind-var=: %@", [err localizedDescription]);
 }
 
-/* A view whose values changed this turn: each is restyled once, at its
-   end, unless it or the data context has gone by then. */
-@interface TRVarsChange : NSObject
-{
-@public
-  __weak NSView *view;
-  __weak id context;
-}
-@end
-@implementation TRVarsChange
-@end
-
-static NSMutableArray<TRVarsChange *> *gTRVarsPending;
-
-static void TRVarsSoon(NSView *v, id context)
+/* Reads a view's values and restyles it if they changed. */
+static void TRUpdateVars(NSView *v, id context)
 {
   NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
-  if (spec[@"vars-pending"]) return;
-  spec[@"vars-pending"] = @YES;
-  TRVarsChange *c = [TRVarsChange new];
-  c->view = v;
-  c->context = context;
-  if (gTRVarsPending != nil) { [gTRVarsPending addObject: c]; return; }
-  gTRVarsPending = [NSMutableArray arrayWithObject: c];
-  dispatch_async(dispatch_get_main_queue(), ^{
-    NSArray *all = gTRVarsPending;
-    gTRVarsPending = nil;
-    for (TRVarsChange *ch in all)
-      {
-        NSView *view = ch->view;
-        id ctx = ch->context;
-        if (view == nil) continue;
-        [(NSMutableDictionary *)objc_getAssociatedObject(view, &kTRBindingSpecKey) removeObjectForKey: @"vars-pending"];
-        if (ctx != nil) TRUpdateVars(view, ctx);
-      }
-  });
+  NSDictionary *now = TRVarsNow(spec[@"bind-var"], context);
+  /* Compared with what was asked for, so a bad value is tried once; at
+     first with what it was built with. */
+  NSDictionary *was = spec[@"vars-asked"] ?: TRVarsBuiltWith(v);
+  BOOL same = [now isEqual: was ?: @{}] && !(gTRPrimeFailed && spec[@"vars-asked"] == nil);
+  spec[@"vars-asked"] = now;
+  if (same)
+    {
+      if (spec[@"vars"] == nil) spec[@"vars"] = now;
+      return;
+    }
+  spec[@"vars"] = now;
+  TRVarsAreNow(v);
+  __weak NSView *weakView = v;
+  TRRestyleBegin();
+  TRRestyleLater(v, TRRestyleVars, ^{ NSView *view = weakView; if (view) TRSortOutVars(view); });
+  TRRestyleEnd();
+}
+
+void TRBindingPrime(NSArray *elements, TRMarkupDocument *doc, id context)
+{
+  for (TRMarkupElement *e in elements)
+    {
+      NSString *cls = e.attributes[@"bind-class"], *vars = e.attributes[@"bind-var"];
+      /* Not a row's, and an <if>'s when that's built. */
+      if ([e.name isEqualToString: @"template"] || TRIsRegionName(e.name)) continue;
+      TRBindingPrime(e.children, doc, context);
+      if (cls == nil && vars == nil) continue;
+      /* A bad list is the loader's to report. */
+      NSArray *list = cls ? TRParseBindingList(cls, TRBindingNamesClasses, NULL) : nil;
+      if (list)
+        {
+          NSMutableArray *now = [[e classes] mutableCopy] ?: [NSMutableArray array];
+          for (NSArray *c in TRClassesNow(list, context))
+            {
+              if ([c[1] boolValue] && ![now containsObject: c[0]]) [now addObject: c[0]];
+              else if (![c[1] boolValue]) [now removeObject: c[0]];
+            }
+          if (![now isEqualToArray: [e classes] ?: @[]])
+            {
+              [e tr_setClassAttribute: [now count] ? [now componentsJoinedByString: @" "] : nil];
+              [doc tr_forgetCachedStyles];
+              [doc tr_compiledStylesChanged];
+            }
+        }
+      list = vars ? TRParseBindingList(vars, TRBindingNamesProperties, NULL) : nil;
+      if (list)
+        {
+          NSDictionary *now = TRVarsNow(list, context);
+          if ([now isEqual: [doc tr_boundPropertiesForElement: e] ?: @{}]) continue;
+          [doc tr_setBoundProperties: now forElement: e];
+          [doc tr_compiledStylesChanged];
+        }
+    }
 }
 
 static void TRApplyVars(NSView *v, NSDictionary *spec, id context, BOOL observe)
 {
   if (spec[@"bind-var"] == nil) return;
+  [(NSMutableDictionary *)spec removeObjectForKey: @"vars-pending"];
   TRUpdateVars(v, context);
   if (!observe) return;
   __weak id weakContext = context;
   for (NSArray *p in spec[@"bind-var"])
     TRObserve(v, context, p[1], ^(NSView *view) {
       id c = weakContext;
-      if (c) TRVarsSoon(view, c);
+      if (c) TRViewSoon(view, c, @"vars-pending", TRTurnVars, TRUpdateVars);
     });
 }
 
 static void TRApplyFlags(NSView *v, NSDictionary *spec, id context, BOOL observe)
 {
-  for (NSArray *p in spec[@"bind-class"])
+  if (spec[@"bind-class"])
     {
-      NSString *name = p[0];
-      TRBindFlag(v, context, p[1], [p[2] boolValue], observe, ^(NSView *view, BOOL on) { TRSetBoundClass(view, name, on); });
+      [(NSMutableDictionary *)spec removeObjectForKey: @"classes-pending"];
+      TRUpdateClasses(v, context);
+      __weak id weakContext = context;
+      if (observe)
+        for (NSArray *p in spec[@"bind-class"])
+          TRObserve(v, context, p[1], ^(NSView *view) {
+            TRViewSoon(view, weakContext, @"classes-pending", TRTurnClasses, TRUpdateClasses);
+          });
     }
   for (NSArray *p in spec[@"bind-state"])
     {
@@ -1080,21 +1184,34 @@ static void TRApplySpec(NSView *v, NSDictionary *spec, id context, TRElementRegi
 void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner, BOOL observe)
 {
   if (context == nil) return;
-  for (NSView *v in views)
+  TRRegionUpdateBegin();
+  @try
     {
-      NSDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
-      if (spec) TRApplySpec(v, spec, context, registry, observe, owner);
+      for (NSView *v in views)
+        {
+          NSDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+          if (spec) TRApplySpec(v, spec, context, registry, observe, owner);
+        }
     }
+  @finally { TRRegionUpdateEnd(); }
 }
 
-void TRBindingApplyOnce(NSView *root, id context, TRElementRegistry *registry)
+static void TRApplyOnceIn(NSView *root, id context, TRElementRegistry *registry)
 {
   NSDictionary *spec = objc_getAssociatedObject(root, &kTRBindingSpecKey);
   if (spec) TRApplySpec(root, spec, context, registry, NO, nil);
   /* What an <if> or <each> built has been bound by it. */
   NSArray *built = [TRBindingSlots(root) builtViews];
   for (NSView *c in [[root subviews] copy])
-    if (built == nil || [built indexOfObjectIdenticalTo: c] == NSNotFound) TRBindingApplyOnce(c, context, registry);
+    if (built == nil || [built indexOfObjectIdenticalTo: c] == NSNotFound) TRApplyOnceIn(c, context, registry);
   if ([root isKindOfClass: [NSScrollView class]] && [(NSScrollView *)root documentView])
-    TRBindingApplyOnce([(NSScrollView *)root documentView], context, registry);
+    TRApplyOnceIn([(NSScrollView *)root documentView], context, registry);
+}
+
+/* A row filled for an item: styled once, whatever changed in it. */
+void TRBindingApplyOnce(NSView *root, id context, TRElementRegistry *registry)
+{
+  TRRegionUpdateBegin();
+  @try { TRApplyOnceIn(root, context, registry); }
+  @finally { TRRegionUpdateEnd(); }
 }

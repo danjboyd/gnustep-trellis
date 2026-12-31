@@ -55,6 +55,29 @@ NSDictionary<NSString *, NSString *> *TRBindingVars(NSView *view);
 /* TRLoader.m: a view's bind-var= values changed. Styles it and what's in
    it again; NO if a style didn't parse with them. */
 BOOL TRRestyleForVars(NSView *view, NSError **error);
+void TRVarsAreNow(NSView *view);
+NSDictionary *TRVarsBuiltWith(NSView *view);
+BOOL TRSetClasses(NSView *view, NSArray<NSArray *> *classes, BOOL *changed);
+extern int gTRPrimed;
+extern BOOL gTRPrimeFailed;
+/* Restyles asked for between Begin and End are done together at End.
+   failed: called (in place of a log line) if it or one it is done with
+   fails. */
+typedef enum { TRRestyleVars, TRRestylePlaces, TRRestyleAll } TRRestyleKind;
+void TRRestyleBegin(void);
+void TRRestyleLater(NSView *view, TRRestyleKind kind, void (^failed)(void));
+void TRRestyleEnd(void);
+/* TRBinding.m: puts the first bind-class= and bind-var= values on
+   elements about to be built, so that they're styled once. */
+void TRBindingPrime(NSArray *elements, TRMarkupDocument *doc, id context);
+/* Work for the end of this turn: classes, then <if> and <each>, then
+   bind-var= values. Flush: now. */
+typedef enum { TRTurnClasses, TRTurnRegions, TRTurnVars } TRTurnPhase;
+void TRBindingSoon(NSView *view, TRTurnPhase phase, void (^work)(void));
+void TRBindingFlush(void);
+/* TRRegion.m: around updates (the restyles, then the keyboard). */
+void TRRegionUpdateBegin(void);
+void TRRegionUpdateEnd(void);
 @interface TRVirtualBox (TRSpareViews)
 - (void)tr_dropSpareViews;
 @end

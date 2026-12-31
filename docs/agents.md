@@ -575,8 +575,12 @@ it a row. Lint reports this as `stretched`.
   - `bind-enabled="path"` enables a control, or every control in a
     container. A control is on only when every binding around it agrees;
     one that `disabled="yes"` or the app turned off stays off.
-  - Changes in one turn of the run loop make one layout. A change made on
-    another thread is applied on the main thread.
+  - Changes in one turn of the run loop make one layout. `bind-class=`,
+    `bind-var=`, `<if>` and `<each>` are taken up together at the end of
+    the turn, or sooner if a layout or a draw comes first; the others at
+    once. Code that needs the new views or classes right after changing the
+    model calls `[TRLoader applyPendingBindings]`. A change made on another
+    thread is applied on the main thread.
   - `[TRLoader loadFile:owner:options:error:]` keeps the bindings through
     hot reload.
   - Lint: `binding` (an entry that doesn't parse), `state-unset` (a

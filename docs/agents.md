@@ -167,6 +167,10 @@ the user's settings. trellis-render refuses to run without it.
   localization lays out rtl by default. Tab order stays document order,
   which is reading order in either direction. Split panes are not
   reordered: the first pane stays on the left.
+- **Return in a text area is a new line** (GNUstep since 0.14.6; before,
+  a form's primary button took it, except in a `<dialog>`). Control or
+  Command with Return presses the primary from there. To send with Return
+  from a text area, as a chat does, take `insertNewline:` in its delegate.
 - **Keyboard focus:** Tab follows document order, as in a browser:
   Trellis links the controls into the window's key-view loop after every
   layout, so controls hidden by `display: none`, a container query or

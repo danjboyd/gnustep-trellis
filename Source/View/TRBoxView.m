@@ -3868,6 +3868,24 @@ static NSButton *TRFindReturnButton(NSView *v)
   return nil;
 }
 
+#ifdef GNUSTEP
+/* GNUstep offers each key to the buttons before the view with the
+   keyboard; AppKit gives a text view its Return first. */
+static BOOL TRIsReturn(NSEvent *e)
+{
+  if ([e type] != NSEventTypeKeyDown) return NO;
+  NSString *c = [e charactersIgnoringModifiers];
+  return [c isEqualToString: @"\r"] || [c isEqualToString: @"\x03"];
+}
+
+/* Is the keyboard in a text that takes new lines? */
+static BOOL TRTypesLines(NSWindow *w)
+{
+  id fr = [w firstResponder];
+  return [fr isKindOfClass: [NSTextView class]] && ![(NSTextView *)fr isFieldEditor] && [(NSTextView *)fr isEditable];
+}
+#endif
+
 - (void)tr_syncDefaultButton
 {
 #ifndef GNUSTEP
@@ -3967,6 +3985,22 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
       for (TRWindowHeader *h in headers)
         if ([h tr_performNativeKeyEquivalent: event]) return YES;
     }
+#ifdef GNUSTEP
+  if (TRIsReturn(event) && TRTypesLines([self window]))
+    {
+      /* A new line, not the primary's, as in a dialog (TRDialogPanel);
+         Ctrl or Command with it is the primary's. */
+      NSEventModifierFlags m = [event modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagControl
+                                                        | NSEventModifierFlagOption | NSEventModifierFlagShift);
+      if (m == 0) return NO;
+      if ([super performKeyEquivalent: event]) return YES;
+      if (m != NSEventModifierFlagCommand && m != NSEventModifierFlagControl) return NO;
+      NSButton *b = [(NSView *)[[self window] firstResponder] isDescendantOf: self] ? TRFindReturnButton(self) : nil;
+      if (b == nil) return NO;
+      [b performClick: nil];
+      return YES;
+    }
+#endif
   return [super performKeyEquivalent: event];
 }
 

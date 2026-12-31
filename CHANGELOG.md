@@ -11,6 +11,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** a `<table>` row kept the accent fill after another row was selected, so every row clicked stayed blue. Its style is added to what the row has, and an unselected row's never said it has no fill. Test table-fill, which reads the pixels. (not yet run on macOS)
 - **Changed:** a `<progress spinner="yes">` turns under reduced motion too, as the platforms' own do. It stood still since it was added, which looks as if the work had stopped. Test progress-motion. (not yet run on macOS)
 - **Tests:** escape-steps: Escape through the steps of a sheet, and a field's insertion point after a `<popover>` closes. Both already worked.
+- **Changed (GNUstep; App Starter):** Return in a several-line text area types a new line in every window, as it did in a `<dialog>`. A form's primary button took it before. Control or Command with Return presses the primary from there. An app that sent with Return through the primary has to take `insertNewline:` in the text area's delegate. Test textarea-return.
 
 ## 0.14.5 (unreleased)
 

@@ -483,6 +483,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-overlay.m -o obj/gui-tests/scroll-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-border.m -o obj/gui-tests/scroll-border $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/launch-focus.m -o obj/gui-tests/launch-focus $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-return.m -o obj/gui-tests/textarea-return $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/menu-button.m -o obj/gui-tests/menu-button $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popup-narrow.m -o obj/gui-tests/popup-narrow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rect-in.m -o obj/gui-tests/rect-in $(GUI_TEST_LIBS)
@@ -978,6 +979,8 @@ check-gui:: all
 	  grep -E "^FAIL|SPLITGRIP|Segmentation" obj/gui-tests/split-grip-adwaita.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/launch-focus > obj/gui-tests/launch-focus.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/launch-focus.log | grep -E "^FAIL|LAUNCHFOCUS"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/textarea-return > obj/gui-tests/textarea-return.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/textarea-return.log | grep -E "^FAIL|TEXTAREARETURN"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border > obj/gui-tests/scroll-border.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-border.log | grep -E "^FAIL|SCROLLBORDER"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-border -GSTheme Adwaita > obj/gui-tests/scroll-border-adwaita.log 2>&1 || status=1; \

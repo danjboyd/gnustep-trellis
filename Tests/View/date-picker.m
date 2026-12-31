@@ -7,6 +7,7 @@
 #import "TRLoader.h"
 #import "TRDatePicker.h"
 #import "TRValueControls.h"
+#import "TRRoles.h"
 
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
@@ -106,6 +107,25 @@ static BOOL Is(NSString *want)
   return [got isEqualToString: want];
 }
 
+static BOOL Has(NSView *box, NSString *property, NSString *value)
+{
+  return [[(TRBoxView *)box node].style.otherDeclarations[property] isEqualToString: value];
+}
+/* The label in the part with a fill of its own, and how many have one. */
+static NSTextField *ActiveLabel(NSView *p)
+{
+  for (NSView *v in [p subviews])
+    if ([v isKindOfClass: [TRBoxView class]] && [(TRBoxView *)v node].style.otherDeclarations[@"background-color"]) return (NSTextField *)[[v subviews] firstObject];
+  return nil;
+}
+static int Active(NSView *p)
+{
+  int n = 0;
+  for (NSView *v in [p subviews])
+    if ([v isKindOfClass: [TRBoxView class]] && [(TRBoxView *)v node].style.otherDeclarations[@"background-color"]) n++;
+  return n;
+}
+
 static void Own(NSView<TRDatePicking> *p)
 {
   Model *m = gOwner.model;
@@ -179,8 +199,25 @@ static void Own(NSView<TRDatePicking> *p)
   Expect("p on AM/PM", Is(@"2027-05-01 12:30"));
   Key(NSUpArrowFunctionKey);
   Expect("...and Up", Is(@"2027-05-01 00:30"));
+  /* Its look: the field's, a part's and the active part's, from Trellis's
+     own pack, then from one that says otherwise. */
+  Key(NSUpArrowFunctionKey);
+  Key(NSUpArrowFunctionKey);
+  Expect("the fallback: a field, and the part with the keyboard filled",
+         Has(p, @"background-color", @"Canvas") && [[(TRBoxView *)p node] layoutBorderForEdge: TREdgeLeft] == 1 && Active(p) == 1
+         && [[ActiveLabel(p) textColor] isEqual: TRColorFromCSS(@"AccentColorText")]);
+  TRRolePack *pack = [TRRolePack packWithComponentsString:
+    @"<components roles-version=\"1\"><kind element=\"date-picker\" name=\"default\">background-color: #102030; color: #ffeedd</kind>"
+    @"<kind element=\"date-picker\" name=\"part-active\">background-color: #405060; color: #010203</kind></components>" name: @"p" error: NULL];
+  [TRRolePack registerPack: pack forTheme: [TRRolePack activeThemeName]];
+  p.locale = p.locale;   /* as built under that pack */
+  Expect("a pack's look instead", Has(p, @"background-color", @"#102030") && [[ActiveLabel(p) textColor] isEqual: TRColorFromCSS(@"#010203")]
+         && Has([ActiveLabel(p) superview], @"background-color", @"#405060"));
+  [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
+  p.locale = p.locale;
   m.on = NO;
   [TRLoader applyPendingBindings];
+  Expect("off: no part is filled", Active(p) == 0);
   Key(NSUpArrowFunctionKey);
   Expect("bind-enabled= off: it lets go of the keyboard", Is(@"2027-05-01 00:30") && ![p acceptsFirstResponder] && [gWin firstResponder] != p);
 }

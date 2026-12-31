@@ -614,8 +614,9 @@ implements
 - (BOOL)drawTrellisFocusRingForView:(NSView *)target inFrame:(NSRect)frame view:(NSView *)ringView;
 ```
 
-on its GSTheme (since 0.14). It's asked first, each time the ring is
-drawn: `target` is the focused control, `frame` the ring's rect in
+on its GSTheme (since 0.14). The ring is for keyboard focus only (since
+0.14.6): after a click there's none until Tab or an arrow key. The theme
+is asked first, each time the ring is drawn: `target` is the focused control, `frame` the ring's rect in
 `ringView` (the control's frame, or the box or circle of a check box or
 radio button), and `ringView` the view to draw in, laid on top of the
 control. YES means Trellis draws none; NO gives the usual ring. A

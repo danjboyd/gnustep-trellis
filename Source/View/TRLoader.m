@@ -1195,6 +1195,14 @@ static BOOL TRThemeDrewFocusRing(NSView *target, NSRect frame)
   return drawn;
 }
 #endif
+/* CSS's :focus-visible, libadwaita's rule too: the ring is for whoever
+   works from the keyboard. The focus moved by a click (in a segmented
+   control, a table), or by the action a click sent (gnustep-gui gives a
+   clicked button no focus itself), puts the window here; moved by a key,
+   or a key that moves within a control, takes it out. Moved by code at
+   any other time (an answer from the network), it stays as it was. */
+static NSHashTable *gTRFocusedByMouse;
+static BOOL TRFocusIsVisible(NSWindow *w) { return ![gTRFocusedByMouse containsObject: w]; }
 static NSUInteger gTRRingsShown;   /* rings in a view tree (none: no work on each redraw) */
 @implementation TRFocusRingView
 - (NSView *)hitTest:(NSPoint)p { return nil; }
@@ -1398,7 +1406,7 @@ void TRUpdateFocusRing(NSWindow *w)
   TRFocusRingView *ring = [gTRFocusRings objectForKey: w];
   id fr = [w isKeyWindow] ? [w firstResponder] : nil;
   NSView *v = ([fr isKindOfClass: [NSView class]] && [(NSView *)fr superview] != nil && ![(NSView *)fr isHiddenOrHasHiddenAncestor]
-               && TRWantsFocusRing(fr)) ? fr : nil;
+               && TRFocusIsVisible(w) && TRWantsFocusRing(fr)) ? fr : nil;
   if (v == nil)
     {
       if ([ring superview])
@@ -1454,7 +1462,20 @@ void TRFocusRingRedrawOver(NSView *v)
 @interface TRFocusRingWatcher : NSObject
 @end
 @implementation TRFocusRingWatcher
-- (void)update:(NSNotification *)n { TRUpdateFocusRing([n object]); }
+- (void)update:(NSNotification *)n
+{
+  NSWindow *w = [n object];
+  /* An arrow in a control that was clicked (a table's row, a segment). */
+  NSEvent *e = TRFocusIsVisible(w) ? nil : [NSApp currentEvent];
+  if (e != nil && [e type] == NSKeyDown && [e window] == w && [[e charactersIgnoringModifiers] length] == 1)
+    switch ([[e charactersIgnoringModifiers] characterAtIndex: 0])
+      {
+        case NSUpArrowFunctionKey: case NSDownArrowFunctionKey: case NSLeftArrowFunctionKey: case NSRightArrowFunctionKey:
+        case NSHomeFunctionKey: case NSEndFunctionKey: case NSPageUpFunctionKey: case NSPageDownFunctionKey:
+          [gTRFocusedByMouse removeObject: w];
+      }
+  TRUpdateFocusRing(w);
+}
 @end
 
 /* NSWindowDidUpdate comes after events only: focus moved, or the focused
@@ -1539,6 +1560,16 @@ static void TRViewSetNeedsDisplayInRect(id self, SEL _cmd, NSRect r)
 }
 static BOOL TRWindowMakeFirstResponder(id self, SEL _cmd, NSResponder *r)
 {
+  id was = [(NSWindow *)self firstResponder];
+  NSEvent *e = [NSApp currentEvent];
+  NSEventType t = e != nil && [e window] == self ? [e type] : 0;
+  /* Before the views are told, and draw themselves focused. */
+  if (gTRKeyViewMove > 0 || (r != was && t == NSKeyDown)) [gTRFocusedByMouse removeObject: self];
+  else if (r != was && (t == NSLeftMouseDown || t == NSLeftMouseUp || t == NSRightMouseDown || t == NSOtherMouseDown))
+    {
+      if (gTRFocusedByMouse == nil) gTRFocusedByMouse = [NSHashTable weakObjectsHashTable];
+      [gTRFocusedByMouse addObject: self];
+    }
   BOOL ok = ((BOOL (*)(id, SEL, NSResponder *))gTRWindowMakeFirstResponder)(self, _cmd, r);
   /* Not the field editor a text field puts in (that would scroll the
      field's own text): the field itself comes through here first. */
@@ -1813,7 +1844,7 @@ static BOOL TRPressShownAbove(NSView *v)
      showsFirstResponder for the first responder of the key window;
      the theme's ring is drawn by the -drawWithFrame: this replaces. */
   if (!_hidesFocusRing && [self showsFirstResponder] && [self isEnabled]
-      && view != nil && [[view window] firstResponder] == view
+      && view != nil && [[view window] firstResponder] == view && TRFocusIsVisible([view window])
       && !TRThemeDrewFocusRing(view, frame))
     {
       NSColor *accent = TRColorFromCSS(@"AccentColor") ?: [NSColor keyboardFocusIndicatorColor];

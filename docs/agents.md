@@ -167,6 +167,9 @@ the user's settings. trellis-render refuses to run without it.
     MB, 50 million pixels. No cookies or passwords are sent, and a redirect
     must be to https too. The pictures used last are kept in memory, up to
     32 MB of pixels, and nothing on disk.
+  - **On GNUstep, use gnustep-base 1.32 or later for addresses.** Before it, a
+    request made just as another is cancelled now and then never starts, and
+    its picture stays `:state(loading)` until it's asked for again.
   - A plain `src="logo.png"` is as before: there when the document is.
 - **Gradients** (since 0.20): `background: linear-gradient(to right,
   var(--brand), transparent)`, on a box, a role or a `<scroll>`. An angle

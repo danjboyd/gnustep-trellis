@@ -169,7 +169,8 @@ static BOOL TRMayFetch(NSURL *u)
 }
 
 @interface TRAsyncImageView ()
-- (void)tr_fetched:(NSArray *)reps by:(TRImageFetch *)fetch;
+/* The one it waits for: it leaves any other at once. */
+- (void)tr_fetched:(NSArray *)reps;
 @end
 
 @implementation TRImageFetch
@@ -206,7 +207,7 @@ static BOOL TRMayFetch(NSURL *u)
   if (gRunning[key] != self) return;
   [gRunning removeObjectForKey: key];
   if (reps) TRKeep(key, reps);
-  for (TRAsyncImageView *v in [self views]) [v tr_fetched: reps by: self];
+  for (TRAsyncImageView *v in [self views]) [v tr_fetched: reps];
 }
 
 /* On the work queue. */
@@ -439,9 +440,8 @@ BOOL TRImageSourceIsAddress(NSString *src)
   [old leave: self];   /* after: the same picture asked for again is still on its way */
 }
 
-- (void)tr_fetched:(NSArray *)reps by:(TRImageFetch *)f
+- (void)tr_fetched:(NSArray *)reps
 {
-  if (f != _fetch) return;
   _fetch = nil;
   if (reps == nil) _showing = nil;   /* asked for again, it's tried again */
   [self tr_show: reps loading: NO failed: reps == nil];

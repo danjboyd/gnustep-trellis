@@ -6,6 +6,7 @@ version may change the API listed in docs/api.md, and says so here.
 ## Unreleased (0.16)
 
 - **Added:** CSS `transition` (and its four longhands): colours, `opacity`, `border-radius` and `outline-color` go from one style to the next, whatever changed it (a class, `:hover`, `bind-state=`, a container query, code). On a width, height, margin, padding, gap or inset the box glides to its new frame, and what moves with it goes along. Curves: `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier()`. trellis-lint: `transition`. docs/agents.md section 3. Test transition.
+- **Added:** `@starting-style { .toast { opacity: 0 } }`: what a view that comes, or is shown again, starts its transition from. trellis-lint: `transition`. Test transition.
 - **Added:** `color(srgb r g b / a)` as a colour.
 
 ## Unreleased (0.15)

@@ -533,6 +533,16 @@ static void TRLintUnsupported(TRMarkupDocument *doc, NSString *path)
           [l addEntriesFromDictionary: moves];
           moves = l;
         }
+      BOOL starts = NO, goes = TRTransitionItems(moves) != nil;
+      for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+        {
+          if (m.condition == nil) continue;
+          if ([m.condition rangeOfString: @"-tr-starting"].location != NSNotFound) starts = YES;
+          else if ([m.declarations rangeOfString: @"transition"].location != NSNotFound) goes = YES;
+        }
+      if (starts && !goes)
+        TRReport(where, @"warning", @"transition", [NSString stringWithFormat:
+          @"<%@> has an @starting-style and no transition: it does nothing", e.name]);
       for (TRTransitionItem *it in TRTransitionItems(moves))
         if (![it->property isEqualToString: @"all"] && TRMotionKindOf(it->property) == TRMotionNone)
           TRReport(where, @"warning", @"transition", [NSString stringWithFormat:

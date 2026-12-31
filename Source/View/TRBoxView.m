@@ -2160,6 +2160,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   NSHashTable *_glideViews;                 /* the views whose own style asks for the next one */
   TRTransitionItem *_glide;
   double _glidePart;                        /* 1, or how much of the way a turned glide has */
+  BOOL _onScreen;                           /* laid out in its window before */
   BOOL _jumpNext;                           /* a row filled for another item: no transitions */
   NSHashTable *_placed;           /* subviews laid out at least once */
   /* -isOpaque, cached until the style changes (-trellisStyleDidChange). */
@@ -2837,11 +2838,13 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
 
 /* v's style in effect against the one at the last layout: what its
    transition says about the difference. */
-- (void)tr_settle:(NSView *)v style:(TRStyle *)now holder:(TRBoxView *)holder animate:(BOOL)animate shown:(BOOL)shown clock:(NSTimeInterval)clock
+- (void)tr_settle:(NSView *)v node:(TRNode *)n holder:(TRBoxView *)holder animate:(BOOL)animate shown:(BOOL)shown appears:(BOOL)appears clock:(NSTimeInterval)clock
 {
-  TRStyle *was = [holder->_shown objectForKey: v];
+  TRStyle *now = n.style, *was = [holder->_shown objectForKey: v];
   NSDictionary *d = now.otherDeclarations;
-  if (was != nil && was.otherDeclarations == d) return;
+  TRStyle *start = appears && animate ? TRStartingStyle(n) : nil;
+  if (start) { was = start; shown = YES; }
+  else if (was != nil && was.otherDeclarations == d) return;
   if (holder->_shown == nil) holder->_shown = [NSMapTable weakToStrongObjectsMapTable];
   NSArray *items = was != nil && animate && shown ? TRTransitionItems(d) : nil;
   TRPaintMotion *m = nil;
@@ -2865,7 +2868,7 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
           [_motions addObject: m];
         }
       [m from: was.otherDeclarations to: d at: clock];
-      for (NSString *name in TRLayoutDifference(was, now))
+      if (start == nil) for (NSString *name in TRLayoutDifference(was, now))
         {
           TRTransitionItem *it = TRTransitionFor(items, name);
           if (it == nil || it->duration <= 0 || it->duration + it->delay <= 0) continue;
@@ -2881,18 +2884,19 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
   [holder->_shown setObject: keep forKey: v];
 }
 
-- (void)tr_settleChildren:(BOOL)animate root:(TRBoxView *)root clock:(NSTimeInterval)clock
+- (void)tr_settleChildren:(BOOL)animate appear:(BOOL)all root:(TRBoxView *)root clock:(NSTimeInterval)clock
 {
   for (TRNode *c in _node.children)
     {
       NSView *v = c.context;
       if (v == nil) continue;
-      TRStyle *st = c.style;
-      BOOL here = ![v isHidden] && [_placed containsObject: v];
-      [root tr_settle: v style: st holder: self animate: animate
-                shown: here && !c.hidden && st.display != TRDisplayNone clock: clock];
+      BOOL shows = !c.hidden && c.style.display != TRDisplayNone;
+      BOOL here = !all && ![v isHidden] && [_placed containsObject: v];
+      /* New in a box that's on screen, or shown again; with all in it. */
+      BOOL appears = shows && !here;
+      [root tr_settle: v node: c holder: self animate: animate shown: here && shows appears: appears clock: clock];
       if ([v isKindOfClass: [TRBoxView class]])
-        [(TRBoxView *)v tr_settleChildren: animate && here root: root clock: clock];
+        [(TRBoxView *)v tr_settleChildren: animate && shows appear: appears root: root clock: clock];
     }
 }
 
@@ -3780,10 +3784,11 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       NSTimeInterval clock = TRAnimationNow();
       /* In any layout, an app's own included; only a glide has to know
          that it isn't a resize. */
-      BOOL may = !jump && [self window] != nil && ![[self class] reducesMotion];
-      [self tr_settle: self style: _node.style holder: self animate: may shown: _appliedStamp != 0 clock: clock];
-      [self tr_settleChildren: may root: self clock: clock];
+      BOOL may = !jump && _onScreen && [self window] != nil && ![[self class] reducesMotion];
+      [self tr_settle: self node: _node holder: self animate: may shown: YES appears: NO clock: clock];
+      [self tr_settleChildren: may appear: NO root: self clock: clock];
     }
+  _onScreen = [self window] != nil;
   /* A running animation ends where it was heading before the new frames
      go in; an animated layout then starts from the views' current frames. */
   NSMutableDictionary *current = nil;

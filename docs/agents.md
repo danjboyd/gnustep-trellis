@@ -328,8 +328,22 @@ font has one (nothing otherwise); in runs it slants if there is none.
     `ease-in-out`, `cubic-bezier()`. A second time is the delay. `all` works.
   - Turned back halfway (the pointer leaves), it starts from where it is and
     takes only as long as it had come.
-  - Nothing moves at the first layout, when a view is shown, in a
-    `<virtual>`'s row filled for another item, under reduced motion, and,
+  - **`@starting-style`:** where a view starts from when it comes (an `<if>`,
+    an `<each>`'s new item, `-addSubview:`) or is shown again, with all
+    that's in it:
+
+    ```css
+    .toast { opacity: 1; transition: opacity 200ms; }
+    @starting-style { .toast { opacity: 0; } }
+    ```
+
+    At the top level of a stylesheet or in a `@container`. Unlike a
+    browser's: not when a window opens; colours, opacity and radii only
+    (its place is there at once); and it counts over the element's own rules
+    whatever their selectors. A view that goes is gone at once.
+  - Otherwise nothing moves at the first layout, when a view is shown, in a
+    `<virtual>`'s row filled for another item (a reload with keys goes over
+    for the same item), under reduced motion, and,
     for glides, while the window is resized.
   - Put `color`'s on the element with the text: a label that inherits its
     colour changes at once.

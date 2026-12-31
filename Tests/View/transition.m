@@ -7,6 +7,7 @@
      Transitions 1, "faster reversing of interrupted transitions");
    - a layout property makes the box glide, and it ends on the very frame
      a jump gives;
+   - @starting-style is where a view that comes, or is shown again, starts;
    - no timer when nothing moves, nor for styles without one.
    Prints CSSTRANSITION OK. */
 #import <AppKit/AppKit.h>
@@ -239,6 +240,73 @@ static void Glide(void)
   [w2 close];
 }
 
+@interface Model : NSObject
+@property (nonatomic) BOOL on;
+@property (nonatomic, copy) NSArray *items;
+@end
+@implementation Model
+@end
+
+static double Alpha(NSView *v) { NSString *o = [(TRBoxView *)v tr_paint][@"opacity"]; return o ? [o doubleValue] : 1; }
+
+static void Starting(void)
+{
+  Model *m = [Model new];
+  m.items = @[ @"a" ];
+  TRBoxView *b = Load(@"<column id=\"root\"><box id=\"first\" class=\"t\"/><if test=\"on\"><column id=\"new\" class=\"t\"><box id=\"in\" class=\"u\"/></column></if>"
+    @"<each items=\"items\"><box class=\"t\"/></each><column id=\"h\" bind-hidden=\"!on\"><box id=\"hin\" class=\"t\"/></column></column><style>"
+    @".t { min-height: 9px; background: #ff0000; transition: opacity 1s linear, background-color 1s linear; }"
+    @".u { height: 5px; transition: opacity 1s linear, height 1s linear; }"
+    @"@starting-style { .t { opacity: 0; height: 90px } .u { opacity: 0.5; height: 50px } }"
+    @"@container (min-width: 1000px) { @starting-style { .t { background: #000000 } } }</style>", m);
+  At(b, 100);
+  NSWindow *w = Show(b);
+  Expect("@starting-style: not when the window opens", [b tr_paintMotionCount] == 0 && Alpha(V(b, @"first")) == 1);
+  Expect("...nor is it the style in effect", NSHeight([V(b, @"first") frame]) < 10);
+  m.on = YES;
+  [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
+  [b layoutTrellisIfNeeded];
+  NSView *n = V(b, @"new"), *in = V(b, @"in"), *hin = V(b, @"hin");
+  Expect("a view that comes starts from it", n != nil && Alpha(n) == 0 && [b tr_animationTimerArmed]);
+  Expect("...what's in it too", Alpha(in) == 0.5);
+  Expect("...and what's shown again", Alpha(hin) == 0);
+  Expect("...the others stay", Alpha(V(b, @"first")) == 1 && [b tr_paintMotionCount] == 3);
+  Expect("...and it has its place at once", ![b isAnimatingLayout] && NSHeight([n frame]) < 10 && NSHeight([n frame]) > 8);
+  At(b, 100.5);
+  Expect("...to its own", Near(Alpha(n), 0.5, 0.01) && Near(Alpha(in), 0.75, 0.01) && Near(Red(n, @"background"), 1, 0.01));
+  At(b, 101.01);
+  Expect("...and there", Alpha(n) == 1 && ![b tr_animationTimerArmed]);
+
+  /* Gone and back within a turn: it never went. */
+  m.on = NO;
+  m.on = YES;
+  [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
+  [b layoutTrellisIfNeeded];
+  Expect("gone and back in one turn isn't coming", [b tr_paintMotionCount] == 0 && V(b, @"new") == n && Alpha(n) == 1);
+  [b setHidden: YES forSubview: V(b, @"first")];
+  [b setHidden: NO forSubview: V(b, @"first")];
+  [b layoutTrellisIfNeeded];
+  Expect("...nor is hidden and shown", [b tr_paintMotionCount] == 0 && Alpha(V(b, @"first")) == 1);
+  [TRBoxView setReducesMotionOverride: @YES];
+  m.on = NO;
+  [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
+  [b layoutTrellisIfNeeded];
+  m.on = YES;
+  [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
+  [b layoutTrellisIfNeeded];
+  Expect("reduced motion: there as it is", V(b, @"new") != nil && V(b, @"new") != n && Alpha(V(b, @"new")) == 1 && ![b tr_animationTimerArmed]);
+  [TRBoxView setReducesMotionOverride: @NO];
+  [w setContentSize: NSMakeSize(1100, 300)];
+  [b layoutTrellis];
+  m.items = @[ @"a", @"b" ];
+  [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
+  [b layoutTrellisIfNeeded];
+  NSView *last = nil;
+  for (NSView *v in [b subviews]) if ([(TRBoxView *)v isKindOfClass: [TRBoxView class]] && v != V(b, @"h")) last = v;
+  Expect("an <each>'s new item; in a @container by its width", [b tr_paintMotionCount] == 1 && Alpha(last) == 0 && Near(Red(last, @"background-color"), 0, 0.01));
+  [w close];
+}
+
 /* Rows of a list, by key or not. */
 @interface Source : NSObject <TRVirtualDataSource>
 @property (nonatomic, strong) NSMutableArray *picked;
@@ -318,6 +386,7 @@ int main(void)
     Timing();
     Paint();
     Glide();
+    Starting();
     Rows(NO);
     Rows(YES);
     [TRBoxView setAnimationTimeOverride: nil];

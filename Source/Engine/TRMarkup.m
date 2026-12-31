@@ -1417,6 +1417,15 @@ static NSCache *gTRParsedCSS;
             return [self failAt: offset + i message: @"@zoom takes (min-scale: N) or (max-scale: N), not %@", c];
           if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
         }
+      else if ([prelude isEqualToString: @"@starting-style"])
+        {
+          /* What a view starts from when it appears (0.16): a condition
+             that never holds by itself. */
+          if (cond && [cond rangeOfString: @"-tr-starting"].location != NSNotFound)
+            return [self failAt: offset + i message: @"@starting-style inside @starting-style"];
+          NSString *c = cond ? [cond stringByAppendingString: @" and (-tr-starting)"] : @"(-tr-starting)";
+          if (![self tr_parseCSS: body offset: bodyOffset condition: c]) return NO;
+        }
       else if ([prelude hasPrefix: @"@layer"]
                && ([prelude length] == 6 || [[NSCharacterSet whitespaceAndNewlineCharacterSet]
                                                characterIsMember: [prelude characterAtIndex: 6]]))

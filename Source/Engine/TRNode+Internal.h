@@ -167,3 +167,6 @@ TR_EXTERN void TRNodeSetFillsAvailable(TRNode *node, BOOL fills);
 TR_EXTERN BOOL TRNodeSubtreeUnchangedSinceStamp(TRNode *node, NSUInteger stamp);
 void TRBeginLayoutStamp(void);
 TRFloat TRComputeBaseline(TRNode *node);
+
+/* @starting-style: what a node that appears starts from, or nil. */
+TRStyle *TRStartingStyle(TRNode *n);

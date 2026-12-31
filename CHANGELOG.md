@@ -11,6 +11,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Added (aimanager-chat):** a chat on `<virtual>`. `follow="end"` (`followsEnd`, `atEnd`, `-scrollToEnd`) opens at the end and stays there as rows come or grow, as a `<scroll>` does, until a scroll leaves it by more than 24 points. `keep-place="always"` (`keepsPlaceAtTop`) keeps the row at the top still when rows come in above it, also at the very top; a list without it shows them there, as before. Test virtual-follow. (not yet run on macOS)
 - **Added (aimanager-chat):** `bind-expanded="path"` on a `<disclosure>` and a foldable `<row-list>`: open as the model says, and the user's change written there. In a `<virtual>`'s row the path is the item's, read before the row is measured, so what's open stays with its item through recycling and reloads. Test virtual-folds. (not yet run on macOS)
 - **Fixed:** a fold the user opened in a `<virtual>`'s row didn't change the row's height until it was reloaded. (not yet run on macOS)
+- **Added (performancedashboard):** `<outline>` takes `<table-column>`s in place of its `<template>`: a header, widths that can be dragged and kept with `autosave=`, and the indent and chevron in the first column. It doesn't sort. Test outline. (not yet run on macOS)
 
 ## Unreleased (0.22)
 

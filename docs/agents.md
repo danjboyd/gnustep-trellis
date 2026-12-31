@@ -1140,7 +1140,26 @@ it a row. Lint reports this as `stretched`.
   - A pack sets the indent and the chevron's box:
     `<kind element="outline" name="default">-tr-indent: 20</kind>`,
     `<kind element="outline" name="disclosure">width: 20px</kind>`.
-  - It has no columns, dragging or editing.
+  - **Columns** (since 0.23): `<table-column>`s in place of the
+    `<template>`, as in a `<table>`. The first has the indent and the
+    chevron; the others stay in line. For a profiler's call tree:
+
+    ```xml
+    <outline items="calls" children="callees" key="path" autosave="calls">
+      <table-column title="Function" bind="name"/>
+      <table-column title="Self" width="80" align="end" bind="selfTime"/>
+    </outline>
+    ```
+
+    `autosave=` keeps the widths. The first column always starts at its
+    leading edge, so `align=` moves only its heading. `sort-key=` is an
+    error: it doesn't sort.
+  - **A key is for the whole tree, not for one parent.** A function called
+    from two places is two rows, so its name can't be the key: the second
+    would be left out. Give each call its path: `main/draw/blur` and
+    `main/save/blur`. Keep it the same when the tree is built again, or
+    what's open and selected is lost.
+  - It has no editing.
 
 - **State from the model: `bind-class=`, `bind-state=`, `bind-enabled=`**
   (since 0.15; any element). Load with `TRLoadOptions.dataContext` and

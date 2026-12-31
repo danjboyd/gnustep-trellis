@@ -1561,8 +1561,18 @@ NSString *TROutlineProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
   TRMarkupElement *t = [e.children firstObject];
-  if ([e.children count] != 1 || ![t.name isEqualToString: @"template"] || [t.children count] != 1)
-    return @"<outline> holds one <template> with one child (the row)";
+  if ([t.name isEqualToString: @"table-column"])
+    {
+      for (TRMarkupElement *c in e.children)
+        {
+          if (![c.name isEqualToString: @"table-column"])
+            return [NSString stringWithFormat: @"<outline> holds <table-column>s or one <template>, not both: there's a <%@>", c.name];
+          if (c.attributes[@"sort-key"]) return @"<outline> doesn't sort: take sort-key= off its <table-column>, and use bind= for its text";
+        }
+      if (a[@"autosave"] && [a[@"autosave"] length] == 0) return @"<outline autosave=>: give it a name";
+    }
+  else if ([e.children count] != 1 || ![t.name isEqualToString: @"template"] || [t.children count] != 1)
+    return @"<outline> holds one <template> with one child (the row), or <table-column>s";
   if ([a[@"key"] length] == 0)
     return @"<outline> needs key=, the property that names an item: what's open and selected goes by it";
   NSString *p = a[@"bind-expanded"];

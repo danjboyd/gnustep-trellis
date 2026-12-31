@@ -663,9 +663,9 @@ static void TRCollectFindings(TRElementSchema *s, TRMarkupElement *e, TRMarkupDo
   NSUInteger i = 0;
   for (TRMarkupElement *c in e.children)
     {
-      /* A <table>'s columns are the table's own (TRTableView): only their
-         cell templates are documents. */
-      if ([n isEqualToString: @"table"] && [c.name isEqualToString: @"table-column"])
+      /* The columns of a <table> or an <outline> are its own (TRTableView):
+         only their cell templates are documents. */
+      if (([n isEqualToString: @"table"] || [n isEqualToString: @"outline"]) && [c.name isEqualToString: @"table-column"])
         {
           NSUInteger j = 0;
           NSString *cp = [path stringByAppendingFormat: @"/%lu", (unsigned long)i++];

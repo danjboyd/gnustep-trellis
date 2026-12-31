@@ -210,7 +210,7 @@ value = key path | number | 'text' | "text" | nil
 
 | Symbol | Header | Notes |
 |---|---|---|
-| `<outline>`: `TROutlineView` (a `TRTableView`; `childrenKeyPath`, `expandableKeyPath`, `expandedKeys`, `-isKeyExpanded:`, `-setKey:expanded:`, `-levelOfKey:`); `<kind element="outline" name="disclosure">`, and `-tr-indent` in its `default` kind | TROutlineView.h | A tree, since 0.19. docs/agents.md, "Trees" |
+| `<outline>`: `TROutlineView` (a `TRTableView`; `childrenKeyPath`, `expandableKeyPath`, `expandedKeys`, `-isKeyExpanded:`, `-setKey:expanded:`, `-levelOfKey:`); `<kind element="outline" name="disclosure">`, and `-tr-indent` in its `default` kind | TROutlineView.h | A tree, since 0.19; with `<table-column>`s and `autosave=` since 0.23. docs/agents.md, "Trees" |
 | `<nav-stack>` with `<nav-page>`s: `TRNavStack` (`path`, `-pushItem:`, `-pop`, `-popToRoot`, `pageName`, `pageTitle`, `pageView`, `backButton`); `<kind element="nav-stack" name="bar">` and `name="title"` | TRNavStack.h | Pages that open over one another, since 0.19. docs/agents.md, "Pages that open over one another" |
 | `position: sticky; top: 0` on the root of a `<template>` in a `<virtual>` or an `<outline>` | (markup) | Section headers that stay. docs/agents.md section 5 |
 

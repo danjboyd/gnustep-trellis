@@ -6,7 +6,13 @@
        <template id="row"><row><label bind="name"/></row></template>
      </outline>
 
-   It's a <table> with one column and no header: selection, the keyboard,
+   Or, since 0.23, with <table-column>s and a header, as <table>; the
+   first column has the indent and the chevron:
+     <outline items="calls" children="callees" key="path">
+       <table-column title="Function" bind="name"/>
+       <table-column title="Self" width="80" align="end" bind="selfTime"/>
+     </outline>
+   It's a <table>, without a header if it has a <template>: selection, the keyboard,
    action= and the rest are TRTableView's. Right opens a row, or goes to
    its first child; Left closes it, or goes to its parent (the other way
    round in right-to-left).
@@ -19,7 +25,8 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @interface TROutlineView : TRTableView
-/* A row's view is a copy of the template's one child. */
+/* A row's view is a copy of the template's one child. With columns:
+   +tableWithColumns:. */
 + (instancetype)outlineWithTemplate:(TRMarkupElement *)element ofDocument:(TRMarkupDocument *)document;
 
 /* children=: an item's property with its children, an NSArray. An open

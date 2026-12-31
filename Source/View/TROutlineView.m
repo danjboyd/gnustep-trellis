@@ -53,7 +53,11 @@ static id TRItemValue(id item, NSString *path)
   c.identifier = @"item";
   c.templateElement = element;
   c.document = document;
-  return [self tableWithColumns: @[ c ]];
+  TROutlineView *o = [self tableWithColumns: @[ c ]];
+  [o setHidden: YES forSubview: o.headerView];
+  if ([document tr_isSticky: element.children[0]])
+    [o.bodyView tr_setSticky: YES forKind: o.bodyView.defaultTemplate];
+  return o;
 }
 
 - (void)tr_setUpWithColumns:(NSArray<TRTableColumn *> *)columns
@@ -65,11 +69,7 @@ static id TRItemValue(id item, NSString *path)
   NSString *indent = TRKindDirective(@"outline", @"default", @"indent");
   _indent = [indent length] ? [indent doubleValue] : 16;
   [super tr_setUpWithColumns: columns];
-  [self setHidden: YES forSubview: self.headerView];
   [self.bodyView tr_setCollectionRole: @"outline"];
-  TRTableColumn *c = columns[0];
-  if ([c.document tr_isSticky: c.templateElement.children[0]])
-    [self.bodyView tr_setSticky: YES forKind: self.bodyView.defaultTemplate];
 }
 
 /* ---- Rows ---- */

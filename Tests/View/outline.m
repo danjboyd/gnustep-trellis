@@ -7,6 +7,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TROutlineView.h"
+#import "TRTableView+Internal.h"
 #import "TRVirtualBox.h"
 #import "TRContextMenu.h"
 #import "TRRoles.h"
@@ -355,6 +356,68 @@ static void Packed(void)
   [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
 }
 
+/* <table-column>s: a header, the indent and the chevron in the first
+   column only, the others in line at every level. */
+static NSString *ColumnSpec(NSString *attrs)
+{
+  return [NSString stringWithFormat:
+    @"<column style=\"width: 400px; height: 300px\">"
+    @"<outline id=\"t\" no-outlet=\"yes\" items=\"folders\" key=\"path\" bind-expanded=\"open\" action=\"show:\" %@>"
+    @"<table-column id=\"name\" title=\"Name\"><template><label id=\"n\" bind=\"name\"/></template></table-column>"
+    @"<table-column id=\"path\" title=\"Path\" width=\"90\" align=\"end\" bind=\"path\"/>"
+    @"</outline></column>", attrs];
+}
+
+static NSRect CellRect(TROutlineView *t, NSInteger row, NSUInteger col)
+{
+  NSView *c = [[t.bodyView viewForItemAtIndex: row] subviews][col];
+  return [c convertRect: [c bounds] toView: t];
+}
+
+static void Columns(void)
+{
+  Owner *o = [Owner new];
+  o.folders = Tree();
+  TROutlineView *t = Load(o, ColumnSpec(@"autosave=\"calls\""));
+  Expect("columns: a header with both", ![t.headerView isHidden] && NSHeight([t.headerView frame]) > 0 && [[t.headerView subviews] count] == 2);
+  Expect("...closed at first", [Rows(t) isEqual: @"a b c"]);
+  o.open = [NSSet setWithObjects: @"a", @"a/1", nil]; Turn();
+  Expect("...opened", [Rows(t) isEqual: @"a a/1 a/1/x a/2 b c"]);
+  Expect("the first column is indented a level at a time",
+         fabs(LabelX(t, @"a/1") - LabelX(t, @"a") - 16) < 0.5 && fabs(LabelX(t, @"a/1/x") - LabelX(t, @"a") - 32) < 0.5);
+  BOOL line = YES;
+  NSView *h = [t.headerView subviews][1];
+  NSRect hr = [h convertRect: [h bounds] toView: t];
+  for (NSInteger i = 0; i < 6; i++)
+    line = line && fabs(NSMinX(CellRect(t, i, 1)) - NSMinX(hr)) < 0.5 && fabs(NSWidth(CellRect(t, i, 1)) - 90) < 0.5;
+  Expect("...the second is under its heading at every level", line);
+  NSTextField *second = (NSTextField *)((TRTableRowView *)[t.bodyView viewForItemAtIndex: 2])->cells[1];
+  Expect("...with its bind= as text", [[second stringValue] isEqual: @"a/1/x"]);
+  Expect("...and nothing to open in it", [[[[t.bodyView viewForItemAtIndex: 0] subviews][1] subviews] count] == 1);
+  [t setWidth: 120 ofColumn: @"path"]; Turn();
+  Expect("a column's new width is every row's", fabs(NSWidth(CellRect(t, 0, 1)) - 120) < 0.5 && fabs(NSWidth(CellRect(t, 2, 1)) - 120) < 0.5);
+  Expect("...the indent stays", fabs(LabelX(t, @"a/1/x") - LabelX(t, @"a") - 32) < 0.5);
+  t.selectedKey = @"a/1";
+  Press(t, NSLeftArrowFunctionKey);
+  Expect("the keyboard closes a row", [Rows(t) isEqual: @"a a/1 a/2 b c"] && ![o.open containsObject: @"a/1"]);
+  Press(t, NSRightArrowFunctionKey);
+  Expect("...and opens it", [Rows(t) isEqual: @"a a/1 a/1/x a/2 b c"]);
+  [gWindow close];
+  t = Load(o, ColumnSpec(@"autosave=\"calls\""));
+  Expect("autosave= keeps the width", [t widthOfColumn: @"path"] == 120);
+  [[NSUserDefaults standardUserDefaults] removeObjectForKey: @"TRTable calls"];
+  [gWindow close];
+
+  NSString *(^bad)(NSString *) = ^(NSString *in) {
+    return LoadError([NSString stringWithFormat: @"<column><outline items=\"folders\" key=\"path\">%@</outline></column>", in]);
+  };
+  NSString *col = @"<table-column title=\"A\" bind=\"name\"/>";
+  Expect("a column beside a <template> is an error",
+         [bad([col stringByAppendingString: @"<template><label bind=\"name\"/></template>"]) rangeOfString: @"not both"].location != NSNotFound);
+  Expect("...and sort-key=, which it doesn't do", [bad(@"<table-column title=\"A\" sort-key=\"name\"/>") rangeOfString: @"doesn't sort"].location != NSNotFound);
+  Expect("...and a column with nothing to show", [bad(@"<table-column id=\"x\" title=\"A\"/>") rangeOfString: @"give it a <template>"].location != NSNotFound);
+}
+
 /* It goes when its window does, with rows open and children watched. */
 static void Freed(void)
 {
@@ -386,6 +449,7 @@ int main(void)
       Big();
       Errors();
       Packed();
+      Columns();
       Freed();
       printf(gFail ? "OUTLINE FAIL (%d)\n" : "OUTLINE OK\n", gFail);
     }

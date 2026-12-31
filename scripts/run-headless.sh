@@ -91,48 +91,44 @@ if [ -n "$RH_CONF" ] && [ -f "$RH_CONF" ]; then
   export GNUSTEP_CONFIG_FILE="$(cd "$PRIV" && pwd -P)/GNUstep.conf"
 fi
 
+# TRELLIS_NO_DISPLAY=1: the private home alone, for a tool that shows nothing
+# (trellis-lint).
+if [ -n "${TRELLIS_NO_DISPLAY:-}" ]; then
+  export GNUSTEP_NO_GDNC=1
+  exec "$@"
+fi
+
 command -v Xvfb >/dev/null || { echo "run-headless: Xvfb not installed" >&2; exit 3; }
 XPID= DISP=
 trap '[ -z "$XPID" ] || kill "$XPID" 2>/dev/null || true' EXIT
-# The server picks a free display itself and writes its number to fd 3 once
-# it's ready. Looking for a free number here and starting the server after
-# is a race: two runs started together took the same one, and the second
-# run's programs then used, and lost, the first run's server.
-RH_FD="$(mktemp "$RH_TMP/display.XXXXXX")"
-Xvfb -displayfd 3 -screen 0 1600x1200x24 -nolisten tcp 3>"$RH_FD" >/dev/null 2>&1 &
-XPID=$!
-for i in $(seq 1 100); do
-  # The number and its newline: a number alone may still be being written.
-  [ "$(wc -l < "$RH_FD")" -ge 1 ] && { DISP=":$(tr -d ' \n' < "$RH_FD")"; break; }
-  kill -0 "$XPID" 2>/dev/null || break
-  sleep 0.1
-done
-rm -f "$RH_FD"
-if [ -z "$DISP" ]; then
-  # An Xvfb without -displayfd: scan the lock files, and go on to the next
-  # number when another run took this one first (our server then exits).
-  kill "$XPID" 2>/dev/null || true
-  for n in $(seq 90 120); do
-    # A display started with -displayfd has a socket but no lock file.
-    { [ -e "/tmp/.X$n-lock" ] || [ -e "/tmp/.X11-unix/X$n" ]; } && continue
-    Xvfb ":$n" -screen 0 1600x1200x24 -nolisten tcp >/dev/null 2>&1 &
-    XPID=$!
-    for i in $(seq 1 50); do
-      # Ours only when the lock file names our server.
-      [ "$(tr -d ' \n' < "/tmp/.X$n-lock" 2>/dev/null)" = "$XPID" ] && [ -e "/tmp/.X11-unix/X$n" ] && { DISP=":$n"; break 2; }
-      kill -0 "$XPID" 2>/dev/null || break
-      sleep 0.1
-    done
-    kill "$XPID" 2>/dev/null || true
+# X's own lock file (/tmp/.X<n>-lock) decides whose a number is: the server
+# creates it or exits. It holds for every run that shares /tmp, also one in
+# a network namespace of its own (a sandbox). Not -displayfd: such a server
+# writes no lock, and knows of the others only by their abstract sockets,
+# which end at the namespace. Two runs were given one number that way, and
+# the first to finish took the other's display along.
+for k in $(seq 0 499); do
+  # Runs started together begin at different numbers.
+  n=$((90 + ($$ + k) % 500))
+  # A display started with -displayfd has a socket but no lock file.
+  { [ -e "/tmp/.X$n-lock" ] || [ -e "/tmp/.X11-unix/X$n" ]; } && continue
+  Xvfb ":$n" -screen 0 1600x1200x24 -nolisten tcp >/dev/null 2>&1 &
+  XPID=$!
+  for i in $(seq 1 100); do
+    # Ours only when the lock file names our server.
+    [ "$(tr -d ' \n' 2>/dev/null < "/tmp/.X$n-lock")" = "$XPID" ] && [ -e "/tmp/.X11-unix/X$n" ] && { DISP=":$n"; break 2; }
+    kill -0 "$XPID" 2>/dev/null || break
+    sleep 0.1
   done
-fi
+  kill "$XPID" 2>/dev/null || true
+done
 [ -n "$DISP" ] || { echo "run-headless: no display (Xvfb didn't start)" >&2; exit 3; }
 export DISPLAY="$DISP"
 # The display this script started: trellis-render accepts :0 only when it
-# is this one (on a machine without a desktop, Xvfb -displayfd picks :0).
+# is this one.
 export TRELLIS_PRIVATE_DISPLAY="$DISP"
-# Its server's pid: with -displayfd, Xvfb writes no /tmp/.X<n>-lock, which
-# is how tests (dialog-follow) used to find their own server.
+# Its server's pid, for tests that ask whether the display is their own
+# (dialog-follow).
 export TRELLIS_XVFB_PID="$XPID"
 
 # Don't start gdnc/gdomap in the background from a test.

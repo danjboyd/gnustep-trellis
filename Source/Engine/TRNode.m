@@ -169,13 +169,16 @@
 
 - (void)markDirty
 {
+  TRNode *root = self;
   for (TRNode *n = self; n != nil; n = n->_parent)
     {
+      root = n;
       n->_dirty = YES;
       n->_cacheCount = 0;
       n->_cacheNext = 0;
       n->_hasPerformEntry = NO;
     }
+  root->_changes++;
 }
 
 - (BOOL)isDirty
@@ -445,6 +448,7 @@ static TRFloat TRRootInset(TRValue v, TRFloat ref)
 }
 - (TRDirection)layoutDirection { return _ldir; }
 
+uint32_t TRNodeChangeCount(TRNode *root) { return root->_changes; }
 NSUInteger TRNodeTreeStamp(TRNode *n) { return n->_treeStamp; }
 
 void TRNodeSetFillsAvailable(TRNode *n, BOOL fills)

@@ -37,6 +37,7 @@
 #import "TRContextMenu+Internal.h"
 #import "TRDrag+Internal.h"
 #import "TRFocus.h"
+#import "TRNode+Internal.h"
 #import "TRTokenField.h"
 #import "TRRoles.h"
 #import "TRWindowHeader.h"
@@ -387,6 +388,10 @@ NSString *const TRScrollBoxFollowingDidChangeNotification = @"TRScrollBoxFollowi
   BOOL _following;         /* at the end and staying there (only scrolls not ours change it) */
   BOOL _ownScroll;         /* a scroll Trellis makes, or a resize: not the user's */
   CGFloat _fitHeight;      /* content height last measured for a fitting scroll (-1 none) */
+#ifdef GNUSTEP
+  /* Whether an auto-hiding legacy scroller was needed, and what for. */
+  struct { BOOL known, shown; CGFloat full, room; NSUInteger around; uint32_t changes; } _auto;
+#endif
 }
 
 /* border and border-radius on a <scroll> (aimanager-next's note boxes):
@@ -635,6 +640,18 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
   _follows = f; _following = f ? YES : was;
 }
 
+#ifdef GNUSTEP
+/* The widths of the boxes from here out, as one number: what container
+   queries in a scroll's content can see besides the content itself. */
+static NSUInteger TRContainerWidths(TRNode *n)
+{
+  NSUInteger h = 5381;
+  for (; n != nil; n = n.parent ?: n.containerQueryParent)
+    h = (h * 33) ^ (NSUInteger)llround(n.layoutFrame.width * 64);
+  return h;
+}
+#endif
+
 - (void)layoutContentNow
 {
   /* Container queries in the content test the container outside the
@@ -658,6 +675,11 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
      size goes negative where AppKit's stops at 0 (gnustep-trellis #3). */
   cs.width = MAX(0, cs.width);
   cs.height = MAX(0, cs.height);
+#ifdef GNUSTEP
+  /* The auto-hiding case below lays the content out itself. */
+  BOOL autoLegacy = _overlay == 0 && [self autohidesScrollers];
+  if (!autoLegacy)
+#endif
   [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
 #ifdef GNUSTEP
   /* Overlay scrollers: like AppKit's overlay style, have one only when
@@ -680,18 +702,33 @@ static CGFloat TRScrollInset(TRNode *n, TREdge e)
     }
   /* Legacy scrollers that auto-hide (a <page>): a scroller, and its column,
      only when the content, laid out at the full width, doesn't fit;
-     GNUstep's own autohide left the column taken. */
-  else if (_overlay == 0 && [self autohidesScrollers])
+     GNUstep's own autohide left the column taken. That takes a layout at
+     each width, and a resize step comes here twice: the answer stands
+     while the content is as it was, in the same room. */
+  else if (autoLegacy)
     {
       CGFloat full = MAX(0, NSWidth([self frame]) - insL - insR);
-      [_box.node layoutWithAvailableSize: TRSizeMake(full, NAN) direction: [_box inheritedLayoutDirection]];
-      BOOL needs = ceil(_box.node.layoutFrame.height) > NSHeight([self frame]) - insLo - insHi + 0.5;
-      if (needs != [self hasVerticalScroller]) [self setHasVerticalScroller: needs];
-      cs = [self contentSize];
-      cs.width = MAX(0, cs.width);
-      cs.height = MAX(0, cs.height);
-      if (fabs(cs.width - full) > 0.5)
+      CGFloat room = NSHeight([self frame]) - insLo - insHi;
+      NSUInteger around = TRContainerWidths(_box.node.containerQueryParent);
+      BOOL same = _auto.known && _auto.changes == TRNodeChangeCount(_box.node) && _auto.shown == [self hasVerticalScroller]
+        && _auto.full == full && _auto.room == room && _auto.around == around;
+      if (!same)
+        {
+          [_box.node layoutWithAvailableSize: TRSizeMake(full, NAN) direction: [_box inheritedLayoutDirection]];
+          BOOL needs = ceil(_box.node.layoutFrame.height) > room + 0.5;
+          if (needs != [self hasVerticalScroller]) [self setHasVerticalScroller: needs];
+          cs = [self contentSize];
+          cs.width = MAX(0, cs.width);
+          cs.height = MAX(0, cs.height);
+          _auto.known = YES;
+          _auto.shown = needs;
+          _auto.full = full;
+          _auto.room = room;
+          _auto.around = around;
+        }
+      if (same || fabs(cs.width - full) > 0.5)
         [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
+      _auto.changes = TRNodeChangeCount(_box.node);
     }
 #endif
   /* Sideways scrolling: as wide as the content's max-content width, or
@@ -3459,8 +3496,12 @@ static NSString *TRCodeToken(NSString *name)
   [self setAttributedStringValue: out];
 }
 
-/* The layout of the text as the cell draws it (for hit testing). */
+/* The layout of the text as the cell draws it (for hit testing). The
+   storage holds the manager, not the other way round: the caller keeps
+   *storage while it uses the rest. (Tied to the manager instead, the two
+   kept each other: 10 KB left behind by every call.) */
 - (NSLayoutManager *)trellisLayoutWithContainer:(NSTextContainer **)tc origin:(NSPoint *)origin
+                                        storage:(NSTextStorage * __strong *)storage
 {
   NSRect r = [[self cell] titleRectForBounds: [self bounds]];
   NSTextStorage *ts = [[NSTextStorage alloc] initWithAttributedString: [self attributedStringValue]];
@@ -3472,8 +3513,7 @@ static NSString *TRCodeToken(NSString *name)
   [lm glyphRangeForTextContainer: c];
   if (tc) *tc = c;
   if (origin) *origin = r.origin;
-  /* Keep the storage alive with the manager. */
-  objc_setAssociatedObject(lm, &kTRVirtualSampleKey, ts, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  *storage = ts;
   return lm;
 }
 
@@ -3481,7 +3521,8 @@ static NSString *TRCodeToken(NSString *name)
 {
   NSTextContainer *c = nil;
   NSPoint o;
-  NSLayoutManager *lm = [self trellisLayoutWithContainer: &c origin: &o];
+  __attribute__((objc_precise_lifetime)) NSTextStorage *ts = nil;
+  NSLayoutManager *lm = [self trellisLayoutWithContainer: &c origin: &o storage: &ts];
   NSPoint q = NSMakePoint(p.x - o.x, [self isFlipped] ? p.y - o.y : NSMaxY([[self cell] titleRectForBounds: [self bounds]]) - p.y);
   NSRect used = [lm usedRectForTextContainer: c];
   if (!NSPointInRect(q, NSInsetRect(used, -1, -1))) return NSNotFound;
@@ -3509,7 +3550,8 @@ static NSString *TRCodeToken(NSString *name)
   if (want.location == NSNotFound) return NSZeroRect;
   NSTextContainer *c = nil;
   NSPoint o;
-  NSLayoutManager *lm = [self trellisLayoutWithContainer: &c origin: &o];
+  __attribute__((objc_precise_lifetime)) NSTextStorage *ts = nil;
+  NSLayoutManager *lm = [self trellisLayoutWithContainer: &c origin: &o storage: &ts];
   NSRange gr = [lm glyphRangeForCharacterRange: want actualCharacterRange: NULL];
   NSRect r = [lm boundingRectForGlyphRange: gr inTextContainer: c];
   if ([self isFlipped]) return NSOffsetRect(r, o.x, o.y);

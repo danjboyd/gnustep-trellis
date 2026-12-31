@@ -512,7 +512,8 @@ font has one (nothing otherwise); in runs it slants if there is none.
   per-side borders `border-top`/`-right`/`-bottom`/`-left: 1px solid
   -tr-separator` and their `-color`/`-style` longhands (since 0.5; sides
   that differ draw square corners); `color`, `font-size`, `font-weight` and `text-align` on text
-  controls; `white-space: nowrap`, and on `<label>` and `<text>`
+  controls (`font-size` in px, or since 0.14.3 in `%` or `em` of the size the
+  text has without it: sizes don't inherit, so not of a box around it); `white-space: nowrap`, and on `<label>` and `<text>`
   `white-space: pre` (spaces and line breaks as written: code, indented
   text), `pre-wrap` (the same, and long lines wrap) and `pre-line` (line
   breaks kept, spaces collapsed). A line break right after the start tag
@@ -1455,3 +1456,15 @@ width it gets; `action=` receives link clicks (`clickedLink`). Trellis
 renders no Markdown itself: the app makes the string. Without it, a custom view is measured by its intrinsic content
 size (or its frame). Outlets bind by KVC, so an `IBOutlet` ivar `_title` serves
 `id="title"`, and lint accepts it.
+
+**Weak tables on GNUstep: walk them with `allObjects` only.** On gnustep-base
+up to 1.31.1, `for (x in table)` over an `NSHashTable` or `NSMapTable` with a
+weak side can crash once a member has been freed, and `anyObject`, an enumerator
+over the weak side, or `dictionaryRepresentation` with weak keys crashes even
+when nothing has. Looking up, counting, adding and removing are safe, and so is
+enumerating a map's strong side. GNUstep's master has fixed most of this
+(libs-base 7aefe057dd, July 2026), but not `for (key in map)` over strong keys
+and weak values: that still hands out the keys of freed values. Keep to
+`allObjects` until the oldest base you support has the fix; for such a map, use
+`[[map keyEnumerator] allObjects]`. In Trellis's own code `make check` refuses
+the unsafe walks.

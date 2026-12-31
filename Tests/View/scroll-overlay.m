@@ -10,7 +10,8 @@
    Legacy: unchanged, the scroller keeps its column and stays shown;
    with scrollbar="auto" (Mail's sidebar and list) it, and its track, show
    only while the content overflows, the content taking the full width
-   when it fits.
+   when it fits. Across resizes over the fit line, both ways, and content
+   that comes and goes, it is as in a window opened at that size.
    Prints SCROLLOVERLAY OK. */
 #import <AppKit/AppKit.h>
 #import "TestControls.h"
@@ -129,6 +130,173 @@ static void RunCase(const char *name, int rows, BOOL overlay, BOOL autoBar)
   [root removeFromSuperview];
 }
 
+/* An auto-hiding scroller while the window is resized over the fit line,
+   up and down and in width (the text wraps), and while content comes and
+   goes: always as in a document loaded at that size. */
+static void HideExtra(TRBoxView *root, BOOL hide)
+{
+  [(TRBoxView *)[TRLoader viewWithIdentifier: @"rows" inView: root] setHidden: hide
+                                                                  forSubview: [TRLoader viewWithIdentifier: @"extra" inView: root]];
+  [root layoutTrellis];
+}
+
+static NSString *gText = @"One paragraph that wraps when the window is narrow, and more so when it is narrower still.";
+
+/* `css`: more rules for the document. */
+static NSScrollView *Sweep(CGFloat w, CGFloat h, NSString *css, TRBoxView **root, NSWindow **win)
+{
+  NSString *src = @"<column id=\"top\"><scroll id=\"list\" scrollbar=\"auto\"><column id=\"rows\">"
+    @"<text id=\"first\">FIRST</text>"
+    @"<text>Another paragraph that wraps when the window is narrow, and more so when it is narrower still.</text>"
+    @"<label id=\"extra\">A row that comes and goes</label></column></scroll></column>"
+    @"<style> #top, #list { flex-grow: 1; min-height: 0; } CSS</style>";
+  src = [src stringByReplacingOccurrencesOfString: @"CSS" withString: css];
+  src = [src stringByReplacingOccurrencesOfString: @"FIRST" withString: gText];
+  NSError *err = nil;
+  TRMarkupDocument *d = [TRMarkupDocument documentWithString: src name: @"sweep.trellis" error: &err];
+  *root = d ? [TRLoader loadDocument: d owner: nil error: &err] : nil;
+  if (*root == nil) { printf("     %s\n", [[err localizedDescription] UTF8String]); return nil; }
+  *win = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 700, 400)
+                                     styleMask: NSWindowStyleMaskTitled backing: NSBackingStoreBuffered defer: NO];
+  [*win setReleasedWhenClosed: NO];
+  [*root setFrame: NSMakeRect(0, 0, w, h)];
+  [[*win contentView] addSubview: *root];
+  [*root layoutTrellis];
+  return (NSScrollView *)[TRLoader viewWithIdentifier: @"list" inView: *root];
+}
+
+static BOOL gShown;
+static BOOL AsLoaded(TRBoxView *root, NSScrollView *s, NSString *css, BOOL extra)
+{
+  @autoreleasepool
+    {
+      TRBoxView *fresh = nil;
+      NSWindow *w = nil;
+      NSScrollView *f = Sweep(NSWidth([root frame]), NSHeight([root frame]), css, &fresh, &w);
+      if (!extra) HideExtra(fresh, YES);
+      gShown = ScrollerShown(s);
+      NSRect a = [[s documentView] frame], b = [[f documentView] frame];
+      BOOL ok = gShown == ScrollerShown(f) && fabs(NSWidth(a) - NSWidth(b)) < 0.5 && fabs(NSHeight(a) - NSHeight(b)) < 0.5
+        && gShown == (NSHeight(a) > NSHeight([s frame]) + 0.5);
+      if (!ok)
+        printf("     %g x %g: scroller %d, content %g x %g; loaded so: %d, %g x %g\n", NSWidth([root frame]), NSHeight([root frame]),
+               gShown, NSWidth(a), NSHeight(a), ScrollerShown(f), NSWidth(b), NSHeight(b));
+      [w close];
+      return ok;
+    }
+}
+
+static void RunSweep(void)
+{
+  TRBoxView *root = nil;
+  NSWindow *w = nil;
+  NSScrollView *s = Sweep(400, 300, @"", &root, &w);
+  Expect("sweep: the document loads", s != nil);
+  if (s == nil) return;
+  struct { const char *name; CGFloat w0, h0, dw, dh; int n; } legs[] = {
+    { "shorter", 400, 200, 0, -3, 60 }, { "taller", 400, 23, 0, 3, 60 },
+    { "narrower", 600, 90, -7, 0, 65 }, { "wider", 152, 90, 7, 0, 65 },
+  };
+  for (int l = 0; l < 4; l++)
+    {
+      int bad = 0, flips = 0;
+      BOOL first = NO, last = NO;
+      for (int i = 0; i < legs[l].n; i++)
+        {
+          [root setFrame: NSMakeRect(0, 0, legs[l].w0 + i * legs[l].dw, legs[l].h0 + i * legs[l].dh)];
+          [root layoutTrellis];
+          if (!AsLoaded(root, s, @"", YES)) bad++;
+          if (i == 0) first = gShown;
+          else if (gShown != last) flips++;
+          last = gShown;
+        }
+      char msg[200];
+      snprintf(msg, sizeof msg, "auto, %s step by step: the scroller %s once, and each step is as loaded at that size", legs[l].name,
+               l % 2 ? "goes" : "comes");
+      Expect(msg, bad == 0 && flips == 1 && first == (l % 2 == 1) && last == (l % 2 == 0));
+    }
+  /* The same room, other content: a height that only the last row overflows. */
+  [root setFrame: NSMakeRect(0, 0, 400, 30)];   /* overflows: the content is as high as it needs */
+  [root layoutTrellis];
+  CGFloat all = NSHeight([[s documentView] frame]);
+  [root setFrame: NSMakeRect(0, 0, 400, all - 4)];
+  [root layoutTrellis];
+  BOOL ok = AsLoaded(root, s, @"", YES) && gShown;
+  for (int i = 0; i < 2; i++)
+    {
+      HideExtra(root, YES);
+      ok = AsLoaded(root, s, @"", NO) && !gShown && ok;
+      HideExtra(root, NO);
+      ok = AsLoaded(root, s, @"", YES) && gShown && ok;
+    }
+  Expect("auto, the same size: a row hidden takes the scroller away, shown again brings it back", ok);
+
+  /* A text a letter shorter each time: for a while it takes two lines
+     beside the scroller, as before, and one at the full width. */
+  NSString *was = gText;
+  int bad = 0, flips = 0;
+  BOOL last = YES;
+  NSMutableString *t = [NSMutableString string];
+  while ([t length] < 90) [t appendString: @"in it "];
+  for (NSUInteger n = 88; n > 40; n -= 2)
+    {
+      gText = [[t substringToIndex: n] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+      [(NSTextField *)[TRLoader viewWithIdentifier: @"first" inView: root] setStringValue: gText];
+      [root layoutTrellis];
+      [root layoutTrellis];   /* a text set on the view itself is noticed during the first */
+      if (!AsLoaded(root, s, @"", YES)) bad++;
+      if (gShown != last) flips++;
+      last = gShown;
+    }
+  gText = was;
+  Expect("auto, the same size: a text that gets shorter lets the scroller go as soon as it fits without", bad == 0 && flips == 1 && !last);
+  [(NSTextField *)[TRLoader viewWithIdentifier: @"first" inView: root] setStringValue: gText];
+  [root layoutTrellis];
+
+  /* Padding on the scroll at the same size: less height, then less width. */
+  TRBoxView *top = (TRBoxView *)[s superview];
+  NSString *const kPads[] = { @"padding-top: 0px", @"padding-top: 12px", @"padding-top: 0px", @"padding-left: 180px", @"padding-left: 0px" };
+  [root setFrame: NSMakeRect(0, 0, 400, all + 6)];
+  bad = flips = 0;
+  for (int i = 0; i < 5; i++)
+    {
+      [top setStyleDeclarations: kPads[i] forSubview: s];
+      [root layoutTrellis];
+      BOOL now = ScrollerShown(s);
+      if (i > 0 && now != last) flips++;
+      if (now != (i == 1 || i == 3)) bad++;
+      last = now;
+    }
+  Expect("auto, the same size: padding on the scroll itself counts, in height and in width", bad == 0 && flips == 4);
+  [root setFrame: NSMakeRect(0, 0, 400, all - 4)];
+  [root layoutTrellis];
+
+  /* A scroller an app turned off or on itself is put right. */
+  [s setHasVerticalScroller: NO];
+  [root layoutTrellis];
+  Expect("auto: a needed scroller an app took away is back at the next layout", AsLoaded(root, s, @"", YES) && gShown);
+  [w close];
+
+  /* The list keeps its size; a container query on the page around it takes
+     the last row away. */
+  NSString *css = @"#top { container-type: inline-size; } #list { width: 300px; } @container (min-width: 500px) { #extra { display: none; } }";
+  s = Sweep(450, all - 4, css, &root, &w);
+  Expect("a container query outside the list: the document loads", s != nil);
+  if (s == nil) return;
+  bad = flips = 0;
+  last = ScrollerShown(s);
+  for (int i = 1; i <= 6; i++)
+    {
+      [root setFrame: NSMakeRect(0, 0, i % 2 ? 550 : 450, all - 4)];
+      [root layoutTrellis];
+      if (!AsLoaded(root, s, css, YES)) bad++;
+      if (gShown != last) flips++;
+      last = gShown;
+    }
+  Expect("auto, the same size: a container query outside the list changes its rows, and the scroller goes and comes", bad == 0 && flips == 6);
+  [w close];
+}
+
 int main(int argc, char **argv)
 {
   @autoreleasepool
@@ -142,6 +310,7 @@ int main(int argc, char **argv)
       RunCase("overflows", 30, overlay, NO);
       RunCase("auto fits", 2, overlay, YES);
       RunCase("auto overflows", 30, overlay, YES);
+      if (!overlay) RunSweep();
 #else
       /* Both styles, set on the scroll view, whatever the system prefers. */
       printf("AppKit (system prefers %s scrollers; both tested)\n",

@@ -46,6 +46,57 @@ static void Sweep(const char *what, TRBoxView *root, NSTextField *label)
   Expect(buf, bad == 0);
 }
 
+/* Two list items, and a line of plain text after them or not. */
+static NSAttributedString *List(CGFloat first, CGFloat head, CGFloat tail, NSTextAlignment align, BOOL plain)
+{
+  NSMutableParagraphStyle *item = [NSMutableParagraphStyle new];
+  [item setFirstLineHeadIndent: first];
+  [item setHeadIndent: head];
+  [item setTailIndent: tail];
+  [item setAlignment: align];
+  NSFont *f = [NSFont systemFontOfSize: 12];
+  NSMutableAttributedString *a = [[NSMutableAttributedString alloc]
+    initWithString: @"Check the parser before the merge\nWrite down what the second run printed"
+        attributes: @{ NSFontAttributeName: f, NSParagraphStyleAttributeName: item }];
+  if (plain) [a appendAttributedString: [[NSAttributedString alloc] initWithString: @"\nThen stop" attributes: @{ NSFontAttributeName: f }]];
+  return a;
+}
+
+/* The label in a box that shrinks to fit it: at every width, all of its
+   text shows, laid out in the room the cell draws in, and the box is no
+   wider than the text on one line a paragraph (about 280). */
+static void Fits(const char *what, NSAttributedString *text, BOOL wraps)
+{
+  TRBoxView *page = [[TRBoxView alloc] initWithStyle: @"flex-direction: column; align-items: flex-start"];
+  TRBoxView *bubble = [[TRBoxView alloc] initWithStyle: @"flex-direction: column; padding: 4px"];
+  NSTextField *l = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+  [l setEditable: NO];
+  [l setBezeled: NO];
+  [l setDrawsBackground: NO];
+  [[l cell] setWraps: wraps];
+  [l setAttributedStringValue: text];
+  [bubble addSubview: l style: @""];
+  [page addSubview: bubble style: @"max-width: 85%"];
+  int cut = 0, off = 0, seen = 0, loose = 0;
+  for (int way = 0; way < 2; way++)
+    for (int i = 0; i <= 500; i++)
+      {
+        [page setFrame: NSMakeRect(0, 0, way ? 100 + i : 600 - i, 600)];
+        [page layoutTrellis];
+        NSRect t = [[l cell] titleRectForBounds: [l bounds]];
+        NSRect need = [text boundingRectWithSize: NSMakeSize(NSWidth(t), 1e5) options: NSStringDrawingUsesLineFragmentOrigin];
+        if (!wraps && NSWidth([page frame]) < 500) continue;   /* no room for one line: cut, as any label */
+        seen++;
+        if (ceil(NSHeight(need)) > NSHeight(t) + 0.5) cut++;
+        if (NSWidth([l frame]) > 330) loose++;
+        CGFloat got, want;
+        if (!Matches(l, &got, &want)) off++;
+      }
+  char buf[200];
+  snprintf(buf, sizeof buf, "%s in a box that shrinks to it: every line shows at every width (%d of %d cut, %d off a fresh measure, %d too wide)", what, cut, seen, off, loose);
+  Expect(buf, seen > 0 && cut == 0 && off == 0 && loose == 0);
+}
+
 int main(int argc, char **argv)
 {
   @autoreleasepool
@@ -154,6 +205,18 @@ int main(int argc, char **argv)
         [label setStringValue: @"Some value text that wraps onto several lines at narrow widths"];
         [root setStyleDeclarations: @"font-size: 20px" forSubview: label];
       }
+
+      /* Paragraphs with indents (aimanager-chat: a list in a message's
+         bubble lost its last line). */
+      Fits("a list, indented by 24", List(24, 24, 0, NSTextAlignmentLeft, NO), YES);
+      Fits("a list with hanging marks", List(0, 24, 0, NSTextAlignmentLeft, NO), YES);
+      Fits("a first line indented", List(24, 0, 0, NSTextAlignmentLeft, NO), YES);
+      Fits("a list set to the right", List(24, 24, 0, NSTextAlignmentRight, NO), YES);
+      Fits("paragraphs kept from the right edge", List(0, 0, -30, NSTextAlignmentLeft, NO), YES);
+      Fits("a list and a plain line", List(24, 24, 0, NSTextAlignmentLeft, YES), YES);
+      Fits("a list set to the right and a plain line", List(24, 24, 0, NSTextAlignmentRight, YES), YES);
+      Fits("a list that doesn't wrap", List(24, 24, 0, NSTextAlignmentLeft, NO), NO);
+      Fits("text without indents", List(0, 0, 0, NSTextAlignmentLeft, NO), YES);
 
       [[label cell] setWraps: NO];
       [root invalidateSubview: label];

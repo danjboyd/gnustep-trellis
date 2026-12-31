@@ -794,6 +794,17 @@ NSInteger TRFontManagerWeightForCSS(NSString *w)
   return scale[MIN(9, (n + 50) / 100)];
 }
 
+CGFloat TRFontSizeFor(NSString *v, CGFloat inherited)
+{
+  v = [[v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] lowercaseString];
+  double n = [v doubleValue];
+  if (n <= 0) return inherited;   /* a keyword, or nothing */
+  if ([v hasSuffix: @"%"]) return n * inherited / 100;
+  if ([v hasSuffix: @"rem"]) return n * [NSFont systemFontSize];
+  if ([v hasSuffix: @"em"]) return n * inherited;
+  return n;
+}
+
 NSFont *TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInteger weight)
 {
   if ([list length] == 0) return nil;
@@ -1233,7 +1244,7 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
       v = decls[@"font-size"];
       /* Size and weight not named come from the control's own font, not
          from what an earlier style made it (bold stays after unread). */
-      CGFloat size = v ? [v doubleValue] : [font pointSize];
+      CGFloat size = v ? TRFontSizeFor(v, [font pointSize]) : [font pointSize];
       NSString *w = decls[@"font-weight"], *fs = decls[@"font-style"];
       BOOL bold = w ? ([w isEqualToString: @"bold"] || [w integerValue] >= 600)
                     : (([[NSFontManager sharedFontManager] traitsOfFont: font] & NSBoldFontMask) != 0);
@@ -1843,6 +1854,8 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
    narrow a popup goes. */
 extern BOOL TRCellWrapsText(NSCell *cell);
 extern CGFloat TRPopUpMinWidth(NSPopUpButtonCell *cell, CGFloat natural);
+/* ...and the room text takes, its indents included. */
+extern NSSize TRTextSize(NSAttributedString *as, CGFloat width);
 
 - (TRSize)sizeOfCell:(NSCell *)cell available:(TRSize)available widthMode:(TRMeasureMode)wm
 {
@@ -1863,10 +1876,9 @@ extern CGFloat TRPopUpMinWidth(NSPopUpButtonCell *cell, CGFloat natural);
           NSAttributedString *as = [cell attributedStringValue];
           if ([as length] > 0)
             {
-              NSRect one = [as boundingRectWithSize: NSMakeSize(100000, 100000)
-                                            options: NSStringDrawingUsesLineFragmentOrigin];
-              _insets = NSMakeSize(MAX(0, _natural.width - ceil(NSWidth(one))),
-                                   MAX(0, _natural.height - ceil(NSHeight(one))));
+              NSSize one = TRTextSize(as, 100000);
+              _insets = NSMakeSize(MAX(0, _natural.width - ceil(one.width)),
+                                   MAX(0, _natural.height - ceil(one.height)));
               _text = as;
             }
         }
@@ -1880,14 +1892,13 @@ extern CGFloat TRPopUpMinWidth(NSPopUpButtonCell *cell, CGFloat natural);
         if (textW >= _spans[i].lo && textW <= _spans[i].hi) { hit = i; break; }
       if (hit < 0)
         {
-          NSRect r = [_text boundingRectWithSize: NSMakeSize(textW, 100000)
-                                         options: NSStringDrawingUsesLineFragmentOrigin];
+          NSSize r = TRTextSize(_text, textW);
           int n = MIN(_spanCount, 7);
           memmove(&_spans[1], &_spans[0], n * sizeof(_spans[0]));
-          _spans[0].lo = NSWidth(r);
+          _spans[0].lo = r.width;
           _spans[0].hi = textW;
-          _spans[0].size = NSMakeSize(MIN(ceil(NSWidth(r)) + _insets.width, _natural.width),
-                                      ceil(NSHeight(r)) + _insets.height);
+          _spans[0].size = NSMakeSize(MIN(ceil(r.width) + _insets.width, _natural.width),
+                                      ceil(r.height) + _insets.height);
           _spanCount = n + 1;
           hit = 0;
         }
@@ -3370,7 +3381,7 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
     }
   /* Nodes can outlive the box (a caller may hold _node): their measure
      blocks must not reach the views. */
-  for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;
+  for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;   /* weak-table ok: the values are strong */
 #ifdef GNUSTEP
   /* libs-gui's -[NSView dealloc] doesn't release the identifier: let it go
      here, for this box and the controls it holds (a box under it does its

@@ -240,7 +240,7 @@ int TRMathSlotsInUse(void)
 
 int TRMathTextsKnown(void)
 {
-  @synchronized ([TRStyle class]) { return (int)[[[gTRMathByText keyEnumerator] allObjects] count]; }
+  @synchronized ([TRStyle class]) { return (int)[[[gTRMathByText keyEnumerator] allObjects] count]; }   /* weak-table ok: the keys are strong */
 }
 
 /* Takes the node, or frees it when the text has an entry. -1: no room. */

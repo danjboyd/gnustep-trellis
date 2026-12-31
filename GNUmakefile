@@ -207,9 +207,12 @@ libTrellis.all.library.variables: libTrellisEngine.all.library.variables
 # The conformance report: each failing case id, then the totals, per-suite
 # rates and skip reasons.
 CONF_SUMMARY = sed -n -e 's/^FAIL \([^ :]*\).*/  fail: \1/p' -e '/^PASS /,$$p'
-CASE_RUNNER = LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/trellis-case
 
-LINT = LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/trellis-lint
+# In the private home: any GNUstep tool that reads its user's defaults takes
+# a lock there, in the real ~/GNUstep otherwise.
+PRIVATE = TRELLIS_NO_DISPLAY=1 scripts/run-headless.sh env LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH
+LINT = $(PRIVATE) ./obj/trellis-lint
+CASE_RUNNER = $(PRIVATE) ./obj/trellis-case
 
 check:: all
 	@python3 -I scripts/embed-packs.py --check
@@ -222,37 +225,38 @@ check:: all
 	@test "$$(grep -c 'pack-unknown' obj/pack-lint.log)" = 4 || { cat obj/pack-lint.log; echo "PACKLINT FAIL: a newer pack's four unknown names should be warnings"; exit 1; }
 	@echo "PACKLINT OK"
 	@echo "== pkg-config: install to a scratch folder, build from the .pc flags"
-	@scripts/check-pkgconfig.sh
+	@$(PRIVATE) scripts/check-pkgconfig.sh
 	@bash scripts/check-dispatch-include.sh
 	@bash scripts/check-volatile-domain.sh
 	@bash scripts/check-sources.sh
 	@bash scripts/check-version.sh
+	@python3 -I scripts/check-weak-tables.py
 	@echo "== engine cases"
 	@$(CASE_RUNNER) Tests/Engine/cases
 	@echo "== virtual layout"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/virtual-layout.m \
 	  -o obj/virtual-layout -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/virtual-layout
+	@$(PRIVATE) ./obj/virtual-layout
 	@echo "== custom properties"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/custom-properties.m \
 	  -o obj/custom-properties -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/custom-properties
+	@$(PRIVATE) ./obj/custom-properties
 	@echo "== an element with no custom properties shares its parent's"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/custom-share.m \
 	  -o obj/custom-share -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/custom-share
+	@$(PRIVATE) ./obj/custom-share
 	@echo "== touch-target lint"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/lint-targets.m \
 	  -o obj/lint-targets -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/lint-targets
+	@$(PRIVATE) ./obj/lint-targets
 	@echo "== markup parsing scale"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/markup-scale.m \
 	  -o obj/markup-scale -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/markup-scale
+	@$(PRIVATE) ./obj/markup-scale
 	@echo "== selector matching"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/selector-match.m \
 	  -o obj/selector-match -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/selector-match
+	@$(PRIVATE) ./obj/selector-match
 	@echo "== scripts/env.sh keeps the caller's variables"
 	@Tests/Scripts/env-sh-vars.sh
 	@echo "== pack-check lints the pack in the toolchain's environment"
@@ -264,56 +268,55 @@ check:: all
 	@echo "== calc() under a decimal-comma locale"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/calc-locale.m \
 	  -o obj/calc-locale -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/calc-locale
+	@$(PRIVATE) ./obj/calc-locale
 	@echo "== min(), max() and clamp()"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/math-functions.m \
 	  -o obj/math-functions -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/math-functions
+	@$(PRIVATE) ./obj/math-functions
 	@echo "== container query units"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/container-units.m \
 	  -o obj/container-units -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/container-units
+	@$(PRIVATE) ./obj/container-units
 	@echo "== subgrid"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/subgrid.m \
 	  -o obj/subgrid -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/subgrid
+	@$(PRIVATE) ./obj/subgrid
 	@echo "== anchor positioning"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/anchor.m \
 	  -o obj/anchor -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/anchor
+	@$(PRIVATE) ./obj/anchor
 	@echo "== min() and the like: kept while a style has them"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/math-table.m \
 	  -o obj/math-table -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/math-table
+	@$(PRIVATE) ./obj/math-table
 	@echo "== the caches have a limit"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/recent-cache.m \
 	  -o obj/recent-cache -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/recent-cache
+	@$(PRIVATE) ./obj/recent-cache
 	@echo "== pixel-grid rounding stays inside the root's real bounds"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/round-within.m \
 	  -o obj/round-within -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/round-within
+	@$(PRIVATE) ./obj/round-within
 	@echo "== logical sides in styles"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/logical-style.m \
 	  -o obj/logical-style -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/logical-style
+	@$(PRIVATE) ./obj/logical-style
 	@echo "== declarations parsed once per text"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/style-cache.m \
 	  -o obj/style-cache -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/style-cache
+	@$(PRIVATE) ./obj/style-cache
 	@echo "== trellis-render isolation rule (synthetic stand-in tree)"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ITools Tests/View/isolation-verdict.m \
 	  -o obj/isolation-verdict $(shell gnustep-config --base-libs)
-	@./obj/isolation-verdict
+	@$(PRIVATE) ./obj/isolation-verdict
 	@echo "== accepted-but-unapplied properties (TRUnsupportedProperties in step)"
 	@python3 -I Tests/Scripts/dead-properties.py
 	@echo "== .trellis files (syntax, styles, bindings)"
 	@$(LINT) Examples/TrellisDemo/AskDetail.trellis --owner Examples/TrellisDemo/AskDetailController.h
 	@$(LINT) Examples/TrellisDemo/Settings.trellis --owner Examples/TrellisDemo/SettingsController.h
 	@$(LINT) Examples/TrellisDemo/Dashboard.trellis --owner Examples/TrellisDemo/DashboardController.h
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH Tests/Markup/run.sh
-	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH scripts/check-parity-doc.sh
-	@scripts/check-sources.sh
+	@$(PRIVATE) Tests/Markup/run.sh
+	@$(PRIVATE) scripts/check-parity-doc.sh
 	@if [ -d Tests/Conformance/cases ] && [ -n "$$(ls -A Tests/Conformance/cases 2>/dev/null)" ]; then \
 	  echo "== conformance (report only; does not fail the build)"; \
 	  $(CASE_RUNNER) Tests/Conformance/cases | $(CONF_SUMMARY) || true; \
@@ -478,6 +481,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-roundtrip.m -o obj/gui-tests/icon-roundtrip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tone-roles.m -o obj/gui-tests/tone-roles $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/status-mark.m -o obj/gui-tests/status-mark $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/role-added-view.m -o obj/gui-tests/role-added-view $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/card-parts.m -o obj/gui-tests/card-parts $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/pane-sheet.m -o obj/gui-tests/pane-sheet $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/reparent-colours.m -o obj/gui-tests/reparent-colours $(GUI_TEST_LIBS)
@@ -511,6 +515,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-kinds.m -o obj/gui-tests/header-kinds $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-overflow.m -o obj/gui-tests/header-overflow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-narrow.m -o obj/gui-tests/header-narrow $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-toolbar-overflow.m -o obj/gui-tests/header-toolbar-overflow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-keep-primaries.m -o obj/gui-tests/header-keep-primaries $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-search-shrink.m -o obj/gui-tests/header-search-shrink $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-search-overflow.m -o obj/gui-tests/header-search-overflow $(GUI_TEST_LIBS)
@@ -982,6 +987,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/header-overflow.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-narrow > obj/gui-tests/header-narrow.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-narrow.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-toolbar-overflow > obj/gui-tests/header-toolbar-overflow.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/header-toolbar-overflow.log | grep -E "^FAIL|HEADERTOOLBAR"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-keep-primaries > obj/gui-tests/header-keep-primaries.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-keep-primaries.log | grep -E "^FAIL|HEADERKEEP"; \
 	  timeout 180 scripts/run-headless.sh obj/gui-tests/header-search-shrink > obj/gui-tests/header-search-shrink.log 2>&1 || status=1; \
@@ -1029,6 +1036,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/tone-roles.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/status-mark > obj/gui-tests/status-mark.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/status-mark.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/role-added-view > obj/gui-tests/role-added-view.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/role-added-view.log | grep -E "^FAIL|ROLEADDED"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/card-parts > obj/gui-tests/card-parts.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/card-parts.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/pane-sheet > obj/gui-tests/pane-sheet.log 2>&1 || status=1; \

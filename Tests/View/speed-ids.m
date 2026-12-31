@@ -8,6 +8,8 @@
    2. -tr_setRoleValues: sets several props and rebuilds the role once;
       the result is the same as one prop at a time; NSNull removes one; an
       unknown prop changes nothing.
+   3. A resize step of a chat of 300 entries (aimanager-chat) in a
+      <scroll scrollbar="auto"> costs about what it does with "always".
    Prints SPEEDIDS OK. */
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
@@ -86,6 +88,71 @@ static NSTextField *Text(NSView *v, NSString *t)
   if ([v isKindOfClass: [NSTextField class]] && [[(NSTextField *)v stringValue] isEqualToString: t]) return (NSTextField *)v;
   for (NSView *s in [v subviews]) { NSTextField *f = Text(s, t); if (f) return f; }
   return nil;
+}
+
+/* 3. A chat's list in a <scroll>, and one 20 pt resize step of it. */
+static TRBoxView *Chat(NSString *bar, NSWindow **win)
+{
+  NSMutableString *src = [NSMutableString stringWithFormat:
+    @"<column class=\"chat\"><scroll id=\"log\" no-outlet=\"yes\" class=\"log\" scrollbar=\"%@\"><column class=\"entries\">", bar];
+  for (int i = 0; i < 300; i++)
+    [src appendFormat: @"<column class=\"msg\"><row class=\"who\"><label>P</label><label>Pax</label><label>10:00 AM</label></row>"
+      @"<column class=\"body\"><text><b>Report %d</b></text><text>The <b>run</b> finished; see the page and <code>file_%d.m</code>.</text>"
+      @"<text>A paragraph with enough words in it to wrap over two lines in the window, as most of the paragraphs in a chat do.</text>"
+      @"<column class=\"code\"><label>sh</label><label>make -s check</label></column></column></column>", i, i];
+  [src appendString: @"</column></scroll></column><style>.chat, .log { flex-grow: 1; min-height: 0; } .entries { padding: 16px; gap: 2px; }"
+    @" .who { gap: 8px; } .body { padding-left: 32px; gap: 8px; } .code { padding: 8px; }</style>"];
+  NSError *err = nil;
+  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: src name: @"chat.trellis" error: &err];
+  TRBoxView *root = doc ? [TRLoader loadDocument: doc owner: nil error: &err] : nil;
+  if (root == nil) { printf("     chat: %s\n", [[err localizedDescription] UTF8String]); return nil; }
+  *win = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 700, 700) styleMask: NSWindowStyleMaskTitled
+                                       backing: NSBackingStoreBuffered defer: YES];
+  [*win setReleasedWhenClosed: NO];
+  [*win setContentView: root];
+  [root setFrame: NSMakeRect(0, 0, 700, 700)];
+  [root layoutTrellis];
+  return root;
+}
+
+static double ResizeStep(TRBoxView *root, int n)
+{
+  @autoreleasepool
+    {
+      double t = Now();
+      [root setFrame: NSMakeRect(0, 0, n % 2 ? 700 : 680, 700)];
+      [root layoutTrellis];
+      return Now() - t;
+    }
+}
+
+#define STEPS 15
+static int LessMs(const void *a, const void *b)
+{
+  double x = *(const double *)a, y = *(const double *)b;
+  return x < y ? -1 : x > y;
+}
+
+static void ScrollbarAutoResize(void)
+{
+  NSWindow *wa = nil, *wb = nil;
+  TRBoxView *autoRoot = Chat(@"auto", &wa), *always = Chat(@"always", &wb);
+  Expect("the chats load", autoRoot != nil && always != nil);
+  if (autoRoot == nil || always == nil) return;
+  /* Turn about, so that load on the machine falls on both. */
+  double a[STEPS], b[STEPS];
+  for (int n = 0; n < STEPS; n++)
+    {
+      a[n] = ResizeStep(autoRoot, n);
+      b[n] = ResizeStep(always, n);
+    }
+  qsort(a, STEPS, sizeof *a, LessMs);
+  qsort(b, STEPS, sizeof *b, LessMs);
+  double ma = a[STEPS / 2], mb = b[STEPS / 2];
+  printf("     a resize step of 300 chat entries: scrollbar=auto %.1f ms, always %.1f ms (%.2fx)\n", ma, mb, ma / mb);
+  Expect("a hiding scroll bar adds under a quarter to a resize step", ma < mb * 1.25);
+  [wa close];
+  [wb close];
 }
 
 int main(void)
@@ -243,6 +310,8 @@ int main(void)
                  ({ gLoads = 0; gOrigLoad = method_setImplementation(m, (IMP)CountingLoad);
                     BOOL same = [row tr_setRoleValues: @{ @"title": @"Ada" }]; method_setImplementation(m, gOrigLoad); same && gLoads == 0; }));
         }
+
+      ScrollbarAutoResize();
 
       /* Close it: a window with a <window-header>'s toolbar released
          without -close crashes gnustep-gui 0.32.0 now and then at the

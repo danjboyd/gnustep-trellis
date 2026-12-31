@@ -1,16 +1,20 @@
 {
- "commit": "8ffb799",
+ "commit": "462b73f2",
  "conformance": {
-  "pass": 4051,
-  "skipped": 366,
-  "total": 4051
+  "pass": 4069,
+  "skipped": 348,
+  "total": 4069
  },
- "date": "2026-12-02",
+ "date": "2026-12-30",
  "platform": "linux",
  "suites": {
   "engine": {
    "pass": 204,
    "total": 204
+  },
+  "trellis": {
+   "pass": 3,
+   "total": 3
   },
   "wpt": {
    "cases": 1046,
@@ -19,8 +23,8 @@
   },
   "wpt-grid": {
    "cases": 2160,
-   "pass": 1927,
-   "total": 1927
+   "pass": 1945,
+   "total": 1945
   },
   "wpt-sizing": {
    "cases": 125,

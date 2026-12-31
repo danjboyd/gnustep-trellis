@@ -1,0 +1,2 @@
+<!-- expect: put it around the list -->
+<column><virtual items="rows"><template id="t"><row bind-focus="x"><label bind="name"/></row></template></virtual></column>

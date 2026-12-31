@@ -7,6 +7,9 @@
 @end
 
 @implementation TRSlider
+{
+  NSMutableArray<NSNumber *> *_markTips;
+}
 
 + (Class)cellClass { return [TRSliderCell class]; }
 
@@ -54,10 +57,17 @@
 
 - (void)tr_resetTips
 {
-  [self removeAllToolTips];
+  /* By tag: the slider may have a tooltip= of its own, and gnustep-gui's
+     -removeAllToolTips has left every second one. */
+  for (NSNumber *tag in _markTips) [self removeToolTip: [tag integerValue]];
+  _markTips = [NSMutableArray array];
   for (NSUInteger i = 0; i < [_marks count]; i++)
     if ([_marks[i][@"tip"] length])
-      [self addToolTipRect: NSInsetRect([self tr_rectForMark: _marks[i]], -3, -3) owner: self userData: (void *)(intptr_t)i];
+      {
+        NSToolTipTag tag = [self addToolTipRect: NSInsetRect([self tr_rectForMark: _marks[i]], -3, -3)
+                                          owner: self userData: (void *)(intptr_t)i];
+        if (tag != -1) [_markTips addObject: @(tag)];
+      }
 }
 
 - (NSString *)view:(NSView *)v stringForToolTip:(NSToolTipTag)tag point:(NSPoint)p userData:(void *)data

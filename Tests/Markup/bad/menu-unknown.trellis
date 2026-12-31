@@ -1,0 +1,2 @@
+<!-- expect: no <menu> here has that id -->
+<column><menu id="rows"><item action="open:">Open</item></menu><row menu="row"/><row menu="rows"/></column>

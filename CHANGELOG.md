@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## 0.14.4 (unreleased)
 
+- **Fixed (aimanager-chat):** each look for a link in a label with inline markup (a click on the label, and every link's cursor rectangle each time the window resets them, as scrolling does) left about 10 KB behind for good: 17 MB after scrolling through a long chat. Nothing is kept now. Test draw-leaks.
 - **Added (aimanager-next):** `-tabArea:layoutForDrop:` on `TRTabAreaDelegate`: the app's say on a drop's layout, for places with a least size that move their neighbours or fold into one. Asked for the mark when the place under the pointer changes, and once more at the drop, whose answer is used. nil, or no method, changes nothing. Test tab-area N12.
 - **Added (aimanager-next):** `TRTabArea.outlinesFocusedGroup`: a line round the group in use, in the key window, in `--tr-tab-group-focus` (else the accent). And `-tabArea:didFocusGroup:`, sent when `focusedGroup` is another one. Off by default. Test tab-area N13.
 

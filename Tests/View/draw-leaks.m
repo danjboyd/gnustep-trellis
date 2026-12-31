@@ -4,11 +4,18 @@
    cells draw the same pixels without the leak (TRBoxView.m, TRLoader.m).
    Each control is redrawn many times; what's left is counted with
    GSDebugAllocation, and each is compared, pixel for pixel, with the
-   stock AppKit control drawn the same way. Prints DRAWLEAKS OK. */
+   stock AppKit control drawn the same way.
+   Links in a label: finding one under a point and its rectangle (a click,
+   and every reset of the cursor rects) leave nothing behind either
+   (aimanager-chat: 10 KB a call, 17 MB after scrolling a chat).
+   Prints DRAWLEAKS OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import <objc/runtime.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 static int gFail;
 static void Expect(const char *what, BOOL ok)
@@ -36,6 +43,36 @@ static int Leftover(NSView *v)
     }
   return most;
 }
+
+#if defined(__GLIBC__) && __GLIBC_PREREQ(2, 33)
+/* KB each call leaves allocated, after a few to warm up. */
+static double KBLeft(void (^call)(void))
+{
+  double used[2];
+  for (int k = 0; k < 2; k++)
+    {
+      for (int i = 0; i < (k ? 500 : 20); i++) @autoreleasepool { call(); }
+      struct mallinfo2 m = mallinfo2();
+      used[k] = (double)(m.uordblks + m.hblkhd);
+    }
+  return (used[1] - used[0]) / 1024 / 500;
+}
+
+static void LinkLeaks(void)
+{
+  TRRichLabel *l = [[TRRichLabel alloc] initWithFrame: NSMakeRect(0, 0, 300, 40)];
+  [l setTrellisRuns: @[ @{ @"text": @"see " }, @{ @"text": @"the page", @"link": @YES, @"href": @"https://example.com" } ]];
+  NSRect link = [l rectForLinkAtRun: 1];
+  NSPoint on = NSMakePoint(NSMidX(link), NSMidY(link));
+  Expect("a label's link has a rectangle, and is found in its middle", !NSIsEmptyRect(link) && [l linkIndexAtPoint: on] != NSNotFound);
+  double rect = KBLeft(^{ [l rectForLinkAtRun: 1]; }), hit = KBLeft(^{ [l linkIndexAtPoint: on]; });
+  printf("     links: %.2f KB left by each rectangle, %.2f KB by each hit test\n", rect, hit);
+  Expect("a link's rectangle leaves nothing behind", rect < 0.5);
+  Expect("...nor does finding the link under a point", hit < 0.5);
+}
+#else
+static void LinkLeaks(void) { printf("     links: not checked (needs glibc 2.33's mallinfo2)\n"); }
+#endif
 
 static NSData *Pixels(NSView *v)
 {
@@ -144,6 +181,8 @@ int main(void)
       NSControl *find = (NSControl *)[TRLoader viewWithIdentifier: @"find" inView: root];
       NSControl *tabs = (NSControl *)[TRLoader viewWithIdentifier: @"tabs" inView: root];
       NSControl *narrow = (NSControl *)[TRLoader viewWithIdentifier: @"narrow" inView: root];
+
+      LinkLeaks();
 
       GSDebugAllocationActive(YES);
       int n;

@@ -37,6 +37,8 @@ NSString *const TRMarkupErrorKindKey = @"kind";
   NSMutableDictionary *_cascades; /* a parsed element's declarations for its copies, by their style key, */
   NSDictionary *_cascadeTokens;   /* ...under these built-in tokens */
   NSArray *_live;               /* with <if>/<each> in it: the elements of the views its box has now */
+  BOOL _classSet;               /* its class= was changed after parsing, from: */
+  NSString *_classWritten;      /* ...nil if it had none */
   TRMarkupElement *_shared;     /* one view's own copy of a template's element: the shared one */
 }
 @end
@@ -345,6 +347,7 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
 }
 - (void)tr_setClassAttribute:(NSString *)value
 {
+  if (!_classSet) { _classSet = YES; _classWritten = _attributes[@"class"]; }
   if (value) _attributes[@"class"] = [value copy];
   else [_attributes removeObjectForKey: @"class"];
   if (value && ![_attributeOrder containsObject: @"class"]) [_attributeOrder addObject: @"class"];
@@ -372,6 +375,8 @@ static BOOL TRMatchFrom(NSArray *compounds, NSInteger idx, TRMarkupElement *e)
   NSMapTable *_customCache;        /* element -> resolved custom properties */
   NSMapTable *_boundProperties;    /* element -> its bind-var= values now (0.15) */
   NSUInteger _styleGeneration;     /* goes up when styles compiled from it are out of date */
+  BOOL _loaded;                    /* views were built from it */
+  TRMarkupDocument *_loadedFrom;   /* a later load's copy: the one the app has */
   int _hasRegions;                 /* 1 no, 2 yes, 0 not looked yet */
   NSDictionary *_customCacheTokens;   /* ...made under these built-in tokens */
   NSString *_cascadeKey;           /* a copy: its values in the attributes styles read (nil: not shared) */
@@ -1798,11 +1803,65 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
   return c;
 }
 
+/* An element and its content as parsed: without the classes and live
+   children its views have put on it since. */
+static TRMarkupElement *TRElementAsWritten(TRMarkupElement *e, TRMarkupElement *parent)
+{
+  TRMarkupElement *c = [TRMarkupElement new];
+  c->_name = e->_name;
+  c->_source = e->_source;
+  for (NSString *a in e->_attributeOrder)
+    {
+      NSString *v = e->_classSet && [a isEqualToString: @"class"] ? e->_classWritten : e->_attributes[a];
+      if (v == nil) continue;
+      c->_attributes[a] = v;
+      [c->_attributeOrder addObject: a];
+    }
+  c->_parent = parent;
+  c->_line = e->_line;
+  c->_column = e->_column;
+  [c->_text setString: e->_text];
+  for (id x in e->_content)
+    {
+      id k = [x isKindOfClass: [TRMarkupElement class]] ? TRElementAsWritten(x, c) : x;
+      if (k != x) [c->_children addObject: k];
+      [c->_content addObject: k];
+    }
+  return c;
+}
+
+- (TRMarkupDocument *)tr_loadedFrom { return _loadedFrom; }
+- (TRMarkupDocument *)tr_documentForLoad
+{
+  if (!_loaded) { _loaded = YES; return self; }
+  TRMarkupDocument *d = [self tr_copySharingRules];
+  d->_cascadeKey = _cascadeKey;
+  d->_loaded = YES;
+  d->_loadedFrom = self;
+  if (_root) d->_root = TRElementAsWritten(_root, nil);
+  for (NSString *k in _templates) d->_templates[k] = TRElementAsWritten(_templates[k], nil);
+  return d;
+}
+
 - (TRMarkupDocument *)tr_copySubstituting:(NSString *(^)(NSString *))fn validate:(BOOL)validate
                                  cascadeKey:(NSString *)cascadeKey error:(NSError **)error
 {
-  TRMarkupDocument *d = [[TRMarkupDocument alloc] init];
+  TRMarkupDocument *d = [self tr_copySharingRules];
   d->_cascadeKey = [cascadeKey copy];
+  if (_root) d->_root = TRCopyElement(_root, nil, fn);
+  for (NSString *k in _templates) d->_templates[k] = TRCopyElement(_templates[k], nil, fn);
+  if (validate && ![d validateStyles])
+    {
+      if (error) *error = d->_error;
+      return nil;
+    }
+  return d;
+}
+
+/* One with this one's rules and no elements yet. */
+- (TRMarkupDocument *)tr_copySharingRules
+{
+  TRMarkupDocument *d = [[TRMarkupDocument alloc] init];
   d->_name = _name;
   d->_src = _src;
   d->_len = d->_pos = _len;
@@ -1818,14 +1877,7 @@ static TRMarkupElement *TRCopyElement(TRMarkupElement *e, TRMarkupElement *paren
       d->_rulesAnywhere = _rulesAnywhere;
       d->_indexedRuleCount = _indexedRuleCount;
     }
-  if (_root) d->_root = TRCopyElement(_root, nil, fn);
   d->_templates = [NSMutableDictionary dictionary];
-  for (NSString *k in _templates) d->_templates[k] = TRCopyElement(_templates[k], nil, fn);
-  if (validate && ![d validateStyles])
-    {
-      if (error) *error = d->_error;
-      return nil;
-    }
   return d;
 }
 

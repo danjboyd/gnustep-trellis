@@ -496,7 +496,7 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
       NSRect f = [g frame];
       if (!NSPointInRect(p, f)) continue;
       /* A group with its strip hidden has no strip to drop on: only its
-         edges take a tab. */
+         edges take a tab, not its middle. */
       NSRect strip = NSMakeRect(NSMinX(f), NSMinY(f), NSWidth(f), [g stripHeight]);
       if (NSPointInRect(p, strip))
         {
@@ -521,7 +521,18 @@ static const CGFloat kTRGrip = 6;         /* the divider's grab area */
       CGFloat d[4] = { fx, 1 - fx, fy, 1 - fy };   /* min x, max x, top, bottom */
       int k = 0;
       for (int j = 1; j < 4; j++) if (d[j] < d[k]) k = j;
-      if (d[k] > 0.25) return NO;
+      if (d[k] > 0.25)
+        {
+          /* The middle: a tab here, as on the strip, and the mark says so
+             over the whole group. */
+          if (NSHeight(strip) <= 0 || [[g tabIdentifiers] containsObject: ident]) return NO;
+          NSString *anyTab = g.selectedIdentifier ?: [[g tabIdentifiers] firstObject];
+          if (anyTab && ![self tr_mayMove: ident toGroupOfTab: anyTab]) return NO;
+          if (outGroup) *outGroup = g;
+          if (outEdge) *outEdge = (NSRectEdge)-1;
+          if (outRect) *outRect = f;
+          return YES;
+        }
       edge = k == 0 ? NSMinXEdge : k == 1 ? NSMaxXEdge : k == 2 ? NSMinYEdge : NSMaxYEdge;
       if (g == [self groupForTabWithIdentifier: ident] && [[g tabIdentifiers] count] < 2) return NO;
       if (![self tr_mayMove: ident toGroupOfTab: nil]) return NO;

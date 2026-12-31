@@ -5,7 +5,8 @@
    nested splits: a group can be split to the left, right, top or bottom
    of itself, and a split can hold splits. Tabs move between groups by
    dragging a tab onto another group's strip or onto one of a group's
-   edges (which makes a new group there), or by keys. The area owns the
+   edges (which makes a new group there), to its strip or its middle (a
+   tab there), or by keys. The area owns the
    groups; the app owns each tab's view, as with TRTabView, and every view
    stays alive (a chat's draft, selection and scroll) through moves and
    splits.
@@ -29,7 +30,8 @@
    - Divider positions are fractions, kept in the saved layout; a dragged
      divider stops at minimumGroupSize.
    - While a tab is dragged, the area marks exactly where it would land:
-     the new group's frame for an edge, the insertion point on a strip.
+     the new group's frame for an edge, the insertion point on a strip,
+     the whole group for its middle.
 
    Saved layout: layoutState is a property list,
      { "version": 1, "root": NODE, "focused": identifier,
@@ -140,7 +142,7 @@ NS_ASSUME_NONNULL_BEGIN
    row), p in window coordinates. identifier is what would be added (or
    moved, if the area has it), for the may-move check. Shows the same mark
    a tab's drag shows; YES if a drop there would be taken. A group whose
-   strip is hidden takes a drop on its edges only. */
+   strip is hidden takes a drop on its edges only, not in its middle. */
 - (BOOL)showDropOfIdentifier:(NSString *)identifier atWindowPoint:(NSPoint)p;
 /* Takes the mark away (the drag was cancelled, or left the area). */
 - (void)hideDrop;

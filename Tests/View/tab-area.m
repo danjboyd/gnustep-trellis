@@ -23,7 +23,8 @@
       out, zoomed and not, with one frame change and no re-add while zoomed
       (all since 0.14.2); N9 a sole tab drags to another group, will
       before a reorder and a strip close, double click, menu, didSelect,
-      middle click, tooltips, tintText and count colours, a tint fallback; N10 the theme tab hook,
+      middle click, tooltips, tintText and count colours, a tint fallback; N11 the middle of a
+      group takes a tab as its strip does; N10 the theme tab hook,
       --tr-tab-strip-gap, --tr-state-NAME-text;
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
@@ -831,6 +832,82 @@ static void Extras(void)
     [TRRolePack registerPack: nil forTheme: themeName];
   }
 #endif
+
+  /* N11: the middle of a group takes a tab as its strip does, for a tab's
+     own drag and for a drop from outside. */
+  {
+    TRTabArea *m = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 500)];
+    [gW setContentView: m];
+    SevenDel *md = [SevenDel new];
+    m.delegate = md;
+    [m addTabWithIdentifier: @"m1" title: @"One" view: Chat(@"m1") closable: YES];
+    [m addTabWithIdentifier: @"m4" title: @"Four" view: Chat(@"m4") closable: YES inGroupOfTab: @"m1"];
+    [m addTabWithIdentifier: @"m2" title: @"Two" view: Chat(@"m2") closable: YES besideTab: @"m1" edge: NSMaxXEdge];
+    [m addTabWithIdentifier: @"m3" title: @"Three" view: Chat(@"m3") closable: YES inGroupOfTab: @"m2"];
+    [m addTabWithIdentifier: @"mt" title: @"Table" view: Chat(@"mt") closable: NO besideTab: @"m1" edge: NSMaxYEdge];
+    [m setStripHidden: YES forTabWithIdentifier: @"mt"];
+    [[m groupForTabWithIdentifier: @"m2"] selectTabWithIdentifier: @"m2"];
+    Pump();
+    TRTabView *g1 = [m groupForTabWithIdentifier: @"m1"], *g2 = [m groupForTabWithIdentifier: @"m2"], *gt = [m groupForTabWithIdentifier: @"mt"];
+    NSRect f2 = [g2 frame], ft = [gt frame];
+    NSPoint (^at)(NSRect, CGFloat, CGFloat) = ^NSPoint (NSRect f, CGFloat x, CGFloat y) {
+      return [m convertPoint: NSMakePoint(NSMinX(f) + NSWidth(f) * x, NSMinY(f) + NSHeight(f) * y) toView: nil];
+    };
+    printf("     N11 group %s, table %s\n", [NSStringFromRect(f2) UTF8String], [NSStringFromRect(ft) UTF8String]);
+
+    /* The mark, zone by zone. */
+    BOOL inMid = [m showDropOfIdentifier: @"new" atWindowPoint: at(f2, 0.5, 0.55)];
+    NSRect kMid = [m tr_dropMarkFrame];
+    NSView *under = [m hitTest: [[m superview] convertPoint: at(f2, 0.5, 0.55) fromView: nil]];
+    BOOL markTakes = [NSStringFromClass([under class]) isEqual: @"TRTabAreaMark"];
+    BOOL inRight = [m showDropOfIdentifier: @"new" atWindowPoint: at(f2, 0.9, 0.55)];
+    NSRect kRight = [m tr_dropMarkFrame];
+    BOOL inStrip = [m showDropOfIdentifier: @"new" atWindowPoint: [m convertPoint: NSMakePoint(NSMaxX(f2) - 6, NSMinY(f2) + g2.stripHeight / 2) toView: nil]];
+    NSRect kStrip = [m tr_dropMarkFrame];
+    BOOL inTable = [m showDropOfIdentifier: @"new" atWindowPoint: at(ft, 0.5, 0.5)];
+    NSRect kTable = [m tr_dropMarkFrame];
+    BOOL tableEdge = [m showDropOfIdentifier: @"new" atWindowPoint: at(ft, 0.9, 0.5)];
+    [m hideDrop];
+    printf("     N11 marks: middle %s, right %s, strip %s, table's middle %s\n", [NSStringFromRect(kMid) UTF8String],
+           [NSStringFromRect(kRight) UTF8String], [NSStringFromRect(kStrip) UTF8String], [NSStringFromRect(kTable) UTF8String]);
+    Expect("N11: in the middle the mark covers the whole group and takes no events", inMid && NSEqualRects(kMid, f2) && under != nil && !markTakes);
+    Expect("N11: the outer quarter is still a new group's half", inRight && NSWidth(kRight) < NSWidth(f2) * 0.51 && fabs(NSMaxX(kRight) - NSMaxX(f2)) < 1);
+    Expect("N11: the strip is still the insertion bar, to its end", inStrip && NSWidth(kStrip) <= 4 && NSWidth(kStrip) > 0);
+    Expect("N11: a group with its strip hidden takes nothing in its middle, only on its edges", !inTable && NSIsEmptyRect(kTable) && tableEdge);
+
+    /* From outside. */
+    NSUInteger groups = [[m groups] count];
+    md.will = md.did = 0;
+    BOOL dropped = [m dropTabWithIdentifier: @"m5" title: @"Five" view: Chat(@"m5") closable: YES atWindowPoint: at(f2, 0.5, 0.55)];
+    Pump();
+    Expect("N11: a drop from outside in the middle is a tab there, last and selected; one will, one did",
+           dropped && [m groupForTabWithIdentifier: @"m5"] == g2 && [[[g2 tabIdentifiers] lastObject] isEqual: @"m5"]
+           && [g2.selectedIdentifier isEqual: @"m5"] && [[m groups] count] == groups && md.will == 1 && md.did == 1);
+
+    /* A tab's own drag, by events. */
+    void (^drag)(TRTabView *, NSString *, NSPoint) = ^(TRTabView *g, NSString *i, NSPoint to) {
+      NSView *st = [g tabStrip];
+      NSRect r = [st convertRect: [g rectForTabWithIdentifier: i] fromView: g];
+      NSPoint from = [st convertPoint: NSMakePoint(NSMidX(r), NSMidY(r)) toView: nil];
+      [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, NSMakePoint(from.x + 20, from.y - 30)) atStart: NO];
+      [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, to) atStart: NO];
+      [NSApp postEvent: Mouse(NSEventTypeLeftMouseUp, to) atStart: NO];
+      [st mouseDown: Mouse(NSEventTypeLeftMouseDown, from)];
+      Pump();
+    };
+    md.will = md.did = 0;
+    drag(g1, @"m4", at(f2, 0.5, 0.55));
+    Expect("N11: a tab dragged to another group's middle goes there, last and selected; one will, one did",
+           [m groupForTabWithIdentifier: @"m4"] == g2 && [[[g2 tabIdentifiers] lastObject] isEqual: @"m4"]
+           && [g2.selectedIdentifier isEqual: @"m4"] && md.will == 1 && md.did == 1 && NSIsEmptyRect([m tr_dropMarkFrame]));
+    NSArray *order = [[g2 tabIdentifiers] copy];
+    md.will = md.did = 0;
+    drag(g2, @"m2", at(f2, 0.5, 0.55));
+    Expect("N11: let go in its own group's middle, nothing moves: no will, no did",
+           [[g2 tabIdentifiers] isEqual: order] && [[m groups] count] == groups && md.will == 0 && md.did == 0
+           && NSIsEmptyRect([m tr_dropMarkFrame]));
+    [m removeFromSuperview];
+  }
 
   /* N6: the pack's --tr-tab-* tokens: height and the selected fill. */
   {

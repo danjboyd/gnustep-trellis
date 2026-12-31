@@ -51,6 +51,7 @@ typedef struct {
   TRCacheEntry _cache[TR_CACHE_SIZE];
   int _cacheCount, _cacheNext;
   BOOL _hasPerformEntry;
+  uint32_t _changes;              /* a root: TRNodeChangeCount() */
   TRCacheEntry _performEntry;
 
   /* What the last layout of this tree changed (subtreeUnchangedInLastLayout):
@@ -165,6 +166,9 @@ TR_EXTERN NSUInteger TRNodeTreeStamp(TRNode *node);
    width, height, min and max say: a split pane, whose size the split
    decides from those properties (TRSplitView). */
 TR_EXTERN void TRNodeSetFillsAvailable(TRNode *node, BOOL fills);
+/* How often something in a root's tree was marked dirty: the same number
+   means the same content, also after a layout has cleared isDirty. */
+TR_EXTERN uint32_t TRNodeChangeCount(TRNode *root);
 TR_EXTERN BOOL TRNodeSubtreeUnchangedSinceStamp(TRNode *node, NSUInteger stamp);
 void TRBeginLayoutStamp(void);
 TRFloat TRComputeBaseline(TRNode *node);

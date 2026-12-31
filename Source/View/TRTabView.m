@@ -77,6 +77,8 @@
 - (void)tr_notifyWillMoveIdentifier:(NSString *)identifier;
 - (void)tr_notifyMoveEndedUnmoved:(NSString *)identifier;
 - (nullable id)tr_dropTarget;
+/* An area's rounded group (TRTabArea.m): 0 for none. */
+- (void)tr_setCornerRadius:(CGFloat)radius;
 - (void)tr_doubleClicked:(NSString *)identifier;
 - (nullable NSMenu *)tr_menuForIdentifier:(NSString *)identifier;
 @end
@@ -209,6 +211,46 @@ static CGFloat TRTabExtrasWidth(TRTabItem *it)
   if ([a.trailingIcon length]) w += 16 + 6;
   return w;
 }
+
+/* The area's say on a rounded group's focus line: its colour, or nil. */
+@interface NSObject (TRTabGroupFrameArea)
+- (nullable NSColor *)tr_ringColourForGroup:(TRTabView *)g width:(CGFloat *)width;
+@end
+
+/* Rounds a group's corners: over its other subviews, taking no clicks, it
+   paints what lies outside the rounded path in the colour behind, and the
+   line along the path. TRTabView draws it again after anything under it. */
+@interface TRTabGroupFrame : NSView
+@property (nonatomic) CGFloat radius;
+@end
+@implementation TRTabGroupFrame
+- (NSView *)hitTest:(NSPoint)p { (void)p; return nil; }
+- (BOOL)isOpaque { return NO; }
+- (void)drawRect:(NSRect)dirty
+{
+  (void)dirty;
+  NSRect b = [self bounds];
+  NSBezierPath *out = [NSBezierPath bezierPathWithRect: b];
+  [out appendBezierPath: [NSBezierPath bezierPathWithRoundedRect: b xRadius: _radius yRadius: _radius]];
+  [out setWindingRule: NSEvenOddWindingRule];
+  [TRTabToken2(@"--tr-tab-group-behind", @"--tr-window", [NSColor windowBackgroundColor]) set];
+  [out fill];
+  NSBezierPath *line = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(b, 0.5, 0.5) xRadius: _radius - 0.5 yRadius: _radius - 0.5];
+  [line setLineWidth: 1];
+  [TRTabToken(@"--tr-border", [NSColor gridColor]) set];
+  [line stroke];
+  /* The part of the focus line that bends inside the group's square. */
+  TRTabView *g = (TRTabView *)[self superview];
+  id area = [g tr_dropTarget];
+  CGFloat w = 0;
+  NSColor *ring = [area respondsToSelector: @selector(tr_ringColourForGroup:width:)] ? [area tr_ringColourForGroup: g width: &w] : nil;
+  if (ring == nil) return;
+  NSBezierPath *r = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(b, -w / 2, -w / 2) xRadius: _radius + w / 2 yRadius: _radius + w / 2];
+  [r setLineWidth: w];
+  [ring set];
+  [r stroke];
+}
+@end
 
 static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont systemFontSize]]; }
 
@@ -696,6 +738,7 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   TRTabStripView *_strip;
   NSView *_content;
   NSRect _addFrame, _overflowFrame;   /* strip coordinates */
+  TRTabGroupFrame *_corners;           /* an area's rounded group, else nil */
   __weak id _dropTarget;               /* a TRTabArea (TRTabArea.m) */
 }
 
@@ -731,6 +774,59 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
   [self tr_layout];
   return self;
 }
+
+- (void)dealloc { if (_corners) [[NSNotificationCenter defaultCenter] removeObserver: self]; }
+
+- (void)tr_setCornerRadius:(CGFloat)radius
+{
+  if (radius <= 0 && _corners == nil) return;
+  NSNotificationCenter *c = [NSNotificationCenter defaultCenter];
+  if (radius <= 0)
+    {
+      [c removeObserver: self name: NSViewBoundsDidChangeNotification object: nil];
+      [_corners removeFromSuperview];
+      _corners = nil;
+      [self setNeedsDisplay: YES];
+      return;
+    }
+  if (_corners == nil)
+    {
+      _corners = [[TRTabGroupFrame alloc] initWithFrame: [self bounds]];
+      [_corners setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
+      [c addObserver: self selector: @selector(tr_scrolled:) name: NSViewBoundsDidChangeNotification object: nil];
+    }
+  if ([[self subviews] lastObject] != _corners) [self addSubview: _corners positioned: NSWindowAbove relativeTo: nil];
+  if (!NSEqualRects([_corners frame], [self bounds])) [_corners setFrame: [self bounds]];
+  if (_corners.radius != radius) { _corners.radius = radius; [_corners setNeedsDisplay: YES]; }
+}
+
+/* A clip view moves its pixels when it scrolls, and a corner's with them:
+   the columns the corners stand in are drawn anew. */
+- (void)tr_scrolled:(NSNotification *)n
+{
+  NSView *clip = [n object];
+  if (_corners == nil || ![clip isKindOfClass: [NSClipView class]] || ![clip isDescendantOf: _content]) return;
+  NSRect b = [self bounds], v = [clip convertRect: [clip bounds] toView: self];
+  CGFloat r = ceil(_corners.radius);
+  NSRect side[2] = { NSMakeRect(0, 0, r, NSHeight(b)), NSMakeRect(NSWidth(b) - r, 0, r, NSHeight(b)) };
+  for (int i = 0; i < 2; i++)
+    {
+      NSRect s = NSIntersectionRect(side[i], v);
+      if (NSIsEmptyRect(s) || (NSMinY(s) >= r && NSMaxY(s) <= NSHeight(b) - r)) continue;   /* clear of the corners */
+      [clip setNeedsDisplayInRect: [clip convertRect: s fromView: self]];
+    }
+}
+
+#ifdef GNUSTEP
+/* On GNUstep a view that draws alone draws over a sibling that lies on it:
+   after what's under them, the corners once more. */
+- (void)displayIfNeededInRectIgnoringOpacity:(NSRect)r
+{
+  BOOL draws = _corners != nil && [self needsDisplay];
+  [super displayIfNeededInRectIgnoringOpacity: r];
+  if (draws) [_corners displayRectIgnoringOpacity: [_corners bounds]];
+}
+#endif
 
 - (BOOL)isFlipped { return YES; }
 - (NSView *)tabStrip { return _strip; }
@@ -1325,6 +1421,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
     }
   [_strip tr_resetToolTips];
   [_strip setNeedsDisplay: YES];
+  if (_corners && !NSEqualRects([_corners frame], b)) [_corners setFrame: b];
   _inLayout = NO;
 }
 

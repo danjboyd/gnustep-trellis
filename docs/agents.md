@@ -500,6 +500,40 @@ font has one (nothing otherwise); in runs it slants if there is none.
     wide as content sized by it has no answer. Trellis then stops after 8
     passes, keeps those sizes and logs the container's name once (lint:
     `container-units`, for one in a row with no width or flex).
+- **By another element: anchor positioning** (since 0.17), for a badge, a
+  callout or a menu inside the window:
+
+  ```css
+  .save  { anchor-name: --save; }
+  .saved { position: absolute; position-anchor: --save;
+           position-area: bottom span-right; margin-top: 4px;
+           position-try-fallbacks: flip-block; }
+  .dot   { position: absolute; top: calc(anchor(--save top) - 4px); left: calc(anchor(--save right) - 6px); }
+  .list  { position: absolute; position-anchor: --field; position-area: bottom; width: anchor-size(width); }
+  ```
+
+  - `position-area`: one or two of `top`, `bottom`, `left`, `right`,
+    `center`, `span-` and one of the sides, and `span-all`; `start` and
+    `end`, `inline-` and `block-` too. `bottom` is under the anchor and
+    centred on it; `bottom span-right` is under it with the left edges
+    together. `margin` is the gap; `align-self` and `justify-self` move it
+    within the area.
+  - `anchor(side)` in `top`, `right`, `bottom` and `left`, and
+    `anchor-size(width)` in the sizes, with a name before the side for
+    another anchor and a fallback after a comma. Both work in `calc()`.
+  - `position-try-fallbacks`: `flip-block`, `flip-inline`, both, or another
+    `position-area`, in a list. The first with room is taken, or else the
+    element's own.
+  - **Put it last in the box it may cover,** mostly the root: "room" is in
+    the element's containing block, which is its **parent** here, and its
+    parent's view clips it. The anchor can be anywhere in the same layout,
+    in a component too, but not across the edge of a `<scroll>`. What has
+    to leave the window is a `<popover>`.
+  - Of two anchors with a name, the last counts, so one name for an
+    `<each>`'s rows only finds the last row.
+  - With the anchor hidden or gone, the element is placed by its own `top`,
+    `left` and so on, and that's logged once. Lint: `anchor-name`, for a
+    name nothing in the document has.
 - **Your look below the theme's (since 0.14):** `@layer defaults { ... }`
   holds rules that sit below the active theme's role pack: after
   Trellis's element defaults, before the pack's `kind=` declarations,

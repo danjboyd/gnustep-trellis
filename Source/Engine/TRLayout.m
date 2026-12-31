@@ -692,14 +692,14 @@ static void TRStaticPosition(const TRStyleStorage *ps, TRDirection pdir, TRFloat
    coordinates: the parent's own, or a positioned ancestor's further up.
    Insets and percentages use the containing block; auto insets use the
    static position in the parent. */
-static void TRLayoutAbsChild(TRNode *c, TRDirection cbDir, TRFloat cbX, TRFloat cbY, TRFloat cbW, TRFloat cbH,
+void TRLayoutAbsChild(TRNode *c, TRDirection cbDir, TRFloat cbX, TRFloat cbY, TRFloat cbW, TRFloat cbH,
                              const TRStyleStorage *ps, TRDirection pdir, TRFloat pW, TRFloat pH,
-                             const TRFloat ppad[4], const TRFloat pborder[4])
+                             const TRFloat *ppad, const TRFloat *pborder, const TRStyleStorage *own)
 {
   TRStyleStorage kwBuf;
   /* Size keywords use the inset-modified containing block: the
      containing block less the insets that aren't auto. */
-  const TRStyleStorage *raw = TRChildStyle(c, pdir);
+  const TRStyleStorage *raw = own ?: TRChildStyle(c, pdir);
   TRFloat kwW = cbW, kwH = cbH;
   if (!isnan(kwW))
     kwW = TRMax(0, kwW - TRDefault(TRResolve(raw->inset[TREdgeLeft], cbW), 0)
@@ -727,6 +727,7 @@ static void TRLayoutAbsChild(TRNode *c, TRDirection cbDir, TRFloat cbX, TRFloat 
       if (isnan(w) && !isnan(h)) w = h * ar;
       else if (isnan(h) && !isnan(w)) h = w / ar;
     }
+  const BOOL autoH = isnan(h);
   if (isnan(w) || isnan(h))
     {
       TRFloat availW = cbW - TRDefault(L, 0) - TRDefault(R, 0) - m[TREdgeLeft] - m[TREdgeRight];
@@ -737,14 +738,18 @@ static void TRLayoutAbsChild(TRNode *c, TRDirection cbDir, TRFloat cbX, TRFloat 
       if (isnan(w)) w = sz.width;
       if (isnan(h)) h = sz.height;
     }
+  const TRFloat measured = w;
   w = TRMax(TRClamp(w, TRBoxSize(cs, cs->minWidth, cbW, cpbW), TRBoxSize(cs, cs->maxWidth, cbW, cpbW)), cpbW);
+  /* The child's own style doesn't have limits by its anchor in it. */
+  if (own && w != measured && autoH)
+    h = TRLayoutNode(c, w, TRUndefined, TRMeasureModeExactly, TRMeasureModeUndefined, cbW, cbH, NO, pdir).height;
   h = TRMax(TRClamp(h, TRBoxSize(cs, cs->minHeight, cbH, cpbH), TRBoxSize(cs, cs->maxHeight, cbH, cpbH)), cpbH);
   TRLayoutNode(c, w, h, TRMeasureModeExactly, TRMeasureModeExactly, cbW, cbH, YES, pdir);
 
   TRFloat x, y;
   BOOL needX = isnan(L) && isnan(R), needY = isnan(T) && isnan(B);
   TRFloat staticX = 0, staticY = 0;
-  if (needX || needY)
+  if ((needX || needY) && own == NULL)
     TRStaticPosition(ps, pdir, pW, pH, ppad, pborder, cs,
                      w + m[TREdgeLeft] + m[TREdgeRight], h + m[TREdgeTop] + m[TREdgeBottom], m,
                      &staticX, &staticY);
@@ -759,6 +764,7 @@ static void TRLayoutAbsChild(TRNode *c, TRDirection cbDir, TRFloat cbX, TRFloat 
   c->_rawFrame = TRRectMake(x, y, w, h);
   for (int k = 0; k < 4; k++) c->_lmargin[k] = m[k];
   c->_lineIndex = -1;
+  if (own == NULL) TRNoteAnchored(c, cbDir, cbX, cbY, cbW, cbH, pdir);
 }
 
 /* Abspos boxes inside static descendants (any depth, through static
@@ -779,7 +785,7 @@ void TRLayoutStaticDescendants(TRNode *cur, TRDirection cbDir, TRFloat ox, TRFlo
             TRFloat ax = cbX, ay = cbY, aw = cbW, ah = cbH;
             if (area) area(a, &ax, &ay, &aw, &ah);
             TRLayoutAbsChild(a, cbDir, ax - sx, ay - sy, aw, ah, ss, sc->_ldir,
-                             sc->_rawFrame.width, sc->_rawFrame.height, sc->_lpad, sc->_lborder);
+                             sc->_rawFrame.width, sc->_rawFrame.height, sc->_lpad, sc->_lborder, NULL);
           }
       TRLayoutStaticDescendants(sc, cbDir, sx, sy, cbX, cbY, cbW, cbH, area);
     }
@@ -795,7 +801,7 @@ static void TRLayoutAbsDescendants(TRNode *node, const TRStyleStorage *s, TRDire
   TRFloat cbH = H - border[TREdgeTop] - border[TREdgeBottom];
   for (TRNode *c in TRLayoutChildren(node))
     if (!TRNodeIsNone(c) && c->_style->_s.position == TRPositionAbsolute)
-      TRLayoutAbsChild(c, dir, cbX, cbY, cbW, cbH, s, dir, W, H, pad, border);
+      TRLayoutAbsChild(c, dir, cbX, cbY, cbW, cbH, s, dir, W, H, pad, border, NULL);
   TRLayoutStaticDescendants(node, dir, 0, 0, cbX, cbY, cbW, cbH, nil);
 }
 

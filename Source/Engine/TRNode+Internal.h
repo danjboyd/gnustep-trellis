@@ -45,6 +45,9 @@ typedef struct {
   TRDirection _ldir;
   TRSize _contentSize;
   id _subgrid;                    /* a grid's tracks for this subgrid in it (TRGrid.m) */
+  id _anchorBox;                  /* where an anchored box's layout put it (TRAnchor.m) */
+  BOOL _anchorsBelow;             /* it or something in it has had one */
+  BOOL _anchorWaits;              /* not placed by its anchor yet, this pass */
   BOOL _hasSubgrids;              /* a grid that gave some out */
   NSInteger _lineIndex;
 
@@ -162,6 +165,20 @@ TRSize TRLayoutNode(TRNode *node, TRFloat aw, TRFloat ah,
    the root (and once in the log) that they hadn't settled. */
 BOOL TRApplyContainerQueries(TRNode *root, BOOL last);
 void TRRestartContainerUnits(TRNode *root);
+
+/* Lays out and places an abspos child in its containing block. With a
+   style of its own (TRAnchor.m) it needs nothing of the parent, and a
+   side with no inset is left for the caller. */
+void TRLayoutAbsChild(TRNode *c, TRDirection cbDir, TRFloat cbX, TRFloat cbY, TRFloat cbW, TRFloat cbH,
+                      const TRStyleStorage *_Nullable ps, TRDirection pdir, TRFloat pW, TRFloat pH,
+                      const TRFloat *_Nullable ppad, const TRFloat *_Nullable pborder,
+                      const TRStyleStorage *_Nullable own);
+/* An abspos child was placed: kept if it goes by an anchor... */
+void TRNoteAnchored(TRNode *c, TRDirection cbDir, TRFloat cbX, TRFloat cbY, TRFloat cbW, TRFloat cbH, TRDirection pdir);
+/* Once n has a new parent: that has what n has. */
+void TRAnchorsMoved(TRNode *n);
+/* ...which this does for all of a tree, after a layout pass. */
+void TRPlaceAnchored(TRNode *root);
 
 void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale);
 /* The stamp of the layout running on this thread (one tree per thread). */

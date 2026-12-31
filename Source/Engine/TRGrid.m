@@ -2168,6 +2168,7 @@ static TRSize TRGridRun(TRNode *node, const TRStyleStorage *s, const TRFloat pad
           else y = !isnan(T) ? cbY + T + mT : (!isnan(B) ? cbY + cbH - B - mB - h : cbY + mT);
           c->_rawFrame = TRRectMake(x, y, w, h);
           c->_lineIndex = -1;
+          TRNoteAnchored(c, dir, cbX, cbY, cbW, cbH, dir);
         }
       /* Abspos boxes in static descendants: the grid's padding box. */
       if (s->position != TRPositionStatic || node->_isLayoutRoot)

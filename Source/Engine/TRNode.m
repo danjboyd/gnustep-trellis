@@ -133,6 +133,7 @@
   if (old != nil) [old removeChild: child];
   [_children insertObject: child atIndex: index];
   child->_parent = self;
+  TRAnchorsMoved(child);
   [self markDirty];
 }
 
@@ -202,6 +203,7 @@ static void TRClearDirty(TRNode *n)
   for (int pass = 0; pass < TRMaxPasses; pass++)
     {
       [self _layoutOnceWithAvailableSize: available direction: direction];
+      TRPlaceAnchored(self);
       if (!TRApplyContainerQueries(self, pass == TRMaxPasses - 1)) break;
     }
   TRRoundTree(self, 0, 0, _pixelScale);

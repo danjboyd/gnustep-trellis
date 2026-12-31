@@ -569,6 +569,19 @@ static BOOL TRParseLength(NSString *tok, TRValue *out, BOOL allowAuto, BOOL allo
   return YES;
 }
 
+BOOL TRLengthNow(NSString *text, TRFloat whole, TRFloat *out)
+{
+  /* Not kept: its px are another every time. */
+  __attribute__((objc_precise_lifetime)) TRMathSlots *mine = [TRMathSlots new];
+  __unsafe_unretained TRMathSlots *was = gTRMathSlots;
+  gTRMathSlots = mine;
+  TRValue v;
+  BOOL ok = TRParseLength([text stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]], &v, NO, NO);
+  gTRMathSlots = was;
+  if (ok) *out = v.unit == TRUnitPoint ? v.value : TRValueAt(v, whole);
+  return ok;
+}
+
 static BOOL TRValueFromObject(id obj, TRValue *out, BOOL allowAuto, BOOL allowNone)
 {
   if ([obj isKindOfClass: [NSNumber class]])
@@ -820,6 +833,7 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   c->_touched = _touched;   /* a copy of a set style isn't fresh */
   c->_written = [_written mutableCopy];
   c->_mathSlots = _mathSlots;
+  c->_anchor = _anchor;
   c->_cqWidth = _cqWidth;
   c->_cqHeight = _cqHeight;
   return c;
@@ -903,6 +917,7 @@ static NSCache *gTRFreshStyles;
   memcpy(_rtlEdges, o->_rtlEdges, sizeof _rtlEdges);
   _written = [o->_written mutableCopy];
   _mathSlots = o->_mathSlots;
+  _anchor = o->_anchor;
   if (_written && (_cqWidth != o->_cqWidth || _cqHeight != o->_cqHeight))
     [self tr_resolveForContainerWidth: _cqWidth height: _cqHeight];
 }
@@ -1104,7 +1119,8 @@ static NSString *TRWithoutContainerUnits(NSString *v, TRFloat w, TRFloat h)
       @"grid-template-areas", @"grid-auto-columns", @"grid-auto-rows", @"grid-auto-flow",
       @"grid-row", @"grid-column", @"grid-area", @"grid-row-start", @"grid-row-end",
       @"grid-column-start", @"grid-column-end", @"justify-items", @"justify-self",
-      @"place-items", @"place-self", nil];
+      @"place-items", @"place-self", @"anchor-name", @"position-anchor",
+      @"position-area", @"position-try-fallbacks", nil];
   });
   return [layout containsObject: p] || [p isEqualToString: @"transition"] || [p isEqualToString: @"animation"]
     || (([p hasPrefix: @"transition-"] || [p hasPrefix: @"animation-"]) && [TRVisualProperties() containsObject: p]);
@@ -1125,6 +1141,17 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
 
 - (BOOL)_set:(NSString *)p value:(id)obj string:(NSString *)v
 {
+  NSDictionary *anchor = _anchor;
+  int taken = TRSetAnchorDeclaration(p, v, &anchor);
+  _anchor = anchor;
+  switch (taken)
+    {
+      case 0: return NO;
+      case 1:
+        /* auto until its anchor is found. */
+        if (!TRHasAnchors(v)) return YES;
+        obj = v = [p hasPrefix: @"max-"] ? @"none" : [p hasPrefix: @"min-"] ? @"0" : @"auto";
+    }
   _otherSnapshot = nil;   /* every change to _other comes through here */
   int k;
   TRValue len;
@@ -1791,6 +1818,8 @@ static NSString *TRSelfAlignName(const TRKeyword *table, TRAlign a, BOOL isSelf)
     [out addObject: [NSString stringWithFormat: @"grid-column: %@ / %@", _gridColumnStart ?: @"auto", _gridColumnEnd ?: @"auto"]];
 #undef KW
 #undef LEN
+  for (NSString *k in [[_anchor allKeys] sortedArrayUsingSelector: @selector(compare:)])
+    [out addObject: [NSString stringWithFormat: @"%@: %@", k, _anchor[k]]];
   /* The all-sides shorthands first: read back, each clears its per-side
      (per-corner) longhands, which sort before it ("border-bottom-..."). */
   NSArray *firsts = @[ @"border-color", @"border-style", @"border-radius" ];

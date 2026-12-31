@@ -548,6 +548,48 @@ static void TRLintContainerUnits(TRMarkupDocument *doc, NSString *path)
     }
 }
 
+/* Anchor positioning (0.17): a name no anchor-name in the document says,
+   on an element or in a rule for a class that isn't on one yet. */
+static void TRLintAnchors(TRMarkupDocument *doc, NSString *path)
+{
+  NSRegularExpression *names = [NSRegularExpression regularExpressionWithPattern: @"--[\\w-]+" options: 0 error: NULL];
+  NSRegularExpression *by = [NSRegularExpression regularExpressionWithPattern: @"anchor(?:-size)?\\(\\s*(--[\\w-]+)" options: NSRegularExpressionCaseInsensitive error: NULL];
+  NSRegularExpression *rule = [NSRegularExpression regularExpressionWithPattern: @"anchor-name\\s*:\\s*([^;}\"']*)" options: NSRegularExpressionCaseInsensitive error: NULL];
+  NSMutableSet *there = [NSMutableSet set];
+  void (^add)(NSString *) = ^(NSString *v) {
+    for (NSTextCheckingResult *m in [names matchesInString: v options: 0 range: NSMakeRange(0, [v length])]) [there addObject: [v substringWithRange: [m range]]];
+  };
+  NSString *text = [NSString stringWithContentsOfFile: path encoding: NSUTF8StringEncoding error: NULL] ?: @"";
+  text = [text stringByReplacingOccurrencesOfString: @"(?s)<!--.*?-->|/\\*.*?\\*/" withString: @"" options: NSRegularExpressionSearch range: NSMakeRange(0, [text length])];
+  for (NSTextCheckingResult *m in [rule matchesInString: text options: 0 range: NSMakeRange(0, [text length])]) add([text substringWithRange: [m rangeAtIndex: 1]]);
+  /* One made at run time could be any. */
+  if ([text rangeOfString: @"anchor-name:\\s*[^;}\"']*(var\\(|\\{)" options: NSRegularExpressionSearch].location != NSNotFound) return;
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSString *v = TRLintDeclared(doc, e)[@"anchor-name"];
+      if (v) add(v);
+    }
+  for (TRMarkupElement *e in [doc allElements])
+    {
+      NSDictionary *own = TRLintDeclared(doc, e);
+      NSMutableSet *said = [NSMutableSet set];
+      for (NSString *p in [[own allKeys] sortedArrayUsingSelector: @selector(compare:)])
+        {
+          NSString *v = own[p];
+          NSMutableArray *used = [NSMutableArray array];
+          if ([p isEqualToString: @"position-anchor"] && [v hasPrefix: @"--"]) [used addObject: v];
+          for (NSTextCheckingResult *m in [by matchesInString: v options: 0 range: NSMakeRange(0, [v length])]) [used addObject: [v substringWithRange: [m rangeAtIndex: 1]]];
+          for (NSString *n in used)
+            {
+              if ([there containsObject: n] || [said containsObject: n]) continue;
+              [said addObject: n];
+              TRReport([NSString stringWithFormat: @"%@:%lu:%lu", path, (unsigned long)e.line, (unsigned long)e.column], @"warning", @"anchor-name",
+                [NSString stringWithFormat: @"<%@> %@: nothing in this document has anchor-name: %@", e.name, p, n]);
+            }
+        }
+    }
+}
+
 /* view-transition-name (0.16): one name for all the copies of a view. */
 static void TRLintTransitionNames(TRMarkupDocument *doc, NSString *path)
 {
@@ -930,6 +972,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
   TRLintAnimations(doc, path);
   TRLintTransitionNames(doc, path);
   TRLintContainerUnits(doc, path);
+  TRLintAnchors(doc, path);
   TRLintElements(doc, path);
   TRLintTemplateStructural(doc, path);
   TRLintStateBindings(doc, path);

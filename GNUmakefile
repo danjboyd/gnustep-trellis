@@ -33,6 +33,7 @@ libTrellisEngine_OBJC_FILES = \
 	Source/Engine/TRNode.m \
 	Source/Engine/TRLayout.m \
 	Source/Engine/TRContainerQuery.m \
+	Source/Engine/TRAnchor.m \
 	Source/Engine/TRLint.m \
 	Source/Engine/TRMarkup.m \
 	Source/Engine/TRGrid.m \
@@ -249,6 +250,10 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/subgrid.m \
 	  -o obj/subgrid -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/subgrid
+	@echo "== anchor positioning"
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/anchor.m \
+	  -o obj/anchor -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@LD_LIBRARY_PATH=./obj:$$LD_LIBRARY_PATH ./obj/anchor
 	@echo "== pixel-grid rounding stays inside the root's real bounds"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/round-within.m \
 	  -o obj/round-within -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
@@ -392,6 +397,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/named-motion.m -o obj/gui-tests/named-motion $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/motion-tokens.m -o obj/gui-tests/motion-tokens $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/container-units.m -o obj/gui-tests/container-units $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/anchor.m -o obj/gui-tests/anchor-view $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/layout-action.m -o obj/gui-tests/layout-action $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/swap.m -o obj/gui-tests/swap $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/telemetry.m -o obj/gui-tests/telemetry $(GUI_TEST_LIBS)
@@ -672,6 +678,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/container-units > obj/gui-tests/container-units.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/container-units.log; then echo "CQVIEW FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/container-units.log | grep -E "^FAIL|CQVIEW"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/anchor-view > obj/gui-tests/anchor-view.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/anchor-view.log; then echo "ANCHORVIEW FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/anchor-view.log | grep -E "^FAIL|ANCHORVIEW"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/layout-action > obj/gui-tests/layout-action.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/layout-action.log; then echo "LAYOUTACTION FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/layout-action.log | grep -E "^FAIL|LAYOUTACTION"; \

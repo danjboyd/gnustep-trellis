@@ -1,0 +1,2 @@
+<column><each items="rows" key="id"><row class="card"/></each><row class="one"/></column>
+<style>.card { view-transition-name: auto; } .one { view-transition-name: detail; }</style>

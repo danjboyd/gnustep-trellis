@@ -6,6 +6,7 @@
 */
 
 #import "TRMarkup.h"
+#import "TRElementSchema.h"
 
 TR_ASSUME_NONNULL_BEGIN
 
@@ -33,6 +34,17 @@ TR_ASSUME_NONNULL_BEGIN
 /* YES for an element copied from another (a role's body, a template's
    instance): its rules are its pack's, shared with the other copies. */
 - (BOOL)tr_isCopy;
+/* A <template>'s views share its elements, so a class set on one view
+   (0.14.2) goes on the view's own copy: the element alone, its parent and
+   children the shared ones, and tr_shared the element it copies. */
+- (BOOL)tr_isInTemplate;   /* or in an <each>, whose copies share too */
+/* Positional selectors (:first-child) in a box with <if> or <each> in it
+   (0.15) count the elements of the views it has now; nil: the markup's. */
+- (nullable NSArray<TRMarkupElement *> *)tr_liveChildren;
+- (void)tr_setLiveChildren:(nullable NSArray<TRMarkupElement *> *)elements;
+- (nullable TRMarkupElement *)tr_styleParent;   /* the parent, past <if> and <each> */
+- (TRMarkupElement *)tr_copyForOneView;
+- (nullable TRMarkupElement *)tr_shared;
 /* Replaces the class attribute (nil removes it). The caller then asks
    the document to forget what it worked out. */
 - (void)tr_setClassAttribute:(nullable NSString *)value;
@@ -42,6 +54,8 @@ TR_ASSUME_NONNULL_BEGIN
 /* The states its rules' :state(name) selectors name, as @[name, @line]
    in rule order (0.15; Trellis's own states left out): for the lint. */
 - (NSArray<NSArray *> *)tr_customStatesUsed;
+/* Its @keyframes: name -> @[ text (TRMotion.h), offset, @line ]. */
+- (NSDictionary<NSString *, NSArray *> *)tr_keyframes;
 /* Forget the custom properties worked out per element, after an
    element's classes changed. */
 - (void)tr_forgetCachedStyles;
@@ -50,6 +64,10 @@ TR_ASSUME_NONNULL_BEGIN
 - (void)tr_setBoundProperties:(nullable NSDictionary<NSString *, NSString *> *)values forElement:(TRMarkupElement *)element;
 - (nullable NSDictionary<NSString *, NSString *> *)tr_boundPropertiesForElement:(TRMarkupElement *)element;
 /* A style compiled for a template's copies holds for one generation. */
+- (BOOL)tr_hasRegions;           /* an <if> or <each> somewhere */
+- (BOOL)tr_hasPositionalRules;   /* :first-child and such */
+/* All of them at once (nil: none), giving back those there were. */
+- (nullable NSMapTable *)tr_swapBoundProperties:(nullable NSMapTable *)table;
 - (NSUInteger)tr_styleGeneration;
 - (void)tr_compiledStylesChanged;
 /* A rule for the element, or its style=, has a var(). */
@@ -57,6 +75,9 @@ TR_ASSUME_NONNULL_BEGIN
 /* Something in the document has var(name). */
 - (BOOL)tr_usesProperty:(NSString *)name;
 @end
+
+/* var()s replaced from these properties; nil when one is missing. */
+NSString *_Nullable TRValueWithProperties(NSString *value, NSDictionary<NSString *, NSString *> *properties);
 
 /* bind-class= and bind-state= (0.15): "name: key.path; other: !path" as
    @[name, path, @negate] in order, or nil and why it doesn't parse.
@@ -71,13 +92,30 @@ TR_EXTERN BOOL TRIsStateName(NSString *name);
 TR_EXTERN BOOL TRIsClassName(NSString *name);
 /* bind-enabled='s value: a key path, or "!path". */
 TR_EXTERN BOOL TRIsBindingPath(NSString *text);
-#define TR_BIND_CLASS_SHARED "bind-class= can't be used inside a <template> or a component: every copy shares " \
+#define TR_BIND_CLASS_SHARED "bind-class= can't be used inside a component: every use shares " \
   "the element's classes; use bind-state= and :state(name)"
 /* Why an element can't have the bind-value= it has, or nil if it can
    (0.15): the elements with a value, a plain key path, no bind= or
    format= beside it. */
 TR_EXTERN NSString * _Nullable TRBindValueProblem(TRMarkupElement *element);
 #define TR_BIND_VAR_SHARED "bind-var= can't be used inside a component; put it on the element around the component's use, or in a <template>"
+/* <if>, <else> or <each> (0.15), and what's wrong with one, or nil. */
+TR_EXTERN BOOL TRIsRegionName(NSString *name);
+TR_EXTERN NSString * _Nullable TRRegionProblem(TRMarkupElement *element);
+/* Components with <state>s (0.15), for lint ("state": true in the JSON). */
+@interface TRElementSchema (TRComponentStates)
+- (void)tr_setHasState:(NSString *)name;
+- (BOOL)tr_hasState:(NSString *)name;
+@end
+/* A prop's value from an attribute's text, or nil and why. */
+TR_EXTERN id _Nullable TRPropValueFromText(TRProp *prop, NSString *text, NSString *element, NSString *name, NSString * _Nullable * _Nullable why);
+/* A <component>'s <state>s (0.15) as @[name, TRProp, default text or
+   NSNull], or what's wrong with them (or with a <slot>), and where. */
+TR_EXTERN NSString * _Nullable TRComponentStates(TRMarkupElement *component, NSArray<NSArray *> * _Nullable * _Nullable states,
+                                                 TRMarkupElement * _Nullable * _Nonnull where);
+/* What a state starts as: its default's text (props put in), or nil for
+   its type's own (no, 0, "", the first value, an empty list). */
+TR_EXTERN id _Nullable TRStateInitialValue(TRProp *prop, NSString * _Nullable text, NSString *name, NSString * _Nullable * _Nullable why);
 /* The states Trellis sets itself: hover, pressed, focus-within, checked. */
 TR_EXTERN NSSet<NSString *> *TRReservedStates(void);
 

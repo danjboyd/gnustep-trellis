@@ -94,7 +94,12 @@ TR_MAIN_THREAD
    library's <style>, ids in it are not outlets, its actions go to the
    owner, and it may use other components. The use site's class= and
    style= add to the body root's own style. NO and an error (with the
-   line) for a definition that doesn't check. */
+   line) for a definition that doesn't check.
+
+   <state name="open" type="boolean" default="no"/> beside the <prop>s
+   (since 0.15) is a value each use has of its own: the body's bindings
+   read it by name and bind-value= writes it (+[TRLoader
+   stateOfComponent:] from code). */
 - (BOOL)registerComponentsFromString:(NSString *)source name:(NSString *)name error:(NSError **)error;
 - (BOOL)registerComponentsFromFile:(NSString *)path error:(NSError **)error;
 /* Formatters for format= (since 0.13). */

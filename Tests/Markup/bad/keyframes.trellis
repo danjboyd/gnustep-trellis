@@ -1,0 +1,3 @@
+<!-- expect: error [syntax] -->
+<column/>
+<style>@keyframes a { 120% { opacity: 0; } }</style>

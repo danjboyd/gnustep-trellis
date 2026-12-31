@@ -1,0 +1,5 @@
+<!-- expect: 4:21: error [component] a <slot> can't be inside an <if> or <each> -->
+<components><component name="list-row"><state name="open" type="boolean"/><row>
+<if test="open">
+<row>               <slot/></row>
+</if></row></component></components>

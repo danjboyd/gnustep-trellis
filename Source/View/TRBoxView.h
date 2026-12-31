@@ -157,6 +157,21 @@ TR_MAIN_THREAD
    motion: the system setting on Cocoa, the TRReduceMotion default or
    TRELLIS_REDUCE_MOTION=1 on GNUstep, or +setReducesMotionOverride:. */
 - (void)layoutTrellisAnimated;          /* this layout animates (if the style says) */
+/* Animates what `changes` changes, as if every view in this window said
+   `transition: all <timing>` for it (since 0.16): colours, opacity, radii
+   and places. timing is a time, a curve and a delay ("250ms ease-out"); it
+   raises for anything else. A view's own `transition` goes before it,
+   property by property, and `transition: none` keeps the view out.
+
+   Changes made before the call are taken up first, without this motion.
+   The block's own are laid out before the call returns. completion is
+   called later, once, from the run loop: YES when everything is there (at
+   once under reduced motion, or with nothing to move), NO when another
+   call or a layout that moves something cut it short, or nobody could see it any more. A call
+   inside `changes` is part of the outer one, with the outer's time.
+   docs/agents.md section 3. */
+- (void)animate:(NSString *)timing changes:(void (^)(void))changes
+     completion:(nullable void (^)(BOOL finished))completion;
 @property (nonatomic, readonly, getter=isAnimatingLayout) BOOL animatingLayout;
 @property (class, nonatomic, readonly) BOOL reducesMotion;
 /* Frame-budget scheduling (draft, Phase D). YES: a change that comes

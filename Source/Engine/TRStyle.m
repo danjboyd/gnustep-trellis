@@ -4,6 +4,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRMotion.h"
 #import "TRStyle+Internal.h"
 #import "TRNode.h"
 #import "TRGrid.h"
@@ -628,6 +629,9 @@ static NSSet *TRVisualProperties(void)
       @"border-bottom-style", @"border-left-style", @"box-shadow", @"visibility", @"z-index",
       @"cursor", @"content", @"container-type", @"container-name",
       @"outline", @"outline-color", @"outline-style", @"outline-width", @"outline-offset",
+      @"animation", @"animation-name", @"animation-duration", @"animation-timing-function", @"animation-delay",
+      @"animation-iteration-count", @"animation-direction", @"animation-fill-mode", @"animation-play-state",
+      @"transition", @"transition-property", @"transition-duration", @"transition-timing-function", @"transition-delay",
       @"-tr-layout-transition", @"-tr-separators", @"-tr-tint", @"-tr-hatch", @"-tr-pulse", @"-tr-theme-style", @"-tr-max-lines", nil];
   });
   return set;
@@ -763,6 +767,9 @@ static int TREdgeFromSuffix(NSString *suffix, BOOL rtl)
   if (_otherSnapshot == nil) _otherSnapshot = [_other copy];
   return _otherSnapshot;
 }
+
+/* The copy a box keeps to tell a change by: the very dictionary. */
+- (void)tr_shareDeclarationsOf:(TRStyle *)s { _otherSnapshot = s.otherDeclarations; }
 
 - (void)changed
 {
@@ -967,7 +974,8 @@ static NSCache *gTRFreshStyles;
       @"grid-column-start", @"grid-column-end", @"justify-items", @"justify-self",
       @"place-items", @"place-self", nil];
   });
-  return [layout containsObject: p];
+  return [layout containsObject: p] || [p isEqualToString: @"transition"] || [p isEqualToString: @"animation"]
+    || (([p hasPrefix: @"transition-"] || [p hasPrefix: @"animation-"]) && [TRVisualProperties() containsObject: p]);
 }
 
 /* Sets one kebab-case property. Returns NO on an invalid value or an
@@ -1283,6 +1291,21 @@ static NSString *TRStripOverflowAlign(NSString *v, BOOL *safe)
           NSString *vals[4] = { tl, tr, br, bl };
           for (int i = 0; i < 4; i++) _other[corners[i]] = vals[i];
         }
+      return YES;
+    }
+  if ([p isEqualToString: @"transition"] || [p isEqualToString: @"animation"])
+    {
+      NSDictionary *l = [p isEqualToString: @"animation"] ? TRAnimationLonghands(v) : TRTransitionLonghands(v);
+      if (l == nil) return NO;
+      [_other addEntriesFromDictionary: l];
+      gTRTransitionsSeen = YES;
+      return YES;
+    }
+  if (([p hasPrefix: @"transition-"] || [p hasPrefix: @"animation-"]) && [TRVisualProperties() containsObject: p])
+    {
+      if (!([p hasPrefix: @"a"] ? TRAnimationValueIsValid(p, v) : TRTransitionValueIsValid(p, v))) return NO;
+      _other[p] = v;
+      gTRTransitionsSeen = YES;
       return YES;
     }
   if ([TRVisualProperties() containsObject: p] || [p hasPrefix: @"--"]

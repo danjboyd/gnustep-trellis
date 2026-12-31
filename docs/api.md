@@ -78,6 +78,10 @@ Since 0.4, rich text in `<label>` and `<text>`: `<b>`,
 (see agents.md section 2). Since 0.12, `<span>`, whose style sets
 `color`, `font-weight` or `font-style` on its part of the text.
 
+Since 0.16, `transition` with `transition-property`, `-duration`,
+`-timing-function` and `-delay`, `@starting-style`, `@keyframes` with
+`animation` and its longhands (see agents.md section 3), and `color(srgb r g b / a)`.
+
 Since 0.4, `-tr-layout-transition: <time> [ease-out |
 linear | ease-in-out] | none` on a box (see agents.md section 3).
 
@@ -104,6 +108,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 | `TRRichLabel` (since 0.4): `linkTarget`, `clickedLink`, `-setTrellisRuns:`, `-trellisRuns`, `-plainText`, `-trellisRebuildRichText`, `-linkIndexAtPoint:`, `-activateLinkAtCharacterIndex:`, `-rectForLinkAtRun:` | TRLoader.h | The view a `<label>`/`<text>` with inline markup creates. |
 | `-[TRMarkupElement content]` (since 0.4) | TRMarkup.h | Text pieces and child elements in document order. |
 | `-[TRBoxView layoutTrellisAnimated]`, `isAnimatingLayout`, `+reducesMotion`, `+setReducesMotionOverride:`, `+setAnimationTimeOverride:`, `-stepLayoutAnimation` (since 0.4) | TRBoxView.h | Layout transitions: animate a layout explicitly, and the reduce-motion setting they honour. |
+| `-[TRBoxView animate:changes:completion:]` (since 0.16) | TRBoxView.h | Animates what the block changes in this window: colours, opacity, radii and places, without a `transition` in the styles. The completion comes later, once. docs/agents.md section 3. |
 | `TRUpdateThemeTokens` (since 0.4) | TRLoader.h | Sets the built-in tokens' metrics from the running theme (loading a document does it). |
 | `TRApplyLeafStyle` (since 0.4) | TRBoxView.h | Text and colour declarations on a control outside any box. |
 | `TRSegmentedControl` (since 0.5): `selectedTitles` | TRLoader.h | `<segmented>`: equal segments sized for the longest label. |
@@ -146,6 +151,18 @@ warning; the 0.12 names are `-setCSSValue:forProperty:error:`, `cssText`,
 of TRBoxView.h), `needsTrellisLayout`, `-setNeedsTrellisLayout`,
 `-layoutTrellisIfNeeded`, `-[TRNode subtreeUnchangedInLastLayout]`.
 Every public header is annotated for nullability.
+
+## Since 0.15 (draft)
+
+| Symbol | Header | Notes |
+|---|---|---|
+| `bind-class="name: path; other: !path"`, `bind-state="name: path"`, `bind-enabled="path"` on any element; `:state(name)` at the end of a selector | TRLoader.h (`TRLoadOptions.dataContext`) | Classes, named states and enabling from the data context, kept current by KVO and applied on the main thread. `:state(name)` also matches a state set with `-[TRNode setTrellisState:active:]`. `bind-enabled` turns back on only the controls it turned off. Known limits: `bind-class` inside a component is a load error (every use shares its elements' classes; use `bind-state`), and two views loaded from one `TRMarkupDocument` object share classes too, so parse the document once per view when it uses `bind-class`; a control added to a container while its `bind-enabled` is off isn't turned off. |
+| `bind-value="path"` on `<field>`, `<textarea>`, `<tokens>`, `<checkbox>`, `<radio>`, `<switch>`, `<switch-row>`, `<slider>`, `<popup>`, `<segmented>`, `<view-switcher>` and `<button checked=>` | TRLoader.h (`TRLoadOptions.dataContext`) | A control's value, both ways, through KVC validation; what each writes is in docs/agents.md section 5. A refused value sets the state `invalid`. Known limits: code that sets the control's target or action after loading replaces the writes; a `rich="yes"` textarea isn't supported. |
+| `bind-var="--name: path"` on any element | TRLoader.h (`TRLoadOptions.dataContext`) | Custom properties from the data context: strings, numbers (plain digits) and NSColors. Applied at the end of the run-loop turn. Known limits: a load error inside a component; two views loaded from one `TRMarkupDocument` object share the values rows built later see, so parse the document once per view. |
+| `+[TRLoader applyPendingBindings]` | TRLoader.h | Applies now what bindings hold for the end of the turn of the run loop (`bind-class=`, `bind-var=`, `<if>`, `<each>`). A Trellis layout, a draw of the window or a picture of a box (`-cacheDisplayInRect:toBitmapImageRep:`) does it too. Main thread only. |
+| `<state name= type= default=>` in a `<component>`; `+[TRLoader stateOfComponent:]` | TRLoader.h, TRElementRegistry.h | Values each use of a component has of its own, read and written by its body's bindings and, with KVC, by code. docs/agents.md section 5. Known limits: a `<virtual>`'s row starts anew for each item; hot reload keeps them only for uses with an id. |
+| `<if test="path">`, `<else>`, `<each items="path" key="path">` | TRLoader.h (`TRLoadOptions.dataContext`) | Views that come and go with the data context, with no box of their own. docs/agents.md section 5. Known limits: an error in their content is logged when it's built, not returned by the load; they can't be a component's own children. Their names can no longer be registered with TRElementRegistry. |
+| `+[TRLoader loadFile:owner:options:error:]` | TRLoader.h | `+loadFile:owner:error:` with options (a data context, a registry). Hot reload uses the same options again. |
 
 ## Since 0.14 (draft)
 

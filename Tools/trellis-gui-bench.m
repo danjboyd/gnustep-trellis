@@ -17,6 +17,17 @@
      cards.text_ms, cards.text_draws              (one label's text)
      list.scroll_ms, list.scroll_worst_ms, list.scroll_draws, list.scroll_layouts
      list.page_ms, list.page_layouts              (80 px steps: new rows)
+     bound.load_ms, bound.change_ms, bound.kb  (200 labels with bind=: load and first
+                                                  layout, one model change to the
+                                                  screen, heap per load; the median)
+     state.load_ms, state.change_ms, state.kb  (the same with bind-state= and
+                                                  bind-enabled= too)
+     class.load_ms, class.change_ms, class.kb  (with bind-class= instead)
+     field.*, value.*          (200 fields with bind=, and with bind-value=)
+     vars.*                                  (with bind-var= instead)
+     each.<way>.load_ms, .insert_ms, .built  (an <each> of 50 rows, one put first:
+                                                  rows built then; copies: every item
+                                                  a new object)
      burst.<mode>.layouts, .box_draws, .busy_ms, .late_ticks, .worst_tick_ms,
        .input_wait_p50_ms/.p95/.max (a 1 ms probe's lateness: how long an
        input event would wait), .click_handle_mean_ms/.max, .last_shown_ms
@@ -35,7 +46,12 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRVirtualBox.h"
+#import "TRLoader.h"
 #include <time.h>
+#include <unistd.h>
+#ifdef __linux__
+#include <malloc.h>
+#endif
 #ifdef GNUSTEP
 #define TRBenchAnyEventMask NSAnyEventMask
 #else
@@ -475,6 +491,151 @@ static void List(void)
   [w orderOut: nil];
 }
 
+/* ---- Bindings: 200 bound views of one model ---- */
+
+@interface BenchModel : NSObject
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic) BOOL on;
+@end
+@implementation BenchModel
+@end
+
+static double HeapKB(void)
+{
+#if defined(__linux__) && defined(__GLIBC__)
+  return mallinfo2().uordblks / 1024.0;
+#else
+  return 0;
+#endif
+}
+
+static double Median(double *v, int n)
+{
+  for (int i = 1; i < n; i++)
+    for (int j = i; j > 0 && v[j] < v[j - 1]; j--) { double t = v[j]; v[j] = v[j - 1]; v[j - 1] = t; }
+  return v[n / 2];
+}
+
+static void Bound(NSString *key, NSString *view, BOOL flag)
+{
+  /* bind= alone names nothing new, so older versions run it too. */
+  NSMutableString *src = [NSMutableString stringWithString: @"<column>"];
+  if (flag) [src appendString: @"<style> .hot { padding-left: 4px; color: #aa0000; } "
+                               @".l:state(hot) { padding-left: 4px; color: #aa0000; } "
+                               @".v { padding-left: calc(var(--on, 0) * 4px); } </style>"];
+  for (int i = 0; i < 200; i++) [src appendFormat: @"<%@/>", view];
+  [src appendString: @"</column>"];
+  enum { N = 15 };
+  double load[N], change[N], kb[N];
+  for (int i = 0; i < N; i++)
+    @autoreleasepool
+      {
+        BenchModel *m = [BenchModel new];
+        m.name = @"Row";
+        TRLoadOptions *o = [TRLoadOptions new];
+        o.dataContext = m;
+        NSError *err = nil;
+        NSWindow *w = Window(NSMakeRect(0, 0, 400, 800));
+        double h0 = HeapKB(), t0 = Now();
+        TRMarkupDocument *d = [TRMarkupDocument documentWithString: src name: @"bound" error: &err];
+        TRBoxView *b = d ? [TRLoader loadDocument: d owner: nil options: o error: &err] : nil;
+        if (b == nil) { fprintf(stderr, "%s: %s\n", [key UTF8String], [[err localizedDescription] UTF8String]); return; }
+        [w setContentView: b];
+        [b layoutTrellis];
+        load[i] = (Now() - t0) * 1e3;
+        kb[i] = HeapKB() - h0;
+        [w orderFront: nil];
+        Frame(w);
+        usleep(20000);   /* past the frame interval, so the change isn't deferred */
+        t0 = Now();
+        if (flag) m.on = YES; else m.name = @"Changed";
+        /* bind-class= and bind-var= are taken up at the end of the turn. */
+        if (flag) [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate date]];
+        [b layoutTrellisIfNeeded];
+        [w displayIfNeeded];
+        change[i] = (Now() - t0) * 1e3;
+        [w close];
+      }
+  Out([key stringByAppendingString: @".load_ms"], Median(load, N));
+  Out([key stringByAppendingString: @".change_ms"], Median(change, N));
+  Out([key stringByAppendingString: @".kb"], Median(kb, N));
+}
+
+/* ---- <each>: 50 items, one more put first ---- */
+
+@interface BenchItem : NSObject
+@property (nonatomic, copy) NSString *ident, *name;
+@end
+@implementation BenchItem
+@end
+
+@interface BenchList : NSObject
+@property (nonatomic, copy) NSArray *items;
+@end
+@implementation BenchList
+@end
+
+static int gBenchBuilt = 0;
+@interface BenchBuilt : NSView
+@end
+@implementation BenchBuilt
+- (id)initWithFrame:(NSRect)f { gBenchBuilt++; return [super initWithFrame: f]; }
+@end
+
+static BenchItem *EachItem(int i)
+{
+  BenchItem *it = [BenchItem new];
+  it.ident = it.name = [NSString stringWithFormat: @"Item %d", i];
+  return it;
+}
+
+/* copies: every item is a new object with the same key. */
+static void Each(NSString *key, NSString *attr, BOOL copies)
+{
+  NSString *src = [NSString stringWithFormat: @"<column><each items=\"items\" %@><row><label bind=\"name\"/><label>State</label>"
+                                              @"<view type=\"BenchBuilt\"/></row></each></column>", attr];
+  enum { N = 15 };
+  double load[N], insert[N];
+  int built = 0;
+  for (int k = 0; k < N; k++)
+    @autoreleasepool
+      {
+        NSMutableArray *items = [NSMutableArray array];
+        for (int i = 0; i < 50; i++) [items addObject: EachItem(i)];
+        BenchList *m = [BenchList new];
+        m.items = items;
+        TRLoadOptions *o = [TRLoadOptions new];
+        o.dataContext = m;
+        NSError *err = nil;
+        NSWindow *w = Window(NSMakeRect(0, 0, 400, 1200));
+        double t0 = Now();
+        TRMarkupDocument *d = [TRMarkupDocument documentWithString: src name: @"each" error: &err];
+        TRBoxView *b = d ? [TRLoader loadDocument: d owner: nil options: o error: &err] : nil;
+        if (b == nil) { fprintf(stderr, "%s: %s\n", [key UTF8String], [[err localizedDescription] UTF8String]); return; }
+        [w setContentView: b];
+        [b layoutTrellis];
+        load[k] = (Now() - t0) * 1e3;
+        [w orderFront: nil];
+        Frame(w);
+        usleep(20000);
+        gBenchBuilt = 0;
+        NSMutableArray *next = [NSMutableArray arrayWithObject: EachItem(100)];
+        if (copies) for (int i = 0; i < 50; i++) [next addObject: EachItem(i)];
+        else [next addObjectsFromArray: items];
+        t0 = Now();
+        m.items = next;
+        [[NSRunLoop currentRunLoop] runMode: NSDefaultRunLoopMode beforeDate: [NSDate date]];
+        [b layoutTrellisIfNeeded];
+        [w displayIfNeeded];
+        insert[k] = (Now() - t0) * 1e3;
+        built = gBenchBuilt;
+        [w close];
+      }
+  Out([key stringByAppendingString: @".load_ms"], Median(load, N));
+  Out([key stringByAppendingString: @".insert_ms"], Median(insert, N));
+  Out([key stringByAppendingString: @".built"], built);
+}
+
 int main(int argc, char **argv)
 {
   @autoreleasepool
@@ -490,6 +651,15 @@ int main(int argc, char **argv)
       [NSApplication sharedApplication];
       Cards(nCards, wrap);
       List();
+      Bound(@"bound", @"label class=\"l\" bind=\"name\"", NO);
+      Bound(@"state", @"label class=\"l\" bind=\"name\" bind-state=\"hot: on\" bind-enabled=\"on\"", YES);
+      Bound(@"class", @"label class=\"l\" bind=\"name\" bind-class=\"hot: on\"", YES);
+      Bound(@"field", @"field bind=\"name\"", NO);
+      Bound(@"value", @"field bind-value=\"name\"", NO);
+      Bound(@"vars", @"label class=\"v\" bind=\"name\" bind-var=\"--on: on\"", YES);
+      Each(@"each.keyed", @"key=\"ident\"", NO);
+      Each(@"each.keyed-copies", @"key=\"ident\"", YES);
+      Each(@"each.identity-copies", @"", YES);
       Burst(nCards);
     }
   return 0;

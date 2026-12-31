@@ -1,0 +1,2 @@
+<!-- expect: error [binding] bind-var=: "fill" isn't a custom property -->
+<column><row bind-var="fill: percent"/></column>

@@ -1,0 +1,2 @@
+<!-- expect: error [binding] bind-state=: Trellis sets the state "hover" itself -->
+<column><row bind-state="hover: over"/></column>

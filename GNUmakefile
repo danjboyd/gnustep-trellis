@@ -335,6 +335,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/state-tokens.m -o obj/gui-tests/state-tokens $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/trellis-class.m -o obj/gui-tests/trellis-class $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/row-class.m -o obj/gui-tests/row-class $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/each-order.m -o obj/gui-tests/each-order $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/token-colour.m -o obj/gui-tests/token-colour $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-css.m -o obj/gui-tests/canvas-css $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/runloop-timers.m -o obj/gui-tests/runloop-timers $(GUI_TEST_LIBS)
@@ -525,6 +526,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/row-class > obj/gui-tests/row-class.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/row-class.log; then echo "ROWCLASS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/row-class.log | grep -E "^FAIL|ROWCLASS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/each-order > obj/gui-tests/each-order.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/each-order.log; then echo "EACHORDER FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/each-order.log | grep -E "^FAIL|EACHORDER"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/token-colour > obj/gui-tests/token-colour.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/token-colour.log | tail -1; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/canvas-css > obj/gui-tests/canvas-css.log 2>&1 || status=1; \

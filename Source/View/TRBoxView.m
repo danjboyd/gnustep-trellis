@@ -3060,7 +3060,9 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
 
 static NSInteger TRBoxOrder(id a, id b, void *order)
 {
-  NSUInteger i = [(__bridge NSArray *)order indexOfObjectIdenticalTo: a], j = [(__bridge NSArray *)order indexOfObjectIdenticalTo: b];
+  /* Places from 1; 0: not in the order, after all that are. */
+  NSUInteger i = (NSUInteger)NSMapGet((__bridge NSMapTable *)order, (__bridge void *)a) - 1;
+  NSUInteger j = (NSUInteger)NSMapGet((__bridge NSMapTable *)order, (__bridge void *)b) - 1;
   return i < j ? NSOrderedAscending : (i > j ? NSOrderedDescending : NSOrderedSame);
 }
 
@@ -3068,19 +3070,22 @@ static NSInteger TRBoxOrder(id a, id b, void *order)
    the keyboard, its typed text and its node). */
 - (void)tr_orderSubviews:(NSArray<NSView *> *)order
 {
-  [self sortSubviewsUsingFunction: TRBoxOrder context: (__bridge void *)order];
+  NSMapTable *places = NSCreateMapTable(NSNonOwnedPointerMapKeyCallBacks, NSIntegerMapValueCallBacks, [order count]);
   NSUInteger at = 0;
-  for (NSView *v in order)
+  for (NSView *v in order) NSMapInsert(places, (__bridge void *)v, (void *)++at);
+  [self sortSubviewsUsingFunction: TRBoxOrder context: (__bridge void *)places];
+  /* The nodes likewise, in one go: those of no view in the order after. */
+  NSMutableArray *nodes = [NSMutableArray array], *others = [NSMutableArray array];
+  for (NSUInteger i = 0; i < at; i++) [nodes addObject: [NSNull null]];
+  for (TRNode *n in _node.children)
     {
-      TRNode *n = [self nodeForSubview: v];
-      if (n == nil) continue;
-      if (_node.children[at] != n)
-        {
-          [_node removeChild: n];
-          [_node insertChild: n atIndex: at];
-        }
-      at++;
+      NSUInteger place = (NSUInteger)NSMapGet(places, (__bridge void *)n.context);
+      if (place) nodes[place - 1] = n;
+      else [others addObject: n];
     }
+  [nodes removeObjectIdenticalTo: [NSNull null]];
+  [nodes addObjectsFromArray: others];
+  [_node tr_orderChildren: nodes];
   [self setNeedsDisplay: YES];
   [self scheduleLayout];
 }

@@ -375,6 +375,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-css.m -o obj/gui-tests/canvas-css $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/runloop-timers.m -o obj/gui-tests/runloop-timers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rich-text.m -o obj/gui-tests/rich-text $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/link-cursor-rects.m -o obj/gui-tests/link-cursor-rects $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/role-scroll-props.m -o obj/gui-tests/role-scroll-props $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/code-block.m -o obj/gui-tests/code-block $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
@@ -612,6 +613,8 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/rich-text > obj/gui-tests/richtext.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/richtext.log; then echo "RICHTEXT FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/richtext.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/link-cursor-rects > obj/gui-tests/link-cursor-rects.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/link-cursor-rects.log | grep -E "^FAIL|LINKCURSORS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/role-scroll-props > obj/gui-tests/role-scroll-props.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/role-scroll-props.log | grep -E "^FAIL|ROLESCROLL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/code-block > obj/gui-tests/code-block.log 2>&1 || status=1; \

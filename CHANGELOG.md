@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased
+
+- **Faster (aimanager):** a rich label's link cursor rects came from a layout of the whole label for each link, made again at every scroll and resize of its window. They come from one layout a label now, over the same rectangles as `-rectForLinkAtRun:`: 100 labels with three links each, 21.5 ms before, 7.9 ms now. Test link-cursor-rects. (not yet run on macOS)
+
 ## 0.14.8 (2027-01-01)
 
 - **Fixed (GNUstep, aimanager):** a button pressed from the keyboard (Return, Space, a key equivalent) turned the run loop for a tenth of a second while it showed pressed, so a timer or a delayed perform due then ran before the button's action. It waits without turning it now, and they run after the action. Test press-lost.

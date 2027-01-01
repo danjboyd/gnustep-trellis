@@ -3733,6 +3733,12 @@ static NSString *TRCodeToken(NSString *name)
   NSPoint o;
   __attribute__((objc_precise_lifetime)) NSTextStorage *ts = nil;
   NSLayoutManager *lm = [self trellisLayoutWithContainer: &c origin: &o storage: &ts];
+  return [self trellisRectForCharacters: want layout: lm container: c origin: o];
+}
+
+/* The characters' rectangle in the label, from a layout made by -trellisLayoutWithContainer:. */
+- (NSRect)trellisRectForCharacters:(NSRange)want layout:(NSLayoutManager *)lm container:(NSTextContainer *)c origin:(NSPoint)o
+{
   NSRange gr = [lm glyphRangeForCharacterRange: want actualCharacterRange: NULL];
   NSRect r = [lm boundingRectForGlyphRange: gr inTextContainer: c];
   if ([self isFlipped]) return NSOffsetRect(r, o.x, o.y);
@@ -3769,15 +3775,39 @@ static NSString *TRCodeToken(NSString *name)
   [self activateLinkAtCharacterIndex: ci];
 }
 
+/* Each link's rectangle as -rectForLinkAtRun: gives it, from one pass over the text and one layout for them all:
+   that method makes a layout of the whole label per call, and the cursor rects of a window are reset on every
+   scroll and resize, so a label with many links, or a list of many labels with links, cost a layout per link each
+   time. */
 - (void)resetCursorRects
 {
   [super resetCursorRects];
-  for (NSUInteger i = 0; i < [_runs count]; i++)
-    if (_runs[i][@"link"])
-      {
-        NSRect r = [self rectForLinkAtRun: i];
-        if (!NSIsEmptyRect(r)) [self addCursorRect: r cursor: [NSCursor pointingHandCursor]];
-      }
+  NSAttributedString *s = [self attributedStringValue];
+  NSMutableArray<NSValue *> *links = nil;
+  NSMutableIndexSet *seen = nil;
+  for (NSUInteger i = 0; i < [s length]; )
+    {
+      NSRange er;
+      NSNumber *run = [s attribute: TRRunAttributeName atIndex: i effectiveRange: &er];
+      NSUInteger ri = [run unsignedIntegerValue];   /* nil: 0, as -rectForLinkAtRun: takes it */
+      if (ri < [_runs count] && _runs[ri][@"link"] && ![seen containsIndex: ri])   /* a run's first range, as there */
+        {
+          if (!links) { links = [NSMutableArray array]; seen = [NSMutableIndexSet indexSet]; }
+          [seen addIndex: ri];
+          [links addObject: [NSValue valueWithRange: er]];
+        }
+      i = NSMaxRange(er);
+    }
+  if (!links) return;
+  NSTextContainer *c = nil;
+  NSPoint o;
+  __attribute__((objc_precise_lifetime)) NSTextStorage *ts = nil;
+  NSLayoutManager *lm = [self trellisLayoutWithContainer: &c origin: &o storage: &ts];
+  for (NSValue *v in links)
+    {
+      NSRect r = [self trellisRectForCharacters: [v rangeValue] layout: lm container: c origin: o];
+      if (!NSIsEmptyRect(r)) [self addCursorRect: r cursor: [NSCursor pointingHandCursor]];
+    }
 }
 
 @end

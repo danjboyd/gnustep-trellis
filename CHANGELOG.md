@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.23)
 
+- **Added (aimanager-next):** `--tr-link-decoration: underline | none`, which a theme's pack sets beside `--tr-link`: whether links are underlined, in a `<label>` and a rich `<textarea>`. Unset, nothing changes. An app reads it through `+[TRMarkupDocument builtinCustomProperties]`. On GNUstep a `<label>`'s link with an `href=` isn't underlined by itself (gnustep-gui leaves that out); with `underline` it is. Test link-decoration. (not yet run on macOS)
 - **Fixed:** a tab that came to the front because the one before it was closed kept its attention dot. Test tab-parts. (not yet run on macOS)
 - **Internal:** `-[TRTabView tr_parts]` (TRTabView+Internal.h): what a tab strip has in it, in reading order, with words, places and a press that does what a click does. Nothing feeds it to a screen reader yet. Trellis's strings have "Close %@", "New tab" and "needs attention" more. Test tab-parts. (not yet run on macOS)
 - **Changed:** a `<virtual>` (and a `<table>` or `<outline>`) makes no rows while it has no width or height. It used to start 100 points square and make rows for that before its first layout. An item it's told to scroll to before then shows once it has a size. `wait-for-window="yes"`, or `TRVirtualBox.waitsForWindow`, also waits for the first window. Test virtual-late. (not yet run on macOS)

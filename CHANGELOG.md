@@ -3,7 +3,7 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## 0.14.10 (unreleased)
+## 0.14.10 (2027-01-01)
 
 - **Fixed (GNUstep):** the focus ring Trellis lays over a button, an action row and the like stayed where it was when its view grew or moved because of a key, till the next key or click: a button whose title got longer had a ring round its first part. It goes along with each layout now, an animated one included. Test focus-ring-follows.
 - **Fixed (GNUstep, aimanager-colleague-agent):** a `<segmented>`'s activating click still took no event within half a second as a click, on the segment under the press, even held and slid off. It follows the pointer as a button's activating click does since 0.14.8, with the segment pressed as the button: let go on another segment, or off the control, it isn't a click. Test activating-click. (not yet run on macOS)

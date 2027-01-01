@@ -127,13 +127,18 @@ trellis-gui-bench_TOOL_LIBS = -lTrellis -lTrellisEngine
 trellis-gui-bench_NEEDS_GUI = yes
 # Windows (MSYS2 CLANG64): trellis-render reads the profile folder through
 # shell32 (its isolation check); trellis-bench reads peak memory through psapi.
-# Both libraries use dispatch_once, and a DLL has to name libdispatch.
 ifneq ($(findstring mingw,$(GNUSTEP_TARGET_OS))$(findstring windows,$(GNUSTEP_TARGET_OS)),)
   trellis-render_TOOL_LIBS += -lshell32
   trellis-bench_TOOL_LIBS += -lpsapi -lpthread   # clock_gettime64 is in winpthreads
   trellis-gui-bench_TOOL_LIBS += -lpthread
-  libTrellisEngine_LIBRARIES_DEPEND_UPON += -ldispatch
-  libTrellis_LIBRARIES_DEPEND_UPON += -ldispatch -lpthread   # the frame scheduler's clock_gettime (winpthreads)
+  libTrellis_LIBRARIES_DEPEND_UPON += -lpthread   # the frame scheduler's clock_gettime (winpthreads)
+endif
+# Both libraries use libdispatch, so they name it: GNUstep's own flags did it
+# for them until gnustep-base 1.32, and then a tool didn't link.
+# (On macOS it's part of libSystem.)
+ifeq ($(findstring darwin,$(GNUSTEP_TARGET_OS)),)
+libTrellisEngine_LIBRARIES_DEPEND_UPON += -ldispatch
+libTrellis_LIBRARIES_DEPEND_UPON += -ldispatch
 endif
 
 # --- Trellis Preview app -----------------------------------------------------
@@ -408,6 +413,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/load-twice.m -o obj/gui-tests/load-twice $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hosted-restyle.m -o obj/gui-tests/hosted-restyle $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/date-picker.m -o obj/gui-tests/date-picker $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popover-rect.m -o obj/gui-tests/popover-rect $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popover-keyboard.m -o obj/gui-tests/popover-keyboard $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/gradients.m -o obj/gui-tests/gradients $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/async-images.m -o obj/gui-tests/async-images $(GUI_TEST_LIBS)
@@ -535,6 +541,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hover-states.m -o obj/gui-tests/hover-states $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transitions.m -o obj/gui-tests/transitions $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/flat-press.m -o obj/gui-tests/flat-press $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/activating-click.m -o obj/gui-tests/activating-click $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-bench.m -o obj/gui-tests/canvas-bench $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header.m -o obj/gui-tests/header $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-bar.m -o obj/gui-tests/header-bar $(GUI_TEST_LIBS)
@@ -596,6 +603,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-paste.m -o obj/gui-tests/textarea-paste $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-autosave.m -o obj/gui-tests/header-autosave $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-replace.m -o obj/gui-tests/header-replace $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/divider-style.m -o obj/gui-tests/divider-style $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-grip.m -o obj/gui-tests/split-grip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-rtl.m -o obj/gui-tests/split-rtl $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-edge-line.m -o obj/gui-tests/split-edge-line $(GUI_TEST_LIBS)
@@ -688,6 +696,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/date-picker > obj/gui-tests/date-picker.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/date-picker.log; then echo "DATEPICKER FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/date-picker.log | grep -E "^FAIL|DATEPICKER"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/popover-rect > obj/gui-tests/popover-rect.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/popover-rect.log; then echo "POPOVERRECT FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/popover-rect.log | grep -E "^FAIL|POPOVERRECT"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/popover-keyboard > obj/gui-tests/popover-keyboard.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/popover-keyboard.log; then echo "POPOVERKEYS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/popover-keyboard.log | grep -E "^FAIL|POPOVERKEYS"; \
@@ -1005,6 +1016,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/flat-press > obj/gui-tests/flat-press.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/flat-press.log; then echo "FLATPRESS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/flat-press.log | grep -E "^FAIL|FLATPRESS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/activating-click > obj/gui-tests/activating-click.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/activating-click.log; then echo "ACTIVATINGCLICK FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/activating-click.log | grep -E "^FAIL|ACTIVATINGCLICK"; \
 	  if $(call tr_not_required,RENDERTILES); then { status=0; LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render PNGNEAR=obj/gui-tests/png-near bash Tests/View/render-tiles.sh || status=1; } 2>&1 | sed "s/^/[not required here: RENDERTILES] /"; else \
 	  LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render PNGNEAR=obj/gui-tests/png-near bash Tests/View/render-tiles.sh || status=1; \
 	  true; fi; \
@@ -1252,6 +1266,9 @@ check-gui:: all
 	  grep -E "^FAIL|HEADERAUTOSAVE|Segmentation" obj/gui-tests/header-autosave.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-autosave -GSTheme Adwaita > obj/gui-tests/header-autosave-adwaita.log 2>&1 || status=1; \
 	  grep -E "^FAIL|HEADERAUTOSAVE|Segmentation" obj/gui-tests/header-autosave-adwaita.log; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/divider-style > obj/gui-tests/divider-style.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/divider-style.log; then echo "DIVIDERSTYLE FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -E "^FAIL|DIVIDERSTYLE|Segmentation" obj/gui-tests/divider-style.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-grip > obj/gui-tests/split-grip.log 2>&1 || status=1; \
 	  grep -E "^FAIL|SPLITGRIP|Segmentation" obj/gui-tests/split-grip.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-grip -GSTheme Adwaita > obj/gui-tests/split-grip-adwaita.log 2>&1 || status=1; \

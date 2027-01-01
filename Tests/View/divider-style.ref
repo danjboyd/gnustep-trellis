@@ -1,0 +1,54 @@
+divider row thin [] at rest: 64f184a7aafea735
+divider row thin [] held: 64f184a7aafea735
+divider row thin [] keyboard: 5f1077afce522fe5
+divider row thin [background-color: #ffffff] at rest: c4de3b4434418c45
+divider row thin [background-color: #ffffff] held: c4de3b4434418c45
+divider row thin [background-color: #ffffff] keyboard: 5e9ca1e9d3339d9d
+divider row thin [border: 1px solid #00ff00] at rest: 9a8940c7c94e4361
+divider row thin [border: 1px solid #00ff00] held: 9a8940c7c94e4361
+divider row thin [border: 1px solid #00ff00] keyboard: 8d17766a90e43511
+divider row thick [] at rest: 9b3e7728f06e6a4d
+divider row thick [] held: 9b3e7728f06e6a4d
+divider row thick [] keyboard: 68e9ad318144ae29
+divider row thick [background-color: #ffffff] at rest: f02c2371ea75601d
+divider row thick [background-color: #ffffff] held: f02c2371ea75601d
+divider row thick [background-color: #ffffff] keyboard: 529a9155b0c4f1a1
+divider row thick [border: 1px solid #00ff00] at rest: 41bc537d677b85a9
+divider row thick [border: 1px solid #00ff00] held: 41bc537d677b85a9
+divider row thick [border: 1px solid #00ff00] keyboard: a42ac1612dcb172d
+divider row pane [] at rest: d3e92bfb289e4ec9
+divider row pane [] held: 220bc8253ebb99d7
+divider row pane [] keyboard: cb0fe67a798f1427
+divider row pane [background-color: #ffffff] at rest: 28d6d84422a54499
+divider row pane [background-color: #ffffff] held: 76f9746e38c28fa7
+divider row pane [background-color: #ffffff] keyboard: b4c0ca9ea90f579f
+divider row pane [border: 1px solid #00ff00] at rest: 7a67084f9fab6a25
+divider row pane [border: 1px solid #00ff00] held: c889a479b5c8b533
+divider row pane [border: 1px solid #00ff00] keyboard: 0650faaa26157d2b
+divider column thin [] at rest: f68bb065dbbd0dc5
+divider column thin [] held: f68bb065dbbd0dc5
+divider column thin [] keyboard: b963aa933a771005
+divider column thin [background-color: #ffffff] at rest: 8775158a556b7255
+divider column thin [background-color: #ffffff] held: 8775158a556b7255
+divider column thin [background-color: #ffffff] keyboard: 666c14b8f1e76375
+divider column thin [border: 1px solid #00ff00] at rest: 94160e7591ce3781
+divider column thin [border: 1px solid #00ff00] held: 94160e7591ce3781
+divider column thin [border: 1px solid #00ff00] keyboard: d1410807d30099c1
+divider column thick [] at rest: efe07c93b2beb64d
+divider column thick [] held: efe07c93b2beb64d
+divider column thick [] keyboard: 47c9b9283b8251e9
+divider column thick [background-color: #ffffff] at rest: fa00f2f46573094d
+divider column thick [background-color: #ffffff] held: fa00f2f46573094d
+divider column thick [background-color: #ffffff] keyboard: 20834f76fe2853c9
+divider column thick [border: 1px solid #00ff00] at rest: ff5f42c4c1043a49
+divider column thick [border: 1px solid #00ff00] held: ff5f42c4c1043a49
+divider column thick [border: 1px solid #00ff00] keyboard: 25e19f4759b984c5
+divider column pane [] at rest: 4f27da7150bdfa3d
+divider column pane [] held: 6c3d111adf292263
+divider column pane [] keyboard: 1d2dcf78a40e83e1
+divider column pane [background-color: #ffffff] at rest: 594850d203724d3d
+divider column pane [background-color: #ffffff] held: 765d877b91dd7563
+divider column pane [background-color: #ffffff] keyboard: f5e765c766b485c1
+divider column pane [border: 1px solid #00ff00] at rest: 5ea6a0a25f037e39
+divider column pane [border: 1px solid #00ff00] held: 7bbbd74bed6ea65f
+divider column pane [border: 1px solid #00ff00] keyboard: fb45b597c245b6bd

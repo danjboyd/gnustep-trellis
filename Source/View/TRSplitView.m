@@ -103,6 +103,9 @@ NSTimeInterval TRAnimationClock(void);   /* TRBoxView.m */
   BOOL _inSetFrame;     /* -setFrame: running (Cocoa calls -setFrameSize: from it) */
   BOOL _tracking;       /* the user is dragging a divider */
   BOOL _gripDragging;   /* a pane divider's grip shows the drag (GNUstep) */
+  NSInteger _dragDivider;   /* ...the divider dragged, while it is */
+  NSString *_lineCSS, *_activeCSS;   /* -tr-divider-color, -tr-divider-active-color */
+  BOOL _byKey;              /* a key gave the split the focus, or was pressed in it */
   BOOL _parking;        /* taking a hidden pane out of the subviews */
   NSInteger _keyDivider; /* the divider the keyboard moves */
   BOOL _disabled;        /* no dragging, no keyboard */
@@ -898,6 +901,18 @@ static NSColor *TRSplitGripColor(void)
   return (c ? TRColorFromCSS(c) : nil) ?: [NSColor disabledControlTextColor];
 }
 
+/* The split's own declarations, at load and whenever they change. The
+   colours are read as they're drawn, so they follow light and dark.
+   GNUstep only so far: on macOS nothing reads them. */
+- (void)trellisApplyDeclarations:(NSDictionary<NSString *, NSString *> *)decls
+{
+  NSString *line = decls[@"-tr-divider-color"], *active = decls[@"-tr-divider-active-color"];
+  if ((line == _lineCSS || [line isEqualToString: _lineCSS]) && (active == _activeCSS || [active isEqualToString: _activeCSS])) return;
+  _lineCSS = [line copy];
+  _activeCSS = [active copy];
+  [self setNeedsDisplay: YES];
+}
+
 /* Whether a pane beside this divider draws a border on the edge facing
    it: a side pane's kind in the built-in packs does (the sidebar's
    border-right, the inspector's border-left, the bottom panel's
@@ -936,6 +951,17 @@ static NSColor *TRSplitGripColor(void)
      greys (GTK and AppKit draw one). */
   if ([self dividerStyle] == NSSplitViewDividerStyleThin && [self tr_paneBordersDivider: rect])
     return;
+#ifdef GNUSTEP
+  NSColor *line = _lineCSS ? TRColorFromCSS(_lineCSS) : nil;
+  if (line != nil && [self dividerStyle] != NSSplitViewDividerStylePaneSplitter)
+    {
+      [line set];
+      NSRectFillUsingOperation(rect, NSCompositeSourceOver);
+      return;
+    }
+#else
+  NSColor *line = nil;
+#endif
   /* NSSplitView draws only its dimple image here (the default theme's
      dot, nothing under Adwaita): a pane divider shows the grip instead. */
   if ([self dividerStyle] != NSSplitViewDividerStylePaneSplitter)
@@ -951,7 +977,7 @@ static NSColor *TRSplitGripColor(void)
   NSRect g = row ? NSMakeRect(NSMidX(rect) - thick / 2, NSMidY(rect) - len / 2, thick, len)
                  : NSMakeRect(NSMidX(rect) - len / 2, NSMidY(rect) - thick / 2, len, thick);
   g = [self centerScanRect: g];
-  [[TRSplitGripColor() colorWithAlphaComponent: _gripDragging ? 0.9 : 0.55] set];
+  [line ?: [TRSplitGripColor() colorWithAlphaComponent: _gripDragging ? 0.9 : 0.55] set];
   [[NSBezierPath bezierPathWithRoundedRect: g xRadius: thick / 2 yRadius: thick / 2] fill];
 }
 
@@ -1025,10 +1051,12 @@ static NSColor *TRSplitGripColor(void)
   if (k >= 0)
     {
       _gripDragging = YES;
-      if ([self dividerStyle] == NSSplitViewDividerStylePaneSplitter) [self setNeedsDisplay: YES];
+      _dragDivider = k;
+      if ([self dividerStyle] == NSSplitViewDividerStylePaneSplitter || _activeCSS) [self setNeedsDisplay: YES];
+      if (_activeCSS) [self displayIfNeeded];   /* from the press, not the first move */
       [self tr_dragDivider: k from: event];
       _gripDragging = NO;
-      if ([self dividerStyle] == NSSplitViewDividerStylePaneSplitter) [self setNeedsDisplay: YES];
+      if ([self dividerStyle] == NSSplitViewDividerStylePaneSplitter || _activeCSS) [self setNeedsDisplay: YES];
       [[self window] invalidateCursorRectsForView: self];
       if (_action && _target)
         [NSApp sendAction: _action to: _target from: self];
@@ -1091,8 +1119,14 @@ static NSColor *TRSplitGripColor(void)
 #endif
 }
 
-- (BOOL)becomeFirstResponder { [self setNeedsDisplay: YES]; return YES; }
-- (BOOL)resignFirstResponder { [self setNeedsDisplay: YES]; return YES; }
+- (BOOL)becomeFirstResponder
+{
+  NSEventType t = [[NSApp currentEvent] type];
+  _byKey = t == NSEventTypeKeyDown;
+  [self setNeedsDisplay: YES];
+  return YES;
+}
+- (BOOL)resignFirstResponder { _byKey = NO; [self setNeedsDisplay: YES]; return YES; }
 
 - (NSRect)rectOfDivider:(NSInteger)i
 {
@@ -1113,15 +1147,24 @@ static NSColor *TRSplitGripColor(void)
       [self drawDividerInRect: [self rectOfDivider: i]];
   else
     [super drawRect: dirty];
-  if ([[self window] firstResponder] != self) return;
+  NSColor *active = nil;
+#ifdef GNUSTEP
+  if (_activeCSS) active = TRColorFromCSS(_activeCSS);
+#endif
+  BOOL dragged = _gripDragging && active != nil;
+  /* -tr-divider-active-color is for whoever works from the keyboard, as
+     CSS's :focus-visible: a window that opens with the split as its first
+     key view shows no bar (Workforce). Without it, as it always was. */
+  if (!dragged && ([[self window] firstResponder] != self || (active != nil && !_byKey))) return;
   NSInteger n = (NSInteger)[[self shown] count] - 1;
   if (n <= 0) return;
   if (_keyDivider >= n) _keyDivider = n - 1;
-  /* The focused divider: a 3pt band in the selection colour. */
-  NSRect r = NSInsetRect([self rectOfDivider: _keyDivider],
+  /* The focused divider, or the one being dragged: a 3pt band in the
+     selection colour, or -tr-divider-active-color. */
+  NSRect r = NSInsetRect([self rectOfDivider: dragged ? _dragDivider : _keyDivider],
                          _direction == TRSplitDirectionRow ? -1 : 0,
                          _direction == TRSplitDirectionRow ? 0 : -1);
-  [[NSColor keyboardFocusIndicatorColor] set];
+  [active ?: [NSColor keyboardFocusIndicatorColor] set];
   NSRectFill(r);
 }
 
@@ -1143,6 +1186,7 @@ static NSColor *TRSplitGripColor(void)
      read-only transcript moved the divider (Workforce, workforce-winqa). */
   if (_disabled || [[self window] firstResponder] != self) { [super keyDown: event]; return; }
   NSString *chars = [event charactersIgnoringModifiers];
+  if (!_byKey) { _byKey = YES; if (_activeCSS) [self setNeedsDisplay: YES]; }
   NSArray *pos = [self dividerPositions];
   NSInteger n = (NSInteger)[pos count];
   if ([chars length] != 1 || n == 0) { [super keyDown: event]; return; }

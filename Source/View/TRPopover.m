@@ -96,6 +96,7 @@ static char kTROriginalTextColorKey;
   BOOL _observing;
   BOOL _placing;
   BOOL _remoteImages;
+  BOOL _otherSide;        /* no room where placement says: kept while it's shown */
   NSDate *_pressedAway;   /* closed by a press on its anchor, then */
 }
 
@@ -158,12 +159,24 @@ static char kTROriginalTextColorKey;
   return [TRLoader viewWithIdentifier: _anchorIdentifier inView: top];
 }
 
+/* An insertion point's rectangle may have no width. */
+- (BOOL)tr_hasRect { return !NSEqualRects(_anchorRect, NSZeroRect); }
+
+- (void)setAnchorRect:(NSRect)r
+{
+  if (NSEqualRects(r, _anchorRect)) return;
+  _anchorRect = r;
+  /* Not closed here if it's out of sight: a text view tells its delegate
+     of a new line before it scrolls to it. */
+  if ([self isShown]) [self tr_place];
+}
+
 - (CGFloat)tr_width
 {
   TRValue w = [_contentBox.node.style width];
   if (w.unit == TRUnitPoint && w.value > 0) return w.value;
   NSView *a = [self tr_anchor];
-  return a ? MAX(120, NSWidth([a bounds])) : 240;
+  return a && ![self tr_hasRect] ? MAX(120, NSWidth([a bounds])) : 240;
 }
 
 - (void)tr_place
@@ -194,13 +207,24 @@ static char kTROriginalTextColorKey;
   if (a == nil || pw == nil || _panel == nil) return NO;
   CGFloat w = [self tr_width];
   CGFloat h = ceil([_contentBox heightForWidth: w]);
-  NSRect ar = [pw convertRectToScreen: [a convertRect: [a bounds] toView: nil]];
+  BOOL part = [self tr_hasRect];
+  NSRect ar = [pw convertRectToScreen: [a convertRect: part ? _anchorRect : [a bounds] toView: nil]];
   /* Frame units: device pixels at a GNUstep scale factor. */
   CGFloat k = TRWindowFrameScale(pw);
   NSRect f;
   f.size = NSMakeSize(w * k, h * k);
   f.origin.x = NSMinX(ar) + _offset.x * k;
-  f.origin.y = _placement == TRPopoverPlacementAbove ? NSMaxY(ar) + _offset.y * k : NSMinY(ar) - (_offset.y + h) * k;
+  CGFloat above = NSMaxY(ar) + _offset.y * k, below = NSMinY(ar) - (_offset.y + h) * k;
+  BOOL up = _placement == TRPopoverPlacementAbove;
+  NSRect s = part ? [[pw screen] visibleFrame] : NSZeroRect;
+  if (!NSIsEmptyRect(s))
+    {
+      BOOL fitsAbove = above + h * k <= NSMaxY(s), fitsBelow = below >= NSMinY(s);
+      if (_otherSide != up ? !fitsAbove && fitsBelow : !fitsBelow && fitsAbove) _otherSide = !_otherSide;
+      if (_otherSide) up = !up;
+      f.origin.x = MAX(NSMinX(s), MIN(NSMinX(f), NSMaxX(s) - NSWidth(f)));
+    }
+  f.origin.y = up ? above : below;
   [_panel setFrame: f display: NO];
   [_contentBox setFrame: NSMakeRect(0, 0, w, h)];
   return YES;
@@ -232,6 +256,7 @@ static char kTROriginalTextColorKey;
       [_panel setHidesOnDeactivate: YES];
       [_panel setContentView: _contentBox];
     }
+  if (![self isShown]) _otherSide = NO;
   [self tr_place];
   if (![_panel parentWindow]) [pw addChildWindow: _panel ordered: NSWindowAbove];
   if (_takesKeyboard)
@@ -254,6 +279,7 @@ static char kTROriginalTextColorKey;
       else
         {
           [nc addObserver: self selector: @selector(tr_anchorEnded:) name: NSControlTextDidEndEditingNotification object: a];
+          [nc addObserver: self selector: @selector(tr_anchorEnded:) name: NSTextDidEndEditingNotification object: a];   /* a text view */
           [nc addObserver: self selector: @selector(tr_windowResigned:) name: NSWindowDidResignKeyNotification object: pw];
         }
       [nc addObserver: self selector: @selector(tr_windowResigned:) name: NSWindowWillCloseNotification object: pw];
@@ -261,6 +287,13 @@ static char kTROriginalTextColorKey;
       [a setPostsFrameChangedNotifications: YES];
       [nc addObserver: self selector: @selector(tr_anchorMoved:) name: NSViewFrameDidChangeNotification object: a];
       [nc addObserver: self selector: @selector(tr_anchorMoved:) name: NSWindowDidMoveNotification object: pw];
+      /* ...and when something it's in scrolls. */
+      for (NSView *v = a; v != nil; v = [v superview])
+        if ([v isKindOfClass: [NSClipView class]])
+          {
+            [v setPostsBoundsChangedNotifications: YES];
+            [nc addObserver: self selector: @selector(tr_scrolled:) name: NSViewBoundsDidChangeNotification object: v];
+          }
       _observing = YES;
     }
   [self tr_restyleRows];
@@ -322,6 +355,17 @@ static char kTROriginalTextColorKey;
 
 - (void)tr_anchorEnded:(NSNotification *)n { (void)n; [self close]; }
 - (void)tr_anchorMoved:(NSNotification *)n { (void)n; if ([self isShown]) [self tr_place]; }
+- (void)tr_scrolled:(NSNotification *)n
+{
+  (void)n;
+  if (![self isShown]) return;
+  if ([self tr_hasRect])
+    {
+      NSRect r = _anchorRect, seen = [[self tr_anchor] visibleRect];
+      if (NSMaxX(r) < NSMinX(seen) || NSMinX(r) > NSMaxX(seen) || NSMaxY(r) <= NSMinY(seen) || NSMinY(r) >= NSMaxY(seen)) { [self close]; return; }
+    }
+  [self tr_place];
+}
 - (void)tr_windowResigned:(NSNotification *)n { (void)n; [self close]; }
 
 /* ---- Selection ---- */

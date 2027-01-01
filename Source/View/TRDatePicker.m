@@ -408,16 +408,16 @@ static NSString *TRText(NSString *key)
   if (!_enabled) return;
   [self tr_takeTyped];
   NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
-  TRDatePart *near = nil;
+  TRDatePart *nearest = nil;
   CGFloat best = 0;
   for (TRDatePart *q in _parts)
     {
       if ([self tr_nameOf: q] == nil) continue;
       NSRect r = [q->box frame];
       CGFloat d = MAX(0, MAX(NSMinX(r) - p.x, p.x - NSMaxX(r)));
-      if (near == nil || d < best) { near = q; best = d; }
+      if (nearest == nil || d < best) { nearest = q; best = d; }
     }
-  if (near) _active = near;
+  if (nearest) _active = nearest;
   [[self window] makeFirstResponder: self];
   [self tr_show];
 }

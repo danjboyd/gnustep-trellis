@@ -36,9 +36,9 @@ typedef struct {
    a side for that inset. */
 static double TRAnchorSide(NSString *side, const TRAnchorFor *f)
 {
-  const BOOL far = f->edge == TREdgeRight || f->edge == TREdgeBottom;
-  if ([side isEqualToString: @"inside"]) return far ? 1 : 0;
-  if ([side isEqualToString: @"outside"]) return far ? 0 : 1;
+  const BOOL farSide = f->edge == TREdgeRight || f->edge == TREdgeBottom;
+  if ([side isEqualToString: @"inside"]) return farSide ? 1 : 0;
+  if ([side isEqualToString: @"outside"]) return farSide ? 0 : 1;
   const BOOL back = f->rtl && !f->vertical;
   double t = NAN;
   if ([side isEqualToString: f->vertical ? @"top" : @"left"]) t = 0;

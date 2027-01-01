@@ -607,12 +607,12 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 {
   NSArray *cells = [rowView subviews];
   TRTableColumn *best = nil;
-  CGFloat far = 0;
+  CGFloat away = 0;
   for (NSUInteger i = 0; i < [cells count] && i < [_columns count]; i++)
     {
       NSRect r = [cells[i] frame];
       CGFloat d = MAX(0, MAX(NSMinX(r) - p.x, p.x - NSMaxX(r)));
-      if (best == nil || d < far) { best = _columns[i]; far = d; }
+      if (best == nil || d < away) { best = _columns[i]; away = d; }
     }
   return best;
 }

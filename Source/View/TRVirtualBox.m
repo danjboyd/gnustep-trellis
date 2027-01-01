@@ -196,7 +196,7 @@ enum { TRWaitingForEnd = -1 };
       __weak TRVirtualBox *weakSelf = self;
       _layout.spansFullRow = ^BOOL (NSInteger i) {
         TRVirtualBox *s = weakSelf;
-        return s ? s->_kinds[[s kindForItem: i]]->spansRow : NO;
+        return s && !s->_scrollsHorizontally ? s->_kinds[[s kindForItem: i]]->spansRow : NO;
       };
       [self updateAccessibility];
     }
@@ -263,7 +263,6 @@ enum { TRWaitingForEnd = -1 };
 
 - (void)setScrollsHorizontally:(BOOL)on
 {
-  on = on && _mode == TRVirtualModeList;
   if (on == _scrollsHorizontally) return;
   _updating = YES;   /* the scrollers tile, and would lay it out half changed */
   BOOL had = [self tr_hasScroller];
@@ -1105,7 +1104,8 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       if (_mode == TRVirtualModeGrid)
         {
           NSInteger col = 0, row = [_layout rowForItem: i column: &col];
-          TRSetAccessibilityPosition(v, i, row, col);
+          if (_scrollsHorizontally) TRSetAccessibilityPosition(v, i, col, row);
+          else TRSetAccessibilityPosition(v, i, row, col);
         }
       else
         TRSetAccessibilityPosition(v, i, i, 0);
@@ -1273,12 +1273,20 @@ static NSComparisonResult TRLastOnTop(id a, id b, void *last)
 
 - (void)tr_setCollectionRole:(NSString *)role { _role = [role copy]; [self updateAccessibility]; }
 
+/* A grid's columns, for a screen reader; 0 for a list. */
+- (NSInteger)tr_columns
+{
+  if (_mode != TRVirtualModeGrid) return 0;
+  NSInteger n = MAX(1, _layout.columnCount);
+  return _scrollsHorizontally ? (_layout.itemCount + n - 1) / n : n;
+}
+
 - (void)updateAccessibility
 {
   if (_batchDepth > 0) return;   /* once, when the batch ends */
   if (gTRListSelections) TRListSelectionRowsChanged(self);
   TRSetAccessibilityCollection(self, _role ?: _mode == TRVirtualModeGrid ? @"grid" : @"list",
-                               _layout.itemCount, _mode == TRVirtualModeGrid ? _layout.columnCount : 0);
+                               _layout.itemCount, [self tr_columns]);
 }
 
 /* ---- Keyboard ---- */

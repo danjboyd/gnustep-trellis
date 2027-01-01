@@ -230,11 +230,10 @@ int main(void)
       Expect("turned to run down", ![v hasHorizontalScroller] && [v hasVerticalScroller] && NSMinX(R(1)) == 0 && NSMinY(R(1)) >= NSMaxY(R(0)));
       v = [[TRVirtualBox alloc] initWithMode: TRVirtualModeGrid];
       v.scrollsHorizontally = YES;
-      Expect("a grid isn't", !v.scrollsHorizontally && [v hasVerticalScroller]);
+      Expect("a grid too", v.scrollsHorizontally && [v hasHorizontalScroller] && ![v hasVerticalScroller]);
 
       struct { NSString *src, *says; } bad[] = {
         { @"<column><virtual axis=\"across\">" TEMPLATE @"</virtual></column>", @"use vertical or horizontal" },
-        { @"<column><virtual axis=\"horizontal\" layout=\"grid\">" TEMPLATE @"</virtual></column>", @"a grid only runs down" },
         { @"<column><virtual axis=\"horizontal\"><template id=\"h\"><row style=\"position: sticky; top: 0\"><label>x</label></row></template></virtual></column>", @"has no section headers" },
       };
       for (NSUInteger i = 0; i < sizeof bad / sizeof bad[0]; i++)

@@ -297,6 +297,12 @@ static BOOL TRSideways(TRDragRow *a, TRDragRow *b)
   return a != nil && b != nil && MIN(NSMaxY(a->rect), NSMaxY(b->rect)) - MAX(NSMinY(a->rect), NSMinY(b->rect)) > 1;
 }
 
+/* Rows above one another. */
+static BOOL TRStacked(TRDragRow *a, TRDragRow *b)
+{
+  return MIN(NSMaxX(a->rect), NSMaxX(b->rect)) - MAX(NSMinX(a->rect), NSMinX(b->rect)) > 1;
+}
+
 static TRDragPlace *TRPlaceIn(NSArray<TRDragRow *> *rows, id key, NSPoint p, BOOL rtl)
 {
   NSUInteger at = NSNotFound;
@@ -329,7 +335,7 @@ static TRDragPlace *TRPlaceIn(NSArray<TRDragRow *> *rows, id key, NSPoint p, BOO
   else
     {
       CGFloat y = after ? NSMinY(q) : NSMaxY(q);
-      if (other && !NSIsEmptyRect(other->rect)) y = (y + (after ? NSMaxY(other->rect) : NSMinY(other->rect))) / 2;
+      if (other && !NSIsEmptyRect(other->rect) && TRStacked(r, other)) y = (y + (after ? NSMaxY(other->rect) : NSMinY(other->rect))) / 2;
       place->mark = NSMakeRect(NSMinX(q), floor(y) - 1, NSWidth(q), 2);
     }
   return place;
@@ -703,8 +709,8 @@ BOOL TRDragMoveKey(NSView *view, id key, NSEvent *event)
   if (i == [rows count]) return NO;
   if (left || right)
     {
-      /* Only for rows beside one another. */
-      if (!TRSideways(rows[i], i + 1 < [rows count] ? rows[i + 1] : nil) && !(i > 0 && TRSideways(rows[i - 1], rows[i]))) return NO;
+      /* Only for rows beside one another, and in a grid that runs across. */
+      if (!s->list.scrollsHorizontally && !TRSideways(rows[i], i + 1 < [rows count] ? rows[i + 1] : nil) && !(i > 0 && TRSideways(rows[i - 1], rows[i]))) return NO;
       NSView *lv = [s listView];
       BOOL rtl = [lv isKindOfClass: [TRBoxView class]] && [(TRBoxView *)lv tr_isRightToLeft];
       up = left != rtl;

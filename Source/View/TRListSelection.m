@@ -151,13 +151,14 @@ static void TRCollectRows(NSView *v, NSMutableArray *out)
 - (NSInteger)tr_stepForKey:(unichar)c
 {
   BOOL grid = box.mode == TRVirtualModeGrid && box != nil, across = grid || box.scrollsHorizontally;
-  NSInteger line = grid ? MAX(1, box.virtualLayout.columnCount) : box.scrollsHorizontally ? 0 : 1;
+  NSInteger line = grid ? MAX(1, box.virtualLayout.columnCount) : box.scrollsHorizontally ? 0 : 1, next = 1;
+  if (grid && box.scrollsHorizontally) { next = line; line = 1; }   /* down a column, then to the next */
   switch (c)
     {
     case NSDownArrowFunctionKey: return line;
     case NSUpArrowFunctionKey: return -line;
-    case NSRightArrowFunctionKey: return across ? 1 : 0;
-    case NSLeftArrowFunctionKey: return across ? -1 : 0;
+    case NSRightArrowFunctionKey: return across ? next : 0;
+    case NSLeftArrowFunctionKey: return across ? -next : 0;
     default: return 0;
     }
 }

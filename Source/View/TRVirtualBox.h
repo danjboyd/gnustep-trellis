@@ -92,8 +92,9 @@ TR_MAIN_THREAD
    axis="horizontal"), item 0 at the left in a right-to-left app too.
    Items are as tall as the box and as wide as they measure;
    estimatedSize is a width. TRVirtualScrollPositionTop is the left edge,
-   ...Bottom the right. No section headers, and not for a grid. The keys
-   nothing in an item takes scroll it (Left, Right, Page Up, Page Down,
+   ...Bottom the right. No section headers. A grid (since 0.23) has the
+   rows of grid-template-rows, and fills a column from the top before the
+   next. The keys nothing in an item takes scroll it (Left, Right, Page Up, Page Down,
    Home, End); a wheel turned up or down is left to what's around it. */
 @property (nonatomic) BOOL scrollsHorizontally;
 /* The window engine (read its results; don't change its items directly). */

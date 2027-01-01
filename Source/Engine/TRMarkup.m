@@ -1513,7 +1513,36 @@ NSString *TRVirtualProblem(TRMarkupElement *e)
   if (layout && ![@[ @"list", @"grid" ] containsObject: layout]) return [NSString stringWithFormat: @"<virtual layout=\"%@\">: use list or grid", layout];
   if (axis && ![@[ @"vertical", @"horizontal" ] containsObject: axis])
     return [NSString stringWithFormat: @"<virtual axis=\"%@\">: use vertical or horizontal", axis];
-  if ([axis isEqualToString: @"horizontal"] && [layout isEqualToString: @"grid"]) return @"<virtual axis=\"horizontal\"> is a list: a grid only runs down";
+  return nil;
+}
+
+static TRStyle *TRPlainStyleOf(TRMarkupElement *e, TRMarkupDocument *doc)
+{
+  TRStyle *st = [TRStyle new];
+  for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+    if (m.condition == nil) [st applyDeclarations: m.declarations error: NULL];
+  return st;
+}
+
+static BOOL TRIsLine(NSString *line, NSString *n)
+{
+  return [[line stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] isEqualToString: n];
+}
+
+/* What a <virtual layout="grid"> that runs from left to right can't do. */
+NSString *TRVirtualGridProblem(TRMarkupElement *e, TRMarkupDocument *doc)
+{
+  if (![e.attributes[@"layout"] isEqualToString: @"grid"] || ![e.attributes[@"axis"] isEqualToString: @"horizontal"]) return nil;
+  TRStyle *st = TRPlainStyleOf(e, doc);
+  if ([st->_gridTemplateColumns length] && ![st->_gridTemplateColumns isEqualToString: @"none"])
+    return @"<virtual layout=\"grid\" axis=\"horizontal\">: use grid-template-rows, not grid-template-columns: its columns are as wide as their items";
+  for (TRMarkupElement *t in e.children)
+    {
+      if (![t.name isEqualToString: @"template"] || [t.children count] != 1) continue;
+      st = TRPlainStyleOf(t.children[0], doc);
+      if ((TRIsLine(st->_gridColumnStart, @"1") && TRIsLine(st->_gridColumnEnd, @"-1")) || (TRIsLine(st->_gridRowStart, @"1") && TRIsLine(st->_gridRowEnd, @"-1")))
+        return [NSString stringWithFormat: @"<template id=\"%@\">: a <virtual axis=\"horizontal\"> has no section headers", t.attributes[@"id"]];
+    }
   return nil;
 }
 

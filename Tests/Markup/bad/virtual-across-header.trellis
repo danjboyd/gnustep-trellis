@@ -1,0 +1,2 @@
+<!-- expect: has no section headers -->
+<column><virtual axis="horizontal" layout="grid" style="height: 80px; grid-template-rows: repeat(2, 1fr)"><template id="t"><row><label no-outlet="yes" id="n">Ada</label></row></template><template id="h"><label style="grid-row: 1 / -1">Ada</label></template></virtual></column>

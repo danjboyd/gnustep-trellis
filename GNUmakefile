@@ -423,6 +423,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rolling-numbers.m -o obj/gui-tests/rolling-numbers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/press.m -o obj/gui-tests/press $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-across.m -o obj/gui-tests/virtual-across $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-hgrid.m -o obj/gui-tests/virtual-hgrid $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-late.m -o obj/gui-tests/virtual-late $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-follow.m -o obj/gui-tests/virtual-follow $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-folds.m -o obj/gui-tests/virtual-folds $(GUI_TEST_LIBS)
@@ -737,6 +738,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/virtual-across > obj/gui-tests/virtual-across.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/virtual-across.log; then echo "VIRTUALACROSS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-across.log | grep -E "^FAIL|VIRTUALACROSS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/virtual-hgrid > obj/gui-tests/virtual-hgrid.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/virtual-hgrid.log; then echo "VIRTUALHGRID FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/virtual-hgrid.log | grep -E "^FAIL|VIRTUALHGRID"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/virtual-late > obj/gui-tests/virtual-late.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/virtual-late.log; then echo "VIRTUALLATE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-late.log | grep -E "^FAIL|VIRTUALLATE"; \

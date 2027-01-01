@@ -1160,7 +1160,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
           @"<%@> has <state>, which a <virtual>'s row loses when it scrolls away: keep it in the item, or use <each key=>", stateful]);
       if (t && !component && ![ids containsObject: t])
         TRReport(where, @"error", @"virtual", [NSString stringWithFormat: @"template=\"%@\" is not one of its <template>s", t]);
-      NSString *why = TRVirtualProblem(e);
+      NSString *why = TRVirtualProblem(e) ?: TRVirtualGridProblem(e, doc);
       if (why) TRReport(where, @"error", @"virtual", why);
       else if ([e.attributes[@"axis"] isEqualToString: @"horizontal"])
         {

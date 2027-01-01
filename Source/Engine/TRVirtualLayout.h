@@ -55,8 +55,11 @@ typedef struct {
    trade places in all of this: `width` is the box's inner height, an
    item's "height" is its width, the gap is column-gap, contentHeight is
    the length of the row and a viewport's offset and height are along it.
-   -frameForItem: is where the item is. Not for grids. Setting it forgets
-   the measured sizes. */
+   -frameForItem: is where the item is. A grid (since 0.23) has the rows of
+   grid-template-rows: items fill a column from the top, then the next to
+   the right, each as wide as its widest item; a "row" here is a column,
+   columnCount counts the rows, and no item spans. Setting it forgets the
+   measured sizes. */
 @property (nonatomic) BOOL horizontal;
 
 @property (nonatomic) NSInteger itemCount;

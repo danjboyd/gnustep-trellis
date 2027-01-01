@@ -952,6 +952,10 @@ font has one (nothing otherwise); in runs it slants if there is none.
     keeps what it does without it. For links in text you draw yourself,
     read the word:
     `[TRMarkupDocument builtinCustomProperties][@"--tr-link-decoration"]`;
+  - `--tr-surface-edge` (named since 0.23; a pack could set it before): the
+    edge of a raised surface, such as a card, on the window or a table.
+    Trellis sets no value and draws nothing with it, so always give a
+    fallback: `border: 1px solid var(--tr-surface-edge, var(--tr-border))`;
   - states (since 0.14): `--tr-state-NAME` (a solid fill) with
     `--tr-state-NAME-text` (text on it), and `--tr-state-NAME-tint` (a
     pale fill) with `--tr-state-NAME-tint-text` (text on the tint), for

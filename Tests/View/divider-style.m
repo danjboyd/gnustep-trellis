@@ -2,9 +2,8 @@
    headless, GNUstep only: macOS draws its own divider). The pixels across a
    divider at rest, while the mouse drags it and with the keyboard. With
    neither set they're what they were: the theme's line, the same line
-   dragged, and keyboardFocusIndicatorColor. Prints DIVIDERSTYLE OK.
-   With an argument it only prints a sum of each picture, to compare two
-   builds. */
+   dragged, and keyboardFocusIndicatorColor, compared with pictures of the
+   code before the properties. Prints DIVIDERSTYLE OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -140,24 +139,55 @@ static NSUInteger Count(NSArray *a, NSString *c)
   return n;
 }
 static void Show(const char *what, NSArray *a) { printf("     %s: %s\n", what, [[a componentsJoinedByString: @" "] UTF8String]); }
+/* All of a picture's colours in one number. */
 static unsigned long Sum(NSBitmapImageRep *rep)
 {
   unsigned long h = 5381;
-  const unsigned char *p = [rep bitmapData];
-  for (NSInteger i = 0; i < [rep bytesPerRow] * [rep pixelsHigh]; i++) h = h * 33 + p[i];
+  for (NSInteger y = 0; y < [rep pixelsHigh]; y++)
+    for (NSInteger x = 0; x < [rep pixelsWide]; x++)
+      {
+        NSUInteger px[5] = { 0 };
+        [rep getPixel: px atX: x y: y];
+        h = (((h * 33 + px[0]) * 33) + px[1]) * 33 + px[2];
+      }
   return h;
 }
 
-static void Sums(void)
+/* Without the two properties a split draws as it did before them: every
+   kind of divider, both directions, three kinds of pane, each at rest,
+   held by the mouse and with the keyboard (54 pictures), against
+   Tests/View/divider-style.ref. That file was written by this test on the
+   code before the properties. If a new gnustep-gui draws dividers another
+   way, look at the pictures, then write it again:
+     scripts/run-headless.sh obj/gui-tests/divider-style --reference | grep "^divider " > Tests/View/divider-style.ref */
+static void Reference(BOOL write)
 {
+  NSString *path = @"Tests/View/divider-style.ref";
+  NSArray *was = [[NSString stringWithContentsOfFile: path encoding: NSUTF8StringEncoding error: NULL] componentsSeparatedByString: @"\n"];
+  if (!write) Expect(@"there is a reference (run it from the repository's root)", [was count] > 1);
+  NSUInteger same = 0, n = 0;
   for (NSString *dir in @[ @"row", @"column" ])
     for (NSString *div in @[ @"thin", @"thick", @"pane" ])
       for (NSString *pane in @[ @"", @"background-color: #ffffff", @"border: 1px solid #00ff00" ])
         {
           Load(div, dir, @"", pane);
-          unsigned long rest = Sum(Picture()), drag = Sum(Dragged(1));
-          printf("sum %s %s [%s] %lx %lx %lx\n", [dir UTF8String], [div UTF8String], [pane UTF8String], rest, drag, Sum(Keyed()));
+          NSBitmapImageRep *reps[3];
+          reps[0] = Picture();
+          reps[1] = Dragged(1);
+          reps[2] = Keyed();
+          const char *when[3] = { "at rest", "held", "keyboard" };
+          for (int i = 0; i < 3; i++)
+            {
+              NSString *line = [NSString stringWithFormat: @"divider %@ %@ [%@] %s: %016lx", dir, div, pane, when[i], Sum(reps[i])];
+              n++;
+              if (write) { printf("%s\n", [line UTF8String]); continue; }
+              if ([was containsObject: line]) { same++; continue; }
+              printf("FAIL not as before: %s\n", [line UTF8String]);
+              Show("its first divider", Across(reps[i], 0));
+              Show("its second", Across(reps[i], 1));
+            }
         }
+  if (!write) Expect([NSString stringWithFormat: @"without the properties, %lu of %lu pictures are as before", (unsigned long)same, (unsigned long)n], n == 54 && same == n);
 }
 
 static void Check(void)
@@ -221,17 +251,18 @@ static void Check(void)
 
 int main(int argc, const char **argv)
 {
-  (void)argv;
   @autoreleasepool
     {
       [NSApplication sharedApplication];
 #ifdef GNUSTEP
       gWin = [[KeyWindow alloc] initWithContentRect: NSMakeRect(50, 50, 400, 300) styleMask: NSTitledWindowMask backing: NSBackingStoreBuffered defer: NO];
       [gWin setReleasedWhenClosed: NO];
-      if (argc > 1) Sums(); else Check();
+      if (argc > 1 && strcmp(argv[1], "--reference") == 0) { Reference(YES); return 0; }
+      Check();
+      Reference(NO);
       [gWin close];
 #else
-      (void)argc;
+      (void)argc; (void)argv;
       Expect(@"macOS draws its own divider (skipped)", YES);
 #endif
     }

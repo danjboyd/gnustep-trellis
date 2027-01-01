@@ -1,6 +1,6 @@
 /* A binding's path, followed one key at a time (headless): an object in it
    replaced by one without the next key, with it again, by nil and back; a
-   key that was never there; three keys; an object that comes twice; @count;
+   key that was never there; three keys; an object that comes twice, and is replaced; @count;
    a key that comes later; the keys of plain values; a replacement on
    another thread. No setter may throw, and after each a change on another
    thread has to come back: with gnustep-base's old KVO it never did.
@@ -200,6 +200,42 @@ static BOOL Paths(void)
   return Free();
 }
 
+/* One object, twice or more in the path under the same key, as its own
+   user. One change of that key is for all of its links, and the first one
+   told drops the others, which KVO may be about to tell. Under
+   NSZombieEnabled, as every test here: a dropped link that's told is a
+   message to a freed object. */
+static Person *Loop(NSString *n) { Person *p = Named(n); p.user = p; return p; }
+
+static BOOL Twice(void)
+{
+  for (NSString *path in @[ @"user.name", @"user.user.name", @"user.user.user.name" ])
+    {
+      Person *me = Loop(@"Me"), *bo = Named(@"Bo"), *ann = Loop(@"Ann");
+      if (!Show(path, me)) return NO;
+      BOOL once = [path isEqualToString: @"user.name"], twice = [path isEqualToString: @"user.user.name"];
+      Is(@"its own user: shown", @"Me", ^{ });
+      Is(@"...its name followed", @"I", ^{ me.name = @"I"; });
+      Is(@"its user is nil: one change drops the rest", once ? @"I" : @"", ^{ me.user = nil; });
+      Is(@"itself again", @"I", ^{ me.user = me; });
+      Is(@"...another", once ? @"I" : twice ? @"Bo" : @"", ^{ me.user = bo; });
+      Is(@"...itself, then another loop, in one turn", once ? @"I" : @"Ann", ^{ me.user = me; me.user = ann; });
+      Is(@"...that's followed", once ? @"I" : @"Anna", ^{ ann.name = @"Anna"; });
+      Is(@"a loop broken by an object without the key", once ? @"I" : @"", ^{ me.user = me; me.user = [Other new]; });
+      Is(@"200 times over", @"I", ^{
+        for (int i = 0; i < 200; i++) @autoreleasepool { me.user = i % 3 == 0 ? nil : i % 3 == 1 ? (id)bo : ann; me.user = me; }
+      });
+      if (!Free()) return NO;
+      InBackground(^{ for (int i = 0; i < 200; i++) @autoreleasepool { me.user = i % 2 ? nil : bo; me.user = me; } });
+      Is(@"...on another thread", @"I", ^{ });
+      Is(@"...and followed after that", @"Me", ^{ me.name = @"Me"; });
+      if (!Free()) return NO;
+      gBox = nil;
+      me.user = ann.user = nil;
+    }
+  return YES;
+}
+
 static BOOL Threads(void)
 {
   Person *ann = Named(@"Ann"), *bo = Named(@"Bo");
@@ -224,7 +260,7 @@ int main(void)
   @autoreleasepool
     {
       [NSApplication sharedApplication];
-      if (!Paths() || !Threads()) Expect(@"the rest needs KVO, which is locked", NO);
+      if (!Paths() || !Twice() || !Threads()) Expect(@"the rest needs KVO, which is locked", NO);
       printf("BINDINGPATH %s\n", gFail ? "FAIL" : "OK");
       fflush(stdout);
       _exit(gFail != 0);   /* a thread may be stuck */

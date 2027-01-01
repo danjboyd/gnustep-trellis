@@ -1621,6 +1621,31 @@ NSString *TRTextSelectionProblem(TRMarkupElement *e)
   return nil;
 }
 
+static BOOL TRHasSelectableText(TRMarkupElement *e)
+{
+  if ([e.attributes[@"text-selection"] isEqualToString: @"no"]) return NO;
+  if ([@[ @"label", @"text", @"rich-text" ] containsObject: e.name]) return YES;
+  for (TRMarkupElement *c in e.children) if (TRHasSelectableText(c)) return YES;
+  return NO;
+}
+
+NSString *TRTextSelectionWarning(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *drag = a[@"drag-action"] ? @"drag-action" : a[@"draggable"] ? @"draggable"
+    : a[@"reorder-action"] && [e.name isEqualToString: @"each"] ? @"reorder-action" : nil;
+  if (drag == nil || !TRHasSelectableText(e)) return nil;
+  for (TRMarkupElement *p = e; p != nil; p = p.parent)
+    {
+      NSString *s = p.attributes[@"text-selection"];
+      if ([s isEqualToString: @"no"]) return nil;
+      if ([s isEqualToString: @"yes"])
+        return [NSString stringWithFormat: @"<%@ %@=>: a press on its text drags it, so the text can't be selected from there. "
+                                           @"Give it text-selection=\"no\", or a handle of its own to drag by", e.name, drag];
+    }
+  return nil;
+}
+
 NSString *TRDragProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;

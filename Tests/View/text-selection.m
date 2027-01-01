@@ -7,6 +7,7 @@
 #import "TRMarkup.h"
 #import "TRScrolling.h"
 #import "TRTextSelection.h"
+#import "TRTextArea.h"
 
 static int failed;
 static NSWindow *gWin;
@@ -21,12 +22,13 @@ static void Is(const char *what, NSString *got, NSString *want)
 }
 
 @interface Owner : NSObject
-@property (nonatomic) int opened, pressed, dragged;
+@property (nonatomic) int opened, pressed, dragged, held;
 @property (nonatomic, copy) NSString *copied;
 @end
 @implementation Owner
 - (void)open:(id)sender { (void)sender; self.opened++; }
 - (void)press:(id)sender { (void)sender; self.pressed++; }
+- (void)held:(id)sender { (void)sender; self.held++; }
 - (void)dragged:(id)drag { (void)drag; self.dragged++; }
 - (void)copied:(NSView *)sender { self.copied = sender.tr_textSelection.string; }
 @end
@@ -69,7 +71,7 @@ static NSPoint At(NSView *v, CGFloat x, CGFloat y)
 static NSPoint After(NSString *ident, NSString *words)
 {
   NSTextField *l = Id(ident);
-  NSTextStorage *s = [[NSTextStorage alloc] initWithAttributedString: [l attributedStringValue]];
+  NSTextStorage *s = [[NSTextStorage alloc] initWithAttributedString: [l isKindOfClass: [TRRichText class]] ? [(TRRichText *)(id)l textStorage] : [l attributedStringValue]];
   NSLayoutManager *lm = [NSLayoutManager new];
   NSTextContainer *c = [[NSTextContainer alloc] initWithContainerSize: NSMakeSize(1e6, 1e6)];
   [c setLineFragmentPadding: 0];
@@ -213,15 +215,185 @@ static void Inside(void)
   Drag(At(cut, 1, 4), At(cut, 88, 4));
   Is("a label cut short: its dots stand for the rest", Sel().string, @"A label that is cut short with dots");
   [Sel() clear];
-  Drag(At(Id(@"in"), 2, 6), At(Id(@"z"), 30, 6));
-  Expect("a row with an action keeps its presses", [Sel().string length] == 0);
+  Drag(At(Id(@"in"), 1, 6), At(Id(@"z"), 60, 6));
+  Is("a row with an action: moved, its press selects", Sel().string, @"In a row with an action\nIn a row to drag\nThe end");
+  Expect("...the action isn't sent, and the row isn't pressed",
+         gOwner.pressed == 0 && ![[(TRBoxView *)[Id(@"row") superview] nodeForSubview: Id(@"row")] hasTrellisState: @"pressed"]);
+  Expect("...and the box has the keyboard", [gWin firstResponder] == Id(@"box"));
   Click(At(Id(@"in"), 2, 6), 1, 0);
-  Expect("...and its click", gOwner.pressed == 1);
+  Expect("a click on it is its own, once, and nothing is selected", gOwner.pressed == 1 && [Sel().string length] == 0);
+  Expect("...and the row has the keyboard, as ever", [gWin firstResponder] == Id(@"row"));
+  gTime += 5;
+  NSPoint on = At(Id(@"in"), 2, 6);
+  Mouse(NSLeftMouseDown, on, 1, 0);
+  Mouse(NSLeftMouseDragged, NSMakePoint(on.x + 3, on.y), 1, 0);
+  Mouse(NSLeftMouseUp, NSMakePoint(on.x + 3, on.y), 1, 0);
+  Turn();
+  Expect("let go within 4 points: a click", gOwner.pressed == 2 && [Sel().string length] == 0);
   Drag(At(Id(@"drag"), 2, 6), At(Id(@"z"), 30, 6));
   Expect("a row to drag keeps its drag", [Sel().string length] == 0 && gOwner.dragged > 1);
   Drag(At(cut, 1, 4), At(Id(@"z"), 60, 6));
   Is("their text is selected from outside", Sel().string,
      @"A label that is cut short with dots\nIn a row with an action\nIn a row to drag\nThe end");
+}
+
+static void Rows(void)
+{
+  printf("     rows that are more than pressed\n");
+  if (!Show(Page(@"<column id=\"box\" text-selection=\"yes\" style=\"gap: 6px; align-items: flex-start\">"
+                 @"<label id=\"a\">Above</label>"
+                 @"<row id=\"swipes\" action=\"press:\"><text id=\"s\">Swipe or select me</text>"
+                 @"<swipe-actions><button action=\"held:\">Done</button></swipe-actions></row>"
+                 @"<row id=\"long\" action=\"press:\" long-press-action=\"held:\" long-press-title=\"Hold\"><text id=\"l\">Hold me down</text></row>"
+                 @"<row-list id=\"list\" selection=\"single\" selection-action=\"press:\"><list-row id=\"r\" data-key=\"k\" title=\"A list row\"/></row-list>"
+                 @"<label id=\"z\">Below</label></column>"))) { Expect("loads", NO); return; }
+  NSPoint s = At(Id(@"s"), 2, 6);
+  Drag(s, NSMakePoint(s.x - 60, s.y - 3));
+  Expect("sideways on a row that swipes: the swipe's", [Sel().string length] == 0 && gOwner.pressed == 0);
+  if (!Show(Page(@"<column id=\"box\" text-selection=\"yes\" style=\"gap: 6px; align-items: flex-start\">"
+                 @"<row id=\"swipes\" action=\"press:\"><text id=\"s\">Swipe or select me</text>"
+                 @"<swipe-actions><button action=\"held:\">Done</button></swipe-actions></row>"
+                 @"<row id=\"long\" action=\"press:\" long-press-action=\"held:\" long-press-title=\"Hold\"><text id=\"l\">Hold me down</text></row>"
+                 @"<row-list id=\"list\" selection=\"single\" selection-action=\"press:\"><list-row id=\"r\" data-key=\"k\" title=\"A list row\"/></row-list>"
+                 @"<label id=\"z\">Below</label></column>"))) { Expect("loads", NO); return; }
+  s = At(Id(@"s"), 1, 6);
+  gTime += 5;
+  Mouse(NSLeftMouseDown, s, 1, 0);
+  Mouse(NSLeftMouseDragged, NSMakePoint(s.x + 1, s.y - 8), 1, 0);
+  Mouse(NSLeftMouseDragged, At(Id(@"z"), 60, 6), 1, 0);
+  Mouse(NSLeftMouseUp, At(Id(@"z"), 60, 6), 1, 0);
+  Turn();
+  Expect("...down first: a selection", [Sel().string hasPrefix: @"Swipe or select me\nHold me down"] && [Sel().string hasSuffix: @"Below"] && gOwner.pressed == 0);
+
+  /* Held down until the long press, then moved. */
+  [Sel() clear];
+  NSPoint l = At(Id(@"l"), 2, 6), far = At(Id(@"z"), 30, 6);
+  gTime += 5;
+  Mouse(NSLeftMouseDown, l, 1, 0);
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 3];
+  while (gOwner.held == 0 && [until timeIntervalSinceNow] > 0) Turn();
+  Mouse(NSLeftMouseDragged, far, 1, 0);
+  Mouse(NSLeftMouseUp, far, 1, 0);
+  Turn();
+  Expect("a long press that was sent: no selection after it, and no click", gOwner.held == 1 && gOwner.pressed == 0 && [Sel().string length] == 0);
+  Drag(l, far);
+  NSDate *wait = [NSDate dateWithTimeIntervalSinceNow: 1];
+  while ([wait timeIntervalSinceNow] > 0) Turn();
+  Expect("a selection: no long press after it", [Sel().string length] > 0 && gOwner.held == 1 && gOwner.pressed == 0);
+
+  [Sel() clear];
+  Drag(At(Id(@"r"), 2, 6), far);
+  Expect("a row of a list with selection= keeps its press", [Sel().string length] == 0);
+}
+
+static void Rich(void)
+{
+  printf("     rich text\n");
+  if (!Show(Page(@"<column id=\"box\" text-selection=\"yes\" style=\"gap: 6px\"><label id=\"a\">Before it</label>"
+                 @"<rich-text id=\"t\" action=\"open:\"/><label id=\"b\">After it</label></column>"
+                 @"<rich-text id=\"out\">Alone outside</rich-text>"))) { Expect("loads", NO); return; }
+  TRRichText *t = Id(@"t");
+  NSMutableAttributedString *m = [[NSMutableAttributedString alloc] initWithString: @"First one here\nSecond link here"];
+  [m addAttribute: NSLinkAttributeName value: @"app:x" range: [[m string] rangeOfString: @"link"]];
+  [m addAttribute: NSForegroundColorAttributeName value: [NSColor redColor] range: [[m string] rangeOfString: @"one"]];
+  [t setAttributedString: m];
+  [gRoot layoutTrellis];
+  [gWin display];
+  NSLayoutManager *lm = [t layoutManager];
+  NSPoint (^in)(NSString *) = ^(NSString *words) {
+    NSRange g = [lm glyphRangeForCharacterRange: [[t string] rangeOfString: words] actualCharacterRange: NULL];
+    NSRect r = [lm boundingRectForGlyphRange: g inTextContainer: [t textContainer]];
+    return At(t, NSMinX(r) + [t textContainerOrigin].x + 1, NSMidY(r) + [t textContainerOrigin].y); };
+  Drag(After(@"a", @"Before "), in(@"here"));
+  Is("from a label into it", Sel().string, @"it\nFirst one ");
+  Drag(After(@"b", @"After"), in(@"one"));
+  Is("...and backwards, from the one below", Sel().string, @"one here\nSecond link here\nAfter");
+  Drag(in(@"one"), in(@"Second"));
+  Is("inside it", Sel().string, @"one here\n");
+  Expect("its own selection isn't used, and the box has the keyboard", [t selectedRange].length == 0 && [gWin firstResponder] == Id(@"box"));
+  Click(in(@"Second"), 2, 0);
+  Is("a double click: the word", Sel().string, @"Second");
+  Click(in(@"Second"), 3, 0);
+  Is("a triple click: the paragraph", Sel().string, @"Second link here");
+  Click(in(@"link"), 1, 0);
+  Expect("a click on its link: followed, once", gOwner.opened == 1);
+  Drag(in(@"link"), After(@"b", @"After"));
+  Expect("moved: it isn't", gOwner.opened == 1);
+  Is("...and it's selected", Sel().string, @"link here\nAfter");
+  Drag(After(@"a", @""), in(@"here"));
+  [m appendAttributedString: [[NSAttributedString alloc] initWithString: @" and more"]];
+  [t setAttributedString: m];
+  Is("text added at its end: as it was", Sel().string, @"Before it\nFirst one ");
+  [t setString: @"Fir"];
+  Is("shorter: to its end", Sel().string, @"Before it\nFir");
+  [gWin display];
+  Turn();   /* it has moved up */
+  [Sel() clear];
+  TRRichText *o = Id(@"out");
+  Drag(At(o, 1, 6), At(o, NSWidth([o bounds]) - 2, 6));
+  /* (GNUstep's text view skips the moves that are waiting already, so
+     what it selects isn't checked here.) */
+  Expect("outside such a box its press is its own", [gWin firstResponder] == o && [Sel().string length] == 0);
+}
+
+static void Key(unichar c, NSUInteger flags)
+{
+  NSString *s = [NSString stringWithCharacters: &c length: 1];
+  for (int down = 1; down >= 0; down--)
+    [NSApp postEvent: [NSEvent keyEventWithType: down ? NSKeyDown : NSKeyUp location: NSZeroPoint modifierFlags: flags | NSFunctionKeyMask timestamp: gTime += 0.1
+                                   windowNumber: [gWin windowNumber] context: nil characters: s charactersIgnoringModifiers: s isARepeat: NO keyCode: 0] atStart: NO];
+  Turn();
+}
+
+static void Keys(void)
+{
+  printf("     Shift with the arrows\n");
+  if (!Show(Page(@"<scroll id=\"s\" style=\"flex: none; height: 90px; width: 300px\"><column id=\"box\" text-selection=\"yes\" style=\"gap: 6px; align-items: flex-start\">"
+                 @"<label id=\"a\">One e\u0301 two</label><button id=\"go\">Press</button><label text-selection=\"no\">Ann</label>"
+                 @"<text id=\"b\" style=\"width: 90px\">HHHHH HHHHH HHHHH</text><label id=\"c\">Third words</label><label id=\"d\">Fourth one</label>"
+                 @"<label id=\"e\">Fifth one</label></column></scroll><field id=\"f\" value=\"typed\" style=\"width: 120px\"/>"))) { Expect("loads", NO); return; }
+  const NSUInteger shift = NSShiftKeyMask, word = NSShiftKeyMask | NSAlternateKeyMask;
+  Drag(After(@"a", @""), After(@"a", @"One"));
+  Is("selected by a drag", Sel().string, @"One");
+  Key(NSRightArrowFunctionKey, shift);
+  Key(NSRightArrowFunctionKey, shift);
+  Is("Right: a letter, whole with its accent", Sel().string, @"One e\u0301");
+  Key(NSLeftArrowFunctionKey, shift);
+  Is("Left: back by it", Sel().string, @"One ");
+  for (int i = 0; i < 4; i++) Key(NSLeftArrowFunctionKey, shift);
+  Is("back to where it began: nothing", Sel().string, @"");
+  Key(NSRightArrowFunctionKey, word);
+  Expect("with the word key: a word", [Sel().string hasPrefix: @"One"] && [Sel().string length] <= 4);
+  Key(NSRightArrowFunctionKey, word);
+  Key(NSRightArrowFunctionKey, word);
+  Is("...to the end", Sel().string, @"One e\u0301 two");
+  Key(NSRightArrowFunctionKey, shift);
+  Key(NSRightArrowFunctionKey, shift);
+  Is("on into the next label, past a button and what's left out", Sel().string, @"One e\u0301 two\nH");
+
+  Drag(After(@"a", @"One"), After(@"a", @"One e\u0301"));
+  Key(NSDownArrowFunctionKey, shift);
+  NSString *first = Sel().string;
+  Key(NSDownArrowFunctionKey, shift);
+  NSString *second = Sel().string;
+  Expect("Down: the next label's first line, then its second", [first hasPrefix: @" e\u0301 two\nH"] && [second length] >= [first length] + 5 && [second length] <= [first length] + 13);
+  Key(NSUpArrowFunctionKey, shift);
+  Is("Up: back, at the same place across", Sel().string, first);
+  Key(NSUpArrowFunctionKey, shift);
+  Is("...and into the label above", Sel().string, @" e\u0301");
+  Key(NSUpArrowFunctionKey, shift);
+  Is("Up from the first line: to its beginning, the selection turned round", Sel().string, @"One");
+
+  CGFloat y = [(NSScrollView *)Id(@"s") trellisScrollOffset].y;
+  for (int i = 0; i < 7; i++) Key(NSDownArrowFunctionKey, shift);
+  Expect("the end that moves is scrolled into sight", [Sel().string rangeOfString: @"Fourth"].length && [(NSScrollView *)Id(@"s") trellisScrollOffset].y > y + 10);
+  NSString *was = Sel().string;
+  Key(NSDownArrowFunctionKey, 0);
+  Key(NSRightArrowFunctionKey, 0);
+  Is("arrows without Shift change nothing in it", Sel().string, was);
+  [gWin makeFirstResponder: Id(@"f")];
+  Key(NSLeftArrowFunctionKey, shift);
+  Is("a field's keys are its own", Sel().string, was);
 }
 
 static NSBitmapImageRep *Picture(NSView *v)
@@ -252,9 +424,10 @@ static void Drawn(void)
                   @"<label id=\"a\" style=\"color: #0000ff; background-color: #ffffff\">HHHHHHHH HHHHHHHH</label>"
                   @"<label id=\"b\" style=\"color: #0000ff; background-color: #ffffff\">HHHHHHHH <b>HHHH</b>HHHH</label>"
                   @"<label id=\"c\" style=\"background-color: #ffffff\">HHHHHHHH HHHHHHHHH</label>"
+                  @"<rich-text id=\"t\" style=\"color: #0000ff; background-color: #ffffff; width: 260px\">HHHHHHHH HHHHHHHH</rich-text>"
                   @"<text id=\"w\" style=\"width: 90px; color: #0000ff; background-color: #ffffff\">HHHHH HHHHH HHHHH HHHHH</text></column>")]))
     { Expect("loads", NO); return; }
-  for (NSString *ident in @[ @"a", @"b", @"c" ])
+  for (NSString *ident in @[ @"a", @"b", @"c", @"t" ])
     {
       NSTextField *l = Id(ident);
       if ([ident isEqualToString: @"c"])   /* an app's attributed text in a plain label */
@@ -343,6 +516,9 @@ int main(void)
       Selecting();
       Links();
       Inside();
+      Rows();
+      Rich();
+      Keys();
       Drawn();
       Scrolled();
       Refused();

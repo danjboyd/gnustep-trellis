@@ -5,6 +5,7 @@
 */
 
 #import "TRPress.h"
+#import "TRTextSelection+Internal.h"
 #import "TRBoxView+Internal.h"
 #import "TRContextMenu+Internal.h"
 #import "TRDrag+Internal.h"
@@ -114,6 +115,8 @@ void TRConsumeLooseRelease(void);
   NSView *v = view;
   return was && !_fired && NSPointInRect([v convertPoint: [event locationInWindow] fromView: nil], [v bounds]);
 }
+
+- (BOOL)isDown { return _down; }
 
 - (void)cancel
 {
@@ -374,6 +377,7 @@ static BOOL TRIsBackground(NSView *v)
       [_swipe close: YES];
       return;
     }
+  if (gTRTextSelecting) TRTextSelectionPress(self, event);
   if (gTRDrags) TRDragPress(self, event);
   if (!TRPressDown(self, [self tr_press], event)) return;
   _pulling = NO;
@@ -401,6 +405,8 @@ static BOOL TRIsBackground(NSView *v)
       _pullLast = p;
       return;
     }
+  /* (Sideways on a row that swipes is the swipe's.) */
+  if (gTRTextSelecting && !(_maybePull && fabs(dx) >= fabs(dy)) && TRTextSelectionTakesOver(self, event)) return;
   [_press moved: event];
 }
 

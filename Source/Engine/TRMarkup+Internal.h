@@ -154,6 +154,8 @@ TR_EXTERN NSString * _Nullable TRDragProblem(TRMarkupElement *e);
 TR_EXTERN NSString * _Nullable TRSelectionProblem(TRMarkupElement *e);
 /* text-selection= and copy-action= (0.24). */
 TR_EXTERN NSString * _Nullable TRTextSelectionProblem(TRMarkupElement *e);
+/* Text that can't be selected where it looks as if it could. */
+TR_EXTERN NSString * _Nullable TRTextSelectionWarning(TRMarkupElement *e);
 /* It's a <virtual> or a <row-list> with selection= other than "none". */
 TR_EXTERN BOOL TRSelecting(TRMarkupElement *e);
 /* The <list-row> it is or has in it, the first. */

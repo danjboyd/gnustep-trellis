@@ -378,6 +378,43 @@ the user's settings. trellis-render refuses to run without it.
   - Not here: drags to or from another window or app, several rows at
     once (in a `<table selection="multiple">` the one pressed, or the one
     with the keyboard, moves).
+- **Selecting text** (since 0.24) through several labels, as on a web page:
+
+  ```xml
+  <scroll><column text-selection="yes">
+    <label text-selection="no">Ann, 10:42</label>
+    <text>A drag can begin here</text>
+    <text>and end here.</text>
+  </column></scroll>
+  ```
+
+  - **What a person can do:** drag, also past the edge of a `<scroll>`;
+    double-click a word, triple-click a label, click with Shift to move the
+    end; Select All and Copy, while the box has the keyboard. A press on
+    its text gives it that; Tab doesn't stop at it.
+  - **What's in it:** the `<label>`s and `<text>`s, in document order. Not
+    buttons and fields, nor what's hidden or has `text-selection="no"`.
+    Not `<rich-text>` or a `<virtual>`'s rows yet.
+  - **Copy** writes plain text: a space between labels side by side, a new
+    line between others. With `copy-action="copyLog:"` it writes nothing
+    and sends that, and you write what you like:
+
+    ```objc
+    - (void)copyLog:(NSView *)box
+    {
+      NSString *words = box.tr_textSelection.string;   /* TRTextSelection.h */
+    }
+    ```
+
+  - **A link in it** is followed when the button is let go. Moved 4 points
+    first, it selects instead. Elsewhere a link opens on the press.
+  - **A row with `action=`, `drag-action=` or `draggable=`** keeps its
+    presses: a selection can go through its text, not begin there.
+  - **Colours:** the theme's, or `--tr-selected-text` and
+    `--tr-selected-text-background`, set on the box or round it. Trellis
+    doesn't check their contrast.
+  - A window has one. It ends when a label it begins or ends in is taken
+    away. **On macOS the attributes load and do nothing yet.**
 - **Flat buttons:** `<button bordered="no">` draws the title only (chips
   on a coloured bar); `color:` colours a button's title. Setting the
   title later in code drops the colour: set `attributedTitle` instead.
@@ -939,8 +976,10 @@ font has one (nothing otherwise); in runs it slants if there is none.
     since 0.14), `--tr-muted`, `--tr-border`,
     `--tr-accent`, `--tr-accent-text`, `--tr-link`, `--tr-danger`,
     `--tr-warning` / `--tr-warning-text`, `--tr-highlight` /
-    `--tr-highlight-text`, `--tr-mark` (a marked range's background,
-    since 0.13); `--tr-icon-size` (a button icon's size; unset: the
+    `--tr-highlight-text`, `--tr-selected-text` /
+    `--tr-selected-text-background` (words selected with
+    `text-selection=`; the theme's pair until set; since 0.24),
+    `--tr-mark` (a marked range's background, since 0.13); `--tr-icon-size` (a button icon's size; unset: the
     title's font size; since 0.13);
   - `--tr-link-decoration: underline | none` (since 0.23): whether links
     are underlined, in a `<label>` and a rich `<textarea>`. Unset, each

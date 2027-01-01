@@ -1,0 +1,2 @@
+<!-- expect: put it on the <column>, <row> or <box> round the text -->
+<column><label text-selection="yes">One</label></column>

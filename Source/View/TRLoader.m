@@ -7,6 +7,7 @@
 #if defined(GNUSTEP) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE 1   /* dladdr's Dl_info (TRStockSegmentDrawing) */
 #endif
+#import "TRTextSelection+Internal.h"
 #import "TRListSelection+Internal.h"
 #import "TRLoader.h"
 #import "TRScrollMirror+Internal.h"
@@ -1753,6 +1754,7 @@ static BOOL TRWantsFocusRing(NSView *v)
   if ([v isKindOfClass: [TRStepper class]] || [v isKindOfClass: [TRColorWell class]]) return YES;
   if ([v isKindOfClass: [TRTableView class]]) return YES;
   if (TRIsSwitch(v)) return YES;
+  if (gTRTextSelecting && TRTextSelectionHasKeys(v)) return NO;   /* its highlight shows it */
   if ([v isKindOfClass: [TRBoxView class]] || [v conformsToProtocol: @protocol(TRPressing)]) return [v acceptsFirstResponder];   /* an action row */
   return NO;
 }
@@ -3972,9 +3974,19 @@ static NSString *TRCodeToken(NSString *name)
   return NO;
 }
 
+#ifdef GNUSTEP
+- (void)drawRect:(NSRect)dirty
+{
+  [super drawRect: dirty];
+  if (gTRTextSelections)
+    TRTextSelectionDraw(self, [self attributedStringValue], [[self cell] titleRectForBounds: [self bounds]], TRScreenFontsNow());
+}
+#endif
+
 - (void)mouseDown:(NSEvent *)event
 {
   NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
+  if (gTRTextSelecting && TRTextSelectionPress(self, event)) return;
   NSUInteger ci = [self linkIndexAtPoint: p];
   if (ci == NSNotFound) { [super mouseDown: event]; return; }
   [self activateLinkAtCharacterIndex: ci];
@@ -4845,6 +4857,11 @@ BOOL TRScreenFontsNow(void)
 }
 
 - (void)tr_invalidateText { _trValid = NO; _trTitleValid = NO; }
+/* The text as drawn: cut short where it doesn't fit. Nil before that. */
+- (NSAttributedString *)tr_shownText
+{
+  return _trValid && ![[self objectValue] isKindOfClass: [NSAttributedString class]] ? [[NSAttributedString alloc] initWithAttributedString: _trStorage] : nil;
+}
 /* The text last laid out for drawing (tests). */
 - (NSString *)trellisDrawnString { return _trValid ? [[_trStorage string] copy] : nil; }
 /* A new value. An empty one lets go of the last text here: drawing it
@@ -4975,6 +4992,8 @@ BOOL TRScreenFontsNow(void)
       || [value isKindOfClass: [NSAttributedString class]] || [[self stringValue] length] == 0)
     {
       [super drawInteriorWithFrame: cellFrame inView: controlView];
+      if (gTRTextSelections && [value isKindOfClass: [NSAttributedString class]] && [[NSView focusView] isFlipped])
+        TRTextSelectionDraw(controlView, [self attributedStringValue], [self titleRectForBounds: cellFrame], TRScreenFontsNow());
       return;
     }
   NSRect rect = [self tr_titleRectForFrame: cellFrame];
@@ -5037,6 +5056,7 @@ BOOL TRScreenFontsNow(void)
   [_trLayout drawBackgroundForGlyphRange: r atPoint: rect.origin];
   [_trLayout drawGlyphsForGlyphRange: r atPoint: rect.origin];
   if (clip) [NSGraphicsContext restoreGraphicsState];
+  if (gTRTextSelections) TRTextSelectionDraw(controlView, _trStorage, rect, screen);
 }
 @end
 #endif
@@ -7834,6 +7854,22 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           [types removeObject: @""];
           TRDragSetDropTypes(v, types);
         }
+    }
+
+  /* text-selection= and copy-action= (0.24): TRTextSelection.h. */
+  if (a[@"text-selection"] || a[@"copy-action"])
+    {
+      NSString *why = TRTextSelectionProblem(e);
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
+          return nil;
+        }
+      NSString *copies = [a[@"copy-action"] length] ? a[@"copy-action"] : nil;
+      if (copies && !TROwnerHasAction(copies, @"copy-action", e, doc, owner, error)) return nil;
+      if ([a[@"text-selection"] isEqualToString: @"no"]) TRTextSelectionLeaveOut(v);
+      else if ([a[@"text-selection"] length])
+        TRTextSelectionSet(v, copies ? NSSelectorFromString(copies) : NULL, owner, ^(NSString *var) { return TRResolveVars(var, doc, e); });
     }
 
   /* selection= on a <virtual> or a <row-list> (0.23): TRListSelection.h. */

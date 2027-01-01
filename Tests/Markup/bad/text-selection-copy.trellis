@@ -1,0 +1,2 @@
+<!-- expect: copy-action= needs text-selection="yes" -->
+<column copy-action="copied:"><label>One</label></column>

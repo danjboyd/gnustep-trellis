@@ -719,6 +719,9 @@ static NSDictionary *gBuiltinBase;
        the selection's colours until a theme gives a quieter one. */
     @"--tr-sidebar-selected": @"var(--tr-highlight)", @"--tr-sidebar-selected-text": @"var(--tr-highlight-text)",
     @"--tr-mark": @"Mark",
+    /* text-selection= (0.24): the theme's selected-text pair until an app
+       or a theme sets another. */
+    @"--tr-selected-text": @"HighlightText", @"--tr-selected-text-background": @"Highlight",
     /* <canvas> (0.14): selection rings, a drop target, alignment guides,
        the snap grid while dragging. */
     @"--tr-canvas-selection": @"AccentColor", @"--tr-canvas-drop": @"AccentColor",
@@ -1604,6 +1607,17 @@ NSString *TRSelectionProblem(TRMarkupElement *e)
   if ([n isEqualToString: @"row-list"]) return TRUnnamedRow(e, NO);
   if (!TRHoldsListRow(e)) return @"selection= selects <list-row>s: write one in a <template> (one inside a component doesn't count)";
   if (a[@"items"] && a[@"key"] == nil) return @"selection= names rows by key: give the <virtual> key=";
+  return nil;
+}
+
+NSString *TRTextSelectionProblem(TRMarkupElement *e)
+{
+  NSString *s = e.attributes[@"text-selection"], *n = e.name;
+  if ([s length] && ![@[ @"yes", @"no" ] containsObject: s]) return [NSString stringWithFormat: @"<%@ text-selection=\"%@\">: yes or no", n, s];
+  BOOL yes = [s isEqualToString: @"yes"];
+  if (yes && ![@[ @"column", @"row", @"box" ] containsObject: n])
+    return [NSString stringWithFormat: @"<%@> can't have text-selection=\"yes\": put it on the <column>, <row> or <box> round the text", n];
+  if ([e.attributes[@"copy-action"] length] && !yes) return @"copy-action= needs text-selection=\"yes\" on the same element";
   return nil;
 }
 

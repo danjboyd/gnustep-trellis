@@ -59,10 +59,11 @@ static Entry *Make(NSString *key)
 }
 @end
 
+static long gAsked;
 @interface Bound : Plain
 @end
 @implementation Bound
-- (id)virtualBox:(TRVirtualBox *)box objectForItemAtIndex:(NSInteger)i { (void)box; return self.entries[(NSUInteger)i]; }
+- (id)virtualBox:(TRVirtualBox *)box objectForItemAtIndex:(NSInteger)i { (void)box; gAsked++; return self.entries[(NSUInteger)i]; }
 @end
 
 @interface Keyed : Bound
@@ -226,6 +227,42 @@ static void Click(NSView *v)
     [NSApp sendEvent: e];
 }
 
+/* Without keys the row being typed in follows its object, also in a long
+   list, where not every object is asked for. */
+static void Typing(void)
+{
+  printf("     typing in a row of a long list\n");
+  Bound *ds = [Bound new];
+  ds.entries = Entries(100000);
+  if (!Show(@"<column><virtual id=\"v\" no-outlet=\"yes\" estimated-size=\"30\" style=\"flex: 1 1 0\"><template id=\"r\">"
+            @"<row><field id=\"f\" bind-value=\"name\"/></row></template></virtual></column>", ds))
+    { Expect("loads", NO); return; }
+  [gList scrollToItemAtIndex: 60000 position: TRVirtualScrollPositionTop];
+  Turn();
+  NSView *row = Row(60002);
+  [gWin makeFirstResponder: In(60002, @"f")];
+  NSText *ed = [gWin fieldEditor: NO forObject: In(60002, @"f")];
+  [ed selectAll: nil];
+  [(NSTextView *)ed insertText: @"half typed"];
+  for (int i = 0; i < 3; i++) [ds.entries insertObject: Make([NSString stringWithFormat: @"new%d", i]) atIndex: 60000];
+  gAsked = 0;
+  [gList reloadData];
+  long asked = gAsked;
+  Turn();
+  Expect("three more above it: it's the same row, with what was typed",
+         [gList indexOfItemView: row] == 60005 && [[gWin firstResponder] isKindOfClass: [NSText class]] && [[ed string] isEqualToString: @"half typed"]);
+  printf("     %ld asked for\n", asked);
+  Expect("...found from where it was", asked < 200);
+  [ds.entries removeObjectsInRange: NSMakeRange(0, 60001)];
+  [gList reloadData];
+  Turn();
+  Expect("a long way up, and found", [gList indexOfItemView: row] == 4 && [[ed string] isEqualToString: @"half typed"]);
+  [ds.entries removeObjectAtIndex: 4];
+  [gList reloadData];
+  Turn();
+  Expect("gone: nobody is typing", ![[gWin firstResponder] isKindOfClass: [NSText class]]);
+}
+
 static void Selecting(void)
 {
   printf("     with selection=\n");
@@ -259,6 +296,7 @@ int main(void)
       Rows([Bound new], "without keys");
       Without();
       Untouched();
+      Typing();
       Selecting();
       [gWin close];
       printf("%s\n", gFail ? "VIRTUALOBJECTS FAIL" : "VIRTUALOBJECTS OK");

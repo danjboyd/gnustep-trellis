@@ -17,6 +17,11 @@ used outside them. This reads the sources as macOS would see them:
     class_ and method_ functions) in code macOS compiles must import
     <objc/runtime.h> in code macOS compiles (Foundation doesn't bring it).
 
+Written for GNUstep only on purpose, still to do on macOS:
+  - -tr-divider-color and -tr-divider-active-color (TRSplitView.m, 0.23):
+    they load and do nothing; AppKit draws the divider. Look at
+    -drawDividerInRect: and dividerColor on a Mac.
+
 Conditions it can't classify count as compiled on both sides. Prints
 COCOAGUARDS OK, or each finding and COCOAGUARDS FAIL (exit 1).
 

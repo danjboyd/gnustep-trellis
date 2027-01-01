@@ -1564,6 +1564,17 @@ it a row. Lint reports this as `stretched`.
   - `direction="row"` (default: side by side) or `"column"` (stacked);
     `divider="thin"` (default), `"thick"` or `"pane"` (wide, with a grip in
     the middle that says it drags: use it where the divider must be found).
+  - **The divider's colours** (since 0.23), in the split's style:
+    `-tr-divider-color: var(--tr-border)` is its line (all of a `"thick"`
+    one, the grip of a `"pane"` one), and `-tr-divider-active-color:
+    AccentColor` the one divider that is being dragged or moved with the
+    keyboard. Where a pane has a border on that edge, the border stays the
+    line, and only the active colour shows. The active band is 1pt wider
+    than the divider on each side, but under the panes: beside panes with a
+    background, a thin divider's is 1pt wide. With the keyboard it shows
+    once a key gave the split the focus or was pressed in it, so not when a
+    window opens. Without these the dividers look as they did. **On macOS
+    both load and do nothing yet:** AppKit draws its own divider.
   - The split fills the remaining space (`flex: 1`), like `<scroll>`.
   - In code: `-dividerPositions`, `-setDividerPositions:` (clamped to the
     limits, saved under `autosave`), and `target`/`action`, sent after

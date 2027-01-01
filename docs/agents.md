@@ -1144,6 +1144,14 @@ it a row. Lint reports this as `stretched`.
     that has gone, nothing is sent. Without `key=`, an item is known by being
     the same object, so give a table whose items you build anew `key=`.
     The same goes for rows in a `<virtual>` and an `<each>` (0.23).
+  - **A `<field>` in a row** (`<virtual>`, `<table>`, `<each>`; since 0.23)
+    keeps what's typed, and the cursor, when the list is read again with the
+    value the item had before, or with what you saved earlier in the same
+    edit. Another value shows at once, where a label edited in place keeps
+    the typing. Use `bind-value=` there, and `key=` if
+    the items are built anew: the text goes on to the new item. With `bind=`
+    only the field has it, until its `action=` tells you. Password fields
+    take the item's value at each reload.
   - `key=` names an item: the selection, focus and scroll stay with it
     through a sort or a refresh. A click selects; Up/Down/Home/End move;
     Escape clears; a double click or Return sends `action=` with the

@@ -1112,6 +1112,7 @@ it a row. Lint reports this as `stretched`.
     typed stays through a reload and is for the item it was started on; if
     that has gone, nothing is sent. Without `key=`, an item is known by being
     the same object, so give a table whose items you build anew `key=`.
+    The same goes for rows in a `<virtual>` and an `<each>` (0.23).
   - `key=` names an item: the selection, focus and scroll stay with it
     through a sort or a refresh. A click selects; Up/Down/Home/End move;
     Escape clears; a double click or Return sends `action=` with the

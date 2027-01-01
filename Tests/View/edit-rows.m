@@ -1,7 +1,8 @@
 /* A name edited in a list's row while the items change (headless, 0.14.8):
    what's typed stays, and is for the item it was started on. If that has
-   gone, nothing is sent. <table> with and without key=, <virtual items=>;
-   items that can't be copied. Prints EDITROWS OK. */
+   gone, nothing is sent. <table> with and without key= and with edit-on=,
+   <virtual items=>, and <each> with and without key= (0.23); items that
+   can't be copied. Prints EDITROWS OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -37,9 +38,19 @@ static It *Item(NSString *key, NSString *name)
   return t;
 }
 
+static TRBoxView *gRoot;
 /* The key of the row a view is in, as an app looks it up: by its index. */
 static NSString *RowKey(NSView *v, NSArray *rows)
 {
+  /* <each>: the rows of its column, from the top. */
+  NSView *each = [TRLoader viewWithIdentifier: @"each" inView: gRoot];
+  for (NSView *u = v; each != nil && u != nil; u = [u superview])
+    if ([u superview] == each)
+      {
+        NSUInteger i = 0;
+        for (NSView *s in [[u superview] subviews]) if (![s isHidden] && NSMinY([s frame]) < NSMinY([u frame])) i++;
+        return i < [rows count] ? [(It *)rows[i] key] : @"no row";
+      }
   for (NSView *u = v; u != nil; u = [u superview])
     {
       NSView *l = [[[u superview] superview] superview];
@@ -59,7 +70,6 @@ static NSString *RowKey(NSView *v, NSArray *rows)
 @end
 
 static NSWindow *gWin;
-static TRBoxView *gRoot;
 static Model *gM;
 static TREditableLabel *Find(NSView *v, NSString *text)
 {
@@ -117,15 +127,21 @@ int main(void)
       [gWin setReleasedWhenClosed: NO];
       NSString *cell = @"<label bind=\"name\" editable=\"in-place\" action=\"renamed:\"/>";
       NSString *table = [NSString stringWithFormat: @"<column><table id=\"v\" no-outlet=\"yes\" items=\"rows\" key=\"key\" style=\"height: 200px\"><table-column id=\"a\" title=\"A\" width=\"flex\"><template>%@</template></table-column></table></column>", cell];
+      NSString *each = [NSString stringWithFormat: @"<column><scroll id=\"v\" no-outlet=\"yes\" style=\"height: 200px\"><column id=\"each\" no-outlet=\"yes\"><each items=\"rows\" key=\"key\"><row style=\"height: 30px\">%@</row></each></column></scroll></column>", cell];
       NSArray *lists = @[
         @[ @"<table key=>", table ],
         @[ @"<table>", [table stringByReplacingOccurrencesOfString: @" key=\"key\"" withString: @""] ],
-        @[ @"<virtual>", [NSString stringWithFormat: @"<column><virtual id=\"v\" no-outlet=\"yes\" items=\"rows\" estimated-size=\"30\" height=\"200\"><template id=\"t\"><row style=\"height: 30px\">%@</row></template></virtual></column>", cell] ] ];
+        @[ @"<virtual>", [NSString stringWithFormat: @"<column><virtual id=\"v\" no-outlet=\"yes\" items=\"rows\" estimated-size=\"30\" height=\"200\"><template id=\"t\"><row style=\"height: 30px\">%@</row></template></virtual></column>", cell] ],
+        @[ @"<table edit-on=>", [table stringByReplacingOccurrencesOfString: @"width=\"flex\"" withString: @"width=\"flex\" edit-on=\"double-click\""] ],
+        @[ @"<each key=>", each ],
+        @[ @"<each>", [each stringByReplacingOccurrencesOfString: @" key=\"key\"" withString: @""] ] ];
       NSArray *cases = @[ @"nothing changes", @"the same items again", @"one added above", @"one removed above", @"the order reversed", @"a new name for it",
                           @"scrolled far away", @"scrolled away, then one added", @"its item removed", @"another object in its place" ];
       for (NSArray *list in lists)
         for (NSUInteger c = 0; c < [cases count]; c++)
           {
+            BOOL isEach = [list[0] hasPrefix: @"<each"], keyed = [list[1] rangeOfString: @"key=\"key\""].length > 0;
+            if (isEach && (c == 6 || c == 7)) continue;   /* all its rows are there */
             if (!Load(list[1], Sixty())) continue;
             TREditableLabel *l = Find(gRoot, @"n2");
             [l beginEditingInPlace];
@@ -141,7 +157,7 @@ int main(void)
             if (c != 0 && c != 6) gM.rows = a;
             Turn();
             /* A key names the item, whichever object has it. */
-            BOOL gone = c == 8 || (c == 9 && list != lists[0]);
+            BOOL gone = c == 8 || (c == 9 && !keyed);
             BOOL still = [l isEditingInPlace];
             if (still) { Key(@"Z"); Key(@"\r"); }
             Turn();
@@ -149,8 +165,15 @@ int main(void)
             BOOL right = still == !gone && [said isEqual: gone ? @"" : @"k2=XYZ"];
             if (!right) printf("     editing %d, sent [%s]\n", still, [said UTF8String]);
             Expect([NSString stringWithFormat: @"%@, %@: %@", list[0], cases[c], gone ? @"the edit ends, nothing sent" : @"what was typed is for its item"], right);
-            if (gone) Expect(list == lists[2] ? @"...and no row shows it" : @"...no row shows it, and the table has the keyboard",
-                             Find(gRoot, @"XY") == nil && [gWin firstResponder] == (list == lists[2] ? (id)gWin : [TRLoader viewWithIdentifier: @"v" inView: gRoot]));
+            BOOL table = [list[0] hasPrefix: @"<table"];
+            if (gone && isEach)
+              {
+                /* The keyboard goes on to the next control, as when any row goes. */
+                TREditableLabel *next = (TREditableLabel *)[gWin firstResponder];
+                Expect(@"...no row shows it, and none is edited", Find(gRoot, @"XY") == nil && [next isKindOfClass: [TREditableLabel class]] && ![next isEditingInPlace]);
+              }
+            else if (gone) Expect(!table ? @"...and no row shows it" : @"...no row shows it, and the table has the keyboard",
+                             Find(gRoot, @"XY") == nil && [gWin firstResponder] == (!table ? (id)gWin : [TRLoader viewWithIdentifier: @"v" inView: gRoot]));
           }
 
       /* A new name while it's edited. */
@@ -177,6 +200,18 @@ int main(void)
           Turn();
           [gWin makeFirstResponder: nil];
           Expect(@"...and leaving it", ![l isEditingInPlace] && [[l stringValue] isEqual: @"fourth"] && [gM.log count] == 0);
+        }
+
+      /* An <if> that hides it: its item is still there, and gets the name. */
+      if (Load([NSString stringWithFormat: @"<column id=\"v\" no-outlet=\"yes\"><if test=\"rows\">%@</if></column>",
+                [cell stringByReplacingOccurrencesOfString: @"bind=\"name\"" withString: @"text=\"n2\""]], Sixty()))
+        {
+          TREditableLabel *l = Find(gRoot, @"n2");
+          [l beginEditingInPlace];
+          Key(@"X");
+          gM.rows = nil;
+          Turn();
+          Expect(@"<if> hides it: what was typed is saved", Find(gRoot, @"X") == nil && [[gM.log componentsJoinedByString: @","] isEqual: @"no row=X"]);
         }
 
       /* A <table> without key=: an item is its own key. */

@@ -10,6 +10,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TREditableLabel+Internal.h"
 #import "TRListSelection+Internal.h"
 #import "TRDrag+Internal.h"
 #import "TRRegion.h"
@@ -348,10 +349,13 @@ static void TRClearOutletsIn(id owner, NSView *v)
   NSMutableArray *views = [NSMutableArray array];
   [e->content collectViews: views built: NO];
   id own = owner;
-  BOOL outlets = !inEach && own != nil && TRLoadBindsOutlets(options);
+  BOOL outlets = !inEach && own != nil && TRLoadBindsOutlets(options), gone = [element.name isEqualToString: @"each"];
   for (NSView *v in views)
     {
       TRFocusLeaving(v);
+      /* Its item has gone: what was typed there is for no other. (An <if>'s
+         is still there, and gets it.) */
+      if (gone) TRDropEditIn(v);
       TRBindingWillMove(v);
     }
   TRBindingForget(e->bound);

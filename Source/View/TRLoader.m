@@ -7310,6 +7310,26 @@ static NSTextField *TRMakeLabel(NSString *text, BOOL wraps)
   return YES;
 }
 
+/* A role's new look (*fresh, built from its pack for other props) with *v's
+   own element over it: its style=, and the document's rules for it, which
+   go over the pack's at load too. *look is the fresh root's style. The new
+   look also becomes what a later class change starts from. */
+TRStyle *TRStyleWithOwnRules(NSView *v, NSView *fresh, TRStyle *look)
+{
+  objc_setAssociatedObject(v, &kTRComponentBaseStyleKey, objc_getAssociatedObject(fresh, &kTRComponentBaseStyleKey), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  TRMarkupElement *e = objc_getAssociatedObject(v, &kTRSourceElementKey);
+  TRMarkupDocument *doc = objc_getAssociatedObject(v, &kTRSourceDocumentKey);
+  if (e == nil || doc == nil) return look;
+  TRStyle *st = nil;
+  for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+    {
+      if (m.condition != nil) continue;   /* the node keeps its conditions */
+      if (st == nil) st = [look copy];
+      [st applyDeclarations: m.declarations error: NULL];
+    }
+  return st ?: look;
+}
+
 /* A box loaded from a file is watched while hot reload is on. */
 static void TRWatchLoadedFile(TRBoxView *box, NSString *path, id owner)
 {

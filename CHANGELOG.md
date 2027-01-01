@@ -7,6 +7,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 - **Fixed (GNUstep, aimanager):** a button pressed from the keyboard (Return, Space, a key equivalent) turned the run loop for a tenth of a second while it showed pressed, so a timer or a delayed perform due then ran before the button's action. It waits without turning it now, and they run after the action. Test press-lost.
 - **Fixed (GNUstep, aimanager):** the click that activates the app clicked its button even when the pointer was held past half a second and slid off before the release. With no release arriving, the pointer's real state decides now (read from X11 or Windows): still down, the press is followed; up, it clicks only if the pointer is over the button. Another press, the window closing, the button hidden or disabled, or the app losing the focus ends it with no click, and a release that arrives after a click already made is dropped. Where the state can't be read, it's as before: no release within half a second means it went during the activation, and the button clicks. Test activating-click.
+- **Fixed (mail-client):** `-tr_setRoleValues:` dropped the role element's own style: what its `style=` and the document's rules for its classes had set went back to the pack's at the first change, and a class set from code later started from the look before the change. The element's own now stays over the pack's look, as at load. Test role-prop-layout. (not yet run on macOS)
 
 ## 0.14.7 (2026-12-31)
 

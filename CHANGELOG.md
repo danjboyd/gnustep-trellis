@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.14.10)
+
+- **Fixed (GNUstep):** the focus ring Trellis lays over a button, an action row and the like stayed where it was when its view grew or moved because of a key, till the next key or click: a button whose title got longer had a ring round its first part. It goes along with each layout now, an animated one included. Test focus-ring-follows.
+
 ## 0.14.9 (2027-01-01)
 
 - **Fixed (GNUstep, fractional scale factors, aimanager-next):** at 1.25x and 1.5x every view a layout places begins and ends on a whole device pixel. Frames were rounded to whole points, which fall between pixels there, so a view's edge row or column was mixed anew with what lay under it at each partial redraw, and lines and text edges were soft. Frames are now whole device pixels, not whole points, at those scales: a test that compares them with whole points has to allow for a pixel. At 1x and 2x, and on macOS, they are as before. A canvas's children and overlays keep whole points, so their size doesn't change with the zoom. Test whole-pixels. (not yet run on macOS)

@@ -533,6 +533,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/escape-steps.m -o obj/gui-tests/escape-steps $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-quiet.m -o obj/gui-tests/focus-ring-quiet $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-follows.m -o obj/gui-tests/focus-ring-follows $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-visible.m -o obj/gui-tests/focus-visible $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyboard-sweep.m -o obj/gui-tests/keyboard-sweep $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-cache.m -o obj/gui-tests/label-cache $(GUI_TEST_LIBS)
@@ -967,6 +968,12 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/selectable-label.log | grep -E "^FAIL|SELECTABLELABEL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-overlay > obj/gui-tests/focus-ring-overlay.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-overlay.log | grep -E "^FAIL|FOCUSOVERLAY"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-follows > obj/gui-tests/focus-ring-follows.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/focus-ring-follows.log; then echo "FOCUSRINGFOLLOWS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-follows.log | grep -E "^FAIL|FOCUSRINGFOLLOWS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-follows -GSScaleFactor 1.5 > obj/gui-tests/focus-ring-follows-15x.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/focus-ring-follows-15x.log; then echo "FOCUSRINGFOLLOWS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-follows-15x.log | grep -E "^FAIL|FOCUSRINGFOLLOWS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/table > obj/gui-tests/table.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/table.log | grep -E "^FAIL|TABLE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/table-fill > obj/gui-tests/table-fill.log 2>&1 || status=1; \

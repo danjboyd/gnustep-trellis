@@ -9,9 +9,12 @@
      release went during the activation: Daniel's Mail Write);
    - queued events decide before the state;
    - the button hidden, or the window closed, while held: none;
-   - another press while held: none, and that press is handled as usual;
+   - another press, or a key, while held: none, and that event is
+     handled as usual; a move without the button counts as its release;
    - the app losing the focus while held: none;
-   - a release arriving after a state-decided click is swallowed;
+   - a release arriving after a state-decided click is swallowed, only
+     in that window and within a second; one seen with the press clicks;
+   - the first look at the pointer comes at once (a quick clicker);
    - a state that can't be read keeps the old rule (no release within
      0.5 s: it went during the activation, so it clicks).
    Prints ACTIVATINGCLICK OK. */
@@ -117,9 +120,11 @@ int main(void)
       NSTimeInterval took = 0;
 
       /* aimanager's three. Readings come every 0.1 s after the first at
-         0.5 s: ten downs are a second held. */
+         0.05 s: ten downs are a second held. */
       Expect("held 1 s, then up over the button: one click",
-             Press(owner, "DDDDDDDDDDU", 0, nil, &took) == 1 && took > 1.2 && ![[b cell] isHighlighted]);
+             Press(owner, "DDDDDDDDDDU", 0, nil, &took) == 1 && took > 0.9 && ![[b cell] isHighlighted]);
+      Expect("a quick click, the pointer moving on at once: one click, soon (the first look comes before it has gone)",
+             Press(owner, "Uu", 0, nil, &took) == 1 && took < 0.2);
       Expect("held 1 s, slid off, then up: none", Press(owner, "DDDDDdddddu", 0, nil, NULL) == 0 && ![[b cell] isHighlighted]);
       Expect("...while off the button it shows unpressed", ({
                __block BOOL lit = YES;
@@ -154,6 +159,26 @@ int main(void)
       NSEvent *next = [NSApp nextEventMatchingMask: NSLeftMouseDownMask untilDate: [NSDate distantPast]
                                             inMode: NSDefaultRunLoopMode dequeue: YES];
       Expect("...and that press is left queued, to be handled as usual", next != nil);
+      /* A state stuck at "down" (the release lost under Xwayland). */
+      Expect("a key while the state says down: none, tracking ends", Press(owner, "D", 3, ^{
+               [NSApp postEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0
+                                                  timestamp: 0 windowNumber: [w windowNumber] context: nil characters: @"a"
+                                charactersIgnoringModifiers: @"a" isARepeat: NO keyCode: 0] atStart: NO]; }, &took) == 0 && took < 2.0);
+      next = [NSApp nextEventMatchingMask: NSKeyDownMask untilDate: [NSDate distantPast] inMode: NSDefaultRunLoopMode dequeue: YES];
+      Expect("...and the key is left queued, to be handled as usual", next != nil);
+      Expect("a move over the button while the state says down: one click (the button is up)", Press(owner, "D", 3, ^{
+               [NSApp postEvent: Mouse(NSEventTypeMouseMoved, mid) atStart: NO]; }, &took) == 1 && took < 2.0);
+      Expect("a move off the button while the state says down: none", Press(owner, "D", 3, ^{
+               [NSApp postEvent: Mouse(NSEventTypeMouseMoved, off) atStart: NO]; }, &took) == 0 && took < 2.0);
+      [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, off) atStart: NO];
+      Expect("dragged off, then (the release lost out there) a move back over the button: none", Press(owner, "D", 3, ^{
+               [NSApp postEvent: Mouse(NSEventTypeMouseMoved, mid) atStart: NO]; }, NULL) == 0);
+      Expect("seen off by the state, then up over the button with no release: none", Press(owner, "DDddDU", 0, nil, NULL) == 0);
+      [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, off) atStart: NO];
+      [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, mid) atStart: NO];
+      [NSApp postEvent: Mouse(NSEventTypeLeftMouseUp, mid) atStart: NO];
+      Expect("dragged off and back, and released over the button: one click (a real release, as any button)",
+             Press(owner, "D", 0, nil, NULL) == 1);
       Expect("the app losing the focus while held: none", Press(owner, "D", 3, ^{
                [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidResignActiveNotification object: NSApp]; },
              &took) == 0 && took < 2.0);
@@ -166,6 +191,40 @@ int main(void)
       [NSApp sendEvent: Mouse(NSEventTypeLeftMouseUp, mid)];
       Expect("...and only that one", TRPressAlreadyReleased(Mouse(NSEventTypeLeftMouseDown, mid)));
       [NSApp sendEvent: Mouse(NSEventTypeLeftMouseDown, off)];   /* clears the record */
+      /* ...but not a release in another window (the first click in a
+         window the click opened, release then press under GNOME Shell),
+         nor in the same window a second later. */
+      NSWindow *w2 = [[NSWindow alloc] initWithContentRect: NSMakeRect(500, 100, 200, 80) styleMask: NSWindowStyleMaskBorderless
+                                                   backing: NSBackingStoreBuffered defer: NO];
+      [w2 setReleasedWhenClosed: NO];
+      [w2 orderFront: nil];
+      Press(owner, "U", 0, nil, NULL);
+      NSEvent *up2 = [NSEvent mouseEventWithType: NSEventTypeLeftMouseUp location: NSMakePoint(50, 40) modifierFlags: 0
+                                       timestamp: [[NSProcessInfo processInfo] systemUptime] windowNumber: [w2 windowNumber]
+                                         context: nil eventNumber: 0 clickCount: 1 pressure: 1];
+      [NSApp sendEvent: up2];
+      NSEvent *down2 = [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: NSMakePoint(50, 40) modifierFlags: 0
+                                         timestamp: [up2 timestamp] windowNumber: [w2 windowNumber] context: nil
+                                       eventNumber: 0 clickCount: 1 pressure: 1];
+      Expect("...not a release in another window after it (its first click, release then press): that counts",
+             TRPressAlreadyReleased(down2));
+      [w2 close];
+      [NSApp sendEvent: Mouse(NSEventTypeLeftMouseDown, off)];
+      Press(owner, "U", 0, nil, NULL);
+      [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 1.1]];
+      NSEvent *late = Mouse(NSEventTypeLeftMouseUp, mid);
+      [NSApp sendEvent: late];
+      Expect("...nor one in the same window more than a second later",
+             TRPressAlreadyReleased([NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: mid modifierFlags: 0
+                                                      timestamp: [late timestamp] windowNumber: [w windowNumber] context: nil
+                                                    eventNumber: 0 clickCount: 1 pressure: 1]));
+      [NSApp sendEvent: Mouse(NSEventTypeLeftMouseDown, off)];
+
+      /* A release already seen at the press's time and place: it clicks
+         at once, no look at the pointer. */
+      [NSApp sendEvent: Mouse(NSEventTypeLeftMouseUp, mid)];
+      Expect("a release already seen with the press (GNOME Shell's order): one click, at once, no reading",
+             Press(owner, "u", 0, nil, &took) == 1 && gReads == 0 && took < 0.2);
 
       /* No state to read: the old rule. */
       Expect("a state that can't be read, nothing queued: it clicks (the release went during the activation)",

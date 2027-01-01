@@ -2042,6 +2042,7 @@ static NSString *TRLayoutText(TRStyle *st)
 @end
 
 NSString *TRElsewhereArgument(NSView *v);   /* TRPress.m */
+NSString *TRRoleNameOfView(NSView *v);   /* TRRoles.m */
 static char kTRClickHandlerKey, kTRClickTargetKey, kTROpenHandlerKey;
 
 @interface TRWeakBox : NSObject
@@ -2201,6 +2202,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
      only by a new frame (live resize) leaves it alone. */
   NSUInteger _nodeAt;      /* where -nodeForSubview: found the last one */
   BOOL _keyLoopDirty;
+  BOOL _rowOff;                  /* a disabled <list-row> (0.23) */
   BOOL _clickTaken;              /* the press was acted on at once: not again at its release */
   __weak NSCell *_defaultCell;   /* the window's default button cell this root set (a Return button) */
   TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
@@ -2354,6 +2356,7 @@ static void TRRefreshColours(NSView *v)
 /* As a click does without the mouse, or as opening does. */
 - (void)tr_press:(BOOL)opens
 {
+  if (_rowOff) return;
   void (^h)(void) = opens ? objc_getAssociatedObject(self, &kTROpenHandlerKey) : nil;
   if (h == nil) h = objc_getAssociatedObject(self, &kTRClickHandlerKey);
   if (h) h();
@@ -2397,15 +2400,39 @@ static void TRRefreshColours(NSView *v)
    Enter or Space, as AdwActionRow and a WinUI list item do (since
    0.13.1). A row whose target is a control (a switch-row) leaves focus to
    that control. */
-- (BOOL)tr_isActionRow
+- (BOOL)tr_isActionRow { return !_rowOff && [self tr_hasRowAction]; }
+- (BOOL)tr_hasRowAction
 {
   return objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil
       && objc_getAssociatedObject(self, &kTRClickTargetKey) == nil;
+}
+/* disabled= and bind-enabled= on or around a <list-row> that can be
+   pressed or selected (0.23), named as a control's are, for the code that
+   turns both off. */
+- (BOOL)isEnabled { return !_rowOff; }
+- (void)setEnabled:(BOOL)on
+{
+  if (_rowOff == !on) return;
+  _rowOff = !on;
+  if (on || [[self window] firstResponder] != self) return;
+  /* In a list with selection= the keyboard stays in the list. A turn
+     later: the list may be filling this row just now. */
+  if (gTRListSelections && TRListSelectionHasRow(self))
+    [self performSelector: @selector(tr_leaveOffRow) withObject: nil afterDelay: 0];
+  else [[self window] selectNextKeyView: self];
+}
+- (void)tr_leaveOffRow
+{
+  if (!_rowOff || [[self window] firstResponder] != self) return;
+  NSView *next = TRListSelectionRowNear(self);
+  if (next) [[self window] makeFirstResponder: next];
+  else [[self window] selectNextKeyView: self];
 }
 #ifndef GNUSTEP
 /* VoiceOver's press is a click, and Open is in its list of actions. */
 - (BOOL)accessibilityPerformPress
 {
+  if (_rowOff) return NO;
   BOOL selects = gTRListSelections && TRListSelectionHasRow(self);
   if (!selects && ![self tr_opens]) return [super accessibilityPerformPress];
   if (selects) TRListSelectionClick(self, nil);
@@ -2415,7 +2442,7 @@ static void TRRefreshColours(NSView *v)
 - (NSArray *)accessibilityCustomActions
 {
   void (^open)(void) = objc_getAssociatedObject(self, &kTROpenHandlerKey);
-  if (open == nil) return [super accessibilityCustomActions];
+  if (open == nil || _rowOff) return [super accessibilityCustomActions];
   return @[ [[NSAccessibilityCustomAction alloc] initWithName: @"Open" handler: ^BOOL { open(); return YES; }] ];
 }
 #endif
@@ -2519,6 +2546,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
      often what Command is. */
   if (([event modifierFlags] & NSEventModifierFlagControl) && [self menuForEvent: event]) { [self rightMouseDown: event]; return; }
 #endif
+  if (_rowOff && [self tr_hasRowAction]) { [super mouseDown: event]; return; }
 #ifdef GNUSTEP
   {
     extern BOOL TRPressAlreadyReleased(NSEvent *down);
@@ -2604,7 +2632,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
         }
       return;
     }
-  void (^h)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+  void (^h)(void) = _rowOff ? nil : objc_getAssociatedObject(self, &kTRClickHandlerKey);
   if (h == nil && _pressedInside)
     {
       _pressedInside = NO;
@@ -4529,7 +4557,9 @@ void TRCollectEnableable(NSView *view, NSMutableArray *out)
       if (!TRIsLabelField(view) || (gTRPresses && [view conformsToProtocol: @protocol(TRPressing)])) [out addObject: view];
       return;
     }
-  if ([view isKindOfClass: [TRActionBox class]]) [out addObject: view];
+  if ([view isKindOfClass: [TRActionBox class]]
+      || ([view isKindOfClass: [TRBoxView class]] && [(TRBoxView *)view tr_hasRowAction]
+          && [TRRoleNameOfView(view) isEqualToString: @"list-row"])) [out addObject: view];
   if ([view isKindOfClass: [TRVirtualBox class]]) return;
   NSArray *kids;
   if ([view isKindOfClass: [NSScrollView class]])
@@ -4564,8 +4594,9 @@ static void TRCollectKeyViews(NSView *v, NSMutableArray *out)
   if ([v isHidden]) return;
   if ([v isKindOfClass: [TRBoxView class]])
     {
-      /* An action row is a stop itself, before the controls inside it. */
-      if ([(TRBoxView *)v tr_isKeyRow] && TRTabIndexImpl(v) >= 0) [out addObject: v];
+      /* An action row is a stop itself, before the controls inside it; a
+         disabled one too, passed over like a disabled control. */
+      if (([(TRBoxView *)v tr_isKeyRow] || ((TRBoxView *)v)->_rowOff) && TRTabIndexImpl(v) >= 0) [out addObject: v];
       for (TRNode *c in ((TRBoxView *)v).node.children)
         if ([c.context isKindOfClass: [NSView class]]) TRCollectKeyViews(c.context, out);
       return;

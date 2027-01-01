@@ -17,9 +17,11 @@ NSArray<NSArray *> *TREachRows(NSView *view);     /* TRRegion.m */
 
 @interface TRVirtualBox (TRListSelection)
 - (BOOL)tr_itemHasListRow:(NSInteger)index;
+- (BOOL)tr_canSelectItem:(NSInteger)index;
 - (void)relinkKeyViews;
 @end
 @interface TRBoxView (TRListSelection)
+- (BOOL)isEnabled;
 - (void)tr_press:(BOOL)opens;
 @end
 
@@ -133,8 +135,16 @@ static void TRCollectRows(NSView *v, NSMutableArray *out)
 
 - (BOOL)tr_canSelectRow:(NSInteger)row
 {
-  if (box) return [box tr_itemHasListRow: row];
-  for (NSView *p = [self viewOfRow: row]; p != nil && p != list; p = [p superview]) if ([p isHidden]) return NO;
+  if (box)
+    {
+      if (![box tr_itemHasListRow: row]) return NO;
+      TRBoxView *v = (TRBoxView *)[self viewOfRow: row];
+      if (v != nil && TRIsRow(v) && ![v isEnabled]) return NO;
+      return [box tr_canSelectItem: row];
+    }
+  NSView *view = [self viewOfRow: row];
+  if (TRIsRow(view) && ![(TRBoxView *)view isEnabled]) return NO;
+  for (NSView *p = view; p != nil && p != list; p = [p superview]) if ([p isHidden]) return NO;
   return YES;
 }
 
@@ -314,6 +324,14 @@ void TRListSelectionFocused(NSView *row)
   TRListRows *r = TRIsRow(row) ? TRRowsAround(row) : nil;
   NSInteger i = r && !r->going ? [r rowOfView: row] : NSNotFound;
   if (i != NSNotFound) r->rows->focusKey = [r tr_keyAtRow: i];
+}
+
+NSView *TRListSelectionRowNear(NSView *row)
+{
+  TRListRows *r = TRIsRow(row) ? TRRowsAround(row) : nil;
+  NSInteger i = r ? [r rowOfView: row] : NSNotFound;
+  if (i != NSNotFound) i = [r->rows rowFrom: i by: 0];
+  return (i != NSNotFound ? [r viewOfRow: i] : nil) ?: [r tabStop];
 }
 
 BOOL TRListSelectionIsTabStop(NSView *row)

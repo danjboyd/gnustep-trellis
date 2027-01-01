@@ -424,7 +424,7 @@ void TRBindingActivateSlots(NSArray *views)
 
 /* ---- Lists ---- */
 
-@interface TRBoundListSource : NSObject <TRVirtualDataSource>
+@interface TRBoundListSource : NSObject <TRItemSource>
 {
 @public
   NSArray *items;
@@ -443,6 +443,8 @@ void TRBindingActivateSlots(NSArray *views)
   (void)i;
   return componentName ? @"trellis-component-row" : box.defaultTemplate;
 }
+
+- (id)tr_itemAtIndex:(NSInteger)i { return i >= 0 && i < (NSInteger)[items count] ? items[(NSUInteger)i] : nil; }
 
 static NSString *TRAttrText(id v)
 {

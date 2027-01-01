@@ -207,6 +207,7 @@ static BOOL TRToggleModifier(NSEventModifierFlags m)
         case NSPageUpFunctionKey: if (n) target = none ? [self rowFrom: 0 by: 0] : [self rowFrom: f by: -[h tr_rowsPerPage]]; break;
         case ' ':
           if (none || !allows) break;
+          if (![h tr_canSelectRow: f]) return YES;
           if (multiple) [self toggle: f];
           else [self select: f notify: YES];
           return YES;

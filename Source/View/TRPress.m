@@ -39,6 +39,7 @@ void TRConsumeLooseRelease(void);
 - (void)tr_setInteractionState:(NSString *)state active:(BOOL)on;
 - (NSView *)tr_clickTargetHit:(NSView *)hit;
 - (BOOL)tr_isKeyRow;
+- (void)setEnabled:(BOOL)on;
 - (BOOL)tr_hasGestureActions;
 - (void)tr_dragBegan;
 @end
@@ -336,7 +337,7 @@ static BOOL TRIsBackground(NSView *v)
   if (_off == !on) return;
   _off = !on;
   [_press cancel];
-  if (_off && [[self window] firstResponder] == self) [[self window] selectNextKeyView: self];
+  [super setEnabled: on];   /* and the keyboard leaves it */
 }
 
 - (NSString *)tr_actionArgument { return [super tr_actionArgument] ?: TRElsewhereArgument(self); }

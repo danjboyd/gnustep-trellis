@@ -36,6 +36,11 @@ TR_ASSUME_NONNULL_BEGIN
    index on a reload, so keep it cheap. Keys are compared with -isEqual:.
    (Inside -performBatchUpdates:, -reloadData is still by index.) */
 - (nullable id)virtualBox:(TRVirtualBox *)box keyForItemAtIndex:(NSInteger)index;
+/* With selection=, whether the item's row can be selected (since 0.23);
+   default: YES, unless the template disables it. Asked for rows that
+   aren't built too, so it has to agree with a row that
+   -virtualBox:configureView:atIndex: disables. */
+- (BOOL)virtualBox:(TRVirtualBox *)box canSelectItemAtIndex:(NSInteger)index;
 @end
 
 typedef NS_ENUM(NSInteger, TRVirtualScrollPosition) {

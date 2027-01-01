@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased
+
+- **Fixed (GNUstep, aimanager-next):** with only a small part of a box drawn again at its round corner, `-tr-hatch`'s stripes showed a few pixels outside the corner, at any scale, and stayed there. cairo does that with lines stroked inside a round clip; the stripes are filled areas now. Test hatch-clip. (not yet run on macOS)
+
 ## 0.14.7 (2026-12-31)
 
 - **Fixed (PerformanceDashboard):** a field that had the keyboard when its box was hidden (`bind-hidden=`, `hidden`, `display: none`) didn't get it back when the box showed again, and what was typed then was lost. It has it again, with its selection, unless something else has taken it since. Test hide-show. (not yet run on macOS)

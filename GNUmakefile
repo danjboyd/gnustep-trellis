@@ -375,6 +375,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/box-paint.m -o obj/gui-tests/box-paint $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/repaint.m -o obj/gui-tests/repaint $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hatch-clip.m -o obj/gui-tests/hatch-clip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/text-measure.m -o obj/gui-tests/text-measure $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/api-compat.m -o obj/gui-tests/api-compat $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/apply-skip.m -o obj/gui-tests/apply-skip $(GUI_TEST_LIBS)
@@ -615,6 +616,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/boxpaint.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/repaint > obj/gui-tests/repaint.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/repaint.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/hatch-clip > obj/gui-tests/hatch-clip.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/hatch-clip.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/text-measure > obj/gui-tests/textmeasure.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/textmeasure.log | tail -1; \
 	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/api-compat > obj/gui-tests/apicompat.log 2>&1 || status=1; \

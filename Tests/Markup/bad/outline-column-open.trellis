@@ -1,0 +1,2 @@
+<!-- expect: in an <outline> a double click -->
+<column><outline items="rows" key="id"><table-column id="name" bind="name" open-action="open:"/></outline></column>

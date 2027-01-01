@@ -642,6 +642,11 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
           NSString *problem = TROutlineProblem(e);
           if (problem) TRReport(where, @"error", @"outline", problem);
         }
+      if ([e.name isEqualToString: @"table-column"])
+        {
+          NSString *problem = TRTableColumnProblem(e);
+          if (problem) TRReport(where, @"error", @"table-column", problem);
+        }
       NSString *press = TRPressProblem(e);
       if (press) TRReport(where, @"error", @"press", press);
       else if (e.attributes[@"action"] && TRPresses(e)) TRLintPressed(e, where);

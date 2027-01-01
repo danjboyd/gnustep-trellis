@@ -180,7 +180,7 @@ int main(void)
                                                     && [[V(@"plain") tr_accessibilityActions] count] == 0);
 
       NSString *e1 = LoadError(@"<column><row open-action=\"open:\"><label>x</label></row></column>");
-      Expect([@"on a <row>: a load error: " stringByAppendingString: e1], [e1 rangeOfString: @"open-action= is for <list-row>, not <row>"].location != NSNotFound);
+      Expect([@"on a <row>: a load error: " stringByAppendingString: e1], [e1 rangeOfString: @"open-action= is for <list-row> and <table-column>, not <row>"].location != NSNotFound);
       NSString *e2 = LoadError(@"<column><list-row title=\"x\" open-action=\"nope:\"/></column>");
       Expect([@"an action the owner hasn't: a load error: " stringByAppendingString: e2], [e2 rangeOfString: @"open-action 'nope:'"].location != NSNotFound);
       printf("OPEN-ACTION %s\n", gFail ? "FAIL" : "OK");

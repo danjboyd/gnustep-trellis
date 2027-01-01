@@ -1,0 +1,2 @@
+<!-- expect: not both: each is the column -->
+<column><table items="rows" key="id"><table-column id="name" edit-on="double-click" open-action="open:"><template><label bind="name" editable="in-place"/></template></table-column></table></column>

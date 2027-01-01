@@ -1643,6 +1643,27 @@ NSString *TRFoldProblem(TRMarkupElement *e)
   return nil;
 }
 
+/* The labels that edit in place in a cell, as it's written. */
+static NSUInteger TRInPlaceLabels(TRMarkupElement *e)
+{
+  NSUInteger n = [e.attributes[@"editable"] isEqualToString: @"in-place"] ? 1 : 0;
+  for (TRMarkupElement *c in e.children) n += TRInPlaceLabels(c);
+  return n;
+}
+
+NSString *TRTableColumnProblem(TRMarkupElement *e)
+{
+  NSString *on = e.attributes[@"edit-on"], *open = e.attributes[@"open-action"];
+  if (on == nil && open == nil) return nil;
+  if ([e.parent.name isEqualToString: @"outline"])
+    return [NSString stringWithFormat: @"%@= is for a <table>'s columns: in an <outline> a double click is the row's own action=", on ? @"edit-on" : @"open-action"];
+  if (on && ![on isEqualToString: @"double-click"]) return [NSString stringWithFormat: @"edit-on=\"%@\": use double-click", on];
+  if (on && open) return @"edit-on= or open-action=, not both: each is the column's double click";
+  if (open) return [open length] ? nil : @"open-action= names an action";
+  if (TRInPlaceLabels(e) != 1) return @"edit-on= edits the cell's label: give its <template> one <label editable=\"in-place\">";
+  return nil;
+}
+
 NSString *TROutlineProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
@@ -1702,8 +1723,8 @@ NSString *TRPressProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
   BOOL box = [@[ @"row", @"column", @"box" ] containsObject: e.name];
-  if (a[@"open-action"] && ![e.name isEqualToString: @"list-row"])
-    return [NSString stringWithFormat: @"open-action= is for <list-row>, not <%@>", e.name];
+  if (a[@"open-action"] && ![@[ @"list-row", @"table-column" ] containsObject: e.name])
+    return [NSString stringWithFormat: @"open-action= is for <list-row> and <table-column>, not <%@>", e.name];
   if (a[@"open-action"] && [a[@"open-action"] length] == 0) return @"open-action= names an action";
   if (a[@"long-press-title"] && a[@"long-press-action"] == nil) return @"long-press-title= names long-press-action=, which isn't here";
   if (a[@"long-press-action"])

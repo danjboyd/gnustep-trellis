@@ -1,6 +1,6 @@
 /* TREditableLabel.m - a label that edits in place. */
 
-#import "TREditableLabel.h"
+#import "TREditableLabel+Internal.h"
 #import <objc/runtime.h>
 
 @protocol TREditableLabelTarget
@@ -27,6 +27,7 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
 @implementation TREditableLabel
 {
   NSString *_before;
+  __weak NSView *_list;
   BOOL _editing, _cancelled;
   NSColor *_labelColor;
   NSString *_lastFitting;   /* the text before a change that broke max-lines */
@@ -49,10 +50,12 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
 }
 
 - (BOOL)isEditingInPlace { return _editing; }
+- (NSView *)list { return _list; }
+- (void)setList:(NSView *)list { _list = list; }
 
 /* A Tab stop, so the keyboard can reach it (Return or Space edits). */
-- (BOOL)acceptsFirstResponder { return YES; }
-- (BOOL)canBecomeKeyView { return ![self isHiddenOrHasHiddenAncestor] && [self window] != nil; }
+- (BOOL)acceptsFirstResponder { return _list == nil || _editing; }
+- (BOOL)canBecomeKeyView { return _list == nil && ![self isHiddenOrHasHiddenAncestor] && [self window] != nil; }
 
 - (void)beginEditingInPlace
 {
@@ -110,6 +113,7 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
 
 - (void)mouseDown:(NSEvent *)e
 {
+  if (!_editing && _list != nil) { [[self nextResponder] mouseDown: e]; return; }
   if (!_editing) { [self beginEditingInPlace]; return; }
   [super mouseDown: e];
 }
@@ -173,7 +177,7 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
   [self abortEditing];
   [self setStringValue: save ? now : before];
   [self tr_leaveEditing];
-  [[self window] makeFirstResponder: self];
+  [[self window] makeFirstResponder: _list ?: self];
   if (save && ![now isEqualToString: before] && [self action]) [self sendAction: [self action] to: [self target]];
 }
 
@@ -197,6 +201,8 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
       return YES;
     }
   if (sel_isEqual(sel, @selector(insertNewline:))) { [self tr_finishSaving: YES]; return YES; }
+  /* Tab, in a table's cell: saved, and the table has the keyboard. */
+  if (_list != nil && (sel_isEqual(sel, @selector(insertTab:)) || sel_isEqual(sel, @selector(insertBacktab:)))) { [self tr_finishSaving: YES]; return YES; }
   if (_multiLine && (sel_isEqual(sel, @selector(insertNewlineIgnoringFieldEditor:)) || sel_isEqual(sel, @selector(insertLineBreak:))))
     {
       [tv insertText: @"\n"];

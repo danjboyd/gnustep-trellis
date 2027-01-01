@@ -1,2 +1,2 @@
-<!-- expect: open-action= is for <list-row>, not <row> -->
+<!-- expect: open-action= is for <list-row> and <table-column>, not <row> -->
 <column><row open-action="open:"><label>Ada</label></row></column>

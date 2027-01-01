@@ -19,6 +19,8 @@ BOOL TRDragReorders(NSView *view);
 /* A press on the view or something in it, then each move of the mouse:
    YES when it became a drag, which is over when this returns. */
 void TRDragPress(NSView *view, NSEvent *event);
+/* The press did something else: it becomes no drag. */
+void TRDragPressTaken(void);
 BOOL TRDragMoved(NSView *view, NSEvent *event);
 /* A button's press: YES when it became a drag, so there's no click. */
 BOOL TRDragButtonPress(NSButton *button, NSEvent *event);

@@ -1372,7 +1372,10 @@ static NSString *TRHTMLAttribute(NSString *tagBody, NSString *name)
   NSPoint o = [self textContainerOrigin];
   p.x -= o.x; p.y -= o.y;
   NSUInteger g = [lm glyphIndexForPoint: p inTextContainer: tc fractionOfDistanceThroughGlyph: NULL];
-  if (!NSPointInRect(p, [lm boundingRectForGlyphRange: NSMakeRange(g, 1) inTextContainer: tc])) return NSNotFound;
+  /* (A point on the line between two letters is the left one's, and not
+     inside its rectangle: a gap a pixel wide at 1x.) */
+  NSRect glyph = [lm boundingRectForGlyphRange: NSMakeRange(g, 1) inTextContainer: tc];
+  if (!NSPointInRect(p, NSInsetRect(glyph, -0.5, -0.5))) return NSNotFound;
   NSUInteger i = [lm characterIndexForGlyphAtIndex: g];
   if (i >= [ts length] || [ts attribute: NSLinkAttributeName atIndex: i effectiveRange: NULL] == nil) return NSNotFound;
   return i;

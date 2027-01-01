@@ -3742,7 +3742,11 @@ static NSString *TRCodeToken(NSString *name)
   NSTextStorage *ts = [[NSTextStorage alloc] initWithAttributedString: [self attributedStringValue]];
   NSLayoutManager *lm = [NSLayoutManager new];
   NSTextContainer *c = [[NSTextContainer alloc] initWithContainerSize: NSMakeSize(NSWidth(r), 1e7)];
+#ifdef GNUSTEP
+  [c setLineFragmentPadding: 0];   /* as it draws a cell's text */
+#else
   [c setLineFragmentPadding: 2];
+#endif
   [lm addTextContainer: c];
   [ts addLayoutManager: lm];
   [lm glyphRangeForTextContainer: c];

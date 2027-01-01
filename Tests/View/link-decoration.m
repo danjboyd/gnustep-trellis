@@ -3,13 +3,16 @@
    after a theme switch on views that are already there; and an app reads
    the word through builtinCustomProperties. The underline is also looked
    for in the pixels. The writer's own <u> isn't a link's: it stays with
-   none, and a link's never gets into the HTML. Prints LINKDECO OK. */
+   none, and a link's never gets into the HTML. A label's link takes
+   --tr-link, as the textarea's do, an app's own included (0.23). Prints
+   LINKDECO OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRTextArea.h"
 #import "TRRoles.h"
 
+NSColor *TRColorFromCSS(NSString *css);   /* TRBoxView.m */
 static int gFail = 0;
 static void Expect(NSString *what, BOOL ok)
 {
@@ -108,6 +111,36 @@ int main(void)
           Expect([NSString stringWithFormat: @"%@: %@ in the textarea (a line of %.0f)", s, want[i] ? @"seen" : @"not seen", al], (al > 60) == want[i]);
           Expect([NSString stringWithFormat: @"%@: no <u> in the HTML", s], [[area tr_HTMLString] rangeOfString: @"<u>"].location == NSNotFound);
         }
+      /* The colour (0.23): a label's link takes --tr-link, as the textarea's
+         do; LinkText until someone sets it. An app sets both tokens for
+         itself, with a theme that says nothing. */
+      {
+        Theme(nil);
+        BOOL (^same)(NSColor *, NSColor *) = ^BOOL (NSColor *x, NSColor *y) {
+          x = [x colorUsingColorSpaceName: NSCalibratedRGBColorSpace]; y = [y colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          return x && y && fabs([x redComponent] - [y redComponent]) < 0.01 && fabs([x greenComponent] - [y greenComponent]) < 0.01
+                 && fabs([x blueComponent] - [y blueComponent]) < 0.01;
+        };
+        NSColor *(^labelLink)(void) = ^{ return (NSColor *)[[label attributedStringValue] attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL]; };
+        NSColor *linkText = TRColorFromCSS(@"LinkText");
+        Expect(@"colour, unset: the label's link is LinkText", same(labelLink(), linkText));
+        NSDictionary *saved = [TRMarkupDocument builtinCustomProperties];
+        NSMutableDictionary *mine = [saved mutableCopy];
+        mine[@"--tr-link"] = @"#ff0000";
+        mine[@"--tr-link-decoration"] = @"underline";
+        [TRMarkupDocument setBuiltinCustomProperties: mine];
+        [[NSNotificationCenter defaultCenter] postNotificationName: NSSystemColorsDidChangeNotification object: nil];
+        Turn();
+        NSColor *red = [NSColor colorWithCalibratedRed: 1 green: 0 blue: 0 alpha: 1];
+        Expect(@"colour, set by the app: the label's link takes --tr-link", same(labelLink(), red));
+        Expect(@"colour, set by the app: so do the textarea's", same([area linkTextAttributes][NSForegroundColorAttributeName], red));
+        Expect(@"set by the app: the label's link is underlined",
+               [[[label attributedStringValue] attribute: NSUnderlineStyleAttributeName atIndex: 0 effectiveRange: NULL] integerValue] != 0);
+        [TRMarkupDocument setBuiltinCustomProperties: saved];
+        [[NSNotificationCenter defaultCenter] postNotificationName: NSSystemColorsDidChangeNotification object: nil];
+        Turn();
+        Expect(@"colour, the app's taken back: LinkText again", same(labelLink(), linkText));
+      }
       Theme(@"none");
       [area tr_setHTMLString: @"<p><a href=\"https://example.org\"><u>own</u></a></p>"];
       Expect(@"none: the writer's own <u> on a link stays", [[area tr_HTMLString] rangeOfString: @"<u>"].location != NSNotFound

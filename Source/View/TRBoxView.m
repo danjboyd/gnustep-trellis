@@ -2040,7 +2040,8 @@ static NSString *TRLayoutText(TRStyle *st)
 - (void)layoutContent;
 @end
 
-static char kTRClickHandlerKey, kTRClickTargetKey;
+NSString *TRElsewhereArgument(NSView *v);   /* TRPress.m */
+static char kTRClickHandlerKey, kTRClickTargetKey, kTROpenHandlerKey;
 
 @interface TRWeakBox : NSObject
 {
@@ -2199,6 +2200,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
      only by a new frame (live resize) leaves it alone. */
   NSUInteger _nodeAt;      /* where -nodeForSubview: found the last one */
   BOOL _keyLoopDirty;
+  BOOL _clickTaken;              /* the press was acted on at once: not again at its release */
   __weak NSCell *_defaultCell;   /* the window's default button cell this root set (a Return button) */
   TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
   BOOL _tearingDown;
@@ -2328,6 +2330,25 @@ static void TRRefreshColours(NSView *v)
   objc_setAssociatedObject(self, &kTRClickHandlerKey, handler, OBJC_ASSOCIATION_COPY_NONATOMIC);
 }
 
+/* A <list-row>'s open-action= (0.23): a double click, and Return. It goes
+   with a click handler, which may do nothing. */
+- (void)tr_setOpenHandler:(void (^)(void))handler
+{
+  objc_setAssociatedObject(self, &kTROpenHandlerKey, handler, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+- (BOOL)tr_opens { return objc_getAssociatedObject(self, &kTROpenHandlerKey) != nil; }
+
+/* A click that's over. With an open-action, the second one of a double
+   click opens instead of clicking again, and a third does nothing. */
+- (void)tr_clicked:(NSEvent *)event
+{
+  void (^click)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+  void (^open)(void) = objc_getAssociatedObject(self, &kTROpenHandlerKey);
+  NSInteger count = [event clickCount];
+  if (open == nil || count < 2) { if (click) click(); }
+  else if (count == 2) open();
+}
+
 /* A switch-row's click target: what -hitTest: hands on (below). */
 - (NSView *)tr_clickTargetHit:(NSView *)hit
 {
@@ -2371,6 +2392,28 @@ static void TRRefreshColours(NSView *v)
   return objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil
       && objc_getAssociatedObject(self, &kTRClickTargetKey) == nil;
 }
+#ifndef GNUSTEP
+/* VoiceOver's press is a click, and Open is in its list of actions. */
+- (BOOL)accessibilityPerformPress
+{
+  void (^click)(void) = [self tr_opens] ? objc_getAssociatedObject(self, &kTRClickHandlerKey) : nil;
+  if (click == nil) return [super accessibilityPerformPress];
+  click();
+  return YES;
+}
+- (NSArray *)accessibilityCustomActions
+{
+  void (^open)(void) = objc_getAssociatedObject(self, &kTROpenHandlerKey);
+  if (open == nil) return [super accessibilityCustomActions];
+  return @[ [[NSAccessibilityCustomAction alloc] initWithName: @"Open" handler: ^BOOL { open(); return YES; }] ];
+}
+#endif
+/* Without arg=, an action row says which row it is as everything else that
+   can be pressed does (0.23): its data-key=, else its list's key. */
+- (NSString *)tr_actionArgument
+{
+  return [super tr_actionArgument] ?: ([self tr_isActionRow] ? TRElsewhereArgument(self) : nil);
+}
 /* So does a row to reorder: Option and an arrow move it. */
 - (BOOL)tr_isKeyRow { return [self tr_isActionRow] || (gTRDrags && TRDragReorders(self)); }
 - (BOOL)acceptsFirstResponder { return [self tr_isKeyRow] || [super acceptsFirstResponder]; }
@@ -2406,7 +2449,10 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
           unichar c = [ch characterAtIndex: 0];
           if (c == '\r' || c == 3 /* Enter */ || c == ' ')
             {
-              void (^handler)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+              /* Space does what a click does; Return opens, where the row
+                 has an open-action. */
+              void (^handler)(void) = c == ' ' ? nil : objc_getAssociatedObject(self, &kTROpenHandlerKey);
+              if (handler == nil) handler = objc_getAssociatedObject(self, &kTRClickHandlerKey);
               if (handler) handler();
               return;
             }
@@ -2443,6 +2489,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
 - (void)mouseDown:(NSEvent *)event
 {
   TRContextMenuClose();
+  _clickTaken = NO;
   if (gTRPresses) TRSwipeCloseOthers(self);
   if (gTRDrags) TRDragPress(self, event);
 #ifndef GNUSTEP
@@ -2460,7 +2507,8 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
         /* Its release came first (GNOME Shell's first click): a click
            that's over. No pressed state left waiting for a mouse-up. */
         TRConsumeLooseRelease();
-        if (h) h();
+        _clickTaken = YES;   /* a fast double click: its own release is still to come */
+        if (h) [self tr_clicked: event];
         return;
       }
   }
@@ -2542,10 +2590,11 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
       return;
     }
   if (h == nil) { [super mouseUp: event]; return; }
+  if (_clickTaken) { _clickTaken = NO; return; }
   _pressedInside = NO;
   [self tr_setInteractionState: @"pressed" active: NO];
   NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
-  if (NSPointInRect(p, [self bounds])) h();
+  if (NSPointInRect(p, [self bounds])) [self tr_clicked: event];
 }
 
 /* ---- Interaction states (hover, pressed) ---- */
@@ -6053,7 +6102,11 @@ static char kTRRightToLeftKey;
 - (NSView *)tr_accessibilityTitleView { return TRAccessibilityTitleViewImpl(self); }
 - (void)tr_setAccessibilityTitleView:(NSView *)view { TRSetAccessibilityTitleViewImpl(self, view); }
 - (TRAccessibilityRoleName)tr_accessibilityRole { return TRAccessibilityRoleImpl(self); }
-- (NSArray<NSString *> *)tr_accessibilityActions { return TRActionNames(self); }
+- (NSArray<NSString *> *)tr_accessibilityActions
+{
+  if ([self isKindOfClass: [TRBoxView class]] && [(TRBoxView *)self tr_opens]) return @[ @"Open" ];
+  return TRActionNames(self);
+}
 - (void)tr_setAccessibilityRole:(TRAccessibilityRoleName)role { TRSetAccessibilityRoleImpl(self, role); }
 - (void)tr_setControlsEnabled:(BOOL)enabled { TRSetEnabledImpl(self, enabled); }
 - (void)tr_applyLeafStyle:(NSString *)declarations { TRApplyLeafStyleImpl(self, declarations); }

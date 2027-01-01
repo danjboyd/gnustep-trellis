@@ -143,6 +143,10 @@ the user's settings. trellis-render refuses to run without it.
     `<virtual>`'s rows send up the responder chain.
   - `:hover` and `:active` style a box. A label or an image has none of its
     own: put one in a box for that.
+  - **`<list-row action="show:" open-action="open:">`** (since 0.23): a
+    click and Space send `action=`; a double click and Return send
+    `open-action=`, once, after the first click's `action=`. So `action=`
+    should be something quick that opening can follow: selecting the row.
   - **`long-press-action=`** is sent after half a second held still. Nobody
     finds that by looking, so it needs `long-press-title=`, its name in the
     context menu, and Option-Return does it from the keyboard. Only while

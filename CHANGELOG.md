@@ -3,6 +3,14 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.23)
+
+- **Added (mail-client):** `open-action="open:"` on `<list-row>`: a double click, Return or Enter sends it, once, with the row as the sender. A single click and Space still send `action=`, and the second click of a double click doesn't send it again. Without `action=` a click only gives the row the keyboard. VoiceOver has it as the row's Open action. A load error on any other element. Test open-action. (not yet run on macOS)
+- **Fixed (GNUstep):** Return on a `<list-row action=>` that has the keyboard pressed the window's default button instead: it goes to the row now. Test open-action.
+- **Fixed (GNUstep):** a second click less than 50 ms after the first one's release sent a row's `action=` twice, at its press and at its release. Test open-action.
+- **Changed:** `[sender tr_actionArgument]` of a `<list-row action=>` without `arg=` is its `data-key=`, else its list's key, as for everything else that can be pressed. It was nil. (not yet run on macOS)
+- **Changed:** `open-action` is an attribute of its own: an app that registered a prop with that name has to rename it.
+
 ## Unreleased (0.22)
 
 - **Added (cocoaterminal):** `size-window="height"` on the document's root element, or `TRBoxView.sizesWindowHeight`: the window is as tall as its content, and follows it with the top edge kept. It waits while the size is being dragged. Test size-window.

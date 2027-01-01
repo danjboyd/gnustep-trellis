@@ -97,6 +97,8 @@ typedef NS_ENUM(NSInteger, TRHeaderPlacement) {
                                      search the title bar's accessory took counts as none left) */
 };
 
+@class TRBoxView;
+
 /* How its search is shown (unreleased). */
 typedef NS_ENUM(NSInteger, TRHeaderSearchPresentation) {
   TRHeaderSearchAbsent = 0,       /* no search shown: none in the header, the header isn't in a window, or
@@ -167,6 +169,14 @@ extern NSString * const TRWindowHeaderPresentationDidChangeNotification;
    language): the bar is mirrored, its leading items on the right and the
    primary on the left. Set before the header goes up. */
 @property (nonatomic) BOOL rightToLeft;
+/* keep-row="yes" (unreleased): with no items, the row stays where the
+   header is a row inside the window (GNUstep's toolbar): an empty bar as
+   tall as rowSample, so that what's below doesn't move between pages
+   with and without items. Where the theme's title bar takes the header,
+   and on Cocoa, it changes nothing. Set before the header goes up. */
+@property (nonatomic) BOOL keepsRow;
+/* A button as an item would be. It's measured, and never shown. */
+@property (nonatomic, strong, nullable) TRBoxView *rowSample;
 @end
 
 NS_ASSUME_NONNULL_END

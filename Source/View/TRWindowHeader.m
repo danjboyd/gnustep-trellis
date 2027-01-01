@@ -1320,6 +1320,9 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
 #endif
 }
 
+/* keep-row's empty item: not TRHeader., which themes read as an item of a kind. */
+static NSString * const kTRRowItemPrefix = @"TRHeaderRow.";
+
 @implementation TRWindowHeader
 {
   NSMutableArray<NSView *> *_items;
@@ -1971,6 +1974,37 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   return [NSString stringWithFormat: @"TRHeader.%@.%@.%lu", _kinds[i], _prefix, (unsigned long)i];
 }
 
+/* keep-row, and the header would be a row inside this window. */
+- (BOOL)tr_keepsEmptyRowIn:(NSWindow *)w
+{
+#ifdef GNUSTEP
+  return _keepsRow && ![w respondsToSelector: @selector(setGSThemeTitlebarHeaderView:)];
+#else
+  (void)w;
+  return NO;
+#endif
+}
+
+/* As wide as nothing, and as tall as a button in the bar. A plain view:
+   no focus, nothing to read out, nothing for an overflow menu. */
+- (NSToolbarItem *)tr_emptyRowItem:(NSString *)ident
+{
+  CGFloat tall = 0;
+  if (_rowSample != nil)
+    {
+      [_rowSample.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+      tall = ceil(_rowSample.node.layoutFrame.height);
+    }
+  NSSize size = NSMakeSize(1, MAX(tall, (CGFloat)1));
+  NSToolbarItem *it = [[NSToolbarItem alloc] initWithItemIdentifier: ident];
+  [it setLabel: @""];
+  [it setPaletteLabel: @""];
+  [it setView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, size.width, size.height)]];
+  [it setMinSize: size];
+  [it setMaxSize: size];
+  return it;
+}
+
 - (void)tr_install
 {
   NSWindow *w = [self window];
@@ -2043,13 +2077,15 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   [[self tr_rootBox] performSelector: @selector(recalculateTrellisKeyViewLoop) withObject: nil afterDelay: 0];
   /* No items left (a header whose commands went to a footer, or one
      that has none): the title and subtitle only, no empty command bar. */
-  if ([_order count] == 0)
+  if ([_order count] == 0 && ![self tr_keepsEmptyRowIn: w])
     {
       if (_title && !_titleItem) [w setTitle: _title];
       [self tr_claimWindowSubtitle: w];
       _installed = w;
       return;
     }
+  /* keep-row: one item with nothing in it holds the row open. */
+  if ([_order count] == 0) _order = @[ [NSString stringWithFormat: @"%@%@", kTRRowItemPrefix, _prefix] ];
   /* Decided before the toolbar exists: GNUstep asks the delegate for its
      items as soon as it's set. */
   _native = [[TRRolePack headerItemsForActiveTheme] isEqualToString: @"native"];
@@ -2357,6 +2393,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
  willBeInsertedIntoToolbar:(BOOL)flag
 {
   (void)toolbar; (void)flag;
+  if ([ident hasPrefix: kTRRowItemPrefix]) return [self tr_emptyRowItem: ident];
   NSArray *parts = [ident componentsSeparatedByString: @"."];
   if ([parts count] != 4 || ![parts[0] isEqualToString: @"TRHeader"] || ![parts[2] isEqualToString: _prefix]) return nil;
   NSUInteger i = (NSUInteger)[parts[3] integerValue];

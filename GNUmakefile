@@ -597,6 +597,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-paste.m -o obj/gui-tests/textarea-paste $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-autosave.m -o obj/gui-tests/header-autosave $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-replace.m -o obj/gui-tests/header-replace $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-keep-row.m -o obj/gui-tests/header-keep-row $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/divider-style.m -o obj/gui-tests/divider-style $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-grip.m -o obj/gui-tests/split-grip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-rtl.m -o obj/gui-tests/split-rtl $(GUI_TEST_LIBS)
@@ -1304,6 +1305,10 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit-175x.log | grep -E "^FAIL|VAUTOHIDE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-rtl > obj/gui-tests/split-rtl.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/split-rtl.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-keep-row > obj/gui-tests/header-keep-row.log 2>&1 || status=1; \
+	  grep -E "^FAIL|HEADERKEEPROW|Segmentation" obj/gui-tests/header-keep-row.log; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-keep-row -GSScaleFactor 1.5 > obj/gui-tests/header-keep-row-15.log 2>&1 || status=1; \
+	  grep -E "^FAIL|HEADERKEEPROW|Segmentation" obj/gui-tests/header-keep-row-15.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-replace -GSScaleFactor 2 > obj/gui-tests/header-replace.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/header-replace.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-edge-line > obj/gui-tests/split-edge-line.log 2>&1 || status=1; \

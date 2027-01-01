@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.23)
 
+- **Added (GNUstep; aimanager-next):** `keep-row="yes"` on `<window-header>`: a header with no items keeps its row, empty, where the header is a row inside the window (WinUITheme, the plain theme), so that a sidebar below it stays where it is between pages with and without buttons. Where the theme's title bar has the header, and on macOS, it changes nothing. Without it an empty header has no row, as before. Test header-keep-row.
 - **Fixed:** a tab that came to the front because the one before it was closed kept its attention dot. Test tab-parts. (not yet run on macOS)
 - **Internal:** `-[TRTabView tr_parts]` (TRTabView+Internal.h): what a tab strip has in it, in reading order, with words, places and a press that does what a click does. Nothing feeds it to a screen reader yet. Trellis's strings have "Close %@", "New tab" and "needs attention" more. Test tab-parts. (not yet run on macOS)
 - **Changed:** a `<virtual>` (and a `<table>` or `<outline>`) makes no rows while it has no width or height. It used to start 100 points square and make rows for that before its first layout. An item it's told to scroll to before then shows once it has a size. `wait-for-window="yes"`, or `TRVirtualBox.waitsForWindow`, also waits for the first window. Test virtual-late. (not yet run on macOS)

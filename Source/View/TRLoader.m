@@ -8434,9 +8434,9 @@ void TRStyleHeaderButton(NSButton *hb, NSString *hk, BOOL tip, TRBoxView *box, T
   NSDictionary *a = e.attributes;
   for (NSString *attr in e.attributeOrder)
     if (![TRCommonElementAttributes() containsObject: attr] && !TRIsThemeSpecificAttribute(attr)
-        && ![attr isEqualToString: @"title"] && ![attr isEqualToString: @"subtitle"])
+        && ![attr isEqualToString: @"title"] && ![attr isEqualToString: @"subtitle"] && ![attr isEqualToString: @"keep-row"])
       {
-        if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<window-header>: unknown prop \"%@\" (props: subtitle, title)", attr);
+        if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<window-header>: unknown prop \"%@\" (props: keep-row, subtitle, title)", attr);
         return nil;
       }
   TRMarkupElement *first = nil;
@@ -8474,6 +8474,24 @@ void TRStyleHeaderButton(NSButton *hb, NSString *hk, BOOL tip, TRBoxView *box, T
     }
   h.title = a[@"title"];
   h.subtitle = a[@"subtitle"];
+#ifdef GNUSTEP
+  if (TRYes(a[@"keep-row"]))
+    {
+      /* Wrapped as the items below, so that an empty row is as tall as
+         one with a button in it, in every theme and pack. */
+      TRMarkupDocument *sd = [TRMarkupDocument documentWithString: @"<row><button no-outlet=\"yes\">X</button></row>" name: @"keep-row" error: NULL];
+      TRMarkupElement *sb = [sd.root.children firstObject];
+      NSView *sv = sb ? [self viewToAddForElement: sb document: sd owner: nil error: NULL] : nil;
+      if (sv != nil)
+        {
+          TRBoxView *wrap = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 100, 30)];
+          [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
+          [wrap addSubview: sv];
+          if ([self applyStylesOf: sb toView: sv inBox: wrap document: sd error: NULL]) h.rowSample = wrap;
+        }
+      h.keepsRow = YES;
+    }
+#endif
   BOOL search = NO;
   for (TRMarkupElement *c in e.children)
     {

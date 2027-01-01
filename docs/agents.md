@@ -1009,6 +1009,13 @@ it a row. Lint reports this as `stretched`.
   container query.
 - **Push items apart:** `<spacer/>` (which is `flex: 1`), or
   `margin-left: auto` on the item to push right.
+- **Pages with and without header buttons:** write
+  `<window-header title="Sessions" keep-row="yes"/>` on a page whose
+  header has no children (since 0.23). Where the header is a row inside
+  the window (WinUITheme, the plain theme), the row then stays, empty, and
+  a sidebar below it doesn't move from page to page. Without it the row
+  goes, and a double click on one entry can press the next. In a title bar
+  (Adwaita, macOS) it changes nothing.
 - **Centre one item on a row, whatever its neighbours** (a view switcher
   in a header row, as GNOME's header bar centres its title):
   `<spacer/><segmented style="justify-self: center">…</segmented><spacer/>`.

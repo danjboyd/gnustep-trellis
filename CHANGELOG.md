@@ -13,6 +13,9 @@ version may change the API listed in docs/api.md, and says so here.
 - **Changed:** `[sender tr_actionArgument]` of a `<list-row action=>` without `arg=` is its `data-key=`, else its list's key, as for everything else that can be pressed. It was nil. (not yet run on macOS)
 - **Changed:** a disabled `<list-row>` is off itself: a click, a double click and Return do nothing on it, the keyboard passes it, and in a list with `selection=` it can't be selected by the user. Before, `disabled=` and `bind-enabled=` on a row, or on a box around it, only turned off the controls in it, and the row's `action=` was still sent. To keep the row working, disable the controls and not the row. Test disabled-row. (not yet run on macOS)
 - **Added:** `-virtualBox:canSelectItemAtIndex:`, for a `<virtual selection=>` with a data source of its own: which rows the arrows, a Shift range and Select All pass over, built or not. With `items=` the template's `disabled=` and `bind-enabled=` say it. Test disabled-row. (not yet run on macOS)
+- **Added (workforce):** `TRPopover.anchorRect`, a rectangle in the anchor view: a list of completions at the word being typed in a text view. It goes to the other side, or further left, where the screen has no room, and closes when the rectangle is scrolled out of sight. docs/agents.md section 5 shows it. Test popover-rect. (not yet run on macOS)
+- **Changed:** every `<popover>` follows its anchor when a scroll view it's in scrolls; it was left behind where it opened. There's no switch to get that back: close it from your own scroll observer if it shouldn't move. Test popover-rect. (not yet run on macOS)
+- **Changed:** a `<popover>` whose anchor is a text view or a `<textarea>` closes when that ends editing, as with a field. (not yet run on macOS)
 - **Changed:** `open-action` is an attribute of its own: an app that registered a prop with that name has to rename it.
 
 ## Unreleased (0.22)

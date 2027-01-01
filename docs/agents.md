@@ -279,6 +279,32 @@ the user's settings. trellis-render refuses to run without it.
   "Save" button if Escape should drop it. Close it yourself (`-close`) after
   that button. Its controls have the actions: `action=` on the pop-over is
   an error, and so is a `hover-popover=` that takes the keyboard.
+- **Suggestions at the word being typed** (since 0.23): a `<popover>` whose
+  `anchorView` is the text view and whose `anchorRect` is a rectangle in it.
+  Set the rectangle again as the word changes, from `-textDidChange:`:
+
+  ```objc
+  /* the pop-over: <popover id="complete" anchor="editor" items="matches" template="match"
+                            action="insertMatch:" style="width: 220px"/> */
+  - (void)textDidChange:(NSNotification *)n
+  {
+    NSTextView *tv = [n object];
+    NSRange word = [tv rangeForUserCompletion];
+    if (word.location == NSNotFound || word.length == 0) { [self.complete close]; return; }
+    NSLayoutManager *lm = [tv layoutManager];
+    NSRange g = [lm glyphRangeForCharacterRange: word actualCharacterRange: NULL];
+    NSRect r = [lm boundingRectForGlyphRange: g inTextContainer: [tv textContainer]];
+    self.complete.anchorView = tv;
+    self.complete.anchorRect = NSOffsetRect(r, [tv textContainerOrigin].x, [tv textContainerOrigin].y);
+    [self.complete show];
+  }
+  - (BOOL)textView:(NSTextView *)tv doCommandBySelector:(SEL)cmd { return [self.complete trellisHandleCommand: cmd]; }
+  ```
+
+  The text view keeps the keyboard. Where the screen has no room the list
+  goes to the word's other side, or further left. It closes when the word
+  is scrolled out of sight and when the text view ends editing. With a
+  rectangle and no `width`, it's 240 wide.
 - **Dates: `<date-picker>`** (since 0.20): `show="date"` (the default),
   `"time"` or `"date-time"`; `min=` and `max=` as `2026-08-06` or
   `2026-08-06 09:30`, local time. The order and the 12 or 24 hours are the

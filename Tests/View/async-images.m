@@ -161,6 +161,23 @@ int main(void)
       gTRImagesAllowLoopback = YES;
       Expect("off by default: the placeholder, failed, nothing asked for", Load(one, NO) && Refused(@"red") && TRImageFetches() == 0 && Asked(@"/red") == 0);
 
+      if (!TRImageLoadsAddresses())
+        {
+          /* A gnustep-base without NSURLSession (the Debian packages of
+             1.31.1): what the rest needs isn't there. */
+          printf("     no NSURLSession here: an address fails, a file loads\n");
+          Expect("an address: the placeholder, failed, nothing asked for", Load(one, YES) && Refused(@"red") && Refused(@"blue") && Asked(@"/red") == 0);
+          gModel.photo = @"file.png";
+          [TRLoader applyPendingBindings];
+          Expect("a file beside the document loads", Until(5, ^{ return (BOOL)(Wide(Pic(@"p")) == 30); }));
+          [gWin close];
+          [[hold fileHandleForWriting] closeFile];
+          [server waitUntilExit];
+          [[NSFileManager defaultManager] removeItemAtPath: gDir error: NULL];
+          printf("%s\n", gFail ? "ASYNCIMAGES FAIL" : "ASYNCIMAGES OK");
+          return gFail ? 1 : 0;
+        }
+
       Expect("no value: the placeholder, no state", Load(one, YES) && Wide(Pic(@"p")) == 10 && !Is(Pic(@"p"), @"loading") && !Is(Pic(@"p"), @"failed"));
       gModel.photo = At(@"slow");
       NSDate *t = [NSDate date];

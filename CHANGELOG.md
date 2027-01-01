@@ -12,6 +12,9 @@ version may change the API listed in docs/api.md, and says so here.
 ## 0.14.10 (unreleased)
 
 - **Fixed (GNUstep, aimanager-colleague-agent):** a `<segmented>`'s activating click still took no event within half a second as a click, on the segment under the press, even held and slid off. It follows the pointer as a button's activating click does since 0.14.8, with the segment pressed as the button: let go on another segment, or off the control, it isn't a click. Test activating-click. (not yet run on macOS)
+## 0.14.10 (unreleased)
+
+- **Fixed (mail-client, cromatic-theme):** the hint in an empty `<field>`, search field, `<tokens>` or `<textarea>` was in the disabled-text colour whatever the theme wanted. It takes the theme's `placeholderTextColor`, a key in its System colour list, and looks as before under a theme without one. A disabled field's hint and an app's own `placeholderAttributedString` keep their colours. In styles the colour is `-tr-placeholder`. On macOS this changes `<textarea>` only, to AppKit's `placeholderTextColor`. Test placeholder-colour. (not yet run on macOS)
 
 ## 0.14.8 (2027-01-01)
 

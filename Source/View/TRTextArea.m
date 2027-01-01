@@ -408,7 +408,7 @@ static NSColor *TRMarkColor(void)
   if ([_placeholderString length] && [[self string] length] == 0)
     {
       NSMutableDictionary *a = [[self tr_textAttributes] mutableCopy];
-      a[NSForegroundColorAttributeName] = [NSColor disabledControlTextColor];
+      a[NSForegroundColorAttributeName] = TRColorFromCSS(@"-tr-placeholder") ?: [NSColor disabledControlTextColor];
       NSPoint o = [self textContainerOrigin];
       o.x += [[self textContainer] lineFragmentPadding];
       [_placeholderString drawAtPoint: o withAttributes: a];

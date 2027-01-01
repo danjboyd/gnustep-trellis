@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.14.9
+VERSION = 0.14.10
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 
@@ -418,6 +418,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-colour-change.m -o obj/gui-tests/icon-colour-change $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/token-controls.m -o obj/gui-tests/token-controls $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dynamic-colours.m -o obj/gui-tests/dynamic-colours $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/placeholder-colour.m -o obj/gui-tests/placeholder-colour $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-roundtrip.m -o obj/gui-tests/icon-roundtrip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tone-roles.m -o obj/gui-tests/tone-roles $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dim-contrast.m -o obj/gui-tests/dim-contrast $(GUI_TEST_LIBS)
@@ -887,6 +888,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/token-controls.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/dynamic-colours > obj/gui-tests/dynamic-colours.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/dynamic-colours.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/placeholder-colour > obj/gui-tests/placeholder-colour.log 2>&1 || status=1; \
+	  grep -E "^FAIL|^PLACEHOLDERCOLOUR" obj/gui-tests/placeholder-colour.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/icon-roundtrip > obj/gui-tests/icon-roundtrip.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/icon-roundtrip.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tone-roles > obj/gui-tests/tone-roles.log 2>&1 || status=1; \

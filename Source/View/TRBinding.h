@@ -70,6 +70,9 @@ void TRVarsAreNow(NSView *view);
 NSDictionary *TRVarsBuiltWith(NSView *view);
 BOOL TRSetClasses(NSView *view, NSArray<NSArray *> *classes, BOOL *changed);
 extern int gTRPrimed;
+/* Lists placing their rows now: a row's layout there must not run what
+   waits for the end of the turn, which may reload the same list. */
+extern int gTRListUpdates;
 extern BOOL gTRPrimeFailed;
 /* Restyles asked for between Begin and End are done together at End.
    failed: called (in place of a log line) if it or one it is done with

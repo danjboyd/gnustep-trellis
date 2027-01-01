@@ -232,6 +232,16 @@ static void Basics(void)
   t.selectedKey = @"a/3";
   a.children = @[ F(@"a/2", nil) ]; Turn();
   Expect("...and removed ones go, selected or not", [Rows(t) isEqual: @"a a/2 b c"] && t.selectedKey == nil);
+  /* New children and another item opened before the turn ends: the rows'
+     layouts ran the reload that waits for its end, inside this one. */
+  NSException *raised = nil;
+  a.children = @[ F(@"a/4", nil), F(@"a/5", nil) ];
+  @try { [t setKey: @"b" expanded: ![t isKeyExpanded: @"b"]]; [t setKey: @"b" expanded: ![t isKeyExpanded: @"b"]]; }
+  @catch (NSException *x) { raised = x; printf("     %s\n", [[x reason] UTF8String]); }
+  Expect("children changed and another item opened in one turn", raised == nil && [Rows(t) rangeOfString: @"a/4 a/5"].location != NSNotFound);
+  Turn();
+  Expect("...and once it's over", [Rows(t) rangeOfString: @"a/4 a/5"].location != NSNotFound && [Rows(t) rangeOfString: @"a/2"].location == NSNotFound);
+
   a.children = @[]; Turn();
   Expect("...to the last", [Rows(t) isEqual: @"a b c"]);
 

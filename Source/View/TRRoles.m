@@ -1171,6 +1171,14 @@ NSString *TRValueWithThemeTokens(NSString *value)
   return TRValueWithProperties(value, t);
 }
 
+BOOL TRLinksUnderlined(BOOL own)
+{
+  NSString *v = [TRRolePack themeTokensForActiveTheme][@"--tr-link-decoration"]
+             ?: [TRMarkupDocument builtinCustomProperties][@"--tr-link-decoration"];
+  v = [[v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+  return [v isEqualToString: @"underline"] ? YES : [v isEqualToString: @"none"] ? NO : own;
+}
+
 NSTimeInterval TRMotionTime(NSString *token, NSTimeInterval fallback)
 {
   NSString *v = TRValueWithThemeTokens([NSString stringWithFormat: @"var(%@)", token]);

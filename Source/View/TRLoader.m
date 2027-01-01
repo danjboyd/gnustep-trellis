@@ -3691,8 +3691,16 @@ static NSString *TRCodeToken(NSString *name)
       if (r[@"link"])
         {
           attrs[NSForegroundColorAttributeName] = TRColorFromCSS(@"LinkText") ?: [NSColor blueColor];
-          attrs[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleSingle);
-          if (r[@"href"]) attrs[NSLinkAttributeName] = r[@"href"];
+          if (TRLinksUnderlined(YES)) attrs[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleSingle);
+          /* gnustep-gui draws no underline under text with a link attribute
+             outside a text view. When the theme asks for one, the label goes
+             without the attribute: clicks use the runs. */
+#ifdef GNUSTEP
+          BOOL attribute = !TRLinksUnderlined(NO);
+#else
+          BOOL attribute = YES;
+#endif
+          if (attribute && r[@"href"]) attrs[NSLinkAttributeName] = r[@"href"];
         }
       [out appendAttributedString: [[NSAttributedString alloc] initWithString: r[@"text"] attributes: attrs]];
       idx++;

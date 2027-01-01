@@ -168,6 +168,8 @@ Every public header is annotated for nullability.
 | `-virtualBox:canSelectItemAtIndex:` (optional) | TRVirtualBox.h | With `selection=` and a data source of your own: NO for a row the user can't select, built or not. With `items=`, or `-virtualBox:objectForItemAtIndex:`, the template's `disabled=` and `bind-enabled=` say it. |
 | `-virtualBox:objectForItemAtIndex:` (optional) | TRVirtualBox.h | With a data source of your own: what the `bind-*=` in the item's template read and write, as with `items=`. Bound before `-virtualBox:configureView:atIndex:`. docs/agents.md section 3 |
 
+Known limit (GNUstep): on a gnustep-base built with its old KVO (`GNUSTEP_BASE_HAVE_NEWKVO=0` in base.make, as in Debian packages of 1.31.1), an observer reads the property at every change, so each binding costs a read per change, not one per turn of the run loop. The `bind-var` test counts the reads and fails there.
+
 ## Since 0.22 (draft)
 
 | API | Header | |

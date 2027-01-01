@@ -480,7 +480,15 @@ id TRBindingWatch(NSView *v, id context, NSString *path, void (^apply)(NSView *)
   o->target = target;
   o->path = [tp copy];
   o->apply = [apply copy];
-  @try { [target addObserver: o forKeyPath: tp options: 0 context: NULL]; }
+  @try
+    {
+      /* A key that isn't there, before the last one, throws from here. From
+         addObserver: it would leave KVO locked on a gnustep-base with the old
+         KVO, and the next change on another thread would wait for ever. */
+      NSRange dot = [tp rangeOfString: @"." options: NSBackwardsSearch];
+      if (dot.length) [target valueForKeyPath: [tp substringToIndex: dot.location]];
+      [target addObserver: o forKeyPath: tp options: 0 context: NULL];
+    }
   @catch (NSException *x) { return nil; }
   return o;
 }

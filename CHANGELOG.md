@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## 0.14.11 (unreleased)
 
+- **Fixed (GNUstep, fractional scale factors):** at 1.5x a chat's scroll position in a `<tab-area>` group crept a third of a point at each layout when a group beside it narrowed, a whole point after three. A group's edges now fall on device pixels, so at 1.5x the 1 pt gap between groups is one device pixel wider (4/3 pt). At 1x and 2x nothing changes. At 1.25x a smaller creep is still there. Test tab-area. (not yet run on macOS, where nothing changes)
 - **Fixed (GNUstep):** a link in a wrapped `<label>` or `<text>` didn't take a click at some widths (16 of 180 in the test). Trellis lays the text out again to find the link, with Cocoa's padding of 2 beside the lines; GNUstep draws with none, so a line could break somewhere else. At the other widths the link's area was 2pt aside. Test link-widths. (GNUstep only)
 - **Fixed:** in a `<rich-text>`, a click exactly between two letters of a link was lost: at 1x a tenth of the link in the test. Test link-widths. (not yet run on macOS)
 - **Fixed (GNUstep, aimanager-next):** loading Trellis read the app's settings before its `main()`: three `+load` methods sent a message to AppKit classes, which ran `NSResponder`'s `+initialize`. An app that sets a damaged settings file aside first thing in `main()` was too late. They look the classes up by name now. Test settings-before-main. (not yet run on macOS)

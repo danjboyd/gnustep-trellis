@@ -318,6 +318,13 @@ static NSString *Keyboard(void)
   return NSStringFromClass([fr class]);
 }
 
+/* A 1 pt gap between groups: exactly 1 at 1x; at a fractional scale up to
+   the next device pixel edge (groups lie on device pixels). */
+static BOOL OneGap(CGFloat g, CGFloat k)
+{
+  return k <= 1 ? fabs(g - 1) < 0.001 : g > 0.999 && g < 1 + 1 / k + 0.001;
+}
+
 static void Show(const char *step)
 {
   NSMutableArray *fs = [NSMutableArray array];
@@ -847,8 +854,16 @@ static void Extras(void)
     [z addTabWithIdentifier: @"b" title: @"B" view: tb closable: YES besideTab: @"a" edge: NSMaxXEdge];
     [z addTabWithIdentifier: @"c" title: @"C" view: Chat(@"c") closable: YES besideTab: @"b" edge: NSMaxYEdge];
     TRTabView *ga = [z groupForTabWithIdentifier: @"a"], *gb = [z groupForTabWithIdentifier: @"b"], *gc = [z groupForTabWithIdentifier: @"c"];
-    Expect("N14: without the tokens: 1 pt between, no corners", NSMinX([gb frame]) - NSMaxX([ga frame]) == 1 && NSMinY([gc frame]) - NSMaxY([gb frame]) == 1
-           && [[ga subviews] count] == 2);
+    /* 1 pt, or at a fractional scale the next device pixel edge after it
+       (groups lie on device pixels, 0.14.11): never less, never a pixel
+       more. */
+    {
+      CGFloat k = MAX(1, [[z window] userSpaceScaleFactor]);
+      CGFloat gx = NSMinX([gb frame]) - NSMaxX([ga frame]), gy = NSMinY([gc frame]) - NSMaxY([gb frame]);
+      printf("     N14: gaps %.3f and %.3f at %.2fx\n", gx, gy, k);
+      Expect("N14: without the tokens: 1 pt between (a device pixel more at most), no corners",
+             OneGap(gx, k) && OneGap(gy, k) && [[ga subviews] count] == 2);
+    }
     NSDictionary *was = [z layoutState];
     [pk setValue: @"4px" forThemeToken: @"--tr-tab-group-gap"];
     [pk setValue: @"8px" forThemeToken: @"--tr-tab-group-radius"];
@@ -1042,7 +1057,7 @@ static void Extras(void)
     /* The close button closes; a drag from the far end is the tab's. */
     [z addTabWithIdentifier: @"l3" title: @"Three" view: Chat(@"l3") closable: YES besideTab: @"l1" edge: NSMaxXEdge];
     TRTabView *g1 = [z groupForTabWithIdentifier: @"l1"], *g3 = [z groupForTabWithIdentifier: @"l3"];
-    Expect("N15: a group made later does it too", NSWidth([g3 rectForTabWithIdentifier: @"l3"]) == NSWidth([g3 frame]));
+    Expect("N15: a group made later does it too", fabs(NSWidth([g3 rectForTabWithIdentifier: @"l3"]) - NSWidth([g3 frame])) < 0.001);
     NSPoint from = [g3 convertPoint: NSMakePoint(NSWidth([g3 frame]) / 2, 10) toView: nil];
     NSRect s1 = [g1 convertRect: [[g1 tabStrip] frame] toView: nil];
     NSPoint to = NSMakePoint(NSMidX(s1), NSMidY(s1));

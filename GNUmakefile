@@ -625,6 +625,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-veil.m -o obj/gui-tests/canvas-veil $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-view.m -o obj/gui-tests/tab-view $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-setframe.m -o obj/gui-tests/tab-setframe $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-parts.m -o obj/gui-tests/tab-parts $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/pack-newer.m -o obj/gui-tests/pack-newer $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-area.m -o obj/gui-tests/tab-area $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tab-reorder.m -o obj/gui-tests/tab-reorder $(GUI_TEST_LIBS)
@@ -1362,6 +1363,12 @@ check-gui:: all
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-setframe -GSTheme Adwaita 2>&1 | head -c 20000 > obj/gui-tests/tab-setframe-adwaita.log; \
 	  grep -q "^TABSETFRAME OK" obj/gui-tests/tab-setframe-adwaita.log || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/tab-setframe-adwaita.log | grep -E "^FAIL|^UNSUPPORTED|^TABSETFRAME"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-parts 2>&1 | head -c 20000 > obj/gui-tests/tab-parts.log; \
+	  grep -q "^TABPARTS OK" obj/gui-tests/tab-parts.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/tab-parts.log | grep -E "^FAIL|^UNSUPPORTED|^TABPARTS"; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/tab-parts -GSTheme Adwaita 2>&1 | head -c 20000 > obj/gui-tests/tab-parts-adwaita.log; \
+	  grep -q "^TABPARTS OK" obj/gui-tests/tab-parts-adwaita.log || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/tab-parts-adwaita.log | grep -E "^FAIL|^UNSUPPORTED|^TABPARTS"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/draw-leaks > obj/gui-tests/draw-leaks.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/draw-leaks.log | grep -E "^FAIL|DRAWLEAKS"; \
 	  if $(call tr_not_required,DRAWLEAKS-ADWAITA); then { status=0; timeout 120 scripts/run-headless.sh obj/gui-tests/draw-leaks -GSTheme Adwaita > obj/gui-tests/draw-leaks-adwaita.log 2>&1 || status=1; grep -v _NET_WORKAREA obj/gui-tests/draw-leaks-adwaita.log | grep -E "^FAIL|DRAWLEAKS"; } 2>&1 | sed "s/^/[not required here: DRAWLEAKS-ADWAITA] /"; else \

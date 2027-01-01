@@ -1,0 +1,2 @@
+<!-- expect: use grid-template-rows -->
+<column><virtual axis="horizontal" layout="grid" style="height: 80px; grid-template-columns: repeat(2, 1fr)"><template id="t"><row><label no-outlet="yes" id="n">Ada</label></row></template></virtual></column>

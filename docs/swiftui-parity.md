@@ -71,6 +71,7 @@ later. 0.15 and later aren't released yet.
 | `List`, a few rows | `<row-list>` with `<list-row>` | `<row-list heading="Needs you" count="1"><list-row title="Parser" subtitle="Waiting" action="open:"/></row-list>` | 0.13 |
 | `List`, `LazyVStack`, many rows | `<virtual>`: views only for what's on screen | `<virtual items="threads" estimated-size="44"><template id="t"><row><label bind="subject"/></row></template></virtual>` | 0.13 |
 | `LazyHStack` | `<virtual axis="horizontal">` | `<virtual axis="horizontal" items="threads" estimated-size="120" style="height: 60px"><template id="t"><row><label bind="subject"/></row></template></virtual>` | 0.21 |
+| `LazyHGrid` | `<virtual layout="grid" axis="horizontal">` with `grid-template-rows` | `<virtual layout="grid" axis="horizontal" items="threads" estimated-size="120" style="height: 120px; grid-template-rows: repeat(2, 1fr)"><template id="t"><row><label bind="subject"/></row></template></virtual>` | 0.23 |
 | `Table`, `sortOrder`, `selection` | `<table>`; `selection="multiple"` too | `<table items="projects" key="id" sort="name" selection="multiple" action="open:"><table-column id="name" title="Project" width="flex" sort-key="name" bind="name"/></table>` | 0.13 |
 | `OutlineGroup`, `List(children:)` | `<outline>` | `<outline items="folders" children="children" key="path" bind-expanded="open" action="show:"><template id="f"><row><label bind="name"/></row></template></outline>` | 0.19 |
 | `Table` with `DisclosureTableRow` | `<outline>` with `<table-column>`s | `<outline items="calls" children="callees" key="path" sort="self"><table-column title="Function" sort-key="name" bind="name"/><table-column id="self" title="Self" width="80" align="end" sort-key="selfTime" sort-first="descending" bind="selfTime"/></outline>` | 0.23 |
@@ -207,7 +208,6 @@ several apps.
 
 | SwiftUI | Meanwhile |
 |---|---|
-| **`LazyHGrid`** | `<virtual axis="horizontal">` has one row; `<scroll horizontal="auto">` builds every view |
 | **`.refreshable`** | A button |
 | **Arithmetic and calls in bindings** (`a + b > 3`, `name.isEmpty`) | A property of the model. Comparisons with `and`, `or` and `not` work |
 

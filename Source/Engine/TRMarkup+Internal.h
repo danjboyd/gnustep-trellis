@@ -167,6 +167,7 @@ TR_EXTERN BOOL TRPresses(TRMarkupElement *e);
 TR_EXTERN NSString * _Nullable TRPressProblem(TRMarkupElement *e);
 /* ...or a <virtual>'s layout= and axis=. */
 TR_EXTERN NSString * _Nullable TRVirtualProblem(TRMarkupElement *e);
+TR_EXTERN NSString * _Nullable TRVirtualGridProblem(TRMarkupElement *e, TRMarkupDocument *doc);
 /* ...or a <nav-stack> or <nav-page>. */
 TR_EXTERN NSString * _Nullable TRNavProblem(TRMarkupElement *e);
 /* position: sticky (0.19), on the root of a list's <template>: its items

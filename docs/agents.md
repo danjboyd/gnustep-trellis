@@ -1600,9 +1600,24 @@ it a row. Lint reports this as `stretched`.
       scroll the page it's in. With the keyboard on something in it, Left,
       Right, Page Up, Page Down, Home and End scroll it, unless the control
       takes them.
-    - It has no section headers and isn't for `layout="grid"`.
-    - In a right-to-left app the first item is still at the left; what's in
-      each item goes right to left.
+    - **Several rows: `layout="grid"`** (since 0.23), with their heights in
+      `grid-template-rows`. Items fill a column from the top, then the next
+      one to the right; a column is as wide as its widest item. In a list
+      with `selection=`, Down goes to the next item and Right to the next
+      column:
+
+      ```xml
+      <virtual id="photos" layout="grid" axis="horizontal" items="photos" key="id" estimated-size="120"
+               style="height: 260px; grid-template-rows: repeat(2, 1fr); gap: 8px">
+        <template id="photo"><column><image bind-src="art" role="none"/><label bind="title"/></column></template>
+      </virtual>
+      ```
+
+      `grid-template-columns` is an error there.
+    - It has no section headers.
+    - It doesn't mirror yet: in a right-to-left app the first item is still
+      at the left, in a list and in a grid; what's in each item goes right
+      to left.
 - **Resizable panes: `<split>`** (since 0.5). Each child is a pane, with a
   draggable divider between neighbours. Along the split, a pane's CSS
   `width` (or `height` in a column) is its starting size, `min-`/`max-`

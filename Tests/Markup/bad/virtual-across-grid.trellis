@@ -1,2 +1,0 @@
-<!-- expect: a grid only runs down -->
-<column><virtual axis="horizontal" layout="grid" style="height: 80px"><template id="t"><row><label no-outlet="yes" id="n">Ada</label></row></template></virtual></column>

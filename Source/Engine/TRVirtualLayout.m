@@ -79,7 +79,6 @@ typedef struct {
 
 - (void)setHorizontal:(BOOL)horizontal
 {
-  horizontal = horizontal && _mode == TRVirtualModeList;
   if (horizontal == _horizontal) return;
   _horizontal = horizontal;
   _dirtyColumns = YES;
@@ -179,16 +178,20 @@ typedef struct {
   if (!_dirtyColumns) return;
   _dirtyColumns = NO;
   BOOL grid = (_mode == TRVirtualModeGrid);
-  NSString *base = grid ? @"display: grid; " : _horizontal ? @"display: flex; flex-direction: row; "
+  NSString *base = grid ? _horizontal ? @"display: grid; align-content: start; " : @"display: grid; " : _horizontal ? @"display: flex; flex-direction: row; "
                                              : @"display: flex; flex-direction: column; ";
   TRNode *root = [TRNode nodeWithStyle: [base stringByAppendingString: _decls]];
-  /* The probe's own height must come from its items. */
-  [root.style applyDeclarations: _horizontal ? @"width: auto; min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none; "
+  /* The probe's own height must come from its items. (A grid's rows divide
+     the box's height, as columns do its width.) */
+  NSString *across = [NSString stringWithFormat: @"box-sizing: border-box; height: %.3fpx; min-height: 0; max-height: none; width: auto; min-width: 0; max-width: none; "
+                                                 @"grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: auto; justify-content: start; "
+                                                 @"align-items: stretch; justify-items: stretch; direction: ltr", MAX(_width, 0)];
+  [root.style applyDeclarations: grid && _horizontal ? across : _horizontal ? @"width: auto; min-width: 0; max-width: none; height: auto; min-height: 0; max-height: none; "
                                                @"flex-direction: row; flex-wrap: nowrap; justify-content: flex-start; align-items: stretch; direction: ltr"
                                              : @"height: auto; min-height: 0; max-height: none" error: NULL];
   NSInteger k = grid ? 64 : 2;
   for (NSInteger i = 0; i < k; i++)
-    [root addChild: [TRNode nodeWithStyle: grid ? @"height: 1px" : _horizontal ? @"width: 1px; flex: none" : @"height: 1px; flex: none"]];
+    [root addChild: [TRNode nodeWithStyle: grid ? _horizontal ? @"width: 1px" : @"height: 1px" : _horizontal ? @"width: 1px; flex: none" : @"height: 1px; flex: none"]];
   [root layoutWithAvailableSize: _horizontal ? TRSizeMake(NAN, _width) : TRSizeMake(_width, NAN)];
   NSArray<TRNode *> *kids = root.children;
   TRRect f0 = [self turned: kids[0].layoutFrame];
@@ -318,7 +321,7 @@ typedef struct {
   /* Equal columns (auto-fill, repeat(n, 1fr)) need no rows. */
   BOOL equal = YES;
   for (NSInteger c = 1; c < _cols; c++) if (fabs(cw[c] - cw[0]) > 0.01) { equal = NO; break; }
-  return equal ? cw[0] : [self frameForItem: item].width;
+  return equal ? cw[0] : [self turned: [self frameForItem: item]].width;
 }
 
 - (TRFloat)heightForItem:(NSInteger)item
@@ -335,7 +338,7 @@ typedef struct {
   NSInteger cols = (_mode == TRVirtualModeGrid) ? _cols : 1;
   BOOL full = (_mode == TRVirtualModeGrid && _spansFullRow && _spansFullRow(item));
   if (full)
-    return (TRRect){ cx[0], r->top, cx[cols - 1] + cw[cols - 1] - cx[0], r->height };
+    return [self turned: (TRRect){ cx[0], r->top, cx[cols - 1] + cw[cols - 1] - cx[0], r->height }];
   NSInteger c = item - r->first;
   return [self turned: (TRRect){ cx[c], r->top, cw[c], r->height }];
 }

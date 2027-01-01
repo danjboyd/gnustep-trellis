@@ -6201,6 +6201,11 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           if (error) *error = TRLoadError(doc, e, @"%@", [err localizedDescription]);
           return nil;
         }
+      if ((why = TRVirtualGridProblem(e, doc)) != nil)
+        {
+          if (error) *error = TRLoadError(doc, e, @"%@", why);
+          return nil;
+        }
       v = vb;
     }
   else if ([n isEqualToString: @"table"])

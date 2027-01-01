@@ -126,7 +126,23 @@ int main(void)
       Eq("across: items for a stretch of it", [H itemsForViewportOffset: 12 + 54 height: 80 overscan: 0].location, 1);
       TRVirtualLayout *HG = [[TRVirtualLayout alloc] initWithMode: TRVirtualModeGrid];
       HG.horizontal = YES;
-      Eq("a grid only runs down", HG.horizontal, 0);
+      /* A grid of two rows, 30 and the rest: down a column, then the next. */
+      [HG setContainerDeclarations: @"padding: 6px 10px 8px 12px; gap: 9px 4px; grid-template-rows: 30px 1fr" error: NULL];
+      HG.width = 114;
+      HG.estimatedSize = 50;
+      HG.itemCount = 101;
+      Eq("grid across: rows", HG.columnCount, 2);
+      Eq("grid across: how long", HG.contentHeight, 12 + 51 * 50 + 50 * 4 + 10);
+      TRRect g3 = [HG frameForItem: 3];
+      Eq("grid across: item 3 x", g3.x, 12 + 54);
+      Eq("grid across: item 3 y", g3.y, 6 + 30 + 9);
+      Eq("grid across: item 3 width", g3.width, 50);
+      Eq("grid across: item 3 height", g3.height, 114 - 14 - 9 - 30);
+      Eq("grid across: what it's measured at", [HG widthForItem: 3], 61);
+      [HG setMeasuredHeight: 80 forItem: 1];
+      Eq("grid across: a wider one widens its column", [HG frameForItem: 0].width, 80);
+      Eq("grid across: ...and moves the next", [HG frameForItem: 2].x, 12 + 84);
+      Eq("grid across: items for a stretch of it", [HG itemsForViewportOffset: 12 + 84 height: 40 overscan: 0].location, 2);
 
       printf(gFail ? "VIRTUAL FAIL\n" : "VIRTUAL OK\n");
       return gFail ? 1 : 0;

@@ -120,7 +120,7 @@ value, and the built-in `--tr-*` tokens listed in agents.md section 3
 | `TRSplitView` (since 0.5): `-initWithDirection:`, `direction`, `-addPane:`, `panes`, `-setInitialSize:forPane:`, `-setMinimumSize:maximumSize:forPane:`, `-setGrowWeight:forPane:`, `-setSizingFromStyle:forPane:`, `-setHidden:forPane:`, `-isPaneHidden:` and `enabled` (since 0.5.1), `-dividerPositions`, `-setDividerPositions:`, `autosave`, `target`, `action` | TRSplitView.h | Resizable panes (`<split>`); its own NSSplitView delegate. |
 | `TRKeyViewProvider` protocol (since 0.4): `-trellisKeyViewSubtrees` | TRBoxView.h | A view that supplies its focusable subtrees in order to the managed key-view loop. |
 | `TRSetTabIndex`, `TRTabIndex` (since 0.2) | TRBoxView.h | A view's tab index (markup `tabindex`). |
-| `TRSetEnabled` (since 0.5.1) | TRBoxView.h | Enables or disables a control, or every control inside a view (markup `disabled`). |
+| `TRSetEnabled` (since 0.5.1) | TRBoxView.h | Enables or disables a control, or every control inside a view (markup `disabled`); a `<list-row>` that can be pressed or selected too (since 0.23). |
 | `TRSetAccessibilityLabel`/`TRAccessibilityLabel`, `TRSetAccessibilityTitleView`/`TRAccessibilityTitleView`, `TRSetAccessibilityRole`/`TRAccessibilityRole` (since 0.2); `TRSetAccessibilityCollection`/`TRAccessibilityCollection`, `TRSetAccessibilityPosition`/`TRAccessibilityPosition` (since 0.4) | TRBoxView.h | Accessibility name, label link, role, and collection count and item positions; also pushed to NSAccessibility on Cocoa. |
 
 ## Engine (libTrellisEngine, Foundation only)
@@ -162,6 +162,7 @@ Every public header is annotated for nullability.
 |---|---|---|
 | `open-action=` on `<list-row>` | - | A double click, Return or Enter, once, the row as the sender. A single click and Space send `action=`. docs/agents.md section 3 |
 | `selection=`, `selection-action=` on `<virtual>` and `<row-list>`; `NSView.tr_selectedKeys`, `tr_selectedKey` | TRListSelection.h | Which `<list-row>`s are selected, by key, with `<table>`'s clicks and keys. The list's view is the sender. Setting them sends nothing. docs/agents.md section 3 |
+| `-virtualBox:canSelectItemAtIndex:` (optional) | TRVirtualBox.h | With `selection=` and a data source of your own: NO for a row the user can't select, built or not. With `items=`, the template's `disabled=` and `bind-enabled=` say it. |
 
 ## Since 0.22 (draft)
 

@@ -501,6 +501,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/visible-action.m -o obj/gui-tests/visible-action $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/open-action.m -o obj/gui-tests/open-action $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/list-selection.m -o obj/gui-tests/list-selection $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/disabled-row.m -o obj/gui-tests/disabled-row $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/open-menu.m -o obj/gui-tests/open-menu $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/size-window.m -o obj/gui-tests/size-window $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/role-prop-layout.m -o obj/gui-tests/role-prop-layout $(GUI_TEST_LIBS)
@@ -1100,6 +1101,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/binding-conditions.log | grep -E "^FAIL|CONDITIONS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/open-action > obj/gui-tests/open-action.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/open-action.log | grep -E "^FAIL|OPEN-ACTION"; \
+	  timeout 90 scripts/run-headless.sh obj/gui-tests/disabled-row > obj/gui-tests/disabled-row.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/disabled-row.log | grep -E "^FAIL|DISABLED-ROW"; \
 	  NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/list-selection > obj/gui-tests/list-selection.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/list-selection.log; then echo "LIST-SELECTION FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/list-selection.log | grep -E "^FAIL|LIST-SELECTION"; \

@@ -168,6 +168,12 @@ the user's settings. trellis-render refuses to run without it.
     send a row's `action=`. A row that's gone after a reload is no longer
     selected, and nothing is sent for that.
     Write the row in the list itself: one inside a component is a load error.
+    A row that's disabled (`disabled=`, `bind-enabled=`) can't be selected:
+    the arrows, a Shift range and Select All pass over it. With a data
+    source of your own, answer `-virtualBox:canSelectItemAtIndex:` as well
+    as disabling the row: it's asked for rows that aren't built. A row
+    that's disabled while it's selected stays selected, and code can still
+    select one. It can still be dragged, where the list allows that.
   - **`long-press-action=`** is sent after half a second held still. Nobody
     finds that by looking, so it needs `long-press-title=`, its name in the
     context menu, and Option-Return does it from the keyboard. Only while
@@ -390,6 +396,10 @@ the user's settings. trellis-render refuses to run without it.
   plain `-setEnabled:` works for one control). Disabled controls stay in
   the Tab order and Tab skips them, so enabling one needs no relayout. A
   virtual box's items aren't reached: set them up from the data source.
+  A `<list-row>` that can be pressed or selected is turned off too (since
+  0.23): a click, a double click and Return do nothing on it, and Tab
+  passes it. Its labels keep their colour; to show it's off, set a class
+  with the same test: `bind-class="off: !ready" bind-enabled="ready"`.
   In a sample file, `"disabled": true` does the same. Lint warns on
   `disabled` on a label, text, image, spacer, separator or progress bar.
 - **Right-to-left (since 0.6):** `dir="rtl"` on an element (as in HTML)

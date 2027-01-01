@@ -1547,12 +1547,13 @@ NSString *TRSizeWindowProblem(TRMarkupElement *e)
   return nil;
 }
 
-BOOL TRHoldsListRow(TRMarkupElement *e)
+TRMarkupElement *TRFirstListRow(TRMarkupElement *e)
 {
-  if ([e.name isEqualToString: @"list-row"]) return YES;
-  for (TRMarkupElement *c in e.children) if (TRHoldsListRow(c)) return YES;
-  return NO;
+  if ([e.name isEqualToString: @"list-row"]) return e;
+  for (TRMarkupElement *c in e.children) { TRMarkupElement *r = TRFirstListRow(c); if (r) return r; }
+  return nil;
 }
+BOOL TRHoldsListRow(TRMarkupElement *e) { return TRFirstListRow(e) != nil; }
 
 BOOL TRSelecting(TRMarkupElement *e)
 {

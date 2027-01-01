@@ -3870,7 +3870,10 @@ static NSString *TRCodeToken(NSString *name)
         }
       if (r[@"link"])
         {
-          attrs[NSForegroundColorAttributeName] = TRColorFromCSS(@"LinkText") ?: [NSColor blueColor];
+          /* --tr-link, as a rich <textarea>'s links (since 0.23): a theme's
+             pack or an app (+setBuiltinCustomProperties:) may set it; it is
+             LinkText until one does. */
+          attrs[NSForegroundColorAttributeName] = TRColorFromCSS(@"var(--tr-link)") ?: TRColorFromCSS(@"LinkText") ?: [NSColor blueColor];
           if (TRLinksUnderlined(YES)) attrs[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleSingle);
           /* gnustep-gui draws no underline under text with a link attribute
              outside a text view. When the theme asks for one, the label goes

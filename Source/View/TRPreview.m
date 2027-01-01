@@ -1,6 +1,7 @@
 /* TRPreview.m - <preview>: a quick look over the window. */
 
 #import "TRWindowUnits.h"
+#import "TRBoxView+Internal.h"
 #import "TRPreview.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -140,9 +141,9 @@ static NSTextField *TRPreviewLabel(NSString *s)
      GNUstep scale factor). */
   CGFloat k = TRWindowFrameScale(w);
   CGFloat width = MIN(_preferredWidth, NSWidth(wf) / k - 48);
-  [_contentBox.node layoutWithAvailableSize: TRSizeMake(width, NAN)];
+  [_contentBox tr_layoutInSize: TRSizeMake(width, NAN)];
   CGFloat contentH = ceil(_contentBox.node.layoutFrame.height);
-  [_footer.node layoutWithAvailableSize: TRSizeMake(width, NAN)];
+  [_footer tr_layoutInSize: TRSizeMake(width, NAN)];
   CGFloat footerH = [_hint length] ? ceil(_footer.node.layoutFrame.height) : 0;
   CGFloat height = MIN(contentH + footerH, NSHeight(wf) / k - 48);
   [_contentBox setFrame: NSMakeRect(0, 0, width, contentH)];

@@ -311,6 +311,9 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/round-within.m \
 	  -o obj/round-within -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@$(PRIVATE) ./obj/round-within
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/free-root-fits.m \
+	  -o obj/free-root-fits -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@$(PRIVATE) ./obj/free-root-fits
 	@echo "== a layout inside a measure block leaves the outer one's stamp"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/nested-stamp.m \
 	  -o obj/nested-stamp -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
@@ -442,11 +445,15 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-css.m -o obj/gui-tests/canvas-css $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/runloop-timers.m -o obj/gui-tests/runloop-timers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rich-text.m -o obj/gui-tests/rich-text $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/link-cursor-rects.m -o obj/gui-tests/link-cursor-rects $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/link-widths.m -o obj/gui-tests/link-widths $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/role-scroll-props.m -o obj/gui-tests/role-scroll-props $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/code-block.m -o obj/gui-tests/code-block $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/box-paint.m -o obj/gui-tests/box-paint $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/settings-before-main.m -o obj/gui-tests/settings-before-main $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/repaint.m -o obj/gui-tests/repaint $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hatch-clip.m -o obj/gui-tests/hatch-clip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/text-measure.m -o obj/gui-tests/text-measure $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/api-compat.m -o obj/gui-tests/api-compat $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/apply-skip.m -o obj/gui-tests/apply-skip $(GUI_TEST_LIBS)
@@ -508,6 +515,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-colour-change.m -o obj/gui-tests/icon-colour-change $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/token-controls.m -o obj/gui-tests/token-controls $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dynamic-colours.m -o obj/gui-tests/dynamic-colours $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/placeholder-colour.m -o obj/gui-tests/placeholder-colour $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-roundtrip.m -o obj/gui-tests/icon-roundtrip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/link-decoration.m -o obj/gui-tests/link-decoration $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tone-roles.m -o obj/gui-tests/tone-roles $(GUI_TEST_LIBS)
@@ -587,6 +595,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/return-documents.m -o obj/gui-tests/return-documents $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rtl-scroller.m -o obj/gui-tests/rtl-scroller $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-pixel-grid.m -o obj/gui-tests/scroll-pixel-grid $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/whole-pixels.m -o obj/gui-tests/whole-pixels $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-follow-end.m -o obj/gui-tests/scroll-follow-end $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popup-empty.m -o obj/gui-tests/popup-empty $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popup-arrows.m -o obj/gui-tests/popup-arrows $(GUI_TEST_LIBS)
@@ -635,6 +644,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/escape-steps.m -o obj/gui-tests/escape-steps $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-overlay.m -o obj/gui-tests/focus-ring-overlay $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-quiet.m -o obj/gui-tests/focus-ring-quiet $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-ring-follows.m -o obj/gui-tests/focus-ring-follows $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/focus-visible.m -o obj/gui-tests/focus-visible $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/keyboard-sweep.m -o obj/gui-tests/keyboard-sweep $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/label-cache.m -o obj/gui-tests/label-cache $(GUI_TEST_LIBS)
@@ -788,6 +798,12 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/rich-text > obj/gui-tests/richtext.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/richtext.log; then echo "RICHTEXT FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/richtext.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/link-cursor-rects > obj/gui-tests/link-cursor-rects.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/link-cursor-rects.log | grep -E "^FAIL|LINKCURSORS"; \
+	  for f in 1 1.5; do \
+	    timeout 120 scripts/run-headless.sh obj/gui-tests/link-widths -GSScaleFactor $$f > obj/gui-tests/link-widths-$$f.log 2>&1 || status=1; \
+	    grep -v _NET_WORKAREA obj/gui-tests/link-widths-$$f.log | grep -E "^FAIL|LINKWIDTHS"; \
+	  done; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/role-scroll-props > obj/gui-tests/role-scroll-props.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/role-scroll-props.log | grep -E "^FAIL|ROLESCROLL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/code-block > obj/gui-tests/code-block.log 2>&1 || status=1; \
@@ -796,8 +812,12 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/findview.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/box-paint > obj/gui-tests/boxpaint.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/boxpaint.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/settings-before-main > obj/gui-tests/settings-before-main.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/settings-before-main.log | grep -E "^FAIL|SETTINGSBEFOREMAIN"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/repaint > obj/gui-tests/repaint.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/repaint.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/hatch-clip > obj/gui-tests/hatch-clip.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/hatch-clip.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/text-measure > obj/gui-tests/textmeasure.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/textmeasure.log | tail -1; \
 	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/api-compat > obj/gui-tests/apicompat.log 2>&1 || status=1; \
@@ -1139,6 +1159,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/token-controls.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/dynamic-colours > obj/gui-tests/dynamic-colours.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/dynamic-colours.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/placeholder-colour > obj/gui-tests/placeholder-colour.log 2>&1 || status=1; \
+	  grep -E "^FAIL|^PLACEHOLDERCOLOUR" obj/gui-tests/placeholder-colour.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/icon-roundtrip > obj/gui-tests/icon-roundtrip.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/icon-roundtrip.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/link-decoration > obj/gui-tests/link-decoration.log 2>&1 || status=1; \
@@ -1200,6 +1222,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/rtl-scroller.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-pixel-grid > obj/gui-tests/scroll-pixel-grid.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-pixel-grid.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/whole-pixels > obj/gui-tests/whole-pixels.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/whole-pixels.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-follow-end > obj/gui-tests/scroll-follow-end.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-follow-end.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/popup-empty > obj/gui-tests/popup-empty.log 2>&1 || status=1; \
@@ -1231,6 +1255,12 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/selectable-label.log | grep -E "^FAIL|SELECTABLELABEL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-overlay > obj/gui-tests/focus-ring-overlay.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-overlay.log | grep -E "^FAIL|FOCUSOVERLAY"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-follows > obj/gui-tests/focus-ring-follows.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/focus-ring-follows.log; then echo "FOCUSRINGFOLLOWS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-follows.log | grep -E "^FAIL|FOCUSRINGFOLLOWS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/focus-ring-follows -GSScaleFactor 1.5 > obj/gui-tests/focus-ring-follows-15x.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/focus-ring-follows-15x.log; then echo "FOCUSRINGFOLLOWS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/focus-ring-follows-15x.log | grep -E "^FAIL|FOCUSRINGFOLLOWS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/table > obj/gui-tests/table.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/table.log | grep -E "^FAIL|TABLE"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/table-fill > obj/gui-tests/table-fill.log 2>&1 || status=1; \

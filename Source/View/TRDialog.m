@@ -5,6 +5,7 @@
 */
 
 #import "TRDialog.h"
+#import "TRBoxView+Internal.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
@@ -440,7 +441,7 @@ NSString *const TRDialogPanelKey = @"TRDialogPanel";
 /* The size the dialog's content asks for, unconstrained. */
 static NSSize TRDialogNaturalSize(TRBoxView *content)
 {
-  [content.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+  [content tr_layoutInSize: TRSizeMake(NAN, NAN)];
   TRRect f = content.node.layoutFrame;
   return NSMakeSize(ceil(f.width), ceil(f.height));
 }

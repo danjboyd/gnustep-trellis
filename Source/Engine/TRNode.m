@@ -200,27 +200,58 @@ static void TRClearDirty(TRNode *n)
   [self layoutWithAvailableSize: available direction: TRDirectionLTR];
 }
 
+static void TRForgetSizes(TRNode *n)
+{
+  n->_dirty = YES;
+  n->_cacheCount = 0;
+  n->_cacheNext = 0;
+  n->_hasPerformEntry = NO;
+  for (TRNode *c in n->_children) TRForgetSizes(c);
+}
+
+- (void)setPixelScale:(TRFloat)scale
+{
+  if (scale == _pixelScale) return;
+  /* Leaves were measured in the other grid's pixels (TRWholePixels). */
+  BOOL remeasure = fabs(scale - round(scale)) > 0.001 || fabs(_pixelScale - round(_pixelScale)) > 0.001;
+  _pixelScale = scale;
+  if (remeasure) { TRForgetSizes(self); [self markDirty]; }
+}
+
+- (void)setPixelOffsetX:(TRFloat)x y:(TRFloat)y { _gridX = x; _gridY = y; }
+
 - (void)layoutWithAvailableSize:(TRSize)available direction:(TRDirection)direction
 {
   TR_TRACE_BEGIN("Engine", trace);
   NSUInteger outerStamp = TRBeginLayoutStamp();
-  /* Container queries can change styles, which changes sizes: iterate
-     until stable (in practice one or two passes; a container sized in
-     its own container's units takes one more, and so on inwards). One
-     that takes its size from what's sized by it may never be: it starts
-     over each time, so that it ends the same and doesn't grow by the
-     layout. */
-  if (_cqUnsettled) TRRestartContainerUnits(self);
-  _cqUnsettled = NO;
-  for (int pass = 0; pass < TRMaxPasses; pass++)
+  TRFloat outerGrid = TRSetLayoutGrid(_pixelScale);
+  /* A measure block that throws ends this layout, but not the thread's:
+     an outer tree laid out around this one (a measure block that catches)
+     goes on with its own stamp and pixel grid (aimanager-hub-2). */
+  @try
     {
-      [self _layoutOnceWithAvailableSize: available direction: direction];
-      TRPlaceAnchored(self);
-      if (!TRApplyContainerQueries(self, pass == TRMaxPasses - 1)) break;
+      /* Container queries can change styles, which changes sizes: iterate
+         until stable (in practice one or two passes; a container sized in
+         its own container's units takes one more, and so on inwards). One
+         that takes its size from what's sized by it may never be: it
+         starts over each time, so that it ends the same and doesn't grow
+         by the layout. */
+      if (_cqUnsettled) TRRestartContainerUnits(self);
+      _cqUnsettled = NO;
+      for (int pass = 0; pass < TRMaxPasses; pass++)
+        {
+          [self _layoutOnceWithAvailableSize: available direction: direction];
+          TRPlaceAnchored(self);
+          if (!TRApplyContainerQueries(self, pass == TRMaxPasses - 1)) break;
+        }
+      TRRoundTree(self, _gridX, _gridY, _pixelScale, isnan(available.width) && !_fillsAvailable, isnan(available.height) && !_fillsAvailable);
+      TRClearDirty(self);
     }
-  TRRoundTree(self, 0, 0, _pixelScale);
-  TRClearDirty(self);
-  TREndLayoutStamp(outerStamp);
+  @finally
+    {
+      TREndLayoutStamp(outerStamp);
+      TRSetLayoutGrid(outerGrid);
+    }
   TR_TRACE_END("Engine", trace);
 }
 

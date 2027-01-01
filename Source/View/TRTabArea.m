@@ -8,6 +8,7 @@
 #import "TRBoxView.h"
 #import "TRMarkup.h"
 #import "TRRoles.h"
+#import "TRWindowUnits.h"
 
 /* Private TRTabView hooks (TRTabView.m). */
 @interface TRTabView (TRTabAreaPrivate)
@@ -102,22 +103,52 @@ static TRTabAreaNode *TRNodeRemove(TRTabAreaNode *root, TRTabAreaNode *leaf)
   return root;
 }
 
-static void TRNodeLayOut(TRTabAreaNode *n, NSRect r, BOOL isRightToLeft, CGFloat gap)
+/* Where a tab area's edges may fall: on device pixels. At a fractional
+   scale (GNUstep, -GSScaleFactor 1.5) a whole point can lie between two
+   pixels; a group there has its scroll views' clip origins re-rounded at
+   every layout, a third of a point further each time (0.14.11). scale 1 is
+   whole points, as before. ox and oy make the area's coordinates the
+   window's, so that "on a pixel" is the window's pixel. */
+typedef struct { CGFloat scale, ox, oy; } TRAreaGrid;
+
+static CGFloat TRGridSnap(CGFloat v, CGFloat o, CGFloat k)
+{
+  return k > 1 ? round((v + o) * k) / k - o : v;
+}
+/* The first pixel edge at or after v, so a gap never shrinks. */
+static CGFloat TRGridCeil(CGFloat v, CGFloat o, CGFloat k)
+{
+  return k > 1 ? ceil((v + o) * k - 1e-6) / k - o : v;
+}
+static NSRect TRGridRect(NSRect r, TRAreaGrid g)
+{
+  if (g.scale <= 1) return r;
+  CGFloat x0 = TRGridSnap(NSMinX(r), g.ox, g.scale), x1 = TRGridSnap(NSMaxX(r), g.ox, g.scale);
+  CGFloat y0 = TRGridSnap(NSMinY(r), g.oy, g.scale), y1 = TRGridSnap(NSMaxY(r), g.oy, g.scale);
+  return NSMakeRect(x0, y0, MAX(0, x1 - x0), MAX(0, y1 - y0));
+}
+
+static void TRNodeLayOut(TRTabAreaNode *n, NSRect r, BOOL isRightToLeft, CGFloat gap, TRAreaGrid g)
 {
   n.frame = r;
   NSUInteger k = [n.children count];
   if (k == 0) return;
   CGFloat total = (n.column ? NSHeight(r) : NSWidth(r)) - gap * (k - 1);
   CGFloat at = n.column ? NSMinY(r) : NSMinX(r);
+  CGFloat o = n.column ? g.oy : g.ox;
   BOOL rtl = !n.column && isRightToLeft;
   for (NSUInteger i = 0; i < k; i++)
     {
-      CGFloat len = i + 1 == k ? (n.column ? NSMaxY(r) : NSMaxX(r)) - at : floor(total * [n.fractions[i] doubleValue]);
+      CGFloat end = i + 1 == k ? (n.column ? NSMaxY(r) : NSMaxX(r))
+                               : TRGridSnap(at + floor(total * [n.fractions[i] doubleValue]), o, g.scale);
+      CGFloat len = end - at;
       NSRect c = n.column ? NSMakeRect(NSMinX(r), at, NSWidth(r), MAX(0, len))
                           : NSMakeRect(at, NSMinY(r), MAX(0, len), NSHeight(r));
-      if (rtl) c.origin.x = NSMinX(r) + NSMaxX(r) - NSMaxX(c);
-      TRNodeLayOut(n.children[i], c, isRightToLeft, gap);
-      at += len + gap;
+      /* Mirrored, the edges stay on pixels only if the area's own do;
+         snapped again so they do in any case. */
+      if (rtl) { c.origin.x = NSMinX(r) + NSMaxX(r) - NSMaxX(c); c = TRGridRect(c, g); }
+      TRNodeLayOut(n.children[i], c, isRightToLeft, gap, g);
+      at = TRGridCeil(end + gap, o, g.scale);
     }
 }
 
@@ -336,10 +367,21 @@ static const CGFloat kTROutline = 2;
 /* A place's group lies inside the line's room, whether it's drawn or not:
    nothing moves when the focus does. A view above the groups wouldn't do:
    on GNUstep what's under it draws over it whenever it draws alone. */
+/* The device-pixel grid for this area's layout (TRAreaGrid). */
+- (TRAreaGrid)tr_grid
+{
+  TRAreaGrid g = { TRWindowFrameScale([self window]), 0, 0 };
+  if (g.scale <= 1 || [self window] == nil) return (TRAreaGrid){ 1, 0, 0 };
+  NSPoint o = [self convertPoint: NSZeroPoint toView: nil];
+  g.ox = o.x;
+  g.oy = [self isFlipped] ? -o.y : o.y;
+  return g;
+}
+
 - (NSRect)tr_insideOf:(NSRect)place alone:(BOOL)alone
 {
   if (!_outlinesFocusedGroup || alone || NSWidth(place) < 4 * kTROutline || NSHeight(place) < 4 * kTROutline) return place;
-  return NSInsetRect(place, kTROutline, kTROutline);
+  return TRGridRect(NSInsetRect(place, kTROutline, kTROutline), [self tr_grid]);
 }
 
 - (void)setOutlinesFocusedGroup:(BOOL)flag
@@ -757,7 +799,7 @@ static NSColor *TRAreaRingColour(void)
       was.tabs = left;
       if ([left count] == 0) root = TRNodeRemove(root, was);
     }
-  TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft], TRAreaGap());
+  TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft], TRAreaGap(), [self tr_grid]);
   return root;
 }
 
@@ -807,7 +849,7 @@ static NSColor *TRAreaRingColour(void)
           if (!any) { root = TRNodeRemove(root, n); again = YES; }
         }
     }
-  TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft], TRAreaGap());
+  TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft], TRAreaGap(), [self tr_grid]);
   TRTabAreaNode *on = TRNodeOfTab(root, ident);
   return state[@"zoomed"] && [on.tabs containsObject: state[@"zoomed"]] ? [self bounds] : [self tr_insideOf: on.frame alone: [root.children count] == 0];
 }
@@ -1073,7 +1115,7 @@ static NSColor *TRAreaRingColour(void)
 
 - (void)tr_layoutNode:(TRTabAreaNode *)n inRect:(NSRect)r
 {
-  TRNodeLayOut(n, r, [self tr_isRightToLeft], TRAreaGap());
+  TRNodeLayOut(n, r, [self tr_isRightToLeft], TRAreaGap(), [self tr_grid]);
   /* An enlarged group gets the whole area (tr_layout), never its small
      frame first: its content would lay out twice, once too narrow. */
   for (TRTabAreaNode *leaf in [self tr_leaves]) if (leaf.group != _zoomed) [leaf.group setFrame: [self tr_insideOf: leaf.frame alone: [_root isLeaf]]];

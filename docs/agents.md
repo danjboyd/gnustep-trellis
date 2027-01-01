@@ -811,7 +811,9 @@ font has one (nothing otherwise); in runs it slants if there is none.
   selection blue, or a fixed blue when the theme's is grey, as in the
   default theme), `Highlight` with `HighlightText` for selections,
   `ButtonFace`/`ButtonText`, `Field`/`FieldText`, `LinkText`,
-  `-tr-separator` for borders and `-tr-error` for errors.
+  `-tr-separator` for borders and `-tr-error` for errors. Hints
+  (`placeholder=`) take the theme's colour by themselves
+  (`-tr-placeholder`, since 0.14.10).
   `Mark` with `MarkText` and `-tr-warning-background` with
   `-tr-warning-text` (a soft peach with dark brown) are highlights that
   stay light in both appearances: always pair them with their own text

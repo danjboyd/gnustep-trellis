@@ -6,6 +6,7 @@
 */
 
 #import "TRWindowHeader.h"
+#import "TRBoxView+Internal.h"
 #import "TRAppKitCompat.h"
 #import <objc/runtime.h>
 #include <math.h>
@@ -758,7 +759,7 @@ static void TRRefitWrap(NSView *wrap, NSView *inner)
   if (![wrap isKindOfClass: [TRBoxView class]]) return;
   TRBoxView *b = (TRBoxView *)wrap;
   [b invalidateSubview: inner];
-  [b.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+  [b tr_layoutInSize: TRSizeMake(NAN, NAN)];
   TRRect f = b.node.layoutFrame;
   [b setFrameSize: NSMakeSize(ceil(f.width), MAX(NSHeight([b frame]), ceil(f.height)))];
   [b layoutTrellis];
@@ -1573,7 +1574,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
       TRBoxView *b = (TRBoxView *)_titleItem;
       [b invalidateSubview: t];
       [b invalidateSubview: st];
-      [b.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+      [b tr_layoutInSize: TRSizeMake(NAN, NAN)];
       TRRect f = b.node.layoutFrame;
       [b setFrameSize: NSMakeSize(ceil(f.width), ceil(f.height))];
       [b layoutTrellis];
@@ -1660,7 +1661,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
           if ([box isKindOfClass: [TRBoxView class]])
             {
               TRBoxView *b = (TRBoxView *)box;
-              [b.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+              [b tr_layoutInSize: TRSizeMake(NAN, NAN)];
               TRRect f = b.node.layoutFrame;
               [b setFrame: NSMakeRect(0, 0, MAX(200, ceil(f.width)), ceil(f.height))];
               [b layoutTrellis];
@@ -1992,7 +1993,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   CGFloat tall = 0;
   if (_rowSample != nil)
     {
-      [_rowSample.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+      [_rowSample tr_layoutInSize: TRSizeMake(NAN, NAN)];
       tall = ceil(_rowSample.node.layoutFrame.height);
     }
   NSSize size = NSMakeSize(1, MAX(tall, (CGFloat)1));
@@ -2018,7 +2019,7 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
     if ([item isKindOfClass: [TRBoxView class]])
       {
         TRBoxView *wrap = (TRBoxView *)item;
-        [wrap.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+        [wrap tr_layoutInSize: TRSizeMake(NAN, NAN)];
         TRRect f = wrap.node.layoutFrame;
         [wrap setFrame: NSMakeRect(0, 0, ceil(f.width), ceil(f.height))];
         [wrap layoutTrellis];

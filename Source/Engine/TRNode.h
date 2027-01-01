@@ -85,6 +85,11 @@ typedef TRFloat (^TRBaselineBlock)(TRSize size);
 /* Pixel-grid rounding applied after layout: frames are snapped to
    1/pixelScale. Default 1 (whole points). 0 disables rounding. */
 @property (nonatomic) TRFloat pixelScale;
+/* As a root, at a fractional pixelScale: how far its own origin is past a
+   device pixel, in points. The tree is rounded to the device's pixels, not
+   to steps from an origin between two. 0, 0 by default; no effect at a
+   whole pixelScale. */
+- (void)setPixelOffsetX:(TRFloat)x y:(TRFloat)y;
 
 /* Results, valid after layout. */
 @property (nonatomic, readonly) TRRect layoutFrame;      /* border box, relative to the parent's border box */

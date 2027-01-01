@@ -545,6 +545,12 @@ static void Extras(void)
   BOOL on = [g4 needsAttentionForTabWithIdentifier: @"k2"];
   [g4 selectTabWithIdentifier: @"k2"];
   Expect("N4: selecting a tab clears its attention", on && ![g4 needsAttentionForTabWithIdentifier: @"k2"]);
+  TRTabView *pair = [[TRTabView alloc] initWithFrame: NSMakeRect(0, 0, 400, 200)];
+  for (NSString *k in @[@"one", @"two"]) [pair addTabWithIdentifier: k title: k view: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)] closable: YES];
+  [pair setNeedsAttention: YES forTabWithIdentifier: @"two"];
+  on = [pair needsAttentionForTabWithIdentifier: @"two"];
+  [pair closeTabWithIdentifier: @"one"];
+  Expect("N4: so does coming to the front because its neighbour closed", on && [pair.selectedIdentifier isEqual: @"two"] && ![pair needsAttentionForTabWithIdentifier: @"two"]);
 
   /* N5 (d): enlarge. */
   Pump();

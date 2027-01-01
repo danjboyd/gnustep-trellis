@@ -1040,6 +1040,7 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
   if (it == _selected)
     {
       _selected = nil;
+      next.attention = NO;   /* it comes to the front, as with a click on it */
       if (next) [self tr_show: next];
     }
   [self tr_layout];

@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased (0.14.9)
+
+- **Fixed (aimanager-next):** a tab that came to the front because its neighbour was closed kept its attention dot. Test tab-area (N4). (not yet run on macOS)
+
 ## 0.14.7 (2026-12-31)
 
 - **Fixed (PerformanceDashboard):** a field that had the keyboard when its box was hidden (`bind-hidden=`, `hidden`, `display: none`) didn't get it back when the box showed again, and what was typed then was lost. It has it again, with its selection, unless something else has taken it since. Test hide-show. (not yet run on macOS)

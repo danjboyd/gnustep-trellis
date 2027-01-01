@@ -967,6 +967,7 @@ void TRRegisterFocusWithinRoot(TRBoxView *root, NSString *css)
 - (void)trellisSetParsedStyle:(TRStyle *)style forSubview:(NSView *)view;
 @end
 
+TRStyle *TRStyleWithOwnRules(NSView *v, NSView *fresh, TRStyle *look);   /* TRLoader.m */
 static char kTRRoleNameKey, kTRRolePropsKey;
 
 /* Marks the parts of a role just built, so that views the app adds later
@@ -1136,6 +1137,7 @@ static void TRCopyLook(NSView *old, NSView *fresh)
   if (![nv isKindOfClass: [TRBoxView class]]) return NO;   /* not a value the prop takes */
   NSView *freshParent = [nv superview];
   TRStyle *rootStyle = [freshParent isKindOfClass: [TRBoxView class]] ? [(TRBoxView *)freshParent nodeForSubview: nv].style : nil;
+  if (rootStyle != nil) rootStyle = TRStyleWithOwnRules(self, nv, rootStyle);
   if (rootStyle != nil && inBox)
     [(TRBoxView *)[self superview] trellisSetParsedStyle: rootStyle forSubview: self];
   else if (rootStyle != nil)
@@ -1169,6 +1171,14 @@ NSString *TRValueWithThemeTokens(NSString *value)
      yet for boxes made in code under a theme with a pack of its own. */
   [t addEntriesFromDictionary: [TRRolePack themeTokensForActiveTheme]];
   return TRValueWithProperties(value, t);
+}
+
+BOOL TRLinksUnderlined(BOOL own)
+{
+  NSString *v = [TRRolePack themeTokensForActiveTheme][@"--tr-link-decoration"]
+             ?: [TRMarkupDocument builtinCustomProperties][@"--tr-link-decoration"];
+  v = [[v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+  return [v isEqualToString: @"underline"] ? YES : [v isEqualToString: @"none"] ? NO : own;
 }
 
 NSTimeInterval TRMotionTime(NSString *token, NSTimeInterval fallback)

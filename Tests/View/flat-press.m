@@ -30,6 +30,21 @@ static void Expect(const char *what, BOOL ok)
 
 static TRBoxView *gRoot;
 static NSView *gButton;
+#ifdef GNUSTEP
+/* The window system's pointer, faked (as in TRLoader.m): up, over the
+   button, as after a real click whose release went during the
+   activation. Xvfb's own pointer is nowhere near the button. */
+typedef enum { TRPointerUnknown = 0, TRPointerUp, TRPointerDown } TRPointerButton;
+typedef struct { TRPointerButton button; NSInteger window; NSPoint screen; } TRPointerReading;
+extern void TRSetPointerReaderForTesting(TRPointerReading (*reader)(void));
+static TRPointerReading UpOverButton(void)
+{
+  NSWindow *w = [gButton window];
+  NSRect s = [w convertRectToScreen: [gButton convertRect: [gButton bounds] toView: nil]];
+  TRPointerReading r = { TRPointerUp, [w windowNumber], NSMakePoint(NSMidX(s), NSMidY(s)) };
+  return r;
+}
+#endif
 static CGFloat gDark = 1, gMean = 1;
 
 /* Darkest and mean brightness over the button's frame. */
@@ -63,10 +78,23 @@ static void Measure(TRBoxView *root, NSView *v, CGFloat *darkest, CGFloat *mean)
 - (BOOL)canBecomeKeyWindow { return YES; }
 @end
 
-@interface Prober : NSObject
+/* Measures the button once, at the first flush while it shows pressed:
+   GNUstep's press doesn't turn the run loop while it's highlighted
+   (aimanager: nothing may run between the key and its action), so a
+   timer can't see it. */
+static BOOL gProbeArmed;
+@interface ProbeWindow : NSWindow
 @end
-@implementation Prober
-- (void)probe:(NSTimer *)t { Measure(gRoot, gButton, &gDark, &gMean); }
+@implementation ProbeWindow
+- (void)flushWindow
+{
+  if (gProbeArmed && [[(NSButton *)gButton cell] isHighlighted])
+    {
+      gProbeArmed = NO;
+      Measure(gRoot, gButton, &gDark, &gMean);
+    }
+  [super flushWindow];
+}
 @end
 
 int main(void)
@@ -81,8 +109,8 @@ int main(void)
         @"<button id=\"b\" no-outlet=\"yes\" bordered=\"no\" action=\"open:\" style=\"color: #000000\">Hearing data pipeline</button></row>"
         name: @"f.trellis" error: &err] owner: owner options: nil error: &err];
       if (root == nil) { printf("     load: %s\n", [[err localizedDescription] UTF8String]); return 1; }
-      NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 80) styleMask: NSWindowStyleMaskBorderless
-                                                  backing: NSBackingStoreBuffered defer: NO];
+      NSWindow *w = [[ProbeWindow alloc] initWithContentRect: NSMakeRect(0, 0, 300, 80) styleMask: NSWindowStyleMaskBorderless
+                                                      backing: NSBackingStoreBuffered defer: NO];
       [w setReleasedWhenClosed: NO];
       [w setContentView: root];
       [root setFrame: NSMakeRect(0, 0, 300, 80)];
@@ -99,18 +127,18 @@ int main(void)
       [[b cell] setHighlighted: NO];
       Expect("a highlight with no press behind it draws no pressed layer", fabs(mean2 - mean0) < 0.01);
       /* A real press: -performClick: highlights for a moment; measured
-         from a timer inside it. */
+         at the window's flush while it's highlighted. */
       gRoot = root;
       gButton = b;
-      NSTimer *t = [NSTimer timerWithTimeInterval: 0.04 target: [Prober new] selector: @selector(probe:) userInfo: nil repeats: NO];
-      [[NSRunLoop currentRunLoop] addTimer: t forMode: NSDefaultRunLoopMode];
+      gProbeArmed = YES;
       [b performClick: nil];
+      gProbeArmed = NO;
       dark1 = gDark; mean1 = gMean;
       Expect("...and the click sends the action", owner.opens == 1);
 #ifdef GNUSTEP
-      /* GNUstep's -performClick: turns the run loop while the button is
+      /* GNUstep's -performClick: flushes the window while the button is
          highlighted (the probe runs then) and the pressed layer is its
-         flat cell's; Cocoa's sends the action without a turn and AppKit
+         flat cell's; Cocoa's sends the action without a flush and AppKit
          draws its own press. */
       Expect("pressed, a flat button's title stays drawn (dark text)", dark0 < 0.35 && dark1 < 0.35);
       Expect("...and a pressed layer darkens it", mean1 < mean0 - 0.03);
@@ -129,8 +157,10 @@ int main(void)
           return [NSEvent mouseEventWithType: t location: pt modifierFlags: 0 timestamp: 0
                                 windowNumber: [w windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
         };
-        /* Its release already gone: nothing queued. */
+        /* Its release already gone: nothing queued, the pointer up over
+           the button. */
         int before = owner.opens;
+        TRSetPointerReaderForTesting(UpOverButton);
         [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
         NSDate *t0 = [NSDate date];
         [b mouseDown: mev(NSEventTypeLeftMouseDown, bp)];
@@ -149,6 +179,7 @@ int main(void)
         [NSApp postEvent: mev(NSEventTypeLeftMouseUp, off) atStart: NO];
         [b mouseDown: mev(NSEventTypeLeftMouseDown, bp)];
         Expect("...but held, dragged off and released elsewhere, it doesn't", owner.opens == before + 2 && ![[b cell] isHighlighted]);
+        TRSetPointerReaderForTesting(NULL);
       }
       /* The first click after a window maps under GNOME Shell: mouse-up
          then mouse-down, one timestamp (cardtable's event log). Through

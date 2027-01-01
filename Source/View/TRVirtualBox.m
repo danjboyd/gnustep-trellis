@@ -6,13 +6,14 @@
 */
 
 #import "TRListSelection+Internal.h"
-#import "TRVirtualBox.h"
+#import "TRVirtualBox+Internal.h"
 #import "TRBinding.h"
 #import "TRPress.h"
 #import "TRTableView+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRLayoutAction.h"
 #import "TRSight.h"
+#import "TREditableLabel+Internal.h"
 #include "TRTrace.h"
 #import "TRBoxView+Internal.h"
 #import "TRStyle+Internal.h"   /* grid placement text (Trellis-internal) */
@@ -137,8 +138,8 @@ enum { TRWaitingForEnd = -1 };
   /* Item keys (the data source's -virtualBox:keyForItemAtIndex:): index of
      each key as of the last reload, and measured heights by key at
      _keyedWidth. */
-  NSMutableDictionary *_indexByKey;
-  NSMutableDictionary *_heightByKey;
+  NSMapTable *_indexByKey;    /* map tables: a key needn't be copyable */
+  NSMapTable *_heightByKey;
   CGFloat _keyedWidth;
   NSUInteger _reloads;      /* TRDrag.m: a drag from a list without keys ends with them */
   NSMapTable *_keyOfView;   /* view -> its item's key when last configured */
@@ -155,6 +156,7 @@ enum { TRWaitingForEnd = -1 };
   /* The row under a held mouse button: kept, as the focused one is. */
   __weak NSView *_pressed;
   BOOL _pressEnding;
+  NSMapTable *_itemOfView;  /* without keys: view -> its item, likewise */
 }
 
 - (instancetype)initWithMode:(TRVirtualMode)mode
@@ -492,6 +494,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 - (void)recycleView:(NSView *)v
 {
   _keyLoopDirty = YES;
+  [_itemOfView removeObjectForKey: v];
   NSString *name = [_viewKinds objectForKey: v];
   TRVirtualKind *k = name ? _kinds[name] : nil;
   [v removeFromSuperview];
@@ -514,13 +517,16 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 {
   /* For another item its looks are there at once; for the same one (by
      its key) a transition runs. */
-  if ([v isKindOfClass: [TRBoxView class]]
-      && !([self hasKeys] && [[_keyOfView objectForKey: v] isEqual: [self keyAt: i]]))
+  BOOL sameKey = [self hasKeys] && [[_keyOfView objectForKey: v] isEqual: [self keyAt: i]];
+  id had = [_itemOfView objectForKey: v];
+  if ([v isKindOfClass: [TRBoxView class]] && !sameKey)
     {
       [(TRBoxView *)v tr_jumpNextTransitions];
       if (gTRPresses) TRSwipeCloseIn(v);
     }
-  [_dataSource virtualBox: self configureView: v atIndex: i];
+  TRRowFill outer = TRBindingFillRow(sameKey || (had != nil && had == [(id<TRItemSource>)_dataSource tr_itemAtIndex: i]) ? TRRowSameItem : TRRowOtherItem);
+  @try { [_dataSource virtualBox: self configureView: v atIndex: i]; }
+  @finally { TRBindingFillRow(outer); }
   if (gTRListSelections) TRListSelectionStyleItem(self, v, i);
   if ([self hasKeys])
     {
@@ -528,6 +534,28 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
       id k = [self keyAt: i];
       if (k != nil) [_keyOfView setObject: k forKey: v]; else [_keyOfView removeObjectForKey: v];
     }
+  else if ([_dataSource conformsToProtocol: @protocol(TRItemSource)])
+    {
+      if (_itemOfView == nil) _itemOfView = [NSMapTable weakToStrongObjectsMapTable];
+      id item = [(id<TRItemSource>)_dataSource tr_itemAtIndex: i];
+      if (item != nil) [_itemOfView setObject: item forKey: v]; else [_itemOfView removeObjectForKey: v];
+    }
+}
+
+/* The row whose text is being edited. */
+- (NSView *)tr_editedItemView
+{
+  NSResponder *r = [[self window] firstResponder];
+  return [r isKindOfClass: [NSText class]] && [(NSText *)r isFieldEditor] ? [self focusedItemView] : nil;
+}
+
+/* The row's item has gone: what was typed there is for no other, so the
+   edit ends with nothing sent. A <table> has the keyboard then. */
+- (void)tr_dropEditIn:(NSView *)row
+{
+  if (row == nil || [row window] != [self window] || !TRDropEditIn(row)) return;
+  NSView *list = [self acceptsFirstResponder] ? self : [self superview];
+  [[self window] makeFirstResponder: [list acceptsFirstResponder] ? list : nil];
 }
 
 - (BOOL)hasKeys
@@ -544,13 +572,13 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 {
   if (key == nil || ![self hasKeys]) return NSNotFound;
   if (_indexByKey == nil) [self rebuildKeyIndex];
-  NSNumber *n = _indexByKey[key];
+  NSNumber *n = [_indexByKey objectForKey: key];
   NSInteger i = n ? [n integerValue] : NSNotFound;
   /* Inserts and removes since the reload shift indexes: check it. */
   if (i != NSNotFound && (i >= _layout.itemCount || ![[self keyAt: i] isEqual: key]))
     {
       [self rebuildKeyIndex];
-      n = _indexByKey[key];
+      n = [_indexByKey objectForKey: key];
       i = n ? [n integerValue] : NSNotFound;
     }
   return i;
@@ -558,11 +586,11 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 
 - (void)rebuildKeyIndex
 {
-  _indexByKey = [NSMutableDictionary dictionaryWithCapacity: (NSUInteger)_layout.itemCount];
+  _indexByKey = [NSMapTable strongToStrongObjectsMapTable];
   for (NSInteger i = 0; i < _layout.itemCount; i++)
     {
       id k = [self keyAt: i];
-      if (k != nil && _indexByKey[k] == nil) _indexByKey[k] = @(i);
+      if (k != nil && [_indexByKey objectForKey: k] == nil) [_indexByKey setObject: @(i) forKey: k];
     }
 }
 
@@ -579,11 +607,11 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   NSView *anchorView = a.item != NSNotFound ? _realized[@(a.item)] : nil;
   id anchorKey = anchorView ? [_keyOfView objectForKey: anchorView] : nil;
   NSView *focused = [self focusedItemView];
-  NSMutableDictionary *viewByKey = [NSMutableDictionary dictionary];
+  NSMapTable *viewByKey = [NSMapTable strongToStrongObjectsMapTable];
   for (NSNumber *i in [_realized allKeys])
     {
       id k = [_keyOfView objectForKey: _realized[i]];
-      if (k != nil && viewByKey[k] == nil) viewByKey[k] = _realized[i];
+      if (k != nil && [viewByKey objectForKey: k] == nil) [viewByKey setObject: _realized[i] forKey: k];
       else [self recycleView: _realized[i]];
     }
   [_realized removeAllObjects];
@@ -595,9 +623,9 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   NSMutableArray *kept = [NSMutableArray array];
   for (id k in viewByKey)
     {
-      NSNumber *n = _indexByKey[k];
-      NSView *v = viewByKey[k];
-      if (n == nil) { if (v == focused) [[self window] makeFirstResponder: self]; [self recycleView: v]; continue; }
+      NSNumber *n = [_indexByKey objectForKey: k];
+      NSView *v = [viewByKey objectForKey: k];
+      if (n == nil) { [self tr_dropEditIn: v]; if (v == focused) [[self window] makeFirstResponder: self]; [self recycleView: v]; continue; }
       NSInteger i = [n integerValue];
       _realized[n] = v;
       [kept addObject: n];
@@ -606,8 +634,8 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   if (sameWidth)
     for (id k in _heightByKey)
       {
-        NSNumber *n = _indexByKey[k];
-        if (n != nil) [_layout setMeasuredHeight: [_heightByKey[k] doubleValue] forItem: [n integerValue]];
+        NSNumber *n = [_indexByKey objectForKey: k];
+        if (n != nil) [_layout setMeasuredHeight: [[_heightByKey objectForKey: k] doubleValue] forItem: [n integerValue]];
       }
   /* Kept views show their item's current content: configure and measure. */
   for (NSNumber *n in kept)
@@ -617,7 +645,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
       [self measureView: v atIndex: [n integerValue]];
     }
   _keyLoopDirty = YES;
-  NSNumber *an = anchorKey ? _indexByKey[anchorKey] : nil;
+  NSNumber *an = anchorKey ? [_indexByKey objectForKey: anchorKey] : nil;
   if (an != nil) a.item = [an integerValue];
   [self updateWithAnchor: a use: an != nil];
 }
@@ -636,11 +664,25 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
       return;
     }
   _indexByKey = nil;
+  /* A row whose text is being edited goes where its item went. */
+  NSView *edited = _itemOfView ? [self tr_editedItemView] : nil;
+  id item = edited ? [_itemOfView objectForKey: edited] : nil;
+  NSInteger to = NSNotFound;
+  if (item != nil && [_dataSource conformsToProtocol: @protocol(TRItemSource)])
+    to = [(id<TRItemSource>)_dataSource tr_indexOfItem: item];
+  if (to == NSNotFound) { [self tr_dropEditIn: edited]; edited = nil; }
   [self withAnchor: ^{
-    for (NSNumber *i in [_realized allKeys]) [self recycleView: _realized[i]];
+    for (NSNumber *i in [_realized allKeys]) if (_realized[i] != edited) [self recycleView: _realized[i]];
     [_realized removeAllObjects];
     [_layout forgetMeasuredHeights];
     [self syncCount];
+    if (edited != nil)
+      {
+        _realized[@(to)] = edited;
+        _focusIndex = to;
+        [self tr_configure: edited atIndex: to];
+        [self measureView: edited atIndex: to];
+      }
   } keep: NO];
   [self updateAccessibility];
 }
@@ -813,8 +855,8 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       id k = [self keyAt: i];
       if (k != nil)
         {
-          if (_heightByKey == nil) _heightByKey = [NSMutableDictionary dictionary];
-          _heightByKey[k] = @(h);
+          if (_heightByKey == nil) _heightByKey = [NSMapTable strongToStrongObjectsMapTable];
+          [_heightByKey setObject: @(h) forKey: k];
         }
     }
   [_measuredSincePlace addIndex: (NSUInteger)i];

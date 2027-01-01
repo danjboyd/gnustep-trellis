@@ -127,13 +127,18 @@ trellis-gui-bench_TOOL_LIBS = -lTrellis -lTrellisEngine
 trellis-gui-bench_NEEDS_GUI = yes
 # Windows (MSYS2 CLANG64): trellis-render reads the profile folder through
 # shell32 (its isolation check); trellis-bench reads peak memory through psapi.
-# Both libraries use dispatch_once, and a DLL has to name libdispatch.
 ifneq ($(findstring mingw,$(GNUSTEP_TARGET_OS))$(findstring windows,$(GNUSTEP_TARGET_OS)),)
   trellis-render_TOOL_LIBS += -lshell32
   trellis-bench_TOOL_LIBS += -lpsapi -lpthread   # clock_gettime64 is in winpthreads
   trellis-gui-bench_TOOL_LIBS += -lpthread
-  libTrellisEngine_LIBRARIES_DEPEND_UPON += -ldispatch
-  libTrellis_LIBRARIES_DEPEND_UPON += -ldispatch -lpthread   # the frame scheduler's clock_gettime (winpthreads)
+  libTrellis_LIBRARIES_DEPEND_UPON += -lpthread   # the frame scheduler's clock_gettime (winpthreads)
+endif
+# Both libraries use libdispatch, so they name it: GNUstep's own flags did it
+# for them until gnustep-base 1.32, and then a tool didn't link.
+# (On macOS it's part of libSystem.)
+ifeq ($(findstring darwin,$(GNUSTEP_TARGET_OS)),)
+libTrellisEngine_LIBRARIES_DEPEND_UPON += -ldispatch
+libTrellis_LIBRARIES_DEPEND_UPON += -ldispatch
 endif
 
 # --- Trellis Preview app -----------------------------------------------------
@@ -497,6 +502,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/token-controls.m -o obj/gui-tests/token-controls $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dynamic-colours.m -o obj/gui-tests/dynamic-colours $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-roundtrip.m -o obj/gui-tests/icon-roundtrip $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/link-decoration.m -o obj/gui-tests/link-decoration $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tone-roles.m -o obj/gui-tests/tone-roles $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dim-contrast.m -o obj/gui-tests/dim-contrast $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/status-mark.m -o obj/gui-tests/status-mark $(GUI_TEST_LIBS)
@@ -536,6 +542,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hover-states.m -o obj/gui-tests/hover-states $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transitions.m -o obj/gui-tests/transitions $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/flat-press.m -o obj/gui-tests/flat-press $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/activating-click.m -o obj/gui-tests/activating-click $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-bench.m -o obj/gui-tests/canvas-bench $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header.m -o obj/gui-tests/header $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-bar.m -o obj/gui-tests/header-bar $(GUI_TEST_LIBS)
@@ -606,6 +613,8 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/notifications.m -o obj/gui-tests/notifications $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/editable-label.m -o obj/gui-tests/editable-label $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table-edit.m -o obj/gui-tests/table-edit $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/edit-rows.m -o obj/gui-tests/edit-rows $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/field-rows.m -o obj/gui-tests/field-rows $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/slider-marks.m -o obj/gui-tests/slider-marks $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-keys.m -o obj/gui-tests/virtual-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-scroller-width.m -o obj/gui-tests/virtual-scroller-width $(GUI_TEST_LIBS)
@@ -1010,6 +1019,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/flat-press > obj/gui-tests/flat-press.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/flat-press.log; then echo "FLATPRESS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/flat-press.log | grep -E "^FAIL|FLATPRESS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/activating-click > obj/gui-tests/activating-click.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/activating-click.log; then echo "ACTIVATINGCLICK FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/activating-click.log | grep -E "^FAIL|ACTIVATINGCLICK"; \
 	  if $(call tr_not_required,RENDERTILES); then { status=0; LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render PNGNEAR=obj/gui-tests/png-near bash Tests/View/render-tiles.sh || status=1; } 2>&1 | sed "s/^/[not required here: RENDERTILES] /"; else \
 	  LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render PNGNEAR=obj/gui-tests/png-near bash Tests/View/render-tiles.sh || status=1; \
 	  true; fi; \
@@ -1104,6 +1116,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/dynamic-colours.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/icon-roundtrip > obj/gui-tests/icon-roundtrip.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/icon-roundtrip.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/link-decoration > obj/gui-tests/link-decoration.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/link-decoration.log | grep -E "^FAIL|^LINKDECO"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tone-roles > obj/gui-tests/tone-roles.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/tone-roles.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/dim-contrast > obj/gui-tests/dim-contrast.log 2>&1 || status=1; \
@@ -1207,6 +1221,12 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/table-edit > obj/gui-tests/table-edit.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/table-edit.log; then echo "TABLEEDIT FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/table-edit.log | grep -E "^FAIL|TABLEEDIT"; \
+	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/edit-rows > obj/gui-tests/edit-rows.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/edit-rows.log; then echo "EDITROWS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/edit-rows.log | grep -E "^FAIL|EDITROWS"; \
+	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/field-rows > obj/gui-tests/field-rows.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/field-rows.log; then echo "FIELDROWS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/field-rows.log | grep -E "^FAIL|FIELDROWS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/editable-label > obj/gui-tests/editable-label.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/editable-label.log | grep -E "^FAIL|EDITABLELABEL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/notifications > obj/gui-tests/notifications.log 2>&1 || status=1; \

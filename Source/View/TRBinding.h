@@ -47,6 +47,14 @@ NSArray *TRBindingEndLoad(NSMutableArray *outer);
 void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner, BOOL observe);
 /* Stops following the model for these views. */
 void TRBindingForget(NSArray *views);
+/* While a list fills a row: with the item it had (by key, or the same
+   object), when what a person is typing there stays, or with another.
+   Gives what it was, to put back. */
+typedef enum { TRRowNone, TRRowOtherItem, TRRowSameItem } TRRowFill;
+extern TRRowFill gTRRowFill;
+TRRowFill TRBindingFillRow(TRRowFill fill);
+/* The edit in a bound field was aborted, which sends no notification. */
+void TRTypingForget(NSView *field);
 /* Follows a path on a context for a box: apply runs on the main thread
    while the box lives. nil if there's nothing to observe. */
 id TRBindingWatch(NSView *box, id context, NSString *path, void (^apply)(NSView *box));
@@ -109,10 +117,6 @@ void TRBindingWillMove(NSView *view);
 void TRBindingDidMove(NSView *view);
 /* YES if the view's value comes from the model (bind=, bind-value= or items=). */
 BOOL TRBindingIsBound(NSView *view);
-/* The data source of a list with items=: what its rows are bound to. */
-@protocol TRItemSource <TRVirtualDataSource>
-- (id)tr_itemAtIndex:(NSInteger)index;
-@end
 /* A TRParseTest (a path, !path, or a condition) on a context now, and the
    paths to follow for it. TRBindingTruthy is in TRBindingTest.h. */
 BOOL TRBindingTestNow(id test, id context);

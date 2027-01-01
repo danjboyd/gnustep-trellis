@@ -926,6 +926,11 @@ font has one (nothing otherwise); in runs it slants if there is none.
     `--tr-highlight-text`, `--tr-mark` (a marked range's background,
     since 0.13); `--tr-icon-size` (a button icon's size; unset: the
     title's font size; since 0.13);
+  - `--tr-link-decoration: underline | none` (since 0.23): whether links
+    are underlined, in a `<label>` and a rich `<textarea>`. Unset, each
+    keeps what it does without it. For links in text you draw yourself,
+    read the word:
+    `[TRMarkupDocument builtinCustomProperties][@"--tr-link-decoration"]`;
   - states (since 0.14): `--tr-state-NAME` (a solid fill) with
     `--tr-state-NAME-text` (text on it), and `--tr-state-NAME-tint` (a
     pale fill) with `--tr-state-NAME-tint-text` (text on the tint), for
@@ -1141,6 +1146,19 @@ it a row. Lint reports this as `stretched`.
     `sort-first="descending"` (since 0.23) begins with the largest, for
     times and sizes. `sort-action=` tells the app. `sorts="app"`: the app orders `items=`
     (a paged list); the header still shows the sort.
+  - A cell may hold a `<label editable="in-place" action="renamed:">`. What's
+    typed stays through a reload and is for the item it was started on; if
+    that has gone, nothing is sent. Without `key=`, an item is known by being
+    the same object, so give a table whose items you build anew `key=`.
+    The same goes for rows in a `<virtual>` and an `<each>` (0.23).
+  - **A `<field>` in a row** (`<virtual>`, `<table>`, `<each>`; since 0.23)
+    keeps what's typed, and the cursor, when the list is read again with the
+    value the item had before, or with what you saved earlier in the same
+    edit. Another value shows at once, where a label edited in place keeps
+    the typing. Use `bind-value=` there, and `key=` if
+    the items are built anew: the text goes on to the new item. With `bind=`
+    only the field has it, until its `action=` tells you. Password fields
+    take the item's value at each reload.
   - `key=` names an item: the selection, focus and scroll stay with it
     through a sort or a refresh. A click selects; Up/Down/Home/End move;
     Escape clears; a double click or Return sends `action=` with the

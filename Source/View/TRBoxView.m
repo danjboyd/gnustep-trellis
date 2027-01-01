@@ -2580,10 +2580,12 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
 /* A click, a pan or a swipe of its own: no text is selected through it. */
 - (BOOL)tr_takesPresses
 {
-  return _panAction != NULL || objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil;
+  return _panAction != NULL || (!_rowOff && objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil);
 }
+- (BOOL)tr_pans { return _panAction != NULL; }
 - (void)keyDown:(NSEvent *)event
 {
+  if (gTRTextSelecting && TRTextSelectionKey(self, event)) return;
   if (gTRListSelections && TRListSelectionKey(self, event)) return;
   if ([self tr_isActionRow])
     {
@@ -2700,6 +2702,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
 - (void)mouseDragged:(NSEvent *)event
 {
   if (gTRDrags && (!_dragDown || TRDragTakes(self)) && TRDragMoved(self, event)) return;
+  if (gTRTextSelecting && _pressedInside && TRTextSelectionTakesOver(self, event)) return;
   if (!_dragDown && _pressedInside && objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil)
     {
       NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];

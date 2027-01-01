@@ -389,12 +389,21 @@ the user's settings. trellis-render refuses to run without it.
   ```
 
   - **What a person can do:** drag, also past the edge of a `<scroll>`;
-    double-click a word, triple-click a label, click with Shift to move the
-    end; Select All and Copy, while the box has the keyboard. A press on
-    its text gives it that; Tab doesn't stop at it.
-  - **What's in it:** the `<label>`s and `<text>`s, in document order. Not
-    buttons and fields, nor what's hidden or has `text-selection="no"`.
-    Not `<rich-text>` or a `<virtual>`'s rows yet.
+    double-click a word, triple-click a label (a paragraph of a
+    `<rich-text>`), click with Shift to move the end. While the box has the
+    keyboard: Select All, Copy, and Shift with the arrows, which move the
+    end last set by a letter or a line, or by a word with the key that
+    does that in a text field. A press on its text gives it the keyboard;
+    Tab doesn't stop at it, and arrows without Shift scroll.
+  - **What's in it:** the `<label>`s, `<text>`s and `<rich-text>`s, in
+    document order. Not buttons and fields, a label with an `action=`, nor
+    what's hidden or has `text-selection="no"`. Not a `<virtual>`'s rows
+    yet.
+  - **A row with `action=`, a long press or `<swipe-actions>` in it** keeps
+    its click. Moved 4 points, the press is a selection instead, and the
+    action isn't sent (on a row that swipes, sideways is the swipe's). A
+    `<list-row>` in a list with `selection=`, and anything that's dragged,
+    keep their presses; lint warns of text in the latter.
   - **Copy** writes plain text: a space between labels side by side, a new
     line between others. With `copy-action="copyLog:"` it writes nothing
     and sends that, and you write what you like:

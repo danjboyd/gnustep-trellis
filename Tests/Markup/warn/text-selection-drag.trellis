@@ -1,0 +1,6 @@
+<!-- expect: <row drag-action=>: a press on its text drags it -->
+<column text-selection="yes">
+  <row drag-action="moved:" text-selection="no"><label>Left out</label></row>
+  <row><image id="grip" src="grip.png" role="none" drag-action="moved:"/><label>By a handle</label></row>
+  <row drag-action="moved:"><label>Dragged</label></row>
+</column>

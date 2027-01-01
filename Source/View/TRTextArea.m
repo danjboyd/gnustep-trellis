@@ -8,6 +8,7 @@
 #import "TRBoxView.h"
 #import "TRRoles.h"
 #import "TRBoxView+Internal.h"
+#import "TRTextSelection+Internal.h"
 #import <objc/runtime.h>   /* sel_isEqual (macOS needs it too) */
 
 @interface TRTextArea ()
@@ -1337,6 +1338,14 @@ static NSString *TRHTMLAttribute(NSString *tagBody, NSString *name)
   return NSMakeSize(w, ceil(used.size.height));
 }
 
+- (void)drawRect:(NSRect)r
+{
+  [super drawRect: r];
+  if (!gTRTextSelections) return;
+  NSPoint o = [self textContainerOrigin];
+  TRTextSelectionDraw(self, [self textStorage], NSMakeRect(o.x, o.y, [[self textContainer] containerSize].width, 1e7), [[self layoutManager] usesScreenFonts]);
+}
+
 /* Not a Tab stop (a transcript of messages would be all stops); a click
    still selects. */
 - (BOOL)canBecomeKeyView { return NO; }
@@ -1386,6 +1395,7 @@ static NSString *TRHTMLAttribute(NSString *tagBody, NSString *name)
    press elsewhere selects. */
 - (void)mouseDown:(NSEvent *)event
 {
+  if (gTRTextSelecting && TRTextSelectionPress(self, event)) return;
   NSUInteger i = [self tr_linkIndexAtPoint: [self convertPoint: [event locationInWindow] fromView: nil]];
   if (i == NSNotFound) { [super mouseDown: event]; return; }
   NSRange linkRange;

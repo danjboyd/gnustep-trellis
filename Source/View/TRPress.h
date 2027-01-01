@@ -45,6 +45,7 @@
 - (void)moved:(NSEvent *)event;
 - (BOOL)release:(NSEvent *)event;
 - (void)cancel;
+- (BOOL)isDown;
 /* Return, Enter, Space, Option-Return; NO for any other key. */
 - (BOOL)key:(NSEvent *)event;
 /* For its context menu: none or one. */

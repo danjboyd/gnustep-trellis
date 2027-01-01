@@ -624,6 +624,8 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
       if (drag && !TRIsRegionName(e.name)) TRReport(where, @"error", @"drag", drag);
       NSString *text = TRTextSelectionProblem(e);
       if (text) TRReport(where, @"error", @"text-selection", text);
+      NSString *fixed = text ? nil : TRTextSelectionWarning(e);
+      if (fixed) TRReport(where, @"warning", @"text-selection", fixed);
       NSString *selects = TRSelectionProblem(e);
       if (selects) TRReport(where, @"error", @"selection", selects);
       NSString *stepper = [e.name isEqualToString: @"stepper"] ? TRStepperProblem(e) : nil;

@@ -19,6 +19,11 @@ void TRTextSelectionLeaveOut(NSView *view);
 /* A press on a label with a link or on a box: YES when it was the
    selection's, and is over. */
 BOOL TRTextSelectionPress(NSView *view, NSEvent *event);
+/* A row that kept its press has moved: YES when it's a selection from now
+   on, and by now over. */
+BOOL TRTextSelectionTakesOver(NSView *row, NSEvent *event);
+/* Shift with an arrow and the like, as the key bindings have them. */
+BOOL TRTextSelectionKey(NSView *box, NSEvent *event);
 /* The box is drawn: its labels are after it. */
 void TRTextSelectionRefresh(NSView *box);
 /* A label has drawn its text in rect: shown is that text. */

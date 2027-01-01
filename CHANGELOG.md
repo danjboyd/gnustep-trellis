@@ -9,6 +9,9 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed (lint, fractional scale factors):** a line of one device pixel, 0.8 points at 1.25x, isn't reported as `collapsed`, and a text less than a point short isn't `clipped-text`. Test lint-targets. (not yet run on macOS)
 - **Fixed (GNUstep, aimanager-next):** with only a small part of a box drawn again at its round corner, `-tr-hatch`'s stripes showed a few pixels outside the corner, at any scale, and stayed there. cairo does that with lines stroked inside a round clip; the stripes are filled areas now. Test hatch-clip. (not yet run on macOS)
 - **Fixed (aimanager-next):** a tab that came to the front because its neighbour was closed kept its attention dot. Test tab-area (N4). (not yet run on macOS)
+## 0.14.10 (unreleased)
+
+- **Fixed (GNUstep, aimanager-colleague-agent):** a `<segmented>`'s activating click still took no event within half a second as a click, on the segment under the press, even held and slid off. It follows the pointer as a button's activating click does since 0.14.8, with the segment pressed as the button: let go on another segment, or off the control, it isn't a click. Test activating-click. (not yet run on macOS)
 
 ## 0.14.8 (2027-01-01)
 

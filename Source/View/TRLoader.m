@@ -1032,19 +1032,29 @@ static TRPointerReading TRReadPointer(void)
 /* Whether the pointer, as read, is over the button: on its window, in
    its visible part. Xwayland can report a stale place once the pointer
    has left its windows; the window check catches that. */
-static BOOL TRPointerOver(NSButton *b, TRPointerReading r)
+static BOOL TRPointerOver(NSView *b, TRPointerReading r, NSPoint *inView)
 {
   NSWindow *w = [b window];
   if (w == nil || r.window != [w windowNumber]) return NO;
   NSRect vis = [b visibleRect];
   if (NSIsEmptyRect(vis)) return NO;
   NSRect onScreen = [w convertRectToScreen: [b convertRect: vis toView: nil]];
-  return NSPointInRect(r.screen, onScreen);
+  if (!NSPointInRect(r.screen, onScreen)) return NO;
+  if (inView)
+    {
+      /* Proportionally, so a scale factor (frames in device pixels) and a
+         flipped view both come out right. */
+      CGFloat fx = NSWidth(onScreen) > 0 ? (r.screen.x - NSMinX(onScreen)) / NSWidth(onScreen) : 0;
+      CGFloat fy = NSHeight(onScreen) > 0 ? (r.screen.y - NSMinY(onScreen)) / NSHeight(onScreen) : 0;
+      inView->x = NSMinX(vis) + fx * NSWidth(vis);
+      inView->y = [b isFlipped] ? NSMaxY(vis) - fy * NSHeight(vis) : NSMinY(vis) + fy * NSHeight(vis);
+    }
+  return YES;
 }
 
 /* A press the button may still act on: its window is still showing, and
    it is still there to press. */
-static BOOL TRButtonStillPressable(NSButton *b, NSWindow *w)
+static BOOL TRButtonStillPressable(NSControl *b, NSWindow *w)
 {
   return [b window] == w && [w isVisible] && [b isEnabled] && ![b isHiddenOrHasHiddenAncestor];
 }
@@ -1070,23 +1080,26 @@ static BOOL TRButtonStillPressable(NSButton *b, NSWindow *w)
    A release already seen at the press's time and place clicks at once.
    Where the state can't be read, the old rule stands: nothing at all
    within 0.5 s means the release went during the activation. */
-static void TRActivatingClick(NSButton *b, NSEvent *down)
+/* The tracking, for any control: `over` says whether a point (in the
+   control's bounds) is on the part that was pressed (the whole button, or
+   one segment); `show` draws the press, in or out. It returns whether to
+   click, and `*at` is the last point known (the press's, a release's or
+   the pointer's as read). */
+typedef BOOL (^TRPressOver)(NSPoint p);
+typedef void (^TRPressShow)(BOOL inside);
+static BOOL TRTrackActivatingPress(NSControl *b, NSEvent *down, TRPressOver over, TRPressShow show, NSPoint *at)
 {
-  if (![b isEnabled]) return;
   NSWindow *w = [b window];
-  NSCell *cell = [b cell];
-  [cell setHighlighted: YES];
-  [b display];
+  *at = [b convertPoint: [down locationInWindow] fromView: nil];
+  show(YES);
   NSTimeInterval began = [NSDate timeIntervalSinceReferenceDate];
   /* Its release already went, at the press's time and place (GNOME
      Shell's first click after a window maps): the click is over. */
   if (TRPressAlreadyReleased(down))
     {
       TRConsumeLooseRelease();
-      [cell setHighlighted: NO];
-      [b setNeedsDisplay: YES];
-      [b performClick: b];
-      return;
+      show(NO);
+      return YES;
     }
   /* The first look at the pointer comes at once after the queued events:
      someone who clicks quickly and moves on is off the button by half a
@@ -1114,7 +1127,8 @@ static void TRActivatingClick(NSButton *b, NSEvent *down)
               break;
             }
           NSPoint p = [b convertPoint: [e locationInWindow] fromView: nil];
-          inside = [e window] == w && NSPointInRect(p, [b bounds]);
+          inside = [e window] == w && NSPointInRect(p, [b bounds]) && over(p);
+          if (inside) *at = p;
           /* A move without the button is as good as its release: it clicks
              over the button (the release went during the activation, or
              was lost), whatever a stale state says. */
@@ -1124,7 +1138,7 @@ static void TRActivatingClick(NSButton *b, NSEvent *down)
           if ([e type] == NSEventTypeMouseMoved) { click = inside && !wentOff; break; }
           held = YES;
           if (!inside) wentOff = YES;
-          if ([cell isHighlighted] != inside) { [cell setHighlighted: inside]; [b display]; }
+          show(inside);
           until = [NSDate dateWithTimeIntervalSinceNow: 0.1];
           continue;
         }
@@ -1140,23 +1154,40 @@ static void TRActivatingClick(NSButton *b, NSEvent *down)
       if (r.button == TRPointerDown)
         {
           held = YES;
-          inside = TRPointerOver(b, r);
+          NSPoint p;
+          inside = TRPointerOver(b, r, &p) && over(p);
+          if (inside) *at = p;
           if (!inside) wentOff = YES;
-          if ([cell isHighlighted] != inside) { [cell setHighlighted: inside]; [b display]; }
+          show(inside);
           until = [NSDate dateWithTimeIntervalSinceNow: 0.1];
           continue;
         }
       /* Up with no release seen: it went during the activation, or was
          lost. A late one is swallowed. */
-      click = TRPointerOver(b, r) && !wentOff;
+      NSPoint p;
+      click = TRPointerOver(b, r, &p) && over(p) && !wentOff;
+      if (click) *at = p;
       gTRSwallowRelease.armed = YES;
       gTRSwallowRelease.win = [w windowNumber];
       gTRSwallowRelease.until = [NSDate timeIntervalSinceReferenceDate] + 1.0;
       break;
     }
-  [cell setHighlighted: NO];
-  [b setNeedsDisplay: YES];
-  if (click && TRButtonStillPressable(b, w)) [b performClick: b];
+  show(NO);
+  return click && TRButtonStillPressable(b, w);
+}
+
+static void TRActivatingClick(NSButton *b, NSEvent *down)
+{
+  if (![b isEnabled]) return;
+  NSCell *cell = [b cell];
+  NSPoint at;
+  BOOL click = TRTrackActivatingPress(b, down, ^BOOL (NSPoint p) { (void)p; return YES; },
+                                      ^(BOOL inside) {
+                                        if ([cell isHighlighted] == inside) return;
+                                        [cell setHighlighted: inside];
+                                        if (inside) [b display]; else [b setNeedsDisplay: YES];
+                                      }, &at);
+  if (click) [b performClick: b];
 }
 
 static void TRButtonMouseDown(id self, SEL _cmd, NSEvent *event)
@@ -3109,14 +3140,16 @@ void TRUpdateFocusRing(NSWindow *w);
       if (released) TRConsumeLooseRelease();
       else
         {
-          /* Activating: wait briefly for the release (or follow a drag). */
-          NSEvent *e = [NSApp nextEventMatchingMask: NSLeftMouseUpMask | NSLeftMouseDraggedMask
-                                          untilDate: [NSDate dateWithTimeIntervalSinceNow: 0.5]
-                                             inMode: NSEventTrackingRunLoopMode dequeue: YES];
-          while (e && [e type] == NSEventTypeLeftMouseDragged)
-            e = [NSApp nextEventMatchingMask: NSLeftMouseUpMask | NSLeftMouseDraggedMask untilDate: [NSDate distantFuture]
-                                      inMode: NSEventTrackingRunLoopMode dequeue: YES];
-          if (e) p = [self convertPoint: [e locationInWindow] fromView: nil];
+          /* Activating: as a button's activating click (TRActivatingClick),
+             with the segment pressed as the button: a press held past half
+             a second and let go off that segment isn't a click. */
+          if (![self isEnabled]) return;
+          NSInteger pressed = [self tr_segmentAtPoint: p];
+          __unsafe_unretained TRSegmentedControl *me = self;
+          BOOL click = TRTrackActivatingPress(self, event,
+                                              ^BOOL (NSPoint q) { return [me tr_segmentAtPoint: q] == pressed; },
+                                              ^(BOOL inside) { (void)inside; }, &p);
+          if (!click) return;
         }
       NSInteger i = [self tr_segmentAtPoint: p];
       [self tr_clickSegment: i];

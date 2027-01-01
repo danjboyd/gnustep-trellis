@@ -81,12 +81,21 @@ int main(void)
       Expect("a Copy button, named for the screen reader", [copy isKindOfClass: [NSButton class]]
              && [[copy tr_accessibilityLabel] isEqualToString: @"Copy"]);
       Expect("Copy is wired to the code-block", [copy target] == c1 && sel_isEqual([copy action], @selector(tr_copyCodeBlock:)));
-      NSPasteboard *pb = [NSPasteboard generalPasteboard];
+      /* The real Copy, pressed, into a board of the test's own: the shared
+         clipboard is never read or written. Nothing set, Copy's board is
+         the general one (compared, not touched). */
+      Expect("Copy's board is the general pasteboard until an app sets one",
+             [TRLoader copyPasteboard] == nil && TRCopyPasteboard() == [NSPasteboard generalPasteboard]);
+      NSPasteboard *pb = [NSPasteboard pasteboardWithUniqueName];
+      [TRLoader setCopyPasteboard: pb];
       [pb declareTypes: @[NSPasteboardTypeString] owner: nil];
       [pb setString: @"before" forType: NSPasteboardTypeString];
       [copy performClick: nil];
       NSString *pasted = [pb stringForType: NSPasteboardTypeString];
-      Expect("Copy puts the code on the general pasteboard", [pasted isEqualToString: want]);
+      Expect("Copy puts the code on Copy's board", [pasted isEqualToString: want]);
+      [TRLoader setCopyPasteboard: nil];
+      Expect("Copy's board is the general one again", TRCopyPasteboard() == [NSPasteboard generalPasteboard]);
+      [pb releaseGlobally];
 
       TRBoxView *c2 = (TRBoxView *)[TRLoader viewWithIdentifier: @"c2" inView: root];
       TRScrollBox *s1 = (TRScrollBox *)[TRLoader viewWithIdentifier: @"tr-code-scroll" inView: c1];

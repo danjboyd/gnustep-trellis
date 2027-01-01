@@ -327,6 +327,9 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ITools Tests/View/isolation-verdict.m \
 	  -o obj/isolation-verdict $(shell gnustep-config --base-libs)
 	@$(PRIVATE) ./obj/isolation-verdict
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ITools Tests/View/isolation-verdict-nochmod.m \
+	  -o obj/isolation-verdict-nochmod $(shell gnustep-config --base-libs)
+	@$(PRIVATE) ./obj/isolation-verdict-nochmod
 	@echo "== accepted-but-unapplied properties (TRUnsupportedProperties in step)"
 	@python3 -I Tests/Scripts/dead-properties.py
 	@echo "== .trellis files (syntax, styles, bindings)"

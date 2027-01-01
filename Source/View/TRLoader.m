@@ -5080,7 +5080,18 @@ static NSString *TRHeaderMoreName(void)
   return [[NSBundle bundleForClass: [TRWindowHeader class]] localizedStringForKey: @"More" value: @"More" table: nil];
 }
 
+/* Where Trellis's Copy commands write (+copyPasteboard). */
+static NSPasteboard *gCopyPasteboard;
+
+NSPasteboard *TRCopyPasteboard(void)
+{
+  return gCopyPasteboard ?: [NSPasteboard generalPasteboard];
+}
+
 @implementation TRLoader
+
++ (NSPasteboard *)copyPasteboard { return gCopyPasteboard; }
++ (void)setCopyPasteboard:(NSPasteboard *)board { gCopyPasteboard = board; }
 
 /* The element's white-space, as its unconditional rules and style set it
    (the last one wins), or nil. */
@@ -10000,7 +10011,7 @@ NSDictionary *TRVarsBuiltWith(NSView *view)
 {
   NSString *code = [self tr_roleValueForProp: @"text"];
   if (code == nil) return;
-  NSPasteboard *pb = [NSPasteboard generalPasteboard];
+  NSPasteboard *pb = TRCopyPasteboard();
   [pb declareTypes: @[NSPasteboardTypeString] owner: nil];
   [pb setString: code forType: NSPasteboardTypeString];
 }

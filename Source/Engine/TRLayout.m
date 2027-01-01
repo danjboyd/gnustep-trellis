@@ -1723,18 +1723,18 @@ static TRFloat TRRoundToGrid(TRFloat v, TRFloat scale, BOOL forceCeil, BOOL forc
    1.5x). A box that fits inside the root isn't rounded past that edge, or
    its own edge is clipped (Vault, 0.13.7). Passed down, not kept in a
    global, so a tree laid out while another rounds keeps its own edge. */
-typedef struct { TRFloat minX, minY, maxX, maxY; __unsafe_unretained TRNode *root; } TRRoundEdge;   /* min, root: for a fractional grid */
+typedef struct { TRFloat minX, minY, maxX, maxY; __unsafe_unretained TRNode *root; BOOL freeW, freeH; } TRRoundEdge;   /* min, root, free: for a fractional grid */
 
 static BOOL TRGridIsFractional(TRFloat scale) { return scale > 0 && fabs(scale - round(scale)) > 0.001; }
 
 /* placedX, placedY: where the parent's origin went, rounded. */
 static void TRRoundTreeWithin(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat placedX, TRFloat placedY, TRFloat scale, TRRoundEdge edge);
 
-void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale)
+void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale, BOOL freeW, BOOL freeH)
 {
   TRRect r = node->_rawFrame;
   if (!TRGridIsFractional(scale)) parentAbsX = parentAbsY = 0;
-  TRRoundEdge edge = { parentAbsX + r.x, parentAbsY + r.y, parentAbsX + r.x + r.width, parentAbsY + r.y + r.height, node };
+  TRRoundEdge edge = { parentAbsX + r.x, parentAbsY + r.y, parentAbsX + r.x + r.width, parentAbsY + r.y + r.height, node, freeW, freeH };
   TRRoundTreeWithin(node, parentAbsX, parentAbsY, parentAbsX, parentAbsY, scale, edge);
 }
 
@@ -1807,8 +1807,12 @@ static void TRRoundTreeWithin(TRNode *node, TRFloat parentAbsX, TRFloat parentAb
           if (node == edge.root)   /* a nested box measured by itself is one too */
             {
               f.x = r.x; f.y = r.y;
-              f.width = TRRoundToGrid(r.width, scale, NO, NO);
-              f.height = TRRoundToGrid(r.height, scale, NO, NO);
+              /* A size it chose itself goes up to a whole pixel: laid
+                 out again at that size, what it holds has the room it
+                 took (a text offered a pixel less wrapped,
+                 aimanager-hub-2). A size it was given stays. */
+              f.width = TRRoundToGrid(r.width, scale, edge.freeW, NO);
+              f.height = TRRoundToGrid(r.height, scale, edge.freeH, NO);
               placedX = absX; placedY = absY;
             }
           else

@@ -23,7 +23,7 @@ ifeq ($(shared),no)
 endif
 
 PACKAGE_NAME = Trellis
-VERSION = 0.14.10
+VERSION = 0.14.11
 
 LIBRARY_NAME = libTrellisEngine libTrellis
 
@@ -269,6 +269,9 @@ check:: all
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/round-within.m \
 	  -o obj/round-within -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
 	@$(PRIVATE) ./obj/round-within
+	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/free-root-fits.m \
+	  -o obj/free-root-fits -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)
+	@$(PRIVATE) ./obj/free-root-fits
 	@echo "== a layout inside a measure block leaves the outer one's stamp"
 	@$(CC) $(shell gnustep-config --objc-flags) -fobjc-arc -fblocks -ISource/Engine Tests/Engine/nested-stamp.m \
 	  -o obj/nested-stamp -L./obj -lTrellisEngine $(shell gnustep-config --base-libs)

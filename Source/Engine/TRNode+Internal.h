@@ -158,7 +158,8 @@ TRSize TRLayoutNode(TRNode *node, TRFloat aw, TRFloat ah,
 BOOL TRApplyContainerQueries(TRNode *root);
 BOOL TRSetStyleKeepingMatches(TRNode *n, TRStyle *style);
 
-void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale);
+/* freeW, freeH: the root sized that dimension itself (no size was given). */
+void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale, BOOL freeW, BOOL freeH);
 /* The stamp of the layout running on this thread (one tree per thread). */
 NSUInteger TRCurrentLayoutStamp(void);
 /* For view layers that skip copying unchanged frames: the stamp of the

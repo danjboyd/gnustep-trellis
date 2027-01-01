@@ -217,7 +217,7 @@ static void TRForgetSizes(TRNode *n)
       [self _layoutOnceWithAvailableSize: available direction: direction];
       if (!TRApplyContainerQueries(self)) break;
     }
-  TRRoundTree(self, _gridX, _gridY, _pixelScale);
+  TRRoundTree(self, _gridX, _gridY, _pixelScale, isnan(available.width) && !_fillsAvailable, isnan(available.height) && !_fillsAvailable);
   TRClearDirty(self);
   TREndLayoutStamp(outerStamp);
   TRSetLayoutGrid(outerGrid);

@@ -6,6 +6,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
+#import "TRVirtualBox.h"
 #import "../../Source/Engine/TRGradient.h"
 
 static int gFail = 0;
@@ -64,6 +65,70 @@ static BOOL At(double x, double y, int r, int g, int b)
   if (!ok) printf("     at %g,%g: %lu %lu %lu\n", x, y, (unsigned long)p[0], (unsigned long)p[1], (unsigned long)p[2]);
   return ok;
 }
+/* A list's rows used again for other items: each 100 tall, one at a time in
+   sight. Every third has a gradient by its class, a third another one of the
+   same size, and a third a plain colour. */
+@interface Hot : NSObject
+@property (nonatomic) NSInteger kind;
+@end
+@implementation Hot
+- (BOOL)red { return _kind == 0; }
+- (BOOL)green { return _kind == 1; }
++ (NSSet *)keyPathsForValuesAffectingRed { return [NSSet setWithObject: @"kind"]; }
++ (NSSet *)keyPathsForValuesAffectingGreen { return [NSSet setWithObject: @"kind"]; }
+@end
+@interface Rows : NSObject
+@property (nonatomic, copy) NSArray *rows;
+@end
+@implementation Rows
+@end
+static void Shoot(NSView *b)
+{
+  [b display];
+  gShot = [b bitmapImageRepForCachingDisplayInRect: [b bounds]];
+  [b cacheDisplayInRect: [b bounds] toBitmapImageRep: gShot];
+}
+static BOOL Shows(NSInteger kind)
+{
+  if (kind == 0) return At(50, 2, 250, 0, 5) && At(50, 97, 5, 0, 250);
+  if (kind == 1) return At(50, 2, 0, 250, 5) && At(50, 97, 0, 5, 250);
+  return At(50, 2, 128, 128, 128) && At(50, 97, 128, 128, 128);
+}
+static void RowsUsedAgain(void)
+{
+  Rows *m = [Rows new];
+  NSMutableArray *a = [NSMutableArray array];
+  for (NSInteger i = 0; i < 40; i++) { Hot *h = [Hot new]; h.kind = i % 3; [a addObject: h]; }
+  m.rows = a;
+  TRLoadOptions *o = [TRLoadOptions new];
+  o.dataContext = m;
+  NSError *err = nil;
+  TRMarkupDocument *d = [TRMarkupDocument documentWithString:
+    @"<column><style>.r { height: 100px; background: #808080 } .hot { background: linear-gradient(#ff0000, #0000ff) } .go { background: linear-gradient(#00ff00, #0000ff) }</style>"
+    @"<virtual id=\"v\" no-outlet=\"yes\" items=\"rows\" estimated-size=\"100\" height=\"100\"><template id=\"t\"><box class=\"r\" bind-class=\"hot: red; go: green\"/></template></virtual></column>"
+                                                      name: @"rows.trellis" error: &err];
+  TRBoxView *b = d ? [TRLoader loadDocument: d owner: nil options: o error: &err] : nil;
+  if (b == nil) { printf("FAIL load: %s\n", [[err localizedDescription] UTF8String]); gFail++; return; }
+  [gWin setContentView: b];
+  [b setFrame: NSMakeRect(0, 0, 200, 100)];
+  [b layoutTrellis];
+  TRVirtualBox *v = (TRVirtualBox *)[TRLoader viewWithIdentifier: @"v" inView: b];
+  NSMutableSet *views = [NSMutableSet set];
+  NSInteger right = 0;
+  for (NSInteger n = 0; n < 80; n++)
+    {
+      NSInteger i = n < 40 ? n : (n * 7) % 40;   /* down, then about */
+      [v scrollToItemAtIndex: i position: TRVirtualScrollPositionTop];
+      [b layoutTrellis];
+      Shoot(b);
+      NSView *row = [v viewForItemAtIndex: i];
+      if (row) [views addObject: [NSValue valueWithNonretainedObject: row]];
+      if (Shows(i % 3)) right++; else printf("     item %ld\n", (long)i);
+    }
+  printf("     %ld of 80 right, in %lu views\n", (long)right, (unsigned long)[views count]);
+  Expect("a row used again has its own item's gradient, or none", right == 80 && [views count] < 20);
+}
+
 #define BOX(css) @"<box style=\"width: 200px; height: 100px; " css @"\"/>"
 
 int main(void)
@@ -109,6 +174,8 @@ int main(void)
       Expect("var() in it", At(198, 50, 253, 0, 2) && At(1, 50, 1, 0, 254));
       Draw(@"<scroll style=\"width: 200px; height: 100px; background: linear-gradient(90deg, #ff0000, #0000ff)\"><box style=\"height: 10px\"/></scroll>");
       Expect("on a <scroll>", At(40, 50, 204, 0, 51) && At(150, 50, 64, 0, 191));
+
+      RowsUsedAgain();
 
       NSColor *side = TRColorFromCSS(@"var(--tr-sidebar)"), *mat = TRColorFromCSS(@"-tr-material(sidebar)");
       Expect("a material without a pack's look: its token's colour", mat != nil && [mat isEqual: side]);

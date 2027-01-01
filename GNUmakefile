@@ -593,6 +593,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/textarea-paste.m -o obj/gui-tests/textarea-paste $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-autosave.m -o obj/gui-tests/header-autosave $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-replace.m -o obj/gui-tests/header-replace $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/divider-style.m -o obj/gui-tests/divider-style $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-grip.m -o obj/gui-tests/split-grip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-rtl.m -o obj/gui-tests/split-rtl $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/split-edge-line.m -o obj/gui-tests/split-edge-line $(GUI_TEST_LIBS)
@@ -1227,6 +1228,9 @@ check-gui:: all
 	  grep -E "^FAIL|HEADERAUTOSAVE|Segmentation" obj/gui-tests/header-autosave.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/header-autosave -GSTheme Adwaita > obj/gui-tests/header-autosave-adwaita.log 2>&1 || status=1; \
 	  grep -E "^FAIL|HEADERAUTOSAVE|Segmentation" obj/gui-tests/header-autosave-adwaita.log; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/divider-style > obj/gui-tests/divider-style.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/divider-style.log; then echo "DIVIDERSTYLE FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -E "^FAIL|DIVIDERSTYLE|Segmentation" obj/gui-tests/divider-style.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-grip > obj/gui-tests/split-grip.log 2>&1 || status=1; \
 	  grep -E "^FAIL|SPLITGRIP|Segmentation" obj/gui-tests/split-grip.log; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/split-grip -GSTheme Adwaita > obj/gui-tests/split-grip-adwaita.log 2>&1 || status=1; \

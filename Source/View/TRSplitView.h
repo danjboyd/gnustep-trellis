@@ -118,6 +118,10 @@ TR_EXTERN NSString *const TRSplitViewFoldDidChangeNotification;
    stacked) move a divider 10pt, 1pt with Option; Home and End move it to
    its limits; [ and ] pick the divider when there are several. */
 
+/* -tr-divider-color and -tr-divider-active-color in the split's style
+   (since 0.23; GNUstep only so far, docs/agents.md): the dividers' line,
+   and the one being dragged or moved with the keyboard. */
+
 /* NO: the dividers can't be dragged or moved with the keyboard (markup:
    disabled on the split, which also disables the controls in its panes;
    TRSetEnabled does both). */

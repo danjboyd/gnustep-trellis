@@ -2087,7 +2087,7 @@ static BOOL TRIsPaintOnlyProperty(NSString *name)
              @"border-right-style", @"border-bottom-style", @"border-radius", @"box-shadow",
              @"border-top-left-radius", @"border-top-right-radius", @"border-bottom-right-radius", @"border-bottom-left-radius",
              @"cursor", @"outline", @"outline-color", @"outline-style", @"outline-width", @"outline-offset",
-             @"-tr-layout-transition", nil];
+             @"-tr-layout-transition", @"-tr-divider-color", @"-tr-divider-active-color", nil];
   });
   if ([name hasPrefix: @"transition-"] || [name hasPrefix: @"animation-"] || [name isEqualToString: TRKeyframesProperty]) return YES;
   return [paint containsObject: name];

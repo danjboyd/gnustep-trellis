@@ -201,6 +201,7 @@ value = key path | number | 'text' | "text" | nil
 | `NSView.tr_accessibilityActions` (Swift `trellisAccessibilityActions`) | names | The long press and the swipe's buttons. Cocoa: `accessibilityCustomActions` |
 | `axis="horizontal"` on `<virtual>`; `TRVirtualBox.scrollsHorizontally`, `TRVirtualLayout.horizontal` | TRVirtualBox.h, TRVirtualLayout.h | A list that runs from left to right, in a right-to-left app too. `estimated-size=` is a width; `TRVirtualScrollPositionTop` is the left edge and `Bottom` the right. docs/agents.md section 5 |
 | `-tr-content-transition: none \| numeric [time] [curve] [delay]` on a `<label>` | - | The digits that change roll. 250ms and `ease-out` when not said. A paint-only motion: the string, the size and accessibility have the new text at once. docs/agents.md section 5 |
+| `-tr-divider-color: <colour>` and `-tr-divider-active-color: <colour>` on a `<split>` (0.23) | - | The dividers' line, and the one divider that is dragged or moved with the keyboard. GNUstep only so far: on macOS they load and do nothing. docs/agents.md, "Split views" |
 | `-tr-spring`, `-tr-spring(bounce)` as a timing function | - | A damped spring, bounce 0 (the default) to below 1. The time is when it's over, so a completion comes then. docs/agents.md section 5 |
 | `TRLintRuleTransformCovers` (`transform-covers`) | TRLint.h | Such a view covers a later sibling |
 

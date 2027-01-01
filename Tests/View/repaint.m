@@ -8,6 +8,7 @@
 
    Prints REPAINT OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRVirtualBox.h"
 #import "TRLoader.h"
@@ -322,7 +323,7 @@ int main(int argc, char **argv)
           [vb reflectScrolledClipView: clip];
           Frame(lw);
         }
-      Expect("scrolling a virtual list by one pixel lays out no row", gLayouts == 0);
+      Expect("scrolling a virtual list by one pixel lays out no row", gLayouts <= (TestPixel() > 0 ? 1 : 0))   /* at 1.25x a new row comes into reach */;
       [clip scrollToPoint: NSMakePoint(0, 0)];
       [vb reflectScrolledClipView: clip];
       Frame(lw);

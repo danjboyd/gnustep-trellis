@@ -7,6 +7,7 @@
    and animated layouts, and checks each still does its job. Prints
    RUNLOOP-TIMERS OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRBoxView+Testing.h"
 #import "TRLoader.h"
@@ -145,7 +146,7 @@ int main(void)
             NSView *x = [TRLoader viewWithIdentifier: @"x" inView: row];
             [row setStyleDeclarations: @"width: 33px" forSubview: x];   /* right after a layout: deferred */
             RunFor(0.025);
-            if (fabs(NSWidth([x frame]) - 33) < 0.5) rowsApplied++;
+            if (fabs(NSWidth([x frame]) - 33) < 0.5 + TestPixel()) rowsApplied++;
           }
       [win setContentView: root];
       RunFor(0.05);
@@ -183,7 +184,7 @@ int main(void)
           [root layoutTrellis];
           [strip setStyleDeclarations: @"width: 29px" forSubview: lx];
           RunFor(0.05);
-          Expect("...and the clock still runs a deadline after", fabs(NSWidth([lx frame]) - 29) < 0.5);
+          Expect("...and the clock still runs a deadline after", fabs(NSWidth([lx frame]) - 29) < 0.5 + TestPixel());
         }
       [win close];
     }

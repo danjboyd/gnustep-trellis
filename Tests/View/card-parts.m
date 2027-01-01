@@ -8,6 +8,7 @@
    "title, status"; tr_setRoleValue: changes tone and status on the same
    views and keeps the app's children. Prints CARDPARTS OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
@@ -185,7 +186,7 @@ static void RunChecks(NSString *packName)
              && [Hex([(NSTextField *)part(@"c-strong", @"tr-card-title") textColor]) isEqualToString: @"#ffffff"]);
       Expect("the footer and title-end slots hold the app's views", Shown(Find(gRoot, @"info-foot")) && Shown(Find(gRoot, @"info-end"))
              && [Find(gRoot, @"info-end") isDescendantOf: part(@"c-info", @"tr-card-head")]);
-      Expect("the app's width and height stay the card's frame", NSWidth([Find(gRoot, @"c-info") frame]) == 160 && NSHeight([Find(gRoot, @"c-info") frame]) == 213);
+      Expect("the app's width and height stay the card's frame", TestIs(NSWidth([Find(gRoot, @"c-info") frame]), 160) && TestIs(NSHeight([Find(gRoot, @"c-info") frame]), 213));
       NSTextField *lt = (NSTextField *)part(@"c-long", @"tr-card-title");
       CGFloat line = ceil([[NSLayoutManager new] defaultLineHeightForFont: [lt font]]);
       NSView *lst = part(@"c-long", @"tr-card-status");

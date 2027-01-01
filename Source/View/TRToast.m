@@ -5,6 +5,7 @@
 */
 
 #import "TRToast.h"
+#import "TRBoxView+Internal.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
@@ -136,7 +137,7 @@
   NSWindow *parent = [self window];
   if (parent == nil) return;
   if ([_relays count] == 0) [self tr_relayButtonsIn: _content];
-  [_content.node layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+  [_content tr_layoutInSize: TRSizeMake(NAN, NAN)];
   TRRect f = _content.node.layoutFrame;
   NSSize size = NSMakeSize(ceil(f.width), ceil(f.height));
   CGFloat m = 16;

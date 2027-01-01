@@ -4,6 +4,7 @@
    the tag's padding, the label truncates at the tail, and a tag with
    room keeps its natural width. Prints TAGNARROW OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -71,7 +72,7 @@ int main(void)
       NSView *tag = [TRLoader viewWithIdentifier: @"t" inView: b];
       NSTextField *label = (NSTextField *)[TRLoader viewWithIdentifier: @"tr-tag-text" inView: tag];
       Expect("a tag with room keeps its label's natural width",
-             fabs(NSWidth([label frame]) - [[label cell] cellSize].width) < 1.0);
+             fabs(NSWidth([label frame]) - [[label cell] cellSize].width) < 1.0 + TestPixel());
       printf(gFail ? "TAGNARROW FAIL\n" : "TAGNARROW OK\n");
     }
   return gFail ? 1 : 0;

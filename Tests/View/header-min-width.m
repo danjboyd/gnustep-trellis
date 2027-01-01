@@ -19,6 +19,7 @@
       goes on.
    TRSCALE in the environment sets GSScaleFactor. Prints HEADERMINWIDTH OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"
@@ -216,7 +217,7 @@ int main(void)
           CGFloat f = FieldW(w);
           BOOL add = Shown(w, @"add");
           fits &= Fits(bar);
-          range &= f >= 59.5 && f <= 230.5;
+          range &= f >= 59.5 - TestPixel() && f <= 230.5 + TestPixel();
           if (add && f < 229) shrunk = YES;
           if (!add && !menu) { menu = YES; Width(w, W + 1); order &= FieldW(w) < 61.5; }
           was[@(W)] = [NSString stringWithFormat: @"%d %.0f", add, f];
@@ -236,7 +237,7 @@ int main(void)
 
       BarWindow *plain = Window(@"width: 230px", nil);
       Width(plain, [plain.headerView naturalSize].width - 20);
-      Expect(@"C a field without a min-width keeps its width", fabs(FieldW(plain) - 230) < 1);
+      Expect(@"C a field without a min-width keeps its width", fabs(FieldW(plain) - 230) < 1 + TestPixel());
 
       BarWindow *both = Window(@"width: 230px; min-width: 60px",
                                @"<kind element=\"header-field\" name=\"search\">-tr-shrink-to: 130px</kind>");

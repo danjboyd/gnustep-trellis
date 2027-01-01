@@ -8,6 +8,7 @@
    the window resizes; it opens and closes animated from a card and ends
    shown or gone. Prints PANESHEET OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRPaneSheet.h"
@@ -168,7 +169,8 @@ int main(void)
       [sheet replaceContent: next forward: YES animated: NO];
       Turn(0.05);
       Expect("replaced in place: the new content where the old was", sheet.content == next && [next superview] == sheet
-             && [old superview] == nil && NSEqualRects([next frame], cf));
+             && [old superview] == nil && fabs(NSMinX([next frame]) - NSMinX(cf)) < 0.01 && fabs(NSMinY([next frame]) - NSMinY(cf)) < 0.01
+             && fabs(NSWidth([next frame]) - NSWidth(cf)) < 0.01 && fabs(NSHeight([next frame]) - NSHeight(cf)) < 0.01);
 
       [w setContentSize: NSMakeSize(1000, 600)];
       [root layoutTrellis];

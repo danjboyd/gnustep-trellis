@@ -176,9 +176,12 @@ int main(void)
              background hides (the default radio's light lower rim). */
           CGFloat gw = NSWidth(rr) - NSWidth(drawn), gh = NSHeight(rr) - NSHeight(drawn);
           BOOL placed = minX >= 0 && fabs(NSMidX(rr) - NSMidX(drawn)) <= 1.5 && fabs(NSMidY(rr) - NSMidY(drawn)) <= 1.5
-                     && gw >= 5 && gw <= 9 && gh >= 5 && gh <= 9;
-          BOOL accent = ring && AccentAt(rep, root, NSMakePoint(NSMinX(rr) + 1, NSMidY(rr)))
-                             && AccentAt(rep, root, NSMakePoint(NSMaxX(rr) - 1, NSMidY(rr)));
+                     && gw >= 5 - TestPixel() && gw <= 9 + TestPixel() && gh >= 5 - TestPixel() && gh <= 9 + TestPixel();
+          /* The picture has a dot per point: where a point isn't a whole
+             number of pixels, the 2px side may show in the dot beside. */
+          CGFloat px = TestPixel(), y = NSMidY(rr);
+          BOOL accent = ring && (AccentAt(rep, root, NSMakePoint(NSMinX(rr) + 1, y)) || AccentAt(rep, root, NSMakePoint(NSMinX(rr) + 1 - px, y)) || AccentAt(rep, root, NSMakePoint(NSMinX(rr) + 1 + px, y)))
+                             && (AccentAt(rep, root, NSMakePoint(NSMaxX(rr) - 1, y)) || AccentAt(rep, root, NSMakePoint(NSMaxX(rr) - 1 - px, y)) || AccentAt(rep, root, NSMakePoint(NSMaxX(rr) - 1 + px, y)));
           BOOL labelBare = !AccentAt(rep, root, NSMakePoint(NSMaxX(f) - 1, NSMidY(f)));
           printf("     %s: drawn %s, ring %s\n", [ident UTF8String], [NSStringFromRect(drawn) UTF8String], [NSStringFromRect(rr) UTF8String]);
           char what[200];

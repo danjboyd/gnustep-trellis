@@ -70,6 +70,7 @@ typedef struct {
   uint64_t _matchedMask;
   TRFloat _matchedWidth;          /* the container's width _matchedMask was worked out at; NAN: never */
   NSMutableSet *_states;          /* "(-tr-state: X)" conditions match these */
+  TRFloat _gridX, _gridY;         /* as a root, at a fractional pixelScale: where its origin is from a device pixel (points) */
   TRFloat _zoom;                  /* as a root: the scale "(min-scale:)" conditions see (0 = 1) */
 }
 /* The child with a context, looking from *at on (and around), where it
@@ -175,6 +176,7 @@ TR_EXTERN void TRNodeSetFillsAvailable(TRNode *node, BOOL fills);
    means the same content, also after a layout has cleared isDirty. */
 TR_EXTERN uint32_t TRNodeChangeCount(TRNode *root);
 TR_EXTERN BOOL TRNodeSubtreeUnchangedSinceStamp(TRNode *node, NSUInteger stamp);
+TRFloat TRSetLayoutGrid(TRFloat scale);          /* the grid before it, to set again */
 NSUInteger TRBeginLayoutStamp(void);          /* the stamp before it, for -End */
 void TREndLayoutStamp(NSUInteger outer);
 TRFloat TRComputeBaseline(TRNode *node);

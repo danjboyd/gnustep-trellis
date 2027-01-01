@@ -1615,8 +1615,12 @@ NSString *TRTextSelectionProblem(TRMarkupElement *e)
   NSString *s = e.attributes[@"text-selection"], *n = e.name;
   if ([s length] && ![@[ @"yes", @"no" ] containsObject: s]) return [NSString stringWithFormat: @"<%@ text-selection=\"%@\">: yes or no", n, s];
   BOOL yes = [s isEqualToString: @"yes"];
-  if (yes && ![@[ @"column", @"row", @"box" ] containsObject: n])
-    return [NSString stringWithFormat: @"<%@> can't have text-selection=\"yes\": put it on the <column>, <row> or <box> round the text", n];
+  if (yes && ![@[ @"column", @"row", @"box", @"virtual" ] containsObject: n])
+    return [NSString stringWithFormat: @"<%@> can't have text-selection=\"yes\": put it on the <column>, <row> or <box> round the text, or on a <virtual>", n];
+  if (yes && e.attributes[@"selection"])
+    return [NSString stringWithFormat: @"<%@>: text-selection= or selection=, not both: Select All and Shift with the arrows can't be for the text and for the rows", n];
+  if (yes && [e.attributes[@"axis"] isEqualToString: @"horizontal"])
+    return [NSString stringWithFormat: @"<%@ axis=\"horizontal\"> can't have text-selection=\"yes\"", n];
   if ([e.attributes[@"copy-action"] length] && !yes) return @"copy-action= needs text-selection=\"yes\" on the same element";
   return nil;
 }
@@ -1633,7 +1637,7 @@ NSString *TRTextSelectionWarning(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
   NSString *drag = a[@"drag-action"] ? @"drag-action" : a[@"draggable"] ? @"draggable"
-    : a[@"reorder-action"] && [e.name isEqualToString: @"each"] ? @"reorder-action" : nil;
+    : a[@"reorder-action"] && [@[ @"each", @"virtual" ] containsObject: e.name] ? @"reorder-action" : nil;
   if (drag == nil || !TRHasSelectableText(e)) return nil;
   for (TRMarkupElement *p = e; p != nil; p = p.parent)
     {

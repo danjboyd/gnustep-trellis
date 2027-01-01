@@ -9,7 +9,7 @@
 #import "TRTextSelection+Internal.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
-#import "TRVirtualBox.h"
+#import "TRVirtualBox+Internal.h"
 #import "TRTextArea.h"
 #import "TRListSelection+Internal.h"
 #import "TREditableLabel.h"
@@ -155,6 +155,44 @@ static void TRFollow(NSView *v, NSUInteger i)
   if (link) [(TRRichText *)v clickedOnLink: link atIndex: i];
 }
 
+/* ---- A row of a <virtual> ---- */
+
+/* An end of a selection in a list. Its row's view comes and goes, so it's
+   the item (by key, and where that is now), which of the row's texts, and
+   a place in that. It keeps the texts as they were last seen. */
+@interface TRSelectEnd : NSObject
+{
+@public
+  NSInteger index;         /* NSNotFound: to be looked up by its key */
+  id key;
+  NSUInteger nth, place;   /* NSNotFound: the row's last text, and its end */
+  NSArray<NSString *> *texts;
+  NSArray<NSNumber *> *beside;
+}
+@end
+@implementation TRSelectEnd
+@end
+static NSComparisonResult TREndsInOrder(TRSelectEnd *a, TRSelectEnd *b)
+{
+  if (a->index != b->index) return a->index < b->index ? NSOrderedAscending : NSOrderedDescending;
+  if (a->nth != b->nth) return a->nth < b->nth ? NSOrderedAscending : NSOrderedDescending;
+  return a->place == b->place ? NSOrderedSame : a->place < b->place ? NSOrderedAscending : NSOrderedDescending;
+}
+
+@interface TRSelectedItem ()
+{
+@public
+  id _key;
+  NSInteger _index;
+  BOOL _whole;
+  NSArray<NSString *> *_texts;
+  NSArray<NSNumber *> *_beside;    /* of each text: next to the one before it */
+}
+@end
+@implementation TRSelectedItem
+@synthesize key = _key, index = _index, whole = _whole, texts = _texts;
+@end
+
 /* ---- The selection ---- */
 
 @interface TRTextSelection ()
@@ -167,14 +205,23 @@ static void TRFollow(NSView *v, NSUInteger i)
   NSString *(^_css)(NSString *);
   __weak NSView *_from, *_to;   /* where it began, and the end that moves */
   NSUInteger _fromPlace, _toPlace;
+  BOOL _some;                        /* there are words in it, or may be */
+  TRVirtualBox *__weak _list;        /* _box, if it's one; its ends are these, */
+  TRSelectEnd *_first, *_last;       /* and _from and _to their labels while they're built */
   CGFloat _across;                   /* Up and Down keep to it, in the window */
   BOOL _keepsAcross;
+  NSUInteger _unread;                /* rows whose words weren't to be had */
   NSMapTable<NSView *, NSValue *> *_ranges;   /* worked out from those */
 }
 - (BOOL)begin:(NSEvent *)event in:(NSView *)view;
 - (void)takeOver:(NSEvent *)down now:(NSEvent *)event;
 - (BOOL)key:(NSEvent *)event;
 - (void)workOut;
+- (BOOL)began;
+- (void)inserted:(NSInteger)n at:(NSInteger)at;
+- (void)removed:(NSInteger)n at:(NSInteger)at;
+- (void)moved:(NSInteger)from to:(NSInteger)to;
+- (void)reloaded:(NSMapTable *)before;
 @end
 
 /* Main thread, as every box. */
@@ -186,23 +233,54 @@ static TRTextSelection *TRSelectionOf(NSView *box) { return gTRTextSelecting && 
 
 /* The labels of a box in document order; with their window rectangles
    looked up by who needs them. */
+static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out);
+static void TRAddLabelsFrom(NSView *s, NSMutableArray<NSView *> *out)
+{
+  if ([s isHidden] || [gLeftOut objectForKey: s] != nil || TRSelectionOf(s) != nil
+      || [s conformsToProtocol: @protocol(TRUnmanagedSubview)] || [s isKindOfClass: [TRVirtualBox class]]) return;
+  if ([s isKindOfClass: [NSTextField class]])
+    {
+      NSTextField *l = (NSTextField *)s;
+      if (![l isEditable] && ![l isSelectable] && ![l isBezeled] && ![l isKindOfClass: [TREditableLabel class]]
+          && !([l conformsToProtocol: @protocol(TRPressing)] && [l acceptsFirstResponder])
+          && [[l stringValue] length]) [out addObject: l];
+      return;
+    }
+  if (TRIsRich(s)) { if ([(TRRichText *)s isSelectable] && [[(TRRichText *)s string] length]) [out addObject: s]; return; }
+  if (![s isKindOfClass: [NSControl class]] && ![s isKindOfClass: [NSText class]]) TRAddLabels(s, out);
+}
 static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
 {
-  for (NSView *s in [v subviews])
+  for (NSView *s in [v subviews]) TRAddLabelsFrom(s, out);
+}
+static NSArray<NSView *> *TRLabelsOfRow(NSView *row)
+{
+  NSMutableArray *out = [NSMutableArray array];
+  if (row) TRAddLabelsFrom(row, out);
+  return out;
+}
+
+/* Is a text beside the one before it, rather than below? */
+static BOOL TRBeside(NSRect at, NSRect before)
+{
+  CGFloat shared = MIN(NSMaxY(at), NSMaxY(before)) - MAX(NSMinY(at), NSMinY(before));
+  return shared > MIN(NSHeight(at), NSHeight(before)) / 2;
+}
+
+/* What a row says. */
+static void TRReadRow(NSView *row, NSArray **texts, NSArray **beside)
+{
+  NSMutableArray *t = [NSMutableArray array], *b = [NSMutableArray array];
+  NSRect before = NSZeroRect;
+  for (NSView *l in TRLabelsOfRow(row))
     {
-      if ([s isHidden] || [gLeftOut objectForKey: s] != nil || TRSelectionOf(s) != nil
-          || [s conformsToProtocol: @protocol(TRUnmanagedSubview)] || [s isKindOfClass: [TRVirtualBox class]]) continue;
-      if ([s isKindOfClass: [NSTextField class]])
-        {
-          NSTextField *l = (NSTextField *)s;
-          if (![l isEditable] && ![l isSelectable] && ![l isBezeled] && ![l isKindOfClass: [TREditableLabel class]]
-              && !([l conformsToProtocol: @protocol(TRPressing)] && [l acceptsFirstResponder])
-              && [[l stringValue] length]) [out addObject: l];
-          continue;
-        }
-      if (TRIsRich(s)) { if ([(TRRichText *)s isSelectable] && [[(TRRichText *)s string] length]) [out addObject: s]; continue; }
-      if (![s isKindOfClass: [NSControl class]] && ![s isKindOfClass: [NSText class]]) TRAddLabels(s, out);
+      NSRect at = [l convertRect: [l bounds] toView: row];
+      [b addObject: @((BOOL)([t count] && TRBeside(at, before)))];
+      [t addObject: [TRWords(l) copy]];
+      before = at;
     }
+  *texts = t;
+  *beside = b;
 }
 
 /* What the person's key bindings make of a key. */
@@ -231,15 +309,84 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
 {
   NSMutableArray *out = [NSMutableArray array];
   NSView *box = _box;
-  if (box) TRAddLabels(box, out);
+  TRVirtualBox *list = _list;
+  if (list)
+    {
+      NSIndexSet *built = [list realizedIndexes];
+      for (NSUInteger i = [built firstIndex]; i != NSNotFound; i = [built indexGreaterThanIndex: i])
+        {
+          NSView *row = [list viewForItemAtIndex: (NSInteger)i];
+          if (row) TRAddLabelsFrom(row, out);
+        }
+    }
+  else if (box) TRAddLabels(box, out);
   return out;
+}
+
+- (BOOL)began { return _first != nil || _from != nil; }
+
+- (NSMapTable *)rangesInList:(NSArray<NSView *> *)labels
+{
+  NSMapTable *now = [NSMapTable weakToStrongObjectsMapTable];
+  TRVirtualBox *list = _list;
+  _from = _to = nil;
+  _some = NO;
+  NSInteger count = list.virtualLayout.itemCount;
+  BOOL keys = [list.dataSource respondsToSelector: @selector(virtualBox:keyForItemAtIndex:)];
+  for (TRSelectEnd *e in _first ? @[ _first, _last ] : @[])
+    {
+      if (e->index == NSNotFound) e->index = e->key ? [list indexOfItemWithKey: e->key] : NSNotFound;
+      if (e->index == NSNotFound || e->index >= count) { _first = _last = nil; return now; }
+      if (e->key == nil && keys) e->key = [list.dataSource virtualBox: list keyForItemAtIndex: e->index];
+      NSView *row = [list viewForItemAtIndex: e->index];
+      NSArray<NSView *> *in = TRLabelsOfRow(row);
+      if (row == nil) continue;
+      NSArray *texts = nil, *beside = nil;
+      TRReadRow(row, &texts, &beside);
+      e->texts = texts;
+      e->beside = beside;
+      if ([in count] == 0) continue;
+      NSUInteger nth = MIN(e->nth, [in count] - 1), place = e->nth == nth ? MIN(e->place, [e->texts[nth] length]) : [e->texts[nth] length];
+      if (e == _first) { _from = in[nth]; _fromPlace = place; }
+      else { _to = in[nth]; _toPlace = place; }
+    }
+  if (_first == nil) return now;
+  TRSelectEnd *a = _first, *b = _last;
+  if (TREndsInOrder(a, b) == NSOrderedDescending) { a = _last; b = _first; }
+  _some = TREndsInOrder(a, b) != NSOrderedSame;
+  NSInteger row = -1;
+  NSUInteger nth = 0;
+  for (NSView *l in labels)
+    {
+      NSInteger i = [list indexOfItemView: l];
+      nth = i == row ? nth + 1 : 0;
+      row = i;
+      NSRange r = [self rangeOf: nth length: [TRWords(l) length] in: i from: a to: b];
+      if (r.length) [now setObject: [NSValue valueWithRange: r] forKey: l];
+    }
+  return now;
+}
+
+/* How much of a row's nth text is between two ends, the first first. */
+- (NSRange)rangeOf:(NSUInteger)nth length:(NSUInteger)n in:(NSInteger)i from:(TRSelectEnd *)a to:(TRSelectEnd *)b
+{
+  if (i < a->index || i > b->index) return NSMakeRange(0, 0);
+  NSUInteger s = 0, e = n;
+  if (i == a->index) s = nth < a->nth ? n : nth == a->nth ? MIN(a->place, n) : 0;
+  if (i == b->index) e = nth > b->nth ? 0 : nth == b->nth ? MIN(b->place, n) : n;
+  return e > s ? NSMakeRange(s, e - s) : NSMakeRange(0, 0);
 }
 
 - (void)workOut
 {
+  NSArray<NSView *> *labels = [self labels];
+  [self show: _list ? [self rangesInList: labels] : [self rangesIn: labels] in: labels];
+}
+
+- (NSMapTable *)rangesIn:(NSArray<NSView *> *)labels
+{
   NSMapTable *now = [NSMapTable weakToStrongObjectsMapTable];
   NSView *from = _from, *to = _to;
-  NSArray<NSView *> *labels = [self labels];
   NSUInteger a = from ? [labels indexOfObjectIdenticalTo: from] : NSNotFound, b = to ? [labels indexOfObjectIdenticalTo: to] : NSNotFound;
   if (a == NSNotFound || b == NSNotFound) { _from = nil; _to = nil; }
   else
@@ -252,6 +399,12 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
           if (e > s) [now setObject: [NSValue valueWithRange: NSMakeRange(s, e - s)] forKey: labels[i]];
         }
     }
+  _some = [now count] > 0;
+  return now;
+}
+
+- (void)show:(NSMapTable *)now in:(NSArray<NSView *> *)labels
+{
   /* (By the labels: a weak table's keys can't be walked on GNUstep.) */
   for (NSView *l in labels)
     {
@@ -261,7 +414,7 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
   _ranges = [now count] ? now : nil;
   if (gActive == nil) gActive = [NSMutableArray array];
   [gActive removeObjectIdenticalTo: self];
-  if (_ranges) [gActive addObject: self];
+  if (_some) [gActive addObject: self];
   gTRTextSelections = [gActive count];
 }
 
@@ -269,7 +422,8 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
 {
   _from = nil;
   _to = nil;
-  if (_ranges) [self workOut];
+  _first = _last = nil;
+  if (_some) [self workOut];
 }
 
 /* A window has one. */
@@ -283,14 +437,189 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
 - (void)selectFrom:(NSView *)from place:(NSUInteger)start to:(NSView *)to place:(NSUInteger)end
 {
   _from = from; _fromPlace = start;
+  if (_list) _first = [self endAt: from place: start];
+  [self selectTo: to place: end];
+}
+
+/* Moves the end last set. */
+- (void)selectTo:(NSView *)to place:(NSUInteger)end
+{
   _to = to; _toPlace = end;
+  if (_list) _last = [self endAt: to place: end];
   _keepsAcross = NO;
   [self clearOthers];
   [self workOut];
 }
 
+- (TRSelectEnd *)endAt:(NSView *)label place:(NSUInteger)place
+{
+  TRVirtualBox *list = _list;
+  TRSelectEnd *e = [TRSelectEnd new];
+  e->index = [list indexOfItemView: label];
+  e->nth = e->index == NSNotFound ? 0 : [TRLabelsOfRow([list viewForItemAtIndex: e->index]) indexOfObjectIdenticalTo: label];
+  e->place = place;
+  return e;
+}
+
+/* ---- The list changes ---- */
+
+- (void)inserted:(NSInteger)n at:(NSInteger)at
+{
+  for (TRSelectEnd *e in _first ? @[ _first, _last ] : @[])
+    if (e->index != NSNotFound && e->index >= at) e->index += n;
+}
+
+/* To the nearest row that's still between the ends. */
+- (void)put:(TRSelectEnd *)e at:(NSInteger)i upper:(BOOL)upper
+{
+  e->index = i;
+  e->key = nil;
+  e->texts = nil;
+  e->nth = e->place = upper ? 0 : NSNotFound;
+}
+
+- (void)removed:(NSInteger)n at:(NSInteger)at
+{
+  if (_first == nil) return;
+  BOOL turned = TREndsInOrder(_first, _last) == NSOrderedDescending;
+  TRSelectEnd *a = turned ? _last : _first, *b = turned ? _first : _last;
+  if (a->index == NSNotFound || b->index == NSNotFound) return;
+  NSInteger end = at + n;
+  BOOL goneA = a->index >= at && a->index < end, goneB = b->index >= at && b->index < end;
+  if (goneA && goneB) { [self clear]; return; }
+  if (goneA) [self put: a at: at upper: YES]; else if (a->index >= end) a->index -= n;
+  if (goneB) [self put: b at: at - 1 upper: NO]; else if (b->index >= end) b->index -= n;
+}
+
+- (void)moved:(NSInteger)from to:(NSInteger)to
+{
+  for (TRSelectEnd *e in _first ? @[ _first, _last ] : @[])
+    {
+      if (e->index == NSNotFound) continue;
+      if (e->index == from) { e->index = to; continue; }
+      if (e->index > from) e->index--;
+      if (e->index >= to) e->index++;
+    }
+}
+
+/* before: where each key was. nil: what an index means now isn't known. */
+- (void)reloaded:(NSMapTable *)before
+{
+  TRVirtualBox *list = _list;
+  if (_first == nil) return;
+  if (_first->key == nil || _last->key == nil) { [self clear]; return; }
+  if (before == nil) { _first->index = _last->index = NSNotFound; return; }
+  BOOL turned = TREndsInOrder(_first, _last) == NSOrderedDescending;
+  TRSelectEnd *a = turned ? _last : _first, *b = turned ? _first : _last;
+  NSInteger atA = [list indexOfItemWithKey: a->key], atB = [list indexOfItemWithKey: b->key];
+  if (atA == NSNotFound || atB == NSNotFound)
+    {
+      NSNumber *wasA = [before objectForKey: a->key], *wasB = [before objectForKey: b->key];
+      id up = nil, down = nil;
+      NSInteger upAt = 0, downAt = 0;
+      if (wasA != nil && wasB != nil)
+        for (id k in before)
+          {
+            NSInteger was = [[before objectForKey: k] integerValue];
+            if (was < [wasA integerValue] || was > [wasB integerValue] || [list indexOfItemWithKey: k] == NSNotFound) continue;
+            if (up == nil || was < upAt) { up = k; upAt = was; }
+            if (down == nil || was > downAt) { down = k; downAt = was; }
+          }
+      if (up == nil) { [self clear]; return; }
+      if (atA == NSNotFound) { [self put: a at: atA = [list indexOfItemWithKey: up] upper: YES]; a->key = up; }
+      if (atB == NSNotFound) { [self put: b at: atB = [list indexOfItemWithKey: down] upper: NO]; b->key = down; }
+    }
+  a->index = atA;
+  b->index = atB;
+}
+
+/* ---- What's copied from a list ---- */
+
+- (NSArray<TRSelectedItem *> *)items
+{
+  TRVirtualBox *list = _list;
+  if (list == nil || _first == nil) return @[];
+  [self workOut];
+  if (!_some) return @[];
+  TRSelectEnd *a = _first, *b = _last;
+  if (TREndsInOrder(a, b) == NSOrderedDescending) { a = _last; b = _first; }
+  id<TRVirtualDataSource> ds = list.dataSource;
+  BOOL keys = [ds respondsToSelector: @selector(virtualBox:keyForItemAtIndex:)];
+  BOOL says = [ds respondsToSelector: @selector(virtualBox:selectableTextsOfItemAtIndex:)];
+  NSCharacterSet *shown = [[NSCharacterSet whitespaceAndNewlineCharacterSet] invertedSet];
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSInteger i = a->index; i <= b->index; i++)
+    @autoreleasepool
+      {
+        NSArray<NSString *> *texts = nil;
+        NSArray<NSNumber *> *beside = nil;
+        NSView *row = [list viewForItemAtIndex: i];
+        TRSelectEnd *end = i == a->index && a->texts ? a : i == b->index && b->texts ? b : nil;
+        if (row) TRReadRow(row, &texts, &beside);
+        else if (end) { texts = end->texts; beside = end->beside; }
+        else if (says) texts = [ds virtualBox: list selectableTextsOfItemAtIndex: i];
+        else if ((row = [list tr_spareViewForItem: i]) != nil) { TRReadRow(row, &texts, &beside); [list tr_spareViewRead: row]; }
+        TRSelectedItem *it = [TRSelectedItem new];
+        NSMutableArray *parts = [NSMutableArray array], *next = [NSMutableArray array];
+        it->_whole = YES;
+        for (NSUInteger nth = 0; nth < [texts count]; nth++)
+          {
+            NSString *t = texts[nth];
+            NSRange r = [self rangeOf: nth length: [t length] in: i from: a to: b];
+            NSRange letters = [t rangeOfCharacterFromSet: shown];
+            NSUInteger end = NSMaxRange([t rangeOfCharacterFromSet: shown options: NSBackwardsSearch]);
+            if (letters.length && (r.location > letters.location || NSMaxRange(r) < end)) it->_whole = NO;
+            if (r.length == 0) continue;
+            [next addObject: @((BOOL)(nth < [beside count] && [beside[nth] boolValue]))];
+            [parts addObject: [t substringWithRange: r]];
+          }
+        /* A row at an end is in it when something of it is. */
+        if ([parts count] == 0 && [texts count] && (i == a->index || i == b->index)) continue;
+        it->_index = i;
+        it->_key = keys ? [ds virtualBox: list keyForItemAtIndex: i] : nil;
+        it->_texts = parts;
+        it->_beside = next;
+        if (texts == nil) _unread++;
+        [out addObject: it];
+      }
+  return out;
+}
+
+- (NSString *)stringOfList
+{
+  NSMutableString *out = [NSMutableString string];
+  _unread = 0;
+  for (TRSelectedItem *it in [self items])
+    for (NSUInteger i = 0; i < [it->_texts count]; i++)
+      {
+        if ([out length]) [out appendString: i > 0 && [it->_beside[i] boolValue] ? @" " : @"\n"];
+        [out appendString: it->_texts[i]];
+      }
+  static BOOL told;
+  if (_unread > 0 && !told)
+    {
+      told = YES;
+      NSLog(@"Trellis: text-selection= on a <virtual>: %lu selected rows aren't built, and were left out of what's copied. "
+            @"Give the data source -virtualBox:selectableTextsOfItemAtIndex:", (unsigned long)_unread);
+    }
+  return out;
+}
+
 - (void)selectAll
 {
+  TRVirtualBox *list = _list;
+  if (list)
+    {
+      NSInteger n = list.virtualLayout.itemCount;
+      if (n == 0) return;
+      _first = [TRSelectEnd new];
+      _last = [TRSelectEnd new];
+      [self put: _last at: n - 1 upper: NO];
+      _keepsAcross = NO;
+      [self clearOthers];
+      [self workOut];
+      return;
+    }
   NSArray<NSView *> *labels = [self labels];
   NSView *last = [labels lastObject];
   if (last) [self selectFrom: labels[0] place: 0 to: last place: [TRWords(last) length]];
@@ -298,6 +627,7 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
 
 - (NSString *)string
 {
+  if (_list) return [self stringOfList];
   if (_from == nil) return @"";
   [self workOut];
   NSMutableString *out = [NSMutableString string];
@@ -308,10 +638,7 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
       if (r == nil) continue;
       NSRect at = [l convertRect: [l bounds] toView: nil];
       if ([out length])
-        {
-          CGFloat shared = MIN(NSMaxY(at), NSMaxY(before)) - MAX(NSMinY(at), NSMinY(before));
-          [out appendString: shared > MIN(NSHeight(at), NSHeight(before)) / 2 ? @" " : @"\n"];
-        }
+        [out appendString: TRBeside(at, before) ? @" " : @"\n"];
       [out appendString: [TRWords(l) substringWithRange: [r rangeValue]]];
       before = at;
     }
@@ -338,16 +665,17 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
 - (void)moveTo:(NSPoint)p
 {
   NSView *l = [self labelAt: p];
-  if (l == nil || _from == nil) return;
+  if (l == nil || ![self began]) return;
   NSUInteger place = TRPlaceAt(l, p);
-  if (l == _to && place == _toPlace) return;
-  [self selectFrom: _from place: _fromPlace to: l place: place];
+  /* (In a list the same view may be another row's by now.) */
+  if (l == _to && place == _toPlace && _list == nil) return;
+  [self selectTo: l place: place];
 }
 
 /* Past the edge of what the box scrolls in, or near it. */
 - (BOOL)scroll:(NSPoint)p
 {
-  NSScrollView *sv = [_box enclosingScrollView];
+  NSScrollView *sv = _list ?: [_box enclosingScrollView];
   if (sv == nil) return NO;
   NSRect r = [[sv contentView] convertRect: [[sv contentView] bounds] toView: nil];
   CGFloat edge = MIN(TRSelectEdge, NSHeight(r) / 4), by = 0;
@@ -386,7 +714,7 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
   if (link == NSNotFound)
     {
       [self takeKeys];
-      if (([event modifierFlags] & NSShiftKeyMask) && _from != nil)
+      if (([event modifierFlags] & NSShiftKeyMask) && [self began])
         {
           [self moveTo: start];
           selecting = YES;
@@ -442,7 +770,7 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
       if (!selecting && e != nil && hypot(p.x - start.x, p.y - start.y) >= TRSelectThreshold)
         {
           selecting = YES;
-          if (link || _from == nil)
+          if (link || ![self began])
             {
               if ([label window] != window) return NO;
               [self takeKeys];
@@ -487,12 +815,36 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
                @"moveToEndOfDocument": @"+a", @"moveToBeginningOfDocument": @"-a" };
   NSString *name = NSStringFromSelector(what), *tail = @"AndModifySelection:";
   NSString *m = [name hasSuffix: tail] ? moves[[name substringToIndex: [name length] - [tail length]]] : nil;
-  NSArray<NSView *> *labels = [self labels];
-  NSView *l = _to, *from = _from;
-  NSUInteger i = l ? [labels indexOfObjectIdenticalTo: l] : NSNotFound;
-  if (m == nil || i == NSNotFound || from == nil) return NO;
+  if (m == nil || ![self began]) return NO;
   BOOL on = [m hasPrefix: @"+"];
   unichar by = [m characterAtIndex: 1];
+  TRVirtualBox *list = _list;
+  if (list && by == 'a')
+    {
+      _last = [TRSelectEnd new];
+      NSInteger to = on ? list.virtualLayout.itemCount - 1 : 0;
+      [self put: _last at: to upper: !on];
+      _keepsAcross = NO;
+      [self workOut];
+      [list scrollToItemAtIndex: to position: on ? TRVirtualScrollPositionBottom : TRVirtualScrollPositionTop];
+      return YES;
+    }
+  if (list)
+    {
+      /* The row the end is in and the one it may go to have to be built. */
+      for (NSInteger k = 0; k < 2; k++)
+        {
+          NSInteger row = _last->index + (on ? k : -k);
+          if (row < 0 || row >= list.virtualLayout.itemCount || [list viewForItemAtIndex: row]) continue;
+          [list scrollToItemAtIndex: row position: TRVirtualScrollPositionNearest];
+          [list updateVirtualContent];
+        }
+      [self workOut];
+    }
+  NSArray<NSView *> *labels = [self labels];
+  NSView *l = _to;
+  NSUInteger i = l ? [labels indexOfObjectIdenticalTo: l] : NSNotFound;
+  if (i == NSNotFound) return NO;
   NSString *s = TRWords(l);
   NSUInteger n = [s length], place = MIN(_toPlace, n);
   if (by == 'l')
@@ -512,7 +864,7 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
               p.y = NSMidY(line);
             }
         }
-      [self selectFrom: from place: _fromPlace to: to ?: l place: to ? TRPlaceAt(to, p) : on ? n : 0];
+      [self selectTo: to ?: l place: to ? TRPlaceAt(to, p) : on ? n : 0];
       _keepsAcross = YES;
       _across = x;
     }
@@ -535,7 +887,7 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
           place = on ? NSMaxRange(c) : c.location;
         }
       else place = [self wordFrom: place in: l on: on];
-      [self selectFrom: from place: _fromPlace to: l place: place];
+      [self selectTo: l place: place];
     }
   NSView *now = _to;
   [now scrollRectToVisible: NSInsetRect(TRCaret(now, _toPlace), -2, 0)];
@@ -553,7 +905,7 @@ static void TRAddLabels(NSView *v, NSMutableArray<NSView *> *out)
 - (BOOL)key:(NSEvent *)event
 {
   NSString *cs = [event charactersIgnoringModifiers];
-  if (_from == nil || !([event modifierFlags] & NSShiftKeyMask) || [cs length] != 1) return NO;
+  if (![self began] || !([event modifierFlags] & NSShiftKeyMask) || [cs length] != 1) return NO;
   unichar c = [cs characterAtIndex: 0];
   if (c < 0xF700 || c > 0xF8FF) return NO;
   TRSelectKeys *k = [TRSelectKeys new];
@@ -623,8 +975,18 @@ void TRTextSelectionRefresh(NSView *box)
   /* One whose box has gone. */
   for (TRTextSelection *old in [gActive copy]) if (old->_box == nil) [old clear];
   TRTextSelection *s = TRSelectionOf(box);
-  if (s && s->_ranges) [s workOut];
+  if (s && s->_some) [s workOut];
+  /* A row of a list. */
+  if (s == nil)
+    for (TRTextSelection *l in [gActive copy])
+      if (l->_list != nil && [box superview] == [l->_list documentView]) [l workOut];
 }
+
+void TRTextSelectionInserted(TRVirtualBox *list, NSInteger at, NSInteger n) { [TRSelectionOf(list) inserted: n at: at]; }
+void TRTextSelectionRemoved(TRVirtualBox *list, NSInteger at, NSInteger n) { [TRSelectionOf(list) removed: n at: at]; }
+void TRTextSelectionMoved(TRVirtualBox *list, NSInteger from, NSInteger to) { [TRSelectionOf(list) moved: from to: to]; }
+void TRTextSelectionReloaded(TRVirtualBox *list, NSMapTable *before) { [TRSelectionOf(list) reloaded: before]; }
+
 
 static NSColor *TRSelectColour(TRTextSelection *s, NSString *token, NSColor *theme)
 {
@@ -682,7 +1044,7 @@ BOOL TRTextSelectionHasKeys(NSView *box)
 BOOL TRTextSelectionCanCopy(NSView *box)
 {
   TRTextSelection *s = TRSelectionOf(box);
-  return s != nil && s->_ranges != nil && [[box window] firstResponder] == box;
+  return s != nil && s->_some && [[box window] firstResponder] == box;
 }
 BOOL TRTextSelectionCanSelectAll(NSView *box)
 {
@@ -716,6 +1078,7 @@ void TRTextSelectionSet(NSView *box, SEL action, id target, NSString *(^css)(NSS
   if (gSelections == nil) gSelections = [NSMapTable weakToStrongObjectsMapTable];
   TRTextSelection *s = [TRTextSelection new];
   s->_box = box;
+  if ([box isKindOfClass: [TRVirtualBox class]]) s->_list = (TRVirtualBox *)box;
   s->_action = action;
   s->_target = target;
   s->_chain = target == nil;
@@ -735,8 +1098,15 @@ void TRTextSelectionLeaveOut(NSView *view)
 
 #else   /* Not on macOS yet: the attributes load and do nothing. */
 
+@implementation TRSelectedItem
+- (id)key { return nil; }
+- (NSInteger)index { return 0; }
+- (BOOL)isWhole { return NO; }
+- (NSArray *)texts { return @[]; }
+@end
 @implementation TRTextSelection
 - (NSString *)string { return @""; }
+- (NSArray *)items { return @[]; }
 - (void)selectAll {}
 - (void)clear {}
 @end
@@ -749,6 +1119,10 @@ BOOL TRTextSelectionPress(NSView *view, NSEvent *event) { (void)view; (void)even
 BOOL TRTextSelectionTakesOver(NSView *row, NSEvent *event) { (void)row; (void)event; return NO; }
 BOOL TRTextSelectionKey(NSView *box, NSEvent *event) { (void)box; (void)event; return NO; }
 void TRTextSelectionRefresh(NSView *box) { (void)box; }
+void TRTextSelectionInserted(TRVirtualBox *list, NSInteger at, NSInteger n) { (void)list; (void)at; (void)n; }
+void TRTextSelectionRemoved(TRVirtualBox *list, NSInteger at, NSInteger n) { (void)list; (void)at; (void)n; }
+void TRTextSelectionMoved(TRVirtualBox *list, NSInteger from, NSInteger to) { (void)list; (void)from; (void)to; }
+void TRTextSelectionReloaded(TRVirtualBox *list, NSMapTable *before) { (void)list; (void)before; }
 void TRTextSelectionDraw(NSView *label, NSAttributedString *shown, NSRect rect, BOOL screenFonts) { (void)label; (void)shown; (void)rect; (void)screenFonts; }
 BOOL TRTextSelectionHasKeys(NSView *box) { (void)box; return NO; }
 BOOL TRTextSelectionCanCopy(NSView *box) { (void)box; return NO; }

@@ -41,6 +41,11 @@ TR_ASSUME_NONNULL_BEGIN
    aren't built too, so it has to agree with a row that
    -virtualBox:configureView:atIndex: disables. */
 - (BOOL)virtualBox:(TRVirtualBox *)box canSelectItemAtIndex:(NSInteger)index;
+/* With text-selection="yes" (since 0.24), for Copy: what an item's
+   <label>s, <text>s and <rich-text>s say, in order, but not those left out
+   with text-selection="no". Asked only for selected rows that aren't
+   built; without it those are missing from what's copied. */
+- (nullable NSArray<NSString *> *)virtualBox:(TRVirtualBox *)box selectableTextsOfItemAtIndex:(NSInteger)index;
 @end
 
 typedef NS_ENUM(NSInteger, TRVirtualScrollPosition) {

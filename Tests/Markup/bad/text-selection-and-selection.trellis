@@ -1,0 +1,2 @@
+<!-- expect: text-selection= or selection=, not both -->
+<column><virtual items="people" key="id" template="p" text-selection="yes" selection="single"><template id="p"><list-row title="One"/></template></virtual></column>

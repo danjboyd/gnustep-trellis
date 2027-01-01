@@ -1,0 +1,2 @@
+<!-- expect: <virtual reorder-action=>: a press on its text drags it -->
+<column><virtual items="people" key="id" template="p" text-selection="yes" reorder-action="moved:"><template id="p"><label bind="name"/></template></virtual></column>

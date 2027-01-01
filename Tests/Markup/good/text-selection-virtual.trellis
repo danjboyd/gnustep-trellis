@@ -1,0 +1,1 @@
+<column><virtual items="people" key="id" template="p" text-selection="yes" copy-action="copied:" style="flex: 1"><template id="p"><row action="open:" a11y-label="Open"><label bind="name"/></row></template></virtual></column>

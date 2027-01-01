@@ -87,7 +87,7 @@ static BOOL Load(NSString *list, id context)
   [gRoot layoutTrellis];
   return YES;
 }
-static NSString *const kRow = @"<template id=\"m\"><row%@><label id=\"who\" no-outlet=\"yes\" text-selection=\"no\" style=\"width: 50px\"/><label id=\"says\" no-outlet=\"yes\"/></row></template>";
+static NSString *const kRow = @"<template id=\"m\"><row%@><label id=\"who\" no-outlet=\"yes\" text-selection=\"no\" style=\"width: 50px\"/><label id=\"says\" no-outlet=\"yes\" wraps=\"yes\" style=\"flex: 1\"/></row></template>";
 
 static BOOL Show(int count, NSString *row, NSString *more)
 {
@@ -272,6 +272,21 @@ static void Changing(void)
   NSString *was = Sel().string;
   Is("from one row to another", was, @"1 here\nMessage 2 here\nMessage 3 here\nMessage");
   Expect("the list has the keyboard, and is no Tab stop", [gWin firstResponder] == list && ![list canBecomeKeyView]);
+
+  /* Long enough for several lines: the rows below move down. */
+  NSString *more = @"and a good deal more, enough of it that the words go on over the end of the line and the row gets taller";
+  CGFloat y = NSMinY([[list viewForItemAtIndex: 4] frame]);
+  NSMutableIndexSet *grown = [NSMutableIndexSet indexSetWithIndex: 1];
+  [grown addIndex: 3];
+  [grown addIndex: 4];
+  for (NSNumber *k in @[ @1, @3, @4 ]) gFeed.edited[k] = [NSString stringWithFormat: @"Message %@ here %@", k, more];
+  [list reloadItemsAtIndexes: grown];
+  Expect("the ends' rows and one between grow: the rows are taller", NSMinY([[list viewForItemAtIndex: 4] frame]) > y + 10);
+  Is("...the ends stay where they were, the one between is in it whole", Sel().string,
+     [NSString stringWithFormat: @"1 here %@\nMessage 2 here\nMessage 3 here %@\nMessage", more, more]);
+  [gFeed.edited removeAllObjects];
+  [list reloadItemsAtIndexes: grown];
+  Is("...and back", Sel().string, was);
 
   for (int i = 0; i < 30; i++) [gFeed.ids insertObject: @(1000 + i) atIndex: 0];
   [list reloadData];

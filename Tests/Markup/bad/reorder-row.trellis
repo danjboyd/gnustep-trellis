@@ -1,2 +1,2 @@
-<!-- expect: for <each>, <virtual> and <outline> -->
+<!-- expect: for <each>, <virtual>, <table> and <outline> -->
 <column><row reorder-action="moved:"><label>x</label></row></column>

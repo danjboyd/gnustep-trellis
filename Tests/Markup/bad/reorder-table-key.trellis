@@ -1,0 +1,2 @@
+<!-- expect: give the <table> key= -->
+<column><table items="rows" reorder-action="moved:"><table-column id="name" bind="name"/></table></column>

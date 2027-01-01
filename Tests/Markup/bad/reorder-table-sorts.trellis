@@ -1,0 +1,2 @@
+<!-- expect: not both: a sorted row has no place of its own -->
+<column><table items="rows" key="id" reorder-action="moved:"><table-column id="name" sort-key="name"/></table></column>

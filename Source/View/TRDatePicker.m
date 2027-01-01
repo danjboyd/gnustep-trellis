@@ -7,6 +7,8 @@
 #import "TRRoles.h"
 #import "TRValueControls.h"
 #import "TRMarkup+Internal.h"
+#import "TRPopover.h"
+#import "TRIcon.h"
 
 static NSCalendar *TRGregorian(NSTimeZone *zone)
 {
@@ -23,8 +25,10 @@ static NSCalendar *TRGregorian(NSTimeZone *zone)
 @dynamic dateValue, minDate, maxDate, locale, timeZone, enabled, target, action;
 @end
 
-NSView<TRDatePicking> *TRDatePickerMake(BOOL date, BOOL time)
+/* The calendar waits for a run on macOS: a field until then. */
+NSView<TRDatePicking> *TRDatePickerMake(BOOL date, BOOL time, TRDateCalendar calendar)
 {
+  (void)calendar;
   TRNativeDatePicker *p = [[TRNativeDatePicker alloc] initWithFrame: NSMakeRect(0, 0, 100, 24)];
   [p setDatePickerStyle: NSDatePickerStyleTextFieldAndStepper];
   [p setDatePickerElements: (date ? NSDatePickerElementFlagYearMonthDay : 0) | (time ? NSDatePickerElementFlagHourMinute : 0)];
@@ -71,8 +75,371 @@ static NSString *TRText(NSString *key)
   return NSLocalizedStringFromTableInBundle(key, @"Trellis", b, @"A part of a date") ?: key;
 }
 
+/* A box with one label or icon in it, in this look and no other. */
+static void TRLook(TRBoxView *box, NSView *inside, NSString *css, NSString *color)
+{
+  box.node.style = [TRStyle new];   /* instead of the old look, not on top of it */
+  [box setStyleDeclarations: css];
+  NSColor *c = TRColorFromCSS(color);
+  if (c == nil) return;
+  if ([inside isKindOfClass: [TRIconImageView class]]) [(TRIconImageView *)inside setIconColor: c];
+  else if (![c isEqual: [(NSTextField *)inside textColor]]) [(NSTextField *)inside setTextColor: c];
+}
+
+static NSTextField *TRPlainLabel(NSString *text)
+{
+  NSTextField *l = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
+  [l setEditable: NO];
+  [l setSelectable: NO];
+  [l setBezeled: NO];
+  [l setBordered: NO];
+  [l setDrawsBackground: NO];
+  [l setStringValue: text];
+  return l;
+}
+
+static TRBoxView *TRIconBox(NSString *icon, NSString *name)
+{
+  TRIconImageView *i = [[TRIconImageView alloc] initWithFrame: NSMakeRect(0, 0, 14, 14)];
+  i.iconName = icon;
+  TRBoxView *b = [TRBoxView boxWithStyle: @""];
+  [b addSubview: i style: @"width: 14px; height: 14px; flex-shrink: 0"];
+  b.tr_accessibilityLabel = name;
+  b.tr_accessibilityRole = @"button";
+  return b;
+}
+
+/* ---- A month to pick a day from ---- */
+
+/* A day as the number 20260806; 0 for none. */
+typedef NSInteger TRDay;
+static TRDay TRDayOf(NSInteger y, NSInteger m, NSInteger d) { return y * 10000 + m * 100 + d; }
+static TRDay TRDayFrom(NSDate *date, NSTimeZone *zone)
+{
+  if (date == nil) return 0;
+  NSDateComponents *c = [TRGregorian(zone) components: NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay fromDate: date];
+  return TRDayOf([c year], [c month], [c day]);
+}
+/* 0 for Sunday. */
+static NSInteger TRWeekday(TRDay k)
+{
+  static const int t[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };
+  NSInteger y = k / 10000, m = k / 100 % 100, d = k % 100;
+  if (m < 3) y--;
+  return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7;
+}
+static TRDay TRMonthsOn(TRDay k, NSInteger by)
+{
+  NSInteger n = (k / 10000) * 12 + k / 100 % 100 - 1 + by;
+  if (n < 12 || n >= 120000) return k;   /* the years 1 to 9999 */
+  NSInteger y = n / 12, m = n % 12 + 1;
+  return TRDayOf(y, m, MIN(k % 100, TRDaysIn(m, y)));
+}
+static TRDay TRDaysOn(TRDay k, NSInteger by)
+{
+  NSInteger d = k % 100 + by, days = TRDaysIn(k / 100 % 100, k / 10000);
+  TRDay first = k - k % 100 + 1, to = TRMonthsOn(first, d < 1 ? -1 : (d > days ? 1 : 0));
+  if (d >= 1 && d <= days) return first + d - 1;
+  if (to == first) return k;
+  return d > days ? to + d - days - 1 : to + TRDaysIn(to / 100 % 100, to / 10000) + d - 1;
+}
+
+/* The date with another day, its time of day kept, and in the range. */
+static NSDate *TRDateOn(TRDay k, NSDate *date, NSTimeZone *zone, NSDate *lo, NSDate *hi)
+{
+  NSCalendar *cal = TRGregorian(zone);
+  NSDateComponents *c = [cal components: NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond fromDate: date];
+  [c setYear: k / 10000];
+  [c setMonth: k / 100 % 100];
+  [c setDay: k % 100];
+  NSDate *d = [cal dateFromComponents: c] ?: date;
+  if (lo && [d compare: lo] == NSOrderedAscending) d = lo;
+  if (hi && [d compare: hi] == NSOrderedDescending) d = hi;
+  return d;
+}
+
+/* One view for the keyboard and the mouse; the arrows move a mark of their
+   own, and only a pick says anything. */
+@interface TRMonthView : TRBoxView
+- (instancetype)initWithLocale:(NSLocale *)locale zone:(NSTimeZone *)zone;
+@property (nonatomic) TRDay picked, lowest, highest;
+@property (nonatomic, getter=isEnabled) BOOL enabled;
+@property (nonatomic, copy) void (^onPick)(TRDay day);
+/* The least it needs, for a pop-over. */
+@property (nonatomic, readonly) CGFloat leastWidth;
+@end
+
+@implementation TRMonthView
+{
+  TRDay _mark, _first;              /* the keyboard's day; the shown month's first */
+  NSInteger _weekStart;             /* 0 for Sunday */
+  NSDateFormatter *_title, *_full;
+  NSNumberFormatter *_number;
+  NSTimeZone *_zone;
+  NSTextField *_heading;
+  TRBoxView *_before, *_after;
+  NSArray<TRBoxView *> *_cells;     /* 42, a week after another */
+  NSArray<NSTextField *> *_labels;
+  NSMutableArray<NSString *> *_looks;
+  TRDay _days[42];
+  CGFloat _cellWidth;
+}
+
+- (NSDateFormatter *)tr_formatter:(NSString *)template or:(NSString *)plain locale:(NSLocale *)locale
+{
+  NSDateFormatter *f = [NSDateFormatter new];
+  [f setLocale: locale];
+  [f setCalendar: TRGregorian(_zone)];
+  [f setTimeZone: _zone ?: [NSTimeZone localTimeZone]];
+  NSString *s = [NSDateFormatter dateFormatFromTemplate: template options: 0 locale: locale];
+  [f setDateFormat: [s length] ? s : plain];
+  return f;
+}
+
+- (instancetype)initWithLocale:(NSLocale *)wanted zone:(NSTimeZone *)zone
+{
+  if ((self = [super initWithStyle: @"flex-direction: column; gap: 2px"]) == nil) return nil;
+  NSLocale *locale = wanted ?: [NSLocale currentLocale];
+  _zone = zone;
+  _enabled = YES;
+  /* gnustep-base gives the current locale's, whatever the calendar's is set
+     to (docs/known-issues.md). */
+  NSCalendar *cal = wanted ? TRGregorian(zone) : [NSCalendar currentCalendar];
+  if (wanted) [cal setLocale: wanted];
+  _weekStart = (NSInteger)([cal firstWeekday] + 6) % 7;
+  _title = [self tr_formatter: @"yMMMM" or: @"MMMM y" locale: locale];
+  _full = [self tr_formatter: @"yMMMMEEEEd" or: @"EEEE d MMMM y" locale: locale];
+  _number = [NSNumberFormatter new];
+  [_number setLocale: locale];
+  _looks = [NSMutableArray array];
+
+  _heading = TRPlainLabel(@"");
+  _before = TRIconBox(@"chevron-left", TRText(@"Previous month"));
+  _after = TRIconBox(@"chevron-right", TRText(@"Next month"));
+  TRBoxView *head = [TRBoxView boxWithStyle: @"flex-direction: row; align-items: center; margin-bottom: 4px"];
+  TRBoxView *mid = [TRBoxView boxWithStyle: @"flex-direction: row; justify-content: center"];
+  [mid addSubview: _heading style: @""];
+  [head addSubview: _before style: @"flex-shrink: 0"];
+  [head addSubview: mid style: @"flex: 1 1 0; min-width: 0"];
+  [head addSubview: _after style: @"flex-shrink: 0"];
+  [self addSubview: head style: @""];
+
+  NSArray *names = [_title shortStandaloneWeekdaySymbols];
+  if ([names count] != 7) names = [_title shortWeekdaySymbols];
+  _cellWidth = 30;
+  NSMutableArray *heads = [NSMutableArray array];
+  for (NSInteger i = 0; i < 7 && [names count] == 7; i++)
+    {
+      NSTextField *l = TRPlainLabel(names[(NSUInteger)((i + _weekStart) % 7)]);
+      [heads addObject: l];
+      _cellWidth = MAX(_cellWidth, ceil([[l cell] cellSize].width) + 10);
+    }
+  TRBoxView *row = [TRBoxView boxWithStyle: @"flex-direction: row"];
+  for (NSTextField *l in heads)
+    {
+      TRBoxView *b = [TRBoxView boxWithStyle: @""];
+      [b addSubview: l style: @""];
+      TRLook(b, l, [self tr_cell: @""], @"GrayText");
+      [row addSubview: b style: @"flex: 1 0 0"];
+    }
+  if ([heads count]) [self addSubview: row style: @""];
+
+  NSMutableArray *cells = [NSMutableArray array], *labels = [NSMutableArray array];
+  for (int w = 0; w < 6; w++)
+    {
+      row = [TRBoxView boxWithStyle: @"flex-direction: row"];
+      for (int i = 0; i < 7; i++)
+        {
+          NSTextField *l = TRPlainLabel(@"");
+          TRBoxView *b = [TRBoxView boxWithStyle: @""];
+          [b addSubview: l style: @""];
+          [row addSubview: b style: @"flex: 1 0 0"];
+          [cells addObject: b];
+          [labels addObject: l];
+          [_looks addObject: @"none yet"];
+        }
+      [self addSubview: row style: @""];
+    }
+  _cells = cells;
+  _labels = labels;
+  return self;
+}
+
+- (CGFloat)leastWidth { return _cellWidth * 7; }
+
+- (NSString *)tr_cell:(NSString *)more
+{
+  return [NSString stringWithFormat: @"%@; flex: 1 0 0; min-width: %gpx; justify-content: center; border: 2px solid transparent; %@",
+          TRResolvedKindCSS(@"date-picker", @"part") ?: @"", _cellWidth, more];
+}
+
+- (TRDay)tr_within:(TRDay)k
+{
+  if (_lowest && k < _lowest) k = _lowest;
+  if (_highest && k > _highest) k = _highest;
+  return k;
+}
+
+- (void)setPicked:(TRDay)k
+{
+  if (k == _picked) return;
+  _picked = k;
+  _mark = [self tr_within: k];
+  [self tr_show];
+}
+- (void)setLowest:(TRDay)k { _lowest = k; _mark = [self tr_within: _mark]; [self tr_show]; }
+- (void)setHighest:(TRDay)k { _highest = k; _mark = [self tr_within: _mark]; [self tr_show]; }
+- (void)setEnabled:(BOOL)on
+{
+  if (on == _enabled) return;
+  _enabled = on;
+  if (!on && [[self window] firstResponder] == self) [[self window] makeFirstResponder: nil];
+  [self tr_show];
+}
+/* Which way it runs is known only now. */
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  [self tr_show];
+}
+
+/* The month before or after, if it has a day to pick. */
+- (BOOL)tr_has:(NSInteger)by
+{
+  TRDay to = TRMonthsOn(_first, by);
+  if (!_enabled || to == _first) return NO;
+  return by < 0 ? !_lowest || TRMonthsOn(to, 1) > _lowest : !_highest || to <= _highest;
+}
+
+- (void)tr_show
+{
+  if (_mark == 0) return;
+  BOOL focused = [[self window] firstResponder] == self && _enabled;
+  TRDay first = _mark - _mark % 100 + 1, today = TRDayFrom([NSDate date], _zone);
+  NSDate *noon = [NSDate dateWithTimeIntervalSinceReferenceDate: 43200];
+  if (first != _first)
+    {
+      _first = first;
+      [_heading setStringValue: [_title stringFromDate: TRDateOn(first, noon, _zone, nil, nil)] ?: @""];
+      [(TRBoxView *)[_heading superview] invalidateSubview: _heading];
+    }
+  NSString *field = TRCSSValue(TRResolvedKindCSS(@"date-picker", @"default"), @"color") ?: @"CanvasText";
+  NSString *active = TRResolvedKindCSS(@"date-picker", @"part-active") ?: @"";
+  for (int i = 0; i < 2; i++)
+    {
+      TRBoxView *b = i ? _after : _before;
+      TRIconImageView *icon = (TRIconImageView *)[[b subviews] firstObject];
+      BOOL rtl = [self tr_isRightToLeft];
+      if (icon.mirrored != rtl) icon.mirrored = rtl;
+      TRLook(b, icon, [(TRResolvedKindCSS(@"date-picker", @"part") ?: @"") stringByAppendingString: @"; flex-shrink: 0; padding: 4px 8px"],
+             [self tr_has: i ? 1 : -1] ? field : @"GrayText");
+    }
+  NSInteger lead = (TRWeekday(first) - _weekStart + 7) % 7, count = TRDaysIn(first / 100 % 100, first / 10000);
+  for (NSInteger i = 0; i < 42; i++)
+    {
+      TRBoxView *b = _cells[(NSUInteger)i];
+      NSTextField *l = _labels[(NSUInteger)i];
+      TRDay k = i >= lead && i < lead + count ? first + i - lead : 0;
+      BOOL can = k && _enabled && [self tr_within: k] == k, on = k && k == _picked;
+      if (k != _days[i] || [_looks[(NSUInteger)i] isEqualToString: @"none yet"])
+        {
+          _days[i] = k;
+          [l setStringValue: k ? ([_number stringFromNumber: @(k % 100)] ?: @"") : @""];
+          [b invalidateSubview: l];
+        }
+      NSString *edge = focused && k && k == _mark ? (on ? @"CanvasText" : @"AccentColor") : (k && k == today ? @"var(--tr-border)" : nil);
+      NSString *css = [self tr_cell: [NSString stringWithFormat: @"%@%@", on && _enabled ? [active stringByAppendingString: @"; "] : @"",
+                                      edge ? [NSString stringWithFormat: @"border-color: %@", edge] : @""]];
+      NSString *color = on && _enabled ? (TRCSSValue(active, @"color") ?: @"AccentColorText") : (can ? field : @"GrayText");
+      NSString *look = [NSString stringWithFormat: @"%@|%@", css, color];
+      if (![look isEqualToString: _looks[(NSUInteger)i]])
+        {
+          _looks[(NSUInteger)i] = look;
+          TRLook(b, l, css, color);
+        }
+      if (k == 0) { b.tr_accessibilityLabel = nil; b.tr_accessibilityRole = TRAccessibilityRoleNone; continue; }
+      NSMutableArray *says = [NSMutableArray arrayWithObject: [_full stringFromDate: TRDateOn(k, noon, _zone, nil, nil)] ?: @""];
+      if (on) [says addObject: TRText(@"selected")];
+      if (k == today) [says addObject: TRText(@"today")];
+      if (!can) [says addObject: TRText(@"unavailable")];
+      b.tr_accessibilityLabel = [says componentsJoinedByString: @", "];
+      b.tr_accessibilityRole = @"button";
+      if (k == _mark) self.tr_accessibilityLabel = b.tr_accessibilityLabel;   /* it has the keyboard, not the day */
+    }
+}
+
+- (void)tr_markTo:(TRDay)k
+{
+  _mark = [self tr_within: k];
+  [self tr_show];
+}
+- (void)tr_pick
+{
+  if (_enabled && _onPick && [self tr_within: _mark] == _mark) _onPick(_mark);
+}
+
+- (BOOL)acceptsFirstResponder { return _enabled; }
+- (BOOL)canBecomeKeyView { return _enabled && ![self isHiddenOrHasHiddenAncestor] && [self window] != nil; }
+- (BOOL)becomeFirstResponder
+{
+  BOOL ok = [super becomeFirstResponder];
+  if (ok) [self performSelector: @selector(tr_show) withObject: nil afterDelay: 0];
+  return ok;
+}
+- (BOOL)resignFirstResponder
+{
+  BOOL ok = [super resignFirstResponder];
+  if (ok) [self performSelector: @selector(tr_show) withObject: nil afterDelay: 0];
+  return ok;
+}
+- (NSView *)hitTest:(NSPoint)p { return [super hitTest: p] ? self : nil; }
+- (BOOL)tr_press:(NSEvent *)event in:(NSView *)v { return NSPointInRect([v convertPoint: [event locationInWindow] fromView: nil], [v bounds]); }
+
+- (void)mouseDown:(NSEvent *)event
+{
+  if (!_enabled) return;
+  [[self window] makeFirstResponder: self];
+  for (int i = 0; i < 2; i++)
+    if ([self tr_press: event in: i ? _after : _before])
+      {
+        if ([self tr_has: i ? 1 : -1]) [self tr_markTo: TRMonthsOn(_mark, i ? 1 : -1)];
+        return;
+      }
+  for (NSUInteger i = 0; i < 42; i++)
+    if (_days[i] && [self tr_within: _days[i]] == _days[i] && [self tr_press: event in: _cells[i]])
+      {
+        [self tr_markTo: _days[i]];
+        [self tr_pick];
+        return;
+      }
+}
+
+- (void)keyDown:(NSEvent *)event
+{
+  NSString *cs = [event charactersIgnoringModifiers];
+  unichar c = [cs length] == 1 ? [cs characterAtIndex: 0] : 0;
+  NSEventModifierFlags m = [event modifierFlags] & (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagCommand);
+  if (m != 0 || !_enabled) { [super keyDown: event]; return; }
+  NSInteger ahead = [self tr_isRightToLeft] ? -1 : 1, into = (TRWeekday(_mark) - _weekStart + 7) % 7;
+  switch (c)
+    {
+    case NSLeftArrowFunctionKey: [self tr_markTo: TRDaysOn(_mark, -ahead)]; return;
+    case NSRightArrowFunctionKey: [self tr_markTo: TRDaysOn(_mark, ahead)]; return;
+    case NSUpArrowFunctionKey: [self tr_markTo: TRDaysOn(_mark, -7)]; return;
+    case NSDownArrowFunctionKey: [self tr_markTo: TRDaysOn(_mark, 7)]; return;
+    case NSPageUpFunctionKey: [self tr_markTo: TRMonthsOn(_mark, -1)]; return;
+    case NSPageDownFunctionKey: [self tr_markTo: TRMonthsOn(_mark, 1)]; return;
+    case NSHomeFunctionKey: [self tr_markTo: TRDaysOn(_mark, -into)]; return;
+    case NSEndFunctionKey: [self tr_markTo: TRDaysOn(_mark, 6 - into)]; return;
+    case ' ': case '\r': case 3: [self tr_pick]; return;
+    }
+  [super keyDown: event];
+}
+@end
+
 @interface TRDateField : TRBoxView <TRDatePicking>
 - (void)tr_setShowsDate:(BOOL)date time:(BOOL)time;
+- (void)tr_opensCalendar;   /* calendar="popover" */
 @end
 
 @implementation TRDateField
@@ -83,6 +450,10 @@ static NSString *TRText(NSString *key)
   NSString *_typed;      /* digits typed into the active part, not a value yet */
   TRStepper *_stepper;
   NSDateFormatter *_formatter;
+  BOOL _opens;
+  TRBoxView *_opener;
+  TRPopover *_popover;   /* not in the view tree: it has a window of its own */
+  TRMonthView *_month;
 }
 @synthesize dateValue = _dateValue, minDate = _minDate, maxDate = _maxDate, locale = _locale, timeZone = _timeZone;
 @synthesize enabled = _enabled, target = _target, action = _action;
@@ -93,6 +464,12 @@ static NSString *TRText(NSString *key)
   _time = time;
   _enabled = YES;
   _dateValue = [NSDate date];
+  [self tr_rebuild];
+}
+
+- (void)tr_opensCalendar
+{
+  _opens = YES;
   [self tr_rebuild];
 }
 
@@ -110,12 +487,7 @@ static NSString *TRText(NSString *key)
   TRDatePart *p = [TRDatePart new];
   p->letter = letter;
   p->pattern = text;
-  p->label = [[NSTextField alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
-  [p->label setEditable: NO];
-  [p->label setSelectable: NO];
-  [p->label setBezeled: NO];
-  [p->label setBordered: NO];
-  [p->label setDrawsBackground: NO];
+  p->label = TRPlainLabel(@"");
   p->box = [TRBoxView boxWithStyle: @""];
   [p->box addSubview: p->label style: @""];
   if (letter == 0)
@@ -133,6 +505,8 @@ static NSString *TRText(NSString *key)
   unichar was = _active ? _active->letter : 0;
   for (TRDatePart *p in _parts) [p->box removeFromSuperview];
   [_stepper removeFromSuperview];
+  [_opener removeFromSuperview];
+  [_popover close];
   _parts = [NSMutableArray array];
   _active = nil;
   _typed = nil;
@@ -177,7 +551,57 @@ static NSString *TRText(NSString *key)
       [_stepper setAction: @selector(tr_stepped:)];
     }
   [self addSubview: _stepper style: @"margin-inline-start: 6px; flex-shrink: 0"];
+  if (_opens)
+    {
+      _opener = TRIconBox(@"chevron-down", TRText(@"Show calendar"));
+      [self addSubview: _opener style: @"padding: 4px 6px; flex-shrink: 0"];
+    }
   [self tr_show];
+}
+
+/* ---- The calendar ---- */
+
+- (void)tr_openCalendar
+{
+  if (!_opens || !_enabled || [self window] == nil || [_popover isShown]) return;
+  [self tr_takeTyped];
+  if (_popover == nil)
+    {
+      _popover = [[TRPopover alloc] initWithFrame: NSZeroRect];
+      _popover.takesKeyboard = YES;
+      _popover.anchorView = self;
+    }
+  [_month removeFromSuperview];
+  _month = [[TRMonthView alloc] initWithLocale: _locale zone: _timeZone];
+  _month.lowest = TRDayFrom(_minDate, _timeZone);
+  _month.highest = TRDayFrom(_maxDate, _timeZone);
+  _month.picked = TRDayFrom(_dateValue, _timeZone);
+  __weak TRDateField *me = self;
+  _month.onPick = ^(TRDay k) { [me tr_picked: k]; };
+  TRBoxView *box = _popover.contentBox;
+  [box setStyleDeclarations: [NSString stringWithFormat: @"flex-direction: column; padding: 8px; background-color: Canvas; "
+                              @"border: 1px solid var(--tr-border); border-radius: var(--tr-radius-s); direction: %@; width: %gpx",
+                              [self tr_isRightToLeft] ? @"rtl" : @"ltr", _month.leastWidth + 18]];
+  [box addSubview: _month style: @""];
+  [_popover show];
+  if ([_popover isShown]) [[_month window] makeFirstResponder: _month];
+}
+
+/* Closed first: the action may take this field away. */
+- (void)tr_picked:(TRDay)k
+{
+  [_popover close];
+  _typed = nil;
+  _dateValue = TRDateOn(k, _dateValue, _timeZone, _minDate, _maxDate);
+  [self tr_show];
+  /* Said even when it's the day it was: a model with no date shows today. */
+  if (_action) [NSApp sendAction: _action to: _target from: self];
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)w
+{
+  if (w != [self window]) [_popover close];
+  [super viewWillMoveToWindow: w];
 }
 
 /* ---- What it shows ---- */
@@ -212,6 +636,8 @@ static NSString *TRText(NSString *key)
 - (void)tr_show
 {
   BOOL focused = [[self window] firstResponder] == self;
+  [(TRIconImageView *)[[_opener subviews] firstObject] setIconColor: TRColorFromCSS(!_enabled ? @"GrayText"
+    : (TRCSSValue(TRResolvedKindCSS(@"date-picker", @"default"), @"color") ?: @"CanvasText"))];
   NSString *plain = TRResolvedKindCSS(@"date-picker", @"part") ?: @"", *active = TRResolvedKindCSS(@"date-picker", @"part-active") ?: @"";
   for (TRDatePart *p in _parts)
     {
@@ -248,6 +674,7 @@ static NSString *TRText(NSString *key)
   if ([d isEqual: _dateValue]) return;
   _dateValue = [d copy];
   _typed = nil;
+  _month.picked = TRDayFrom(_dateValue, _timeZone);
   [self tr_show];
 }
 - (void)setLocale:(NSLocale *)l { _locale = [l copy]; [self tr_rebuild]; }
@@ -257,6 +684,7 @@ static NSString *TRText(NSString *key)
   if (on == _enabled) return;
   _enabled = on;
   [_stepper setEnabled: on];
+  if (!on) [_popover close];
   if (!on && [[self window] firstResponder] == self) [[self window] makeFirstResponder: nil];
   [self tr_show];
 }
@@ -408,6 +836,12 @@ static NSString *TRText(NSString *key)
   if (!_enabled) return;
   [self tr_takeTyped];
   NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
+  if (_opener && NSPointInRect(p, [_opener frame]))
+    {
+      [[self window] makeFirstResponder: self];
+      [self tr_openCalendar];
+      return;
+    }
   TRDatePart *near = nil;
   CGFloat best = 0;
   for (TRDatePart *q in _parts)
@@ -427,6 +861,7 @@ static NSString *TRText(NSString *key)
   NSString *cs = [event charactersIgnoringModifiers];
   unichar c = [cs length] == 1 ? [cs characterAtIndex: 0] : 0;
   NSEventModifierFlags m = [event modifierFlags] & (NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagCommand);
+  if (_opens && m == NSEventModifierFlagOption && c == NSDownArrowFunctionKey) { [self tr_openCalendar]; return; }
   if (m != 0 || !_enabled) { [super keyDown: event]; return; }
   [self tr_activateFirst];
   NSInteger ahead = [self tr_isRightToLeft] ? -1 : 1;
@@ -466,10 +901,91 @@ static NSString *TRText(NSString *key)
 
 @end
 
-NSView<TRDatePicking> *TRDatePickerMake(BOOL date, BOOL time)
+/* calendar="inline": the month in the page, and the time under it. */
+@interface TRDateInline : TRBoxView <TRDatePicking>
+- (instancetype)initWithTime:(BOOL)time;
+@end
+
+@implementation TRDateInline
 {
+  TRMonthView *_month;
+  TRDateField *_time;
+  BOOL _hasTime;
+}
+@synthesize dateValue = _dateValue, minDate = _minDate, maxDate = _maxDate, locale = _locale, timeZone = _timeZone;
+@synthesize enabled = _enabled, target = _target, action = _action;
+
+- (instancetype)initWithTime:(BOOL)time
+{
+  if ((self = [super initWithStyle: @""]) == nil) return nil;
+  _hasTime = time;
+  _enabled = YES;
+  _dateValue = [NSDate date];
+  [self tr_rebuild];
+  return self;
+}
+
+- (void)tr_rebuild
+{
+  [_month removeFromSuperview];
+  [_time removeFromSuperview];
+  [self setStyleDeclarations: [(TRResolvedKindCSS(@"date-picker", @"default") ?: @"")
+                               stringByAppendingString: @"; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px"]];
+  _month = [[TRMonthView alloc] initWithLocale: _locale zone: _timeZone];
+  __weak TRDateInline *me = self;
+  _month.onPick = ^(TRDay k) { [me tr_picked: k]; };
+  [self addSubview: _month style: @""];
+  if (_hasTime)
+    {
+      _time = [[TRDateField alloc] initWithFrame: NSMakeRect(0, 0, 100, 28)];
+      [_time tr_setShowsDate: NO time: YES];
+      _time.locale = _locale;
+      _time.timeZone = _timeZone;
+      _time.target = self;
+      _time.action = @selector(tr_timed:);
+      _time.tr_accessibilityLabel = TRText(@"Time");
+      [self addSubview: _time style: @"align-self: center"];
+    }
+  [self tr_pass];
+}
+
+- (void)tr_pass
+{
+  _month.lowest = TRDayFrom(_minDate, _timeZone);
+  _month.highest = TRDayFrom(_maxDate, _timeZone);
+  _month.picked = TRDayFrom(_dateValue, _timeZone);
+  _month.enabled = _time.enabled = _enabled;
+  _time.minDate = _minDate;
+  _time.maxDate = _maxDate;
+  _time.dateValue = _dateValue;
+}
+
+- (void)tr_say:(NSDate *)d
+{
+  _dateValue = [d copy];
+  [self tr_pass];
+  if (_action) [NSApp sendAction: _action to: _target from: self];
+}
+- (void)tr_picked:(TRDay)k
+{
+  [self tr_say: TRDateOn(k, _dateValue, _timeZone, _minDate, _maxDate)];
+}
+- (void)tr_timed:(TRDateField *)f { [self tr_say: f.dateValue]; }
+
+- (void)setDateValue:(NSDate *)d { _dateValue = [(d ?: [NSDate date]) copy]; [self tr_pass]; }
+- (void)setMinDate:(NSDate *)d { _minDate = [d copy]; [self tr_pass]; }
+- (void)setMaxDate:(NSDate *)d { _maxDate = [d copy]; [self tr_pass]; }
+- (void)setEnabled:(BOOL)on { _enabled = on; [self tr_pass]; }
+- (void)setLocale:(NSLocale *)l { _locale = [l copy]; [self tr_rebuild]; }
+- (void)setTimeZone:(NSTimeZone *)z { _timeZone = [z copy]; [self tr_rebuild]; }
+@end
+
+NSView<TRDatePicking> *TRDatePickerMake(BOOL date, BOOL time, TRDateCalendar calendar)
+{
+  if (calendar == TRDateCalendarInline) return [[TRDateInline alloc] initWithTime: time];
   TRDateField *f = [[TRDateField alloc] initWithFrame: NSMakeRect(0, 0, 100, 28)];
   [f tr_setShowsDate: date time: time];
+  if (calendar == TRDateCalendarPopover) [f tr_opensCalendar];
   return f;
 }
 

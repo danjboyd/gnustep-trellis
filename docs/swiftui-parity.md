@@ -115,6 +115,7 @@ later. 0.15 and later aren't released yet.
 | `LinearGradient` | `background: linear-gradient(...)` | `<column><box style="height: 40px; background: linear-gradient(to right, #3050c0, transparent)"/></column>` | 0.20 |
 | `.background(.regularMaterial)` | `background: -tr-material(name)`; the theme's pack says how it looks | `<column style="background: -tr-material(sidebar)"><label>Places</label></column>` | 0.20 |
 | `DatePicker` | `<date-picker>`; `show="time"` or `"date-time"` | `<date-picker show="date-time" min="2026-01-01" bind-value="starts" a11y-label="Starts"/>` | 0.20 |
+| `.datePickerStyle(.graphical)` | `calendar="inline"`, or `calendar="popover"` to open it from the field (GNUstep; the plain field on macOS for now) | `<date-picker calendar="inline" bind-value="starts" a11y-label="Starts"/>` | 0.23 |
 | `ColorPicker` | `<color-well>` | `<color-well bind-value="tint" a11y-label="Tint"/>` | 0.20 |
 | `Toggle` | `<checkbox>`, `<switch>` in a `<switch-row>`, `<button checked=>` | `<switch-row title="Notify me" bind-value="notifies"><switch/></switch-row>` | 0.13 |
 | `Picker` | `<popup>`, `<segmented>`, `<radio>` | `<popup a11y-label="Colour" bind-value="draft.colour"><item value="r">Red</item><item value="g">Green</item></popup>` | 0.15 |
@@ -200,7 +201,7 @@ several apps.
 | SwiftUI | Meanwhile |
 |---|---|
 | **Drags to another window or app** (`Transferable`) | AppKit's dragging in a view of your own |
-| **`DatePicker`'s calendar, `MultiDatePicker`** | `<date-picker>` steps and types a date; no month to pick from, and no ranges |
+| **`MultiDatePicker`, a range of dates** | Two `<date-picker>`s, the second with the first's date as its `minDate` |
 
 **Structure**
 

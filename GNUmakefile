@@ -413,6 +413,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/load-twice.m -o obj/gui-tests/load-twice $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hosted-restyle.m -o obj/gui-tests/hosted-restyle $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/date-picker.m -o obj/gui-tests/date-picker $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/date-calendar.m -o obj/gui-tests/date-calendar $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popover-rect.m -o obj/gui-tests/popover-rect $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/popover-keyboard.m -o obj/gui-tests/popover-keyboard $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/gradients.m -o obj/gui-tests/gradients $(GUI_TEST_LIBS)
@@ -697,6 +698,15 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/date-picker > obj/gui-tests/date-picker.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/date-picker.log; then echo "DATEPICKER FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/date-picker.log | grep -E "^FAIL|DATEPICKER"; \
+	  LC_ALL=en_US.UTF-8 NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/date-calendar > obj/gui-tests/date-calendar.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/date-calendar.log; then echo "DATECALENDAR FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/date-calendar.log | grep -E "^FAIL|DATECALENDAR"; \
+	  LC_ALL=de_DE.UTF-8 NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/date-calendar > obj/gui-tests/date-calendar-monday.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/date-calendar-monday.log; then echo "DATECALENDAR FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/date-calendar-monday.log | grep -E "^FAIL|DATECALENDAR"; \
+	  LC_ALL=en_US.UTF-8 NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/date-calendar -GSScaleFactor 1.5 > obj/gui-tests/date-calendar-15x.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/date-calendar-15x.log; then echo "DATECALENDAR FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/date-calendar-15x.log | grep -E "^FAIL|DATECALENDAR"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/popover-rect > obj/gui-tests/popover-rect.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/popover-rect.log; then echo "POPOVERRECT FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/popover-rect.log | grep -E "^FAIL|POPOVERRECT"; \

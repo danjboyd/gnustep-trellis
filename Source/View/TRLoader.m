@@ -7405,7 +7405,9 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
           return nil;
         }
-      NSView<TRDatePicking> *dp = TRDatePickerMake(![show isEqualToString: @"time"], ![show isEqualToString: @"date"]);
+      NSView<TRDatePicking> *dp = TRDatePickerMake(![show isEqualToString: @"time"], ![show isEqualToString: @"date"],
+                                                   [a[@"calendar"] isEqualToString: @"popover"] ? TRDateCalendarPopover
+                                                   : a[@"calendar"] ? TRDateCalendarInline : TRDateCalendarNone);
       if (a[@"min"]) dp.minDate = TRDateFromMarkup(a[@"min"]);
       if (a[@"max"]) dp.maxDate = TRDateFromMarkup(a[@"max"]);
       v = dp;

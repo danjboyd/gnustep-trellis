@@ -1,0 +1,2 @@
+<!-- expect: picks a day -->
+<column><date-picker calendar="popover" show="time" a11y-label="At"/></column>

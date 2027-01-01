@@ -312,8 +312,24 @@ the user's settings. trellis-render refuses to run without it.
   `2026-08-06 09:30`, local time. The order and the 12 or 24 hours are the
   locale's. A model's `nil` shows now, and is written only by a change. In
   code the view is `TRDatePicking`: don't rely on its class. A screen reader
-  hears the parts' names from the `Trellis` strings table, English for now. No calendar to
-  pick from, and no ranges.
+  hears the parts' names from the `Trellis` strings table, English for now. No ranges.
+- **A month to pick from: `calendar=` on `<date-picker>`** (since 0.23).
+  `calendar="popover"` puts a button at the field's end that opens the
+  month under it, as Alt+Down does; `calendar="inline"` shows the month in
+  the page, with the time under it for `show="date-time"`.
+
+  ```xml
+  <date-picker calendar="popover" min="2026-08-06" bind-value="due" a11y-label="Due"/>
+  ```
+
+  The arrows move by a day or a week, Page Up and Page Down by a month,
+  Home and End to the week's ends; Return, Space or a click picks. Only a
+  pick writes and sends the `action=`, once, with the time of day kept;
+  Escape closes the pop-over and changes nothing. A pick is also sent when
+  it's the day shown already: a model's `nil` shows today. Days outside
+  `min=` and `max=` can't be picked. The week begins on the system
+  locale's day. The days look like the field's parts (`part` and
+  `part-active` in a pack). On macOS it's the plain field for now.
 - **Dragging** (since 0.20), within one window. Three attributes, for
   three jobs:
 

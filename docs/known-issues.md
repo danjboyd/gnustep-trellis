@@ -53,6 +53,10 @@
   (readable with `TRAccessibilityLabel` and friends) and sets them on
   NSAccessibility only where the selectors exist, so they take effect on
   Cocoa today and on GNUstep once libs-gui gains them.
+- **A calendar's first weekday is the system locale's** on gnustep-base,
+  also after `-setLocale:` with another one: it's read once, when the
+  calendar is made. So `<date-picker calendar=>` begins the week as the
+  system does, even if its `locale` is set to another in code.
 - **NSScanner** on GNUstep doesn't skip leading whitespace when a scan
   fails; Apple's does. Trellis parsers avoid NSScanner for multi-token
   input.

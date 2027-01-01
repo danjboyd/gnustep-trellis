@@ -1494,6 +1494,11 @@ NSString *TRDatePickerProblem(TRMarkupElement *e)
   NSString *show = a[@"show"];
   if (show && ![@[ @"date", @"time", @"date-time" ] containsObject: show])
     return [NSString stringWithFormat: @"<date-picker show=\"%@\">: date, time or date-time", show];
+  NSString *calendar = a[@"calendar"];
+  if (calendar && ![@[ @"popover", @"inline" ] containsObject: calendar])
+    return [NSString stringWithFormat: @"<date-picker calendar=\"%@\">: popover or inline", calendar];
+  if (calendar && [show isEqualToString: @"time"])
+    return @"<date-picker calendar=>: a calendar picks a day, and show=\"time\" has none";
   for (NSString *k in @[ @"min", @"max" ])
     if (a[k] && TRDateFromMarkup(a[k]) == nil)
       return [NSString stringWithFormat: @"<date-picker %@=\"%@\">: a date as 2026-08-06, or 2026-08-06 09:30", k, a[k]];

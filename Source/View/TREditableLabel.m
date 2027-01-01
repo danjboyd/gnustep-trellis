@@ -1,6 +1,6 @@
 /* TREditableLabel.m - a label that edits in place. */
 
-#import "TREditableLabel.h"
+#import "TREditableLabel+Internal.h"
 #import <objc/runtime.h>
 
 @protocol TREditableLabelTarget
@@ -27,6 +27,7 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
 @implementation TREditableLabel
 {
   NSString *_before;
+  NSString *_newer;   /* what its bind= became while it was edited */
   BOOL _editing, _cancelled;
   NSColor *_labelColor;
   NSString *_lastFitting;   /* the text before a change that broke max-lines */
@@ -65,6 +66,7 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
   _editing = YES;
   _cancelled = NO;
   _before = [original copy] ?: @"";
+  _newer = nil;
   [self setStringValue: text ?: @""];
   /* The theme's text on its text background (a white heading on a blue
      box was edited white on white: cardtable). */
@@ -90,6 +92,21 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
   _lastFitting = [[ed string] copy];
   id t = [self target];
   if ([t respondsToSelector: @selector(editableLabelDidBeginEditing:)]) [t editableLabelDidBeginEditing: self];
+}
+
+- (BOOL)tr_keepsTypingOver:(NSString *)text
+{
+  if (!_editing) return NO;
+  _newer = [text copy] ?: @"";
+  return YES;
+}
+
+/* What it shows when the edit changes nothing. */
+- (NSString *)tr_shownAfter
+{
+  NSString *s = _newer ?: _before ?: @"";
+  _newer = nil;
+  return s;
 }
 
 - (void)endEditingInPlaceSaving:(BOOL)save { [self tr_finishSaving: save]; }
@@ -168,13 +185,15 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
   if (save && ![now isEqualToString: before] && [t respondsToSelector: @selector(editableLabel:shouldSaveText:)]
       && ![t editableLabel: self shouldSaveText: now])
     return;
+  BOOL changed = save && ![now isEqualToString: before];
   _editing = NO;
-  _before = nil;
   [self abortEditing];
-  [self setStringValue: save ? now : before];
+  NSString *after = [self tr_shownAfter];
+  _before = nil;
+  [self setStringValue: changed ? now : after];
   [self tr_leaveEditing];
   [[self window] makeFirstResponder: self];
-  if (save && ![now isEqualToString: before] && [self action]) [self sendAction: [self action] to: [self target]];
+  if (changed && [self action]) [self sendAction: [self action] to: [self target]];
 }
 
 - (void)cancelOperation:(id)sender
@@ -220,9 +239,10 @@ BOOL TREditableLabelTakesKey(NSEvent *e)
       && [t respondsToSelector: @selector(editableLabel:shouldSaveText:)])
     refused = ![t editableLabel: self shouldSaveText: [self stringValue]];
   _editing = NO;
-  if (_cancelled || refused) [self setStringValue: _before ?: @""];
-  [self tr_leaveEditing];
   BOOL changed = !_cancelled && !refused && ![[self stringValue] isEqualToString: _before ?: @""];
+  NSString *after = [self tr_shownAfter];
+  if (!changed) [self setStringValue: after];
+  [self tr_leaveEditing];
   _before = nil;
   if (changed && act) [self sendAction: act to: [self target]];
 }

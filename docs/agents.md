@@ -555,6 +555,10 @@ it a row. Lint reports this as `stretched`.
   - A click on a column with `sort-key=` sorts by it, again reverses;
     `sort-action=` tells the app. `sorts="app"`: the app orders `items=`
     (a paged list); the header still shows the sort.
+  - A cell may hold a `<label editable="in-place" action="renamed:">`. What's
+    typed stays through a reload and is for the item it was started on; if
+    that has gone, nothing is sent. Without `key=`, an item is known by being
+    the same object, so give a table whose items you build anew `key=`.
   - `key=` names an item: the selection, focus and scroll stay with it
     through a sort or a refresh. A click selects; Up/Down/Home/End move;
     Escape clears; a double click or Return sends `action=` with the

@@ -3,6 +3,13 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.8 (unreleased)
+
+- **Fixed:** a name being edited in a list's row (`<label editable="in-place">`) could be sent for another item. In a `<virtual items=>`, a reload that moved the rows ended the edit and sent its action from whichever row now had that place. The row goes where its item goes now, and the edit goes on. The item is known by being the same object. Test edit-rows.
+- **Fixed:** in a `<table>` with `key=`, each reload wiped what had been typed so far. A label being edited keeps its text now, whatever its `bind=` becomes; if the edit ends without a change, the newest text shows.
+- **Changed:** when the item being edited is removed, or without `key=` replaced by another object, the edit ends and nothing is sent. It sent its action before, from a row that had gone or was another item's. What was typed is lost then; to keep it, give the `<table>` a `key=`, or read the label's text while it's edited (`-currentEditor`). A `<field>` in such a row ends the same way.
+- **Fixed:** a `<table>` without `key=` whose items don't implement `NSCopying` threw while it was laid out. An item is its own key, and needs no copy now.
+
 ## 0.14.7 (2026-12-31)
 
 - **Fixed (PerformanceDashboard):** a field that had the keyboard when its box was hidden (`bind-hidden=`, `hidden`, `display: none`) didn't get it back when the box showed again, and what was typed then was lost. It has it again, with its selection, unless something else has taken it since. Test hide-show. (not yet run on macOS)

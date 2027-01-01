@@ -4,6 +4,8 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TREditableLabel+Internal.h"
+#import "TRVirtualBox+Internal.h"
 #import "TRTableView.h"
 #import "TRBinding.h"
 #import "TRSwitch.h"
@@ -165,6 +167,9 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
   if ([v isKindOfClass: [NSTextField class]])
     {
       NSTextField *t = (NSTextField *)v;
+      if ([v isKindOfClass: [TREditableLabel class]]
+          && [(TREditableLabel *)v tr_keepsTypingOver: value == nil || value == [NSNull null] ? @""
+               : [value isKindOfClass: [NSAttributedString class]] ? [value string] : [value description]]) return;
       if ([value isKindOfClass: [NSAttributedString class]]) [t setAttributedStringValue: value];
       else [t setStringValue: value == nil || value == [NSNull null] ? @"" : [value description]];
       TRInvalidate(v);
@@ -233,7 +238,7 @@ static void TRObserve(NSView *v, id context, NSString *path, void (^apply)(NSVie
 
 /* ---- Lists ---- */
 
-@interface TRBoundListSource : NSObject <TRVirtualDataSource>
+@interface TRBoundListSource : NSObject <TRVirtualDataSource, TRItemSource>
 {
 @public
   NSArray *items;
@@ -245,6 +250,14 @@ static void TRObserve(NSView *v, id context, NSString *path, void (^apply)(NSVie
 
 @implementation TRBoundListSource
 - (NSInteger)numberOfItemsInVirtualBox:(TRVirtualBox *)box { (void)box; return (NSInteger)[items count]; }
+
+- (id)tr_itemAtIndex:(NSInteger)i { return i >= 0 && i < (NSInteger)[items count] ? items[(NSUInteger)i] : nil; }
+
+- (NSInteger)tr_indexOfItem:(id)item
+{
+  NSUInteger i = [items indexOfObjectIdenticalTo: item];
+  return i == NSNotFound ? NSNotFound : (NSInteger)i;
+}
 
 - (NSString *)virtualBox:(TRVirtualBox *)box templateForItemAtIndex:(NSInteger)i
 {

@@ -3152,6 +3152,7 @@ void TRUpdateFocusRing(NSWindow *w);
     {
       NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
       if (released) TRConsumeLooseRelease();
+#ifdef GNUSTEP   /* on macOS the app is never "just activated" here: TRAppJustActivated */
       else
         {
           /* Activating: as a button's activating click (TRActivatingClick),
@@ -3165,6 +3166,7 @@ void TRUpdateFocusRing(NSWindow *w);
                                               ^(BOOL inside) { (void)inside; }, &p);
           if (!click) return;
         }
+#endif
       NSInteger i = [self tr_segmentAtPoint: p];
       [self tr_clickSegment: i];
       [self tr_markAfterClickAt: i];

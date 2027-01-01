@@ -245,7 +245,7 @@ static BOOL TRYes(NSString *v)
 
 /* A yes/no attribute, HTML-style: bare, its own name, yes, true, on or 1
    mean yes; no, false, off or 0 mean no. Returns NO for anything else. */
-static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
+BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 {
   if ([v isEqualToString: @"no"] || [v isEqualToString: @"false"] || [v isEqualToString: @"off"]
       || [v isEqualToString: @"0"])

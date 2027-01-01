@@ -45,6 +45,8 @@
 - (void)prune;
 - (void)select:(NSInteger)row notify:(BOOL)notify;   /* just this one; none for -1 */
 - (void)focus:(NSInteger)row;
+/* The row n places from f, or the nearest that can be selected. */
+- (NSInteger)rowFrom:(NSInteger)f by:(NSInteger)n;
 - (void)selectAll;
 /* YES: a Shift- or shortcut-click, which only changed the selection. */
 - (BOOL)click:(NSInteger)row count:(NSInteger)clickCount modifiers:(NSEventModifierFlags)m;

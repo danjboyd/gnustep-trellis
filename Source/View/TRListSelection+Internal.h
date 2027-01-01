@@ -19,6 +19,8 @@ BOOL TRListSelectionKey(TRBoxView *row, NSEvent *event);
 BOOL TRListSelectionTakesAll(NSView *row);        /* Select All is for its list */
 void TRListSelectionAll(NSView *row);
 void TRListSelectionFocused(NSView *row);         /* it got the keyboard */
+/* The nearest row that can be selected and is built, this one if it can. */
+NSView *TRListSelectionRowNear(NSView *row);
 /* The list is one Tab stop: whether this is the row it stops at. */
 BOOL TRListSelectionIsTabStop(NSView *row);
 /* The list's rows changed (a view in it, or the list itself). */

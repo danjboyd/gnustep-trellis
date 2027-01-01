@@ -241,7 +241,8 @@ TR_MAIN_THREAD
 @end
 
 /* Enables or disables a control, or every control inside a view (markup:
-   disabled); labels and plain images are left as they are. Boxes, scrolled content and split panes (hidden ones too)
+   disabled), and a <list-row> that can be pressed or selected (since
+   0.23); labels and plain images are left as they are. Boxes, scrolled content and split panes (hidden ones too)
    are searched; a virtual box's items are not (they're rebuilt as they
    scroll: disable them from the data source). Disabled controls stay in
    the key-view loop, which skips them, so enabling one later needs no

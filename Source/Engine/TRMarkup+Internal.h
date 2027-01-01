@@ -144,6 +144,8 @@ TR_EXTERN NSString * _Nullable TRDragProblem(TRMarkupElement *e);
 TR_EXTERN NSString * _Nullable TRSelectionProblem(TRMarkupElement *e);
 /* It's a <virtual> or a <row-list> with selection= other than "none". */
 TR_EXTERN BOOL TRSelecting(TRMarkupElement *e);
+/* The <list-row> it is or has in it, the first. */
+TR_EXTERN TRMarkupElement * _Nullable TRFirstListRow(TRMarkupElement *e);
 /* A <list-row>, or something with one in it. */
 TR_EXTERN BOOL TRHoldsListRow(TRMarkupElement *e);
 /* The <list-row> is in a list with selection=. */

@@ -18,6 +18,7 @@
 #import "TRLoader.h"
 #import "TRViewMeasure.h"
 #import "TRScrollMirror+Internal.h"
+#import "TRBinding.h"
 #import "TRStyle.h"
 
 /* The document view: flipped, so offsets read top-down as in the engine. */
@@ -72,6 +73,8 @@ void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocu
 }
 @end
 
+BOOL TRFlag(NSString *v, NSString *name, BOOL *on);   /* TRLoader.m */
+
 /* How an item view is made. */
 @interface TRVirtualKind : NSObject
 {
@@ -81,6 +84,8 @@ void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocu
   NSView *(^factory)(void);
   BOOL spansRow, sticky;
   signed char listRow;     /* selection=: 1 a <list-row>, -1 not, 0 not looked yet */
+  NSArray *rowTests;       /* the bind-enabled= on and around that row; nil: not looked yet */
+  BOOL rowOff;             /* a disabled= on or around it */
   NSMutableArray<NSView *> *pool;
 }
 @end
@@ -395,6 +400,34 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   if (k == nil) return NO;
   if (k->listRow == 0) k->listRow = k->element == nil || TRHoldsListRow(k->element) ? 1 : -1;
   return k->listRow > 0;
+}
+
+/* Whether its row can be selected, built or not: what the data source
+   says, else the template's disabled= and bind-enabled= for the item. */
+- (BOOL)tr_canSelectItem:(NSInteger)i
+{
+  id<TRVirtualDataSource> ds = _dataSource;
+  if ([ds respondsToSelector: @selector(virtualBox:canSelectItemAtIndex:)]) return [ds virtualBox: self canSelectItemAtIndex: i];
+  NSString *name = [self kindForItem: i];
+  TRVirtualKind *k = name ? _kinds[name] : nil;
+  if (k == nil || k->element == nil) return YES;
+  if (k->rowTests == nil)
+    {
+      NSMutableArray *tests = [NSMutableArray array];
+      for (TRMarkupElement *e = TRFirstListRow(k->element); e != nil; e = e == k->element ? nil : e.parent)
+        {
+          BOOL off = NO;
+          if (e.attributes[@"disabled"] && TRFlag(e.attributes[@"disabled"], @"disabled", &off) && off) k->rowOff = YES;
+          id t = e.attributes[@"bind-enabled"] ? [e tr_testForAttribute: @"bind-enabled" why: NULL] : nil;
+          if (t) [tests addObject: t];
+        }
+      k->rowTests = tests;
+    }
+  if (k->rowOff) return NO;
+  if ([k->rowTests count] == 0 || ![ds respondsToSelector: @selector(tr_itemAtIndex:)]) return YES;
+  id item = [(id<TRItemSource>)ds tr_itemAtIndex: i];
+  for (id t in k->rowTests) if (!TRBindingTestNow(t, item)) return NO;
+  return YES;
 }
 
 - (NSView *)makeViewOfKind:(NSString *)name

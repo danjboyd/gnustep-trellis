@@ -43,10 +43,10 @@ static BOOL TRIconRightToLeft(TRMarkupElement *e);
 static int TRExplicitDirection(TRMarkupElement *e);
 #ifndef _WIN32
 #include <dlfcn.h>
+#endif   /* on Windows, GNUstep's headers bring in <windows.h> */
+#endif
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSDisplayServer.h>
-#endif
-#endif   /* on Windows, GNUstep's headers bring in <windows.h> */
 #endif
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
@@ -985,15 +985,6 @@ typedef TRPointerReading (*TRPointerReader)(void);
 static TRPointerReader gTRPointerReader;
 void TRSetPointerReaderForTesting(TRPointerReading (*reader)(void)) { gTRPointerReader = reader; }
 
-#ifdef _WIN32
-typedef struct { long x, y; } TRWinPoint;
-__declspec(dllimport) short __stdcall GetAsyncKeyState(int vKey);
-__declspec(dllimport) int __stdcall GetSystemMetrics(int nIndex);
-__declspec(dllimport) int __stdcall GetCursorPos(TRWinPoint *point);
-__declspec(dllimport) void *__stdcall WindowFromPoint(TRWinPoint point);
-__declspec(dllimport) void *__stdcall GetAncestor(void *window, unsigned int flags);
-#endif
-
 static TRPointerReading TRReadPointer(void)
 {
   if (gTRPointerReader) return gTRPointerReader();
@@ -1006,10 +997,10 @@ static TRPointerReading TRReadPointer(void)
 #ifdef _WIN32
   /* The Windows back end doesn't say which window: its window numbers
      are the windows' handles. */
-  TRWinPoint wp;
+  POINT wp;
   if (!GetCursorPos(&wp)) return r;
-  void *hw = WindowFromPoint(wp);
-  r.window = hw ? (NSInteger)(intptr_t)GetAncestor(hw, 2 /* GA_ROOT */) : 0;
+  HWND hw = WindowFromPoint(wp);
+  r.window = hw ? (NSInteger)(intptr_t)GetAncestor(hw, GA_ROOT) : 0;
   /* GetAsyncKeyState says 0 when this thread may not read the keys (another
      desktop in front): only a window of ours being key makes "up" mean up. */
   if ([NSApp keyWindow] == nil) return r;

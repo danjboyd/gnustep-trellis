@@ -35,6 +35,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Changed:** when the item of an `<each>` row whose label is being edited is removed, or without `key=` replaced by another object, nothing is sent, as in a `<table>` or a `<virtual>` since 0.14.8. It sent its action from a row that was going, which an app that looks up the row's place took for the next item. An `<if>` that hides a label being edited still saves it. Test edit-rows. (not yet run on macOS)
 - **Changed:** `open-action` is an attribute of its own: an app that registered a prop with that name has to rename it.
 - **Faster (GNUstep, aimanager-chat):** resizing a window with a long `<scroll scrollbar="auto">`, under a theme whose scroll bars take up room: 300 chat messages take 59 ms a step instead of 72 (62 in 0.13.3). Content at least twice as tall as the room is laid out once a step, not twice, and whether it still needs its scroll bar is checked in full when the resizing stops. So if the content fits only at the width without the bar (an `@container` rule that shortens it there), the bar can stay until then. A bar that's needed still shows at once. Test scroll-rest.
+- **Tests:** each-order times its 1,000 and 2,000 items turn about and takes the best of 60 rounds, so other work on the machine no longer fails it. The limit is the same.
 
 ## Unreleased (0.22)
 

@@ -24,7 +24,15 @@ EOF
 
 export LD_LIBRARY_PATH="$REPO/obj${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 PRIVHOME="$WORK/gs"          # a stand-in private home, short enough
-gdncs() { pgrep -x gdnc 2>/dev/null | wc -l; }
+# Only this test's helper daemons: their environment names our stand-in home
+# (other programs starting gdnc meanwhile made a whole-machine count flaky).
+gdncs() {
+  local n=0 p
+  for p in $(pgrep -x gdnc 2>/dev/null); do
+    tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -qx "GNUSTEP_HOME=$PRIVHOME" && n=$((n + 1))
+  done
+  echo $n
+}
 render() {  # $1 output name; extra env before the call
   timeout 90 "$REPO/scripts/run-headless.sh" "$RENDER" "$WORK/s.trellis" \
     --widths 200 --height 100 --png "$WORK/$1.png" >"$WORK/$1.log" 2>&1

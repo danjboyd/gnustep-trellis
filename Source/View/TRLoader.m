@@ -61,6 +61,9 @@ static int TRExplicitDirection(TRMarkupElement *e);
 #include <dlfcn.h>
 #endif   /* on Windows, GNUstep's headers bring in <windows.h> */
 #endif
+#ifdef GNUSTEP
+#import <GNUstepGUI/GSDisplayServer.h>
+#endif
 #include <dispatch/dispatch.h>   /* dispatch_once: gnustep-base 1.32 no longer includes it */
 
 static NSError *TRLoadErrorV(TRMarkupDocument *doc, TRMarkupElement *e, NSString *kind, NSString *fmt, va_list ap)
@@ -1020,11 +1023,13 @@ static BOOL TRButtonAcceptsFirstMouse(id self, SEL _cmd, NSEvent *event)
    pressed until the next click; cardtable). A press that arrives as the
    app becomes active is the activating click: ignored. */
 static NSTimeInterval gTRAppActivatedAt;
+static NSTimeInterval gTRAppResignedAt;   /* the app last lost the focus */
 
 @interface TRActivationWatcher : NSObject
 @end
 @implementation TRActivationWatcher
 - (void)becameActive:(NSNotification *)n { gTRAppActivatedAt = [NSDate timeIntervalSinceReferenceDate]; }
+- (void)resignedActive:(NSNotification *)n { gTRAppResignedAt = [NSDate timeIntervalSinceReferenceDate]; }
 @end
 
 /* A release that came before its press. Under GNOME Shell (mutter's
@@ -1036,6 +1041,12 @@ static NSTimeInterval gTRAppActivatedAt;
    right after an unmatched release at the same time and place is a click
    that already ended. */
 static struct { BOOL pending; NSTimeInterval ts; NSPoint loc; NSInteger win; } gTRLooseUp;
+/* A release that belongs to an activating click already decided by the
+   pointer's state: swallowed when it arrives (see TRActivatingClick), in
+   that window, within a second. Set only when no release had been seen:
+   the first click in a window that has just mapped can come as release
+   then press under GNOME Shell, and that release must still count. */
+static struct { BOOL armed; NSInteger win; NSTimeInterval until; } gTRSwallowRelease;
 static IMP gTRAppSendEvent;
 /* Ctrl+Left/Right move by word in text, Shift extending the selection,
    and Ctrl+Home/End go to the ends, as in GTK (Daniel: "I can't use
@@ -1115,6 +1126,13 @@ static void TRAppSendEvent(id self, SEL _cmd, NSEvent *e)
   if (t == NSEventTypeKeyDown && TREditableLabelTakesKey(e)) return;
   if (t == NSEventTypeKeyDown && TRTextTakesWordKey(e)) return;
   if (t == NSEventTypeKeyDown && TRRowTakesReturn(e)) return;
+  if (t == NSEventTypeLeftMouseDown) gTRSwallowRelease.armed = NO;
+  if (t == NSEventTypeLeftMouseUp && gTRSwallowRelease.armed)
+    {
+      gTRSwallowRelease.armed = NO;
+      if ([e windowNumber] == gTRSwallowRelease.win && [NSDate timeIntervalSinceReferenceDate] < gTRSwallowRelease.until)
+        return;   /* the activating click's late release: already decided */
+    }
   if (t == NSEventTypeLeftMouseUp)
     {
       gTRLooseUp.pending = YES;
@@ -1136,37 +1154,194 @@ BOOL TRPressAlreadyReleased(NSEvent *down)
 
 void TRConsumeLooseRelease(void) { gTRLooseUp.pending = NO; }
 
-/* The click that activates the app acts, as on GNOME and Windows (Dan:
+/* The pointer as the window system has it now, for the activating click
+   below: whether the primary button is down, whether the pointer is over
+   one of this app's windows (and which), and where, in screen
+   coordinates. GNUstep's +[NSEvent pressedMouseButtons] always says 0,
+   so the button is read from the window system: X11's XQueryPointer
+   (found at run time: the X back end has libX11 loaded; the server maps
+   swapped buttons, so button 1 is the primary), Windows'
+   GetAsyncKeyState (the primary is the right button when they're
+   swapped). Anything that can't be read is TRPointerUnknown. A test
+   replaces the reader (TRSetPointerReaderForTesting). */
+typedef enum { TRPointerUnknown = 0, TRPointerUp, TRPointerDown } TRPointerButton;
+typedef struct { TRPointerButton button; NSInteger window; NSPoint screen; } TRPointerReading;
+typedef TRPointerReading (*TRPointerReader)(void);
+static TRPointerReader gTRPointerReader;
+void TRSetPointerReaderForTesting(TRPointerReading (*reader)(void)) { gTRPointerReader = reader; }
+
+static TRPointerReading TRReadPointer(void)
+{
+  if (gTRPointerReader) return gTRPointerReader();
+  TRPointerReading r = { TRPointerUnknown, 0, NSZeroPoint };
+  GSDisplayServer *server = GSCurrentServer();
+  if (server == nil) return r;
+  int win = 0;
+  r.screen = [server mouseLocationOnScreen: -1 window: &win];
+  r.window = win;
+#ifdef _WIN32
+  /* The Windows back end doesn't say which window: its window numbers
+     are the windows' handles. */
+  POINT wp;
+  if (!GetCursorPos(&wp)) return r;
+  HWND hw = WindowFromPoint(wp);
+  r.window = hw ? (NSInteger)(intptr_t)GetAncestor(hw, GA_ROOT) : 0;
+  /* GetAsyncKeyState says 0 when this thread may not read the keys (another
+     desktop in front): only a window of ours being key makes "up" mean up. */
+  if ([NSApp keyWindow] == nil) return r;
+  int vk = GetSystemMetrics(23 /* SM_SWAPBUTTON */) ? 2 /* VK_RBUTTON */ : 1 /* VK_LBUTTON */;
+  r.button = (GetAsyncKeyState(vk) & 0x8000) ? TRPointerDown : TRPointerUp;
+#else
+  typedef int (*QueryFn)(void *, unsigned long, unsigned long *, unsigned long *, int *, int *, int *, int *, unsigned int *);
+  typedef unsigned long (*RootFn)(void *);
+  static QueryFn query;
+  static RootFn root;
+  static BOOL looked;
+  if (!looked)
+    {
+      looked = YES;
+      query = (QueryFn)dlsym(RTLD_DEFAULT, "XQueryPointer");
+      root = (RootFn)dlsym(RTLD_DEFAULT, "XDefaultRootWindow");
+    }
+  void *dpy = [server respondsToSelector: @selector(serverDevice)] ? [server serverDevice] : NULL;
+  if (query == NULL || root == NULL || dpy == NULL) return r;
+  unsigned long rw, cw;
+  int rx, ry, wx, wy;
+  unsigned int mask = 0;
+  if (!query(dpy, root(dpy), &rw, &cw, &rx, &ry, &wx, &wy, &mask)) return r;   /* the pointer is on another screen */
+  r.button = (mask & (1 << 8) /* Button1Mask */) ? TRPointerDown : TRPointerUp;
+#endif
+  return r;
+}
+
+/* Whether the pointer, as read, is over the button: on its window, in
+   its visible part. Xwayland can report a stale place once the pointer
+   has left its windows; the window check catches that. */
+static BOOL TRPointerOver(NSButton *b, TRPointerReading r)
+{
+  NSWindow *w = [b window];
+  if (w == nil || r.window != [w windowNumber]) return NO;
+  NSRect vis = [b visibleRect];
+  if (NSIsEmptyRect(vis)) return NO;
+  NSRect onScreen = [w convertRectToScreen: [b convertRect: vis toView: nil]];
+  return NSPointInRect(r.screen, onScreen);
+}
+
+/* A press the button may still act on: its window is still showing, and
+   it is still there to press. */
+static BOOL TRButtonStillPressable(NSButton *b, NSWindow *w)
+{
+  return [b window] == w && [w isVisible] && [b isEnabled] && ![b isHiddenOrHasHiddenAncestor];
+}
+
+/* The click that activates the app acts, as on GNOME and Windows (Daniel:
    clicking Mail's Write from AIManager only raised the window). Its
-   release may already have been handled during the activation, so it
-   isn't tracked the usual way (that waited for ever: cardtable's stuck
-   press). The button shows the press and waits briefly for the release
-   or a drag. A release clicks if it's over the button. A drag means the
-   button really is held: the press is followed until its release. Nothing
-   at all means the release went during the activation: the click is
-   over, so it clicks. */
+   release may already have been handled during the activation, or been
+   lost (cardtable's stuck press), so it isn't tracked the usual way. The
+   button shows the press; then, in order:
+   - events that arrive decide first: a release, or a move without the
+     button, clicks if it's over the button; a drag follows the pointer;
+     another press or a key ends it all with no click (that event is then
+     handled as usual);
+   - with nothing queued, the pointer's state decides: still down, the
+     press is followed, the state read again about every 0.1 s (a release
+     can be lost); up, the click went during the activation, and clicks
+     only if the pointer is over the button;
+   - a move, or "up" read from the state, with no release seen clicks
+     only if the pointer was never seen off the button since the press:
+     let go out there, the pointer coming back isn't a click;
+   - the window closing, the button going, or the app losing the focus
+     ends it with no click.
+   A release already seen at the press's time and place clicks at once.
+   Where the state can't be read, the old rule stands: nothing at all
+   within 0.5 s means the release went during the activation. */
 static void TRActivatingClick(NSButton *b, NSEvent *down)
 {
   if (![b isEnabled]) return;
+  NSWindow *w = [b window];
   NSCell *cell = [b cell];
   [cell setHighlighted: YES];
   [b display];
-  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 0.5];
-  BOOL inside = YES, released = NO;
+  NSTimeInterval began = [NSDate timeIntervalSinceReferenceDate];
+  /* Its release already went, at the press's time and place (GNOME
+     Shell's first click after a window maps): the click is over. */
+  if (TRPressAlreadyReleased(down))
+    {
+      TRConsumeLooseRelease();
+      [cell setHighlighted: NO];
+      [b setNeedsDisplay: YES];
+      [b performClick: b];
+      return;
+    }
+  /* The first look at the pointer comes at once after the queued events:
+     someone who clicks quickly and moves on is off the button by half a
+     second. Then every 0.1 s. */
+  NSDate *until = [NSDate dateWithTimeIntervalSinceNow: 0.05];
+  BOOL inside = YES, held = NO, click = NO, wentOff = NO;
   for (;;)
     {
-      NSEvent *e = [NSApp nextEventMatchingMask: NSLeftMouseUpMask | NSLeftMouseDraggedMask
+      NSEvent *e = [NSApp nextEventMatchingMask: NSLeftMouseUpMask | NSLeftMouseDraggedMask | NSLeftMouseDownMask
+                                                 | NSMouseMovedMask | NSKeyDownMask
                                       untilDate: until inMode: NSEventTrackingRunLoopMode dequeue: YES];
-      if (e == nil) break;   /* the release went during the activation */
-      NSPoint p = [b convertPoint: [e locationInWindow] fromView: nil];
-      inside = [e window] == [b window] && NSPointInRect(p, [b bounds]);
-      if ([e type] == NSEventTypeLeftMouseUp) { released = YES; break; }
-      until = [NSDate distantFuture];   /* held: follow it to the release */
-      if ([cell isHighlighted] != inside) { [cell setHighlighted: inside]; [b display]; }
+      if (!TRButtonStillPressable(b, w) || (gTRAppResignedAt > began && ![NSApp isActive]))
+        {
+          if (e != nil && ([e type] == NSEventTypeLeftMouseDown || [e type] == NSEventTypeKeyDown)) [NSApp postEvent: e atStart: YES];
+          break;
+        }
+      if (e != nil)
+        {
+          if ([e type] == NSEventTypeLeftMouseDown || [e type] == NSEventTypeKeyDown)
+            {
+              /* Another press, or a key: this one's release was lost (a
+                 state stuck at "down"), and the app mustn't sit waiting
+                 with the key queued. It's handled as usual. */
+              [NSApp postEvent: e atStart: YES];
+              break;
+            }
+          NSPoint p = [b convertPoint: [e locationInWindow] fromView: nil];
+          inside = [e window] == w && NSPointInRect(p, [b bounds]);
+          /* A move without the button is as good as its release: it clicks
+             over the button (the release went during the activation, or
+             was lost), whatever a stale state says. */
+          if ([e type] == NSEventTypeLeftMouseUp) { click = inside; break; }
+          /* ...but not once the pointer has been off the button: it was
+             let go out there, and this is the pointer coming back. */
+          if ([e type] == NSEventTypeMouseMoved) { click = inside && !wentOff; break; }
+          held = YES;
+          if (!inside) wentOff = YES;
+          if ([cell isHighlighted] != inside) { [cell setHighlighted: inside]; [b display]; }
+          until = [NSDate dateWithTimeIntervalSinceNow: 0.1];
+          continue;
+        }
+      TRPointerReading r = TRReadPointer();
+      if (r.button == TRPointerUnknown)
+        {
+          /* No event within half a second: the release went during the
+             activation. Held (a drag): wait for its release. */
+          if (!held && [NSDate timeIntervalSinceReferenceDate] - began >= 0.5) { click = YES; break; }
+          until = [NSDate dateWithTimeIntervalSinceNow: 0.1];
+          continue;
+        }
+      if (r.button == TRPointerDown)
+        {
+          held = YES;
+          inside = TRPointerOver(b, r);
+          if (!inside) wentOff = YES;
+          if ([cell isHighlighted] != inside) { [cell setHighlighted: inside]; [b display]; }
+          until = [NSDate dateWithTimeIntervalSinceNow: 0.1];
+          continue;
+        }
+      /* Up with no release seen: it went during the activation, or was
+         lost. A late one is swallowed. */
+      click = TRPointerOver(b, r) && !wentOff;
+      gTRSwallowRelease.armed = YES;
+      gTRSwallowRelease.win = [w windowNumber];
+      gTRSwallowRelease.until = [NSDate timeIntervalSinceReferenceDate] + 1.0;
+      break;
     }
   [cell setHighlighted: NO];
   [b setNeedsDisplay: YES];
-  if (!released || inside) [b performClick: b];
+  if (click && TRButtonStillPressable(b, w)) [b performClick: b];
 }
 
 static void TRButtonMouseDown(id self, SEL _cmd, NSEvent *event)
@@ -1227,7 +1402,7 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
   NSSound *sound = [c sound];
   if (sound) [sound play];
   [c setNextState];
-  NSView *keep = view;   /* held while the run loop runs */
+  NSView *keep = view;   /* held until the action is sent */
   if (keep != nil && [keep canDraw])
     {
       [keep lockFocus];
@@ -1235,7 +1410,10 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
       [keep unlockFocus];
       TRFocusRingRedrawOver(keep);
       [[keep window] flushWindow];
-      [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.1]];
+      /* The pressed look shows for 0.1 s without running the run loop: a
+         timer or a reply could change the page between the key and what
+         it does (aimanager: a question answered under its Return). */
+      [NSThread sleepForTimeInterval: 0.1];
       if ([keep window] != nil && [keep canDraw])
         {
           [keep lockFocus];
@@ -1335,6 +1513,8 @@ static void TRIndexViews(NSView *root, NSMutableDictionary *map)
   watcher = [TRActivationWatcher new];
   [[NSNotificationCenter defaultCenter] addObserver: watcher selector: @selector(becameActive:)
                                                name: NSApplicationDidBecomeActiveNotification object: nil];
+  [[NSNotificationCenter defaultCenter] addObserver: watcher selector: @selector(resignedActive:)
+                                               name: NSApplicationDidResignActiveNotification object: nil];
 }
 @end
 
@@ -8058,6 +8238,26 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       return NO;
     }
   return YES;
+}
+
+/* A role's new look (*fresh, built from its pack for other props) with *v's
+   own element over it: its style=, and the document's rules for it, which
+   go over the pack's at load too. *look is the fresh root's style. The new
+   look also becomes what a later class change starts from. */
+TRStyle *TRStyleWithOwnRules(NSView *v, NSView *fresh, TRStyle *look)
+{
+  objc_setAssociatedObject(v, &kTRComponentBaseStyleKey, objc_getAssociatedObject(fresh, &kTRComponentBaseStyleKey), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  TRMarkupElement *e = TRSourceElement(v);
+  TRMarkupDocument *doc = TRSourceDocument(v);
+  if (e == nil || doc == nil) return look;
+  TRStyle *st = nil;
+  for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
+    {
+      if (m.condition != nil) continue;   /* the node keeps its conditions */
+      if (st == nil) st = [look copy];
+      [st applyDeclarations: m.declarations error: NULL];
+    }
+  return st ?: look;
 }
 
 /* A box loaded from a file is watched while hot reload is on. */

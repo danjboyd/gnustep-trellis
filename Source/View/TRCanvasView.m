@@ -1381,6 +1381,10 @@ static NSInteger TRCanvasZCompare(id a, id b, void *ctx)
 }
 
 - (NSView *)childViewForKey:(NSString *)key { return _children[key]; }
+
+/* Whether `view`, a subview of the canvas, holds its children or overlays.
+   An app's own subview over the canvas doesn't move or zoom with them. */
+- (BOOL)tr_holdsChildren:(NSView *)view { return view == _world || view == _pins; }
 - (NSArray<NSString *> *)childKeys { return [_order copy]; }
 - (NSPoint)positionForKey:(NSString *)key
 {

@@ -9,6 +9,13 @@
 #import <math.h>
 
 static const double kTol = 0.5;
+/* The least a control can show as: a point, or the tree's "pixelSize" (a
+   device pixel in points, at a display scale that isn't whole), since a
+   1-point line is one pixel there: 0.8 points at 1.25. */
+static __thread double gTRLeast = 1;
+/* What a text may need more than it has: its need is rounded up to whole
+   points, its frame is whole pixels. */
+static __thread double gTRTextTol = 0.5;
 
 static NSString *TRNodeName(NSDictionary *n, NSString *path)
 {
@@ -70,7 +77,7 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
          editable field scrolls its text sideways while it's edited, so a
          long value is fine there too: only its height counts (fun-themes). */
       if ([n[@"ellipsizes"] boolValue] || [n[@"editable"] boolValue]) nw = 0;
-      if (nw > w + kTol || nh > h + kTol)
+      if (nw > w + gTRTextTol || nh > h + gTRTextTol)
         TRAdd(out, @"clipped-text", @"error", n, path,
               [NSString stringWithFormat: @"%@: text needs %gx%g, has %gx%g",
                         name, ceil(nw), ceil(nh), w, h]);
@@ -109,7 +116,7 @@ static void TRLintNode(NSDictionary *n, NSString *path, double absX, double absY
   /* A control laid out with no width or height is invisible: usually a
      view with no intrinsic size and no width/height/flex. */
   if (![cls isEqualToString: @"NSView"] && ![cls isEqualToString: @"TRBoxView"]
-      && [n[@"children"] count] == 0 && (w < 1 || h < 1))
+      && [n[@"children"] count] == 0 && (w < gTRLeast || h < gTRLeast))
     TRAdd(out, @"collapsed", @"warning", n, path,
           [NSString stringWithFormat: @"%@ (%@) is %gx%g: give it a width/height or flex", name, cls, w, h]);
 
@@ -386,6 +393,9 @@ static void TRLintTargets(NSDictionary *root, NSMutableArray *out)
 NSArray<NSDictionary *> *TRLintFrameTree(NSDictionary *root, double vw, double vh)
 {
   NSMutableArray *out = [NSMutableArray array];
+  double least = [root[@"pixelSize"] doubleValue];
+  gTRLeast = least > 0 && least < 1 ? least - 0.001 : 1;
+  gTRTextTol = least > 0 && least < 1 ? 0.999 : kTol;
   TRLintNode(root, @"root", 0, 0, vw, vh, NO, out);
   TRLintContrast(root, @"root", root[@"windowBackground"], out);
   TRLintTargets(root, out);

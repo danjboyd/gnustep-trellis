@@ -8,6 +8,7 @@
    split's share is fractional. Expected: the split ends where the next
    item starts, as a <column> does. Prints SPLITROUND OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRLoader.h"
 #import "TRBoxView.h"
 
@@ -43,8 +44,8 @@ int main(void)
               [b layoutTrellis];
               NSRect A = [[TRLoader viewWithIdentifier: @"a" inView: b] frame], B = [[TRLoader viewWithIdentifier: @"b" inView: b] frame];
               printf("     %s at %g: ends %g, next starts %g, ends %g\n", split ? "split " : "column", [w doubleValue], NSMaxX(A), NSMinX(B), NSMaxX(B));
-              if (NSMaxX(A) > NSMinX(B)) overlap = YES;
-              if (NSMaxX(A) < NSMinX(B) || NSMaxX(B) != [w doubleValue]) gap = YES;
+              if (NSMaxX(A) > NSMinX(B) + 0.001) overlap = YES;
+              if (NSMaxX(A) < NSMinX(B) - 0.001 || !TestIs(NSMaxX(B), [w doubleValue])) gap = YES;
             }
           char what[160];
           snprintf(what, sizeof what, "a %s with a fractional flexed width ends where the next item starts (no overlap, no gap)", split ? "<split>" : "<column>");

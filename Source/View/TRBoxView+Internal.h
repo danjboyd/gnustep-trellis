@@ -12,6 +12,14 @@ TR_ASSUME_NONNULL_BEGIN
 #ifdef GNUSTEP
 /* The box +loadDocument: returns, whose Return button takes Return for that
    document; not a component's body or a row the library builds. */
+/* Lays the box's own tree out on its window's pixel grid: for a caller that
+   then reads node.layoutFrame. Not the node's own method, which knows no
+   window. */
+@interface TRBoxView (TRPixelGrid)
+- (void)tr_layoutInSize:(TRSize)available;
+- (void)tr_layoutInSize:(TRSize)available direction:(TRDirection)direction;
+@end
+
 @interface TRBoxView (TRReturnDocument)
 - (void)tr_setReturnDocument:(BOOL)on;
 @end

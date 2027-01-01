@@ -2,6 +2,7 @@
    its width is measured in one pass. Build against obj/ and run under
    scripts/run-headless.sh; prints HOOK OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRViewMeasure.h"
 @interface HFW : NSView <TRSizeForWidth>
@@ -32,7 +33,7 @@ int main(void)
         [col layoutTrellis];
         NSRect f = [v frame];
         printf("W=%g -> view %gx%g (calls so far %d)\n", W, f.size.width, f.size.height, v.calls);
-        if (f.size.width != W || f.size.height != ceil(1000.0 / W)) ok = 0;
+        if (!TestIs(f.size.width, W) || fabs(f.size.height - ceil(1000.0 / f.size.width)) > TestPixel()) ok = 0;
       }
     printf(ok ? "HOOK OK\n" : "HOOK FAIL\n");
     return ok ? 0 : 1;

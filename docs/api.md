@@ -24,7 +24,7 @@ Colours: hex, `rgb()`/`rgba()`, a few names, and the CSS system colours
 `ButtonBorder`, `GrayText`, `Highlight`, `HighlightText`, `SelectedItem`,
 `SelectedItemText`, `AccentColor`, `AccentColorText`, `LinkText`, `Mark`,
 `MarkText`), plus `-tr-window-background`, `-tr-separator`,
-`-tr-secondary-text` and `-tr-error`, and since 0.3 `-tr-warning-background`
+`-tr-secondary-text`, `-tr-placeholder` (since 0.14.10) and `-tr-error`, and since 0.3 `-tr-warning-background`
 and `-tr-warning-text` (a fixed light pair, like `Mark`/`MarkText`). System
 colours resolve to AppKit's dynamic colours when the view draws, so they
 follow the appearance and theme (since 0.1.1). `GrayText` and
@@ -34,6 +34,11 @@ theme), the next one is used (`disabledControlTextColor`) if it reads at
 4.5:1 or better on both the window and a view's background (since
 0.14.5), else the text colour at the lowest opacity from 55% to 90% that
 does. A theme's own `secondaryLabelColor` is used as it is.
+`-tr-placeholder` is an empty field's hint, and fields and text areas draw
+theirs in it: a theme's `placeholderTextColor` in its System colour list,
+else `disabledControlTextColor`. A disabled field's hint keeps the disabled
+colour, and an app's own `placeholderAttributedString` its own. On macOS
+AppKit draws a field's hint, and a `<textarea>`'s is `placeholderTextColor`.
 
 Since 0.3, `<button bordered="no">` makes a flat, title-only button, and
 `color:` on a button colours its title.

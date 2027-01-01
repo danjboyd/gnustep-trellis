@@ -208,8 +208,8 @@ int main(void)
       TRBoxView *mid2 = [TRLoader replaceBox: mid withDocument: Doc(@"<row style=\"width: 80px\"><label>mid v2</label></row>") owner: nil options: nil error: &err];
       [outer layoutTrellis];
       Expect("a nested box is replaced at its position (between L and R, new width)",
-             mid2 != nil && [mid2 superview] == outer && NSMinX([mid2 frame]) == 30 && NSWidth([mid2 frame]) == 80
-             && NSMinX([right frame]) == 110);
+             mid2 != nil && [mid2 superview] == outer && TestIs(NSMinX([mid2 frame]), 30) && TestIs(NSWidth([mid2 frame]), 80)
+             && TestIs(NSMinX([right frame]), 110));
 
       /* A value the new markup states wins over the old view's: the app
          redraws from its model (aimanager-next's filter chip stayed on
@@ -411,7 +411,7 @@ int main(void)
                t3 != nil && ed != nil && NSEqualRanges([ed selectedRange], NSMakeRange(4, 5)));
         [ed insertText: @"last"];
         Expect("...so typing replaces only that", [[ed string] isEqual: @"the last one"] && [[f stringValue] isEqual: @"other"]);
-        Expect("...and a scroll view stays where it was scrolled to", NSMinY([[sv contentView] bounds]) == 210);
+        Expect("...and a scroll view stays where it was scrolled to", TestIs(NSMinY([[sv contentView] bounds]), 210));
         /* Parked, with the keyboard in it: a new field with the same id gets
            neither its text nor the keyboard. */
         TRBoxView *t4 = [TRLoader replaceBox: t3 withDocument: Doc(@"<column><field id=\"answer\" no-outlet=\"yes\"/></column>") owner: nil options: nil error: &err];
@@ -421,7 +421,7 @@ int main(void)
         [TRLoader dropKeptView: @"twokept"];
         [tw close];
       }
-      Expect("keep: it takes the new version's place and style", NSHeight([term frame]) == 90
+      Expect("keep: it takes the new version's place and style", TestIs(NSHeight([term frame]), 90)
              && [[k2 subviews] count] == 4 && [k2 nodeForSubview: term] != nil);
       Expect("keep: the keyboard stays in it", [w firstResponder] == term.inner);
       TRBoxView *k3 = [TRLoader replaceBox: k2 withDocument: Doc(@"<column><view id=\"term\" no-outlet=\"yes\" type=\"OtherLive\" keep=\"yes\"/></column>")

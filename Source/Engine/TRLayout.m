@@ -200,6 +200,29 @@ NSUInteger TRBeginLayoutStamp(void)
 void TREndLayoutStamp(NSUInteger outer) { gTRStamp = outer; }
 NSUInteger TRCurrentLayoutStamp(void) { return gTRStamp; }
 
+/* The pixelScale of the tree being laid out if it's a fractional one, else
+   0. What a leaf measures is rounded up to whole pixels then, so leaves
+   side by side neither overlap nor lose a part of one, and text needs no
+   rounding of its own. Per thread, and the
+   outer tree's comes back, as with the stamp. */
+static __thread TRFloat gTRGrid = 0;
+TRFloat TRSetLayoutGrid(TRFloat scale)
+{
+  TRFloat outer = gTRGrid;
+  gTRGrid = scale > 0 && fabs(scale - round(scale)) > 0.001 ? scale : 0;
+  return outer;
+}
+static inline TRFloat TRWholePixels(TRFloat v)
+{
+  return gTRGrid > 0 && isfinite(v) ? ceil(v * gTRGrid - 0.001) / gTRGrid : v;
+}
+/* The room there is sure to be once the box is rounded: text that wraps in
+   it has no line that needs part of a pixel more. */
+static inline TRFloat TRFullPixels(TRFloat v)
+{
+  return gTRGrid > 0 && isfinite(v) ? floor(v * gTRGrid + 0.001) / gTRGrid : v;
+}
+
 static void TRZeroLayout(TRNode *n)
 {
   n->_performStamp = gTRStamp;
@@ -333,11 +356,11 @@ static TRSize TRLayoutLeaf(TRNode *node, const TRStyleStorage *s, const TREdges 
   if (node->_measure != nil
       && !(wm == TRMeasureModeExactly && hm == TRMeasureModeExactly))
     {
-      TRSize avail = TRSizeMake(wm == TRMeasureModeUndefined ? TRUndefined : TRMax(0, aw - pbW),
-                                hm == TRMeasureModeUndefined ? TRUndefined : TRMax(0, ah - pbH));
+      TRSize avail = TRSizeMake(wm == TRMeasureModeUndefined ? TRUndefined : TRMax(0, TRFullPixels(aw) - pbW),
+                                hm == TRMeasureModeUndefined ? TRUndefined : TRMax(0, TRFullPixels(ah) - pbH));
       TRSize m = node->_measure(avail, wm, hm);
-      w = wm == TRMeasureModeExactly ? aw : TRMax(0, TRDefault(m.width, 0)) + pbW;
-      h = hm == TRMeasureModeExactly ? ah : TRMax(0, TRDefault(m.height, 0)) + pbH;
+      w = wm == TRMeasureModeExactly ? aw : TRWholePixels(TRMax(0, TRDefault(m.width, 0)) + pbW);
+      h = hm == TRMeasureModeExactly ? ah : TRWholePixels(TRMax(0, TRDefault(m.height, 0)) + pbH);
     }
   else
     {
@@ -1709,15 +1732,19 @@ static TRFloat TRRoundToGrid(TRFloat v, TRFloat scale, BOOL forceCeil, BOOL forc
    1.5x). A box that fits inside the root isn't rounded past that edge, or
    its own edge is clipped (Vault, 0.13.7). Passed down, not kept in a
    global, so a tree laid out while another rounds keeps its own edge. */
-typedef struct { TRFloat maxX, maxY; } TRRoundEdge;
+typedef struct { TRFloat minX, minY, maxX, maxY; __unsafe_unretained TRNode *root; BOOL freeW, freeH; } TRRoundEdge;   /* min, root, free: for a fractional grid */
 
-static void TRRoundTreeWithin(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale, TRRoundEdge edge);
+static BOOL TRGridIsFractional(TRFloat scale) { return scale > 0 && fabs(scale - round(scale)) > 0.001; }
 
-void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale)
+/* placedX, placedY: where the parent's origin went, rounded. */
+static void TRRoundTreeWithin(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat placedX, TRFloat placedY, TRFloat scale, TRRoundEdge edge);
+
+void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale, BOOL freeW, BOOL freeH)
 {
   TRRect r = node->_rawFrame;
-  TRRoundEdge edge = { parentAbsX + r.x + r.width, parentAbsY + r.y + r.height };
-  TRRoundTreeWithin(node, parentAbsX, parentAbsY, scale, edge);
+  if (!TRGridIsFractional(scale)) parentAbsX = parentAbsY = 0;
+  TRRoundEdge edge = { parentAbsX + r.x, parentAbsY + r.y, parentAbsX + r.x + r.width, parentAbsY + r.y + r.height, node, freeW, freeH };
+  TRRoundTreeWithin(node, parentAbsX, parentAbsY, parentAbsX, parentAbsY, scale, edge);
 }
 
 /* Pulls a rounded far edge back to the root's edge when the unrounded box
@@ -1731,9 +1758,22 @@ static TRFloat TRClampToEdge(TRFloat roundedStart, TRFloat size, TRFloat rawEnd,
   return size;
 }
 
-static void TRRoundTreeWithin(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale, TRRoundEdge edge)
+/* One direction of a box at a fractional grid: where it starts and how long
+   it is, in whole pixels. lo and hi are the root's own edges. */
+static void TRPlaceOnGrid(TRFloat raw, TRFloat size, TRFloat lo, TRFloat hi, TRFloat scale, TRFloat *start, TRFloat *length)
+{
+  TRFloat tol = 0.001 / scale;
+  TRFloat a = TRRoundToGrid(raw, scale, NO, NO), b = TRRoundToGrid(raw + size, scale, NO, NO);
+  if (raw >= lo - tol) a = MAX(a, TRRoundToGrid(lo, scale, YES, NO));
+  if (raw + size <= hi + tol) b = MIN(b, TRRoundToGrid(hi, scale, NO, YES));
+  *start = a;
+  *length = MAX(0, round((b - a) * scale) / scale);   /* 48 points are 48, not 47.99999 */
+}
+
+static void TRRoundTreeWithin(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat placedX, TRFloat placedY, TRFloat scale, TRRoundEdge edge)
 {
   TRRect r = node->_rawFrame;
+  BOOL fractional = TRGridIsFractional(scale);
   TRFloat absX = parentAbsX + r.x, absY = parentAbsY + r.y;
   /* Rounding depends on the absolute position: a subtree that moved
      (even by a fraction) or a new scale may round its frames anew. */
@@ -1748,7 +1788,7 @@ static void TRRoundTreeWithin(TRNode *node, TRFloat parentAbsX, TRFloat parentAb
     node->_frame = r;
   else
     {
-      BOOL text = (node->_measure != nil && !node->_roundsAsBox);
+      BOOL text = (node->_measure != nil && !node->_roundsAsBox && !fractional);   /* there it's measured in whole pixels: TRWholePixels */
       BOOL fracW = fabs(fmod(r.width * scale, 1.0)) > 0.0001 && fabs(fmod(r.width * scale, 1.0) - 1.0) > 0.0001;
       BOOL fracH = fabs(fmod(r.height * scale, 1.0)) > 0.0001 && fabs(fmod(r.height * scale, 1.0) - 1.0) > 0.0001;
       TRRect f;
@@ -1764,8 +1804,37 @@ static void TRRoundTreeWithin(TRNode *node, TRFloat parentAbsX, TRFloat parentAb
           f.width = TRClampToEdge(TRRoundToGrid(absX, scale, NO, NO), f.width, absX + r.width, edge.maxX, scale);
           f.height = TRClampToEdge(TRRoundToGrid(absY, scale, NO, NO), f.height, absY + r.height, edge.maxY, scale);
         }
+      if (fractional)
+        {
+          /* A parent's own origin is often between two pixels here (7 pt is
+             8.75 at 1.25x): a child's is counted from where the parent
+             went, as its size is, or neighbours part by a pixel. A root
+             stays where its view is, pixel or not, and what fits inside it
+             keeps to the whole pixels it covers, or the first and last of
+             them would be cut. At a whole scale all this stays as Yoga
+             does it. */
+          if (node == edge.root)   /* a nested box measured by itself is one too */
+            {
+              f.x = r.x; f.y = r.y;
+              /* A size it chose itself goes up to a whole pixel: laid
+                 out again at that size, what it holds has the room it
+                 took (a text offered a pixel less wrapped,
+                 aimanager-hub-2). A size it was given stays. */
+              f.width = TRRoundToGrid(r.width, scale, edge.freeW, NO);
+              f.height = TRRoundToGrid(r.height, scale, edge.freeH, NO);
+              placedX = absX; placedY = absY;
+            }
+          else
+            {
+              TRFloat x, y;
+              TRPlaceOnGrid(absX, r.width, edge.minX, edge.maxX, scale, &x, &f.width);
+              TRPlaceOnGrid(absY, r.height, edge.minY, edge.maxY, scale, &y, &f.height);
+              f.x = x - placedX; f.y = y - placedY;
+              placedX = x; placedY = y;
+            }
+        }
       node->_frame = f;
     }
   for (TRNode *c in node->_children)
-    TRRoundTreeWithin(c, absX, absY, scale, edge);
+    TRRoundTreeWithin(c, absX, absY, placedX, placedY, scale, edge);
 }

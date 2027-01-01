@@ -56,7 +56,7 @@ int main(void)
           printf("     round %d (%s): shown %s frame %s\n", round, round == 3 ? "IfNeeded" : "layoutTrellis", [[on title] UTF8String],
                  [NSStringFromRect([on frame]) UTF8String]);
           Expect("root layout applies the change inside the scroll",
-                 ![on isHidden] && [off isHidden] && NSMinX([on frame]) == 9 && NSMinY([on frame]) == 5);
+                 ![on isHidden] && [off isHidden] && TestIs(NSMinX([on frame]), 9) && TestIs(NSMinY([on frame]), 5));
         }
       /* Autohiding (AIManager sets it on its scrolls): Trellis decides,
          and on GNUstep the kit's own autohiding stays off (gnustep-gui

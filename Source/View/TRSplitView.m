@@ -5,6 +5,7 @@
 */
 
 #import "TRWindowUnits.h"
+#import "TRBoxView+Internal.h"
 #import "TRSplitView.h"
 #import "TRNode+Internal.h"
 #import "TRIcon.h"
@@ -452,7 +453,7 @@ static CGFloat TRPaneWant(TRSplitPane *p)
       TRBoxView *b = (TRBoxView *)v;
       b.node.containerQueryParent = cq;
       NSSize fs = [b frame].size;
-      [b.node layoutWithAvailableSize: TRSizeMake(fs.width, fs.height) direction: [b inheritedLayoutDirection]];
+      [b tr_layoutInSize: TRSizeMake(fs.width, fs.height) direction: [b inheritedLayoutDirection]];
       CGFloat len = [self length];
       CGFloat below = p->collapseBelow;
       if (p->collapseAuto)
@@ -1222,7 +1223,7 @@ static NSSize TRPaneNaturalSize(NSView *v, CGFloat width)
       TRBoxView *b = (TRBoxView *)v;
       if (width >= CGFLOAT_MAX / 2)
         {
-          [b.node layoutWithAvailableSize: TRSizeMake(NAN, NAN) direction: [b inheritedLayoutDirection]];
+          [b tr_layoutInSize: TRSizeMake(NAN, NAN) direction: [b inheritedLayoutDirection]];
           TRRect f = b.node.layoutFrame;
           NSSize s = NSMakeSize(f.width, f.height);
           [b layoutTrellis];   /* back to its real size */

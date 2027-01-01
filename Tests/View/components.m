@@ -16,6 +16,7 @@
      for element and declaration for declaration, errors included.
    Prints COMPONENTS OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRInspect.h"
@@ -167,13 +168,13 @@ int main(void)
       NSTextField *subject = (NSTextField *)Find(box, @"subject");
       Expect("{prop} in text, escaped values come through as text", [[from stringValue] isEqual: @"Ada & Bo <club>"]);
       Expect("defaults and {{ }}: subject text", [[subject stringValue] isEqual: @"(no subject) [no] {literal}"]);
-      Expect("library style applies inside the body (.from width 80)", NSWidth([from frame]) == 80);
+      Expect("library style applies inside the body (.from width 80)", TestIs(NSWidth([from frame]), 80));
       NSView *reply = Find(box, @"reply");
       Expect("a named slot takes the use site's child, styled by the using document (.wide 150)",
-             reply != nil && NSWidth([reply frame]) == 150);
+             reply != nil && TestIs(NSWidth([reply frame]), 150));
       Expect("an unfilled slot keeps its default content", Find(box, @"empty-default") != nil);
       NSView *extra = Find(box, @"extra");
-      Expect("the unnamed slot takes children without slot=", extra != nil && NSWidth([extra frame]) == 150);
+      Expect("the unnamed slot takes children without slot=", extra != nil && TestIs(NSWidth([extra frame]), 150));
       NSView *innerFrom = nil;
       NSView *list = Find(box, @"list");
       innerFrom = list ? Find(list, @"from") : nil;

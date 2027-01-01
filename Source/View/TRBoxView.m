@@ -9,6 +9,7 @@
 
 #import "TRListSelection+Internal.h"
 #import "TRWindowUnits.h"
+#import "TRCanvasView.h"
 #import "TRBoxView.h"
 #import "TRBoxView+Internal.h"
 #import "TRPopover.h"
@@ -62,6 +63,10 @@
 
 
 /* TRLoader.m: the content size of a <scroll> sized by its content. */
+@interface TRCanvasView (TRChildLayers)
+- (BOOL)tr_holdsChildren:(NSView *)view;   /* TRCanvasView.m */
+@end
+
 @interface TRScrollBox (TRFitContent)
 - (TRSize)tr_contentSizeForWidth:(TRFloat)w;
 @end
@@ -473,6 +478,7 @@ NSColor *TRColorFromCSS(NSString *css)
                @"-tr-window-background": @"windowBackgroundColor",
                @"-tr-separator": @"separatorColor|gridColor",
                @"-tr-secondary-text": @"secondaryLabelColor|disabledControlTextColor",
+               @"-tr-placeholder": @"placeholderTextColor|disabledControlTextColor",   /* an empty field's hint */
                @"-tr-error": @"systemRedColor|redColor",
                @"-tr-success": @"systemGreenColor|greenColor" };
     });
@@ -1022,13 +1028,15 @@ NSDictionary *TRCellTypingAttributes(NSCell *cell)
 
 /* The placeholder as -[NSTextFieldCell _drawAttributedString] draws it,
    or nil when that path wouldn't (there's text, or an attributed
-   placeholder, which doesn't leak). */
+   placeholder, which doesn't leak and keeps the app's colour). In the
+   theme's placeholderTextColor when its System list has one; a disabled
+   field's stays in the disabled-text colour. */
 static NSAttributedString *TRPlaceholderToDraw(NSTextFieldCell *cell)
 {
   NSString *p = [cell placeholderString];
   if (p == nil || [[cell stringValue] length] > 0 || [[cell placeholderAttributedString] length] > 0) return nil;
   NSMutableDictionary *a = [TRCellTypingAttributes(cell) mutableCopy];
-  a[NSForegroundColorAttributeName] = [NSColor disabledControlTextColor];
+  a[NSForegroundColorAttributeName] = ([cell isEnabled] ? TRColorFromCSS(@"-tr-placeholder") : nil) ?: [NSColor disabledControlTextColor];
   return [[NSAttributedString alloc] initWithString: p attributes: a];
 }
 #endif
@@ -2255,6 +2263,10 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
 }
 @end
 
+#ifdef GNUSTEP
+void TRFocusRingFollow(NSView *box);   /* TRLoader.m */
+#endif
+
 @implementation TRBoxView
 {
   TRNode *_node;
@@ -2330,6 +2342,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   int _windowFitTries;
   NSTimeInterval _windowFitTime;
   BOOL _inSetFrame;               /* -setFrame: is running (Cocoa calls -setFrameSize: from it) */
+  NSPoint _gridOffset;            /* as a root: its origin past a device pixel, at the last layout (-tr_useDevicePixelGrid) */
   __unsafe_unretained TRStyle *_opaqueStyle;
   /* Gestures: a wheel's open gesture (ended by a timer), a background drag. */
   BOOL _wheelOpen;
@@ -3080,6 +3093,9 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
       NSView *v = a->view;
       if (v) [v setFrame: a->to];
     }
+#ifdef GNUSTEP
+  if (_animations != nil) TRFocusRingFollow(self);
+#endif
   _animations = nil;
   _glideFrom = nil;
   _givenGlide = NO;
@@ -3521,6 +3537,9 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
                             MAX(0, a->from.size.height + (a->to.size.height - a->from.size.height) * k));
       [v setFrame: f];
     }
+#ifdef GNUSTEP
+  TRFocusRingFollow(self);
+#endif
   [self setNeedsDisplay: YES];
 }
 
@@ -4356,17 +4375,17 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
 - (CGFloat)heightForWidth:(CGFloat)width
 {
   [self refreshSignatures];
-  [_node layoutWithAvailableSize: TRSizeMake(width, NAN) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(width, NAN) direction: [self inheritedLayoutDirection]];
   CGFloat h = _node.layoutFrame.height;
   NSSize sz = [self bounds].size;
-  [_node layoutWithAvailableSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
   return h;
 }
 
 - (CGFloat)tr_widthForHeight:(CGFloat)height
 {
   [self refreshSignatures];
-  [_node layoutWithAvailableSize: TRSizeMake(NAN, height) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(NAN, height) direction: [self inheritedLayoutDirection]];
   CGFloat w = _node.layoutFrame.width;
   /* aspect-ratio: the height it's given counts as its own, which a root's
      available height doesn't. */
@@ -4387,7 +4406,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       w += across;
     }
   NSSize sz = [self bounds].size;
-  [_node layoutWithAvailableSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
   return w;
 }
 
@@ -4433,6 +4452,9 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       @try { [self layoutRootBody]; }
       @finally { gTRLayingOutRoot = nil; }
     }
+#ifdef GNUSTEP
+  TRFocusRingFollow(self);
+#endif
   if (holding)
     {
       _layoutDeferred = NO;
@@ -4465,7 +4487,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
     [(id<TRContentSizedWindow>)fw trellisFitContentBox: self];
   else if (_sizesWindowHeight && !_fittingWindow) [self tr_fitWindowHeight];
   NSSize sz = [self bounds].size;
-  [_node layoutWithAvailableSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
   /* CSS transitions: what changed in each style since the last layout. */
   _glide = animate && _given && _given->duration + _given->delay > 0 ? _given : nil;
   _glideViews = nil;
@@ -5040,6 +5062,8 @@ void TRRefreshVeils(NSView *v)
     for (NSView *s in [[self superview] subviews])
       if (s != self && [s isKindOfClass: [TRBoxView class]]) [(TRBoxView *)s tr_syncDefaultButton];
   if (TRIsVacantSentinel([[self window] initialFirstResponder])) [self scheduleLayout];
+  /* Laid out before it was in a window, or in one at another scale. */
+  if (![self isNestedBox] && [self tr_useDevicePixelGrid]) [self scheduleLayout];
   if (_tracksStates) [self tr_updateHoverTracking];
 #endif
 }
@@ -5196,6 +5220,56 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
     }
 #endif
 }
+
+/* The grid a root's frames are rounded to. Whole points at a whole scale
+   factor (and on Cocoa, always), as ever. At a fractional one (GNUstep,
+   1.25x or 1.5x) whole points fall between device pixels: a view that
+   starts there covers half a pixel, and each partial redraw blended that
+   edge again over the last. So the grid is the window's device pixels
+   there, also for a box that itself starts between two. A canvas's children
+   and overlays keep whole points: their size mustn't change with the zoom.
+   (A view an app lays over a canvas isn't one.) YES: it isn't what it was
+   at the last layout. */
+- (BOOL)tr_useDevicePixelGrid
+{
+#ifdef GNUSTEP
+  /* Not in a window yet: measured for the screen, or it would have another
+     size once it is. */
+  NSWindow *w = [self window];
+  CGFloat k = w ? [w userSpaceScaleFactor] : [[NSScreen mainScreen] userSpaceScaleFactor], x = 0, y = 0;
+  if (k <= 0 || fabs(k - round(k)) <= 0.001) k = 1;
+  else
+    {
+      for (NSView *v = self; [v superview] != nil && k != 1; v = [v superview])
+        if ([[v superview] isKindOfClass: [TRCanvasView class]] && [(TRCanvasView *)[v superview] tr_holdsChildren: v]) k = 1;
+      if (k != 1 && w != nil)
+        {
+          NSRect b = [self bounds];   /* flipped: its top left is where it starts */
+          NSPoint p = [self convertPoint: b.origin toView: nil];
+          x = (p.x - round(p.x)) / k;
+          y = (round(p.y) - p.y) / k;
+          if (fabs(x) < 0.0001) x = 0;
+          if (fabs(y) < 0.0001) y = 0;
+        }
+    }
+  /* Under a hundredth of a pixel is the arithmetic's, not a move. */
+  if (k == _node.pixelScale && fabs(x - _gridOffset.x) < 0.005 && fabs(y - _gridOffset.y) < 0.005) return NO;
+  _node.pixelScale = k;
+  _gridOffset = NSMakePoint(x, y);
+  [_node setPixelOffsetX: x y: y];
+  return YES;
+#else
+  return NO;
+#endif
+}
+
+/* Every layout of a box's own tree, or measure of it, is on that grid. */
+- (void)tr_layoutInSize:(TRSize)available direction:(TRDirection)direction
+{
+  [self tr_useDevicePixelGrid];
+  [_node layoutWithAvailableSize: available direction: direction];
+}
+- (void)tr_layoutInSize:(TRSize)available { [self tr_layoutInSize: available direction: TRDirectionLTR]; }
 
 - (void)applyFrames
 {
@@ -5517,7 +5591,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   if (outer) _inSetFrame = NO;
   if (!outer) return;
   if (!NSEqualRects(old, [self frame])) TRInvalidateFrameChange(self, old);
-  if (![self isNestedBox] && !NSEqualSizes(old.size, [self frame].size))
+  if (![self isNestedBox] && (!NSEqualSizes(old.size, [self frame].size) || [self tr_useDevicePixelGrid]))
     [self tr_layoutForNewSize];
 }
 
@@ -5575,7 +5649,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   if (([w styleMask] & NSWindowStyleMaskFullScreen) || [w isZoomed]) return;
   NSSize have = [self bounds].size;
   if (have.width < 1) return;
-  [_node layoutWithAvailableSize: TRSizeMake(have.width, NAN) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(have.width, NAN) direction: [self inheritedLayoutDirection]];
   CGFloat want = ceil(_node.layoutFrame.height), k = TRWindowFrameScale(w);
   NSRect f = [w frame], r = f;
   r.size.height += round((want - have.height) * k);
@@ -5623,7 +5697,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 - (NSSize)fittingSizeForWidth:(CGFloat)width
 {
   /* The box's own min/max width and height apply as in any layout. */
-  [_node layoutWithAvailableSize: TRSizeMake(width > 0 ? width : NAN, NAN) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(width > 0 ? width : NAN, NAN) direction: [self inheritedLayoutDirection]];
   TRRect f = _node.layoutFrame;
   NSSize s = NSMakeSize(width > 0 ? width : f.width, ceil(f.height));
   if (![self isNestedBox]) [self layoutTrellis];
@@ -5632,7 +5706,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 
 - (NSSize)intrinsicContentSize
 {
-  [_node layoutWithAvailableSize: TRSizeMake(NAN, NAN) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(NAN, NAN) direction: [self inheritedLayoutDirection]];
   TRRect f = _node.layoutFrame;
   NSSize s = NSMakeSize(f.width, f.height);
   /* Restore the layout for the current size. */
@@ -6077,17 +6151,22 @@ static NSColor *TRPaintColor(NSString *css)
   CGFloat r = MIN(MAX(0, [[self tr_paint][@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
   [NSGraphicsContext saveGraphicsState];
   [(r > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r] : [NSBezierPath bezierPathWithRect: b]) addClip];
+  /* Lines at 45 degrees, rising to the right on screen whichever way the view
+     flips. Each is a filled area, not a stroked line: with a small part drawn
+     again, cairo's strokes show outside a round corner's clip; fills don't. */
   NSBezierPath *stripes = [NSBezierPath bezierPath];
-  [stripes setLineWidth: width];
-  /* Lines at 45 degrees, rising to the right on screen whichever way the view flips. */
-  CGFloat h = NSHeight(b);
+  CGFloat h = NSHeight(b), d = width / 2 * M_SQRT1_2;
+  CGFloat low = [self isFlipped] ? NSMaxY(b) : NSMinY(b), high = [self isFlipped] ? NSMinY(b) : NSMaxY(b), up = [self isFlipped] ? -d : d;
   for (CGFloat x = NSMinX(b) - h; x < NSMaxX(b) + h; x += spacing)
     {
-      [stripes moveToPoint: NSMakePoint(x, [self isFlipped] ? NSMaxY(b) : NSMinY(b))];
-      [stripes lineToPoint: NSMakePoint(x + h, [self isFlipped] ? NSMinY(b) : NSMaxY(b))];
+      [stripes moveToPoint: NSMakePoint(x - d, low + up)];
+      [stripes lineToPoint: NSMakePoint(x + d, low - up)];
+      [stripes lineToPoint: NSMakePoint(x + h + d, high - up)];
+      [stripes lineToPoint: NSMakePoint(x + h - d, high + up)];
+      [stripes closePath];
     }
   [c set];
-  [stripes stroke];
+  [stripes fill];
   [NSGraphicsContext restoreGraphicsState];
 }
 

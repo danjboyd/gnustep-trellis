@@ -45,9 +45,12 @@ static void Expect(const char *what, BOOL ok)
 
 /* The script: reading n (from 1) is gScript[n - 1]; past its end, the
    last one repeats. 'D' down over the button, 'd' down elsewhere, 'U' up
-   over the button, 'u' up elsewhere, '?' unknown. gAct runs at reading
+   over the button, 'u' up elsewhere, '?' unknown; for a segmented control
+   the button is gOver (a segment), and 'E' / 'e' are down / up over
+   gOther (another segment of the same control). gAct runs at reading
    gActAt. */
-static NSButton *gButton;
+static NSView *gButton;
+static NSRect gOver, gOther;
 static NSWindow *gWindow;
 static const char *gScript;
 static int gReads, gActAt;
@@ -61,11 +64,11 @@ static TRPointerReading Reader(void)
   char c = gScript[MIN((size_t)gReads, n) - 1];
   TRPointerReading r = { TRPointerUnknown, 0, NSZeroPoint };
   if (c == '?') return r;
-  r.button = (c == 'D' || c == 'd') ? TRPointerDown : TRPointerUp;
-  BOOL over = (c == 'D' || c == 'U');
-  NSRect s = [gWindow convertRectToScreen: [gButton convertRect: [gButton bounds] toView: nil]];
-  r.window = over ? [gWindow windowNumber] : 0;
-  r.screen = over ? NSMakePoint(NSMidX(s), NSMidY(s)) : NSMakePoint(NSMaxX(s) + 400, NSMaxY(s) + 400);
+  r.button = (c == 'D' || c == 'd' || c == 'E') ? TRPointerDown : TRPointerUp;
+  BOOL over = (c == 'D' || c == 'U'), other = (c == 'E' || c == 'e');
+  NSRect s = [gWindow convertRectToScreen: [gButton convertRect: (other ? gOther : gOver) toView: nil]];
+  r.window = (over || other) ? [gWindow windowNumber] : 0;
+  r.screen = (over || other) ? NSMakePoint(NSMidX(s), NSMidY(s)) : NSMakePoint(NSMaxX(s) + 400, NSMaxY(s) + 400);
   return r;
 }
 
@@ -85,7 +88,7 @@ static int Press(Owner *owner, const char *script, int actAt, void (^act)(void),
   gAct = act;
   int before = owner.opens;
   [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
-  NSPoint mid = [gButton convertPoint: NSMakePoint(NSMidX([gButton bounds]), NSMidY([gButton bounds])) toView: nil];
+  NSPoint mid = [gButton convertPoint: NSMakePoint(NSMidX(gOver), NSMidY(gOver)) toView: nil];
   NSDate *t0 = [NSDate date];
   [gButton mouseDown: Mouse(NSEventTypeLeftMouseDown, mid)];
   if (took) *took = -[t0 timeIntervalSinceNow];
@@ -113,6 +116,7 @@ int main(void)
       [w orderFront: nil];
       NSButton *b = (NSButton *)[TRLoader viewWithIdentifier: @"b" inView: root];
       gButton = b;
+      gOver = [b bounds];
       gWindow = w;
       TRSetPointerReaderForTesting(Reader);
       NSPoint mid = [b convertPoint: NSMakePoint(NSMidX([b bounds]), NSMidY([b bounds])) toView: nil];
@@ -232,6 +236,38 @@ int main(void)
       [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, off) atStart: NO];
       Expect("...held (a drag), then the window closes: none, and tracking ends",
              Press(owner, "?", 3, ^{ [w orderOut: nil]; }, &took) == 0 && took < 2.0);
+
+      /* <segmented>: the segment pressed is the button (colleague agent:
+         it still clicked after half a second, wherever the pointer was). */
+      [w orderFront: nil];
+      TRBoxView *sroot = [TRLoader loadDocument: [TRMarkupDocument documentWithString:
+        @"<row style=\"flex-grow: 1; padding: 20px\"><segmented id=\"s\" no-outlet=\"yes\" action=\"open:\">"
+        @"<item>One</item><item>Two</item></segmented></row>"
+        name: @"s.trellis" error: &err] owner: owner options: nil error: &err];
+      if (sroot == nil) { printf("     load: %s\n", [[err localizedDescription] UTF8String]); return 1; }
+      [w setContentView: sroot];
+      [sroot setFrame: NSMakeRect(0, 0, 300, 80)];
+      [sroot layoutTrellis];
+      NSSegmentedControl *sc = (NSSegmentedControl *)[TRLoader viewWithIdentifier: @"s" inView: sroot];
+      NSRect sb = [sc bounds];
+      gButton = sc;
+      gOver = NSMakeRect(NSMinX(sb) + 2, NSMinY(sb), NSWidth(sb) / 2 - 4, NSHeight(sb));
+      gOther = NSOffsetRect(gOver, NSWidth(sb) / 2, 0);
+      [sc setSelectedSegment: 1];
+      Expect("<segmented>: held 1 s on a segment, then up over it: one click, that segment",
+             Press(owner, "DDDDDDDDDDU", 0, nil, &took) == 1 && took > 0.9 && [sc selectedSegment] == 0);
+      [sc setSelectedSegment: 1];
+      Expect("<segmented>: held 1 s, slid off the control, then up: none, selection kept",
+             Press(owner, "DDDDDdddddu", 0, nil, NULL) == 0 && [sc selectedSegment] == 1);
+      [sc setSelectedSegment: 1];
+      Expect("<segmented>: held, slid onto the other segment, up there: none",
+             Press(owner, "DDDEEEe", 0, nil, NULL) == 0 && [sc selectedSegment] == 1);
+      [sc setSelectedSegment: 1];
+      Expect("<segmented>: a quick click: one click, soon",
+             Press(owner, "Uu", 0, nil, &took) == 1 && took < 0.2 && [sc selectedSegment] == 0);
+      [sc setSelectedSegment: 1];
+      Expect("<segmented>: no state to read: it clicks, as before",
+             Press(owner, "?", 0, nil, &took) == 1 && took < 1.0 && [sc selectedSegment] == 0);
 
       TRSetPointerReaderForTesting(NULL);
       [w close];

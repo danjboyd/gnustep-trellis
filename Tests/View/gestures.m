@@ -7,6 +7,7 @@
    from where the old one was. Mail's calendar timeline is the model
    (fake data). Prints GESTURES OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRBoxView+Testing.h"
 #import "TRLoader.h"
@@ -326,9 +327,9 @@ int main(void)
       printf("     keyed: x %.0f -> %.0f -> %.0f (old bucket at %.0f, %.0f wide; ends %.0f wide)\n",
              NSMinX(start2), NSMinX(mid2), NSMinX(end2), NSMinX(oldB1), NSWidth(oldB1), NSWidth(end2));
       Expect("a child with a departed sibling's data-key starts at its frame and animates",
-             NSEqualRects(start2, oldB1) && NSMinX(mid2) > NSMinX(oldB1) + 1 && NSMinX(mid2) < NSMinX(end2) - 1
-             && NSMinX(end2) == 450 && NSWidth(end2) == 150);
-      Expect("a child with a new key just appears", NSEqualRects(start1, [n1 frame]) && NSWidth(start1) == 450);
+             fabs(NSMinX(start2) - NSMinX(oldB1)) <= TestPixel() && fabs(NSWidth(start2) - NSWidth(oldB1)) <= TestPixel() && NSMinY(start2) == NSMinY(oldB1) && NSHeight(start2) == NSHeight(oldB1) && NSMinX(mid2) > NSMinX(oldB1) + 1 && NSMinX(mid2) < NSMinX(end2) - 1
+             && TestIs(NSMinX(end2), 450) && TestIs(NSWidth(end2), 150));
+      Expect("a child with a new key just appears", NSEqualRects(start1, [n1 frame]) && TestIs(NSWidth(start1), 450));
       Expect("the rebuilt buckets keep their container queries (450 wide: L4)",
              ![[n1 subviews][0] isHidden] && [[n1 subviews][1] isHidden]);
 

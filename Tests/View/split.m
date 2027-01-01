@@ -7,6 +7,7 @@
    frame the split gives them), and load errors.
    Prints SPLIT OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -177,8 +178,8 @@ int main(void)
       [split setDividerPositions: @[@600]];
       Expect("nor above its max-width", NSWidth([side frame]) == 300);
       [split setDividerPositions: @[@250]];
-      Expect("setDividerPositions: moves it", NSWidth([side frame]) == 250
-             && NSWidth([b1 frame]) == 250 - 16);
+      Expect("setDividerPositions: moves it", TestIs(NSWidth([side frame]), 250)
+             && TestIs(NSWidth([b1 frame]), 250 - 16));
       Expect("drag limits come from min/max",
              [split splitView: split constrainSplitPosition: 10 ofSubviewAt: 0] == 120
              && [split splitView: split constrainSplitPosition: 900 ofSubviewAt: 0] == 300);
@@ -496,13 +497,13 @@ int main(void)
       {
         CGFloat pw, lw;
         QueryWidths(1280, 1280, &pw, &lw, NULL, NULL);
-        Expect("container query: 430 px at 1280 (fresh)", pw == 430 && lw == 430);
+        Expect("container query: 430 px at 1280 (fresh)", TestIs(pw, 430) && TestIs(lw, 430));
         QueryWidths(900, 900, &pw, &lw, NULL, NULL);
-        Expect("container query: 360 px at 900 (fresh), and the pane's content fills it", pw == 360 && lw == 360);
+        Expect("container query: 360 px at 900 (fresh), and the pane's content fills it", TestIs(pw, 360) && TestIs(lw, 360));
         QueryWidths(1280, 900, &pw, &lw, NULL, NULL);
-        Expect("resized 1280 -> 900: the pane follows the query to 360", pw == 360 && lw == 360);
+        Expect("resized 1280 -> 900: the pane follows the query to 360", TestIs(pw, 360) && TestIs(lw, 360));
         QueryWidths(480, 1280, &pw, &lw, NULL, NULL);
-        Expect("resized 480 -> 1280: back to 430, content too", pw == 430 && lw == 430);
+        Expect("resized 480 -> 1280: back to 430, content too", TestIs(pw, 430) && TestIs(lw, 430));
         TRBoxView *qr = nil;
         NSWindow *qw = nil;
         QueryWidths(1280, 1280, &pw, &lw, &qr, &qw);

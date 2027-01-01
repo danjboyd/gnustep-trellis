@@ -5591,8 +5591,13 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   if (outer) _inSetFrame = NO;
   if (!outer) return;
   if (!NSEqualRects(old, [self frame])) TRInvalidateFrameChange(self, old);
-  if (![self isNestedBox] && (!NSEqualSizes(old.size, [self frame].size) || [self tr_useDevicePixelGrid]))
-    [self tr_layoutForNewSize];
+  /* A new size is a resize (tr_layoutForNewSize); a move that only
+     changed the pixel grid is a layout, not a resize: in a window that
+     sizes its own height it mustn't look as if somebody resized it
+     (aimanager-hub-2). */
+  if ([self isNestedBox]) return;
+  if (!NSEqualSizes(old.size, [self frame].size)) [self tr_layoutForNewSize];
+  else if ([self tr_useDevicePixelGrid]) [self layoutTrellis];
 }
 
 - (void)setFrameOrigin:(NSPoint)origin

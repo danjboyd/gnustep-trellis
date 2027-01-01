@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.23)
 
+- **Fixed (fractional scale factors, aimanager-hub-2):** in a window with `size-window="height"`, a move of its content that only changed the device-pixel grid was taken for somebody's resize, and the window stopped following its content for 0.4 s. Only a new size is a resize now. Test size-window.
 - **Fixed (GNUstep with the old KVO):** a binding with a path of several keys (`thread.title`) could hang an app. Where an object in the path was replaced by one without the next key, or a key was missing to begin with, KVO threw from the app's setter and stayed locked, and the next change made on another thread waited for ever. That is gnustep-base built with `GNUSTEP_BASE_HAVE_NEWKVO=0`, as the 1.31.1 packages are. Trellis now follows a path itself, one key at a time, everywhere: an object that lacks a key shows nothing, and the next one that has it is followed again. Tests binding, binding-path, bind-state. (not yet run on macOS)
 - **Fixed (GNUstep):** a binding to a key of a short string or a date (`name.length`) could crash the app, as KVO can't observe one. Trellis no longer asks it to: such a value doesn't change, its owner's key does. Test binding-path. (not yet run on macOS)
 - **Docs:** a known limit on that gnustep-base: each binding costs a read at every change.
@@ -162,6 +163,12 @@ version may change the API listed in docs/api.md, and says so here.
 - **Changed:** `+[TRLoader instantiateTemplate:ofDocument:owner:error:]` on a document loaded several times uses the first load's bound classes and values. It used the last one's.
 - **Fixed:** a change of a bound class or value, or of a class from code, left what's shown outside the page's own views in its old style: the content of a `<popover>`, `<preview>`, `<dialog>` or `<toast>`, a `<window-header>`'s items and a split's hidden pane. An open pop-over fits its new content. Test hosted-restyle.
 - **Faster:** an `<each>` whose items change order, or get one more, takes time by their number, not its square: about 7 ms for 2,000 rows (190 before). Test each-order.
+
+## 0.14.12 (unreleased)
+
+- **Fixed (fractional scale factors, aimanager-hub-2):** 0.14.11 put a tab area's groups on device pixels, but took the area's place in the window in device pixels as if it were points. At 1.5x, an area starting an odd number of pixels from the window's edge (beside a sidebar, or in a window of odd height) had every group edge half a pixel off; at 1.25x and 1.75x most offsets were off. The offset is now converted to points. Test tab-area N16, at an odd offset both ways. The scroll creep at 1.25x and 1.75x is a separate fault and remains.
+- **Fixed:** a layout whose measure block throws now ends its trace span too.
+
 ## 0.14.11 (2027-01-01)
 
 - **Fixed (GNUstep, fractional scale factors):** at 1.5x a chat's scroll position in a `<tab-area>` group crept a third of a point at each layout when a group beside it narrowed, a whole point after three. A group's edges now fall on device pixels, so at 1.5x the 1 pt gap between groups is one device pixel wider (4/3 pt). At 1x and 2x nothing changes. At 1.25x a smaller creep is still there. Test tab-area. (not yet run on macOS, where nothing changes)

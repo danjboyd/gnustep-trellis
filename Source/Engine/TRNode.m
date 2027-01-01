@@ -251,8 +251,8 @@ static void TRForgetSizes(TRNode *n)
     {
       TREndLayoutStamp(outerStamp);
       TRSetLayoutGrid(outerGrid);
+      TR_TRACE_END("Engine", trace);
     }
-  TR_TRACE_END("Engine", trace);
 }
 
 /* A root inset in px, or a % of the available size; else 0. */

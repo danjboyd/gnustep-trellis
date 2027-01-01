@@ -89,6 +89,17 @@ int main(void)
       [root setStyleDeclarations: @"height: 40px; flex-shrink: 0" forSubview: a];
       Turn(0.2);
       Expect(@"content that shrank: so does the window", Fits(w, natural - 60) && Near(NSMaxY([w frame]), top));
+      /* A move of the content view that changes only its pixel grid (at a
+         fractional scale) is a layout, not somebody's resize: the window
+         still follows its content at once (0.23, aimanager-hub-2). At a
+         whole scale the grid doesn't change, and this is the control. */
+      NSRect rf = [root frame];
+      [root setFrame: NSOffsetRect(rf, 0.5, 0)];
+      [root setFrame: rf];
+      [root setStyleDeclarations: @"height: 70px; flex-shrink: 0" forSubview: a];
+      Turn(0.2);
+      printf("     grid-only move at %.2fx: window content %.1f, want %.1f\n", [w userSpaceScaleFactor], NSHeight([[w contentView] bounds]), natural - 30);
+      Expect(@"a move that only changes the pixel grid isn't a resize: the window follows at once", Fits(w, natural - 30));
 
       /* Someone else's sizes. */
       NSRect f = [w frame];

@@ -2,7 +2,7 @@
    headless), with the mouse's and the keyboard's own events: 4 points, a
    click below them and none after a drag, the phases, Escape, an element
    replaced in mid-drag, drops by kind, and rows moved in an <each>, a
-   <virtual> and an <outline>. Prints DRAG OK. */
+   <virtual>, a <table> and an <outline>. Prints DRAG OK. */
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
@@ -51,6 +51,7 @@ static NSArray *Items(NSString *keys)
 @property (nonatomic, strong) NSMutableArray<TRDrag *> *drags;
 @property (nonatomic, strong) NSMutableArray<NSString *> *log;
 @property (nonatomic, copy) void (^during)(TRDrag *);
+@property (nonatomic, copy) void (^onMove)(TRDrag *);
 @end
 @implementation Owner
 - (void)click:(id)s { (void)s; [_log addObject: @"click"]; }
@@ -65,6 +66,7 @@ static NSArray *Items(NSString *keys)
 {
   [_log addObject: [NSString stringWithFormat: @"%@ before %@%@", d.key, d.beforeKey ?: @"end",
                              d.parentKey ? [@" in " stringByAppendingString: d.parentKey] : @""]];
+  if (_onMove) _onMove(d);
 }
 @end
 
@@ -366,6 +368,67 @@ static void Reorder(void)
   said = [gOwner.log firstObject];
   Expect("...held at its right edge it scrolls", [across trellisScrollOffset].x >= 600 && [said hasPrefix: @"k1 before k"] && [[said substringFromIndex: 11] intValue] >= 18);
 
+  /* A <table> (0.23), its header above the rows. */
+  m.rows = Items(@"a b c d");
+  NSString *table = @"<column style=\"height: 300px\"><table id=\"t\" no-outlet=\"yes\" items=\"rows\" key=\"key\" selection=\"multiple\" action=\"click:\" %@ style=\"height: 200px\">"
+    @"<table-column id=\"one\" title=\"One\" width=\"flex\" bind=\"key\"/><table-column id=\"two\" title=\"Two\" width=\"80\"><template><row><label text=\"x\"/></row></template></table-column></table></column>";
+  Show([NSString stringWithFormat: table, @"reorder-action=\"moved:\""], m);
+  TRTableView *tb = (TRTableView *)V(@"t");
+  Drag(Mid(Row(@"a")), By(Mid(Row(@"c")), 0, -10));
+  Expect("a <table>'s row, under the third", Said(@"a before d"));
+  Drag(Mid(Row(@"d")), By(Mid(Row(@"a")), 0, 10));
+  Expect("...over the first", Said(@"d before a"));
+  Drag(Mid(Row(@"b")), By(Mid(Row(@"d")), 0, -10));
+  Expect("...at the end", Said(@"b before end"));
+  Drag(Mid(Row(@"b")), By(Mid(Row(@"a")), 0, -10));
+  Expect("...where it is: nothing", Said(@""));
+  Drag(Mid(LabelIn([tb.bodyView viewForItemAtIndex: 0], @"x")), By(Mid(Row(@"c")), 0, -10));
+  Expect("...by a cell of its own making", Said(@"a before d"));
+  Drag(Mid(Row(@"a")), By(Mid(Row(@"a")), 1, 1));
+  Expect("...a click selects, and moves nothing", Said(@"") && [tb.selectedKeys isEqual: @[ @"a" ]]);
+  [gWin makeFirstResponder: tb];
+  [tb setSelectedKeys: @[ @"b", @"c" ]];
+  [gOwner.log removeAllObjects];
+  [gWin sendEvent: Key(NSUpArrowFunctionKey, NSEventModifierFlagOption)];
+  [gWin sendEvent: Key(NSDownArrowFunctionKey, NSEventModifierFlagOption)];
+  Expect("...Option and an arrow move the row with the keyboard, the selection as it was",
+         Said(@"c before b, c before end") && [tb.selectedKeys isEqual: (@[ @"b", @"c" ])]);
+  [tb setSelectedKeys: @[ @"d" ]];
+  [gOwner.log removeAllObjects];
+  [gWin sendEvent: Key(NSDownArrowFunctionKey, NSEventModifierFlagOption)];
+  Expect("...the last goes no further", Said(@"") && [tb.selectedKeys isEqual: @[ @"d" ]]);
+
+  /* The app moves it: the row, still selected, stays in sight. */
+  m.rows = many;
+  __weak Model *wm = m;
+  void (^move)(TRDrag *) = ^(TRDrag *d) {
+    NSMutableArray *a = [wm.rows mutableCopy];
+    Item *it = nil;
+    for (Item *i in a) if ([i.key isEqual: d.key]) it = i;
+    [a removeObject: it];
+    NSUInteger at = [a count];
+    for (NSUInteger i = 0; i < [a count]; i++) if ([((Item *)a[i]).key isEqual: d.beforeKey]) at = i;
+    [a insertObject: it atIndex: at];
+    wm.rows = a;
+  };
+  gOwner.onMove = move;
+  [gRoot layoutTrellis];
+  [tb setSelectedKeys: @[ @"k0" ]];
+  for (int i = 0; i < 12; i++) { [gWin sendEvent: Key(NSDownArrowFunctionKey, NSEventModifierFlagOption)]; [gRoot layoutTrellis]; }
+  NSView *moved = [tb.bodyView viewForItemAtIndex: 12];
+  Expect("...moved twelve down, it's still selected and in sight", tb.selectedRow == 12 && moved != nil && NSHeight([moved visibleRect]) >= NSHeight([moved bounds]) - 1);
+  gOwner.onMove = nil;
+
+  /* Without it: the same keys do what they did. */
+  m.rows = Items(@"a b c d");
+  Show([NSString stringWithFormat: table, @""], m);
+  tb = (TRTableView *)V(@"t");
+  Drag(Mid(Row(@"a")), By(Mid(Row(@"c")), 0, -10));
+  Expect("a <table> without it: a drag selects the row pressed, as ever", Said(@"") && [tb.selectedKeys isEqual: @[ @"a" ]]);
+  [gWin makeFirstResponder: tb];
+  [gWin sendEvent: Key(NSDownArrowFunctionKey, NSEventModifierFlagOption)];
+  Expect("...and Option and Down selects the next", Said(@"") && [tb.selectedKeys isEqual: @[ @"b" ]]);
+
   Item *b1 = I(@"b1", nil), *b2 = I(@"b2", nil);
   m.rows = @[ I(@"a", nil), I(@"b", @[ b1, b2 ]), I(@"c", @[ I(@"c1", nil) ]), I(@"d", nil) ];
   m.open = [NSSet setWithObject: @"b"];
@@ -388,6 +451,14 @@ static void Reorder(void)
   [gWin sendEvent: Key(NSUpArrowFunctionKey, NSEventModifierFlagOption)];
   [gWin sendEvent: Key(NSDownArrowFunctionKey, NSEventModifierFlagOption)];
   Expect("...Option and Up among its siblings", Said(@"b2 before b1 in b") && [o.selectedKeys isEqual: @[ @"b2" ]]);
+  m.rows = many;
+  [gRoot layoutTrellis];
+  gOwner.onMove = move;
+  [o setSelectedKeys: @[ @"k0" ]];
+  for (int i = 0; i < 12; i++) { [gWin sendEvent: Key(NSDownArrowFunctionKey, NSEventModifierFlagOption)]; [gRoot layoutTrellis]; }
+  gOwner.onMove = nil;
+  moved = [o.bodyView viewForItemAtIndex: 12];
+  Expect("...moved twelve down, it's still in sight", o.selectedRow == 12 && moved != nil && NSHeight([moved visibleRect]) >= NSHeight([moved bounds]) - 1);
 }
 
 static void Errors(void)
@@ -397,7 +468,11 @@ static void Errors(void)
     { @"<column><row drag-action=\"nothing:\"/></column>", @"does not implement" },
     { @"<column><row draggable=\"two words\"/></column>", @"one word" },
     { @"<column><row drop-types=\"card\"/></column>", @"needs drop-action=" },
-    { @"<column><row reorder-action=\"moved:\"/></column>", @"for <each>, <virtual> and <outline>" },
+    { @"<column><row reorder-action=\"moved:\"/></column>", @"for <each>, <virtual>, <table> and <outline>" },
+    { @"<column><table items=\"rows\" reorder-action=\"moved:\"><table-column id=\"a\" bind=\"key\"/></table></column>", @"give the <table> key=" },
+    { @"<column><table items=\"rows\" key=\"key\" reorder-action=\"moved:\"><table-column id=\"a\" bind=\"key\"/><table-column id=\"b\" sort-key=\"key\"/></table></column>", @"not both" },
+    { @"<column><table items=\"rows\" key=\"key\" sorts=\"app\" reorder-action=\"moved:\"><table-column id=\"a\" bind=\"key\"/></table></column>", @"not both" },
+    { @"<column><table items=\"rows\" key=\"key\" reorder-action=\"nothing:\"><table-column id=\"a\" bind=\"key\"/></table></column>", @"does not implement" },
     { @"<column><each items=\"rows\" reorder-action=\"moved:\"><row/></each></column>", @"key=" },
     { @"<column><each items=\"rows\" key=\"key\" reorder-action=\"nothing:\"><row/></each></column>", @"does not implement" },
     { @"<column><virtual items=\"rows\" reorder-action=\"moved:\"><template id=\"t\"><row/></template></virtual></column>", @"key=" },

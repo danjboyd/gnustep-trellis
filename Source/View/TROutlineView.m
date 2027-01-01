@@ -381,7 +381,6 @@ static id TRItemValue(id item, NSString *path)
 
 - (void)keyDown:(NSEvent *)event
 {
-  if (gTRDrags && TRDragMoveKey(self, self.focusedKey ?: self.selectedKey, event)) return;
   NSString *cs = [event charactersIgnoringModifiers];
   unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
   NSEventModifierFlags m = [event modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagControl

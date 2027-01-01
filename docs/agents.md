@@ -283,11 +283,12 @@ the user's settings. trellis-render refuses to run without it.
     picture of it follows the pointer, and lists scroll at their edges. A
     `drop-action=` hears of a drop: `key` is what was dragged, `dropKey`
     what it was dropped on. Without `drop-types=` it takes every kind.
-  - **`reorder-action=`** (an `<each>`, `<virtual>` or `<outline>` with
-    `key=`) lets a person move its rows. It's sent once, at the end, and
+  - **`reorder-action=`** (an `<each>`, `<virtual>`, `<outline>` or, since
+    0.23, `<table>` with `key=`) lets a person move its rows. It's sent once, at the end, and
     not for a row put back where it was. **Trellis moves nothing: change
     your array.** In an `<outline>`, `parentKey` is the row it goes in, nil
-    at the top level. The rows need a box at their root.
+    at the top level. The rows need a box at their root (a `<table>` has
+    its own). A `<table>` that sorts can't have it: that's a load error.
   - **`key`** is the element's `arg=`, else its `data-key=`, else its row's
     key. `reorder-action=` always has the row's key.
   - A drag starts 4 points from the press. Less is a click, and a drag
@@ -300,7 +301,8 @@ the user's settings. trellis-render refuses to run without it.
     Option (Alt) with an arrow moves the one that has it. Give them a
     `:focus` style. Drops have no keys: offer the same thing in a menu too.
   - Not here: drags to or from another window or app, several rows at
-    once, a `<table>`'s rows (it sorts them).
+    once (in a `<table selection="multiple">` the one pressed, or the one
+    with the keyboard, moves).
 - **Flat buttons:** `<button bordered="no">` draws the title only (chips
   on a coloured bar); `color:` colours a button's title. Setting the
   title later in code drops the colour: set `attributedTitle` instead.
@@ -1058,6 +1060,8 @@ it a row. Lint reports this as `stretched`.
     row's key as `[sender tr_actionArgument]`. `selection="none"` for a
     read-only table. `selection="multiple"`: Ctrl+click, Shift+click,
     Shift+arrow keys and Ctrl+A, as in a file manager.
+  - `reorder-action="moved:"` (since 0.23) on a table that doesn't sort
+    lets a person move its rows ("Dragging", above).
 
 - **Pages that open over one another: `<nav-stack>`** (since 0.19). The
   model has the path, an array of what's open over the first page:

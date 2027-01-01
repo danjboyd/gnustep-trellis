@@ -13,6 +13,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** a fold the user opened in a `<virtual>`'s row didn't change the row's height until it was reloaded. (not yet run on macOS)
 - **Added (performancedashboard):** `<outline>` takes `<table-column>`s in place of its `<template>`: a header, widths that can be dragged and kept with `autosave=`, and the indent and chevron in the first column. Test outline. (not yet run on macOS)
 - **Added (performancedashboard):** an `<outline>` with columns sorts as a `<table>` does, the items under each parent among themselves. `sort-first="descending"` on a `<table-column>`, in both, makes its first click begin with the largest. `selection-fallback="parent"` on an `<outline>` selects the nearest item around the selected one when that goes away. Test outline. (not yet run on macOS)
+- **Added (aimanager-web):** `reorder-action="moved:"` on a `<table>` with `key=`: a person moves its rows with the mouse, or with Option (Alt) and an arrow, as in a `<virtual>`; the app changes its model. On a table that sorts (`sort-key=`, `sort=` or `sorts=`) it's a load error. In an `<outline>` too, a row moved from the keyboard now stays in sight. Test drag. (not yet run on macOS)
 
 ## Unreleased (0.22)
 

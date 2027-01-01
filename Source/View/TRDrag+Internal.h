@@ -38,7 +38,7 @@ BOOL TRDragMoveKey(NSView *view, id key, NSEvent *event);
 
 /* TRRegion.m: the rows of the <each> a view is in, in order: @[ key, @[ views ] ]. */
 NSArray<NSArray *> *TREachRows(NSView *view);
-/* TROutlineView.m */
+/* TROutlineView.m, and a <table>'s step in TRTableView.m */
 @interface NSView (TRDragOutline)
 - (TRDragPlace *)tr_dragPlaceForKey:(id)key at:(NSPoint)windowPoint;
 - (TRDragPlace *)tr_dragStepForKey:(id)key by:(int)step;

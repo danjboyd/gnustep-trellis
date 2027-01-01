@@ -1527,8 +1527,15 @@ NSString *TRDragProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
   NSString *n = e.name;
-  if (a[@"reorder-action"] && ![@[ @"each", @"virtual", @"outline" ] containsObject: n])
-    return [NSString stringWithFormat: @"reorder-action= is for <each>, <virtual> and <outline>, not <%@>", n];
+  if (a[@"reorder-action"] && ![@[ @"each", @"virtual", @"table", @"outline" ] containsObject: n])
+    return [NSString stringWithFormat: @"reorder-action= is for <each>, <virtual>, <table> and <outline>, not <%@>", n];
+  if (a[@"reorder-action"] && [n isEqualToString: @"table"])
+    {
+      BOOL sorts = a[@"sort"] != nil || a[@"sorts"] != nil;
+      for (TRMarkupElement *c in e.children) if (c.attributes[@"sort-key"]) sorts = YES;
+      if (sorts) return @"<table>: sorting (sort-key=, sort=, sorts=) or reorder-action=, not both: a sorted row has no place of its own";
+      if ([a[@"key"] length] == 0) return @"reorder-action= names rows by key: give the <table> key=";
+    }
   if (a[@"reorder-action"] && [n isEqualToString: @"virtual"] && a[@"items"] && a[@"key"] == nil)
     return @"reorder-action= names rows by key: give the <virtual> key=";
   if ([n isEqualToString: @"virtual"] && a[@"key"] && (!TRIsBindingPath(a[@"key"]) || [a[@"key"] hasPrefix: @"!"]))

@@ -658,6 +658,18 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   [self clickRow: row count: [event clickCount] modifiers: [event modifierFlags]];
 }
 
+/* ---- reorder-action= (TRDrag.h) ---- */
+
+/* Where Option and an arrow move a row: past the one above or below. */
+- (TRDragPlace *)tr_dragStepForKey:(id)key by:(int)step
+{
+  NSInteger i = [self tr_rowOfKey: key], n = (NSInteger)[_arranged count];
+  if (i == NSNotFound || i + step < 0 || i + step >= n) return nil;
+  TRDragPlace *p = [TRDragPlace new];
+  p->before = [self tr_keyAtRow: step < 0 ? i - 1 : i + 2];
+  return p;
+}
+
 /* ---- Keyboard: the table is one Tab stop; the selection moves in it. ---- */
 
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -688,6 +700,12 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 
 - (void)keyDown:(NSEvent *)event
 {
+  id moving = gTRDrags ? [self focusedKey] ?: [self selectedKey] : nil;
+  if (moving != nil && TRDragMoveKey(self, moving, event))
+    {
+      [self tr_scrollTo: [self tr_rowOfKey: moving]];   /* it stays in sight where it went */
+      return;
+    }
   NSString *cs = [event charactersIgnoringModifiers];
   unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
   NSEventModifierFlags m = [event modifierFlags];

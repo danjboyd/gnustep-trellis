@@ -10,7 +10,7 @@
    drag-action= hears each step of a drag and shows nothing itself: the app
    draws what it likes. draggable= names a kind of thing; a picture of the
    element follows the pointer, and an element with a drop-action= that
-   takes the kind hears of a drop. reorder-action= on an <each>, <virtual>
+   takes the kind hears of a drop. reorder-action= on an <each>, <virtual>, <table>
    or <outline> with key= lets a person drag its rows, or move the one with
    the keyboard with Option (Alt) and an arrow; the app then changes its
    model. Trellis moves nothing itself.

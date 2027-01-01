@@ -424,6 +424,7 @@ NSColor *TRColorFromCSS(NSString *css)
                @"-tr-window-background": @"windowBackgroundColor",
                @"-tr-separator": @"separatorColor|gridColor",
                @"-tr-secondary-text": @"secondaryLabelColor|disabledControlTextColor",
+               @"-tr-placeholder": @"placeholderTextColor|disabledControlTextColor",   /* an empty field's hint */
                @"-tr-error": @"systemRedColor|redColor",
                @"-tr-success": @"systemGreenColor|greenColor" };
     });
@@ -973,13 +974,15 @@ NSDictionary *TRCellTypingAttributes(NSCell *cell)
 
 /* The placeholder as -[NSTextFieldCell _drawAttributedString] draws it,
    or nil when that path wouldn't (there's text, or an attributed
-   placeholder, which doesn't leak). */
+   placeholder, which doesn't leak and keeps the app's colour). In the
+   theme's placeholderTextColor when its System list has one; a disabled
+   field's stays in the disabled-text colour. */
 static NSAttributedString *TRPlaceholderToDraw(NSTextFieldCell *cell)
 {
   NSString *p = [cell placeholderString];
   if (p == nil || [[cell stringValue] length] > 0 || [[cell placeholderAttributedString] length] > 0) return nil;
   NSMutableDictionary *a = [TRCellTypingAttributes(cell) mutableCopy];
-  a[NSForegroundColorAttributeName] = [NSColor disabledControlTextColor];
+  a[NSForegroundColorAttributeName] = ([cell isEnabled] ? TRColorFromCSS(@"-tr-placeholder") : nil) ?: [NSColor disabledControlTextColor];
   return [[NSAttributedString alloc] initWithString: p attributes: a];
 }
 #endif

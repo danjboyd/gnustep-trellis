@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.10 (unreleased)
+
+- **Fixed (mail-client, cromatic-theme):** the hint in an empty `<field>`, search field, `<tokens>` or `<textarea>` was in the disabled-text colour whatever the theme wanted. It takes the theme's `placeholderTextColor`, a key in its System colour list, and looks as before under a theme without one. A disabled field's hint and an app's own `placeholderAttributedString` keep their colours. In styles the colour is `-tr-placeholder`. On macOS this changes `<textarea>` only, to AppKit's `placeholderTextColor`. Test placeholder-colour. (not yet run on macOS)
+
 ## 0.14.8 (2027-01-01)
 
 - **Fixed (GNUstep, aimanager):** a button pressed from the keyboard (Return, Space, a key equivalent) turned the run loop for a tenth of a second while it showed pressed, so a timer or a delayed perform due then ran before the button's action. It waits without turning it now, and they run after the action. Test press-lost.

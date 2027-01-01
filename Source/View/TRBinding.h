@@ -109,10 +109,6 @@ void TRBindingWillMove(NSView *view);
 void TRBindingDidMove(NSView *view);
 /* YES if the view's value comes from the model (bind=, bind-value= or items=). */
 BOOL TRBindingIsBound(NSView *view);
-/* The data source of a list with items=: what its rows are bound to. */
-@protocol TRItemSource <TRVirtualDataSource>
-- (id)tr_itemAtIndex:(NSInteger)index;
-@end
 /* A TRParseTest (a path, !path, or a condition) on a context now, and the
    paths to follow for it. TRBindingTruthy is in TRBindingTest.h. */
 BOOL TRBindingTestNow(id test, id context);

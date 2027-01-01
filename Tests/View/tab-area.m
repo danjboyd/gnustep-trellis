@@ -30,6 +30,8 @@
       corners in the window's pixels as text under them draws and scrolls,
       divider, mark, focus line, zoom; N15 loneTabFillsStrip: the whole
       strip, 2 tabs and back, the theme's state, drag and close;
+      N16 an area at an odd number of window pixels both ways: every
+      group edge on a whole window pixel, the scroll stays put (0.14.12);
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
       group on its left; the emptied group goes and its space with it;
@@ -1418,6 +1420,58 @@ static void Extras(void)
     Expect("N6: --tr-tab-height sets the strip", fabs(t.stripHeight - 40) < 0.5);
     Expect("N6: --tr-tab-selected-fill fills the selected tab", c && [c redComponent] > 0.8 && [c greenComponent] < 0.25 && [c blueComponent] < 0.25);
     [TRRolePack registerPack: nil forTheme: theme];
+  }
+  /* N16 (0.14.12): an area placed at an odd number of window pixels both
+     ways, as beside a sidebar or in a window of odd height. Its group
+     edges must lie on whole window pixels at every scale: the grid's
+     offset was taken in device pixels as if points (half a pixel off at
+     1.5x whenever the offset was odd). */
+  {
+    CGFloat k = MAX(1, [gW userSpaceScaleFactor]), px = 1 / k;
+    NSView *host = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 900, 500)];
+    [gW setContentView: host];
+    NSRect fr = NSMakeRect(3 * px, 5 * px, 700, 400 + 2 * px);
+    TRTabArea *z = [[TRTabArea alloc] initWithFrame: fr];
+    [host addSubview: z];
+    NSScrollView *sv = [[NSScrollView alloc] initWithFrame: NSMakeRect(0, 0, 300, 300)];
+    NSTextView *tv = [[NSTextView alloc] initWithFrame: NSMakeRect(0, 0, 300, 300)];
+    [tv setVerticallyResizable: YES]; [tv setMaxSize: NSMakeSize(1e6, 1e6)];
+    [tv setString: [@"" stringByPaddingToLength: 6000 withString: @"line\n" startingAtIndex: 0]];
+    [sv setDocumentView: tv]; [tv sizeToFit];
+    [z addTabWithIdentifier: @"a" title: @"A" view: sv closable: YES];
+    [z addTabWithIdentifier: @"b" title: @"B" view: Chat(@"b") closable: YES besideTab: @"a" edge: NSMaxXEdge];
+    [z addTabWithIdentifier: @"c" title: @"C" view: Chat(@"c") closable: YES besideTab: @"b" edge: NSMaxYEdge];
+    [z addTabWithIdentifier: @"d" title: @"D" view: Chat(@"d") closable: YES besideTab: @"a" edge: NSMaxYEdge];
+    [z setFrame: NSInsetRect(fr, 0, px)]; [z setFrame: fr];
+    Pump();
+    BOOL (^onPixels)(const char *) = ^BOOL(const char *when) {
+      BOOL ok = YES;
+      for (NSString *i in @[@"a", @"b", @"c", @"d"])
+        {
+          TRTabView *g = [z groupForTabWithIdentifier: i];
+          /* Device pixels on GNUstep; points (k = 1) elsewhere. */
+          NSRect r = [g convertRect: [g bounds] toView: nil];
+          CGFloat e[4] = { NSMinX(r), NSMaxX(r), NSMinY(r), NSMaxY(r) };
+          for (int j = 0; j < 4; j++)
+            if (fabs(e[j] - round(e[j])) > 0.01)
+              {
+                ok = NO;
+                printf("     N16 %s: group %s edge %d at window pixel %.3f (%.2fx)\n", when, [i UTF8String], j, e[j], k);
+              }
+        }
+      return ok;
+    };
+    Expect("N16: every group edge on a whole window pixel", onPixels("laid out"));
+    NSClipView *cv = [sv contentView];
+    [cv scrollToPoint: NSMakePoint(0, 40)]; [sv reflectScrolledClipView: cv];
+    CGFloat y0 = NSMinY([cv bounds]);
+    for (int n = 0; n < 4; n++) { [z setFrame: NSInsetRect(fr, 0, px)]; [z setFrame: fr]; }
+    Pump();
+    printf("     N16 scroll %.3f then %.3f\n", y0, NSMinY([cv bounds]));
+    Expect("N16: after four layouts, still on whole pixels", onPixels("relaid"));
+    /* (At 1.25x and 1.75x this scroll still creeps, with or without the
+       grid's offset: a separate fault, known since 0.14.11.) */
+    Expect("N16: and the scroll where it was", fabs(NSMinY([cv bounds]) - y0) < 0.001);
   }
   [gW setContentView: gA];
 }

@@ -3,6 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.12 (unreleased)
+
+- **Fixed (fractional scale factors, aimanager-hub-2):** 0.14.11 put a tab area's groups on device pixels, but took the area's place in the window in device pixels as if it were points. At 1.5x, an area starting an odd number of pixels from the window's edge (beside a sidebar, or in a window of odd height) had every group edge half a pixel off; at 1.25x and 1.75x most offsets were off. The offset is now converted to points. Test tab-area N16, at an odd offset both ways. The scroll creep at 1.25x and 1.75x is a separate fault and remains.
+- **Fixed:** a layout whose measure block throws now ends its trace span too.
+
 ## 0.14.11 (2027-01-01)
 
 - **Fixed (GNUstep, fractional scale factors):** at 1.5x a chat's scroll position in a `<tab-area>` group crept a third of a point at each layout when a group beside it narrowed, a whole point after three. A group's edges now fall on device pixels, so at 1.5x the 1 pt gap between groups is one device pixel wider (4/3 pt). At 1x and 2x nothing changes. At 1.25x a smaller creep is still there. Test tab-area. (not yet run on macOS, where nothing changes)

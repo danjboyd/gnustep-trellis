@@ -372,9 +372,11 @@ static const CGFloat kTROutline = 2;
 {
   TRAreaGrid g = { TRWindowFrameScale([self window]), 0, 0 };
   if (g.scale <= 1 || [self window] == nil) return (TRAreaGrid){ 1, 0, 0 };
+  /* On GNUstep a point in the window's coordinates is in device pixels
+     (TRWindowUnits.h); TRGridSnap wants the offset in the area's points. */
   NSPoint o = [self convertPoint: NSZeroPoint toView: nil];
-  g.ox = o.x;
-  g.oy = [self isFlipped] ? -o.y : o.y;
+  g.ox = o.x / g.scale;
+  g.oy = ([self isFlipped] ? -o.y : o.y) / g.scale;
   return g;
 }
 

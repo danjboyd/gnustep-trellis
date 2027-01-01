@@ -4,6 +4,8 @@
    the same said to the delegate.
    L  the list in reading order, its words, values and frames; one tab to
       two and back; a lone tab that is the whole strip;
+   A  a tab that comes to the front because the one before it was closed
+      needs no attention any more, as when it's clicked;
    N  a strip that takes no room, or has no size, has nothing in it;
    O  tabs go behind the overflow button and come out as the width changes;
    R  right to left, every entry lies where its tab and buttons are;
@@ -133,7 +135,7 @@ int main(void)
       [t setNeedsAttention: YES forTabWithIdentifier: @"b"];
       List(@"L: a badge, a count and attention are said", t, @"Parser (selected) | Close Parser | Notes [needs attention] | 12 Review [3, needs attention] | Close Review | New tab");
       [t removeTabWithIdentifier: @"a"]; [t removeTabWithIdentifier: @"b"];
-      [t setNeedsAttention: NO forTabWithIdentifier: @"c"];
+      Expect(@"A: in front because its neighbour closed, it needs no attention", ![t needsAttentionForTabWithIdentifier: @"c"]);
       List(@"L: back to one", t, @"12 Review (selected) [3] | Close Review | New tab");
       t.loneTabFillsStrip = YES;
       List(@"L: alone, as the whole strip", t, @"12 Review (selected) [3] | Close Review | New tab");

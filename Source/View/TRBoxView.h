@@ -99,6 +99,9 @@ TR_MAIN_THREAD
    own) calls the handler: a switch-row's whole row toggles its switch
    (since 0.13). nil removes it. */
 - (void)tr_setClickTarget:(nullable NSView *)target handler:(nullable void (^)(void))handler;
+/* What a double click and Return do instead, once there's a click handler
+   (a <list-row>'s open-action=, 0.23). For TRLoader. */
+- (void)tr_setOpenHandler:(nullable void (^)(void))handler;
 - (BOOL)isSubviewHidden:(NSView *)view;
 
 /* Container queries (see TRNode). */

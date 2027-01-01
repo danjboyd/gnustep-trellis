@@ -785,6 +785,7 @@ typedef struct {
      declaration order decides between a logical and a physical side as in
      CSS. It's 1 KB that few styles need, so it's made then. */
   BOOL _hasLogical, _mapRTL, _rtlValid;
+  BOOL _alignsText, _castsShadow;   /* what _otherSnapshot has, asked of every view at every layout */
   BOOL _touched;                /* anything set since -init (see -applyDeclarations:) */
   BOOL _writing;                /* in a declaration that is kept as written, or in one again */
   TRStyleRTL *_rtl;
@@ -869,12 +870,31 @@ typedef struct {
    copy is made once per change, not per call. */
 - (NSDictionary *)otherDeclarations
 {
-  if (_otherSnapshot == nil) _otherSnapshot = [_other copy];
+  if (_otherSnapshot == nil)
+    {
+      _otherSnapshot = [_other copy];
+      _alignsText = _otherSnapshot[@"text-align"] != nil;
+      _castsShadow = _otherSnapshot[@"box-shadow"] != nil;
+    }
   return _otherSnapshot;
 }
 
 /* The copy a box keeps to tell a change by: the very dictionary. */
 - (void)tr_shareDeclarationsOf:(TRStyle *)s { _otherSnapshot = s.otherDeclarations; }
+
+BOOL TRStyleAlignsText(TRStyle *st)
+{
+  if (st == nil) return NO;
+  if (st->_otherSnapshot == nil) (void)st.otherDeclarations;
+  return st->_alignsText;
+}
+
+BOOL TRStyleCastsShadow(TRStyle *st)
+{
+  if (st == nil) return NO;
+  if (st->_otherSnapshot == nil) (void)st.otherDeclarations;
+  return st->_castsShadow;
+}
 
 - (void)changed
 {

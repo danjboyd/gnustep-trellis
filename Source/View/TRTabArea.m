@@ -6,10 +6,13 @@
 
 #import "TRTabArea.h"
 #import "TRBoxView.h"
+#import "TRMarkup.h"
+#import "TRRoles.h"
 
 /* Private TRTabView hooks (TRTabView.m). */
 @interface TRTabView (TRTabAreaPrivate)
 - (void)tr_setDropTarget:(id)target;
+- (void)tr_setCornerRadius:(CGFloat)radius;
 - (NSResponder *)tr_lastResponderForTab:(NSString *)identifier;
 @end
 
@@ -31,8 +34,20 @@
 - (BOOL)isLeaf { return _group != nil; }
 @end
 
-static const CGFloat kTRDivider = 1;      /* drawn */
-static const CGFloat kTRGrip = 6;         /* the divider's grab area */
+static const CGFloat kTRGrip = 6;         /* a divider's grab area, at least */
+
+/* A length token: the active pack's, else the fallback. */
+static CGFloat TRAreaLength(NSString *name, CGFloat fallback, CGFloat most)
+{
+  NSString *v = [[TRRolePack themeTokensForActiveTheme][name] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
+  unichar c = [v length] ? [v characterAtIndex: 0] : 0;
+  return (c >= '0' && c <= '9') || c == '.' ? MIN(most, [v doubleValue]) : fallback;
+}
+
+/* The space between two groups: --tr-tab-group-gap, 1 (a drawn line). */
+static CGFloat TRAreaGap(void) { return MAX(1, floor(TRAreaLength(@"--tr-tab-group-gap", 1, 24))); }
+/* A group's corners, beside others: --tr-tab-group-radius, 0. */
+static CGFloat TRAreaRadius(void) { return TRAreaLength(@"--tr-tab-group-radius", 0, 24); }
 
 /* The tree's own steps, with no view touched, so a drag can try them on a
    copy (tr_landingAt:): each returns the root. */
@@ -87,12 +102,12 @@ static TRTabAreaNode *TRNodeRemove(TRTabAreaNode *root, TRTabAreaNode *leaf)
   return root;
 }
 
-static void TRNodeLayOut(TRTabAreaNode *n, NSRect r, BOOL isRightToLeft)
+static void TRNodeLayOut(TRTabAreaNode *n, NSRect r, BOOL isRightToLeft, CGFloat gap)
 {
   n.frame = r;
   NSUInteger k = [n.children count];
   if (k == 0) return;
-  CGFloat total = (n.column ? NSHeight(r) : NSWidth(r)) - kTRDivider * (k - 1);
+  CGFloat total = (n.column ? NSHeight(r) : NSWidth(r)) - gap * (k - 1);
   CGFloat at = n.column ? NSMinY(r) : NSMinX(r);
   BOOL rtl = !n.column && isRightToLeft;
   for (NSUInteger i = 0; i < k; i++)
@@ -101,8 +116,8 @@ static void TRNodeLayOut(TRTabAreaNode *n, NSRect r, BOOL isRightToLeft)
       NSRect c = n.column ? NSMakeRect(NSMinX(r), at, NSWidth(r), MAX(0, len))
                           : NSMakeRect(at, NSMinY(r), MAX(0, len), NSHeight(r));
       if (rtl) c.origin.x = NSMinX(r) + NSMaxX(r) - NSMaxX(c);
-      TRNodeLayOut(n.children[i], c, isRightToLeft);
-      at += len + kTRDivider;
+      TRNodeLayOut(n.children[i], c, isRightToLeft, gap);
+      at += len + gap;
     }
 }
 
@@ -255,6 +270,8 @@ static TRTabAreaNode *TRNodeOfTab(TRTabAreaNode *n, NSString *ident)
   TRTabView *g = [[TRTabView alloc] initWithFrame: NSZeroRect];
   g.delegate = self;
   g.showsAddButton = YES;
+  g.loneTabFillsStrip = _loneTabFillsStrip;
+  g.showsOverflowCount = _showsOverflowCount;
   [g tr_setDropTarget: self];
   n.group = g;
   [self addSubview: g];
@@ -330,6 +347,32 @@ static const CGFloat kTROutline = 2;
   if (_outlinesFocusedGroup == flag) return;
   _outlinesFocusedGroup = flag;
   [self tr_layout];
+}
+
+- (void)setLoneTabFillsStrip:(BOOL)flag
+{
+  _loneTabFillsStrip = flag;
+  for (TRTabView *g in [self groups]) g.loneTabFillsStrip = flag;
+}
+
+- (void)setShowsOverflowCount:(BOOL)flag
+{
+  _showsOverflowCount = flag;
+  for (TRTabView *g in [self groups]) g.showsOverflowCount = flag;
+}
+
+static NSColor *TRAreaRingColour(void)
+{
+  return TRColorFromCSS(@"var(--tr-tab-group-focus)") ?: TRColorFromCSS(@"var(--tr-accent)") ?: [NSColor selectedControlColor];
+}
+
+/* For a rounded group's own frame (TRTabView.m): the line's bends lie in
+   its square. */
+- (NSColor *)tr_ringColourForGroup:(TRTabView *)g width:(CGFloat *)width
+{
+  if (NSIsEmptyRect([self tr_outlineFrame]) || g != [self focusedGroup]) return nil;
+  if (width) *width = kTROutline;
+  return TRAreaRingColour();
 }
 
 /* The keyboard is in a view beside this area: another area, a list. */
@@ -620,6 +663,7 @@ static const CGFloat kTROutline = 2;
 - (TRTabView *)tr_neighbourOf:(TRTabView *)g toward:(NSRectEdge)edge
 {
   NSRect f = [g frame];
+  CGFloat gap = TRAreaGap();
   TRTabView *best = nil;
   CGFloat bestOverlap = 0;
   for (TRTabView *o in [self groups])
@@ -630,13 +674,13 @@ static const CGFloat kTROutline = 2;
       CGFloat overlap = 0;
       switch (edge)
         {
-          case NSMinXEdge: adjacent = NSMaxX(r) <= NSMinX(f) + kTRGrip && NSMaxX(r) >= NSMinX(f) - kTRGrip - kTRDivider;
+          case NSMinXEdge: adjacent = NSMaxX(r) <= NSMinX(f) + kTRGrip && NSMaxX(r) >= NSMinX(f) - kTRGrip - gap;
             overlap = MIN(NSMaxY(r), NSMaxY(f)) - MAX(NSMinY(r), NSMinY(f)); break;
-          case NSMaxXEdge: adjacent = NSMinX(r) >= NSMaxX(f) - kTRGrip && NSMinX(r) <= NSMaxX(f) + kTRGrip + kTRDivider;
+          case NSMaxXEdge: adjacent = NSMinX(r) >= NSMaxX(f) - kTRGrip && NSMinX(r) <= NSMaxX(f) + kTRGrip + gap;
             overlap = MIN(NSMaxY(r), NSMaxY(f)) - MAX(NSMinY(r), NSMinY(f)); break;
-          case NSMinYEdge: adjacent = NSMaxY(r) <= NSMinY(f) + kTRGrip && NSMaxY(r) >= NSMinY(f) - kTRGrip - kTRDivider;
+          case NSMinYEdge: adjacent = NSMaxY(r) <= NSMinY(f) + kTRGrip && NSMaxY(r) >= NSMinY(f) - kTRGrip - gap;
             overlap = MIN(NSMaxX(r), NSMaxX(f)) - MAX(NSMinX(r), NSMinX(f)); break;
-          case NSMaxYEdge: adjacent = NSMinY(r) >= NSMaxY(f) - kTRGrip && NSMinY(r) <= NSMaxY(f) + kTRGrip + kTRDivider;
+          case NSMaxYEdge: adjacent = NSMinY(r) >= NSMaxY(f) - kTRGrip && NSMinY(r) <= NSMaxY(f) + kTRGrip + gap;
             overlap = MIN(NSMaxX(r), NSMaxX(f)) - MAX(NSMinX(r), NSMinX(f)); break;
         }
       if (adjacent && overlap > bestOverlap) { best = o; bestOverlap = overlap; }
@@ -713,7 +757,7 @@ static const CGFloat kTROutline = 2;
       was.tabs = left;
       if ([left count] == 0) root = TRNodeRemove(root, was);
     }
-  TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft]);
+  TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft], TRAreaGap());
   return root;
 }
 
@@ -763,7 +807,7 @@ static const CGFloat kTROutline = 2;
           if (!any) { root = TRNodeRemove(root, n); again = YES; }
         }
     }
-  TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft]);
+  TRNodeLayOut(root, [self bounds], [self tr_isRightToLeft], TRAreaGap());
   TRTabAreaNode *on = TRNodeOfTab(root, ident);
   return state[@"zoomed"] && [on.tabs containsObject: state[@"zoomed"]] ? [self bounds] : [self tr_insideOf: on.frame alone: [root.children count] == 0];
 }
@@ -1029,7 +1073,7 @@ static const CGFloat kTROutline = 2;
 
 - (void)tr_layoutNode:(TRTabAreaNode *)n inRect:(NSRect)r
 {
-  TRNodeLayOut(n, r, [self tr_isRightToLeft]);
+  TRNodeLayOut(n, r, [self tr_isRightToLeft], TRAreaGap());
   /* An enlarged group gets the whole area (tr_layout), never its small
      frame first: its content would lay out twice, once too narrow. */
   for (TRTabAreaNode *leaf in [self tr_leaves]) if (leaf.group != _zoomed) [leaf.group setFrame: [self tr_insideOf: leaf.frame alone: [_root isLeaf]]];
@@ -1047,18 +1091,21 @@ static const CGFloat kTROutline = 2;
   /* The others are hidden, so the enlarged group needn't be moved to the
      top: re-adding it would take it out of the window (keyboard lost). */
   if (_zoomed && !NSEqualRects([_zoomed frame], [self bounds])) [_zoomed setFrame: [self bounds]];
+  CGFloat radius = [_root isLeaf] || _zoomed ? 0 : TRAreaRadius();
+  for (TRTabView *g in [self groups]) [g tr_setCornerRadius: radius];
   [self setNeedsDisplay: YES];
 }
 
 - (void)tr_dividers:(TRTabAreaNode *)n into:(NSMutableArray *)out
 {
   if ([n isLeaf]) return;
+  CGFloat gap = TRAreaGap();
   for (NSUInteger i = 0; i + 1 < [n.children count]; i++)
     {
       NSRect a = n.children[i].frame;
       BOOL rtl = !n.column && [self tr_isRightToLeft];
-      NSRect d = n.column ? NSMakeRect(NSMinX(n.frame), NSMaxY(a), NSWidth(n.frame), kTRDivider)
-                          : NSMakeRect(rtl ? NSMinX(a) - kTRDivider : NSMaxX(a), NSMinY(n.frame), kTRDivider, NSHeight(n.frame));
+      NSRect d = n.column ? NSMakeRect(NSMinX(n.frame), NSMaxY(a), NSWidth(n.frame), gap)
+                          : NSMakeRect(rtl ? NSMinX(a) - gap : NSMaxX(a), NSMinY(n.frame), gap, NSHeight(n.frame));
       [out addObject: @[ [NSValue valueWithRect: d], n, @(i) ]];
     }
   for (TRTabAreaNode *c in n.children) [self tr_dividers: c into: out];
@@ -1072,11 +1119,18 @@ static const CGFloat kTROutline = 2;
   [self tr_dividers: _root into: ds];
   NSColor *line = TRColorFromCSS(@"var(--tr-border)") ?: [NSColor gridColor];
   [line set];
-  for (NSArray *d in ds) NSRectFill([d[0] rectValue]);
+  CGFloat radius = [_root isLeaf] ? 0 : TRAreaRadius();
+  if (TRAreaGap() <= 1) for (NSArray *d in ds) NSRectFill([d[0] rectValue]);   /* wider: what's behind shows, and it can still be dragged */
+  else if (radius <= 0)   /* rounded groups draw their own (TRTabAreaFrame) */
+    for (TRTabView *g in [self groups]) NSFrameRect(NSInsetRect([g frame], -1, -1));
   NSRect ring = [self tr_outlineFrame];
   if (NSIsEmptyRect(ring)) return;
-  [(TRColorFromCSS(@"var(--tr-tab-group-focus)") ?: TRColorFromCSS(@"var(--tr-accent)") ?: [NSColor selectedControlColor]) set];
-  NSFrameRectWithWidth(ring, kTROutline);
+  [TRAreaRingColour() set];
+  if (radius <= 0) { NSFrameRectWithWidth(ring, kTROutline); return; }
+  NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect: NSInsetRect(ring, kTROutline / 2, kTROutline / 2)
+                                                    xRadius: radius + kTROutline / 2 yRadius: radius + kTROutline / 2];
+  [p setLineWidth: kTROutline];
+  [p stroke];
 }
 
 - (void)mouseDown:(NSEvent *)e
@@ -1087,12 +1141,14 @@ static const CGFloat kTROutline = 2;
   [self tr_dividers: _root into: ds];
   for (NSArray *d in ds)
     {
-      NSRect grip = NSInsetRect([d[0] rectValue], -kTRGrip / 2, -kTRGrip / 2);
+      NSRect r = [d[0] rectValue];
+      CGFloat more = MAX(0, (kTRGrip - (((TRTabAreaNode *)d[1]).column ? NSHeight(r) : NSWidth(r))) / 2);
+      NSRect grip = NSInsetRect(r, -more, -more);
       if (!NSPointInRect(p, grip)) continue;
       TRTabAreaNode *n = d[1];
       NSUInteger i = [d[2] unsignedIntegerValue];
       BOOL rtl = !n.column && [self tr_isRightToLeft];
-      CGFloat total = (n.column ? NSHeight(n.frame) : NSWidth(n.frame)) - kTRDivider * ([n.children count] - 1);
+      CGFloat total = (n.column ? NSHeight(n.frame) : NSWidth(n.frame)) - TRAreaGap() * ([n.children count] - 1);
       CGFloat pair = [n.fractions[i] doubleValue] + [n.fractions[i + 1] doubleValue];
       CGFloat startA = [n.fractions[i] doubleValue];
       CGFloat origin = n.column ? p.y : p.x;

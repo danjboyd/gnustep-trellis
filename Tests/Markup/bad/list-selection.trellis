@@ -1,0 +1,2 @@
+<!-- expect: selection= names rows by key -->
+<column><row-list selection="multiple"><list-row title="A"/></row-list></column>

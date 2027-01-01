@@ -73,8 +73,16 @@ int main(void)
       Under("a node with its style", 3200, ^id { return [TRNode node]; });
       Under("a bare box", 4900, ^id { return [[TRBoxView alloc] initWithFrame: r]; });
       TRMarkupDocument *row = Doc(@"<row><label>Hello</label></row>");
-      Under("a row with one label, laid out", 30000, ^id {
+      Under("a row with one label, laid out", 16000, ^id {
         TRBoxView *b = [TRLoader loadDocument: row owner: nil error: NULL];
+        [b setFrameSize: NSMakeSize(300, 40)];
+        [b layoutTrellis];
+        return b;
+      });
+      /* What one more label adds: a template's rows are made of these. */
+      TRMarkupDocument *five = Doc(@"<row><label>a</label><label>b</label><label>c</label><label>d</label><label>e</label></row>");
+      Under("a row with five labels, laid out", 44000, ^id {
+        TRBoxView *b = [TRLoader loadDocument: five owner: nil error: NULL];
         [b setFrameSize: NSMakeSize(300, 40)];
         [b layoutTrellis];
         return b;

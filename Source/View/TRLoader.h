@@ -202,12 +202,19 @@ TR_MAIN_THREAD
 + (void)dropKeptView:(NSString *)identifier;
 + (nullable NSView *)parkedKeptView:(NSString *)identifier;
 
-/* Builds a fresh copy of a <template id="..."> element (for list rows). */
+/* Builds a fresh copy of a <template id="..."> element (for list rows).
+   The owner is the target of the actions in it, as in a loaded document
+   (since 0.14.6; before, it wasn't used). Its ids are never outlets. With
+   no owner, or one that doesn't answer all of the template's actions
+   (logged), they go up the responder chain. */
 + (nullable NSView *)instantiateTemplate:(NSString *)templateId
                               ofDocument:(TRMarkupDocument *)document
                                    owner:(nullable id)owner
                                    error:(NSError **)error;
-/* The same for a <template> element (top-level or inside <virtual>). */
+/* The same for a <template> element (top-level or inside <virtual>),
+   without an owner: its actions go up the responder chain, also when the
+   document was loaded with an owner. A document can be loaded for several
+   owners, so it has none of its own. */
 + (nullable NSView *)instantiateTemplateElement:(TRMarkupElement *)element
                                      ofDocument:(TRMarkupDocument *)document
                                           error:(NSError **)error;

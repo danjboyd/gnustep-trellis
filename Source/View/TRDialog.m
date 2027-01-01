@@ -216,6 +216,7 @@ NSString *const TRDialogPanelKey = @"TRDialogPanel";
      window's, the window's top-left when last followed. */
   NSPoint _offset, _lastParentTL;
   BOOL _following, _correcting, _followQueued;
+  __weak NSButton *_openedOn;   /* the button -tr_focusFirst chose */
 #endif
 }
 
@@ -492,6 +493,40 @@ static NSString *TRXMLEscape(NSString *s)
   return [d isKindOfClass: [TRDialog class]] ? d : nil;
 }
 
+/* Where the keyboard is when the dialog opens. A text field comes first
+   (the managed key-view loop sees to that). Without one GNUstep's panel had
+   the keyboard nowhere, so Space did nothing and no ring showed: the default
+   button takes it, or the first button in key-view order (beside a
+   destructive button, which has no key, that's usually Cancel). What the app
+   focused itself, in the panel or as its initial first responder, stays.
+   Shown again, the dialog starts there again, not on the button pressed.
+   Cocoa's alerts leave this to Full Keyboard Access, so not there. */
+- (void)tr_focusFirst
+{
+#ifdef GNUSTEP
+  NSView *first = [_content firstKeyView], *init = [_panel initialFirstResponder];
+  if (_openedOn != nil && init == _openedOn)
+    {
+      if ([[_panel firstResponder] isKindOfClass: [NSButton class]]) [_panel makeFirstResponder: nil];
+      init = nil;
+    }
+  _openedOn = nil;
+  NSResponder *now = [_panel firstResponder];
+  if (first == nil || (now != nil && now != _panel)) return;
+  if (init != nil && [init acceptsFirstResponder]) return;
+  NSButton *want = TRDefaultButtonIn(_content);
+  NSUInteger n = 0;
+  for (NSView *v = first; want == nil && v != nil && n < 1000; v = [v nextKeyView], n++)
+    if ([v isKindOfClass: [NSButton class]] && ![v isKindOfClass: [NSPopUpButton class]]
+        && [(NSButton *)v isEnabled] && [v canBecomeKeyView]) want = (NSButton *)v;
+    else if (n > 0 && v == first) break;
+  if (want == nil || ![want canBecomeKeyView]) return;
+  _openedOn = want;
+  [_panel setInitialFirstResponder: want];
+  [_panel makeFirstResponder: want];   /* a panel that is key already doesn't ask */
+#endif
+}
+
 - (void)beginForWindow:(NSWindow *)window completion:(TRDialogCompletion)completion
 {
   if (window == nil || [self isShown]) return;
@@ -526,6 +561,7 @@ static NSString *TRXMLEscape(NSString *s)
                                                       object: window
                                                     userInfo: @{TRDialogPanelKey: _panel}];
   if (![_panel parentWindow]) [window addChildWindow: _panel ordered: NSWindowAbove];
+  [self tr_focusFirst];
   [_panel makeKeyAndOrderFront: nil];
   [self tr_blockParent: window];
   [self tr_startFollowing];

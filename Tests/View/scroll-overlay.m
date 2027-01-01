@@ -12,6 +12,8 @@
    only while the content overflows, the content taking the full width
    when it fits. Across resizes over the fit line, both ways, and content
    that comes and goes, it is as in a window opened at that size.
+   A scroll first laid out with no height settles its kind of scroller
+   once it has one (both kinds, imitated under the default theme).
    Prints SCROLLOVERLAY OK. */
 #import <AppKit/AppKit.h>
 #import "TestControls.h"
@@ -297,6 +299,61 @@ static void RunSweep(void)
   [w close];
 }
 
+#ifdef GNUSTEP
+/* Overlay scrollers with any theme: the content view as wide as the scroll
+   view, under the scroller. */
+#import <objc/runtime.h>
+@interface NSScrollView (Insets)
+- (void)tr_insetsLeft:(CGFloat *)l right:(CGFloat *)r low:(CGFloat *)lo high:(CGFloat *)hi;
+@end
+static IMP gTile;
+static BOOL gOverlayTile;
+static void Tile(NSScrollView *self, SEL _cmd)
+{
+  ((void (*)(id, SEL))gTile)(self, _cmd);
+  NSClipView *cv = [self contentView];
+  NSRect f = [cv frame];
+  if (!gOverlayTile || NSWidth(f) <= 0 || NSHeight(f) <= 0) return;
+  CGFloat left = 0, right = 0, low = 0, high = 0;
+  if ([self respondsToSelector: @selector(tr_insetsLeft:right:low:high:)]) [self tr_insetsLeft: &left right: &right low: &low high: &high];
+  f.origin.x = left;
+  f.size.width = NSWidth([self bounds]) - left - right;
+  [cv setFrame: f];
+}
+
+/* First laid out before it has a height (a view that lays out in its
+   -init): what kind of scroller it has isn't known yet, and used to be
+   settled then, as legacy (aimanager-chat). */
+static void RunEarly(BOOL overlay)
+{
+  Method m = class_getInstanceMethod([NSScrollView class], @selector(tile));
+  gTile = method_setImplementation(m, (IMP)Tile);
+  gOverlayTile = overlay;
+  for (int early = 0; early < 2; early++)
+    for (int rows = 2; rows <= 30; rows += 28)
+      {
+        NSMutableString *spec = [NSMutableString stringWithString: @"<column id=\"root\"><scroll id=\"list\"><column>"];
+        for (int i = 0; i < rows; i++) [spec appendFormat: @"<label>Sample item %d</label>", i + 1];
+        [spec appendString: @"</column></scroll></column><style>#list { flex: 1 1 0; min-height: 0; }</style>"];
+        TRBoxView *root = [TRLoader loadDocument: [TRMarkupDocument documentWithString: spec name: @"early" error: NULL] owner: nil error: NULL];
+        NSScrollView *s = (NSScrollView *)[TRLoader viewWithIdentifier: @"list" inView: root];
+        if (early)
+          {
+            [root setFrame: NSMakeRect(0, 0, 100, 0)];
+            [root layoutTrellis];
+            if (rows == 2) Expect("laid out first at 100 x 0", NSWidth([s frame]) == 100 && NSHeight([s frame]) == 0);
+          }
+        [root setFrame: NSMakeRect(0, 0, 200, 160)];
+        [root layoutTrellis];
+        BOOL want = !overlay || rows == 30;
+        NSString *what = [NSString stringWithFormat: @"%@%@ scrollers, content that %@: the scroller is %@",
+          early ? @"...then with room, " : @"", overlay ? @"overlay" : @"legacy", rows == 2 ? @"fits" : @"doesn't", want ? @"shown" : @"not"];
+        Expect([what UTF8String], ScrollerShown(s) == want);
+      }
+  method_setImplementation(m, gTile);
+}
+#endif
+
 int main(int argc, char **argv)
 {
   @autoreleasepool
@@ -311,6 +368,8 @@ int main(int argc, char **argv)
       RunCase("auto fits", 2, overlay, YES);
       RunCase("auto overflows", 30, overlay, YES);
       if (!overlay) RunSweep();
+      if (!overlay) RunEarly(NO);
+      RunEarly(YES);
 #else
       /* Both styles, set on the scroll view, whatever the system prefers. */
       printf("AppKit (system prefers %s scrollers; both tested)\n",

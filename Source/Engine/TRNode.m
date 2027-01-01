@@ -58,6 +58,7 @@
 {
   if ((self = [super init]) != nil)
     {
+      _matchedWidth = NAN;
       _style = [[TRStyle alloc] init];
       _style.owner = self;
       _children = [NSMutableArray array];
@@ -202,7 +203,7 @@ static void TRClearDirty(TRNode *n)
 - (void)layoutWithAvailableSize:(TRSize)available direction:(TRDirection)direction
 {
   TR_TRACE_BEGIN("Engine", trace);
-  TRBeginLayoutStamp();
+  NSUInteger outerStamp = TRBeginLayoutStamp();
   /* Container queries can change styles, which changes sizes: iterate
      until stable (in practice one or two passes; a container sized in
      its own container's units takes one more, and so on inwards). One
@@ -219,6 +220,7 @@ static void TRClearDirty(TRNode *n)
     }
   TRRoundTree(self, 0, 0, _pixelScale);
   TRClearDirty(self);
+  TREndLayoutStamp(outerStamp);
   TR_TRACE_END("Engine", trace);
 }
 

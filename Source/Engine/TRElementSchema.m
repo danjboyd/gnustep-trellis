@@ -180,7 +180,7 @@ NSSet<NSString *> *TRCommonElementAttributes(void)
     set = [NSSet setWithObjects: @"id", @"class", @"style", @"hidden", @"no-outlet", @"a11y-label",
                                  @"role", @"tabindex", @"label-for", @"disabled", @"dir", @"slot", @"arg",
                                  @"bind", @"bind-hidden", @"bind-invalid",
-                                 @"bind-class", @"bind-state", @"bind-enabled", @"bind-value", @"bind-var", @"format", @"icon", @"layout-action", @"visible-action", @"visible-margin", @"drag-action", @"draggable", @"drop-action", @"drop-types", @"menu", @"tooltip", @"bind-tooltip", @"bind-focus", @"size-window", nil];
+                                 @"bind-class", @"bind-state", @"bind-enabled", @"bind-value", @"bind-var", @"format", @"icon", @"layout-action", @"visible-action", @"visible-margin", @"open-action", @"drag-action", @"draggable", @"drop-action", @"drop-types", @"menu", @"tooltip", @"bind-tooltip", @"bind-focus", @"size-window", nil];
   });
   return set;
 }
@@ -1395,6 +1395,8 @@ static NSString *const kTRFallbackRoles =
   @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"foldable\" type=\"boolean\" default=\"no\"/>\n"
   @"  <prop name=\"folded\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <prop name=\"selection\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"selection-action\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"action\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"autosave\" type=\"string\" default=\"\"/>\n"
   @"  <column class=\"tr-row-list\">\n"

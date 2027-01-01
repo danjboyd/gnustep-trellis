@@ -26,6 +26,10 @@
       middle click, tooltips, tintText and count colours, a tint fallback; N11 the middle of a
       group takes a tab as its strip does; N10 the theme tab hook,
       --tr-tab-strip-gap, --tr-state-NAME-text;
+   N14 --tr-tab-group-gap and --tr-tab-group-radius: gap, saved layout,
+      corners in the window's pixels as text under them draws and scrolls,
+      divider, mark, focus line, zoom; N15 loneTabFillsStrip: the whole
+      strip, 2 tabs and back, the theme's state, drag and close;
    S2 c3 below c2: a column inside the right half (nested split);
    M1 the shortcut with Option and Left from inside c3 moves it to the
       group on its left; the emptied group goes and its space with it;
@@ -806,6 +810,251 @@ static void Extras(void)
     Expect("N13: off: no line, no room for it", NSIsEmptyRect(line()) && NSMinX([[z groups][0] frame]) == 0 && NSMinY([[z groups][0] frame]) == 0);
     z.delegate = nil;
   }
+
+#ifdef GNUSTEP
+  /* N14: --tr-tab-group-gap and --tr-tab-group-radius (since 0.14.5). */
+  {
+    NSError *err = nil;
+    TRRolePack *pk = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"></components>" name: @"tabgroups" error: &err];
+    NSString *themeName = [TRRolePack activeThemeName];
+    [pk setValue: @"#00ff00" forThemeToken: @"--tr-tab-group-behind"];
+    [pk setValue: @"#0000ff" forThemeToken: @"--tr-border"];
+    [pk setValue: @"#ff00ff" forThemeToken: @"--tr-tab-group-focus"];
+    [TRRolePack registerPack: pk forTheme: themeName];
+    TRTabArea *z = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 500)];
+    [gW setContentView: z];
+    [gW makeKeyAndOrderFront: nil];
+    /* A long text in black on red, scrolled, to its edges. */
+    NSScrollView *(^red)(void) = ^{
+      NSScrollView *sv = [[NSScrollView alloc] initWithFrame: NSMakeRect(0, 0, 300, 300)];
+      NSTextView *tv = [[NSTextView alloc] initWithFrame: NSMakeRect(0, 0, 300, 300)];
+      [tv setBackgroundColor: [NSColor redColor]]; [tv setDrawsBackground: YES];
+      [tv setAutoresizingMask: NSViewWidthSizable];
+      [tv setVerticallyResizable: YES]; [tv setMaxSize: NSMakeSize(1e6, 1e6)];
+      [tv setString: [@"" stringByPaddingToLength: 6000 withString: @"line\n" startingAtIndex: 0]];
+      [sv setDocumentView: tv];
+      [tv sizeToFit];
+      return sv;
+    };
+    NSScrollView *ta = red(), *tb = red();
+    [z addTabWithIdentifier: @"a" title: @"A" view: ta closable: YES];
+    [z addTabWithIdentifier: @"b" title: @"B" view: tb closable: YES besideTab: @"a" edge: NSMaxXEdge];
+    [z addTabWithIdentifier: @"c" title: @"C" view: Chat(@"c") closable: YES besideTab: @"b" edge: NSMaxYEdge];
+    TRTabView *ga = [z groupForTabWithIdentifier: @"a"], *gb = [z groupForTabWithIdentifier: @"b"], *gc = [z groupForTabWithIdentifier: @"c"];
+    Expect("N14: without the tokens: 1 pt between, no corners", NSMinX([gb frame]) - NSMaxX([ga frame]) == 1 && NSMinY([gc frame]) - NSMaxY([gb frame]) == 1
+           && [[ga subviews] count] == 2);
+    NSDictionary *was = [z layoutState];
+    [pk setValue: @"4px" forThemeToken: @"--tr-tab-group-gap"];
+    [pk setValue: @"8px" forThemeToken: @"--tr-tab-group-radius"];
+    [TRRolePack registerPack: pk forTheme: themeName];
+    [z setFrame: NSMakeRect(0, 0, 900, 499)]; [z setFrame: NSMakeRect(0, 0, 900, 500)];
+    Expect("N14: a gap of 4, and the groups fill the rest", NSMinX([gb frame]) - NSMaxX([ga frame]) == 4 && NSMinY([gc frame]) - NSMaxY([gb frame]) == 4
+           && NSMinX([ga frame]) == 0 && NSMaxX([gb frame]) == 900 && NSMaxY([gc frame]) == 500);
+    Expect("N14: the saved layout is the same with another gap", [was isEqual: [z layoutState]]);
+    [z restoreLayoutState: was];
+    ga = [z groupForTabWithIdentifier: @"a"]; gb = [z groupForTabWithIdentifier: @"b"]; gc = [z groupForTabWithIdentifier: @"c"];
+    Expect("N14: and restores to it", [was isEqual: [z layoutState]] && NSMinX([gb frame]) - NSMaxX([ga frame]) == 4);
+
+    /* Pixels of the window, as shown. */
+    NSBitmapImageRep *(^shot)(void) = ^{
+      [z lockFocus];
+      NSBitmapImageRep *r = [[NSBitmapImageRep alloc] initWithFocusedViewRect: [z bounds]];
+      [z unlockFocus];
+      return r;
+    };
+    NSColor *(^at)(NSBitmapImageRep *, CGFloat, CGFloat) = ^(NSBitmapImageRep *r, CGFloat x, CGFloat y) {
+      CGFloat k = [r pixelsWide] / NSWidth([z bounds]);
+      return [[r colorAtX: (NSInteger)(x * k) y: (NSInteger)(y * k)] colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]];
+    };
+    BOOL (^green)(NSColor *) = ^(NSColor *c) { return (BOOL)([c greenComponent] > 0.8 && [c redComponent] < 0.3); };
+    BOOL (^corners)(void) = ^{
+      NSBitmapImageRep *r = shot();
+      BOOL all = YES;
+      for (TRTabView *g in [z groups])
+        {
+          NSRect f = [g frame];
+          NSPoint q[4] = { NSMakePoint(NSMinX(f) + 0.5, NSMinY(f) + 0.5), NSMakePoint(NSMaxX(f) - 1.5, NSMinY(f) + 0.5),
+                           NSMakePoint(NSMinX(f) + 0.5, NSMaxY(f) - 1.5), NSMakePoint(NSMaxX(f) - 1.5, NSMaxY(f) - 1.5) };
+          for (int i = 0; i < 4; i++) if (!green(at(r, q[i].x, q[i].y)))
+            {
+              NSColor *c = at(r, q[i].x, q[i].y);
+              printf("     N14 corner %d of %s: %.2f %.2f %.2f\n", i, [[g selectedIdentifier] UTF8String], [c redComponent], [c greenComponent], [c blueComponent]);
+              all = NO;
+            }
+        }
+      return all;
+    };
+    Pump(); [gW display]; [gW flushWindow];
+    Expect("N14: every corner shows what's behind", corners());
+    NSRect fa = [ga frame];
+    NSColor *edge = at(shot(), NSMinX(fa) + 0.5, NSMidY(fa));
+    Expect("N14: a 1 pt line along the edge", [edge blueComponent] > 0.8 && [edge redComponent] < 0.4);
+
+    /* What's under a corner draws alone, as typing and a blinking cursor do. */
+    [[ta documentView] setNeedsDisplay: YES];
+    [gW displayIfNeeded];
+    Expect("N14: still there after the text under them drew alone", corners());
+    /* It scrolls: the pixels move, the corners' don't stay behind. A text
+       view draws itself whole; a plain view only what's new to it. */
+    NSScrollView *plain = [[NSScrollView alloc] initWithFrame: NSMakeRect(0, 0, 300, 300)];
+    Paper *paper = [[Paper alloc] initWithFrame: NSMakeRect(0, 0, 2000, 3000)];
+    [plain setDocumentView: paper];
+    [z addTabWithIdentifier: @"p" title: @"P" view: plain closable: YES inGroupOfTab: @"a"];
+    for (NSString *tab in @[ @"a", @"p" ])
+      {
+        NSScrollView *sv = [tab isEqual: @"p"] ? plain : ta;
+        [ga selectTabWithIdentifier: tab];
+        Pump(); [gW display];
+        BOOL clean = YES;
+        CGFloat y0 = NSMinY([[sv contentView] bounds]);
+        for (int i = 1; i <= 12 && clean; i++)
+          {
+            NSClipView *cv = [sv contentView];
+            [cv scrollToPoint: NSMakePoint(0, y0 + i * 2)];
+            [sv reflectScrolledClipView: cv];
+            [gW displayIfNeeded];
+            NSBitmapImageRep *r = shot();
+            clean = corners();
+            NSRect t = [z convertRect: [cv bounds] fromView: cv];
+            for (CGFloat y = NSMinY(t) + 9; y < NSMaxY(t) - 9; y += 1)
+              for (int k = 0; k < 2; k++)
+                {
+                  NSColor *c = at(r, k ? NSMaxX(fa) - 2.5 : NSMinX(fa) + 1.5, y);
+                  if (!green(c) && !([c blueComponent] > 0.8 && [c redComponent] < 0.5)) continue;
+                  if (clean) printf("     N14 smear in %s on side %d at %.0f after %d\n", [tab UTF8String], k, y, i);
+                  clean = NO;
+                }
+          }
+        printf("     N14 %s scrolled by %.0f\n", [tab UTF8String], NSMinY([[sv contentView] bounds]) - y0);
+        Expect([tab isEqual: @"p"] ? "N14: a plain view that scrolls leaves no trace of them" : "N14: nor does a text", clean && fabs(NSMinY([[sv contentView] bounds]) - y0) == 24);
+      }
+    [z removeTabWithIdentifier: @"p"];
+    Expect("N14: a click in a corner goes to what's under it", ![[z hitTest: NSMakePoint(NSMaxX(fa) - 2, NSMaxY(fa) - 2)] isKindOfClass: NSClassFromString(@"TRTabGroupFrame")]);
+
+    /* The whole gap drags; the least size counts it. */
+    CGFloat before = NSWidth([ga frame]);
+    CGFloat px = [z convertSize: NSMakeSize(1, 0) toView: nil].width;
+    NSPoint from = [z convertPoint: NSMakePoint(NSMaxX([ga frame]) + 3.5, 120) toView: nil], to = NSMakePoint(from.x - 100 * px, from.y);
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, to) atStart: NO];
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseUp, to) atStart: NO];
+    [z mouseDown: Mouse(NSEventTypeLeftMouseDown, from)];
+    Expect("N14: the divider drags from the gap's far edge", fabs(before - NSWidth([ga frame]) - 100) < 2 && NSMinX([gb frame]) - NSMaxX([ga frame]) == 4);
+    to = NSMakePoint(from.x - 800 * px, from.y); from.x -= 100 * px;
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, to) atStart: NO];
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseUp, to) atStart: NO];
+    [z mouseDown: Mouse(NSEventTypeLeftMouseDown, from)];
+    Expect("N14: and stops at the least size", fabs(NSWidth([ga frame]) - z.minimumGroupSize.width) < 1.5);
+    [z restoreLayoutState: was];
+
+    /* A drop's mark is where it lands. */
+    NSPoint p = [z convertPoint: NSMakePoint(10, 260) toView: nil];
+    [z showDropOfIdentifier: @"d" atWindowPoint: p];
+    NSRect m = [z tr_dropMarkFrame];
+    [z dropTabWithIdentifier: @"d" title: @"D" view: Chat(@"d") closable: YES atWindowPoint: p];
+    Expect("N14: the mark is exactly the new group", !NSIsEmptyRect(m) && NSEqualRects(m, [[z groupForTabWithIdentifier: @"d"] frame]));
+
+    /* The focus line bends with them. */
+    z.outlinesFocusedGroup = YES;
+    [gW makeFirstResponder: [tb documentView]];
+    [[NSNotificationCenter defaultCenter] postNotificationName: NSWindowDidUpdateNotification object: gW];
+    Pump(); [gW display];
+    gb = [z groupForTabWithIdentifier: @"b"];
+    NSRect fb = [gb frame];
+    NSBitmapImageRep *r = shot();
+    NSColor *side = at(r, NSMinX(fb) - 1, NSMidY(fb)), *bend = at(r, NSMinX(fb) + 1.5, NSMinY(fb) + 1.5), *out = at(r, NSMinX(fb) - 1.5, NSMinY(fb) - 1.5);
+    printf("     N14 line: side %.2f %.2f %.2f; bend %.2f %.2f %.2f; outside %.2f %.2f %.2f\n", [side redComponent], [side greenComponent], [side blueComponent],
+           [bend redComponent], [bend greenComponent], [bend blueComponent], [out redComponent], [out greenComponent], [out blueComponent]);
+    Expect("N14: the focused group's line is round and whole at the bend", z.focusedGroup == gb && [side redComponent] > 0.8 && [side blueComponent] > 0.8 && [side greenComponent] < 0.3
+           && [bend redComponent] > 0.4 && [bend blueComponent] > 0.4 && !([out redComponent] > 0.8 && [out greenComponent] < 0.3));
+
+    z.zoomedTabIdentifier = @"a";
+    Expect("N14: an enlarged group has the whole area and square corners", NSEqualRects([[z groupForTabWithIdentifier: @"a"] frame], [z bounds])
+           && [[[z groupForTabWithIdentifier: @"a"] subviews] count] == 2);
+    z.zoomedTabIdentifier = nil;
+    for (NSString *i in @[ @"b", @"c", @"d" ]) [z removeTabWithIdentifier: i];
+    Expect("N14: one group: no gap, no corners", NSEqualRects([[z groups][0] frame], [z bounds]) && [[[z groups][0] subviews] count] == 2);
+    [TRRolePack registerPack: nil forTheme: themeName];
+  }
+
+  /* N15: a tab that's alone is the whole strip (since 0.14.5). */
+  {
+    NSError *err = nil;
+    TRRolePack *pk = [TRRolePack packWithComponentsString: @"<components roles-version=\"1\"></components>" name: @"lone" error: &err];
+    NSString *themeName = [TRRolePack activeThemeName];
+    [pk setValue: @"TestTab" forThemeToken: @"--tr-tab-theme-style"];
+    [pk setValue: @"#ff0000" forThemeToken: @"--tr-state-info"];
+    [pk setValue: @"#00ffff" forThemeToken: @"--tr-state-info-text"];
+    [TRRolePack registerPack: pk forTheme: themeName];
+    TRTabArea *z = [[TRTabArea alloc] initWithFrame: NSMakeRect(0, 0, 900, 300)];
+    [gW setContentView: z];
+    z.loneTabFillsStrip = YES;
+    z.showsOverflowCount = YES;
+    [z addTabWithIdentifier: @"l1" title: @"One" view: Chat(@"l1") closable: YES];
+    TRTabView *g = [z groups][0];
+    NSView *end = [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 60, 24)];
+    Expect("N15 a group gets the area's showsOverflowCount", g.showsOverflowCount);
+    g.accessoryView = end;
+    TRTabAppearance *ap = [TRTabAppearance new];
+    ap.tint = @"--tr-state-info";
+    [g setAppearance: ap forTabWithIdentifier: @"l1"];
+    NSRect r = [g rectForTabWithIdentifier: @"l1"], x = [g closeButtonRectForTabWithIdentifier: @"l1"], e = [g convertRect: [end bounds] fromView: end], add = [g addButtonRect];
+    Expect("N15: a lone tab is the whole strip, its close button last, the end view and + before it",
+           NSMinX(r) == 0 && NSWidth(r) == 900 && NSHeight(r) == [g stripHeight] && NSMaxX(x) > 880 && NSMaxX(e) <= NSMinX(x) && NSMaxX(add) <= NSMinX(e) + 1 && NSMinX(add) > 700);
+    gThemeTabs = YES; gThemeCalls = [NSMutableArray array];
+    [[g tabStrip] display];
+    NSDictionary *c = [gThemeCalls lastObject];
+    Expect("N15: the theme gets alone, and the whole strip", [c[@"state"] ? c[@"state"][@"alone"] : c[@"alone"] boolValue] && NSWidth([c[@"frame"] rectValue]) == 900);
+    /* A second tab, and away again: as drawn at each step. */
+    gThemeCalls = [NSMutableArray array];
+    [z addTabWithIdentifier: @"l2" title: @"Two" view: Chat(@"l2") closable: YES inGroupOfTab: @"l1"];
+    [gW displayIfNeeded];
+    BOOL two = [gThemeCalls count] >= 2;
+    for (NSDictionary *d in gThemeCalls) if ([d[@"alone"] boolValue] || NSWidth([d[@"frame"] rectValue]) > 300) two = NO;
+    Expect("N15: two tabs are tabs, from the first drawing", two && NSWidth([g rectForTabWithIdentifier: @"l1"]) <= g.maximumTabWidth);
+    gThemeCalls = [NSMutableArray array];
+    [z removeTabWithIdentifier: @"l2"];
+    [gW displayIfNeeded];
+    BOOL one = [gThemeCalls count] >= 1;
+    for (NSDictionary *d in gThemeCalls) if (![d[@"alone"] boolValue]) one = NO;
+    Expect("N15: and one is the whole strip again, with no plain strip between", one);
+    gThemeTabs = NO;
+    [pk setValue: @"" forThemeToken: @"--tr-tab-theme-style"];
+    [TRRolePack registerPack: pk forTheme: themeName];
+    [gW display];
+    NSView *st = [g tabStrip];
+    [st lockFocus];
+    NSBitmapImageRep *b = [[NSBitmapImageRep alloc] initWithFocusedViewRect: [st bounds]];
+    [st unlockFocus];
+    CGFloat k = [b pixelsWide] / 900.0;
+    BOOL filled = YES;
+    for (NSNumber *px in @[ @1, @450, @600, @898 ])
+      {
+        NSColor *q = [[b colorAtX: (NSInteger)([px doubleValue] * k) y: (NSInteger)(2 * k)] colorUsingColorSpace: [NSColorSpace genericRGBColorSpace]];
+        if ([q redComponent] < 0.8 || [q greenComponent] > 0.3) { filled = NO; printf("     N15 at %s: %.2f %.2f %.2f\n", [[px description] UTF8String], [q redComponent], [q greenComponent], [q blueComponent]); }
+      }
+    Expect("N15: drawn flat, the tint fills it from edge to edge", filled);
+    /* The close button closes; a drag from the far end is the tab's. */
+    [z addTabWithIdentifier: @"l3" title: @"Three" view: Chat(@"l3") closable: YES besideTab: @"l1" edge: NSMaxXEdge];
+    TRTabView *g1 = [z groupForTabWithIdentifier: @"l1"], *g3 = [z groupForTabWithIdentifier: @"l3"];
+    Expect("N15: a group made later does it too", NSWidth([g3 rectForTabWithIdentifier: @"l3"]) == NSWidth([g3 frame]));
+    NSPoint from = [g3 convertPoint: NSMakePoint(NSWidth([g3 frame]) / 2, 10) toView: nil];
+    NSRect s1 = [g1 convertRect: [[g1 tabStrip] frame] toView: nil];
+    NSPoint to = NSMakePoint(NSMidX(s1), NSMidY(s1));
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, NSMakePoint(from.x - 20, from.y - 40)) atStart: NO];
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseDragged, to) atStart: NO];
+    [NSApp postEvent: Mouse(NSEventTypeLeftMouseUp, to) atStart: NO];
+    [[g3 tabStrip] mouseDown: Mouse(NSEventTypeLeftMouseDown, from)];
+    Pump();
+    Expect("N15: it drags by its middle into the other group", [[z groups] count] == 1 && [[[z groups][0] tabIdentifiers] count] == 2);
+    [z removeTabWithIdentifier: @"l1"];
+    g = [z groups][0];
+    x = [g closeButtonRectForTabWithIdentifier: @"l3"];
+    NSPoint cp = [g convertPoint: NSMakePoint(NSMidX(x), NSMidY(x)) toView: nil];
+    [[g tabStrip] mouseDown: Mouse(NSEventTypeLeftMouseDown, cp)];
+    Expect("N15: its close button closes it", [[z tabIdentifiers] count] == 0);
+    [TRRolePack registerPack: nil forTheme: themeName];
+  }
+#endif
 
   /* N8: -setFrame: lays the area out (GNUstep doesn't route it through
      -setFrameSize:), zoomed and not; while zoomed, a layout gives the

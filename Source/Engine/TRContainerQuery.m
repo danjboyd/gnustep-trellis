@@ -235,9 +235,9 @@ static TRFloat TRContentHeight(TRNode *c)
   return c->_rawFrame.height - c->_lpad[TREdgeTop] - c->_lpad[TREdgeBottom] - c->_lborder[TREdgeTop] - c->_lborder[TREdgeBottom];
 }
 
-/* The conditions that hold for a node now, a bit each; those of
-   @starting-style only when asked for. */
-static uint64_t TRMatchingMask(TRNode *n, TRNode *root, BOOL starting)
+/* The conditions that hold for a node now, a bit each, and the container
+   width they saw; those of @starting-style only when asked for. */
+static uint64_t TRMatchingMask(TRNode *n, TRNode *root, BOOL starting, TRFloat *width)
 {
   uint64_t mask = 0;
   TRFloat w = TRContentWidth(TRFindContainer(n, root, NO));
@@ -251,6 +251,7 @@ static uint64_t TRMatchingMask(TRNode *n, TRNode *root, BOOL starting)
       if (m && (!isnan(cd->zoomMin) || !isnan(cd->zoomMax))) m = TRZoomMatches(cd, TRZoomOf(n));
       if (m) mask |= (1ULL << i);
     }
+  if (width) *width = w;
   return mask;
 }
 
@@ -275,7 +276,7 @@ TRStyle *TRStartingStyle(TRNode *n)
   if (!any) return nil;
   TRNode *root = n;
   while (root->_parent) root = root->_parent;
-  uint64_t mask = TRMatchingMask(n, root, YES);
+  uint64_t mask = TRMatchingMask(n, root, YES, NULL);
   return mask == n->_matchedMask ? nil : TRStyleForMask(n, mask);
 }
 
@@ -313,7 +314,7 @@ static BOOL TRApply(TRNode *n, TRNode *root, BOOL last)
       TRStyle *st = n->_style;
       if (n->_conditions != nil)
         {
-          uint64_t mask = TRMatchingMask(n, root, NO);
+          uint64_t mask = TRMatchingMask(n, root, NO, &n->_matchedWidth);
           if (mask != n->_matchedMask)
             {
               n->_matchedMask = mask;
@@ -353,4 +354,28 @@ static BOOL TRApply(TRNode *n, TRNode *root, BOOL last)
 BOOL TRApplyContainerQueries(TRNode *root, BOOL last)
 {
   return TRApply(root, root, last);
+}
+
+/* A new style for a node between layouts. While its container is as wide
+   as when its conditions were matched, and they match the same, they are
+   laid over the new style now, so it can be compared with the old one: YES.
+   Otherwise they wait for the next layout, as after -setStyle:, and it's NO. */
+BOOL TRSetStyleKeepingMatches(TRNode *n, TRStyle *style)
+{
+  uint64_t was = n->_matchedMask;
+  n.style = style;
+  if (n->_conditions == nil) return YES;
+  if (isnan(n->_matchedWidth)) return NO;
+  TRNode *top = n;
+  while (top->_parent != nil) top = top->_parent;
+  TRFloat w = NAN;
+  if (TRMatchingMask(n, top, NO, &w) != was || fabs(w - n->_matchedWidth) >= 0.0001) return NO;
+  if (was != 0)
+    {
+      n->_matchedMask = was;
+      TRStyle *st = TRStyleForMask(n, was);
+      st.owner = n;
+      n->_style = st;
+    }
+  return YES;
 }

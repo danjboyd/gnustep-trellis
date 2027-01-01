@@ -7,6 +7,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRListSelection+Internal.h"
 #import "TRWindowUnits.h"
 #import "TRBoxView.h"
 #import "TRBoxView+Internal.h"
@@ -40,12 +41,12 @@
 #import <objc/message.h>
 #ifdef GNUSTEP
 #import <GNUstepGUI/GSTheme.h>
+#endif
 
 /* TRWindowHeader's: the controls it put in the toolbar or title bar. */
 @protocol TRInstalledKeyViewItems
 - (NSArray<NSView *> *)trellisInstalledKeyViewItems;
 @end
-#endif
 
 #ifdef GNUSTEP
 /* -tr-theme-style on a box (since 0.14; cromatic-theme): the theme paints
@@ -312,6 +313,28 @@ static CGFloat TRLuminance(NSColor *c)
   for (int i = 0; i < 3; i++) v[i] = v[i] <= 0.03928 ? v[i] / 12.92 : pow((v[i] + 0.055) / 1.055, 2.4);
   return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
 }
+
+#ifdef GNUSTEP
+/* Whether text in c (RGB, with its alpha) reads on the window and on a
+   view (a list, a card): 4.5:1 or better on each, WCAG's AA. */
+static BOOL TRReadsOnBackgrounds(NSColor *c)
+{
+  NSColor *t = [c colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+  if (t == nil) return NO;
+  for (NSString *name in @[ @"-tr-window-background", @"Canvas" ])
+    {
+      NSColor *b = [TRColorFromCSS(name) colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+      if (b == nil) continue;
+      CGFloat a = [t alphaComponent];
+      CGFloat x = TRLuminance([NSColor colorWithCalibratedRed: a * [t redComponent] + (1 - a) * [b redComponent]
+                                                        green: a * [t greenComponent] + (1 - a) * [b greenComponent]
+                                                         blue: a * [t blueComponent] + (1 - a) * [b blueComponent] alpha: 1]);
+      CGFloat y = TRLuminance(b);
+      if ((MAX(x, y) + 0.05) / (MIN(x, y) + 0.05) < 4.5) return NO;
+    }
+  return YES;
+}
+#endif
 
 /* A colour for each appearance. On Cocoa a dynamic colour (it follows
    the view's appearance when drawn); on GNUstep, which has no appearance
@@ -694,8 +717,9 @@ NSColor *TRColorFromCSS(NSString *css)
     /* Secondary text that isn't the text colour: libs-gui's System list
        gives secondaryLabelColor plain black, as controlTextColor, so under
        the default theme every dim label, caption and empty-state text drew
-       full black (gallery sweep); the next name (disabledControlTextColor,
-       dark grey there) is used instead. Gumdrop and Adwaita set a grey. */
+       full black (gallery sweep). The next name, disabledControlTextColor,
+       is used instead where it reads: a theme may well make it fainter
+       than text to be read (3.2:1 on the default theme's window). */
     BOOL wantsDim = [c isEqualToString: @"graytext"] || [c isEqualToString: @"-tr-secondary-text"];
     NSColor *textRGB = wantsDim ? [[NSColor controlTextColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace] : nil;
     BOOL (^sameAsText)(NSColor *) = ^BOOL (NSColor *col) {
@@ -729,7 +753,7 @@ NSColor *TRColorFromCSS(NSString *css)
                     CGFloat r = [rgb redComponent], g = [rgb greenComponent], b = [rgb blueComponent];
                     if (rgb == nil || MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)) < 0.15) continue;
                   }
-                if (wantsDim && sameAsText(t)) continue;
+                if (wantsDim && (sameAsText(t) || ([name isEqualToString: @"disabledControlTextColor"] && !TRReadsOnBackgrounds(t)))) continue;
                 return t;
               }
         }
@@ -746,15 +770,25 @@ NSColor *TRColorFromCSS(NSString *css)
                 CGFloat r = [rgb redComponent], g = [rgb greenComponent], b = [rgb blueComponent];
                 if (rgb == nil || MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)) < 0.15) continue;
               }
-            if (wantsDim && sameAsText(col)) continue;
+            if (wantsDim && (sameAsText(col) || ([name isEqualToString: @"disabledControlTextColor"] && !TRReadsOnBackgrounds(col)))) continue;
 #endif
             return col;
           }
 #ifdef GNUSTEP
         if (wantsHue) return TRSRGB(0.16, 0.45, 0.85, 1);
-        /* No secondary colour apart from the text's: the text colour at
-           libadwaita's dim-label opacity. */
-        if (wantsDim && textRGB) return [textRGB colorWithAlphaComponent: 0.55];
+        /* No secondary colour apart from the text's, that reads: the text
+           colour at libadwaita's dim-label opacity, or as much more as it
+           takes to read. */
+        if (wantsDim && textRGB)
+          {
+            NSColor *dim = nil;
+            for (int pct = 55; pct <= 90; pct += 5)
+              {
+                dim = [textRGB colorWithAlphaComponent: pct / 100.0 * [textRGB alphaComponent]];
+                if (TRReadsOnBackgrounds(dim)) break;
+              }
+            return dim;
+          }
 #endif
       }
   }
@@ -1120,8 +1154,9 @@ static void TRApplyFieldChrome(NSTextField *f, NSDictionary *decls)
    before their box is in the tree, when their direction isn't known. */
 static void TRApplyDirectionalAlignment(NSTextField *f, TRNode *node, TRStyle *st)
 {
-  NSString *ta = st.otherDeclarations[@"text-align"];
   BOOL rtl = node.layoutDirection == TRDirectionRTL;
+  if (!rtl && !TRStyleAlignsText(st)) return;
+  NSString *ta = st.otherDeclarations[@"text-align"];
   NSTextAlignment cur = [f alignment], want;
   if (ta == nil)
     {
@@ -1399,6 +1434,22 @@ static void TRApplyTextStyle(NSView *view, NSDictionary *decls)
    object that is being deallocated; an ARC __weak load returns nil. */
 /* How many layouts are rebuilding the key-view loop, nested (main thread only). */
 static NSUInteger gTRKeyLoopInLayout;
+/* The outermost root whose views are being laid out, until it rebuilds
+   its key-view loop: a root inside it leaves its own rebuild to that one
+   (main thread only). */
+static __unsafe_unretained TRBoxView *gTRLayingOutRoot;
+
+/* What had the keyboard when a layout hid it, and what was selected in its
+   field editor (location NSNotFound: not a field). */
+@interface TRHiddenFocus : NSObject
+{
+@public
+  __weak NSView *view;
+  NSRange selection;
+}
+@end
+@implementation TRHiddenFocus
+@end
 
 @interface TRWeakView : NSObject
 {
@@ -1453,6 +1504,11 @@ static NSUInteger gTRKeyLoopInLayout;
   return (l != nil && [self hasValidMember]) ? l : nil;
 }
 @end
+/* One a box left in its window as it went. */
+static BOOL TRIsVacantSentinel(NSView *v)
+{
+  return [v isKindOfClass: [TRKeyLoopSentinel class]] && ((TRKeyLoopSentinel *)v)->members == nil;
+}
 #endif
 
 @implementation TRLayoutTrigger
@@ -1828,6 +1884,7 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
 @private
   BOOL _valid, _wraps;
   id _value;
+  const void *_secureAt;          /* a secure field's value: where it was, never held (only compared) */
   NSFont *_font;
   NSSize _natural, _insets;
   NSAttributedString *_text;      /* non-nil: wrapping text to lay out */
@@ -1845,6 +1902,7 @@ static BOOL TRStylePaintsOpaque(TRStyle *st)
 {
   _valid = NO;
   _value = nil;
+  _secureAt = NULL;
   _font = nil;
   _text = nil;
   _spanCount = 0;
@@ -1860,12 +1918,19 @@ extern NSSize TRTextSize(NSAttributedString *as, CGFloat width);
 - (TRSize)sizeOfCell:(NSCell *)cell available:(TRSize)available widthMode:(TRMeasureMode)wm
 {
   id value = [cell objectValue];
+  const void *secureAt = NULL;
+  if ([cell isKindOfClass: [NSSecureTextFieldCell class]])
+    {
+      secureAt = (__bridge const void *)value;
+      value = nil;
+    }
   NSFont *font = [cell font];
-  BOOL wraps = TRCellWrapsText(cell);
-  if (!_valid || value != _value || font != _font || wraps != _wraps)
+  BOOL wraps = secureAt == NULL && TRCellWrapsText(cell);
+  if (!_valid || value != _value || secureAt != _secureAt || font != _font || wraps != _wraps)
     {
       _valid = YES;
       _value = value;
+      _secureAt = secureAt;
       _font = font;
       _wraps = wraps;
       _spanCount = 0;
@@ -1923,12 +1988,15 @@ static void TRSyncScrollMeasure(TRNode *n, NSView *view);
    layout. A cell's value is compared by identity and hash (so text edited
    in place in a mutable string is still seen), its font by identity and
    size, a non-text cell's title by content, other views by their
-   intrinsic size. */
+   intrinsic size. A secure field's text isn't held here, nor in the
+   measure cache: a document that's no longer shown isn't laid out again,
+   and would keep it. */
 @interface TRLeafFingerprint : NSObject
 {
 @public
   BOOL known;
   id value;
+  const void *secureAt;   /* a secure field's: only compared */
   NSUInteger valueHash;
   NSFont *font;
   CGFloat pointSize;
@@ -1952,12 +2020,19 @@ static BOOL TRFingerprintUpdate(TRLeafFingerprint *fp, NSView *v)
       NSFont *font = [cell font];
       CGFloat size = [font pointSize];
       BOOL wraps = [cell wraps];
-      NSString *title = [cell respondsToSelector: @selector(title)] ? [(id)cell title] : nil;
-      if (fp->known && value == fp->value && hash == fp->valueHash && font == fp->font
+      const void *secureAt = NULL;
+      if (text && [cell isKindOfClass: [NSSecureTextFieldCell class]])
+        {
+          secureAt = (__bridge const void *)value;
+          value = nil;
+        }
+      NSString *title = secureAt == NULL && [cell respondsToSelector: @selector(title)] ? [(id)cell title] : nil;
+      if (fp->known && value == fp->value && secureAt == fp->secureAt && hash == fp->valueHash && font == fp->font
           && size == fp->pointSize && wraps == fp->wraps
           && (title == fp->title || [title isEqualToString: fp->title]))
         return NO;
       fp->value = value;
+      fp->secureAt = secureAt;
       fp->valueHash = hash;
       fp->font = font;
       fp->pointSize = size;
@@ -2040,7 +2115,8 @@ static NSString *TRLayoutText(TRStyle *st)
 - (void)layoutContent;
 @end
 
-static char kTRClickHandlerKey, kTRClickTargetKey;
+NSString *TRElsewhereArgument(NSView *v);   /* TRPress.m */
+static char kTRClickHandlerKey, kTRClickTargetKey, kTROpenHandlerKey;
 
 @interface TRWeakBox : NSObject
 {
@@ -2199,8 +2275,14 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
      only by a new frame (live resize) leaves it alone. */
   NSUInteger _nodeAt;      /* where -nodeForSubview: found the last one */
   BOOL _keyLoopDirty;
+  BOOL _clickTaken;              /* the press was acted on at once: not again at its release */
   __weak NSCell *_defaultCell;   /* the window's default button cell this root set (a Return button) */
+#ifdef GNUSTEP
+  BOOL _returnDocument;          /* a document's root: Return presses its Return button, by TRReturnOnlyInside */
+  BOOL _returnWasInside;         /* ...as last put to the window */
+#endif
   TRNode *_exchangeNode;         /* -tr_exchangeSubview:withView: in progress: the node that stays */
+  TRHiddenFocus *_hiddenFocus;   /* a root's: had the keyboard when a layout hid it */
   BOOL _tearingDown;
   TRLayoutTrigger *_trigger;
   TRRearmTimer *_deferTimer;      /* a burst's layout at the frame deadline */
@@ -2328,6 +2410,34 @@ static void TRRefreshColours(NSView *v)
   objc_setAssociatedObject(self, &kTRClickHandlerKey, handler, OBJC_ASSOCIATION_COPY_NONATOMIC);
 }
 
+/* A <list-row>'s open-action= (0.23): a double click, and Return. It goes
+   with a click handler, which may do nothing. */
+- (void)tr_setOpenHandler:(void (^)(void))handler
+{
+  objc_setAssociatedObject(self, &kTROpenHandlerKey, handler, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+- (BOOL)tr_opens { return objc_getAssociatedObject(self, &kTROpenHandlerKey) != nil; }
+
+/* A click that's over. With an open-action, the second one of a double
+   click opens instead of clicking again, and a third does nothing. */
+- (void)tr_clicked:(NSEvent *)event
+{
+  void (^click)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+  void (^open)(void) = objc_getAssociatedObject(self, &kTROpenHandlerKey);
+  if (gTRListSelections && TRListSelectionClick(self, event)) return;
+  NSInteger count = [event clickCount];
+  if (open == nil || count < 2) { if (click) click(); }
+  else if (count == 2) open();
+}
+
+/* As a click does without the mouse, or as opening does. */
+- (void)tr_press:(BOOL)opens
+{
+  void (^h)(void) = opens ? objc_getAssociatedObject(self, &kTROpenHandlerKey) : nil;
+  if (h == nil) h = objc_getAssociatedObject(self, &kTRClickHandlerKey);
+  if (h) h();
+}
+
 /* A switch-row's click target: what -hitTest: hands on (below). */
 - (NSView *)tr_clickTargetHit:(NSView *)hit
 {
@@ -2371,12 +2481,37 @@ static void TRRefreshColours(NSView *v)
   return objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil
       && objc_getAssociatedObject(self, &kTRClickTargetKey) == nil;
 }
+#ifndef GNUSTEP
+/* VoiceOver's press is a click, and Open is in its list of actions. */
+- (BOOL)accessibilityPerformPress
+{
+  BOOL selects = gTRListSelections && TRListSelectionHasRow(self);
+  if (!selects && ![self tr_opens]) return [super accessibilityPerformPress];
+  if (selects) TRListSelectionClick(self, nil);
+  [self tr_press: NO];
+  return YES;
+}
+- (NSArray *)accessibilityCustomActions
+{
+  void (^open)(void) = objc_getAssociatedObject(self, &kTROpenHandlerKey);
+  if (open == nil) return [super accessibilityCustomActions];
+  return @[ [[NSAccessibilityCustomAction alloc] initWithName: @"Open" handler: ^BOOL { open(); return YES; }] ];
+}
+#endif
+/* Without arg=, an action row says which row it is as everything else that
+   can be pressed does (0.23): its data-key=, else its list's key. */
+- (NSString *)tr_actionArgument
+{
+  return [super tr_actionArgument] ?: ([self tr_isActionRow] ? TRElsewhereArgument(self) : nil);
+}
 /* So does a row to reorder: Option and an arrow move it. */
 - (BOOL)tr_isKeyRow { return [self tr_isActionRow] || (gTRDrags && TRDragReorders(self)); }
 - (BOOL)acceptsFirstResponder { return [self tr_isKeyRow] || [super acceptsFirstResponder]; }
 - (BOOL)canBecomeKeyView
 {
-  if ([self tr_isKeyRow]) return ![self isHiddenOrHasHiddenAncestor] && [self window] != nil;
+  if ([self tr_isKeyRow])
+    return ![self isHiddenOrHasHiddenAncestor] && [self window] != nil
+        && !(gTRListSelections && TRListSelectionHasRow(self) && !TRListSelectionIsTabStop(self));
   return [super canBecomeKeyView];
 }
 void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
@@ -2386,6 +2521,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
 - (BOOL)becomeFirstResponder
 {
   BOOL ok = [super becomeFirstResponder];
+  if (ok && gTRListSelections) TRListSelectionFocused(self);
   if (ok && [self tr_isKeyRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
   return ok;
 }
@@ -2395,8 +2531,17 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
   if (ok && [self tr_isKeyRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
   return ok;
 }
+/* Select All, on a row of a list that selects several. */
+- (BOOL)respondsToSelector:(SEL)s
+{
+  if (sel_isEqual(s, @selector(selectAll:)) && [self methodForSelector: s] == [TRBoxView instanceMethodForSelector: s])
+    return gTRListSelections && TRListSelectionTakesAll(self);
+  return [super respondsToSelector: s];
+}
+- (void)selectAll:(id)sender { (void)sender; if (gTRListSelections && TRListSelectionTakesAll(self)) TRListSelectionAll(self); }
 - (void)keyDown:(NSEvent *)event
 {
+  if (gTRListSelections && TRListSelectionKey(self, event)) return;
   if ([self tr_isActionRow])
     {
       NSString *ch = [event charactersIgnoringModifiers];
@@ -2406,14 +2551,28 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
           unichar c = [ch characterAtIndex: 0];
           if (c == '\r' || c == 3 /* Enter */ || c == ' ')
             {
-              void (^handler)(void) = objc_getAssociatedObject(self, &kTRClickHandlerKey);
-              if (handler) handler();
+              /* Space does what a click does; Return opens, where the row
+                 has an open-action. */
+              if (c != ' ' && [event isARepeat] && [self tr_opens]) return;   /* held down: once */
+              [self tr_press: c != ' '];
               return;
             }
         }
     }
   if (TRContextMenuFromKey(event, [self window])) return;
   if (gTRDrags && TRDragMoveKey(self, nil, event)) return;
+#ifdef GNUSTEP
+  /* Enter isn't the button's key equivalent, so what has the keyboard (a
+     row) sees it first; then this, before the window gives it to its
+     default button, another document's. */
+  if (_returnDocument && TRIsPlainReturn(event) && TRReturnOnlyInside(self))
+    {
+      NSButton *b = TRReturnButtonAtKeyboard([self window]);
+      /* This document's button: done here, pressed or refused. Going on
+         would reach the window's default button, maybe another document's. */
+      if (b != nil && [b isDescendantOf: self]) { TRPressReturnButton(b, event); return; }
+    }
+#endif
   [super keyDown: event];
 }
 
@@ -2443,6 +2602,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
 - (void)mouseDown:(NSEvent *)event
 {
   TRContextMenuClose();
+  _clickTaken = NO;
   if (gTRPresses) TRSwipeCloseOthers(self);
   if (gTRDrags) TRDragPress(self, event);
 #ifndef GNUSTEP
@@ -2460,7 +2620,8 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
         /* Its release came first (GNOME Shell's first click): a click
            that's over. No pressed state left waiting for a mouse-up. */
         TRConsumeLooseRelease();
-        if (h) h();
+        _clickTaken = YES;   /* a fast double click: its own release is still to come */
+        if (h) [self tr_clicked: event];
         return;
       }
   }
@@ -2542,10 +2703,11 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
       return;
     }
   if (h == nil) { [super mouseUp: event]; return; }
+  if (_clickTaken) { _clickTaken = NO; return; }
   _pressedInside = NO;
   [self tr_setInteractionState: @"pressed" active: NO];
   NSPoint p = [self convertPoint: [event locationInWindow] fromView: nil];
-  if (NSPointInRect(p, [self bounds])) h();
+  if (NSPointInRect(p, [self bounds])) [self tr_clicked: event];
 }
 
 /* ---- Interaction states (hover, pressed) ---- */
@@ -3386,6 +3548,8 @@ static NSSet *TRLayoutDifference(TRStyle *a, TRStyle *b)
   /* Nodes can outlive the box (a caller may hold _node): their measure
      blocks must not reach the views. */
   for (TRTextMeasureCache *c in [_textCaches objectEnumerator]) c->_view = nil;   /* weak-table ok: the values are strong */
+  _node->_sourceElement = nil;   /* they go with the view, not with its node */
+  _node->_sourceDocument = nil;
 #ifdef GNUSTEP
   /* libs-gui's -[NSView dealloc] doesn't release the identifier: let it go
      here, for this box and the controls it holds (a box under it does its
@@ -3469,7 +3633,7 @@ static NSInteger gTRVeils;   /* live veils: TRRefreshVeils walks nothing while t
 #endif
 }
 
-static void TRNoteShadowSpills(TRBoxView *b);
+static NSMutableArray *gTRShadowsPlaced;   /* the running layout's: boxes it placed that have a shadow */
 
 - (void)trellisStyleDidChange
 {
@@ -3628,6 +3792,8 @@ static NSString *TRResolveCodeVars(NSString *decls)
 }
 
 void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
+void TRSourceLeavesNode(NSView *v, TRNode *n);   /* TRLoader.m: the markup a view is from */
+void TRSourceJoinsNode(NSView *v, TRNode *n);
 - (void)didAddSubview:(NSView *)view
 {
   TRViewTreeChangedAt(self);
@@ -3657,6 +3823,7 @@ void TRViewTreeChangedAt(NSView *v);   /* TRLoader.m: the id index */
       _departedKeyedFrames[key] = [NSValue valueWithRect: [view frame]];
     }
   TRNode *n = [self nodeForSubview: view];
+  if (n != nil && ![view isKindOfClass: [TRBoxView class]]) TRSourceLeavesNode(view, n);
   if (n != nil && n != _exchangeNode) [_node removeChild: n];
   [_signatures removeObjectForKey: view];
   TRTextMeasureCache *tc = [_textCaches objectForKey: view];
@@ -3804,6 +3971,7 @@ static NSInteger TRBoxOrder(id a, id b, void *order)
       if ([ident length]) n.identifier = ident;
     }
   if (reuse == nil) [_node addChild: n];
+  if (![view isKindOfClass: [TRBoxView class]]) TRSourceJoinsNode(view, n);
   if (declarations) [self setStyleDeclarations: declarations forSubview: view];
   else if (reuse == nil && [view isKindOfClass: [NSControl class]]
            && [TRMarkupDocument builtinCustomProperties][@"--tr-font-family"] != nil)
@@ -3893,11 +4061,16 @@ static void TRSyncScrollMeasure(TRNode *n, NSView *view)
 {
   TRNode *n = [self nodeForSubview: view];
   if (n == nil) return;
-  n.style = style;
+  /* As in -setStyleDeclarations:forSubview:, a look that only paints
+     differently (a row selected: its colours) needs no layout. */
+  NSString *before = [self layoutPending] ? nil : TRLayoutText(n.style);
+  if (before == nil) n.style = style;
+  else if (!TRSetStyleKeepingMatches(n, style)) before = nil;
   TRApplyTextStyle(view, n.style.otherDeclarations);
   TRNoteTextStyle(self, view, n.style);
   TRSyncScrollMeasure(n, view);
   if ([view isKindOfClass: [TRBoxView class]]) [(TRBoxView *)view trellisStyleDidChange];
+  if (before != nil && [TRLayoutText(n.style) isEqualToString: before]) return;
   [_signatures removeObjectForKey: view];
   [self scheduleLayout];
 }
@@ -3978,6 +4151,24 @@ static NSView *TRFocusedViewIn(NSView *box)
     fr = [(NSText *)fr delegate];
   if (![fr isKindOfClass: [NSView class]] || fr == box || ![fr isDescendantOf: box]) return nil;
   return fr;
+}
+
+/* The keyboard back to a view that lost it by being hidden, now that it
+   shows, with the selection its field had. Only while nothing else has
+   taken it: the window has it, as it did when nothing else could. */
+- (void)tr_restoreHiddenFocus
+{
+  NSView *v = _hiddenFocus->view;
+  NSWindow *w = [self window];
+  if (v != nil && [v window] == w && [v isDescendantOf: self] && [v isHiddenOrHasHiddenAncestor]) return;
+  NSRange sel = _hiddenFocus->selection;
+  _hiddenFocus = nil;
+  if (v == nil || w == nil || [v window] != w || ![v isDescendantOf: self]) return;
+  if ([w firstResponder] != nil && [w firstResponder] != w) return;
+  if (![v acceptsFirstResponder] || ![w makeFirstResponder: v]) return;
+  if (sel.location == NSNotFound || ![v respondsToSelector: @selector(currentEditor)]) return;
+  NSText *ed = [(NSControl *)v currentEditor];
+  if (ed != nil && NSMaxRange(sel) <= [[ed string] length]) [ed setSelectedRange: sel];
 }
 
 - (TRBoxView *)rootBox
@@ -4067,6 +4258,16 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   /* Content and style changes animate (if the style asks); resizes don't. */
   _animateNextLayout = YES;
   [self layoutTrellis];
+}
+
+/* A leaf's text became empty: what was kept of the last one, to see
+   changes by and to measure with, goes now. The next layout, which a
+   closed dialog never gets, would drop it otherwise. */
+- (void)tr_forgetTextOf:(NSView *)view
+{
+  TRLeafFingerprint *fp = [_signatures objectForKey: view];
+  if (fp != nil) { fp->known = NO; fp->value = nil; fp->title = nil; }
+  [(TRTextMeasureCache *)[_textCaches objectForKey: view] invalidate];
 }
 
 /* Remeasure leaves whose content changed since the last layout. */
@@ -4181,10 +4382,13 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   TRCheckMainThread("-layoutTrellis");
   TRTakePendingBindings();
   TR_TRACE_BEGIN("Layout", trace);
+  /* A layout inside this one (a scroll's content) keeps its own list. */
+  NSMutableArray *outerShadows = gTRShadowsPlaced, *shadows = [NSMutableArray array];
+  gTRShadowsPlaced = shadows;
   gTRLayoutDepth++;
   @try { [self layoutRoot]; }
-  @finally { gTRLayoutDepth--; }
-  TRNoteShadowSpills(self);
+  @finally { gTRLayoutDepth--; gTRShadowsPlaced = outerShadows; }
+  for (TRBoxView *k in shadows) TRNoteShadowSpill(k);
   TR_TRACE_END("Layout", trace);
 }
 
@@ -4194,7 +4398,13 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
      it moves views, then draws everything held, rect by rect. */
   BOOL holding = _layoutDeferred;
   TRCancelTrigger(self, _trigger);
-  [self layoutRootBody];
+  if (gTRLayingOutRoot != nil) [self layoutRootBody];
+  else
+    {
+      gTRLayingOutRoot = self;
+      @try { [self layoutRootBody]; }
+      @finally { gTRLayingOutRoot = nil; }
+    }
   if (holding)
     {
       _layoutDeferred = NO;
@@ -4281,8 +4491,11 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
      loop as it stood before (or to the window when none is left). */
   NSView *focused = TRFocusedViewIn(self);
   NSMutableArray *focusChain = nil;
+  NSRange selection = NSMakeRange(NSNotFound, 0);   /* its field editor's */
   if (focused != nil)
     {
+      id ed = [[self window] firstResponder];
+      if (ed != focused) selection = [(NSText *)ed selectedRange];
       focusChain = [NSMutableArray array];
       NSView *v = [focused nextKeyView];
       for (int i = 0; v != nil && v != focused && i < 256; i++, v = [v nextKeyView])
@@ -4384,6 +4597,11 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       [run->moving addObject: self];
     }
   if (gTRFocusWanted) TRFocusSoon([self window]);   /* what's waited for may be here now */
+  /* Every rebuild walks the whole window. Scrolled content and panes that
+     changed in the same layout each asked for one (Mail: four for one
+     step down its list); inside another root's layout, that root does it
+     for all of them, at its end. */
+  if (gTRLayingOutRoot == self) gTRLayingOutRoot = nil;
   if (_keyLoopDirty)
     {
       _keyLoopDirty = NO;
@@ -4392,11 +4610,25 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
          nested layout waits for the run loop, instead of recursing until
          the stack overflows (adwaita and fun-themes, the pack gallery's
          sidebar-list-detail). */
+      TRBoxView *outer = gTRLayingOutRoot;
+      BOOL outerRebuilds = outer != nil && _managesKeyViewLoop && outer->_managesKeyViewLoop
+        && [self window] != nil && [self window] == [outer window] && [self isDescendantOf: outer];
       gTRKeyLoopInLayout++;
-      [self recalculateTrellisKeyViewLoop];
+      if (!outerRebuilds) [self recalculateTrellisKeyViewLoop];
+      else
+        {
+          outer->_keyLoopDirty = YES;
+          if (gTRKeyLoopInLayout <= 1) [self layoutTrellisIfNeeded];   /* as the rebuild does first */
+        }
       gTRKeyLoopInLayout--;
       [self tr_syncDefaultButton];   /* a Return button shown, hidden or swapped */
     }
+#ifdef GNUSTEP
+  else if (_returnDocument && TRReturnOnlyInside(self) != _returnWasInside)
+    {
+      [self tr_syncDefaultButton];   /* it came to fill its window, or no longer does */
+    }
+#endif
   /* GNUstep moves focus itself when a view holding it is hidden (to the
      next valid key view); AppKit leaves it on the hidden view. */
   NSView *now = TRFocusedViewIn(self);
@@ -4409,6 +4641,13 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
           { target = v; break; }
       [[self window] makeFirstResponder: target];
     }
+  if (focused != nil && [focused isHiddenOrHasHiddenAncestor])
+    {
+      _hiddenFocus = [TRHiddenFocus new];
+      _hiddenFocus->view = focused;
+      _hiddenFocus->selection = selection;
+    }
+  else if (_hiddenFocus != nil) [self tr_restoreHiddenFocus];
 }
 
 /* ---- Keyboard focus order ---- */
@@ -4556,11 +4795,18 @@ NSArray<NSView *> *TRKeyViewsIn(NSView *view)
    equivalent is Return (a primary, default="yes"). Set only when the
    window has none, so an app's own default cell stays; cleared when it's
    ours and the button goes, or the root leaves the window. */
+#ifdef GNUSTEP
+static BOOL TRReturnOnlyInside(TRBoxView *b);
+#endif
 static NSButton *TRFindReturnButton(NSView *v)
 {
   for (NSView *s in [v subviews])
     {
       if ([s isHidden]) continue;
+#ifdef GNUSTEP
+      /* A document of its own in there keeps its Return to itself. */
+      if ([s isKindOfClass: [TRBoxView class]] && TRReturnOnlyInside((TRBoxView *)s)) continue;
+#endif
       if ([s isKindOfClass: [NSButton class]])
         {
           NSButton *b = (NSButton *)s;
@@ -4574,6 +4820,109 @@ static NSButton *TRFindReturnButton(NSView *v)
   return nil;
 }
 
+#ifdef GNUSTEP
+/* From where Return presses a document's Return button: several documents may share a
+   window, and the first one's primary took every Return, also one typed
+   in another (AIManager sent answers that way). A document that is the
+   window's content, or all there is in it, takes Return from anywhere as
+   an AppKit default button does; any other only while the keyboard is
+   inside it. (A dialog's content is no document's root: its primary takes
+   Return in the dialog's own window.) */
+static BOOL TRReturnOnlyInside(TRBoxView *b)
+{
+  if (!b->_returnDocument) return NO;
+  NSWindow *w = [b window];
+  NSView *cv = [w contentView];
+  if (w == nil || cv == b) return NO;
+  if ([b superview] != cv || [[cv subviews] count] != 1) return YES;
+  NSRect f = [b frame], all = [cv bounds];
+  return !(fabs(NSMinX(f) - NSMinX(all)) <= 1 && fabs(NSMinY(f) - NSMinY(all)) <= 1
+           && fabs(NSMaxX(f) - NSMaxX(all)) <= 1 && fabs(NSMaxY(f) - NSMaxY(all)) <= 1);
+}
+
+/* The document a view is in whose Return stays inside; nil when none. */
+static TRBoxView *TRReturnDocumentOf(NSView *v)
+{
+  for (; v != nil; v = [v superview])
+    if ([v isKindOfClass: [TRBoxView class]] && TRReturnOnlyInside((TRBoxView *)v)) return (TRBoxView *)v;
+  return nil;
+}
+
+/* The Return button of the document that has the keyboard: the innermost
+   one with a button. A field being edited is where its editor is. */
+static NSButton *TRReturnButtonAtKeyboard(NSWindow *w)
+{
+  id fr = [w firstResponder];
+  if ([fr isKindOfClass: [NSText class]] && [(NSText *)fr isFieldEditor]) fr = [(NSText *)fr delegate];
+  if (![fr isKindOfClass: [NSView class]]) return nil;
+  for (TRBoxView *d = TRReturnDocumentOf(fr); d != nil; d = TRReturnDocumentOf([d superview]))
+    {
+      NSButton *b = TRFindReturnButton(d);
+      if (b != nil) return b;
+    }
+  return nil;
+}
+
+/* GNUstep offers each key to the buttons before the view with the
+   keyboard; AppKit gives a text view its Return first. */
+static BOOL TRIsReturn(NSEvent *e)
+{
+  if ([e type] != NSEventTypeKeyDown) return NO;
+  NSString *c = [e charactersIgnoringModifiers];
+  return [c isEqualToString: @"\r"] || [c isEqualToString: @"\x03"];
+}
+
+/* Return alone. A key nothing took comes round again with
+   Command added (-[NSWindow keyDown:]): that's still the same key. */
+static BOOL TRIsPlainReturn(NSEvent *e)
+{
+  if (!TRIsReturn(e)) return NO;
+  NSString *c = [e charactersIgnoringModifiers];
+  NSEventModifierFlags all = NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift;
+  NSEventModifierFlags m = [e modifierFlags] & all;
+  NSEvent *now = [NSApp currentEvent];
+  if (m == NSEventModifierFlagCommand && now != e && now != nil && [now type] == NSEventTypeKeyDown
+      && [[now charactersIgnoringModifiers] isEqualToString: c])
+    m = [now modifierFlags] & all;
+  return m == 0;
+}
+
+/* Is the keyboard in a text that takes new lines? */
+static BOOL TRTypesLines(NSWindow *w)
+{
+  id fr = [w firstResponder];
+  return [fr isKindOfClass: [NSTextView class]] && ![(NSTextView *)fr isFieldEditor] && [(NSTextView *)fr isEditable];
+}
+
+static BOOL TRPressReturnButton(NSButton *b, NSEvent *event)
+{
+  NSWindow *modal = [NSApp modalWindow], *w = [b window];
+  if (modal != nil && modal != w && ![w worksWhenModal]) return NO;
+  /* A button class with its own -performKeyEquivalent: may refuse Return
+     (aimanager's, while a terminal in the page has the keyboard): ask it,
+     as AppKit's default-button path does. */
+  if (event != nil && [b methodForSelector: @selector(performKeyEquivalent:)]
+                      != [NSButton instanceMethodForSelector: @selector(performKeyEquivalent:)])
+    {
+      /* Asked with a plain Return, whatever came (keypad Enter, Ctrl or
+         Command+Return from a text area): NSButton's own compares the
+         key with its "\r", so an override ending in super would refuse those. */
+      NSEvent *plain = [NSEvent keyEventWithType: NSKeyDown location: [event locationInWindow] modifierFlags: 0
+                                       timestamp: [event timestamp] windowNumber: [event windowNumber] context: nil
+                                      characters: @"\r" charactersIgnoringModifiers: @"\r" isARepeat: NO keyCode: [event keyCode]];
+      return [b performKeyEquivalent: plain ?: event];
+    }
+  [b performClick: nil];
+  return YES;
+}
+
+- (void)tr_setReturnDocument:(BOOL)on
+{
+  _returnDocument = on;
+  [self tr_syncDefaultButton];
+}
+#endif
+
 - (void)tr_syncDefaultButton
 {
 #ifndef GNUSTEP
@@ -4582,12 +4931,17 @@ static NSButton *TRFindReturnButton(NSView *v)
   return;
 #endif
   NSWindow *w = [self window];
-  if (w == nil || [self superview] == nil || [[self superview] isKindOfClass: [TRBoxView class]]) return;
+  if (w == nil || [self superview] == nil) return;
+  BOOL inside = NO;
+#ifdef GNUSTEP
+  inside = _returnWasInside = TRReturnDocumentOf(self) != nil;
+#endif
+  NSButton *b = TRFindReturnButton(self);
+  if ([[self superview] isKindOfClass: [TRBoxView class]]) return;
   NSButtonCell *current = [w defaultButtonCell];
   BOOL ours = current != nil && current == (id)_defaultCell;
   if (current != nil && !ours) return;   /* the app's own */
-  NSButton *b = TRFindReturnButton(self);
-  NSButtonCell *want = [b cell];
+  NSButtonCell *want = inside ? nil : [b cell];
   if (want == current) return;
   [w setDefaultButtonCell: want];
   _defaultCell = want;
@@ -4600,6 +4954,18 @@ static NSButton *TRFindReturnButton(NSView *v)
   if (old != nil && old != newWindow && _defaultCell != nil && [old defaultButtonCell] == (id)_defaultCell)
     [old setDefaultButtonCell: nil];
   if (old != newWindow) _defaultCell = nil;
+  /* The window keeps its initial first responder, and takes no nil in its
+     place: a box that goes leaves it a sentinel without members, which the
+     next box replaces with its own (-recalculateTrellisKeyViewLoop). */
+  if (old != nil && old != newWindow)
+    {
+      NSView *init = [old initialFirstResponder];
+      if (init != nil && (init == _launchFocus || init == _keyLoopSentinel))
+        {
+          [old setInitialFirstResponder: [[TRKeyLoopSentinel alloc] initWithFrame: NSZeroRect]];
+          _launchFocus = nil;
+        }
+    }
 #endif
   [super viewWillMoveToWindow: newWindow];
 }
@@ -4637,6 +5003,12 @@ void TRRefreshVeils(NSView *v)
   if ([self window] == nil) { [_named stop]; _named = nil; [_givenRun left: self there: NO]; }
   if ([self window] != nil && gTRTransitionsSeen && ![self isNestedBox]) [self scheduleLayout];   /* its animations start */
 #ifdef GNUSTEP
+  /* A document put beside others: one that had the window to itself no
+     longer takes its Return. */
+  if ([self window] != nil && _returnDocument)
+    for (NSView *s in [[self superview] subviews])
+      if (s != self && [s isKindOfClass: [TRBoxView class]]) [(TRBoxView *)s tr_syncDefaultButton];
+  if (TRIsVacantSentinel([[self window] initialFirstResponder])) [self scheduleLayout];
   if (_tracksStates) [self tr_updateHoverTracking];
 #endif
 }
@@ -4654,6 +5026,14 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
     }
 }
 
+/* A key to each view in it that shows. */
+- (BOOL)tr_offerKey:(NSEvent *)event
+{
+  for (NSView *s in [[self subviews] copy])
+    if (![s isHidden] && [s performKeyEquivalent: event]) return YES;
+  return NO;
+}
+
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
   if (TRContextMenuTakesKey(event, [self window])) return YES;
@@ -4667,9 +5047,29 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
   /* What's hidden isn't offered keys: a button that bind-hidden= hides
      doesn't act. */
   if ([self isHidden]) return NO;
-  for (NSView *s in [[self subviews] copy])
-    if (![s isHidden] && [s performKeyEquivalent: event]) return YES;
-  return NO;
+#ifdef GNUSTEP
+  if (TRIsReturn(event) && TRTypesLines([self window]))
+    {
+      /* Return in a text area is a new line, not the primary's, as in a
+         dialog (TRDialogPanel); Ctrl or Command with it is the primary's. */
+      if (TRIsPlainReturn(event)) return NO;
+      if ([self tr_offerKey: event]) return YES;
+      NSEventModifierFlags m = [event modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagControl
+                                                        | NSEventModifierFlagOption | NSEventModifierFlagShift);
+      if (!_returnDocument || (m != NSEventModifierFlagCommand && m != NSEventModifierFlagControl)) return NO;
+      NSButton *b = TRReturnButtonAtKeyboard([self window]) ?: (TRReturnOnlyInside(self) ? nil : TRFindReturnButton(self));
+      return b != nil && [b isDescendantOf: self] && TRPressReturnButton(b, event);
+    }
+  if (_returnDocument && TRIsPlainReturn(event) && ![[event characters] isEqualToString: @"\x03"])
+    {
+      /* The document with the keyboard comes first, wherever it is; one
+         whose Return stays inside takes none from elsewhere. */
+      NSButton *b = TRReturnButtonAtKeyboard([self window]);
+      if (b != nil) return [b isDescendantOf: self] && TRPressReturnButton(b, event);
+      if (TRReturnOnlyInside(self)) return NO;
+    }
+#endif
+  return [self tr_offerKey: event];
 }
 
 - (void)recalculateTrellisKeyViewLoop
@@ -4751,7 +5151,7 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
      Shift-Tab to the last). Only when the app set none, or this box did. */
   NSWindow *w = [self window];
   NSView *init = [w initialFirstResponder];
-  if (w != nil && (init == nil || init == _keyLoopSentinel || (_launchFocus != nil && init == _launchFocus)))
+  if (w != nil && (init == nil || init == _keyLoopSentinel || TRIsVacantSentinel(init) || (_launchFocus != nil && init == _launchFocus)))
     {
       NSView *text = nil;
       for (NSView *v in ordered)
@@ -4851,6 +5251,11 @@ static NSUInteger gTRAppliedStamp = 0;
                   root->_collectedEasing = easing;
                 }
             }
+          /* A text view (<view type="NSTextView">) sizes itself to its text,
+             between layouts: a height it's given is the layout's, as a
+             textarea's is. One with none measures 0, and goes on doing so. */
+          if (NSHeight(nf) > 0 && [v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isVerticallyResizable])
+            [(NSTextView *)v setVerticallyResizable: NO];
           [v setFrame: nf];
           if (gTRLayoutActions) TRLayoutActionPlaced(v, nf);
           if (gTRToolTips) TRToolTipPlaced(v);
@@ -4879,7 +5284,9 @@ static NSUInteger gTRAppliedStamp = 0;
          from the parent and never this node, so it always looks
          unchanged; skipping it left children added later (a token
          field's chips, in an entry-row) at their first frames. */
-      if ([v isKindOfClass: [TRBoxView class]]
+      BOOL isBox = [v isKindOfClass: [TRBoxView class]];
+      if (isBox && TRStyleCastsShadow(st)) [gTRShadowsPlaced addObject: v];   /* one that loses it: -trellisStyleDidChange */
+      if (isBox
           && !(!hidden && wasShown && gTRSkipUnchangedApply && st.display != TRDisplayContents
                && TRNodeSubtreeUnchangedSinceStamp(c, gTRAppliedStamp)))
         [(TRBoxView *)v applyFramesInheriting: transition easing: easing];
@@ -5459,17 +5866,6 @@ static void TRNoteShadowSpill(TRBoxView *k)
   [gTRSpillingShadows addObject: k];
 }
 
-static void TRNoteShadowSpills(TRBoxView *b)
-{
-  for (NSView *s in [b subviews])
-    {
-      if (![s isKindOfClass: [TRBoxView class]]) continue;
-      TRBoxView *k = (TRBoxView *)s;
-      if (TRHasShadow(k) || [gTRSpillingShadows containsObject: k]) TRNoteShadowSpill(k);
-      TRNoteShadowSpills(k);
-    }
-}
-
 /* Paints k's shadow in `in`, outside k, and outside `skip` (in `in`'s
    coordinates) when it isn't empty: the part a box further down painted. */
 static void TRPaintShadow(NSView *in, TRBoxView *k, NSRect skip)
@@ -6047,7 +6443,11 @@ static char kTRRightToLeftKey;
 - (NSView *)tr_accessibilityTitleView { return TRAccessibilityTitleViewImpl(self); }
 - (void)tr_setAccessibilityTitleView:(NSView *)view { TRSetAccessibilityTitleViewImpl(self, view); }
 - (TRAccessibilityRoleName)tr_accessibilityRole { return TRAccessibilityRoleImpl(self); }
-- (NSArray<NSString *> *)tr_accessibilityActions { return TRActionNames(self); }
+- (NSArray<NSString *> *)tr_accessibilityActions
+{
+  if ([self isKindOfClass: [TRBoxView class]] && [(TRBoxView *)self tr_opens]) return @[ @"Open" ];
+  return TRActionNames(self);
+}
 - (void)tr_setAccessibilityRole:(TRAccessibilityRoleName)role { TRSetAccessibilityRoleImpl(self, role); }
 - (void)tr_setControlsEnabled:(BOOL)enabled { TRSetEnabledImpl(self, enabled); }
 - (void)tr_applyLeafStyle:(NSString *)declarations { TRApplyLeafStyleImpl(self, declarations); }

@@ -50,6 +50,8 @@ typedef struct {
   BOOL _anchorsBelow;             /* it or something in it has had one */
   BOOL _anchorWaits;              /* not placed by its anchor yet, this pass */
   BOOL _hasSubgrids;              /* a grid that gave some out */
+  id _sourceElement;              /* the view's markup, and the document it's from: the view layer's (TRLoader.m) */
+  id _sourceDocument;
   NSInteger _lineIndex;
 
   /* Measurement cache, cleared by -markDirty. */
@@ -74,6 +76,7 @@ typedef struct {
   NSMutableArray *_conditions;    /* TRCondition objects, in order */
   uint64_t _matchedMask;
   BOOL _cqUnsettled;              /* as a root: its last layout gave up on a container's units */
+  TRFloat _matchedWidth;          /* the container's width _matchedMask was worked out at; NAN: never */
   NSMutableSet *_states;          /* "(-tr-state: X)" conditions match these */
   TRFloat _zoom;                  /* as a root: the scale "(min-scale:)" conditions see (0 = 1) */
 }
@@ -113,6 +116,9 @@ NSArray<TRNode *> *TRLayoutChildren(TRNode *node);
 /* A style's storage with its logical sides (margin-inline-start and so
    on) mapped for the box's direction (TRStyle.m). */
 const TRStyleStorage *TRStyleStorageForDirection(TRStyle *st, TRDirection dir);
+/* Whether the style has text-align, or box-shadow, without a lookup. */
+TR_EXTERN BOOL TRStyleAlignsText(TRStyle *st);
+TR_EXTERN BOOL TRStyleCastsShadow(TRStyle *st);
 
 /* A child's storage, mapped for its own direction (its direction
    property, or its parent's when that's inherit). */
@@ -183,6 +189,7 @@ void TRNoteAnchored(TRNode *c, TRDirection cbDir, TRFloat cbX, TRFloat cbY, TRFl
 void TRAnchorsMoved(TRNode *n);
 /* ...which this does for all of a tree, after a layout pass. */
 void TRPlaceAnchored(TRNode *root);
+BOOL TRSetStyleKeepingMatches(TRNode *n, TRStyle *style);
 
 void TRRoundTree(TRNode *node, TRFloat parentAbsX, TRFloat parentAbsY, TRFloat scale);
 /* The stamp of the layout running on this thread (one tree per thread). */
@@ -202,7 +209,8 @@ TR_EXTERN void TRNodeSetFillsAvailable(TRNode *node, BOOL fills);
    means the same content, also after a layout has cleared isDirty. */
 TR_EXTERN uint32_t TRNodeChangeCount(TRNode *root);
 TR_EXTERN BOOL TRNodeSubtreeUnchangedSinceStamp(TRNode *node, NSUInteger stamp);
-void TRBeginLayoutStamp(void);
+NSUInteger TRBeginLayoutStamp(void);          /* the stamp before it, for -End */
+void TREndLayoutStamp(NSUInteger outer);
 TRFloat TRComputeBaseline(TRNode *node);
 
 /* @starting-style: what a node that appears starts from, or nil. */

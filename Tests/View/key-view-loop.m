@@ -4,8 +4,10 @@
    attribute or -setHidden:forSubview: leave the loop and come back when
    shown, and hiding the focused view moves focus on. Tab and Shift-Tab,
    sent as key events, walk through <split> panes (the split itself is a
-   stop after its first pane) and a <segmented> control in order. Prints KEYVIEW OK. */
+   stop after its first pane) and a <segmented> control in order. Scrolls
+   that change in one layout rebuild the loop once, not once each. Prints KEYVIEW OK. */
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
 
@@ -35,6 +37,27 @@ static NSString *const kTabSpec =
   @"  <field id=\"t4\" a11y-label=\"Four\"/>\n"
   @"</column>\n"
   @"<style> .sp { height: 120px; flex: none; } .left { width: 120px; } </style>\n";
+
+/* Three roots: the page, a scroll in it, and a scroll in that. */
+static NSString *const kNestedSpec =
+  @"<column id=\"nroot\">\n"
+  @"  <row id=\"r1\"><field id=\"n1\"/><field id=\"n2\"/></row>\n"
+  @"  <scroll id=\"s1\" class=\"s1\"><column id=\"c1\"><field id=\"n3\"/><field id=\"n4\"/>\n"
+  @"    <scroll id=\"s2\" class=\"s2\"><column id=\"c2\"><field id=\"n5\"/><field id=\"n6\"/></column></scroll>\n"
+  @"  </column></scroll>\n"
+  @"  <field id=\"n7\"/>\n"
+  @"</column>\n"
+  @"<style> .s1 { flex: none; height: 160px; } .s2 { flex: none; height: 60px; } </style>\n";
+
+/* Rebuilds the outermost box was asked for (each walks the window). */
+static int gWalks;
+static __unsafe_unretained NSView *gOutermost;
+static IMP gRebuild;
+static void CountedRebuild(id self, SEL _cmd)
+{
+  if (self == gOutermost) gWalks++;
+  ((void (*)(id, SEL))gRebuild)(self, _cmd);
+}
 
 static NSView *Focused(NSWindow *win)
 {
@@ -179,6 +202,47 @@ int main(void)
         printf("Shift-Tab: %s (want %s)\n", [gotBack UTF8String], [back UTF8String]);
         CHECK("Shift-Tab walks back", [gotBack isEqualToString: back]);
         [tw close];
+      }
+
+      /* One layout, three roots that changed: the loop is rebuilt once. */
+      {
+        Method m = class_getInstanceMethod([TRBoxView class], @selector(recalculateTrellisKeyViewLoop));
+        gRebuild = method_setImplementation(m, (IMP)CountedRebuild);
+        TRMarkupDocument *nd = [TRMarkupDocument documentWithString: kNestedSpec name: @"nested.trellis" error: &err];
+        TRBoxView *nb = nd ? [TRLoader loadDocument: nd owner: nil error: &err] : nil;
+        if (nb == nil) { printf("nested spec failed: %s\n", [[err localizedDescription] UTF8String]); return 2; }
+        NSWindow *nw = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 360, 400)
+                                                   styleMask: NSWindowStyleMaskTitled
+                                                     backing: NSBackingStoreBuffered defer: NO];
+        [nw setReleasedWhenClosed: NO];
+        [nb setFrame: NSMakeRect(0, 0, 360, 400)];
+        [nw setContentView: nb];
+        [nb layoutTrellis];
+        [nw orderFront: nil];   /* straight after a nested layout, with no run loop turn */
+        CHECK("shown right after a nested layout: every field, in order", [Loop(nb) isEqualToString: @"n1,n2,n3,n4,n5,n6,n7"]);
+        NSView *(^at)(NSString *) = ^(NSString *i) { return [TRLoader viewWithIdentifier: i inView: nb]; };
+        void (^hide)(NSString *, BOOL) = ^(NSString *i, BOOL yn) { [(TRBoxView *)[at(i) superview] setHidden: yn forSubview: at(i)]; };
+        gOutermost = nb;
+        gWalks = 0;
+        for (NSString *i in @[ @"n2", @"n4", @"n6" ]) hide(i, YES);
+        [nb layoutTrellis];
+        printf("one hidden in each of three roots: %d rebuild(s), %s\n", gWalks, [Loop(nb) UTF8String]);
+        CHECK("three roots changed in one layout: one rebuild", gWalks == 1);
+        CHECK("...without the views they hid", [Loop(nb) isEqualToString: @"n1,n3,n5,n7"]);
+        hide(@"s2", YES);
+        [nb layoutTrellis];
+        CHECK("a hidden scroll leaves nothing behind", [Loop(nb) isEqualToString: @"n1,n3,n7"] && [at(@"n5") nextKeyView] == nil);
+        hide(@"s2", NO);
+        for (NSString *i in @[ @"n2", @"n4", @"n6" ]) hide(i, NO);
+        [nb layoutTrellis];
+        CHECK("all shown again, in order", [Loop(nb) isEqualToString: @"n1,n2,n3,n4,n5,n6,n7"]);
+        gWalks = 0;
+        hide(@"n6", YES);
+        [(TRBoxView *)at(@"c2") layoutTrellis];
+        printf("the inner scroll alone: %d rebuild(s), %s\n", gWalks, [Loop(nb) UTF8String]);
+        CHECK("scrolled content laid out alone rebuilds the loop at once", gWalks >= 1 && [Loop(nb) isEqualToString: @"n1,n2,n3,n4,n5,n7"]);
+        [nw close];
+        gOutermost = nil;
       }
 
       printf(ok ? "KEYVIEW OK\n" : "KEYVIEW FAIL\n");

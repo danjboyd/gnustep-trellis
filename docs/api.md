@@ -160,7 +160,8 @@ Every public header is annotated for nullability.
 
 | API | Header | What |
 |---|---|---|
-| `open-action=` on `<list-row>` | - | A double click, Return or Enter, once, the row as the sender. A single click and Space send `action=`. docs/agents.md section 3 |
+| `open-action=` on `<list-row>` | - | A double click, Return or Enter, once, the row as the sender. A single click and Space send `action=`. On a `<table-column>` it's the double click in that column only, and Return sends the table's `action=`. docs/agents.md section 3 |
+| `edit-on="double-click"` and `open-action=` on `<table-column>` (`TRTableColumn.editsOnDoubleClick`, `openAction`); `TRTableView.clickedColumn`, `-editRowWithKey:column:`, `-clickRow:column:count:modifiers:` (0.23) | TRTableView.h | What a double click in a column does: edits the cell's `<label editable="in-place">` (F2 too), or sends an action of the column's own. Not in an `<outline>` yet. docs/agents.md, "Tables" |
 | `selection=`, `selection-action=` on `<virtual>` and `<row-list>`; `NSView.tr_selectedKeys`, `tr_selectedKey` | TRListSelection.h | Which `<list-row>`s are selected, by key, with `<table>`'s clicks and keys. The list's view is the sender. Setting them sends nothing. docs/agents.md section 3 |
 
 ## Since 0.22 (draft)

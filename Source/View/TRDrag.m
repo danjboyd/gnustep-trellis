@@ -612,6 +612,8 @@ void TRDragPress(NSView *view, NSEvent *event)
   gPress = [TRDragSession sessionFor: view at: [event locationInWindow]];
 }
 
+void TRDragPressTaken(void) { gPress = nil; }
+
 static BOOL TRFarEnough(NSPoint a, NSPoint b) { return hypot(a.x - b.x, a.y - b.y) >= TRDragThreshold; }
 
 BOOL TRDragMoved(NSView *view, NSEvent *event)

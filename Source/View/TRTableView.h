@@ -51,6 +51,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic) CGFloat width;                     /* points; 0 = flex */
 @property (nonatomic) CGFloat minWidth;
 @property (nonatomic, copy) NSString *align;              /* start, center, end */
+/* edit-on="double-click" (0.23): a double click in the column edits its
+   cell's <label editable="in-place">; a single one selects the row. */
+@property (nonatomic) BOOL editsOnDoubleClick;
+/* open-action= (0.23): a double click in the column, in place of the
+   table's action. Return sends the table's: no column has the keyboard. */
+@property (nonatomic, nullable) SEL openAction;
 @property (nonatomic, strong, nullable) TRMarkupElement *templateElement;
 @property (nonatomic, strong, nullable) TRMarkupDocument *document;
 @end
@@ -94,6 +100,15 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, nullable) SEL selectionAction;
 @property (nonatomic, nullable) SEL sortAction;
 
+/* The column of the double click action= or open-action= was sent for;
+   nil after Return. */
+@property (nonatomic, readonly, copy, nullable) NSString *clickedColumn;
+
+/* Edits a row's cell in place, as a double click in an edit-on= column
+   or F2 does: a Rename menu item. A nil column is the first that edits.
+   NO when there's no such row or column. */
+- (BOOL)editRowWithKey:(id)key column:(nullable NSString *)identifier;
+
 /* For list cells' bind= (set by the loader). */
 @property (nonatomic, strong, nullable) TRElementRegistry *registry;
 
@@ -101,6 +116,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)clickRow:(NSInteger)row count:(NSInteger)clickCount;
 /* ...with the click's modifier keys (multiple selection). */
 - (void)clickRow:(NSInteger)row count:(NSInteger)clickCount modifiers:(NSEventModifierFlags)modifiers;
+/* ...in a column (nil: between them, where no column's own edit-on= or
+   open-action= counts). */
+- (void)clickRow:(NSInteger)row column:(nullable NSString *)identifier count:(NSInteger)clickCount modifiers:(NSEventModifierFlags)modifiers;
 /* Ctrl+A, and Edit > Select All (multiple selection). */
 - (void)selectAll:(nullable id)sender;
 /* Column widths. A fixed column's width in points (0: flex). */

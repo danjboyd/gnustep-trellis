@@ -4976,7 +4976,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
 }
 
 /* The <table-column>s of a <table> or an <outline>; nil with *error. */
-+ (NSArray<TRTableColumn *> *)tr_columnsOf:(TRMarkupElement *)e document:(TRMarkupDocument *)doc error:(NSError **)error
++ (NSArray<TRTableColumn *> *)tr_columnsOf:(TRMarkupElement *)e owner:(id)owner document:(TRMarkupDocument *)doc error:(NSError **)error
 {
   NSMutableArray *cols = [NSMutableArray array];
   NSMutableSet *ids = [NSMutableSet set];
@@ -4988,7 +4988,19 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           return nil;
         }
       NSDictionary *ca = c.attributes;
+      NSString *why = TRTableColumnProblem(c);
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column>: %@", why);
+          return nil;
+        }
       TRTableColumn *col = [TRTableColumn new];
+      col.editsOnDoubleClick = ca[@"edit-on"] != nil;
+      if (ca[@"open-action"])
+        {
+          if (!TROwnerHasAction(ca[@"open-action"], @"open-action", c, doc, owner, error)) return nil;
+          col.openAction = NSSelectorFromString(ca[@"open-action"]);
+        }
       col.identifier = ca[@"id"] ?: ca[@"sort-key"] ?: ca[@"bind"] ?: [NSString stringWithFormat: @"column%lu", (unsigned long)[cols count]];
       if ([ids containsObject: col.identifier])
         {
@@ -5960,7 +5972,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
   else if ([n isEqualToString: @"table"])
     {
       /* <table> (TRTableView.h): <table-column>s, one row per item. */
-      NSArray<TRTableColumn *> *cols = [self tr_columnsOf: e document: doc error: error];
+      NSArray<TRTableColumn *> *cols = [self tr_columnsOf: e owner: owner document: doc error: error];
       if (cols == nil) return nil;
       TRTableView *tv = [TRTableView tableWithColumns: cols];
       tv.registry = gTRLoadOptions.registry;
@@ -5982,7 +5994,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       TROutlineView *ov;
       if ([[e.children[0] name] isEqualToString: @"table-column"])
         {
-          NSArray<TRTableColumn *> *cols = [self tr_columnsOf: e document: doc error: error];
+          NSArray<TRTableColumn *> *cols = [self tr_columnsOf: e owner: owner document: doc error: error];
           if (cols == nil) return nil;
           ov = [TROutlineView tableWithColumns: cols];
           if (![self tr_setUpSortOf: ov from: e columns: cols document: doc error: error]) return nil;

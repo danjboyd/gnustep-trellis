@@ -445,6 +445,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hover-states.m -o obj/gui-tests/hover-states $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/transitions.m -o obj/gui-tests/transitions $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/flat-press.m -o obj/gui-tests/flat-press $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/activating-click.m -o obj/gui-tests/activating-click $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-bench.m -o obj/gui-tests/canvas-bench $(GUI_TEST_LIBS) -lX11
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header.m -o obj/gui-tests/header $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/header-bar.m -o obj/gui-tests/header-bar $(GUI_TEST_LIBS)
@@ -781,6 +782,9 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/flat-press > obj/gui-tests/flat-press.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/flat-press.log; then echo "FLATPRESS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/flat-press.log | grep -E "^FAIL|FLATPRESS"; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/activating-click > obj/gui-tests/activating-click.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/activating-click.log; then echo "ACTIVATINGCLICK FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/activating-click.log | grep -E "^FAIL|ACTIVATINGCLICK"; \
 	  if $(call tr_not_required,RENDERTILES); then { status=0; LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render PNGNEAR=obj/gui-tests/png-near bash Tests/View/render-tiles.sh || status=1; } 2>&1 | sed "s/^/[not required here: RENDERTILES] /"; else \
 	  LD_LIBRARY_PATH=$(CURDIR)/obj:$$LD_LIBRARY_PATH RENDER=obj/trellis-render PNGNEAR=obj/gui-tests/png-near bash Tests/View/render-tiles.sh || status=1; \
 	  true; fi; \

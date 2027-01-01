@@ -3,6 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.8 (unreleased)
+
+- **Fixed (GNUstep, aimanager):** a button pressed from the keyboard (Return, Space, a key equivalent) turned the run loop for a tenth of a second while it showed pressed, so a timer or a delayed perform due then ran before the button's action. It waits without turning it now, and they run after the action. Test press-lost.
+- **Fixed (GNUstep, aimanager):** the click that activates the app clicked its button even when the pointer was held past half a second and slid off before the release. With no release arriving, the pointer's real state decides now (read from X11 or Windows): still down, the press is followed; up, it clicks only if the pointer is over the button. Another press, the window closing, the button hidden or disabled, or the app losing the focus ends it with no click, and a release that arrives after a click already made is dropped. Where the state can't be read, it's as before: no release within half a second means it went during the activation, and the button clicks. Test activating-click.
+
 ## 0.14.7 (2026-12-31)
 
 - **Fixed (PerformanceDashboard):** a field that had the keyboard when its box was hidden (`bind-hidden=`, `hidden`, `display: none`) didn't get it back when the box showed again, and what was typed then was lost. It has it again, with its selection, unless something else has taken it since. Test hide-show. (not yet run on macOS)

@@ -3,6 +3,13 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.9 (unreleased)
+
+- **Fixed (GNUstep, fractional scale factors, aimanager-next):** at 1.25x and 1.5x every view a layout places begins and ends on a whole device pixel. Frames were rounded to whole points, which fall between pixels there, so a view's edge row or column was mixed anew with what lay under it at each partial redraw, and lines and text edges were soft. Frames are now whole device pixels, not whole points, at those scales: a test that compares them with whole points has to allow for a pixel. At 1x and 2x, and on macOS, they are as before. A canvas's children and overlays keep whole points, so their size doesn't change with the zoom. Test whole-pixels. (not yet run on macOS)
+- **Fixed (lint, fractional scale factors):** a line of one device pixel, 0.8 points at 1.25x, isn't reported as `collapsed`, and a text less than a point short isn't `clipped-text`. Test lint-targets. (not yet run on macOS)
+- **Fixed (GNUstep, aimanager-next):** with only a small part of a box drawn again at its round corner, `-tr-hatch`'s stripes showed a few pixels outside the corner, at any scale, and stayed there. cairo does that with lines stroked inside a round clip; the stripes are filled areas now. Test hatch-clip. (not yet run on macOS)
+- **Fixed (aimanager-next):** a tab that came to the front because its neighbour was closed kept its attention dot. Test tab-area (N4). (not yet run on macOS)
+
 ## 0.14.8 (2027-01-01)
 
 - **Fixed (GNUstep, aimanager):** a button pressed from the keyboard (Return, Space, a key equivalent) turned the run loop for a tenth of a second while it showed pressed, so a timer or a delayed perform due then ran before the button's action. It waits without turning it now, and they run after the action. Test press-lost.
@@ -15,12 +22,6 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** a `<table>` without `key=` whose items don't implement `NSCopying` threw while it was laid out. An item is its own key, and needs no copy now. (not yet run on macOS)
 - **Tests:** headless-long-tmpdir counts only the gdnc it started, so another test's left running no longer fails it.
 - **Known gap:** a plain `<field bind="name">` in a list's row still takes its item's value again at a reload, over what's being typed. Nothing goes to another item. Use `<label editable="in-place">` there, or hold the reload until the edit ends. (not yet run on macOS)
-## Unreleased
-- **Fixed (GNUstep, fractional scale factors, aimanager-next):** at 1.25x and 1.5x every view a layout places begins and ends on a whole device pixel. Frames were rounded to whole points, which fall between pixels there, so a view's edge row or column was mixed anew with what lay under it at each partial redraw, and lines and text edges were soft. Frames are now whole device pixels, not whole points, at those scales: a test that compares them with whole points has to allow for a pixel. At 1x and 2x, and on macOS, they are as before. A canvas's children and overlays keep whole points, so their size doesn't change with the zoom. Test whole-pixels. (not yet run on macOS)
-- **Fixed (lint, fractional scale factors):** a line of one device pixel, 0.8 points at 1.25x, isn't reported as `collapsed`, and a text less than a point short isn't `clipped-text`. Test lint-targets. (not yet run on macOS)
-- **Fixed (GNUstep, aimanager-next):** with only a small part of a box drawn again at its round corner, `-tr-hatch`'s stripes showed a few pixels outside the corner, at any scale, and stayed there. cairo does that with lines stroked inside a round clip; the stripes are filled areas now. Test hatch-clip. (not yet run on macOS)
-## Unreleased (0.14.9)
-- **Fixed (aimanager-next):** a tab that came to the front because its neighbour was closed kept its attention dot. Test tab-area (N4). (not yet run on macOS)
 
 ## 0.14.7 (2026-12-31)
 

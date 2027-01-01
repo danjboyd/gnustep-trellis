@@ -517,13 +517,16 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
 {
   /* For another item its looks are there at once; for the same one (by
      its key) a transition runs. */
-  if ([v isKindOfClass: [TRBoxView class]]
-      && !([self hasKeys] && [[_keyOfView objectForKey: v] isEqual: [self keyAt: i]]))
+  BOOL sameKey = [self hasKeys] && [[_keyOfView objectForKey: v] isEqual: [self keyAt: i]];
+  id had = [_itemOfView objectForKey: v];
+  if ([v isKindOfClass: [TRBoxView class]] && !sameKey)
     {
       [(TRBoxView *)v tr_jumpNextTransitions];
       if (gTRPresses) TRSwipeCloseIn(v);
     }
-  [_dataSource virtualBox: self configureView: v atIndex: i];
+  TRRowFill outer = TRBindingFillRow(sameKey || (had != nil && had == [(id<TRItemSource>)_dataSource tr_itemAtIndex: i]) ? TRRowSameItem : TRRowOtherItem);
+  @try { [_dataSource virtualBox: self configureView: v atIndex: i]; }
+  @finally { TRBindingFillRow(outer); }
   if (gTRListSelections) TRListSelectionStyleItem(self, v, i);
   if ([self hasKeys])
     {

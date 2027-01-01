@@ -47,6 +47,12 @@ NSArray *TRBindingEndLoad(NSMutableArray *outer);
 void TRBindingActivate(NSArray *views, id context, TRElementRegistry *registry, id owner, BOOL observe);
 /* Stops following the model for these views. */
 void TRBindingForget(NSArray *views);
+/* While a list fills a row: with the item it had (by key, or the same
+   object), when what a person is typing there stays, or with another.
+   Gives what it was, to put back. */
+typedef enum { TRRowNone, TRRowOtherItem, TRRowSameItem } TRRowFill;
+extern TRRowFill gTRRowFill;
+TRRowFill TRBindingFillRow(TRRowFill fill);
 /* Follows a path on a context for a box: apply runs on the main thread
    while the box lives. nil if there's nothing to observe. */
 id TRBindingWatch(NSView *box, id context, NSString *path, void (^apply)(NSView *box));

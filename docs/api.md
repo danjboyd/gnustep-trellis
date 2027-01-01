@@ -216,7 +216,7 @@ value = key path | number | 'text' | "text" | nil
 | `<image src="https://...">`, `<image bind-src= placeholder=>`, `:state(loading)`, `:state(failed)`; `TRLoadOptions.loadsRemoteImages` (NO by default) | TRLoader.h | A picture fetched and decoded off the main thread. https and files only. Limits: 20 MB a download, 50 million pixels, PNG, JPEG or GIF from an address; 32 MB of decoded pixels kept, by last use. Since 0.20. docs/agents.md section 5. On gnustep-base before 1.32 a request now and then never starts, and that picture stays in `:state(loading)` until it's asked for again |
 | `background: linear-gradient(...)`, `background: -tr-material(name)`; `<kind element="material">` `window`, `content`, `sidebar`, `inspector`, `header`, `card`, `popover` | (CSS) | Paint only, on boxes, roles and `<scroll>`; a control takes a material's colour. Since 0.20. docs/agents.md section 5 |
 | `<date-picker>`: a view that is `TRDatePicking` (`dateValue`, `minDate`, `maxDate`, `locale`, `timeZone`, `enabled`, `target`, `action`); `<kind element="date-picker">` `default`, `part`, `part-active` | TRDatePicker.h | Picks a day, a time or both; its class isn't API. docs/agents.md section 5 |
-| `key=` on `<virtual items=>` | (markup) | Names an item: a reload keeps its view |
+| `key=` on `<virtual items=>` | (markup) | Names an item: a reload keeps its view, and what's being typed in its `<field>` if the item's value is as before (0.23) |
 
 ## Since 0.19 (draft)
 

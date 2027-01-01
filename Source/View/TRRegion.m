@@ -477,7 +477,18 @@ static void TRClearOutletsIn(id owner, NSView *v)
     }
   BOOL moved = ![next isEqualToArray: before];
   entries = next;
-  for (TRRegionEntry *e in fresh) [self bindEntry: e];
+  /* A row that stays and has its item anew, by key (in another context
+     it's another list, unless that's a row's own item again). An <if> is
+     part of the row it's in. */
+  BOOL each = [element.name isEqualToString: @"each"];
+  for (TRRegionEntry *e in fresh)
+    {
+      TRRowFill outer = gTRRowFill;
+      BOOL same = [before indexOfObjectIdenticalTo: e] != NSNotFound && (outer == TRRowSameItem || (each && !contextChanged));
+      TRBindingFillRow(same ? TRRowSameItem : inEach || outer != TRRowNone ? TRRowOtherItem : TRRowNone);
+      @try { [self bindEntry: e]; }
+      @finally { TRBindingFillRow(outer); }
+    }
   if (moved)
     {
       TRSlotList *all = TRBindingSlots(bv);

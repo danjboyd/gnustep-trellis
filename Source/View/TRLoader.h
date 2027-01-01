@@ -243,7 +243,19 @@ TR_MAIN_THREAD
    hot reload is on. Returns the number of boxes rebuilt. */
 + (NSUInteger)reloadChangedFiles;
 
+/* Where Trellis's own Copy commands put what they copy (a <code-block>'s
+   Copy button). nil, the default, means [NSPasteboard generalPasteboard].
+   An app embedding Trellis can send them to a board of its own, and a test
+   to a pasteboardWithUniqueName, so the real Copy runs without touching
+   the shared clipboard. Paste in a <textarea> still reads the general
+   pasteboard. (0.23) */
+@property (class, nonatomic, strong, nullable) NSPasteboard *copyPasteboard;
+
 @end
+
+/* The board Trellis's Copy commands write to: +copyPasteboard, else the
+   general pasteboard. (0.23) */
+NSPasteboard *TRCopyPasteboard(void);
 
 /* An owner may adopt this (since 0.12): it is sent -trellisDidReload:
    after hot reload rebuilt its box. Any owner that implements the method

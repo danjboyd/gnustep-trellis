@@ -133,4 +133,15 @@ export TRELLIS_XVFB_PID="$XPID"
 
 # Don't start gdnc/gdomap in the background from a test.
 export GNUSTEP_NO_GDNC=1
+
+# Killed by timeout(1), as a check of make check-gui that waits for ever is:
+# say so and which, as the last line of its log. The trap runs once the
+# command has gone (timeout signals the whole group).
+RH_NAME=
+for a in "$@"; do
+  case "$a" in env|*=*) continue;; esac
+  RH_NAME=${a##*/}
+  break
+done
+trap 'echo "FAIL $RH_NAME: timed out after $SECONDS s"; exit 143' TERM
 "$@"

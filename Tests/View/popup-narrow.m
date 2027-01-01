@@ -133,11 +133,24 @@ int main(void)
         NSSize n = [pc cellSize];
         NSRect at = NSMakeRect(0, 0, n.width, n.height), tight = NSMakeRect(0, 0, n.width - 20, n.height);
         NSRect full = [pc titleRectForBounds: at], less = [pc titleRectForBounds: tight];
+        /* As a theme draws it: the title rect is asked for a frame inside
+           the button's (Cromatica: 126pt of a 129pt button), so that frame
+           alone says nothing about whether the popup is narrow. */
+        NSRect was = [dp frame];
+        [dp setFrameSize: n];
+        [pc setControlView: dp];  // as -drawWithFrame:inView: leaves it
+        NSRect inset = [pc titleRectForBounds: NSMakeRect(1.5, 0, n.width - 3, n.height)];
+        [dp setFrameSize: NSMakeSize(n.width - 20, n.height)];
+        NSRect insetLess = [pc titleRectForBounds: NSMakeRect(1.5, 0, n.width - 23, n.height)];
+        [dp setFrame: was];
         class_replaceMethod(c, ts, t0, method_getTypeEncoding(tm));
         class_replaceMethod(c, is, i0, method_getTypeEncoding(im));
         printf("     wide arrow, inset title: natural %g, title area %g; 20 narrower: %g\n", n.width, NSWidth(full), NSWidth(less));
         Expect("at its natural width a popup keeps the theme's title area", fabs(NSWidth(full) - (n.width - 26)) < 0.5);
         Expect("narrower than that, the title ends before the arrow", NSMaxX(less) <= n.width - 20 - 34 - 3.5);
+        printf("     drawn 1.5 inside the button: title area %g; 20 narrower: %g\n", NSWidth(inset), NSWidth(insetLess));
+        Expect("drawn in a frame inside the button's, at its natural width: still the theme's title area", fabs(NSWidth(inset) - (n.width - 29)) < 0.5);
+        Expect("the same in a narrower button: the title ends before the arrow", NSMaxX(insetLess) <= n.width - 21.5 - 34 - 3.5);
       }
 #endif
       NSPopUpButton *cut = Popup(longItems, 200, @"gap: 6px");

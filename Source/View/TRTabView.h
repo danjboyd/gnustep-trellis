@@ -213,6 +213,19 @@ NS_ASSUME_NONNULL_BEGIN
 /* The app's view at the strip's trailing end (a "..." or enlarge button);
    the strip keeps its width for it, the overflow button sits before it. */
 @property (nonatomic, strong, nullable) NSView *accessoryView;
+/* Since 0.14.5. YES: a tab that's alone is the whole strip, a title bar in
+   its tint, with its close button last and the end view before it. A
+   second tab makes it a tab again. The end view then stands on the tint:
+   give its text and icons the tab's tintText. A theme that draws tabs
+   gets `alone` in the state, and the strip as the frame. Default NO. */
+@property (nonatomic) BOOL loneTabFillsStrip;
+/* Since 0.14.6. YES: the overflow button reads "3 more", the number of
+   tabs that aren't shown, in place of the three dots. Where one tab at its
+   least width and the words don't both fit, it's the dots again. The words
+   are "%lu more" and "%lu more tabs" in Trellis's strings. Default NO. */
+@property (nonatomic) BOOL showsOverflowCount;
+/* What the overflow button reads; nil while it's the dots or not there. */
+@property (nonatomic, readonly, nullable) NSString *overflowTitle;
 
 @property (nonatomic, readonly) NSView *tabStrip;
 @property (nonatomic, readonly) NSView *contentView;

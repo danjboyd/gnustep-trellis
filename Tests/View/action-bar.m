@@ -472,6 +472,9 @@ int main(void)
         NSInteger moreSeg = [b8 segmentCount] - 1;
         BOOL onMore = has && [b8 trellisFocusedSegment] == moreSeg && [[b8 labelForSegment: moreSeg] isEqual: @"More"];
         Expect("End marks More", onMore);
+#ifdef GNUSTEP
+        /* GNUstep: Trellis drives More's menu from the keyboard (NSMenuView);
+           Cocoa's pull-down menu has its own keyboard handling. */
         BOOL canOpen = [b8 respondsToSelector: @selector(trellisOpenOverflowMenu)];
         [o8->calls removeAllObjects];
         [catcher->keys setString: @""];
@@ -537,6 +540,9 @@ int main(void)
         [b8 keyDown: Key(w8, Arrow(0x1b))];
         Expect("Escape closes it without a command", om2 != nil && [b8 trellisOpenOverflowMenu] == nil
                && ![[[om2 menuRepresentation] window] isVisible] && [o8->calls count] == 0);
+#else
+        printf("     SKIP More's keyboard menu: Cocoa's own pull-down handles its keys\n");
+#endif
         [w8 makeFirstResponder: nil];
 
         /* <segmented>: the same keys; Space selects. */

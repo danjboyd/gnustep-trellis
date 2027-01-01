@@ -375,8 +375,14 @@ static BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
   /* Wide enough for its widest title: nothing to cut. A theme may inset
      the title rect and draw from further left (Cromatica: a 34pt arrow, a
      title rect from 26, drawn from 12), so what is left of the rect before
-     the arrow can be too little for a title that fits. */
-  if (NSWidth(r) + 0.5 >= [self cellSize].width) return t;
+     the arrow can be too little for a title that fits. The rect may be
+     inset too (Cromatica draws a 129pt button in 126), so the button's own
+     width says whether it is narrowed; the rect does where the cell isn't
+     a button's own. */
+  CGFloat width = NSWidth(r);
+  NSView *v = [self controlView];
+  if ([v isKindOfClass: [NSPopUpButton class]] && [(NSPopUpButton *)v cell] == self) width = MAX(width, NSWidth([v bounds]));
+  if (width + 0.5 >= [self cellSize].width) return t;
   CGFloat maxX = NSMinX(img) - 4;
   if (NSMaxX(t) > maxX) t.size.width = MAX(0, maxX - NSMinX(t));
   return t;
@@ -747,10 +753,12 @@ static NSUInteger TRContainerWidths(TRNode *n)
      width and draws the scroller over it. The style is read once, while
      the scroller is still on: a scroll view without one always has the
      full width. Legacy scrollers keep their column and stay on (turning
-     them off would change the content width). */
+     them off would change the content width). Not before the scroll has
+     room: its content is 0 x 0 while its frame has no height (a view that
+     lays out before it has a frame), which isn't a column's doing. */
   CGFloat insL, insR, insLo, insHi;
   [self tr_insetsLeft: &insL right: &insR low: &insLo high: &insHi];
-  if (_overlay < 0 && [self hasVerticalScroller] && [self frame].size.width > 0)
+  if (_overlay < 0 && [self hasVerticalScroller] && [self frame].size.width > 0 && cs.width > 0 && cs.height > 0)
     _overlay = fabs(cs.width + insL + insR - [self frame].size.width) < 0.5 ? 1 : 0;
 #endif
   /* A scroll view narrower than a legacy scroller: GNUstep's content
@@ -927,6 +935,14 @@ static void TRRegisterStateKinds(TRBoxView *root, NSString *role, TRMarkupDocume
     }
   if (any) [root tr_setTracksInteractionStates: YES];
 }
+
+#ifndef GNUSTEP
+/* Cocoa delivers the activating click, and a press before its release:
+   nothing for the GNUstep repairs below to do (TRActionBar's -mouseDown: asks). */
+BOOL TRAppJustActivated(void) { return NO; }
+BOOL TRPressAlreadyReleased(NSEvent *down) { (void)down; return NO; }
+void TRConsumeLooseRelease(void) {}
+#endif
 
 #ifdef GNUSTEP
 /* The click that activates the app (into one of its windows from
@@ -1189,6 +1205,9 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
   else if ([c action]) [NSApp sendAction: [c action] to: [c target] from: keep];
 }
 
+#endif /* GNUSTEP */
+
+/* The id index below is the same on Cocoa; the GNUstep-only code goes on after it. */
 /* Changes to any view tree, for the id index (viewWithIdentifier:inView:). */
 static NSUInteger gTRViewTreeGeneration = 1;
 static char kTRIdIndexKey, kTRIdIndexedAuxKey;
@@ -1250,6 +1269,7 @@ static void TRIndexViews(NSView *root, NSMutableDictionary *map)
   else subs = [root subviews];
   for (NSView *v in subs) TRIndexViews(v, map);
 }
+#ifdef GNUSTEP
 
 @implementation NSButton (TRFirstMouse)
 + (void)load
@@ -1314,6 +1334,14 @@ static BOOL TRThemeDrewFocusRing(NSView *target, NSRect frame)
   return drawn;
 }
 #endif
+/* CSS's :focus-visible, libadwaita's rule too: the ring is for whoever
+   works from the keyboard. The focus moved by a click (in a segmented
+   control, a table), or by the action a click sent (gnustep-gui gives a
+   clicked button no focus itself), puts the window here; moved by a key,
+   or a key that moves within a control, takes it out. Moved by code at
+   any other time (an answer from the network), it stays as it was. */
+static NSHashTable *gTRFocusedByMouse;
+static BOOL TRFocusIsVisible(NSWindow *w) { return ![gTRFocusedByMouse containsObject: w]; }
 static NSUInteger gTRRingsShown;   /* rings in a view tree (none: no work on each redraw) */
 @implementation TRFocusRingView
 - (NSView *)hitTest:(NSPoint)p { return nil; }
@@ -1518,7 +1546,7 @@ void TRUpdateFocusRing(NSWindow *w)
   TRFocusRingView *ring = [gTRFocusRings objectForKey: w];
   id fr = [w isKeyWindow] ? [w firstResponder] : nil;
   NSView *v = ([fr isKindOfClass: [NSView class]] && [(NSView *)fr superview] != nil && ![(NSView *)fr isHiddenOrHasHiddenAncestor]
-               && TRWantsFocusRing(fr)) ? fr : nil;
+               && TRFocusIsVisible(w) && TRWantsFocusRing(fr)) ? fr : nil;
   if (v == nil)
     {
       if ([ring superview])
@@ -1574,7 +1602,20 @@ void TRFocusRingRedrawOver(NSView *v)
 @interface TRFocusRingWatcher : NSObject
 @end
 @implementation TRFocusRingWatcher
-- (void)update:(NSNotification *)n { TRUpdateFocusRing([n object]); }
+- (void)update:(NSNotification *)n
+{
+  NSWindow *w = [n object];
+  /* An arrow in a control that was clicked (a table's row, a segment). */
+  NSEvent *e = TRFocusIsVisible(w) ? nil : [NSApp currentEvent];
+  if (e != nil && [e type] == NSKeyDown && [e window] == w && [[e charactersIgnoringModifiers] length] == 1)
+    switch ([[e charactersIgnoringModifiers] characterAtIndex: 0])
+      {
+        case NSUpArrowFunctionKey: case NSDownArrowFunctionKey: case NSLeftArrowFunctionKey: case NSRightArrowFunctionKey:
+        case NSHomeFunctionKey: case NSEndFunctionKey: case NSPageUpFunctionKey: case NSPageDownFunctionKey:
+          [gTRFocusedByMouse removeObject: w];
+      }
+  TRUpdateFocusRing(w);
+}
 @end
 
 /* NSWindowDidUpdate comes after events only: focus moved, or the focused
@@ -1661,6 +1702,16 @@ static void TRViewSetNeedsDisplayInRect(id self, SEL _cmd, NSRect r)
 }
 static BOOL TRWindowMakeFirstResponder(id self, SEL _cmd, NSResponder *r)
 {
+  id was = [(NSWindow *)self firstResponder];
+  NSEvent *e = [NSApp currentEvent];
+  NSEventType t = e != nil && [e window] == self ? [e type] : 0;
+  /* Before the views are told, and draw themselves focused. */
+  if (gTRKeyViewMove > 0 || (r != was && t == NSKeyDown)) [gTRFocusedByMouse removeObject: self];
+  else if (r != was && (t == NSLeftMouseDown || t == NSLeftMouseUp || t == NSRightMouseDown || t == NSOtherMouseDown))
+    {
+      if (gTRFocusedByMouse == nil) gTRFocusedByMouse = [NSHashTable weakObjectsHashTable];
+      [gTRFocusedByMouse addObject: self];
+    }
   BOOL ok = ((BOOL (*)(id, SEL, NSResponder *))gTRWindowMakeFirstResponder)(self, _cmd, r);
   /* Not the field editor a text field puts in (that would scroll the
      field's own text): the field itself comes through here first. */
@@ -1936,7 +1987,7 @@ static BOOL TRPressShownAbove(NSView *v)
      showsFirstResponder for the first responder of the key window;
      the theme's ring is drawn by the -drawWithFrame: this replaces. */
   if (!_hidesFocusRing && [self showsFirstResponder] && [self isEnabled]
-      && view != nil && [[view window] firstResponder] == view
+      && view != nil && [[view window] firstResponder] == view && TRFocusIsVisible([view window])
       && !TRThemeDrewFocusRing(view, frame))
     {
       NSColor *accent = TRColorFromCSS(@"AccentColor") ?: [NSColor keyboardFocusIndicatorColor];
@@ -2748,6 +2799,11 @@ static NSColor *TRPrimarySegmentTextColor(NSSegmentedCell *cell, NSInteger seg)
   if (!TRDragButtonPress(self, event)) [super mouseDown: event];
 }
 @end
+
+#ifndef GNUSTEP
+/* Cocoa draws a segmented control in order: a segment draws as itself. */
+static NSInteger TRSegmentIndexForDrawing(NSView *view, NSInteger seg) { (void)view; return seg; }
+#endif
 
 BOOL TRPressAlreadyReleased(NSEvent *down);
 void TRConsumeLooseRelease(void);
@@ -3736,6 +3792,9 @@ static int gTRCompilingTemplate = 0;
 int gTRPrimed = 0;          /* building with bind-var= values nothing has tried yet */
 BOOL gTRPrimeFailed = NO;   /* ...and one was bad */
 int gTRInEach = 0;   /* building an <each>'s content (TRRegion.m): ids there aren't outlets */
+/* The owner a template is being copied for (+instantiateTemplate:...): the
+   target of its actions, not the holder of its ids as outlets. */
+static __unsafe_unretained id gTRTemplateOwner = nil;
 
 /* The options of the load in progress (main thread only), and the schema
    to check each element against (nil: no registry and no allow-list,
@@ -4338,9 +4397,34 @@ static void TRAlignEntryRowLabels(NSView *group)
   [super keyDown: ev];
   /* Opened from the keyboard: the first item is highlighted, as GTK and
      WinUI do (libs-gui keeps the last chosen one). */
-  if (!open && [[mv window] isVisible])
+  if (!open && [self pullsDown] && [[mv window] isVisible])
     for (NSInteger j = 0; j < [self numberOfItems]; j++)
       if ([self tr_choosable: j]) { [mv setHighlightedItemIndex: j]; break; }
+}
+#endif
+@end
+
+/* A <popup>. Up and Down open it, like Space, with the current item
+   highlighted: libs-gui moved the hidden menu's highlight and showed
+   nothing. Nothing changes until an item is chosen. */
+@interface TRPopUpButton : TRMenuButton
+@end
+@implementation TRPopUpButton
+#ifdef GNUSTEP
+- (void)keyDown:(NSEvent *)ev
+{
+  NSString *cs = [ev charactersIgnoringModifiers];
+  unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
+  NSMenuView *mv = (NSMenuView *)[[self menu] menuRepresentation];
+  if (![[mv window] isVisible] && (c == NSUpArrowFunctionKey || c == NSDownArrowFunctionKey || c == ' '))
+    {
+      if (![self isEnabled]) return;
+      if ([self numberOfItems] == 0) { NSBeep(); return; }
+      [[self cell] attachPopUpWithFrame: [self bounds] inView: self];
+      [mv setHighlightedItemIndex: [self indexOfSelectedItem]];
+      return;
+    }
+  [super keyDown: ev];
 }
 #endif
 @end
@@ -4421,6 +4505,10 @@ static void TRAlignEntryRowLabels(NSView *group)
 + (void)_setFontFlipHack:(BOOL)flip;
 @end
 
+@interface TRBoxView (TRForgetText)   /* TRBoxView.m */
+- (void)tr_forgetTextOf:(NSView *)view;
+@end
+
 @interface TRLabelCell : TRRollingCell
 {
   NSTextStorage *_trStorage;
@@ -4439,6 +4527,8 @@ static void TRAlignEntryRowLabels(NSView *group)
   NSRect _trForFrame, _trTitleRect;
   BOOL _trTitleValid;
   __unsafe_unretained id _trTheme;   /* compared only */
+@public
+  __weak NSView *_trLabel;   /* -controlView is nil until the first drawing */
 }
 @end
 
@@ -4452,6 +4542,7 @@ static void TRAlignEntryRowLabels(NSView *group)
   *(void **)(void *)&c->_trStorage = NULL; *(void **)(void *)&c->_trLayout = NULL;
   *(void **)(void *)&c->_trContainer = NULL; *(void **)(void *)&c->_trString = NULL;
   *(void **)(void *)&c->_trFont = NULL; *(void **)(void *)&c->_trColor = NULL;
+  *(void **)(void *)&c->_trLabel = NULL;
   c->_trValid = NO; c->_trTitleValid = NO;
   return c;
 }
@@ -4479,9 +4570,23 @@ BOOL TRScreenFontsNow(void)
 - (void)tr_invalidateText { _trValid = NO; _trTitleValid = NO; }
 /* The text last laid out for drawing (tests). */
 - (NSString *)trellisDrawnString { return _trValid ? [[_trStorage string] copy] : nil; }
-- (void)setStringValue:(NSString *)s { [super setStringValue: s]; [self tr_invalidateText]; }
-- (void)setObjectValue:(id)o { [super setObjectValue: o]; [self tr_invalidateText]; }
-- (void)setAttributedStringValue:(NSAttributedString *)a { [super setAttributedStringValue: a]; [self tr_invalidateText]; }
+/* A new value. An empty one lets go of the last text here: drawing it
+   never gets to the layout below, and a closed dialog is neither drawn
+   nor laid out again. Told whether it's empty, not asking -stringValue:
+   while the label's text is selected (a field editor), that has the control
+   validate, which sets the value again, and round it goes. */
+- (void)tr_valueChangedToEmpty:(BOOL)empty
+{
+  [self tr_invalidateText];
+  if (!empty) return;
+  NSView *label = _trLabel, *box = [label superview];
+  if ([box isKindOfClass: [TRBoxView class]]) [(TRBoxView *)box tr_forgetTextOf: label];
+  _trStorage = nil; _trLayout = nil; _trContainer = nil;
+  _trString = nil;
+}
+- (void)setStringValue:(NSString *)s { [super setStringValue: s]; [self tr_valueChangedToEmpty: [s length] == 0]; }
+- (void)setObjectValue:(id)o { [super setObjectValue: o]; [self tr_valueChangedToEmpty: o == nil || ([o respondsToSelector: @selector(length)] && [o length] == 0)]; }
+- (void)setAttributedStringValue:(NSAttributedString *)a { [super setAttributedStringValue: a]; [self tr_valueChangedToEmpty: [a length] == 0]; }
 - (void)setFont:(NSFont *)f { [super setFont: f]; [self tr_invalidateText]; }
 - (void)setTextColor:(NSColor *)c { [super setTextColor: c]; [self tr_invalidateText]; }
 - (void)setAlignment:(NSTextAlignment)a { [super setAlignment: a]; [self tr_invalidateText]; }
@@ -4758,7 +4863,9 @@ static NSTextField *TRMakeLabelOf(Class class, NSString *text, BOOL wraps)
 {
   NSTextField *f = [[class alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)];
 #ifdef GNUSTEP
-  [f setCell: [[TRLabelCell alloc] initTextCell: @""]];
+  TRLabelCell *cell = [[TRLabelCell alloc] initTextCell: @""];
+  cell->_trLabel = f;
+  [f setCell: cell];
 #else
   [f setCell: [[TRRollingCell alloc] initTextCell: @""]];
 #endif
@@ -6652,7 +6759,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
     }
   else if ([n isEqualToString: @"popup"])
     {
-      NSPopUpButton *p = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10) pullsDown: NO];
+      NSPopUpButton *p = [[TRPopUpButton alloc] initWithFrame: NSMakeRect(0, 0, 10, 10) pullsDown: NO];
 #ifdef GNUSTEP
       [p setCell: [[TRPopUpButtonCell alloc] initTextCell: @"" pullsDown: NO]];
 #endif
@@ -6999,10 +7106,10 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
           [p setStyle: NSProgressIndicatorStyleSpinning];
 #endif
           /* A loading ring spins; a stopped spinning indicator is hidden by
-             default (GNUstep and AppKit), so it would show nothing. Under
-             reduced motion it stays still, but shown. */
+             default (GNUstep and AppKit), so it would show nothing. It
+             turns under reduced motion too: it says work is going on. */
           [p setDisplayedWhenStopped: YES];
-          if (![TRBoxView reducesMotion]) [p startAnimation: nil];
+          [p startAnimation: nil];
         }
       if (a[@"max"]) [p setMaxValue: [a[@"max"] doubleValue]];
       if (a[@"value"]) [p setDoubleValue: [a[@"value"] doubleValue]];
@@ -7572,7 +7679,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
 
   /* Outlet (not for ids inside a component's body: each use would
      overwrite the last). */
-  if (ident && owner != nil && !TRYes(a[@"no-outlet"]) && !gTRInEach
+  if (ident && owner != nil && owner != gTRTemplateOwner && !TRYes(a[@"no-outlet"]) && !gTRInEach
       && !(gTRLoadOptions != nil && (gTRLoadOptions->_componentBody || !gTRLoadOptions.bindsOutlets)))
     {
       TROutletMatch m = TROutletMatchForOwner(owner, ident);
@@ -7988,12 +8095,32 @@ static NSString *TRThemeTokensKey(void)
 #endif
 }
 
+/* The theme's tokens as last set here, and what the app had set over
+   them: its own names, and --tr- ones it gave another value. */
+static NSDictionary *gTRThemeTokensSet, *gTRAppTokens;
+
+/* What the app has set with +setBuiltinCustomProperties:. It may have
+   started from a copy of what was there, so a value that is Trellis's
+   (the last theme's, or the default) isn't the app's. */
+static NSDictionary *TRAppTokensNow(NSDictionary *defaults)
+{
+  NSDictionary *now = [TRMarkupDocument builtinCustomProperties];
+  NSMutableDictionary *app = [NSMutableDictionary dictionary];
+  for (NSString *k in now)
+    {
+      NSString *v = now[k];
+      if ([v isEqual: gTRAppTokens[k]] || (![v isEqual: gTRThemeTokensSet[k]] && ![v isEqual: defaults[k]])) app[k] = v;
+    }
+  return app;
+}
+
 void TRUpdateThemeTokens(void)
 {
   NSString *key = TRThemeTokensKey();
   if (gTRThemeTokensKey != nil && [key isEqualToString: gTRThemeTokensKey]) return;
   gTRThemeTokensKey = key;
   NSMutableDictionary *t = [[TRMarkupDocument defaultBuiltinCustomProperties] mutableCopy];
+  NSDictionary *app = TRAppTokensNow(t);   /* before a pack loads: that sets them for a while */
   t[@"--tr-font-size"] = TRPxString([NSFont systemFontSize]);
   t[@"--tr-small-font-size"] = TRPxString([NSFont smallSystemFontSize]);
   t[@"--tr-label-font-size"] = TRPxString([NSFont labelFontSize]);
@@ -8018,6 +8145,10 @@ void TRUpdateThemeTokens(void)
   /* Before the tokens (whose change drops the cached cascades): @layer
      defaults yields to the new pack's tokens. */
   [TRMarkupDocument setThemeTokenNames: [NSSet setWithArray: [packTokens allKeys]]];
+  gTRThemeTokensSet = [t copy];
+  [TRMarkupDocument tr_setThemeTokens: gTRThemeTokensSet];
+  [t addEntriesFromDictionary: app];
+  gTRAppTokens = app;
   [TRMarkupDocument setBuiltinCustomProperties: t];
 }
 
@@ -8072,6 +8203,9 @@ void TRUpdateThemeTokens(void)
       gTRPrimeFailed = outerFailed;
     }
   if (box == nil && error) *error = err;
+#ifdef GNUSTEP
+  if (box != nil && !(options != nil && options->_componentBody)) [box tr_setReturnDocument: YES];
+#endif
   TR_TRACE_END("Load", trace);
   return box;
 }
@@ -8556,6 +8690,14 @@ static void TRRestoreUseState(NSView *v, NSString *path, NSDictionary *from)
 
 /* ---- Swap in place ---- */
 
+/* A field whose typed text goes to the one with its id in the next
+   version. A secure field starts empty there. */
+static BOOL TRFieldCarriesText(NSView *v)
+{
+  return [v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable]
+    && ![v isKindOfClass: [NSSecureTextField class]];
+}
+
 /* moved: keep="yes" views, those the new tree takes over and those it leaves
    parked. They stay the same views, so nothing of theirs is saved or put back: ids are only unique
    within one document, and an application's own content in two kept views may
@@ -8593,7 +8735,7 @@ static void TRCollectState(NSView *v, NSMutableDictionary *state, NSSet *moved)
           s[@"state"] = @([(NSButton *)v state]);
 #endif
         }
-      else if ([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
+      else if (TRFieldCarriesText(v))
         s[@"text"] = [(NSTextField *)v stringValue] ?: @"";
       else if ([v isKindOfClass: [TRTokenField class]])
         {
@@ -8671,7 +8813,7 @@ static void TRRestoreState(NSView *v, NSDictionary *state, NSSet *moved)
         [(NSColorWell *)v setColor: s[@"colour"]];
       else if (s[@"state"] && [v isKindOfClass: [NSButton class]])
         [(NSButton *)v setState: [s[@"state"] integerValue]];
-      else if (s[@"text"] && [v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
+      else if (s[@"text"] && TRFieldCarriesText(v))
         [(NSTextField *)v setStringValue: s[@"text"]];
       else if (s[@"tokens"] && [v isKindOfClass: [TRTokenField class]])
         {
@@ -8958,8 +9100,17 @@ static void TRWarnMissingIcon(NSString *name)
                                      doc.name, templateId]}];
       return nil;
     }
-  (void)owner;
-  return [self instantiateTemplateElement: t ofDocument: doc error: error];
+  if (owner == nil) return [self instantiateTemplateElement: t ofDocument: doc error: error];
+  NSError *err = nil;
+  NSView *v = [self tr_copyOfTemplate: t document: doc owner: owner error: &err];
+  if (v != nil) return v;
+  /* Before 0.14.6 the owner wasn't used: a template it can't answer for
+     still loads, with its actions going up the responder chain. */
+  v = [self instantiateTemplateElement: t ofDocument: doc error: error];
+  if (v != nil)
+    NSLog(@"Trellis: template \"%@\": its actions go up the responder chain, not to %@: %@",
+          templateId, NSStringFromClass([owner class]), [err localizedDescription]);
+  return v;
 }
 
 /* A copy of a <template> element's one child (top-level, or inside a
@@ -8967,17 +9118,25 @@ static void TRWarnMissingIcon(NSString *name)
 + (NSView *)instantiateTemplateElement:(TRMarkupElement *)t ofDocument:(TRMarkupDocument *)doc
                                  error:(NSError **)error
 {
+  return [self tr_copyOfTemplate: t document: doc owner: nil error: error];
+}
+
++ (NSView *)tr_copyOfTemplate:(TRMarkupElement *)t document:(TRMarkupDocument *)doc
+                        owner:(id)owner error:(NSError **)error
+{
   TRMarkupElement *e = t.children[0];
   NSView *v = nil;
   BOOL styled = NO;
   gTRCompilingTemplate++;
+  __unsafe_unretained id outer = gTRTemplateOwner;
+  gTRTemplateOwner = owner;
   TRLoadOptions *options = gTRLoadOptions ?: objc_getAssociatedObject(doc, &kTRDocumentOptionsKey);
   __block NSError *err = nil;
   @try
     {
       v = TRWithLoadOptions(options, ^id {
         NSError *e1 = nil;
-        NSView *made = [self viewForElement: e document: doc owner: nil error: &e1];
+        NSView *made = [self viewForElement: e document: doc owner: owner error: &e1];
         BOOL ok = made != nil && (![made isKindOfClass: [TRBoxView class]]
                                   || [self applyStylesOf: e toView: made inBox: nil document: doc error: &e1]);
         err = e1;
@@ -8988,6 +9147,7 @@ static void TRWarnMissingIcon(NSString *name)
   @finally
     {
       gTRCompilingTemplate--;
+      gTRTemplateOwner = outer;
     }
   if (v == nil && error) *error = err;
   if (v == nil || !styled) return nil;

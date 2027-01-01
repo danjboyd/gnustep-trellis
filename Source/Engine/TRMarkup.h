@@ -134,7 +134,9 @@ TR_EXTERN void TRSetKindDeclarationsProvider(TRKindDeclarationsProvider _Nullabl
 /* Custom properties in effect at an element (built-ins included). */
 - (NSDictionary<NSString *, NSString *> *)customPropertiesForElement:(TRMarkupElement *)element;
 /* The built-in tokens, for every document. Set by libTrellis from the
-   theme (names starting --tr-); defaults are typical desktop values. */
+   theme (names starting --tr-); defaults are typical desktop values. An
+   app may set its own names, or other values, over them: they stay when a
+   document loads or the theme changes (0.14.7). */
 + (void)setBuiltinCustomProperties:(NSDictionary<NSString *, NSString *> *)properties;
 /* The --tr-* names the active theme's pack sets; @layer defaults yields
    to them. The AppKit layer sets this with the tokens. */

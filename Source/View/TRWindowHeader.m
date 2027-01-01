@@ -75,7 +75,8 @@
   NSView *_titleWrap;
   CGFloat _titleNatural, _titleCap;
   /* WIN-03 (0.14, a pack's opt-in: <kind element="header-field"
-     name="search">-tr-shrink-to: 130px</kind>): the header's search
+     name="search">-tr-shrink-to: 130px</kind>; since 0.14.6 the field's
+     own min-width in px too): the header's search
      field shrinks to _searchFloor before anything else; then the tools
      go into the overflow, the primaries go icon-only, a center search
      folds to its button, and only then does the title truncate.
@@ -131,6 +132,109 @@
 /* The center group's width (0 without one), for a theme that packs the
    start and end groups against it as it would against its title. */
 - (CGFloat)centerItemsWidth;
+@end
+
+/* The bar's own More button. From the keyboard (GNUstep) its menu opens
+   under it and it takes the keys while that's open, as the action bar's More
+   does: Up, Down, Home and End move over choosable items, Return, Enter and
+   Space choose, Escape closes. libs-gui puts a context menu at the mouse,
+   wherever the event was. */
+@interface TRHeaderMoreButton : NSButton
+#ifdef GNUSTEP
+{
+  NSPopUpButtonCell *_open;
+}
+- (void)tr_openMenu:(NSMenu *)menu;
+- (void)tr_closeMenu;
+- (NSMenu *)trellisOpenOverflowMenu;   /* while it's open from the keyboard */
+#endif
+@end
+@implementation TRHeaderMoreButton
+#ifdef GNUSTEP
+- (NSMenu *)trellisOpenOverflowMenu
+{
+  NSMenu *m = [_open menu];
+  return [[[m menuRepresentation] window] isVisible] ? m : nil;
+}
+- (void)tr_closeMenu
+{
+  if ([self trellisOpenOverflowMenu] != nil) [_open dismissPopUp];
+  _open = nil;
+}
+static BOOL TRMoreChoosable(NSMenu *m, NSInteger i)
+{
+  if (i <= 0 || i >= [m numberOfItems]) return NO;   /* 0: a pull-down's hidden title */
+  NSMenuItem *it = (NSMenuItem *)[m itemAtIndex: i];
+  return ![it isSeparatorItem] && [it isEnabled];
+}
+- (void)tr_openMenu:(NSMenu *)menu
+{
+  [self tr_closeMenu];
+  if ([menu numberOfItems] == 0) return;
+  NSPopUpButtonCell *pc = [[NSPopUpButtonCell alloc] initTextCell: @"" pullsDown: YES];
+  [[pc menu] setAutoenablesItems: NO];
+  [pc addItemWithTitle: @"More"];
+  for (NSMenuItem *it in [menu itemArray]) [[pc menu] addItem: [it copy]];
+  [pc setFont: [self font]];
+  [pc setPreferredEdge: [self isFlipped] ? NSMaxYEdge : NSMinYEdge];
+  _open = pc;
+  [pc attachPopUpWithFrame: [self bounds] inView: self];
+  NSMenuView *mv = (NSMenuView *)[[pc menu] menuRepresentation];
+  /* Whole on the screen: right-aligned to the button when it's too wide. */
+  NSWindow *mw = [mv window], *w = [self window];
+  NSRect screen = [([w screen] ?: [NSScreen mainScreen]) frame], f = [mw frame];
+  if (NSMaxX(f) > NSMaxX(screen))
+    {
+      CGFloat right = NSMaxX([w convertRectToScreen: [self convertRect: [self bounds] toView: nil]]);
+      [mw setFrameOrigin: NSMakePoint(MAX(NSMinX(screen), MIN(right, NSMaxX(screen)) - NSWidth(f)), NSMinY(f))];
+    }
+  for (NSInteger j = 1; j < [[pc menu] numberOfItems]; j++)
+    if (TRMoreChoosable([pc menu], j)) { [mv setHighlightedItemIndex: j]; break; }
+}
+- (BOOL)tr_menuTakesKey:(NSEvent *)event
+{
+  NSMenu *m = [self trellisOpenOverflowMenu];
+  if (m == nil) { _open = nil; return NO; }
+  NSMenuView *mv = (NSMenuView *)[m menuRepresentation];
+  NSString *cs = [event charactersIgnoringModifiers];
+  unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
+  NSInteger n = [m numberOfItems], i = [mv highlightedItemIndex];
+  if (c == NSUpArrowFunctionKey || c == NSDownArrowFunctionKey || c == NSHomeFunctionKey || c == NSEndFunctionKey)
+    {
+      if (c == NSHomeFunctionKey) { i = 0; c = NSDownArrowFunctionKey; }
+      else if (c == NSEndFunctionKey) { i = n; c = NSUpArrowFunctionKey; }
+      NSInteger step = c == NSDownArrowFunctionKey ? 1 : -1;
+      if (i < 0 && step < 0) i = n;
+      for (NSInteger j = i + step; j >= 0 && j < n; j += step)
+        if (TRMoreChoosable(m, j)) { [mv setHighlightedItemIndex: j]; break; }
+    }
+  else if (c == NSCarriageReturnCharacter || c == NSEnterCharacter || c == NSNewlineCharacter || c == ' ')
+    {
+      [self tr_closeMenu];
+      if (TRMoreChoosable(m, i)) [m performActionForItemAtIndex: i];
+    }
+  else if (c == 0x1b || c == NSTabCharacter || c == NSBackTabCharacter)
+    {
+      [self tr_closeMenu];
+      return c == 0x1b;   /* Tab goes on */
+    }
+  return YES;
+}
+/* Key equivalents run before keyDown:, so a window's Escape or Return
+   button would take the menu's keys. */
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+  if ([event type] == NSKeyDown && [self trellisOpenOverflowMenu] != nil && [self tr_menuTakesKey: event]) return YES;
+  return [super performKeyEquivalent: event];
+}
+- (void)keyDown:(NSEvent *)event
+{
+  if ([self tr_menuTakesKey: event]) return;
+  [super keyDown: event];
+}
+- (BOOL)resignFirstResponder { [self tr_closeMenu]; return [super resignFirstResponder]; }
+- (void)viewWillMoveToWindow:(NSWindow *)w { [self tr_closeMenu]; [super viewWillMoveToWindow: w]; }
+#endif
 @end
 
 @implementation TRHeaderBarView
@@ -402,6 +506,11 @@ static const CGFloat kTRHeaderTitleMin = 90;
           [v setHidden: v == _autoButton && (_state == 0 || _state == 3)];
         }
     }
+#ifdef GNUSTEP
+  /* Wide again: a menu open from the keyboard goes with its button. */
+  if (n == 0 && [FindOverflowInner(_overflowWrap) isKindOfClass: [TRHeaderMoreButton class]])
+    [(TRHeaderMoreButton *)FindOverflowInner(_overflowWrap) tr_closeMenu];
+#endif
   [_overflowWrap setHidden: n == 0];
   if (_overflowed != n || _hostInserted > 0 || n > 0) { _overflowed = n; [self tr_fillHost]; }
   _overflowed = n;
@@ -496,7 +605,17 @@ static const CGFloat kTRHeaderTitleMin = 90;
   NSEvent *ev = [NSApp currentEvent];
   /* libs-gui's -popUpMenuPositioningItem: returned at once from a button
      in a title bar (cromatic-theme): the context-menu path shows it. */
-  if (ev != nil) [NSMenu popUpContextMenu: m withEvent: ev forView: sender];
+  if (ev == nil) return;
+  if ([ev type] == NSEventTypeKeyDown)
+    {
+#ifdef GNUSTEP
+      [(TRHeaderMoreButton *)sender tr_openMenu: m];
+#else
+      [m popUpMenuPositioningItem: nil atLocation: NSMakePoint(0, [sender isFlipped] ? NSHeight([sender bounds]) : 0) inView: sender];
+#endif
+      return;
+    }
+  [NSMenu popUpContextMenu: m withEvent: ev forView: sender];
 }
 
 /* Called once the groups, kinds and slots are set. */
@@ -534,33 +653,32 @@ static CGFloat TRHeaderTopInset(void)
   NSMutableArray *startC = [NSMutableArray array], *endC = [NSMutableArray array], *switchers = [NSMutableArray array];
   NSMutableArray *searchB = [NSMutableArray array], *prims = [NSMutableArray array];
   NSArray *items = [self items];
-  /* WIN-03: the pack's -tr-shrink-to on its header-field search kind
-     (absent, or not a positive length in px: off). Never wider than the
-     field is, never under the field's own min-width; a min-width that
-     isn't in px (a percentage, calc()) can't be compared, so that field
-     keeps today's behaviour. */
+  /* WIN-03: the search field's floor is the pack's -tr-shrink-to on its
+     header-field search kind, or the field's own min-width, whichever is
+     wider; neither (or not a positive length in px): off. Never wider than
+     the field is. A min-width that isn't in px (a percentage, calc())
+     can't be compared, so that field keeps its width. */
   CGFloat floorW = TRHeaderShrinkLength(TRKindDirective(@"header-field", @"search", @"shrink-to"));
-  if (floorW > 0)
-    for (NSUInteger i = 0; i < [items count]; i++)
-      {
-        if (![_kinds[i] isEqualToString: @"search"] || ![items[i] isKindOfClass: [TRBoxView class]]) continue;
-        TRBoxView *wrap = (TRBoxView *)items[i];
-        NSView *inner = [[wrap subviews] firstObject];
-        TRNode *node = inner ? [wrap nodeForSubview: inner] : nil;
-        if (node == nil) break;
-        TRValue mw = node.style.minWidth;
-        if (mw.unit == TRUnitPoint) floorW = MAX(floorW, mw.value);
-        else if (mw.unit != TRUnitUndefined && mw.unit != TRUnitAuto) break;
-        CGFloat natural = NSWidth([wrap frame]);
-        if (floorW < natural - 0.5)
-          {
-            _searchWrap = wrap;
-            _searchNatural = natural;
-            _searchFloor = ceil(floorW);
-            [wrap setStyleDeclarations: [NSString stringWithFormat: @"flex-shrink: 1; min-width: %gpx", _searchFloor] forSubview: inner];
-          }
-        break;
-      }
+  for (NSUInteger i = 0; i < [items count]; i++)
+    {
+      if (![_kinds[i] isEqualToString: @"search"] || ![items[i] isKindOfClass: [TRBoxView class]]) continue;
+      TRBoxView *wrap = (TRBoxView *)items[i];
+      NSView *inner = [[wrap subviews] firstObject];
+      TRNode *node = inner ? [wrap nodeForSubview: inner] : nil;
+      if (node == nil) break;
+      TRValue mw = node.style.minWidth;
+      if (mw.unit == TRUnitPoint) floorW = MAX(floorW, mw.value);
+      else if (mw.unit != TRUnitUndefined && mw.unit != TRUnitAuto) break;
+      CGFloat natural = NSWidth([wrap frame]);
+      if (floorW > 0 && floorW < natural - 0.5)
+        {
+          _searchWrap = wrap;
+          _searchNatural = natural;
+          _searchFloor = ceil(floorW);
+          [wrap setStyleDeclarations: [NSString stringWithFormat: @"flex-shrink: 1; min-width: %gpx", _searchFloor] forSubview: inner];
+        }
+      break;
+    }
   for (NSUInteger i = 0; i < [items count]; i++)
     {
       NSView *v = items[i];
@@ -609,7 +727,7 @@ static CGFloat TRHeaderTopInset(void)
   _overflowPrimaries = [prims count];
   _overflowTools = [endC count] + [startC count] + [switchers count];
   if (_overflowHost != nil) return;   /* the app's more menu hosts it */
-  NSButton *mb = [[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 32, 28)];
+  NSButton *mb = [[TRHeaderMoreButton alloc] initWithFrame: NSMakeRect(0, 0, 32, 28)];
   [mb setTitle: @"More"];
   NSImage *img = TRIconImage(@"more", 16, NO);
   if (img) { [mb setImage: img]; [mb setImagePosition: NSImageOnly]; }
@@ -623,6 +741,7 @@ static CGFloat TRHeaderTopInset(void)
   TRBoxView *wrap = [[TRBoxView alloc] initWithFrame: NSMakeRect(0, 0, 40, 30)];
   [wrap setStyleDeclarations: @"flex-direction: row; align-items: center"];
   [wrap addSubview: mb];
+  wrap.managesKeyViewLoop = NO;   /* a stop in the window's loop */
   NSString *hcss = TRKindCSS(@"header-button", @"secondary");
   if ([hcss length]) [wrap setStyleDeclarations: hcss forSubview: mb];
   TRRefitWrap(wrap, mb);
@@ -1129,18 +1248,17 @@ static BOOL TRThemeDrawsPopoverPanels(void)
 /* How much putting this window's toolbar up grew its frame. */
 static char kTRToolbarGrowthKey;
 
-/* The view that draws the window's frame, found from the toolbar's items:
-   the content view may be out of the window while a document is replaced. */
-static GSWindowDecorationView *TRWindowDecoration(NSWindow *w, NSToolbar *toolbar)
-{
-  NSMutableArray *from = [NSMutableArray array];
-  for (NSToolbarItem *item in [toolbar items]) if ([item view]) [from addObject: [item view]];
-  if ([w contentView]) [from addObject: [w contentView]];
-  for (NSView *v in from)
-    for (NSView *a = [v superview]; a != nil; a = [a superview])
-      if ([a isKindOfClass: [GSWindowDecorationView class]]) return (GSWindowDecorationView *)a;
-  return nil;
-}
+/* The view that draws the window's frame, whatever is in the window (the
+   content view may be out of it while a document is replaced). */
+@implementation NSWindow (TRDecoration)
+- (GSWindowDecorationView *)tr_decoration { return _wv; }
+@end
+/* In the builds of libs-gui that move the window: the move under way, or
+   nil, and its end now. */
+@interface GSWindowDecorationView (TRToolbarMove)
+- (id)_toolbarAnimation;
+- (void)_finishToolbarAnimation;
+@end
 #endif
 
 /* Puts a toolbar up or takes it down, keeping the window's autosaved
@@ -1164,21 +1282,24 @@ static GSWindowDecorationView *TRWindowDecoration(NSWindow *w, NSToolbar *toolba
    a fraction of a second, so the frame read here was one on the way: what
    it "grew" by was wrong, the pixel was lost again, and a replaced
    document's window shrank by a toolbar and grew back in view. The move
-   is ended here, at its end: -changeWindowHeight: does that first. It
-   rounds once more, so two pixels may be missing, and the top edge one out. */
+   is ended here, at its end, which rounds once more, so two pixels may be
+   missing, and the top edge one out. Only when there is one: a theme that
+   shows the toolbar in the title bar moves nothing, and asking the frame
+   view for its size there (-changeWindowHeight: 0, as this did) set one
+   from before the app's last -setContentSize: (aimanager-next, Adwaita). */
 static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
 {
 #ifdef GNUSTEP
   NSRect before = [w frame];
   BOOL wasUp = [w toolbar] != nil;
-  GSWindowDecorationView *deco = TRWindowDecoration(w, [w toolbar]);
+  GSWindowDecorationView *deco = [w tr_decoration];
 #endif
   [w setToolbar: toolbar];
 #ifdef GNUSTEP
-  /* Not yet a toolbar's height away from where it was: on its way. */
-  if ([w isVisible] && (toolbar != nil) != wasUp && fabs(NSHeight([w frame]) - NSHeight(before)) < 8)
+  if ([deco respondsToSelector: @selector(_finishToolbarAnimation)]
+      && [deco respondsToSelector: @selector(_toolbarAnimation)] && [deco _toolbarAnimation] != nil)
     {
-      [(deco ?: TRWindowDecoration(w, toolbar)) changeWindowHeight: 0];
+      [deco _finishToolbarAnimation];
       NSRect f = [w frame];
       CGFloat off = NSMaxY(before) - NSMaxY(f);
       if (off != 0 && fabs(off) <= 2.5) [w setFrame: NSOffsetRect(f, 0, off) display: NO];
@@ -1653,6 +1774,9 @@ void TRViewTreeChanged(void);   /* TRLoader.m: header items are found by id */
   NSMutableArray *out = [NSMutableArray array];
   for (NSView *item in _items)
     if ([item window] == w && ![item isHiddenOrHasHiddenAncestor] && [self tr_toolbarShowsItem: item]) [out addObject: item];
+  /* The bar's own More button, last, while it holds something. */
+  NSView *more = _headerBar != nil ? _headerBar->_overflowWrap : nil;
+  if (more != nil && [more window] == w && ![more isHiddenOrHasHiddenAncestor]) [out addObject: more];
   return out;
 }
 

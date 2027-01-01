@@ -339,7 +339,7 @@ the user's settings. trellis-render refuses to run without it.
   Tab stop; Left and Right move a mark between enabled segments (Home
   and End to the ends), Space, Return and Enter press the marked one
   (as they press a focused button), and other keys (an app's own) go on
-  up the responder chain. The focus ring
+  up the responder chain. The focus ring (keyboard focus only)
   goes round the marked segment; a theme reads `trellisFocusedSegment`. Segments share the width equally and the
   control asks for room for its longest label. In code it's a
   `TRSegmentedControl`: `selectedTitles` reads and sets the selection; in
@@ -401,6 +401,23 @@ the user's settings. trellis-render refuses to run without it.
   localization lays out rtl by default. Tab order stays document order,
   which is reading order in either direction. Split panes are not
   reordered: the first pane stays on the left.
+- **Hiding what has the keyboard** moves the focus to the next control
+  that shows, or to the window. If it's still with the window when the
+  view shows again, the view gets it back with its selection (since
+  0.14.7).
+- **Return and the primary button:** a button with `default="yes"` takes
+  Return. In a document that fills its window (the content view, or all
+  there is in it) it does so from anywhere in the window, as in AppKit.
+  On GNUstep a window that holds more than one document (a list beside a
+  form, a sheet over a page) gives Return only to the document with the
+  keyboard in it (since 0.14.6; before, the first one took it from all of
+  them, and a Return typed elsewhere could send a form). On macOS it is
+  still AppKit's choice. A `<dialog>`'s primary takes Return anywhere in
+  the dialog.
+- **Return in a text area is a new line** (GNUstep since 0.14.6; before,
+  a form's primary button took it, except in a `<dialog>`). Control or
+  Command with Return presses the primary from there. To send with Return
+  from a text area, as a chat does, take `insertNewline:` in its delegate.
 - **Keyboard focus:** Tab follows document order, as in a browser:
   Trellis links the controls into the window's key-view loop after every
   layout, so controls hidden by `display: none`, a container query or

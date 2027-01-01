@@ -210,17 +210,26 @@ static void TRForgetSizes(TRNode *n)
   TR_TRACE_BEGIN("Engine", trace);
   NSUInteger outerStamp = TRBeginLayoutStamp();
   TRFloat outerGrid = TRSetLayoutGrid(_pixelScale);
-  /* Container queries can change styles, which changes sizes: iterate
-     until stable (in practice one or two passes). */
-  for (int pass = 0; pass < 4; pass++)
+  /* A measure block that throws ends this layout, but not the thread's:
+     an outer tree laid out around this one (a measure block that catches)
+     goes on with its own stamp and pixel grid (aimanager-hub-2). */
+  @try
     {
-      [self _layoutOnceWithAvailableSize: available direction: direction];
-      if (!TRApplyContainerQueries(self)) break;
+      /* Container queries can change styles, which changes sizes: iterate
+         until stable (in practice one or two passes). */
+      for (int pass = 0; pass < 4; pass++)
+        {
+          [self _layoutOnceWithAvailableSize: available direction: direction];
+          if (!TRApplyContainerQueries(self)) break;
+        }
+      TRRoundTree(self, _gridX, _gridY, _pixelScale, isnan(available.width) && !_fillsAvailable, isnan(available.height) && !_fillsAvailable);
+      TRClearDirty(self);
     }
-  TRRoundTree(self, _gridX, _gridY, _pixelScale, isnan(available.width) && !_fillsAvailable, isnan(available.height) && !_fillsAvailable);
-  TRClearDirty(self);
-  TREndLayoutStamp(outerStamp);
-  TRSetLayoutGrid(outerGrid);
+  @finally
+    {
+      TREndLayoutStamp(outerStamp);
+      TRSetLayoutGrid(outerGrid);
+    }
   TR_TRACE_END("Engine", trace);
 }
 

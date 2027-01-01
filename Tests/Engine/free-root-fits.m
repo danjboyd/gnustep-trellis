@@ -16,6 +16,11 @@
    the engine rounds as Yoga does, so those aren't checked here. Prints
    FREEROOTFITS OK or FREEROOTFITS FAIL.
 
+   Also: a tree laid out inside a measure block, whose own measure block
+   throws, leaves the outer tree's pixel grid as it was. The outer tree
+   (no rounding) measures a 30.3 point leaf after the throw: 30.3, not the
+   30.4 that the inner tree's 1.25x grid would make it.
+
    Copyright (C) 2027 Dan Boyd
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
@@ -77,6 +82,39 @@ int main(void)
         }
       printf("%s a root given the width it asked for keeps it (%d don't)\n", kept ? "FAIL" : "ok  ", kept);
       if (kept) failures++;
+      {
+        TRNode *outer = [TRNode nodeWithStyle: @"flex-direction: row; align-items: flex-start" children: nil];
+        outer.pixelScale = 0;
+        TRNode *a = [TRNode nodeWithStyle: @"" children: nil], *b = [TRNode nodeWithStyle: @"" children: nil];
+        __block BOOL threw = NO;
+        a.measureBlock = ^TRSize (TRSize av, TRMeasureMode wm, TRMeasureMode hm) {
+          (void)av; (void)wm; (void)hm;
+          TRNode *inner = [TRNode nodeWithStyle: @"flex-direction: row" children: nil];
+          inner.pixelScale = 1.25;
+          TRNode *bad = [TRNode nodeWithStyle: @"" children: nil];
+          bad.measureBlock = ^TRSize (TRSize v, TRMeasureMode m1, TRMeasureMode m2) {
+            (void)v; (void)m1; (void)m2;
+            [NSException raise: NSGenericException format: @"a measure that fails"];
+            return TRSizeMake(0, 0);
+          };
+          [inner addChild: bad];
+          @try { [inner layoutWithAvailableSize: TRSizeMake(NAN, NAN)]; }
+          @catch (NSException *e) { (void)e; threw = YES; }
+          return TRSizeMake(10, 10);
+        };
+        b.measureBlock = ^TRSize (TRSize av, TRMeasureMode wm, TRMeasureMode hm) {
+          (void)av; (void)wm; (void)hm;
+          return TRSizeMake(30.3, 10);
+        };
+        [outer addChild: a];
+        [outer addChild: b];
+        [outer layoutWithAvailableSize: TRSizeMake(NAN, NAN)];
+        TRFloat bw = b.layoutFrame.width;
+        BOOL ok = threw && fabs(bw - 30.3) < 1e-6;
+        printf("%s after a nested layout threw, the outer tree keeps its own grid (the leaf is %.4f, threw %s)\n",
+               ok ? "ok  " : "FAIL", (double)bw, threw ? "yes" : "no");
+        if (!ok) failures++;
+      }
       printf("%s (%d cases)\n", failures ? "FREEROOTFITS FAIL" : "FREEROOTFITS OK", cases);
       return failures ? 1 : 0;
     }

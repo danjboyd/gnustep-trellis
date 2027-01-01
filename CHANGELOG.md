@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## 0.14.11 (unreleased)
 
+- **Fixed (aimanager-hub-2):** a tree laid out inside a measure block whose own measure block threw left the outer tree going on with the inner one's pixel grid and layout stamp, if the measure block caught the exception: at a fractional inner scale, what the outer tree measured next was rounded to the inner one's pixels. They come back however the layout ends. Test free-root-fits.
 - **Fixed (fractional scale factors, aimanager-hub-2):** at 1.25x and 1.75x a box that sizes itself, laid out again at the size it gave, could offer its text a device pixel less than the text took, and the text wrapped to a second line (about a quarter of the cases). Such a box's own width and height now go up to a whole device pixel; a size it's given stays as it was. Test free-root-fits.
 
 ## 0.14.10 (unreleased)

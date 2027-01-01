@@ -1394,6 +1394,8 @@ static NSString *const kTRFallbackRoles =
   @"  <prop name=\"count\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"foldable\" type=\"boolean\" default=\"no\"/>\n"
   @"  <prop name=\"folded\" type=\"boolean\" default=\"no\"/>\n"
+  @"  <prop name=\"selection\" type=\"string\" default=\"\"/>\n"
+  @"  <prop name=\"selection-action\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"action\" type=\"string\" default=\"\"/>\n"
   @"  <prop name=\"autosave\" type=\"string\" default=\"\"/>\n"
   @"  <column class=\"tr-row-list\">\n"

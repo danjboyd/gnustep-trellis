@@ -159,6 +159,7 @@ Every public header is annotated for nullability.
 | API | Header | What |
 |---|---|---|
 | `open-action=` on `<list-row>` | - | A double click, Return or Enter, once, the row as the sender. A single click and Space send `action=`. docs/agents.md section 3 |
+| `selection=`, `selection-action=` on `<virtual>` and `<row-list>`; `NSView.tr_selectedKeys`, `tr_selectedKey` | TRListSelection.h | Which `<list-row>`s are selected, by key, with `<table>`'s clicks and keys. The list's view is the sender. Setting them sends nothing. docs/agents.md section 3 |
 
 ## Since 0.22 (draft)
 

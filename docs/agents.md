@@ -147,6 +147,27 @@ the user's settings. trellis-render refuses to run without it.
     click and Space send `action=`; a double click and Return send
     `open-action=`, once, after the first click's `action=`. So `action=`
     should be something quick that opening can follow: selecting the row.
+  - **`selection="multiple"`** (or `"single"`) on a `<virtual>` or a
+    `<row-list>` (since 0.23): Trellis keeps which `<list-row>`s are
+    selected and gives them `selected`, so don't set that yourself. The
+    clicks and keys are `<table>`'s. `selection-action=` is sent when the
+    user changes it, with the list as the sender:
+
+    ```xml
+    <virtual id="mail" selection="multiple" selection-action="picked:">
+      <template id="row"><list-row title="From" open-action="open:"/></template>
+      <template id="day"><label kind="caption">Today</label></template>
+    </virtual>
+    ```
+
+    `[sender tr_selectedKeys]` has their keys, in order. A `<virtual>`'s are
+    its `key=` or its data source's `-virtualBox:keyForItemAtIndex:`; in a
+    `<row-list>` they're the `<each>`'s, or a written row's `arg=` or
+    `data-key=`. An item whose template has no `<list-row>` is a heading: the
+    arrows and a Shift range go over it. Shift- and shortcut-clicks don't
+    send a row's `action=`. A row that's gone after a reload is no longer
+    selected, and nothing is sent for that.
+    Write the row in the list itself: one inside a component is a load error.
   - **`long-press-action=`** is sent after half a second held still. Nobody
     finds that by looking, so it needs `long-press-title=`, its name in the
     context menu, and Option-Return does it from the keyboard. Only while

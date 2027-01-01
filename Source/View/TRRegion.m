@@ -10,6 +10,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRListSelection+Internal.h"
 #import "TRDrag+Internal.h"
 #import "TRRegion.h"
 #import "TRLoader.h"
@@ -484,6 +485,7 @@ static void TRClearOutletsIn(id owner, NSView *v)
     }
   gTRPrimeFailed = outerFailed;
   TRRegionUpdateEnd();
+  if (gTRListSelections) TRListSelectionRowsChanged(bv);
 }
 @end
 

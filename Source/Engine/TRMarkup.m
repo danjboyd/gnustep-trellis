@@ -1523,6 +1523,60 @@ NSString *TRSizeWindowProblem(TRMarkupElement *e)
   return nil;
 }
 
+BOOL TRHoldsListRow(TRMarkupElement *e)
+{
+  if ([e.name isEqualToString: @"list-row"]) return YES;
+  for (TRMarkupElement *c in e.children) if (TRHoldsListRow(c)) return YES;
+  return NO;
+}
+
+BOOL TRSelecting(TRMarkupElement *e)
+{
+  NSString *s = e.attributes[@"selection"];
+  return [s length] && ![s isEqualToString: @"none"] && ([e.name isEqualToString: @"virtual"] || [e.name isEqualToString: @"row-list"]);
+}
+
+BOOL TRInSelectingList(TRMarkupElement *row)
+{
+  for (TRMarkupElement *p = row.parent; p != nil; p = p.parent) if (TRSelecting(p)) return YES;
+  return NO;
+}
+
+/* A row written out in a <row-list>, or in an <each> there, that nothing
+   names. */
+static NSString *TRUnnamedRow(TRMarkupElement *e, BOOL keyed)
+{
+  for (TRMarkupElement *c in e.children)
+    {
+      if (TRSelecting(c) || [c.name isEqualToString: @"virtual"] || [c.name isEqualToString: @"table"]) continue;
+      if ([c.name isEqualToString: @"list-row"])
+        {
+          if (keyed || c.attributes[@"arg"] || c.attributes[@"data-key"]) continue;
+          return @"selection= names rows by key: give the <each> key=, or a <list-row> written out arg= or data-key=";
+        }
+      NSString *why = TRUnnamedRow(c, keyed || ([c.name isEqualToString: @"each"] && c.attributes[@"key"] != nil));
+      if (why) return why;
+    }
+  return nil;
+}
+
+NSString *TRSelectionProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *s = a[@"selection"], *n = e.name;
+  BOOL sends = [a[@"selection-action"] length] > 0;   /* a role's props not set are empty */
+  if ([s length] == 0 && !sends) return nil;
+  if (![n isEqualToString: @"virtual"] && ![n isEqualToString: @"row-list"]) return nil;   /* <table>'s own; else no attribute at all */
+  if ([s length] && ![@[ @"none", @"single", @"multiple" ] containsObject: s])
+    return [NSString stringWithFormat: @"<%@ selection=\"%@\">: none, single or multiple", n, s];
+  if (sends && !TRSelecting(e)) return @"selection-action= needs selection=\"single\" or \"multiple\"";
+  if (!TRSelecting(e)) return nil;
+  if ([n isEqualToString: @"row-list"]) return TRUnnamedRow(e, NO);
+  if (!TRHoldsListRow(e)) return @"selection= selects <list-row>s: write one in a <template> (one inside a component doesn't count)";
+  if (a[@"items"] && a[@"key"] == nil) return @"selection= names rows by key: give the <virtual> key=";
+  return nil;
+}
+
 NSString *TRDragProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;

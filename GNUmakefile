@@ -90,6 +90,8 @@ libTrellis_OBJC_FILES = \
 	Source/View/TREditableLabel.m \
 	Source/View/TRSlider.m \
 	Source/View/TRTableView.m \
+	Source/View/TRRowSelection.m \
+	Source/View/TRListSelection.m \
 	Source/View/TRSwitch.m \
 	Source/View/TRValueControls.m \
 	Source/View/TRDatePicker.m \
@@ -105,7 +107,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRTabArea.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRSurfaceStyle.h TRValueControls.h TRDatePicker.h TRWrapButton.h TRGesture.h TRTabView.h TRTabArea.h TRScrolling.h TRContextMenu.h TRDrag.h TROutlineView.h TRNavStack.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRSurfaceStyle.h TRValueControls.h TRDatePicker.h TRWrapButton.h TRGesture.h TRTabView.h TRTabArea.h TRScrolling.h TRContextMenu.h TRDrag.h TROutlineView.h TRNavStack.h TRListSelection.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -490,6 +492,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/binding-conditions.m -o obj/gui-tests/binding-conditions $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/visible-action.m -o obj/gui-tests/visible-action $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/open-action.m -o obj/gui-tests/open-action $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/list-selection.m -o obj/gui-tests/list-selection $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/open-menu.m -o obj/gui-tests/open-menu $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/size-window.m -o obj/gui-tests/size-window $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/card-parts.m -o obj/gui-tests/card-parts $(GUI_TEST_LIBS)
@@ -1054,6 +1057,9 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/binding-conditions.log | grep -E "^FAIL|CONDITIONS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/open-action > obj/gui-tests/open-action.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/open-action.log | grep -E "^FAIL|OPEN-ACTION"; \
+	  NSZombieEnabled=YES timeout 90 scripts/run-headless.sh obj/gui-tests/list-selection > obj/gui-tests/list-selection.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/list-selection.log; then echo "LIST-SELECTION FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/list-selection.log | grep -E "^FAIL|LIST-SELECTION"; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/visible-action > obj/gui-tests/visible-action.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/visible-action.log; then echo "VISIBLE FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/visible-action.log | grep -E "^FAIL|VISIBLE"; \

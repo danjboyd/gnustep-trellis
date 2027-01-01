@@ -5,6 +5,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRListSelection+Internal.h"
 #import "TRVirtualBox.h"
 #import "TRBinding.h"
 #import "TRPress.h"
@@ -80,6 +81,7 @@ void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocu
   TRMarkupDocument *document;
   NSView *(^factory)(void);
   BOOL spansRow, sticky;
+  signed char listRow;     /* selection=: 1 a <list-row>, -1 not, 0 not looked yet */
   NSMutableArray<NSView *> *pool;
 }
 @end
@@ -385,6 +387,17 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   return k;
 }
 
+/* selection= (0.23): whether the item is a <list-row>, built or not. */
+- (BOOL)tr_itemHasListRow:(NSInteger)i
+{
+  if (i < 0 || i >= _layout.itemCount) return NO;
+  NSString *name = [self kindForItem: i];
+  TRVirtualKind *k = name ? _kinds[name] : nil;
+  if (k == nil) return NO;
+  if (k->listRow == 0) k->listRow = k->element == nil || TRHoldsListRow(k->element) ? 1 : -1;
+  return k->listRow > 0;
+}
+
 - (NSView *)makeViewOfKind:(NSString *)name
 {
   TRVirtualKind *k = _kinds[name];
@@ -455,6 +468,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
       if (gTRPresses) TRSwipeCloseIn(v);
     }
   [_dataSource virtualBox: self configureView: v atIndex: i];
+  if (gTRListSelections) TRListSelectionStyleItem(self, v, i);
   if ([self hasKeys])
     {
       if (_keyOfView == nil) _keyOfView = [NSMapTable weakToStrongObjectsMapTable];
@@ -1046,6 +1060,7 @@ static NSComparisonResult TRLastOnTop(id a, id b, void *last)
 - (void)updateAccessibility
 {
   if (_batchDepth > 0) return;   /* once, when the batch ends */
+  if (gTRListSelections) TRListSelectionRowsChanged(self);
   TRSetAccessibilityCollection(self, _role ?: _mode == TRVirtualModeGrid ? @"grid" : @"list",
                                _layout.itemCount, _mode == TRVirtualModeGrid ? _layout.columnCount : 0);
 }

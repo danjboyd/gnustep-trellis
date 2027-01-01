@@ -185,10 +185,31 @@ static void TRClearDirty(TRNode *n)
   [self layoutWithAvailableSize: available direction: TRDirectionLTR];
 }
 
+static void TRForgetSizes(TRNode *n)
+{
+  n->_dirty = YES;
+  n->_cacheCount = 0;
+  n->_cacheNext = 0;
+  n->_hasPerformEntry = NO;
+  for (TRNode *c in n->_children) TRForgetSizes(c);
+}
+
+- (void)setPixelScale:(TRFloat)scale
+{
+  if (scale == _pixelScale) return;
+  /* Leaves were measured in the other grid's pixels (TRWholePixels). */
+  BOOL remeasure = fabs(scale - round(scale)) > 0.001 || fabs(_pixelScale - round(_pixelScale)) > 0.001;
+  _pixelScale = scale;
+  if (remeasure) { TRForgetSizes(self); [self markDirty]; }
+}
+
+- (void)setPixelOffsetX:(TRFloat)x y:(TRFloat)y { _gridX = x; _gridY = y; }
+
 - (void)layoutWithAvailableSize:(TRSize)available direction:(TRDirection)direction
 {
   TR_TRACE_BEGIN("Engine", trace);
   NSUInteger outerStamp = TRBeginLayoutStamp();
+  TRFloat outerGrid = TRSetLayoutGrid(_pixelScale);
   /* Container queries can change styles, which changes sizes: iterate
      until stable (in practice one or two passes). */
   for (int pass = 0; pass < 4; pass++)
@@ -196,9 +217,10 @@ static void TRClearDirty(TRNode *n)
       [self _layoutOnceWithAvailableSize: available direction: direction];
       if (!TRApplyContainerQueries(self)) break;
     }
-  TRRoundTree(self, 0, 0, _pixelScale);
+  TRRoundTree(self, _gridX, _gridY, _pixelScale);
   TRClearDirty(self);
   TREndLayoutStamp(outerStamp);
+  TRSetLayoutGrid(outerGrid);
   TR_TRACE_END("Engine", trace);
 }
 

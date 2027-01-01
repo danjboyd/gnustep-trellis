@@ -3,6 +3,7 @@
    mid-way starts from where the views are, and a box freed mid-animation
    stays clean (run with NSZombieEnabled). Prints TRANSITION OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRBoxView+Testing.h"
 #import "TRLoader.h"
@@ -136,7 +137,7 @@ int main(void)
       [inner setStyleDeclarations: @"height: 40px" forSubview: V(root, @"tall")];
       [root layoutTrellisAnimated];
       Step(root, 30.04);
-      Expect("none on a nested box: its subviews jump", [dot frame].origin.y == dn + 30);
+      Expect("none on a nested box: its subviews jump", TestIs([dot frame].origin.y, dn + 30));
 
       /* Freed mid-animation, with its timer still scheduled. */
       @autoreleasepool

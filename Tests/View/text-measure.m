@@ -7,6 +7,7 @@
 
    Prints TEXTMEASURE OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRViewMeasure.h"
 #import "TRLoader.h"
@@ -27,7 +28,13 @@ static BOOL Matches(NSTextField *label, CGFloat *got, CGFloat *want)
                            TRMeasureModeAtMost, TRMeasureModeUndefined);
   *got = NSHeight(f);
   *want = s.height;
-  return fabs(*got - *want) < 0.5;
+  CGFloat close = MAX(0.5, TestPixel());   /* there its height is whole pixels too, rounded up */
+  if (fabs(*got - *want) < close) return YES;
+  /* On a fractional grid it's measured in the whole pixels there are, and
+     its rounded frame can have one more: never one less, so nothing is cut. */
+  if (TestPixel() == 0) return NO;
+  s = TRMeasureView(label, TRSizeMake(NSWidth(f) - TestPixel(), NAN), TRMeasureModeAtMost, TRMeasureModeUndefined);
+  return fabs(*got - s.height) < close;
 }
 
 static void Sweep(const char *what, TRBoxView *root, NSTextField *label)

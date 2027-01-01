@@ -77,7 +77,7 @@ int main(void)
       gLayouts = 0;
       [root setStyleDeclarations: @"width: 150px; height: 50px" forSubview: a];
       Turn();
-      Expect("a lone change lays out on the next turn", gLayouts == 1 && NSMinX([b frame]) == 150);
+      Expect("a lone change lays out on the next turn", gLayouts == 1 && TestIs(NSMinX([b frame]), 150));
 
       /* 2. A change right after a layout is deferred, and a burst of them
             lays out once. */
@@ -86,7 +86,7 @@ int main(void)
       Turn();
 #ifdef GNUSTEP
       Expect("a change within the frame waits (no layout on the next turn)",
-             gLayouts == 0 && [root needsTrellisLayout] && NSMinX([b frame]) == 150);
+             gLayouts == 0 && [root needsTrellisLayout] && TestIs(NSMinX([b frame]), 150));
 #else
       /* Cocoa: a display pass in the same turn may lay out first
          (-viewWillDraw); the deferral holds until the next display. */
@@ -101,25 +101,25 @@ int main(void)
       Wait(0.04);
 #ifdef GNUSTEP
       Expect("a burst lays out once, at the deadline, with the last values",
-             gLayouts == 1 && NSMinX([b frame]) == 125 && ![root needsTrellisLayout]);
+             gLayouts == 1 && TestIs(NSMinX([b frame]), 125) && ![root needsTrellisLayout]);
 #else
       Expect("a burst lays out at most twice, with the last values",
-             gLayouts <= 2 && NSMinX([b frame]) == 125 && ![root needsTrellisLayout]);
+             gLayouts <= 2 && TestIs(NSMinX([b frame]), 125) && ![root needsTrellisLayout]);
 #endif
 
       /* 3. -layoutTrellisIfNeeded during a deferred layout. */
       [root setStyleDeclarations: @"width: 160px; height: 50px" forSubview: a];   /* within the frame */
       Expect("deferred after a recent layout", [root needsTrellisLayout]);
       [root layoutTrellisIfNeeded];
-      Expect("-layoutTrellisIfNeeded gives current frames at once", NSMinX([b frame]) == 160 && ![root needsTrellisLayout]);
+      Expect("-layoutTrellisIfNeeded gives current frames at once", TestIs(NSMinX([b frame]), 160) && ![root needsTrellisLayout]);
 
       /* 4. Hit testing during a deferred layout. */
       [root setStyleDeclarations: @"width: 50px; height: 50px" forSubview: a];   /* b moves to x 50 */
-      Expect("deferred again", [root needsTrellisLayout] && NSMinX([b frame]) == 160);
+      Expect("deferred again", [root needsTrellisLayout] && TestIs(NSMinX([b frame]), 160));
       NSView *hit = [root hitTest: [root convertPoint: NSMakePoint(60, 25) toView: [root superview]]];
       if (hit != b) printf("     hit %s at b.x %g, root flipped %d, a %s\n", [NSStringFromClass([hit class]) UTF8String],
                            NSMinX([b frame]), [root isFlipped], [NSStringFromRect([a frame]) UTF8String]);
-      Expect("a hit test lays out first and finds b at its new place (x 50)", hit == b && NSMinX([b frame]) == 50);
+      Expect("a hit test lays out first and finds b at its new place (x 50)", hit == b && TestIs(NSMinX([b frame]), 50));
 
       /* 5. No drawing while deferred; drawn laid out at the deadline. */
       Wait(0.05);
@@ -134,7 +134,7 @@ int main(void)
       Expect("a deferred tree doesn't draw", gDraws == 0 && [root needsTrellisLayout]);
       Wait(0.04);
       [w displayIfNeeded];
-      Expect("at the deadline it lays out, then draws", gDraws > 0 && NSMinX([b frame]) == 90);
+      Expect("at the deadline it lays out, then draws", gDraws > 0 && TestIs(NSMinX([b frame]), 90));
 #else
       /* Cocoa: a draw that comes lays out first (-viewWillDraw). A
          layer-backed window doesn't draw in -displayIfNeeded; it draws
@@ -147,14 +147,14 @@ int main(void)
       if (gWatchDrawnX != 90) printf("     b drawn at x %g, now %g, pending %d\n", gWatchDrawnX,
                                      NSMinX([b frame]), [root needsTrellisLayout]);
       Expect("a draw during a deferred layout lays out first (no stale frame)",
-             gWatchDrawnX == 90 && NSMinX([b frame]) == 90 && ![root needsTrellisLayout]);
+             gWatchDrawnX == 90 && TestIs(NSMinX([b frame]), 90) && ![root needsTrellisLayout]);
       gWatch = nil;
 #endif
 
       /* 6. Live resize lays out at once. */
       [root setStyleDeclarations: @"width: 100px; height: 50px" forSubview: a];   /* deferred */
       [w setContentSize: NSMakeSize(300, 200)];
-      Expect("a window resize lays out at once", NSWidth([root frame]) == 300 && NSMinX([b frame]) == 100);
+      Expect("a window resize lays out at once", NSWidth([root frame]) == 300 && TestIs(NSMinX([b frame]), 100));
 
       /* 6b. Pixels after a scattered burst equal a full redraw (the rects
              held during the deferral are all drawn). GNUstep only: there
@@ -220,7 +220,7 @@ int main(void)
           [root setStyleDeclarations: [NSString stringWithFormat: @"width: %dpx; height: 50px", 101 + i] forSubview: a];
           Turn();
         }
-      Expect("coalescesLayoutToFrames = NO: one layout per turn", gLayouts == 4 && NSMinX([b frame]) == 104);
+      Expect("coalescesLayoutToFrames = NO: one layout per turn", gLayouts == 4 && TestIs(NSMinX([b frame]), 104));
       [TRBoxView setCoalescesLayoutToFrames: YES];
       [w orderOut: nil];
     }

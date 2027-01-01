@@ -653,7 +653,7 @@ static NSUInteger TRContainerWidths(TRNode *n)
   BOOL autoLegacy = _overlay == 0 && [self autohidesScrollers];
   if (!autoLegacy)
 #endif
-  [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
+  [_box tr_layoutInSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
 #ifdef GNUSTEP
   /* Overlay scrollers: like AppKit's overlay style, have one only when
      there is something to scroll. -autohidesScrollers isn't enough: the
@@ -670,7 +670,7 @@ static NSUInteger TRContainerWidths(TRNode *n)
           cs.width = MAX(0, cs.width);
           cs.height = MAX(0, cs.height);
           if (fabs(cs.width - w) > 0.5)   /* not overlay after all: lay out again */
-            [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
+            [_box tr_layoutInSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
         }
     }
   /* Legacy scrollers that auto-hide (a <page>): a scroller, and its column,
@@ -687,7 +687,7 @@ static NSUInteger TRContainerWidths(TRNode *n)
         && _auto.full == full && _auto.room == room && _auto.around == around;
       if (!same)
         {
-          [_box.node layoutWithAvailableSize: TRSizeMake(full, NAN) direction: [_box inheritedLayoutDirection]];
+          [_box tr_layoutInSize: TRSizeMake(full, NAN) direction: [_box inheritedLayoutDirection]];
           BOOL needs = ceil(_box.node.layoutFrame.height) > room + 0.5;
           if (needs != [self hasVerticalScroller]) [self setHasVerticalScroller: needs];
           cs = [self contentSize];
@@ -700,7 +700,7 @@ static NSUInteger TRContainerWidths(TRNode *n)
           _auto.around = around;
         }
       if (same || fabs(cs.width - full) > 0.5)
-        [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
+        [_box tr_layoutInSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
       _auto.changes = TRNodeChangeCount(_box.node);
     }
 #endif
@@ -712,7 +712,7 @@ static NSUInteger TRContainerWidths(TRNode *n)
   CGFloat width = cs.width;
   if (_horizontal)
     {
-      [_box.node layoutWithAvailableSize: TRSizeMake(NAN, NAN) direction: [_box inheritedLayoutDirection]];
+      [_box tr_layoutInSize: TRSizeMake(NAN, NAN) direction: [_box inheritedLayoutDirection]];
       CGFloat want = ceil(_box.node.layoutFrame.width);
       BOOL needs = want > cs.width + 0.5;
       if (needs != [self hasHorizontalScroller])
@@ -721,7 +721,7 @@ static NSUInteger TRContainerWidths(TRNode *n)
           cs.height = MAX(0, [self contentSize].height);
         }
       width = MAX(cs.width, want);
-      [_box.node layoutWithAvailableSize: TRSizeMake(width, NAN) direction: [_box inheritedLayoutDirection]];
+      [_box tr_layoutInSize: TRSizeMake(width, NAN) direction: [_box inheritedLayoutDirection]];
     }
   CGFloat h = MAX(ceil(_box.node.layoutFrame.height), cs.height);
   /* A scroll sized by its content (-tr_contentSizeForWidth:): when the
@@ -757,7 +757,7 @@ static NSUInteger TRContainerWidths(TRNode *n)
       reserve = MAX(0, NSWidth([self frame]) - l - r - [self contentSize].width);
     }
   TRFloat cw = isnan(w) ? TRUndefined : MAX(0, w - reserve);
-  [_box.node layoutWithAvailableSize: TRSizeMake(cw, TRUndefined) direction: [_box inheritedLayoutDirection]];
+  [_box tr_layoutInSize: TRSizeMake(cw, TRUndefined) direction: [_box inheritedLayoutDirection]];
   TRRect f = _box.node.layoutFrame;
   _fitHeight = ceil(f.height);
   return TRSizeMake(isnan(w) ? ceil(f.width) + reserve : w, _fitHeight);

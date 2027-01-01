@@ -115,6 +115,27 @@ int main(void)
       };
       Expect("stretched: a push button twice its height is flagged; a flat icon button padded to a 24px target isn't",
              IconButton(NO) == 1 && IconButton(YES) == 0);
+      /* A 1-point line is one pixel, 0.8 points, where a point is 1.25. */
+      NSUInteger (^Collapsed)(id, double) = ^NSUInteger(id pixel, double h) {
+        NSMutableDictionary *t = [Box(0, 0, 200, 100, @[@{@"class": @"NSBox", @"x": @0, @"y": @0, @"width": @80, @"height": @(h)}], nil) mutableCopy];
+        if (pixel) t[@"pixelSize"] = pixel;
+        NSUInteger n = 0;
+        for (NSDictionary *f in TRLintFrameTree(t, 200, 100)) if ([f[@"rule"] isEqualToString: @"collapsed"]) n++;
+        return n;
+      };
+      Expect("collapsed: a line of one device pixel isn't, where a pixel is less than a point; thinner is, and so is 0.8 elsewhere",
+             Collapsed(@0.8, 0.8) == 0 && Collapsed(@0.8, 0.5) == 1 && Collapsed(nil, 0.8) == 1 && Collapsed(nil, 1) == 0);
+      /* A text's need is rounded up to whole points, its frame is whole pixels. */
+      NSUInteger (^Cut)(id, double) = ^NSUInteger(id pixel, double w) {
+        NSMutableDictionary *t = [Box(0, 0, 200, 100, @[@{@"class": @"NSTextField", @"text": @"Some words", @"x": @0, @"y": @0, @"width": @(w), @"height": @20,
+                                                          @"needed": @{@"width": @84, @"height": @20}}], nil) mutableCopy];
+        if (pixel) t[@"pixelSize"] = pixel;
+        NSUInteger n = 0;
+        for (NSDictionary *f in TRLintFrameTree(t, 200, 100)) if ([f[@"rule"] isEqualToString: @"clipped-text"]) n++;
+        return n;
+      };
+      Expect("clipped-text: less than a point too narrow isn't, where a pixel is less than a point; a whole point is, and so is 0.8 elsewhere",
+             Cut(@0.8, 83.2) == 0 && Cut(@0.8, 83) == 1 && Cut(nil, 83.2) == 1 && Cut(nil, 84) == 0);
       NSUInteger (^LabelPads)(NSString *, id) = ^NSUInteger(NSString *cls, id style) {
         NSMutableDictionary *l = [@{@"class": cls, @"x": @0, @"y": @0, @"width": @80, @"height": @20} mutableCopy];
         if (style) l[@"style"] = style;

@@ -51,3 +51,17 @@ static inline NSRect TestRectIn(NSView *to, NSView *v)
   return [to convertRect: [v bounds] fromView: v];
 #endif
 }
+
+/* At a fractional GSScaleFactor a layout's frames are whole device pixels,
+   not whole points (Tests/View/whole-pixels.m), so a number of points is
+   met to within a pixel. At a whole scale, and on Cocoa, exactly. */
+static inline __attribute__((unused)) CGFloat TestPixel(void)
+{
+#ifdef GNUSTEP
+  CGFloat k = [[NSUserDefaults standardUserDefaults] floatForKey: @"GSScaleFactor"];
+  if (k > 0 && fabs(k - round(k)) > 0.001) return 1 / k + 0.001;
+#endif
+  return 0;
+}
+static inline __attribute__((unused)) BOOL TestIs(CGFloat value, CGFloat points) { return fabs(value - points) <= TestPixel(); }
+

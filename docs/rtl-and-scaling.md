@@ -46,6 +46,16 @@ gnustep-gui's default NeXT style.
 Trellis lays out in points, and the frames follow GNUstep's
 `GSScaleFactor`. check-gui passes at 1x, 1.5x and 2x.
 
+Frames are rounded to whole points at whole scales. At 1.25x and 1.5x whole
+points fall between device pixels, so a box rounds its tree to the pixels of
+its window instead (`TRNode`'s `pixelScale` and `-setPixelOffsetX:y:`), also
+where the box itself starts between two. A frame can then be a fraction of a
+point, such as 8.8 at 1.25x. What a label or control measures is rounded up
+to whole pixels there, so its text keeps the room it needs. Three things
+aren't on that grid: the steps of an animated frame before its last, a
+canvas's children and overlays, and frames set outside the layout (a virtual
+list's rows, an app's own views).
+
 At 1.5x a scroll view's clip view and scrollers
 sit on whole device pixels, and its scroll position stays on them, so
 text in it is sharp and a scroll to 400 stays at 400 (gnustep-gui's own

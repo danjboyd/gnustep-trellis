@@ -74,7 +74,7 @@ int main(void)
       printf("     filter %.0f wide, 'Working' needs %.0f per segment\n", NSWidth([filter frame]), need);
       Expect("each segment is wide enough for the longest label", NSWidth([filter frame]) / 3 >= need + 8);
       Expect("segmented controls don't overlap",
-             NSMaxX([mode frame]) <= NSMinX([filter frame]) && NSMaxX([filter frame]) <= NSMinX([tools frame]));
+             NSMaxX([mode frame]) <= NSMinX([filter frame]) + 0.001 && NSMaxX([filter frame]) <= NSMinX([tools frame]) + 0.001);
 
       /* The action reaches the owner. */
       [mode setSelectedSegment: 0];

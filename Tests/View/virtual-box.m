@@ -4,6 +4,7 @@
    accessibility positions, a grid with full-row headers, and a box freed
    with work pending (run with NSZombieEnabled). Prints VIRTUALBOX OK. */
 #import <AppKit/AppKit.h>
+#import "TestControls.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRVirtualBox.h"
@@ -216,11 +217,11 @@ int main(void)
       [root setFrame: NSMakeRect(0, 0, 260, 300)];
       [root layoutTrellis];
       NSView *top = [box viewForItemAtIndex: 3000];
-      Expect("narrower: the top item stays at the top", top != nil && fabs([top frame].origin.y - Offset(box)) < 0.5);
+      Expect("narrower: the top item stays at the top", top != nil && fabs([top frame].origin.y - Offset(box)) < 0.5 + TestPixel());
       [root setFrame: NSMakeRect(0, 0, 400, 300)];
       [root layoutTrellis];
       top = [box viewForItemAtIndex: 3000];
-      Expect("wider again: still at the top", top != nil && fabs([top frame].origin.y - Offset(box)) < 0.5);
+      Expect("wider again: still at the top", top != nil && fabs([top frame].origin.y - Offset(box)) < 0.5 + TestPixel());
 
       /* At the very top, inserts at 0 push content down (no anchoring). */
       ScrollTo(box, 0);

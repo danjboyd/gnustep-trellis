@@ -5,6 +5,7 @@
 */
 
 #import "TRWrapButton.h"
+#import "TRBoxView+Internal.h"
 #import "TRInspect.h"
 #import "TRBoxView.h"
 #import "TRViewMeasure.h"
@@ -257,6 +258,8 @@ NSDictionary *TRFrameTreeForView(NSView *root)
   NSMutableDictionary *tree = [TRDumpView(root, node) mutableCopy];
   NSString *winBg = TRHexOfColor([NSColor windowBackgroundColor]);
   if (winBg) tree[@"windowBackground"] = winBg;
+  CGFloat k = node.pixelScale;
+  if (k > 1 && fabs(k - round(k)) > 0.001) tree[@"pixelSize"] = @(1 / k);
 #ifndef GNUSTEP
   gAppearance = saved;
 #endif
@@ -362,7 +365,7 @@ static void TRInspectDone(NSWindow *win)
 static CGFloat TRInspectHeight(TRBoxView *box, CGFloat W, CGFloat height)
 {
   if (height > 0) return height;
-  [box.node layoutWithAvailableSize: TRSizeMake(W, NAN)];
+  [box tr_layoutInSize: TRSizeMake(W, NAN)];
   return ceil(box.node.layoutFrame.height);
 }
 

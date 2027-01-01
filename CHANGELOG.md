@@ -3,6 +3,11 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased
+
+- **Fixed (GNUstep, fractional scale factors, aimanager-next):** at 1.25x and 1.5x every view a layout places begins and ends on a whole device pixel. Frames were rounded to whole points, which fall between pixels there, so a view's edge row or column was mixed anew with what lay under it at each partial redraw, and lines and text edges were soft. Frames are now whole device pixels, not whole points, at those scales: a test that compares them with whole points has to allow for a pixel. At 1x and 2x, and on macOS, they are as before. A canvas's children and overlays keep whole points, so their size doesn't change with the zoom. Test whole-pixels.
+- **Fixed (lint, fractional scale factors):** a line of one device pixel, 0.8 points at 1.25x, isn't reported as `collapsed`, and a text less than a point short isn't `clipped-text`. Test lint-targets.
+
 ## 0.14.7 (2026-12-31)
 
 - **Fixed (PerformanceDashboard):** a field that had the keyboard when its box was hidden (`bind-hidden=`, `hidden`, `display: none`) didn't get it back when the box showed again, and what was typed then was lost. It has it again, with its selection, unless something else has taken it since. Test hide-show. (not yet run on macOS)

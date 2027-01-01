@@ -8,6 +8,7 @@
 */
 
 #import "TRWindowUnits.h"
+#import "TRCanvasView.h"
 #import "TRBoxView.h"
 #import "TRBoxView+Internal.h"
 #import "TRPopover.h"
@@ -48,6 +49,10 @@
 
 
 /* TRLoader.m: the content size of a <scroll> sized by its content. */
+@interface TRCanvasView (TRChildLayers)
+- (BOOL)tr_holdsChildren:(NSView *)view;   /* TRCanvasView.m */
+@end
+
 @interface TRScrollBox (TRFitContent)
 - (TRSize)tr_contentSizeForWidth:(TRFloat)w;
 @end
@@ -2208,6 +2213,7 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
   /* -isOpaque, cached until the style changes (-trellisStyleDidChange). */
   BOOL _opaqueKnown, _opaque;
   BOOL _inSetFrame;               /* -setFrame: is running (Cocoa calls -setFrameSize: from it) */
+  NSPoint _gridOffset;            /* as a root: its origin past a device pixel, at the last layout (-tr_useDevicePixelGrid) */
   __unsafe_unretained TRStyle *_opaqueStyle;
   /* Gestures: a wheel's open gesture (ended by a timer), a background drag. */
   BOOL _wheelOpen;
@@ -3615,10 +3621,10 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
 - (CGFloat)heightForWidth:(CGFloat)width
 {
   [self refreshSignatures];
-  [_node layoutWithAvailableSize: TRSizeMake(width, NAN) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(width, NAN) direction: [self inheritedLayoutDirection]];
   CGFloat h = _node.layoutFrame.height;
   NSSize sz = [self bounds].size;
-  [_node layoutWithAvailableSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
   return h;
 }
 
@@ -3686,7 +3692,7 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
   if ([fw contentView] == self && [fw respondsToSelector: @selector(trellisFitContentBox:)])
     [(id<TRContentSizedWindow>)fw trellisFitContentBox: self];
   NSSize sz = [self bounds].size;
-  [_node layoutWithAvailableSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(sz.width, sz.height) direction: [self inheritedLayoutDirection]];
   /* A running animation ends where it was heading before the new frames
      go in; an animated layout then starts from the views' current frames. */
   NSMutableDictionary *current = nil;
@@ -4152,6 +4158,8 @@ void TRRefreshVeils(NSView *v)
     for (NSView *s in [[self superview] subviews])
       if (s != self && [s isKindOfClass: [TRBoxView class]]) [(TRBoxView *)s tr_syncDefaultButton];
   if (TRIsVacantSentinel([[self window] initialFirstResponder])) [self scheduleLayout];
+  /* Laid out before it was in a window, or in one at another scale. */
+  if (![self isNestedBox] && [self tr_useDevicePixelGrid]) [self scheduleLayout];
   if (_tracksStates) [self tr_updateHoverTracking];
 #endif
 }
@@ -4296,6 +4304,56 @@ static void TRCollectHeaders(NSView *v, NSMutableArray *out, int depth)
     }
 #endif
 }
+
+/* The grid a root's frames are rounded to. Whole points at a whole scale
+   factor (and on Cocoa, always), as ever. At a fractional one (GNUstep,
+   1.25x or 1.5x) whole points fall between device pixels: a view that
+   starts there covers half a pixel, and each partial redraw blended that
+   edge again over the last. So the grid is the window's device pixels
+   there, also for a box that itself starts between two. A canvas's children
+   and overlays keep whole points: their size mustn't change with the zoom.
+   (A view an app lays over a canvas isn't one.) YES: it isn't what it was
+   at the last layout. */
+- (BOOL)tr_useDevicePixelGrid
+{
+#ifdef GNUSTEP
+  /* Not in a window yet: measured for the screen, or it would have another
+     size once it is. */
+  NSWindow *w = [self window];
+  CGFloat k = w ? [w userSpaceScaleFactor] : [[NSScreen mainScreen] userSpaceScaleFactor], x = 0, y = 0;
+  if (k <= 0 || fabs(k - round(k)) <= 0.001) k = 1;
+  else
+    {
+      for (NSView *v = self; [v superview] != nil && k != 1; v = [v superview])
+        if ([[v superview] isKindOfClass: [TRCanvasView class]] && [(TRCanvasView *)[v superview] tr_holdsChildren: v]) k = 1;
+      if (k != 1 && w != nil)
+        {
+          NSRect b = [self bounds];   /* flipped: its top left is where it starts */
+          NSPoint p = [self convertPoint: b.origin toView: nil];
+          x = (p.x - round(p.x)) / k;
+          y = (round(p.y) - p.y) / k;
+          if (fabs(x) < 0.0001) x = 0;
+          if (fabs(y) < 0.0001) y = 0;
+        }
+    }
+  /* Under a hundredth of a pixel is the arithmetic's, not a move. */
+  if (k == _node.pixelScale && fabs(x - _gridOffset.x) < 0.005 && fabs(y - _gridOffset.y) < 0.005) return NO;
+  _node.pixelScale = k;
+  _gridOffset = NSMakePoint(x, y);
+  [_node setPixelOffsetX: x y: y];
+  return YES;
+#else
+  return NO;
+#endif
+}
+
+/* Every layout of a box's own tree, or measure of it, is on that grid. */
+- (void)tr_layoutInSize:(TRSize)available direction:(TRDirection)direction
+{
+  [self tr_useDevicePixelGrid];
+  [_node layoutWithAvailableSize: available direction: direction];
+}
+- (void)tr_layoutInSize:(TRSize)available { [self tr_layoutInSize: available direction: TRDirectionLTR]; }
 
 - (void)applyFrames
 {
@@ -4585,7 +4643,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
   if (outer) _inSetFrame = NO;
   if (!outer) return;
   if (!NSEqualRects(old, [self frame])) TRInvalidateFrameChange(self, old);
-  if (![self isNestedBox] && !NSEqualSizes(old.size, [self frame].size))
+  if (![self isNestedBox] && (!NSEqualSizes(old.size, [self frame].size) || [self tr_useDevicePixelGrid]))
     [self layoutTrellis];
 }
 
@@ -4625,7 +4683,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 - (NSSize)fittingSizeForWidth:(CGFloat)width
 {
   /* The box's own min/max width and height apply as in any layout. */
-  [_node layoutWithAvailableSize: TRSizeMake(width > 0 ? width : NAN, NAN) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(width > 0 ? width : NAN, NAN) direction: [self inheritedLayoutDirection]];
   TRRect f = _node.layoutFrame;
   NSSize s = NSMakeSize(width > 0 ? width : f.width, ceil(f.height));
   if (![self isNestedBox]) [self layoutTrellis];
@@ -4634,7 +4692,7 @@ static const NSUInteger TRHeldDirtyLimit = 48;
 
 - (NSSize)intrinsicContentSize
 {
-  [_node layoutWithAvailableSize: TRSizeMake(NAN, NAN) direction: [self inheritedLayoutDirection]];
+  [self tr_layoutInSize: TRSizeMake(NAN, NAN) direction: [self inheritedLayoutDirection]];
   TRRect f = _node.layoutFrame;
   NSSize s = NSMakeSize(f.width, f.height);
   /* Restore the layout for the current size. */

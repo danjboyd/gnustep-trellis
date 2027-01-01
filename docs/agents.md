@@ -162,6 +162,11 @@ the user's settings. trellis-render refuses to run without it.
     </virtual>
     ```
 
+    Only a change sends it: a click on a row that's already selected sends
+    nothing, but the row still takes the keyboard. If the keyboard should
+    go back elsewhere after a click (a filter field above the list), do
+    that from the row's `action=`, which every plain click sends.
+
     `[sender tr_selectedKeys]` has their keys, in order. A `<virtual>`'s are
     its `key=` or its data source's `-virtualBox:keyForItemAtIndex:`; in a
     `<row-list>` they're the `<each>`'s, or a written row's `arg=` or

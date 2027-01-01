@@ -51,6 +51,7 @@ static int gLayouts = 0;
 @interface Model : NSObject
 @property (nonatomic) BOOL busy, unread, picked, canSend, open;
 @property (nonatomic, copy) NSArray *items;
+@property (nonatomic, retain) Item *item;
 @end
 @implementation Model
 @end
@@ -211,15 +212,18 @@ static void Coalesces(void)
 }
 @end
 
-static void InBackground(void (^work)(void))
+static BOOL InBackground(void (^work)(void))
 {
   Background *b = [Background new];
   b->work = [work copy];
   b->lock = [NSCondition new];
   [b performSelectorInBackground: @selector(run) withObject: nil];
   [b->lock lock];
-  while (!b->done) [b->lock wait];
+  NSDate *late = [NSDate dateWithTimeIntervalSinceNow: 5];
+  while (!b->done && [b->lock waitUntilDate: late]) ;
+  BOOL done = b->done;
   [b->lock unlock];
+  return done;
 }
 
 static void Threads(void)
@@ -229,8 +233,8 @@ static void Threads(void)
   __weak NSView *gone = nil;
   TRBoxView *b = Load([NSString stringWithFormat: @"<column style=\"align-items: flex-start\">%@"
     @"<row id=\"s\" class=\"r\" bind-state=\"picked: picked\"/></column>", kStyle], m, &err);
-  InBackground(^{ m.picked = YES; });
-  Expect("a change on another thread waits for the main thread", ![[b nodeForSubview: V(b, @"s")] hasTrellisState: @"picked"]);
+  BOOL came = InBackground(^{ m.picked = YES; });
+  Expect("a change on another thread waits for the main thread", came && ![[b nodeForSubview: V(b, @"s")] hasTrellisState: @"picked"]);
   Turn();
   [b layoutTrellisIfNeeded];
   Expect("...then applies", Near(W(b, @"s"), 250));
@@ -245,6 +249,30 @@ static void Threads(void)
   Expect("the view is gone before the main thread turns", gone == nil);
   Turn();
   Expect("a change for a view that has gone does nothing", YES);   /* run under NSZombieEnabled */
+}
+
+/* A path with a key that isn't there, before its last one. With
+   gnustep-base's old KVO (Debian's 1.31.1 packages) observing it left KVO
+   locked, and the next change on another thread never came back. First of
+   all, as any earlier one would do it. */
+static BOOL MissingKeys(void)
+{
+  for (NSString *path in @[ @"nokey.x", @"item.nokey.x", @"item.name.nokey.x" ])
+    {
+      Model *m = [Model new];
+      m.item = [Item new];
+      m.item.name = @"a";
+      NSError *err = nil;
+      TRBoxView *b = Load([NSString stringWithFormat: @"<column style=\"align-items: flex-start\">%@"
+        @"<row id=\"a\" class=\"r\" bind-state=\"picked: %@\"/><row id=\"s\" class=\"r\" bind-state=\"picked: picked\"/></column>", kStyle, path], m, &err);
+      BOOL came = b != nil && InBackground(^{ m.picked = YES; });
+      Expect([[NSString stringWithFormat: @"%@, then a change on another thread: it comes back", path] UTF8String], came);
+      if (!came) return NO;
+      Turn();
+      [b layoutTrellisIfNeeded];
+      Expect("...and is shown; the missing one is false", Near(W(b, @"s"), 250) && Near(W(b, @"a"), 100));
+    }
+  return YES;
 }
 
 static void Rows(void)
@@ -367,6 +395,8 @@ int main(void)
   @autoreleasepool
     {
       [NSApplication sharedApplication];
+      /* (Nothing else can be tried once KVO is locked.) */
+      if (!MissingKeys()) { printf("BINDSTATE FAIL\n"); return 1; }
       Basics();
       Enabled();
       Coalesces();

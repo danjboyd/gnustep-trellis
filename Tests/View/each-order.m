@@ -7,6 +7,8 @@
 #import "TRLoader.h"
 #include <time.h>
 
+enum { ROUNDS = 60 };
+
 static int gFail = 0;
 static void Expect(const char *what, BOOL ok)
 {
@@ -70,27 +72,27 @@ static BOOL Shows(TRBoxView *b, NSString *want)
   return NO;
 }
 
-/* The least time a reversal of n items takes, of several. */
-static double Reversal(NSUInteger n)
+/* A list of n items to reverse, and the least time a reversal took. */
+typedef struct { __strong Model *model; __strong TRBoxView *box; double best; } List;
+
+static List Items(NSUInteger n)
 {
   Model *m = [Model new];
   NSMutableArray *a = [NSMutableArray array];
   for (NSUInteger i = 0; i < n; i++) [a addObject: [Item named: [NSString stringWithFormat: @"%lu", (unsigned long)i]]];
   m.items = a;
-  TRBoxView *b = Load(m);
-  double best = INFINITY;
-  for (int i = 0; i < 8; i++)
+  return (List){ m, Load(m), INFINITY };
+}
+
+static void Reverse(List *l)
+{
+  @autoreleasepool
     {
-      @autoreleasepool
-        {
-          m.items = [[m.items reverseObjectEnumerator] allObjects];
-          double t = Now();
-          [TRLoader applyPendingBindings];
-          best = MIN(best, Now() - t);
-        }
+      l->model.items = [[l->model.items reverseObjectEnumerator] allObjects];
+      double t = Now();
+      [TRLoader applyPendingBindings];
+      l->best = MIN(l->best, Now() - t);
     }
-  (void)b;
-  return best;
 }
 
 int main(void)
@@ -117,16 +119,12 @@ int main(void)
       m.items = @[ c, d, a ];
       Expect("a view of the app's stays after the one it was after", Shows(box, @"top c d own a end"));
 
-      double one = 0, two = 0;
-      BOOL linear = NO;
-      for (int i = 0; i < 3 && !linear; i++)
-        {
-          one = Reversal(1000);
-          two = Reversal(2000);
-          linear = two < 3 * one;
-        }
-      printf("     1000 items %.1f ms, 2000 items %.1f ms: %.1f times\n", one, two, two / one);
-      Expect("twice the items take under three times as long", linear);
+      /* Turn about, so other work on the machine slows both; the best of
+         many rounds, so one quiet moment for each is enough. */
+      List one = Items(1000), two = Items(2000);
+      for (int i = 0; i < ROUNDS; i++) { Reverse(&one); Reverse(&two); }
+      printf("     1000 items %.1f ms, 2000 items %.1f ms: %.1f times\n", one.best, two.best, two.best / one.best);
+      Expect("twice the items take under three times as long", two.best < 3 * one.best);
     }
   printf("%s\n", gFail ? "EACHORDER FAIL" : "EACHORDER OK");
   return gFail ? 1 : 0;

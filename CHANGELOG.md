@@ -31,6 +31,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Changed:** a `<popover>` whose anchor is a text view or a `<textarea>` closes when that ends editing, as with a field. (not yet run on macOS)
 - **Changed:** `open-action` is an attribute of its own: an app that registered a prop with that name has to rename it.
 - **Faster (GNUstep, aimanager-chat):** resizing a window with a long `<scroll scrollbar="auto">`, under a theme whose scroll bars take up room: 300 chat messages take 59 ms a step instead of 72 (62 in 0.13.3). Content at least twice as tall as the room is laid out once a step, not twice, and whether it still needs its scroll bar is checked in full when the resizing stops. So if the content fits only at the width without the bar (an `@container` rule that shortens it there), the bar can stay until then. A bar that's needed still shows at once. Test scroll-rest.
+- **Tests:** each-order times its 1,000 and 2,000 items turn about and takes the best of 60 rounds, so other work on the machine no longer fails it. The limit is the same.
 
 ## Unreleased (0.22)
 

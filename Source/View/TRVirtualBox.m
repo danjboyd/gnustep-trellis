@@ -27,6 +27,8 @@
 /* The document view: flipped, so offsets read top-down as in the engine. */
 void TRTemplateForView(NSView *view, TRMarkupElement * __strong *t, TRMarkupDocument * __strong *doc);   /* TRLoader.m */
 
+TRElementRegistry *TRRegistryOfDocument(TRMarkupDocument *doc);   /* TRLoader.m */
+
 @interface TRVirtualDocView : NSView
 @end
 @implementation TRVirtualDocView
@@ -425,6 +427,23 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   return k->listRow > 0;
 }
 
+/* What an item's row is bound to: of items=, or what the data source says. */
+- (id)tr_objectAt:(NSInteger)i
+{
+  id<TRVirtualDataSource> ds = _dataSource;
+  if ([ds conformsToProtocol: @protocol(TRItemSource)]) return [(id<TRItemSource>)ds tr_itemAtIndex: i];
+  return [ds respondsToSelector: @selector(virtualBox:objectForItemAtIndex:)] ? [ds virtualBox: self objectForItemAtIndex: i] : nil;
+}
+
+- (NSInteger)tr_indexOfObject:(id)item
+{
+  if ([_dataSource conformsToProtocol: @protocol(TRItemSource)]) return [(id<TRItemSource>)_dataSource tr_indexOfItem: item];
+  if (![_dataSource respondsToSelector: @selector(virtualBox:objectForItemAtIndex:)]) return NSNotFound;
+  NSInteger n = [_dataSource numberOfItemsInVirtualBox: self];
+  for (NSInteger i = 0; i < n; i++) if ([_dataSource virtualBox: self objectForItemAtIndex: i] == item) return i;
+  return NSNotFound;
+}
+
 /* Whether its row can be selected, built or not: what the data source
    says, else the template's disabled= and bind-enabled= for the item. */
 - (BOOL)tr_canSelectItem:(NSInteger)i
@@ -447,8 +466,10 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
       k->rowTests = tests;
     }
   if (k->rowOff) return NO;
-  if ([k->rowTests count] == 0 || ![ds respondsToSelector: @selector(tr_itemAtIndex:)]) return YES;
-  id item = [(id<TRItemSource>)ds tr_itemAtIndex: i];
+  if ([k->rowTests count] == 0
+      || (![ds conformsToProtocol: @protocol(TRItemSource)] && ![ds respondsToSelector: @selector(virtualBox:objectForItemAtIndex:)]))
+    return YES;
+  id item = [self tr_objectAt: i];
   for (id t in k->rowTests) if (!TRBindingTestNow(t, item)) return NO;
   return YES;
 }
@@ -518,14 +539,22 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   /* For another item its looks are there at once; for the same one (by
      its key) a transition runs. */
   BOOL sameKey = [self hasKeys] && [[_keyOfView objectForKey: v] isEqual: [self keyAt: i]];
-  id had = [_itemOfView objectForKey: v];
+  id had = [_itemOfView objectForKey: v], item = [self tr_objectAt: i];
   if ([v isKindOfClass: [TRBoxView class]] && !sameKey)
     {
       [(TRBoxView *)v tr_jumpNextTransitions];
       if (gTRPresses) TRSwipeCloseIn(v);
     }
-  TRRowFill outer = TRBindingFillRow(sameKey || (had != nil && had == [(id<TRItemSource>)_dataSource tr_itemAtIndex: i]) ? TRRowSameItem : TRRowOtherItem);
-  @try { [_dataSource virtualBox: self configureView: v atIndex: i]; }
+  TRRowFill outer = TRBindingFillRow(sameKey || (had != nil && had == item) ? TRRowSameItem : TRRowOtherItem);
+  @try
+    {
+      if ([_dataSource respondsToSelector: @selector(virtualBox:objectForItemAtIndex:)])
+        {
+          TRVirtualKind *k = _kinds[[_viewKinds objectForKey: v] ?: @""];
+          TRBindingApplyOnce(v, item, k->document ? TRRegistryOfDocument(k->document) : nil);
+        }
+      [_dataSource virtualBox: self configureView: v atIndex: i];
+    }
   @finally { TRBindingFillRow(outer); }
   if (gTRListSelections) TRListSelectionStyleItem(self, v, i);
   if ([self hasKeys])
@@ -534,10 +563,9 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
       id k = [self keyAt: i];
       if (k != nil) [_keyOfView setObject: k forKey: v]; else [_keyOfView removeObjectForKey: v];
     }
-  else if ([_dataSource conformsToProtocol: @protocol(TRItemSource)])
+  else if (item != nil || had != nil)
     {
       if (_itemOfView == nil) _itemOfView = [NSMapTable weakToStrongObjectsMapTable];
-      id item = [(id<TRItemSource>)_dataSource tr_itemAtIndex: i];
       if (item != nil) [_itemOfView setObject: item forKey: v]; else [_itemOfView removeObjectForKey: v];
     }
 }
@@ -668,8 +696,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   NSView *edited = _itemOfView ? [self tr_editedItemView] : nil;
   id item = edited ? [_itemOfView objectForKey: edited] : nil;
   NSInteger to = NSNotFound;
-  if (item != nil && [_dataSource conformsToProtocol: @protocol(TRItemSource)])
-    to = [(id<TRItemSource>)_dataSource tr_indexOfItem: item];
+  if (item != nil) to = [self tr_indexOfObject: item];
   if (to == NSNotFound) { [self tr_dropEditIn: edited]; edited = nil; }
   [self withAnchor: ^{
     for (NSNumber *i in [_realized allKeys]) if (_realized[i] != edited) [self recycleView: _realized[i]];

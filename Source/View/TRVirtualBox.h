@@ -36,8 +36,14 @@ TR_ASSUME_NONNULL_BEGIN
    index on a reload, so keep it cheap. Keys are compared with -isEqual:.
    (Inside -performBatchUpdates:, -reloadData is still by index.) */
 - (nullable id)virtualBox:(TRVirtualBox *)box keyForItemAtIndex:(NSInteger)index;
+/* What the bind-*= in the item's template read and write (since 0.23), as
+   with items=: the row is bound to it before
+   -virtualBox:configureView:atIndex:, which sets the rest. A change made
+   in code to an item on show needs -reloadItemsAtIndexes:. */
+- (nullable id)virtualBox:(TRVirtualBox *)box objectForItemAtIndex:(NSInteger)index;
 /* With selection=, whether the item's row can be selected (since 0.23);
-   default: YES, unless the template disables it. Asked for rows that
+   default: YES, unless the template disables it, or its bind-enabled= does
+   for the item's object. Asked for rows that
    aren't built too, so it has to agree with a row that
    -virtualBox:configureView:atIndex: disables. */
 - (BOOL)virtualBox:(TRVirtualBox *)box canSelectItemAtIndex:(NSInteger)index;

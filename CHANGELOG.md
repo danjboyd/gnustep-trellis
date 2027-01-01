@@ -37,6 +37,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Changed:** `open-action` is an attribute of its own: an app that registered a prop with that name has to rename it.
 - **Faster (GNUstep, aimanager-chat):** resizing a window with a long `<scroll scrollbar="auto">`, under a theme whose scroll bars take up room: 300 chat messages take 59 ms a step instead of 72 (62 in 0.13.3). Content at least twice as tall as the room is laid out once a step, not twice, and whether it still needs its scroll bar is checked in full when the resizing stops. So if the content fits only at the width without the bar (an `@container` rule that shortens it there), the bar can stay until then. A bar that's needed still shows at once. Test scroll-rest.
 - **Tests:** each-order times its 1,000 and 2,000 items turn about and takes the best of 60 rounds, so other work on the machine no longer fails it. The limit is the same.
+- **Added (aimanager-chat):** `-virtualBox:objectForItemAtIndex:`, for a `<virtual>` with a data source of its own: the object the `bind-*=` in an item's template read and write, as with `items=`. So a fold's `bind-expanded=`, a checkbox or a field works in rows that are partly built in code. Without it nothing changes. Test virtual-objects. (not yet run on macOS)
 
 ## Unreleased (0.22)
 

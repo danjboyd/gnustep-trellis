@@ -1581,6 +1581,29 @@ it a row. Lint reports this as `stretched`.
     code to an item on show needs `-reloadItemsAtIndexes:`, as for its
     other values. Outside a list the path is the document's data
     context's, and followed both ways. Not with `autosave=`.
+  - **Bindings with a data source of your own** (since 0.23), for rows
+    that are partly built in code: `-virtualBox:objectForItemAtIndex:`
+    gives each item's object, and the template's `bind-*=` read and write
+    it as they do an `items=` item. The row is bound first, then
+    `-virtualBox:configureView:atIndex:` sets the rest:
+
+    ```xml
+    <virtual id="log" estimated-size="40" style="flex: 1 1 0">
+      <template id="step"><disclosure title="Steps" bind-expanded="open"><column id="body" no-outlet="yes"/></disclosure></template>
+    </virtual>
+    ```
+
+    ```objc
+    - (id)virtualBox:(TRVirtualBox *)box objectForItemAtIndex:(NSInteger)i { return entries[i]; }
+    - (void)virtualBox:(TRVirtualBox *)box configureView:(NSView *)row atIndex:(NSInteger)i
+    {
+      [self fill: [TRLoader viewWithIdentifier: @"body" inView: row] forEntry: entries[i]];
+    }
+    ```
+
+    Give the object settable properties (`open` here): an immutable
+    dictionary can't be written. Without the method the template's
+    `bind-*=` do nothing.
   - The row with the keyboard, and one under a held mouse button, stay
     alive and in place while they're scrolled away.
   - **Sideways: `axis="horizontal"`** (since 0.21), a list that runs from

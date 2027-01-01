@@ -64,10 +64,11 @@ static BOOL Load(NSString *divider, NSString *direction, NSString *style, NSStri
     @"<style>.a { width: 100px; height: 80px; } .b { width: 100px; height: 80px; %@ } .c { flex-grow: 1 }</style>",
     style, divider, direction, panes];
   NSError *err = nil;
-  gRoot = [TRLoader loadDocument: [TRMarkupDocument documentWithString: src name: @"d.trellis" error: &err] owner: nil options: nil error: &err];
+  TRMarkupDocument *doc = [TRMarkupDocument documentWithString: src name: @"d.trellis" error: &err];
+  gRoot = doc ? [TRLoader loadDocument: doc owner: nil options: nil error: &err] : nil;
   if (gRoot == nil)
     {
-      Expect([@"loads: " stringByAppendingString: [err localizedDescription]], NO);
+      Expect([NSString stringWithFormat: @"loads: %@", [err localizedDescription]], NO);
       printf("DIVIDERSTYLE FAIL\n");
       exit(1);
     }

@@ -126,14 +126,14 @@ static TRVirtualBox *TRListOfItem(NSView *v)
   return [l isKindOfClass: [TRVirtualBox class]] && [(TRVirtualBox *)l documentView] == [v superview] ? (TRVirtualBox *)l : nil;
 }
 
-/* The list's own, or the <outline>'s it's the body of. */
+/* The list's own, or the <table>'s or <outline>'s it's the body of. */
 static TRDragUse *TRListUse(TRVirtualBox *list, TROutlineView **outline)
 {
   if (list == nil) return nil;
   NSView *o = [list superview];
-  if ([o isKindOfClass: [TROutlineView class]])
+  if ([o isKindOfClass: [TRTableView class]])
     {
-      if (outline) *outline = (TROutlineView *)o;
+      if (outline && [o isKindOfClass: [TROutlineView class]]) *outline = (TROutlineView *)o;
       return TRUse(o);
     }
   return TRUse(list);
@@ -168,7 +168,7 @@ static id TRKeyOf(NSView *v)
 BOOL TRDragReorders(NSView *v)
 {
   TRDragUse *u = TRUse(v);
-  if (u != nil && u->reorder != NULL && ![v isKindOfClass: [TRVirtualBox class]] && ![v isKindOfClass: [TROutlineView class]]) return YES;
+  if (u != nil && u->reorder != NULL && ![v isKindOfClass: [TRVirtualBox class]] && ![v isKindOfClass: [TRTableView class]]) return YES;
   u = TRListUse(TRListOfItem(v), NULL);
   return u != nil && u->reorder != NULL;
 }
@@ -677,11 +677,11 @@ BOOL TRDragMoveKey(NSView *view, id key, NSEvent *event)
   BOOL up = c == NSUpArrowFunctionKey, down = c == NSDownArrowFunctionKey;
   BOOL left = c == NSLeftArrowFunctionKey, right = c == NSRightArrowFunctionKey;
   if (gDragging || m != NSEventModifierFlagOption || !(up || down || left || right)) return NO;
-  if ([view isKindOfClass: [TROutlineView class]])
+  if ([view isKindOfClass: [TRTableView class]])
     {
       TRDragUse *u = TRUse(view);
       if (u == nil || u->reorder == NULL || key == nil || left || right) return NO;
-      TRDragPlace *p = [(TROutlineView *)view tr_dragStepForKey: key by: up ? -1 : 1];
+      TRDragPlace *p = [(TRTableView *)view tr_dragStepForKey: key by: up ? -1 : 1];
       if (p == nil) return YES;
       TRDragSession *s = [TRDragSession new];
       s->reorder = u;

@@ -260,6 +260,14 @@ int main(void)
       [w orderFront: nil];
       TRTableView *t = (TRTableView *)[TRLoader viewWithIdentifier: @"t" inView: root];
       Expect("<table> is a TRTableView with three columns", [t isKindOfClass: [TRTableView class]] && [t.columns count] == 3);
+      /* As an app has it: only the page is laid out. */
+      BOOL first = NO;
+      {
+        NSView *hv = [t.headerView subviews][0], *rv = [[[t.bodyView viewForItemAtIndex: 0] subviews] firstObject];
+        NSRect a = [hv convertRect: [hv bounds] toView: t], b = [rv convertRect: [rv bounds] toView: t];
+        first = rv != nil && fabs(NSMinX(a) - NSMinX(b)) < 0.5 && fabs(NSWidth(a) - NSWidth(b)) < 0.5;
+      }
+      Expect("the headings are over their columns from the first layout", first);
       [t.bodyView updateVirtualContent];
       [t layoutTrellis];
 

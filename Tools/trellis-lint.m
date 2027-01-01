@@ -632,6 +632,11 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
       if (image) TRReport(where, @"error", @"image", image);
       if (pop) TRReport(where, @"error", @"popover", pop);
       if (date) TRReport(where, @"error", @"date-picker", date);
+      if ([e.name isEqualToString: @"disclosure"] || [e.name isEqualToString: @"row-list"])
+        {
+          NSString *problem = TRFoldProblem(e);
+          if (problem) TRReport(where, @"error", @"bind-expanded", problem);
+        }
       if ([e.name isEqualToString: @"outline"])
         {
           NSString *problem = TROutlineProblem(e);

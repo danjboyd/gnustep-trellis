@@ -125,6 +125,8 @@ typedef NS_OPTIONS(NSUInteger, TRKeyModifiers) {
 TR_EXTERN NSString * _Nullable TRParseKey(NSString *text, TRKeyModifiers * _Nullable modifiers, NSString * _Nullable * _Nullable why);
 /* What's wrong with an element's bind-focus= (0.18), or nil. */
 TR_EXTERN NSString * _Nullable TRBindFocusProblem(TRMarkupElement *e);
+/* What's wrong with bind-expanded= on a <disclosure> or <row-list>, or nil. */
+TR_EXTERN NSString * _Nullable TRFoldProblem(TRMarkupElement *e);
 /* What's wrong with an <outline>, or nil. */
 TR_EXTERN NSString * _Nullable TROutlineProblem(TRMarkupElement *e);
 TR_EXTERN NSString * _Nullable TRStepperProblem(TRMarkupElement *e);

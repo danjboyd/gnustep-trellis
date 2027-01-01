@@ -13,6 +13,7 @@
    or with bind= alone a label showing that property. width= is points or
    "flex" (the columns sharing what's left; min-width= keeps a floor).
    A click on a sortable header (sort-key=) sorts by it, again reverses;
+   sort-first="descending" on the column begins with the largest;
    sort-action= is sent so the app can keep it. sorts="app": Trellis only
    shows the sort and sends sort-action=, the app orders items= itself.
    Dragging the edge between two headers resizes the columns (the fixed
@@ -44,6 +45,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *identifier;
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy, nullable) NSString *sortKey;
+@property (nonatomic) BOOL sortsDescendingFirst;          /* sort-first="descending": its first click's direction */
 @property (nonatomic, copy, nullable) NSString *bindKey;   /* a label cell showing this property */
 @property (nonatomic, copy, nullable) NSString *iconName;  /* icon=: the header shows it, title its tooltip and name */
 @property (nonatomic) CGFloat width;                     /* points; 0 = flex */

@@ -1606,8 +1606,15 @@ NSString *TRDragProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
   NSString *n = e.name;
-  if (a[@"reorder-action"] && ![@[ @"each", @"virtual", @"outline" ] containsObject: n])
-    return [NSString stringWithFormat: @"reorder-action= is for <each>, <virtual> and <outline>, not <%@>", n];
+  if (a[@"reorder-action"] && ![@[ @"each", @"virtual", @"table", @"outline" ] containsObject: n])
+    return [NSString stringWithFormat: @"reorder-action= is for <each>, <virtual>, <table> and <outline>, not <%@>", n];
+  if (a[@"reorder-action"] && [n isEqualToString: @"table"])
+    {
+      BOOL sorts = a[@"sort"] != nil || a[@"sorts"] != nil;
+      for (TRMarkupElement *c in e.children) if (c.attributes[@"sort-key"]) sorts = YES;
+      if (sorts) return @"<table>: sorting (sort-key=, sort=, sorts=) or reorder-action=, not both: a sorted row has no place of its own";
+      if ([a[@"key"] length] == 0) return @"reorder-action= names rows by key: give the <table> key=";
+    }
   if (a[@"reorder-action"] && [n isEqualToString: @"virtual"] && a[@"items"] && a[@"key"] == nil)
     return @"reorder-action= names rows by key: give the <virtual> key=";
   if ([n isEqualToString: @"virtual"] && a[@"key"] && (!TRIsBindingPath(a[@"key"]) || [a[@"key"] hasPrefix: @"!"]))
@@ -1622,14 +1629,41 @@ NSString *TRDragProblem(TRMarkupElement *e)
   return nil;
 }
 
+NSString *TRFoldProblem(TRMarkupElement *e)
+{
+  NSDictionary *a = e.attributes;
+  NSString *p = a[@"bind-expanded"];
+  if (p == nil) return nil;
+  if ([p hasPrefix: @"!"] || !TRIsBindingPath(p))
+    return [NSString stringWithFormat: @"<%@ bind-expanded=\"%@\">: use a key path", e.name, p];
+  if ([e.name isEqualToString: @"row-list"] && a[@"foldable"] == nil && a[@"folded"] == nil)
+    return @"<row-list bind-expanded=>: it needs foldable=\"yes\"";
+  if (a[@"autosave"])
+    return [NSString stringWithFormat: @"<%@>: bind-expanded= or autosave=, not both: each keeps what's open", e.name];
+  return nil;
+}
+
 NSString *TROutlineProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
   TRMarkupElement *t = [e.children firstObject];
-  if ([e.children count] != 1 || ![t.name isEqualToString: @"template"] || [t.children count] != 1)
-    return @"<outline> holds one <template> with one child (the row)";
+  if ([t.name isEqualToString: @"table-column"])
+    {
+      for (TRMarkupElement *c in e.children)
+        {
+          if (![c.name isEqualToString: @"table-column"])
+            return [NSString stringWithFormat: @"<outline> holds <table-column>s or one <template>, not both: there's a <%@>", c.name];
+          if (c.attributes[@"sort-key"] && a[@"reorder-action"])
+            return @"<outline>: sort-key= or reorder-action=, not both: a sorted row has no place of its own";
+        }
+      if (a[@"autosave"] && [a[@"autosave"] length] == 0) return @"<outline autosave=>: give it a name";
+    }
+  else if ([e.children count] != 1 || ![t.name isEqualToString: @"template"] || [t.children count] != 1)
+    return @"<outline> holds one <template> with one child (the row), or <table-column>s";
   if ([a[@"key"] length] == 0)
     return @"<outline> needs key=, the property that names an item: what's open and selected goes by it";
+  if (a[@"selection-fallback"] && ![@[ @"none", @"parent" ] containsObject: a[@"selection-fallback"]])
+    return [NSString stringWithFormat: @"<outline selection-fallback=\"%@\">: none (the default) or parent", a[@"selection-fallback"]];
   NSString *p = a[@"bind-expanded"];
   if (p && ([p hasPrefix: @"!"] || !TRIsBindingPath(p)))
     return [NSString stringWithFormat: @"<outline bind-expanded=\"%@\">: use a key path", p];

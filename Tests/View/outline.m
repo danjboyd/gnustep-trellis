@@ -7,6 +7,7 @@
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TROutlineView.h"
+#import "TRTableView+Internal.h"
 #import "TRVirtualBox.h"
 #import "TRContextMenu.h"
 #import "TRRoles.h"
@@ -355,6 +356,130 @@ static void Packed(void)
   [TRRolePack registerPack: nil forTheme: [TRRolePack activeThemeName]];
 }
 
+/* <table-column>s: a header, the indent and the chevron in the first
+   column only, the others in line at every level. */
+static NSString *ColumnSpec(NSString *attrs)
+{
+  return [NSString stringWithFormat:
+    @"<column style=\"width: 400px; height: 300px\">"
+    @"<outline id=\"t\" no-outlet=\"yes\" items=\"folders\" key=\"path\" bind-expanded=\"open\" action=\"show:\" %@>"
+    @"<table-column id=\"name\" title=\"Name\"><template><label id=\"n\" bind=\"name\"/></template></table-column>"
+    @"<table-column id=\"path\" title=\"Path\" width=\"90\" align=\"end\" bind=\"path\"/>"
+    @"</outline></column>", attrs];
+}
+
+static NSRect CellRect(TROutlineView *t, NSInteger row, NSUInteger col)
+{
+  NSView *c = [[t.bodyView viewForItemAtIndex: row] subviews][col];
+  return [c convertRect: [c bounds] toView: t];
+}
+
+static void Columns(void)
+{
+  Owner *o = [Owner new];
+  o.folders = Tree();
+  TROutlineView *t = Load(o, ColumnSpec(@"autosave=\"calls\""));
+  Expect("columns: a header with both", ![t.headerView isHidden] && NSHeight([t.headerView frame]) > 0 && [[t.headerView subviews] count] == 2);
+  Expect("...closed at first", [Rows(t) isEqual: @"a b c"]);
+  o.open = [NSSet setWithObjects: @"a", @"a/1", nil]; Turn();
+  Expect("...opened", [Rows(t) isEqual: @"a a/1 a/1/x a/2 b c"]);
+  Expect("the first column is indented a level at a time",
+         fabs(LabelX(t, @"a/1") - LabelX(t, @"a") - 16) < 0.5 && fabs(LabelX(t, @"a/1/x") - LabelX(t, @"a") - 32) < 0.5);
+  BOOL line = YES;
+  NSView *h = [t.headerView subviews][1];
+  NSRect hr = [h convertRect: [h bounds] toView: t];
+  for (NSInteger i = 0; i < 6; i++)
+    line = line && fabs(NSMinX(CellRect(t, i, 1)) - NSMinX(hr)) < 0.5 && fabs(NSWidth(CellRect(t, i, 1)) - 90) < 0.5;
+  Expect("...the second is under its heading at every level", line);
+  NSTextField *second = (NSTextField *)((TRTableRowView *)[t.bodyView viewForItemAtIndex: 2])->cells[1];
+  Expect("...with its bind= as text", [[second stringValue] isEqual: @"a/1/x"]);
+  Expect("...and nothing to open in it", [[[[t.bodyView viewForItemAtIndex: 0] subviews][1] subviews] count] == 1);
+  [t setWidth: 120 ofColumn: @"path"]; Turn();
+  Expect("a column's new width is every row's", fabs(NSWidth(CellRect(t, 0, 1)) - 120) < 0.5 && fabs(NSWidth(CellRect(t, 2, 1)) - 120) < 0.5);
+  Expect("...the indent stays", fabs(LabelX(t, @"a/1/x") - LabelX(t, @"a") - 32) < 0.5);
+  t.selectedKey = @"a/1";
+  Press(t, NSLeftArrowFunctionKey);
+  Expect("the keyboard closes a row", [Rows(t) isEqual: @"a a/1 a/2 b c"] && ![o.open containsObject: @"a/1"]);
+  Press(t, NSRightArrowFunctionKey);
+  Expect("...and opens it", [Rows(t) isEqual: @"a a/1 a/1/x a/2 b c"]);
+  [gWindow close];
+  t = Load(o, ColumnSpec(@"autosave=\"calls\""));
+  Expect("autosave= keeps the width", [t widthOfColumn: @"path"] == 120);
+  [[NSUserDefaults standardUserDefaults] removeObjectForKey: @"TRTable calls"];
+  [gWindow close];
+
+  NSString *(^bad)(NSString *) = ^(NSString *in) {
+    return LoadError([NSString stringWithFormat: @"<column><outline items=\"folders\" key=\"path\">%@</outline></column>", in]);
+  };
+  NSString *col = @"<table-column title=\"A\" bind=\"name\"/>";
+  Expect("a column beside a <template> is an error",
+         [bad([col stringByAppendingString: @"<template><label bind=\"name\"/></template>"]) rangeOfString: @"not both"].location != NSNotFound);
+  Expect("...and a column with nothing to show", [bad(@"<table-column id=\"x\" title=\"A\"/>") rangeOfString: @"give it a <template>"].location != NSNotFound);
+}
+
+/* A header click sorts the items under each parent among themselves. */
+static NSString *SortSpec(NSString *attrs)
+{
+  return [NSString stringWithFormat:
+    @"<column style=\"width: 400px; height: 300px\">"
+    @"<outline id=\"t\" no-outlet=\"yes\" items=\"folders\" key=\"path\" bind-expanded=\"open\" selection-action=\"picked:\" %@>"
+    @"<table-column id=\"name\" title=\"Name\" sort-key=\"name\" bind=\"name\"/>"
+    @"<table-column id=\"size\" title=\"Size\" width=\"90\" sort-key=\"path\" sort-first=\"descending\" bind=\"path\"/>"
+    @"</outline></column>", attrs];
+}
+
+static void Sorting(void)
+{
+  Owner *o = [Owner new];
+  o.folders = @[ F(@"b", @[ F(@"b/2", nil), F(@"b/10", @[ F(@"b/10/z", nil), F(@"b/10/y", nil) ]) ]), F(@"a", nil), F(@"c", @[ F(@"c/1", nil) ]) ];
+  o.open = [NSSet setWithObjects: @"b", @"b/10", nil];
+  TROutlineView *t = Load(o, SortSpec(@""));
+  Expect("no sort=: the app's order", [Rows(t) isEqual: @"b b/2 b/10 b/10/z b/10/y a c"]);
+  t.selectedKey = @"b/2";
+  [t clickHeaderOfColumn: @"name"]; Turn();
+  Expect("a header sorts each item's children, which stay under it", [Rows(t) isEqual: @"a b b/2 b/10 b/10/y b/10/z c"]);
+  Expect("...their levels too", [t levelOfKey: @"b/10/y"] == 2 && [t levelOfKey: @"c"] == 0);
+  Expect("...the selection stays with its item", [t.selectedKey isEqual: @"b/2"] && t.selectedRow == 2);
+  [t clickHeaderOfColumn: @"name"]; Turn();
+  Expect("...again, reversed", [Rows(t) isEqual: @"c b b/10 b/10/z b/10/y b/2 a"]);
+  [t clickHeaderOfColumn: @"size"]; Turn();
+  Expect("sort-first=\"descending\" begins with the largest", !t.sortAscending && [Rows(t) isEqual: @"c b b/10 b/10/z b/10/y b/2 a"]);
+  [t clickHeaderOfColumn: @"size"]; Turn();
+  Expect("...then the smallest", t.sortAscending && [Rows(t) isEqual: @"a b b/2 b/10 b/10/y b/10/z c"]);
+  [t setKey: @"c" expanded: YES]; Turn();
+  [(Folder *)o.folders[2] setChildren: @[ F(@"c/3", nil), F(@"c/1", nil) ]]; Turn();
+  Expect("new children are sorted in", [Rows(t) isEqual: @"a b b/2 b/10 b/10/y b/10/z c c/1 c/3"]);
+  [gWindow close];
+
+  t = Load(o, SortSpec(@"sort=\"size\""));
+  Expect("sort= goes by sort-first=", !t.sortAscending);
+  [gWindow close];
+  t = Load(o, SortSpec(@"sort=\"size\" sort-direction=\"ascending\""));
+  Expect("...unless sort-direction= is there", t.sortAscending);
+  [gWindow close];
+  t = Load(o, SortSpec(@"sort=\"name\" sorts=\"app\""));
+  Expect("sorts=\"app\": the app's order", [Rows(t) hasPrefix: @"b b/2 b/10 b/10/z"]);
+  [gWindow close];
+
+  /* The selected item goes away. */
+  for (NSString *how in @[ @"", @"selection-fallback=\"parent\"" ])
+    {
+      o = [Owner new];
+      o.folders = Tree();
+      o.open = [NSSet setWithObjects: @"a", @"a/1", nil];
+      t = Load(o, SortSpec(how));
+      t.selectedKey = @"a/1/x";
+      [(Folder *)o.folders[0] setChildren: @[ F(@"a/2", nil) ]]; Turn();
+      if ([how length] == 0) Expect("the selected item gone: nothing is selected", t.selectedKey == nil);
+      else Expect("...or with selection-fallback= the nearest around it, unsent", [t.selectedKey isEqual: @"a"] && o.picks == 0);
+      [gWindow close];
+    }
+  Expect("sort-key= with reorder-action= is an error",
+         [LoadError(SortSpec(@"reorder-action=\"show:\"")) rangeOfString: @"not both"].location != NSNotFound);
+  Expect("...and a sort= no column has", [LoadError(SortSpec(@"sort=\"x\"")) rangeOfString: @"<outline sort"].location != NSNotFound);
+  Expect("...and another selection-fallback=", [LoadError(SortSpec(@"selection-fallback=\"next\"")) rangeOfString: @"parent"].location != NSNotFound);
+}
+
 /* It goes when its window does, with rows open and children watched. */
 static void Freed(void)
 {
@@ -386,6 +511,8 @@ int main(void)
       Big();
       Errors();
       Packed();
+      Columns();
+      Sorting();
       Freed();
       printf(gFail ? "OUTLINE FAIL (%d)\n" : "OUTLINE OK\n", gFail);
     }

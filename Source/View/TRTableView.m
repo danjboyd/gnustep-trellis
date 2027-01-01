@@ -205,6 +205,11 @@ static NSString *TRCellStyle(TRTableColumn *c)
   _body.defaultTemplate = kTRRowKind;
   _body.dataSource = self;
   [self addSubview: _body style: @"flex: 1; min-height: 0"];
+  /* In a page the table's frame is set without its own -layoutTrellis, so
+     the scroller's room is found now, at any size that has one. */
+  [_body setFrame: NSMakeRect(0, 0, 100, 100)];
+  [self tr_insetHeader];
+  [_body setFrame: NSZeroRect];
   [self tr_updateArrows];
 }
 
@@ -372,15 +377,16 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   return nil;
 }
 
-- (NSArray *)tr_arrange
+- (NSArray *)tr_arrange { return [self tr_sorted: _items]; }
+
+- (NSArray *)tr_sorted:(NSArray *)items
 {
   TRTableColumn *c = _sortColumn ? [self tr_column: _sortColumn] : nil;
-  if (c == nil || [c.sortKey length] == 0 || _sortsInApp) return _items;
+  if (c == nil || [c.sortKey length] == 0 || _sortsInApp || [items count] < 2) return items;
   /* Stable: equal values keep the app's order. */
-  NSMutableArray *idx = [NSMutableArray arrayWithCapacity: [_items count]];
-  for (NSUInteger i = 0; i < [_items count]; i++) [idx addObject: @(i)];
+  NSMutableArray *idx = [NSMutableArray arrayWithCapacity: [items count]];
+  for (NSUInteger i = 0; i < [items count]; i++) [idx addObject: @(i)];
   NSString *key = c.sortKey;
-  NSArray *items = _items;
   TRTableSort by = { items, key, _sortAscending };
   [idx sortUsingFunction: TRCompareRows context: &by];
   NSMutableArray *out = [NSMutableArray arrayWithCapacity: [idx count]];
@@ -436,7 +442,7 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   TRTableColumn *c = [self tr_column: ident];
   if ([c.sortKey length] == 0) return;
   if ([_sortColumn isEqualToString: ident]) _sortAscending = !_sortAscending;
-  else { _sortColumn = [ident copy]; _sortAscending = YES; }
+  else { _sortColumn = [ident copy]; _sortAscending = !c.sortsDescendingFirst; }
   [self tr_updateArrows];
   [self tr_rearrange];
   [self tr_autosave];
@@ -554,6 +560,18 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   [self clickRow: row count: [event clickCount] modifiers: [event modifierFlags]];
 }
 
+/* ---- reorder-action= (TRDrag.h) ---- */
+
+/* Where Option and an arrow move a row: past the one above or below. */
+- (TRDragPlace *)tr_dragStepForKey:(id)key by:(int)step
+{
+  NSInteger i = [self tr_rowOfKey: key], n = (NSInteger)[_arranged count];
+  if (i == NSNotFound || i + step < 0 || i + step >= n) return nil;
+  TRDragPlace *p = [TRDragPlace new];
+  p->before = [self tr_keyAtRow: step < 0 ? i - 1 : i + 2];
+  return p;
+}
+
 /* ---- Keyboard: the table is one Tab stop; the selection moves in it. ---- */
 
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -584,6 +602,12 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 
 - (void)keyDown:(NSEvent *)event
 {
+  id moving = gTRDrags ? [self focusedKey] ?: [self selectedKey] : nil;
+  if (moving != nil && TRDragMoveKey(self, moving, event))
+    {
+      [self tr_goToRow: [self tr_rowOfKey: moving]];   /* it stays in sight where it went */
+      return;
+    }
   if (![_rows takesKey: event]) [super keyDown: event];
 }
 
@@ -726,18 +750,21 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
    body shows a vertical scroller (it takes width from the rows only, on
    the right or, in GNUstep's default theme, on the left). */
 
+- (BOOL)tr_insetHeader
+{
+  NSRect clip = [[_body contentView] frame];
+  CGFloat left = MAX(0, NSMinX(clip)), right = MAX(0, NSWidth([_body frame]) - NSMaxX(clip));
+  if (fabs(left - _scrollerInset) <= 0.5 && fabs(right - _scrollerInsetRight) <= 0.5) return NO;
+  _scrollerInset = left;
+  _scrollerInsetRight = right;
+  [_header setStyleDeclarations: [kTRRowStyle stringByAppendingFormat: @"; padding-left: %gpx; padding-right: %gpx",
+                                                                      10 + left, 10 + right]];
+  return YES;
+}
+
 - (void)layoutTrellis
 {
   [super layoutTrellis];
-  NSRect clip = [[_body contentView] frame];
-  CGFloat left = MAX(0, NSMinX(clip)), right = MAX(0, NSWidth([_body frame]) - NSMaxX(clip));
-  if (fabs(left - _scrollerInset) > 0.5 || fabs(right - _scrollerInsetRight) > 0.5)
-    {
-      _scrollerInset = left;
-      _scrollerInsetRight = right;
-      [_header setStyleDeclarations: [kTRRowStyle stringByAppendingFormat: @"; padding-left: %gpx; padding-right: %gpx",
-                                                                          10 + left, 10 + right]];
-      [super layoutTrellis];
-    }
+  if ([self tr_insetHeader]) [super layoutTrellis];
 }
 @end

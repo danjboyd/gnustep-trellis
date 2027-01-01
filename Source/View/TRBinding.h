@@ -93,8 +93,15 @@ void TRBindingFlush(void);
 void TRRegionUpdateBegin(void);
 void TRRegionUpdateEnd(void);
 @interface TRVirtualBox (TRSpareViews)
+- (BOOL)tr_canBuild;   /* a size, and a window if it waits for one */
 - (void)tr_dropSpareViews;
+- (void)tr_remeasureRowOf:(NSView *)view;
 @end
+/* bind-expanded= on a <disclosure> or a foldable <row-list> (TRLoader.m):
+   open as the model says (nil: as the markup does), and where the user's
+   change is written. */
+void TRFoldBind(NSView *view, id context, NSString *path);
+void TRFoldModelChanged(NSView *view);
 /* Around moving a live view to another tree (replaceBox's keep="yes"):
    the bind-enabled= containers it leaves give its controls back, those it
    joins take them. */

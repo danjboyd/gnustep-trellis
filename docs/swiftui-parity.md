@@ -73,6 +73,7 @@ later. 0.15 and later aren't released yet.
 | `LazyHStack` | `<virtual axis="horizontal">` | `<virtual axis="horizontal" items="threads" estimated-size="120" style="height: 60px"><template id="t"><row><label bind="subject"/></row></template></virtual>` | 0.21 |
 | `Table`, `sortOrder`, `selection` | `<table>`; `selection="multiple"` too | `<table items="projects" key="id" sort="name" selection="multiple" action="open:"><table-column id="name" title="Project" width="flex" sort-key="name" bind="name"/></table>` | 0.13 |
 | `OutlineGroup`, `List(children:)` | `<outline>` | `<outline items="folders" children="children" key="path" bind-expanded="open" action="show:"><template id="f"><row><label bind="name"/></row></template></outline>` | 0.19 |
+| `Table` with `DisclosureTableRow` | `<outline>` with `<table-column>`s | `<outline items="calls" children="callees" key="path" sort="self"><table-column title="Function" sort-key="name" bind="name"/><table-column id="self" title="Self" width="80" align="end" sort-key="selfTime" sort-first="descending" bind="selfTime"/></outline>` | 0.23 |
 | `Section`, `pinnedViews: .sectionHeaders` | `position: sticky; top: 0` on a `<template>`'s root | `<virtual><template id="message"><row><label id="subject"/></row></template><template id="day"><row style="position: sticky; top: 0; background-color: Canvas"><label id="date"/></row></template></virtual>` | 0.19 |
 | `NavigationStack(path:)`, `navigationDestination`, `navigationTitle` | `<nav-stack>` with a `<nav-page>` for each kind; the path is the model's array | `<nav-stack bind-path="path" page="kind"><nav-page name="home" title="Projects"><label>All of them</label></nav-page><nav-page name="project" bind-title="name"><label bind="summary"/></nav-page></nav-stack>` | 0.19 |
 | `Section` | `heading=` on `<row-list>` or `<group>`; in a `<virtual>`, a template for the header | `<group heading="Setup" description="For everyone"><entry-row label="Name"><field placeholder="Name"/></entry-row></group>` | 0.13 |
@@ -81,7 +82,7 @@ later. 0.15 and later aren't released yet.
 | `.onAppear` on a list's last row, `.onScrollVisibilityChange` | `visible-action=`, sooner with `visible-margin=` | `<scroll><column><label visible-action="loadMore:" visible-margin="400px">Loading more</label></column></scroll>` | 0.22 |
 | `.scrollPosition($position)` to come back to it | `bind-scroll=` | `<scroll bind-scroll="place"><label>Text</label></scroll>` | 0.22 |
 | `ScrollViewReader`, `.scrollPosition(id:)` | `-scrollToIdentifier:position:`, `-currentIdentifierAmong:`; in a `<virtual>`, `-scrollToItemAtIndex:position:` | In code | 0.17 |
-| `.defaultScrollAnchor(.bottom)` | `follow="end"` | `<scroll follow="end"><label>Hello</label></scroll>` | 0.14 |
+| `.defaultScrollAnchor(.bottom)` | `follow="end"` (`<virtual>` since 0.23) | `<scroll follow="end"><label>Hello</label></scroll>` | 0.14 |
 | `ContentUnavailableView` | `<empty-state>` | `<empty-state icon="search" title="No results" text="Try another word"/>` | 0.13 |
 
 ## Controls
@@ -101,7 +102,7 @@ later. 0.15 and later aren't released yet.
 | `.help` | `tooltip=`, `bind-tooltip=` | `<button action="send:" tooltip="Send it now">Send</button>` | 0.18 |
 | `.contextMenu` | `menu="ID"`, naming a `<menu>`. From code, since 0.22: `+[TRContextMenu openMenu:fromView:]` or `+openMenu:atPoint:inView:` | `<column><menu id="rowMenu"><item action="remove:">Remove</item></menu><row menu="rowMenu" arg="a"><label>One</label></row></column>` | 0.18 |
 | `.draggable`, `.dropDestination` | `draggable=` names a kind; `drop-action=` takes it. In one window | `<row><row draggable="card" arg="c1"><label>One</label></row><column drop-action="dropped:" drop-types="card" arg="bin"><label>Bin</label></column></row>` | 0.20 |
-| `.onMove` | `reorder-action=`, on `<virtual>` and `<outline>` too; Option and an arrow from the keyboard | `<each items="cards" key="id" reorder-action="moved:"><row><label bind="title"/></row></each>` | 0.20 |
+| `.onMove` | `reorder-action=`, on `<virtual>`, `<outline>` and (0.23) `<table>` too; Option and an arrow from the keyboard | `<each items="cards" key="id" reorder-action="moved:"><row><label bind="title"/></row></each>` | 0.20 |
 | `DragGesture` | `drag-action=`: began, changed, ended, cancelled | `<button drag-action="dragged:" arg="a1">Agent</button>` | 0.20 |
 | `Stepper` | `<stepper>`, beside what shows the number | `<row style="align-items: center"><label bind="count"/><stepper min="0" max="10" bind-value="count" a11y-label="Count"/></row>` | 0.20 |
 | `AsyncImage` | `<image src="https://...">` or `bind-src=`, with `placeholder=`, `:state(loading)`, `:state(failed)`; the app allows https with `loadsRemoteImages` | `<column><image bind-src="photo" a11y-label="Photo" placeholder="none.png" style="width: 40px; height: 40px"/></column>` | 0.20 |
@@ -122,7 +123,7 @@ later. 0.15 and later aren't released yet.
 | Token fields | `<tokens>` | `<tokens bind-value="draft.to" placeholder="To"/>` | 0.13 |
 | `Slider`, `ProgressView` | `<slider>`, `<progress>`; `spinner="yes"` | `<progress max="100" bind="job.percent" a11y-label="Progress"/>` | |
 | `Form`, `LabeledContent` | `<page>`, `<group>`, `<entry-row>`, with help and errors | `<group heading="Account"><entry-row label="Email" help="We never share it"><field bind-value="email"/></entry-row></group>` | 0.13 |
-| `GroupBox`, `DisclosureGroup` | `<card>`, `<disclosure>` | `<disclosure title="Advanced"><checkbox title="Verbose"/></disclosure>` | 0.13 |
+| `GroupBox`, `DisclosureGroup` | `<card>`, `<disclosure>`; `isExpanded:` is `bind-expanded=` (0.23) | `<disclosure title="Advanced"><checkbox title="Verbose"/></disclosure>` | 0.13 |
 | `.badge` | `<badge>`, `<tag>`, `badge=` on a `<nav-item>` | `<row><label>Inbox</label><badge count="3"/><tag kind="warning">Late</tag></row>` | 0.13 |
 
 ## Windows and presentation

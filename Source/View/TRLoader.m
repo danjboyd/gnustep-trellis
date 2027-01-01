@@ -4159,11 +4159,13 @@ static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
   __weak NSButton *toggle;
   __weak NSView *body;
   __weak id owner;
-  NSString *prop, *autosave;
-  BOOL openWhenYes;
+  NSString *prop, *autosave, *path;   /* path: bind-expanded= */
+  __weak id context;
+  BOOL openWhenYes, openAtFirst;
   SEL action;
 }
 - (void)toggle:(id)sender;
+- (void)show;
 @end
 
 /* A state change the user makes (a disclosure opening) takes --tr-motion,
@@ -4173,7 +4175,31 @@ static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
 - (void)tr_animateNextLayoutFor:(NSTimeInterval)seconds;
 @end
 
+/* The list a fold's row is in measures the row again. */
+static void TRFoldResized(NSView *fold)
+{
+  for (NSView *v = [fold superview]; v != nil; v = [v superview])
+    if ([v isKindOfClass: [TRVirtualBox class]]) { [(TRVirtualBox *)v tr_remeasureRowOf: fold]; return; }
+}
+
 @implementation TRFoldTarget
+/* As the model says; YES if that changed it. */
+- (BOOL)showModel
+{
+  TRBoxView *r = root;
+  if (r == nil) return NO;
+  id v = TRBindingValue(context, path);
+  BOOL open = v == nil || v == [NSNull null] ? openAtFirst : TRBindingTruthy(v);
+  if ((TRPropYes([r tr_roleValueForProp: prop]) == openWhenYes) == open) return NO;
+  TRApplyFold(r, toggle, body, prop, openWhenYes, open);
+  return YES;
+}
+
+- (void)show
+{
+  if ([self showModel]) TRFoldResized(root);
+}
+
 - (void)toggle:(id)sender
 {
   TRBoxView *r = root;
@@ -4186,6 +4212,8 @@ static NSMutableDictionary<NSString *, NSView *> *gTRParkedKept;
      expander); reduced motion makes it jump. */
   [r tr_animateNextLayoutFor: TRMotionTime(@"--tr-motion", 0.2)];
   TRApplyFold(r, toggle, body, prop, openWhenYes, !open);
+  if (path && TRBindingWrite(context, path, @(!open))) [self showModel];   /* what the setter made of it */
+  TRFoldResized(r);
   if (action) [NSApp sendAction: action to: owner from: r];
 }
 @end
@@ -4204,6 +4232,7 @@ static void TRInstallFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStr
   NSString *key = TRFoldDefaultsKey(t->autosave);
   if (key && [[NSUserDefaults standardUserDefaults] objectForKey: key])
     open = [[NSUserDefaults standardUserDefaults] boolForKey: key];
+  t->openAtFirst = open;
   if (toggle == nil && [name length])
     {
       /* The pack's template has no toggle (a row-list from before
@@ -4264,6 +4293,20 @@ static void TRInstallFold(TRBoxView *root, NSButton *toggle, NSView *body, NSStr
         }
     }
   TRApplyFold(root, toggle, body, prop, openWhenYes, open);
+}
+
+void TRFoldBind(NSView *view, id context, NSString *path)
+{
+  TRFoldTarget *t = objc_getAssociatedObject(view, &kTRFoldTargetKey);
+  if (t == nil) return;
+  t->context = context;
+  t->path = path;
+  [t showModel];   /* a row is measured after it's configured */
+}
+
+void TRFoldModelChanged(NSView *view)
+{
+  [(TRFoldTarget *)objc_getAssociatedObject(view, &kTRFoldTargetKey) show];
 }
 
 static void TRHideEmptyTemplateParts(NSView *v)
@@ -4898,6 +4941,127 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       return NO;
     }
   return YES;
+}
+
+/* sort=, sort-direction=, sorts= and autosave= of a <table> or an <outline>. */
++ (BOOL)tr_setUpSortOf:(TRTableView *)tv from:(TRMarkupElement *)e columns:(NSArray<TRTableColumn *> *)cols
+              document:(TRMarkupDocument *)doc error:(NSError **)error
+{
+  NSDictionary *a = e.attributes;
+  if (a[@"sorts"] && ![@[ @"trellis", @"app" ] containsObject: a[@"sorts"]])
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ sorts=\"%@\">: trellis (the default) or app", e.name, a[@"sorts"]);
+      return NO;
+    }
+  tv.sortsInApp = [a[@"sorts"] isEqualToString: @"app"];
+  if (a[@"sort-direction"] && ![@[ @"ascending", @"descending" ] containsObject: a[@"sort-direction"]])
+    {
+      if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ sort-direction=\"%@\">: ascending or descending", e.name, a[@"sort-direction"]);
+      return NO;
+    }
+  NSUInteger at = a[@"sort"] ? [[cols valueForKey: @"identifier"] indexOfObject: a[@"sort"]] : NSNotFound;
+  tv.sortAscending = a[@"sort-direction"] ? [a[@"sort-direction"] isEqualToString: @"ascending"]
+                                          : at == NSNotFound || !cols[at].sortsDescendingFirst;
+  if (a[@"sort"])
+    {
+      if (at == NSNotFound)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<%@ sort=\"%@\">: not one of its columns' ids", e.name, a[@"sort"]);
+          return NO;
+        }
+      tv.sortColumn = a[@"sort"];
+    }
+  if ([a[@"autosave"] length]) tv.autosaveName = a[@"autosave"];   /* after sort=: a kept sort wins */
+  return YES;
+}
+
+/* The <table-column>s of a <table> or an <outline>; nil with *error. */
++ (NSArray<TRTableColumn *> *)tr_columnsOf:(TRMarkupElement *)e document:(TRMarkupDocument *)doc error:(NSError **)error
+{
+  NSMutableArray *cols = [NSMutableArray array];
+  NSMutableSet *ids = [NSMutableSet set];
+  for (TRMarkupElement *c in e.children)
+    {
+      if (![c.name isEqualToString: @"table-column"])
+        {
+          if (error) *error = TRLoadError(doc, c, @"<%@> holds <table-column>s, not <%@>", e.name, c.name);
+          return nil;
+        }
+      NSDictionary *ca = c.attributes;
+      TRTableColumn *col = [TRTableColumn new];
+      col.identifier = ca[@"id"] ?: ca[@"sort-key"] ?: ca[@"bind"] ?: [NSString stringWithFormat: @"column%lu", (unsigned long)[cols count]];
+      if ([ids containsObject: col.identifier])
+        {
+          if (error) *error = TRLoadError(doc, c, @"<table-column id=\"%@\">: two columns with one id", col.identifier);
+          return nil;
+        }
+      [ids addObject: col.identifier];
+      col.title = ca[@"title"] ?: @"";
+      col.sortKey = ca[@"sort-key"];
+      col.bindKey = ca[@"bind"];
+      if (ca[@"sort-first"] && ![@[ @"ascending", @"descending" ] containsObject: ca[@"sort-first"]])
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column sort-first=\"%@\">: ascending or descending", ca[@"sort-first"]);
+          return nil;
+        }
+      col.sortsDescendingFirst = [ca[@"sort-first"] isEqualToString: @"descending"];
+      if (ca[@"icon"])
+        {
+          if (TRIconImage(ca[@"icon"], 14, NO) == nil)
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column icon=\"%@\">: not an icon Trellis has", ca[@"icon"]);
+              return nil;
+            }
+          if ([col.title length] == 0)
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column icon=>: give it a title= too (its tooltip and accessible name)");
+              return nil;
+            }
+          col.iconName = ca[@"icon"];
+        }
+      NSString *w = ca[@"width"];
+      if (w && ![w isEqualToString: @"flex"])
+        {
+          if (!([w doubleValue] > 0))
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column width=\"%@\">: points (110) or flex", w);
+              return nil;
+            }
+          col.width = [w doubleValue];
+        }
+      if (ca[@"min-width"]) col.minWidth = [ca[@"min-width"] doubleValue];
+      if (ca[@"align"])
+        {
+          if (![@[ @"start", @"center", @"end" ] containsObject: ca[@"align"]])
+            {
+              if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column align=\"%@\">: start, center or end", ca[@"align"]);
+              return nil;
+            }
+          col.align = ca[@"align"];
+        }
+      for (TRMarkupElement *t in c.children)
+        {
+          if (![t.name isEqualToString: @"template"] || [t.children count] != 1 || col.templateElement)
+            {
+              if (error) *error = TRLoadError(doc, t, @"<table-column> may hold one <template> with one child (the cell)");
+              return nil;
+            }
+          col.templateElement = t;
+          col.document = doc;
+        }
+      if (col.templateElement == nil && col.bindKey == nil && col.sortKey == nil)
+        {
+          if (error) *error = TRLoadError(doc, c, @"<table-column id=\"%@\">: give it a <template> cell, or bind= (a label showing that property)", col.identifier);
+          return nil;
+        }
+      [cols addObject: col];
+    }
+  if ([cols count] == 0)
+    {
+      if (error) *error = TRLoadError(doc, e, @"<%@> has no <table-column>s", e.name);
+      return nil;
+    }
+  return cols;
 }
 
 /* selection= and the actions of a <table> or an <outline>. */
@@ -5768,6 +5932,20 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       else if ([e.children count]) vb.defaultTemplate = ((TRMarkupElement *)e.children[0]).attributes[@"id"];
       if (a[@"estimated-size"]) vb.estimatedSize = [a[@"estimated-size"] doubleValue];
       if (a[@"overscan"]) vb.overscan = [a[@"overscan"] doubleValue];
+      if (TRYes(a[@"wait-for-window"])) vb.waitsForWindow = YES;
+      NSString *follow = a[@"follow"], *place = a[@"keep-place"];
+      if (follow && ![follow isEqualToString: @"end"] && ![follow isEqualToString: @"none"])
+        {
+          if (error) *error = TRLoadError(doc, e, @"<virtual follow=\"%@\">: use end or none", follow);
+          return nil;
+        }
+      if (place && ![place isEqualToString: @"always"] && ![place isEqualToString: @"scrolled"])
+        {
+          if (error) *error = TRLoadError(doc, e, @"<virtual keep-place=\"%@\">: use always or scrolled", place);
+          return nil;
+        }
+      vb.keepsPlaceAtTop = [place isEqualToString: @"always"];
+      vb.followsEnd = [follow isEqualToString: @"end"];
       NSMutableArray *base = [NSMutableArray array];
       for (TRMatchedDeclarations *m in [doc declarationsForElement: e])
         if (m.condition == nil) [base addObject: m.declarations];
@@ -5782,125 +5960,39 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
   else if ([n isEqualToString: @"table"])
     {
       /* <table> (TRTableView.h): <table-column>s, one row per item. */
-      NSMutableArray *cols = [NSMutableArray array];
-      NSMutableSet *ids = [NSMutableSet set];
-      for (TRMarkupElement *c in e.children)
-        {
-          if (![c.name isEqualToString: @"table-column"])
-            {
-              if (error) *error = TRLoadError(doc, c, @"<table> holds <table-column>s, not <%@>", c.name);
-              return nil;
-            }
-          NSDictionary *ca = c.attributes;
-          TRTableColumn *col = [TRTableColumn new];
-          col.identifier = ca[@"id"] ?: ca[@"sort-key"] ?: ca[@"bind"] ?: [NSString stringWithFormat: @"column%lu", (unsigned long)[cols count]];
-          if ([ids containsObject: col.identifier])
-            {
-              if (error) *error = TRLoadError(doc, c, @"<table-column id=\"%@\">: two columns with one id", col.identifier);
-              return nil;
-            }
-          [ids addObject: col.identifier];
-          col.title = ca[@"title"] ?: @"";
-          col.sortKey = ca[@"sort-key"];
-          col.bindKey = ca[@"bind"];
-          if (ca[@"icon"])
-            {
-              if (TRIconImage(ca[@"icon"], 14, NO) == nil)
-                {
-                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column icon=\"%@\">: not an icon Trellis has", ca[@"icon"]);
-                  return nil;
-                }
-              if ([col.title length] == 0)
-                {
-                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column icon=>: give it a title= too (its tooltip and accessible name)");
-                  return nil;
-                }
-              col.iconName = ca[@"icon"];
-            }
-          NSString *w = ca[@"width"];
-          if (w && ![w isEqualToString: @"flex"])
-            {
-              if (!([w doubleValue] > 0))
-                {
-                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column width=\"%@\">: points (110) or flex", w);
-                  return nil;
-                }
-              col.width = [w doubleValue];
-            }
-          if (ca[@"min-width"]) col.minWidth = [ca[@"min-width"] doubleValue];
-          if (ca[@"align"])
-            {
-              if (![@[ @"start", @"center", @"end" ] containsObject: ca[@"align"]])
-                {
-                  if (error) *error = TRLoadErrorOfKind(doc, c, @"prop", @"<table-column align=\"%@\">: start, center or end", ca[@"align"]);
-                  return nil;
-                }
-              col.align = ca[@"align"];
-            }
-          for (TRMarkupElement *t in c.children)
-            {
-              if (![t.name isEqualToString: @"template"] || [t.children count] != 1 || col.templateElement)
-                {
-                  if (error) *error = TRLoadError(doc, t, @"<table-column> may hold one <template> with one child (the cell)");
-                  return nil;
-                }
-              col.templateElement = t;
-              col.document = doc;
-            }
-          if (col.templateElement == nil && col.bindKey == nil && col.sortKey == nil)
-            {
-              if (error) *error = TRLoadError(doc, c, @"<table-column id=\"%@\">: give it a <template> cell, or bind= (a label showing that property)", col.identifier);
-              return nil;
-            }
-          [cols addObject: col];
-        }
-      if ([cols count] == 0)
-        {
-          if (error) *error = TRLoadError(doc, e, @"<table> has no <table-column>s");
-          return nil;
-        }
+      NSArray<TRTableColumn *> *cols = [self tr_columnsOf: e document: doc error: error];
+      if (cols == nil) return nil;
       TRTableView *tv = [TRTableView tableWithColumns: cols];
       tv.registry = gTRLoadOptions.registry;
       tv.keyPath = a[@"key"];
-      if (a[@"sorts"] && ![@[ @"trellis", @"app" ] containsObject: a[@"sorts"]])
-        {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sorts=\"%@\">: trellis (the default) or app", a[@"sorts"]);
-          return nil;
-        }
-      tv.sortsInApp = [a[@"sorts"] isEqualToString: @"app"];
-      if (a[@"sort-direction"] && ![@[ @"ascending", @"descending" ] containsObject: a[@"sort-direction"]])
-        {
-          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sort-direction=\"%@\">: ascending or descending", a[@"sort-direction"]);
-          return nil;
-        }
-      tv.sortAscending = ![a[@"sort-direction"] isEqualToString: @"descending"];
-      if (a[@"sort"])
-        {
-          if (![ids containsObject: a[@"sort"]])
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"<table sort=\"%@\">: not one of its columns' ids", a[@"sort"]);
-              return nil;
-            }
-          tv.sortColumn = a[@"sort"];
-        }
-      if ([a[@"autosave"] length]) tv.autosaveName = a[@"autosave"];   /* after sort=: a kept sort wins */
+      if (![self tr_setUpSortOf: tv from: e columns: cols document: doc error: error]) return nil;
       if (![self tr_setUpRowsOf: tv from: e owner: owner document: doc error: error]) return nil;
       v = tv;
     }
   else if ([n isEqualToString: @"outline"])
     {
-      /* <outline> (TROutlineView.h): one <template>, one row per open item. */
+      /* <outline> (TROutlineView.h): one <template>, or <table-column>s; one
+         row per open item. */
       NSString *why = TROutlineProblem(e);
       if (why)
         {
           if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
           return nil;
         }
-      TROutlineView *ov = [TROutlineView outlineWithTemplate: e.children[0] ofDocument: doc];
+      TROutlineView *ov;
+      if ([[e.children[0] name] isEqualToString: @"table-column"])
+        {
+          NSArray<TRTableColumn *> *cols = [self tr_columnsOf: e document: doc error: error];
+          if (cols == nil) return nil;
+          ov = [TROutlineView tableWithColumns: cols];
+          if (![self tr_setUpSortOf: ov from: e columns: cols document: doc error: error]) return nil;
+        }
+      else ov = [TROutlineView outlineWithTemplate: e.children[0] ofDocument: doc];
       ov.registry = gTRLoadOptions.registry;
       ov.keyPath = a[@"key"];
       if (a[@"children"]) ov.childrenKeyPath = a[@"children"];
       ov.expandableKeyPath = a[@"expandable"];
+      ov.selectsParentOfRemoved = [a[@"selection-fallback"] isEqualToString: @"parent"];
       if (![self tr_setUpRowsOf: ov from: e owner: owner document: doc error: error]) return nil;
       v = ov;
     }
@@ -7613,6 +7705,18 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"bind-tooltip=: use a key path");
       return nil;
     }
+  NSString *foldPath = [n isEqualToString: @"disclosure"] || [n isEqualToString: @"row-list"] ? a[@"bind-expanded"] : nil;
+  if (foldPath)
+    {
+      NSString *why = TRFoldProblem(e);
+      if (why == nil && gTRLoadOptions.dataContext != nil && TRBindingPathIsFixed(gTRLoadOptions.dataContext, foldPath))
+        why = [NSString stringWithFormat: @"bind-expanded=: \"%@\" is one of the component's props, which nothing can write", foldPath];
+      if (why)
+        {
+          if (error) *error = TRLoadErrorOfKind(doc, e, @"prop", @"%@", why);
+          return nil;
+        }
+    }
   if (a[@"bind-focus"])
     {
       NSString *why = TRBindFocusProblem(e);
@@ -7640,7 +7744,7 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
       if (valueView != v)
         TRBindingRecord(valueView, [@{ @"bind-value": a[@"bind-value"] } mutableCopy]);
     }
-  if (a[@"bind"] || [v isKindOfClass: [TRAsyncImageView class]] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-scroll"] || a[@"bind-hidden"] || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
+  if (a[@"bind"] || [v isKindOfClass: [TRAsyncImageView class]] || valueView == v || classList || stateList || varList || a[@"bind-enabled"] || a[@"bind-tooltip"] || a[@"bind-focus"] || a[@"bind-scroll"] || a[@"bind-hidden"] || foldPath || ([n isEqualToString: @"entry-row"] && a[@"bind-invalid"])
       || (([n isEqualToString: @"virtual"] || [n isEqualToString: @"popover"] || [n isEqualToString: @"table"] || [n isEqualToString: @"outline"]) && a[@"items"])
       || [n isEqualToString: @"nav-stack"])
     {

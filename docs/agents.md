@@ -314,11 +314,12 @@ the user's settings. trellis-render refuses to run without it.
     picture of it follows the pointer, and lists scroll at their edges. A
     `drop-action=` hears of a drop: `key` is what was dragged, `dropKey`
     what it was dropped on. Without `drop-types=` it takes every kind.
-  - **`reorder-action=`** (an `<each>`, `<virtual>` or `<outline>` with
-    `key=`) lets a person move its rows. It's sent once, at the end, and
+  - **`reorder-action=`** (an `<each>`, `<virtual>`, `<outline>` or, since
+    0.23, `<table>` with `key=`) lets a person move its rows. It's sent once, at the end, and
     not for a row put back where it was. **Trellis moves nothing: change
     your array.** In an `<outline>`, `parentKey` is the row it goes in, nil
-    at the top level. The rows need a box at their root.
+    at the top level. The rows need a box at their root (a `<table>` has
+    its own). A `<table>` that sorts can't have it: that's a load error.
   - **`key`** is the element's `arg=`, else its `data-key=`, else its row's
     key. `reorder-action=` always has the row's key.
   - A drag starts 4 points from the press. Less is a click, and a drag
@@ -331,7 +332,8 @@ the user's settings. trellis-render refuses to run without it.
     Option (Alt) with an arrow moves the one that has it. Give them a
     `:focus` style. Drops have no keys: offer the same thing in a menu too.
   - Not here: drags to or from another window or app, several rows at
-    once, a `<table>`'s rows (it sorts them).
+    once (in a `<table selection="multiple">` the one pressed, or the one
+    with the keyboard, moves).
 - **Flat buttons:** `<button bordered="no">` draws the title only (chips
   on a coloured bar); `color:` colours a button's title. Setting the
   title later in code drops the colour: set `attributedTitle` instead.
@@ -1038,7 +1040,8 @@ it a row. Lint reports this as `stretched`.
   - A table of contents: `[scroll currentIdentifierAmong: ids]` in the
     action, and `-scrollToIdentifier:position:` for a click on an entry. In a
     `<virtual>`, use `visibleRange` and `-scrollToItemAtIndex:position:`.
-  - A chat that stays at its end: `follow="end"`, not an action.
+  - A chat that stays at its end: `follow="end"` (`<scroll>`; `<virtual>`
+    since 0.23), not an action.
   - An action that scrolls again each time is stopped after 4, as above.
 - **When something comes into sight: `visible-action=`** (since 0.22), on any
   element in a `<scroll>`, `<virtual>`, `<table>` or `<outline>`. For loading
@@ -1100,7 +1103,8 @@ it a row. Lint reports this as `stretched`.
     item), or `bind=` alone for a label. `width=` is points or `flex`
     (sharing the rest; `min-width=` a floor); `align=` start, center, end.
   - A click on a column with `sort-key=` sorts by it, again reverses;
-    `sort-action=` tells the app. `sorts="app"`: the app orders `items=`
+    `sort-first="descending"` (since 0.23) begins with the largest, for
+    times and sizes. `sort-action=` tells the app. `sorts="app"`: the app orders `items=`
     (a paged list); the header still shows the sort.
   - `key=` names an item: the selection, focus and scroll stay with it
     through a sort or a refresh. A click selects; Up/Down/Home/End move;
@@ -1108,6 +1112,8 @@ it a row. Lint reports this as `stretched`.
     row's key as `[sender tr_actionArgument]`. `selection="none"` for a
     read-only table. `selection="multiple"`: Ctrl+click, Shift+click,
     Shift+arrow keys and Ctrl+A, as in a file manager.
+  - `reorder-action="moved:"` (since 0.23) on a table that doesn't sort
+    lets a person move its rows ("Dragging", above).
 
 - **Pages that open over one another: `<nav-stack>`** (since 0.19). The
   model has the path, an array of what's open over the first page:
@@ -1191,7 +1197,34 @@ it a row. Lint reports this as `stretched`.
   - A pack sets the indent and the chevron's box:
     `<kind element="outline" name="default">-tr-indent: 20</kind>`,
     `<kind element="outline" name="disclosure">width: 20px</kind>`.
-  - It has no columns, dragging or editing.
+  - **Columns** (since 0.23): `<table-column>`s in place of the
+    `<template>`, as in a `<table>`. The first has the indent and the
+    chevron; the others stay in line. For a profiler's call tree:
+
+    ```xml
+    <outline items="calls" children="callees" key="path" autosave="calls">
+      <table-column title="Function" bind="name"/>
+      <table-column title="Self" width="80" align="end" bind="selfTime"/>
+    </outline>
+    ```
+
+    `autosave=` keeps the widths. The first column always starts at its
+    leading edge, so `align=` moves only its heading.
+  - **Sorting** (since 0.23) is `<table>`'s: `sort-key=` on a column,
+    `sort=`, `sort-direction=`, `sorts="app"`, `sort-action=`. The items
+    under each parent are sorted among themselves. With
+    `reorder-action=` it's a load error: a sorted row has no place of its
+    own to be dragged to. Drop one of the two.
+  - `selection-fallback="parent"` (since 0.23): when the selected item goes
+    away, the nearest one it was in that's still there is selected.
+    Without it nothing is. Like any change from code it doesn't send
+    `selection-action=`; `selectedKey` can be observed.
+  - **A key is for the whole tree, not for one parent.** A function called
+    from two places is two rows, so its name can't be the key: the second
+    would be left out. Give each call its path: `main/draw/blur` and
+    `main/save/blur`. Keep it the same when the tree is built again, or
+    what's open and selected is lost.
+  - It has no editing.
 
 - **State from the model: `bind-class=`, `bind-state=`, `bind-enabled=`**
   (since 0.15; any element). Load with `TRLoadOptions.dataContext` and
@@ -1433,6 +1466,33 @@ it a row. Lint reports this as `stretched`.
   - Keyboard and accessibility come built in: Tab walks the items in
     order and scrolls past the edge; the box is a list or grid with the
     full count.
+  - Rows are made once the list has a size (since 0.23), so an app's
+    configure isn't called at load. `wait-for-window="yes"` waits for its
+    first window too: for rows that need one, or that cost a lot. You can
+    scroll to an item before that; it's there when the rows are.
+  - **A chat: `follow="end" keep-place="always"`** (since 0.23).
+    `follow="end"` opens at the last row and stays there as rows come, the
+    last one grows (tell the list with `-reloadItemsAtIndexes:`) or the
+    list is resized. A scroll that ends more than **24 points** from the
+    end stops it, and one that comes back starts it again; `<scroll
+    follow="end">` uses the same 24, and there's no setting. For a "jump
+    to latest" button: `atEnd`, `-scrollToEnd`, and
+    `TRScrollBoxFollowingDidChangeNotification` with the list as its
+    object.
+  - `keep-place="always"` is for older messages that load at the top: the
+    row being read stays where it is, by its key, also at the very top.
+    Without it (or with `scrolled`) a list at the very top shows the new
+    rows, which suits a log with the newest first.
+  - **Folds in rows: `bind-expanded="open"`** on a `<disclosure>` or a
+    `<row-list foldable="yes">` (since 0.23) keeps what's open in the
+    row's item (a settable property), so it's the item's and not the
+    view's. Without it a recycled row shows the fold as another item left
+    it. A click measures the row again by itself. A change made in
+    code to an item on show needs `-reloadItemsAtIndexes:`, as for its
+    other values. Outside a list the path is the document's data
+    context's, and followed both ways. Not with `autosave=`.
+  - The row with the keyboard, and one under a held mouse button, stay
+    alive and in place while they're scrolled away.
   - **Sideways: `axis="horizontal"`** (since 0.21), a list that runs from
     left to right:
 

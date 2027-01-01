@@ -53,7 +53,11 @@ static id TRItemValue(id item, NSString *path)
   c.identifier = @"item";
   c.templateElement = element;
   c.document = document;
-  return [self tableWithColumns: @[ c ]];
+  TROutlineView *o = [self tableWithColumns: @[ c ]];
+  [o setHidden: YES forSubview: o.headerView];
+  if ([document tr_isSticky: element.children[0]])
+    [o.bodyView tr_setSticky: YES forKind: o.bodyView.defaultTemplate];
+  return o;
 }
 
 - (void)tr_setUpWithColumns:(NSArray<TRTableColumn *> *)columns
@@ -65,11 +69,7 @@ static id TRItemValue(id item, NSString *path)
   NSString *indent = TRKindDirective(@"outline", @"default", @"indent");
   _indent = [indent length] ? [indent doubleValue] : 16;
   [super tr_setUpWithColumns: columns];
-  [self setHidden: YES forSubview: self.headerView];
   [self.bodyView tr_setCollectionRole: @"outline"];
-  TRTableColumn *c = columns[0];
-  if ([c.document tr_isSticky: c.templateElement.children[0]])
-    [self.bodyView tr_setSticky: YES forKind: self.bodyView.defaultTemplate];
 }
 
 /* ---- Rows ---- */
@@ -96,7 +96,7 @@ static id TRItemValue(id item, NSString *path)
   void (^push)(NSArray *, NSInteger) = ^(NSArray *items, NSInteger level) {
     for (id item in [items reverseObjectEnumerator]) [stack addObject: @[ item, @(level) ]];
   };
-  push(self.items, 0);
+  push([self tr_sorted: self.items], 0);
   __weak TROutlineView *weakSelf = self;
   while ([stack count])
     {
@@ -119,11 +119,26 @@ static id TRItemValue(id item, NSString *path)
       id w = [_watched objectForKey: who]
         ?: TRBindingWatch(self, item, _childrenKeyPath, ^(NSView *v) { (void)v; [weakSelf tr_childrenChanged]; });
       if (w) [watched setObject: w forKey: who];
-      push([self tr_childrenOf: item], level + 1);
+      push([self tr_sorted: [self tr_childrenOf: item]], level + 1);
     }
   _watched = watched;
   _levels = levels;
   return rows;
+}
+
+- (void)tr_rearrange
+{
+  NSMutableArray *around = nil;   /* what the selected row is in, nearest first */
+  NSInteger at = _selectsParentOfRemoved ? self.selectedRow : NSNotFound;
+  if (at != NSNotFound)
+    {
+      around = [NSMutableArray array];
+      for (NSInteger j = [self tr_parentOfRow: at]; j != NSNotFound; j = [self tr_parentOfRow: j]) [around addObject: [self tr_keyAtRow: j]];
+    }
+  [super tr_rearrange];
+  if (around == nil || self.selectedKey != nil) return;
+  for (id key in around)
+    if ([self tr_rowOfKey: key] != NSNotFound) { self.selectedKey = key; return; }
 }
 
 - (void)tr_childrenChanged
@@ -366,7 +381,6 @@ static id TRItemValue(id item, NSString *path)
 
 - (void)keyDown:(NSEvent *)event
 {
-  if (gTRDrags && TRDragMoveKey(self, self.focusedKey ?: self.selectedKey, event)) return;
   NSString *cs = [event charactersIgnoringModifiers];
   unichar c = [cs length] ? [cs characterAtIndex: 0] : 0;
   NSEventModifierFlags m = [event modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagControl

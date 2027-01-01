@@ -1042,7 +1042,7 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
   NSSound *sound = [c sound];
   if (sound) [sound play];
   [c setNextState];
-  NSView *keep = view;   /* held while the run loop runs */
+  NSView *keep = view;   /* held until the action is sent */
   if (keep != nil && [keep canDraw])
     {
       [keep lockFocus];
@@ -1050,7 +1050,10 @@ static void TRButtonCellPerformClick(id self, SEL _cmd, NSRect frame, NSView *vi
       [keep unlockFocus];
       TRFocusRingRedrawOver(keep);
       [[keep window] flushWindow];
-      [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.1]];
+      /* The pressed look shows for 0.1 s without running the run loop: a
+         timer or a reply could change the page between the key and what
+         it does (aimanager: a question answered under its Return). */
+      [NSThread sleepForTimeInterval: 0.1];
       if ([keep window] != nil && [keep canDraw])
         {
           [keep lockFocus];

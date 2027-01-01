@@ -29,6 +29,9 @@ NSFont *_Nullable TRFontForFamily(NSString *list, CGFloat size, BOOL bold, NSInt
    when one is missing; and the time a motion token says, in seconds
    (`fallback` when it isn't a time). Reduced motion is the caller's. */
 NSString *_Nullable TRValueWithThemeTokens(NSString *value);
+/* Whether a theme's --tr-link-decoration underlines links; `own` when it
+   doesn't say (unset, or a word it can't be). */
+BOOL TRLinksUnderlined(BOOL own);
 NSTimeInterval TRMotionTime(NSString *token, NSTimeInterval fallback);
 
 @interface TRBoxView (TRTransitions)

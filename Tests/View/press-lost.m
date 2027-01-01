@@ -22,11 +22,13 @@ static void Expect(const char *what, BOOL ok)
 {
 @public
   int n;
+  BOOL fired, firedBefore;
 }
 - (void)press:(id)sender;
 @end
 @implementation Counter
-- (void)press:(id)sender { n++; }
+- (void)press:(id)sender { n++; firedBefore = fired; }
+- (void)fire { fired = YES; }
 @end
 
 int main(void)
@@ -67,6 +69,8 @@ int main(void)
             [b setAction: @selector(press:)];
             [w display];
             c->n = 0;
+            c->fired = c->firedBefore = NO;
+            [c performSelector: @selector(fire) withObject: nil afterDelay: 0.03];
             if (taken) [b performSelector: @selector(removeFromSuperview) withObject: nil afterDelay: 0.03];
             NSString *raised = nil;
             @try { [b performClick: nil]; }
@@ -77,6 +81,8 @@ int main(void)
                      [kind UTF8String], taken ? "taken out of its window meanwhile" : "left alone", c->n,
                      raised ? "; raised: " : "", raised ? [raised UTF8String] : "");
             Expect(what, c->n == 1 && raised == nil && ![[b cell] isHighlighted]);
+            snprintf(what, sizeof what, "%s: a timer due while it shows pressed runs after the action, not before", [kind UTF8String]);
+            if (!taken) Expect(what, c->fired && !c->firedBefore);
             if (!taken) [b removeFromSuperview];
           }
       NSButton *off = [[NSButton alloc] initWithFrame: NSMakeRect(20, 40, 120, 30)];

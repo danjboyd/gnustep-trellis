@@ -4,6 +4,8 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TREditableLabel+Internal.h"
+#import "TRVirtualBox+Internal.h"
 #import "TRTableView.h"
 #import "TROutlineView+Internal.h"
 #import "TRNavStack+Internal.h"
@@ -236,6 +238,114 @@ static void TRInvalidate(NSView *v)
   if ([sup isKindOfClass: [TRBoxView class]]) [(TRBoxView *)sup invalidateSubview: v];
 }
 
+/* ---- Typing in a field of a list's row ---- */
+
+TRRowFill gTRRowFill;
+TRRowFill TRBindingFillRow(TRRowFill fill) { TRRowFill was = gTRRowFill; gTRRowFill = fill; return was; }
+
+/* FNV-1a, 64 bits, over the whole text (-hash samples a long one). */
+static NSNumber *TRTextMark(NSString *s)
+{
+  unsigned long long h = 14695981039346656037ULL;
+  unichar buf[256];
+  NSUInteger n = [s length];
+  for (NSUInteger at = 0; at < n; at += 256)
+    {
+      NSUInteger len = MIN((NSUInteger)256, n - at);
+      [s getCharacters: buf range: NSMakeRange(at, len)];
+      for (NSUInteger k = 0; k < len; k++) h = (h ^ buf[k]) * 1099511628211ULL;
+    }
+  return @(h);
+}
+
+/* An edit in a bound field of a row: marks of the texts it has had, from
+   the one it began with. An item that comes back with one of them has no
+   news: it's as before the typing, or what the field itself wrote, late.
+   Marks, not texts, and only until the edit ends. In the field's binding
+   spec, "typing". */
+@interface TRTyping : NSObject
+{
+@public
+  BOOL typed;
+  __weak NSView *view;
+  NSMutableSet *had;   /* nil: not being edited */
+  NSNumber *first;
+}
+@end
+@implementation TRTyping
+- (instancetype)initWithView:(NSView *)v
+{
+  if ((self = [super init]) != nil)
+    {
+      view = v;
+      BOOL tv = [v isKindOfClass: [NSTextView class]];
+      NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+      [nc addObserver: self selector: @selector(began:) name: tv ? NSTextDidBeginEditingNotification : NSControlTextDidBeginEditingNotification object: v];
+      [nc addObserver: self selector: @selector(changed:) name: tv ? NSTextDidChangeNotification : NSControlTextDidChangeNotification object: v];
+      [nc addObserver: self selector: @selector(ended:) name: tv ? NSTextDidEndEditingNotification : NSControlTextDidEndEditingNotification object: v];
+    }
+  return self;
+}
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver: self]; }
+static NSString *TRTextIn(id v)
+{
+  if ([v isKindOfClass: [NSText class]]) return [(NSText *)v string];
+  NSText *ed = [(NSTextField *)v currentEditor];
+  return ed ? [ed string] : [(NSTextField *)v stringValue];
+}
+/* Before the first change. */
+- (void)began:(NSNotification *)n
+{
+  typed = NO;
+  first = TRTextMark(TRTextIn([n object]));
+  had = [NSMutableSet setWithObject: first];
+}
+- (void)changed:(NSNotification *)n
+{
+  if (had == nil) had = [NSMutableSet set];
+  typed = YES;
+  [had addObject: TRTextMark(TRTextIn([n object]))];
+}
+- (void)ended:(NSNotification *)n { (void)n; [self forget]; }
+- (void)forget { typed = NO; had = nil; first = nil; }
+/* What the model made of the text: trimmed, say. */
+- (void)wrote:(NSString *)text { if (had != nil) [had addObject: TRTextMark(text)]; }
+- (BOOL)staysOver:(NSString *)text
+{
+  /* An edit that's aborted ends without a notification. */
+  if (gTRRowFill == TRRowOtherItem
+      || ([view isKindOfClass: [NSTextField class]] && [(NSTextField *)view currentEditor] == nil)) [self forget];
+  return gTRRowFill == TRRowSameItem && typed && [had containsObject: TRTextMark(text)];
+}
+/* The app's own change: the edit begins again from it. */
+- (void)shows:(NSString *)text
+{
+  if (had == nil) return;
+  typed = NO;
+  first = TRTextMark(text);
+  had = [NSMutableSet setWithObject: first];
+}
+@end
+
+/* A field or text view of a row that a person can type in; not a label
+   edited in place, which has rules of its own (-tr_keepsTypingOver:), nor a
+   password field, of which nothing is kept elsewhere. */
+static TRTyping *TRTypingIn(NSView *v)
+{
+  if ([v isKindOfClass: [TREditableLabel class]] || [v isKindOfClass: [NSSecureTextField class]]) return nil;
+  if (!([v isKindOfClass: [NSTextField class]] && [(NSTextField *)v isEditable])
+      && !([v isKindOfClass: [NSTextView class]] && [(NSTextView *)v isEditable])) return nil;
+  NSMutableDictionary *spec = objc_getAssociatedObject(v, &kTRBindingSpecKey);
+  TRTyping *t = spec[@"typing"];
+  if (t == nil && spec != nil && gTRRowFill != TRRowNone) spec[@"typing"] = t = [[TRTyping alloc] initWithView: v];
+  return t;
+}
+
+void TRTypingForget(NSView *field)
+{
+  [(TRTyping *)((NSDictionary *)objc_getAssociatedObject(field, &kTRBindingSpecKey))[@"typing"] forget];
+}
+
 /* Sets a view's content from a value (formatted). */
 static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistry *registry)
 {
@@ -294,12 +404,27 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
     {
       NSString *str = value == nil || value == [NSNull null] ? @""
         : ([value isKindOfClass: [NSAttributedString class]] ? [value string] : [value description]);
+      /* (With bind-value= its writer has seen to that.) */
+      TRTyping *typing = ((NSDictionary *)objc_getAssociatedObject(v, &kTRBindingSpecKey))[@"bind-value"] ? nil : TRTypingIn(v);
+      if ([typing staysOver: str]) return;
+      [typing shows: str];
       if (![[(NSTextView *)v string] isEqualToString: str]) [(NSTextView *)v setString: str];
       return;
     }
   if ([v isKindOfClass: [NSTextField class]])
     {
       NSTextField *t = (NSTextField *)v;
+      if ([v isKindOfClass: [TREditableLabel class]]
+          && [(TREditableLabel *)v tr_keepsTypingOver: value == nil || value == [NSNull null] ? @""
+               : [value isKindOfClass: [NSAttributedString class]] ? [value string] : [value description]]) return;
+      TRTyping *typing = TRTypingIn(v);
+      if (typing)
+        {
+          NSString *str = value == nil || value == [NSNull null] ? @""
+            : [value isKindOfClass: [NSAttributedString class]] ? [value string] : [value description];
+          if ([typing staysOver: str]) return;
+          [typing shows: str];
+        }
       if ([value isKindOfClass: [NSAttributedString class]]) [t setAttributedStringValue: value];
       else [t setStringValue: value == nil || value == [NSNull null] ? @"" : [value description]];
       TRInvalidate(v);
@@ -439,13 +564,19 @@ void TRBindingActivateSlots(NSArray *views)
 @implementation TRBoundListSource
 - (NSInteger)numberOfItemsInVirtualBox:(TRVirtualBox *)box { (void)box; return (NSInteger)[items count]; }
 
+- (id)tr_itemAtIndex:(NSInteger)i { return i >= 0 && i < (NSInteger)[items count] ? items[(NSUInteger)i] : nil; }
+
+- (NSInteger)tr_indexOfItem:(id)item
+{
+  NSUInteger i = [items indexOfObjectIdenticalTo: item];
+  return i == NSNotFound ? NSNotFound : (NSInteger)i;
+}
+
 - (NSString *)virtualBox:(TRVirtualBox *)box templateForItemAtIndex:(NSInteger)i
 {
   (void)i;
   return componentName ? @"trellis-component-row" : box.defaultTemplate;
 }
-
-- (id)tr_itemAtIndex:(NSInteger)i { return i >= 0 && i < (NSInteger)[items count] ? items[(NSUInteger)i] : nil; }
 
 static NSString *TRAttrText(id v)
 {
@@ -1127,7 +1258,11 @@ static BOOL TRSameValue(id a, id b)
 - (void)showModel
 {
   applying = YES;
-  [self setControlValue: TRCurrentValue(context, path)];
+  id now = TRCurrentValue(context, path);
+  NSString *text = TRPlainText(now);
+  TRTyping *typing = view ? TRTypingIn(view) : nil;
+  if (typing != nil && ![text isEqual: [self controlValue]]) [typing shows: text];
+  [self setControlValue: now];
   applying = NO;
   seen = [self controlValue];
   [self setRefused: NO error: nil];
@@ -1192,6 +1327,7 @@ static BOOL TRSameValue(id a, id b)
     }
   writing = NO;
   [self setRefused: !ok error: err];
+  if (ok && view != nil && TRIsText(view)) [TRTypingIn(view) wrote: TRPlainText(TRKeyPathValue(target, tp))];
   /* What the model made of it: a slider's step, say. Text waits for the
      end of editing, or a trimmed space couldn't be typed. */
   if (ok && !TRIsText(view)) [self showModel];
@@ -1265,8 +1401,15 @@ static void TRBindValue(NSView *v, NSDictionary *spec, id context, BOOL observe)
       ((NSMutableDictionary *)spec)[@"writer"] = w;
       [w listen];
     }
+  /* The same item with nothing new: what's typed stays, and is written to
+     it from here, at the end of the edit at the latest. Only the object
+     that took the typing and has the first value again was set back. */
+  BOOL took = w->context == context && !w->refused;
   w->context = context;
-  [w showModel];
+  TRTyping *typing = TRTypingIn(v);
+  NSString *now = typing ? TRPlainText(TRCurrentValue(context, w->path)) : nil;
+  if ([typing staysOver: now] && !(took && ![now isEqual: [w controlValue]] && [typing->first isEqual: TRTextMark(now)])) w->seen = nil;
+  else [w showModel];
   if (!observe) return;
   __weak TRValueWriter *weakWriter = w;
   TRObserve(v, context, w->path, ^(NSView *view) {

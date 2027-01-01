@@ -4238,6 +4238,10 @@ static void TRCheckAllowedNames(NSSet *allowed, TRElementRegistry *registry)
    the outer ones). */
 /* For TRRegion.m. */
 TRLoadOptions *TRCurrentLoadOptions(void) { return gTRLoadOptions; }
+TRElementRegistry *TRRegistryOfDocument(TRMarkupDocument *doc)
+{
+  return [(TRLoadOptions *)objc_getAssociatedObject(doc, &kTRDocumentOptionsKey) registry];
+}
 BOOL TRLoadIsComponentBody(void) { return gTRLoadOptions != nil && gTRLoadOptions->_componentBody; }
 BOOL TRLoadBindsOutlets(TRLoadOptions *options)
 {

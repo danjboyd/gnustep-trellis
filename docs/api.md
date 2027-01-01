@@ -164,7 +164,8 @@ Every public header is annotated for nullability.
 | `open-action=` on `<list-row>` | - | A double click, Return or Enter, once, the row as the sender. A single click and Space send `action=`. On a `<table-column>` it's the double click in that column only, and Return sends the table's `action=`. docs/agents.md section 3 |
 | `edit-on="double-click"` and `open-action=` on `<table-column>` (`TRTableColumn.editsOnDoubleClick`, `openAction`); `TRTableView.clickedColumn`, `-editRowWithKey:column:`, `-clickRow:column:count:modifiers:` (0.23) | TRTableView.h | What a double click in a column does: edits the cell's `<label editable="in-place">` (F2 too), or sends an action of the column's own. Not in an `<outline>` yet. docs/agents.md, "Tables" |
 | `selection=`, `selection-action=` on `<virtual>` and `<row-list>`; `NSView.tr_selectedKeys`, `tr_selectedKey` | TRListSelection.h | Which `<list-row>`s are selected, by key, with `<table>`'s clicks and keys. The list's view is the sender. Setting them sends nothing. docs/agents.md section 3 |
-| `-virtualBox:canSelectItemAtIndex:` (optional) | TRVirtualBox.h | With `selection=` and a data source of your own: NO for a row the user can't select, built or not. With `items=`, the template's `disabled=` and `bind-enabled=` say it. |
+| `-virtualBox:canSelectItemAtIndex:` (optional) | TRVirtualBox.h | With `selection=` and a data source of your own: NO for a row the user can't select, built or not. With `items=`, or `-virtualBox:objectForItemAtIndex:`, the template's `disabled=` and `bind-enabled=` say it. |
+| `-virtualBox:objectForItemAtIndex:` (optional) | TRVirtualBox.h | With a data source of your own: what the `bind-*=` in the item's template read and write, as with `items=`. Bound before `-virtualBox:configureView:atIndex:`. docs/agents.md section 3 |
 
 ## Since 0.22 (draft)
 

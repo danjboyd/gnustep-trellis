@@ -30,6 +30,21 @@ static void Expect(const char *what, BOOL ok)
 
 static TRBoxView *gRoot;
 static NSView *gButton;
+#ifdef GNUSTEP
+/* The window system's pointer, faked (as in TRLoader.m): up, over the
+   button, as after a real click whose release went during the
+   activation. Xvfb's own pointer is nowhere near the button. */
+typedef enum { TRPointerUnknown = 0, TRPointerUp, TRPointerDown } TRPointerButton;
+typedef struct { TRPointerButton button; NSInteger window; NSPoint screen; } TRPointerReading;
+extern void TRSetPointerReaderForTesting(TRPointerReading (*reader)(void));
+static TRPointerReading UpOverButton(void)
+{
+  NSWindow *w = [gButton window];
+  NSRect s = [w convertRectToScreen: [gButton convertRect: [gButton bounds] toView: nil]];
+  TRPointerReading r = { TRPointerUp, [w windowNumber], NSMakePoint(NSMidX(s), NSMidY(s)) };
+  return r;
+}
+#endif
 static CGFloat gDark = 1, gMean = 1;
 
 /* Darkest and mean brightness over the button's frame. */
@@ -142,8 +157,10 @@ int main(void)
           return [NSEvent mouseEventWithType: t location: pt modifierFlags: 0 timestamp: 0
                                 windowNumber: [w windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1];
         };
-        /* Its release already gone: nothing queued. */
+        /* Its release already gone: nothing queued, the pointer up over
+           the button. */
         int before = owner.opens;
+        TRSetPointerReaderForTesting(UpOverButton);
         [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidBecomeActiveNotification object: NSApp];
         NSDate *t0 = [NSDate date];
         [b mouseDown: mev(NSEventTypeLeftMouseDown, bp)];
@@ -162,6 +179,7 @@ int main(void)
         [NSApp postEvent: mev(NSEventTypeLeftMouseUp, off) atStart: NO];
         [b mouseDown: mev(NSEventTypeLeftMouseDown, bp)];
         Expect("...but held, dragged off and released elsewhere, it doesn't", owner.opens == before + 2 && ![[b cell] isHighlighted]);
+        TRSetPointerReaderForTesting(NULL);
       }
       /* The first click after a window maps under GNOME Shell: mouse-up
          then mouse-down, one timestamp (cardtable's event log). Through

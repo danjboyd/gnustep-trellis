@@ -5132,17 +5132,22 @@ static NSColor *TRPaintColor(NSString *css)
   CGFloat r = MIN(MAX(0, [_node.style.otherDeclarations[@"border-radius"] doubleValue]), MIN(NSWidth(b), NSHeight(b)) / 2);
   [NSGraphicsContext saveGraphicsState];
   [(r > 0 ? [NSBezierPath bezierPathWithRoundedRect: b xRadius: r yRadius: r] : [NSBezierPath bezierPathWithRect: b]) addClip];
+  /* Lines at 45 degrees, rising to the right on screen whichever way the view
+     flips. Each is a filled area, not a stroked line: with a small part drawn
+     again, cairo's strokes show outside a round corner's clip; fills don't. */
   NSBezierPath *stripes = [NSBezierPath bezierPath];
-  [stripes setLineWidth: width];
-  /* Lines at 45 degrees, rising to the right on screen whichever way the view flips. */
-  CGFloat h = NSHeight(b);
+  CGFloat h = NSHeight(b), d = width / 2 * M_SQRT1_2;
+  CGFloat low = [self isFlipped] ? NSMaxY(b) : NSMinY(b), high = [self isFlipped] ? NSMinY(b) : NSMaxY(b), up = [self isFlipped] ? -d : d;
   for (CGFloat x = NSMinX(b) - h; x < NSMaxX(b) + h; x += spacing)
     {
-      [stripes moveToPoint: NSMakePoint(x, [self isFlipped] ? NSMaxY(b) : NSMinY(b))];
-      [stripes lineToPoint: NSMakePoint(x + h, [self isFlipped] ? NSMinY(b) : NSMaxY(b))];
+      [stripes moveToPoint: NSMakePoint(x - d, low + up)];
+      [stripes lineToPoint: NSMakePoint(x + d, low - up)];
+      [stripes lineToPoint: NSMakePoint(x + h + d, high - up)];
+      [stripes lineToPoint: NSMakePoint(x + h - d, high + up)];
+      [stripes closePath];
     }
   [c set];
-  [stripes stroke];
+  [stripes fill];
   [NSGraphicsContext restoreGraphicsState];
 }
 

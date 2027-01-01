@@ -47,6 +47,7 @@ static NSRect WordRect(NSTextView *tv)
 static NSWindow *gWin;
 static TRBoxView *gRoot;
 static Owner *gOwner;
+static NSTextView *gText;   /* gOwner is its delegate, which it doesn't keep */
 
 static void Turn(void)
 {
@@ -56,6 +57,8 @@ static void Turn(void)
 static id Find(NSString *i) { return [TRLoader viewWithIdentifier: i inView: gRoot]; }
 static void Load(NSString *src, NSPoint at)
 {
+  [gText setDelegate: nil];
+  gText = nil;
   gOwner = [Owner new];
   NSError *err = nil;
   TRMarkupDocument *d = [TRMarkupDocument documentWithString: src name: @"p.trellis" error: &err];
@@ -95,6 +98,7 @@ static NSTextView *LoadText(NSPoint at, TRPopover **p)
   (*p).anchorView = tv;
   gOwner.list = *p;
   [tv setDelegate: gOwner];
+  gText = tv;
   NSMutableString *s = [NSMutableString string];
   for (int i = 0; i < 40; i++) [s appendFormat: @"line %d\n", i];
   [tv setString: s];
@@ -230,6 +234,7 @@ int main(void)
       AtARect();
       Edges();
       FieldInAScroll();
+      [gText setDelegate: nil];
       [gWin close];
     }
   printf(gFail ? "POPOVERRECT FAIL (%d)\n" : "POPOVERRECT OK\n", gFail);

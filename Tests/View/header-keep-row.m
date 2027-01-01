@@ -137,7 +137,16 @@ int main(int argc, char **argv)
       TRMarkupDocument *d = [TRMarkupDocument documentWithString: @"<column><window-header title=\"x\" keep-rows=\"yes\"/></column>" name: @"bad.trellis" error: &err];
       Expect(@"a prop it doesn't know is still an error, which names it", d && ![TRLoader loadDocument: d owner: nil error: &err]
              && [[err localizedDescription] rangeOfString: @"keep-row, subtitle, title"].length > 0);
+      /* Close, not just release: gnustep-gui before 0.33.0 drops a toolbar
+         window's validation entry only when the window closes; a toolbar
+         window released open left a dangling entry, and a crash at exit
+         (as header-tab). */
+      [w setReleasedWhenClosed: NO];
+      [w close];
+      [t setReleasedWhenClosed: NO];
+      [t close];
       printf(gFail ? "HEADERKEEPROW FAILED (%d)\n" : "HEADERKEEPROW OK\n", gFail);
+      fflush(stdout);
     }
   return gFail ? 1 : 0;
 }

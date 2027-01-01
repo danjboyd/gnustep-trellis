@@ -63,7 +63,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSArray *items;
 /* The items as shown (sorted). */
 @property (nonatomic, readonly, copy) NSArray *arrangedItems;
-/* key=: the property that names an item (default: the item itself). */
+/* key=: the property that names an item (default: the item itself, which
+   needn't be copyable). */
 @property (nonatomic, copy, nullable) NSString *keyPath;
 - (nullable id)keyForItem:(id)item;
 

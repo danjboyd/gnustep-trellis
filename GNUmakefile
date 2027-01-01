@@ -516,6 +516,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/preview.m -o obj/gui-tests/preview $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/notifications.m -o obj/gui-tests/notifications $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/editable-label.m -o obj/gui-tests/editable-label $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/edit-rows.m -o obj/gui-tests/edit-rows $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/slider-marks.m -o obj/gui-tests/slider-marks $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-keys.m -o obj/gui-tests/virtual-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-scroller-width.m -o obj/gui-tests/virtual-scroller-width $(GUI_TEST_LIBS)
@@ -966,6 +967,9 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-keys.log | grep -E "^FAIL|VIRTUALKEYS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/slider-marks > obj/gui-tests/slider-marks.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/slider-marks.log | grep -E "^FAIL|SLIDERMARKS"; \
+	  NSZombieEnabled=YES timeout 120 scripts/run-headless.sh obj/gui-tests/edit-rows > obj/gui-tests/edit-rows.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/edit-rows.log; then echo "EDITROWS FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/edit-rows.log | grep -E "^FAIL|EDITROWS"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/editable-label > obj/gui-tests/editable-label.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/editable-label.log | grep -E "^FAIL|EDITABLELABEL"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/notifications > obj/gui-tests/notifications.log 2>&1 || status=1; \

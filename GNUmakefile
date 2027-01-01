@@ -68,6 +68,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRFocus.m \
 	Source/View/TRContextMenu.m \
 	Source/View/TRDrag.m \
+	Source/View/TRTextSelection.m \
 	Source/View/TRScrolling.m \
 	Source/View/TRPaneSheet.m \
 	Source/View/TRSplitView.m \
@@ -107,7 +108,7 @@ libTrellis_OBJC_FILES = \
 	Source/View/TRTabArea.m
 libTrellis_HEADER_FILES_DIR = Source/View
 libTrellis_HEADER_FILES_INSTALL_DIR = Trellis
-libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRSurfaceStyle.h TRValueControls.h TRDatePicker.h TRWrapButton.h TRGesture.h TRTabView.h TRTabArea.h TRScrolling.h TRContextMenu.h TRDrag.h TROutlineView.h TRNavStack.h TRListSelection.h
+libTrellis_HEADER_FILES = TRBoxView.h TRBoxView+Testing.h TRViewMeasure.h TRLoader.h TRVirtualBox.h TRCanvasView.h TRTransition.h TRPaneSheet.h TRSplitView.h TRInspect.h TRElementRegistry.h TRInteraction.h TRIcon.h TRTextArea.h TRPopover.h TRTokenField.h TRRoles.h TRWindowHeader.h TRToast.h TRDialog.h TRPreview.h TRNotifications.h TREditableLabel.h TRSlider.h TRTableView.h TRSwitch.h TRSurfaceStyle.h TRValueControls.h TRDatePicker.h TRWrapButton.h TRGesture.h TRTabView.h TRTabArea.h TRScrolling.h TRContextMenu.h TRDrag.h TROutlineView.h TRNavStack.h TRListSelection.h TRTextSelection.h
 libTrellis_NEEDS_GUI = yes
 libTrellis_LIBRARIES_DEPEND_UPON = -lTrellisEngine $(GUI_LIBS) $(FND_LIBS) $(OBJC_LIBS)
 
@@ -439,6 +440,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/canvas-css.m -o obj/gui-tests/canvas-css $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/runloop-timers.m -o obj/gui-tests/runloop-timers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rich-text.m -o obj/gui-tests/rich-text $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/text-selection.m -o obj/gui-tests/text-selection $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/role-scroll-props.m -o obj/gui-tests/role-scroll-props $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/code-block.m -o obj/gui-tests/code-block $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
@@ -781,6 +783,10 @@ check-gui:: all
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/runloop-timers > obj/gui-tests/rltimers.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/rltimers.log; then echo "RUNLOOP-TIMERS FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/rltimers.log | tail -1; \
+	  for f in 1 1.5; do \
+	    NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/text-selection -GSScaleFactor $$f > obj/gui-tests/text-selection-$$f.log 2>&1 || status=1; \
+	    grep -v _NET_WORKAREA obj/gui-tests/text-selection-$$f.log | grep -E "^FAIL|deallocated instance|TEXTSELECTION"; \
+	  done; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/rich-text > obj/gui-tests/richtext.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/richtext.log; then echo "RICHTEXT FAIL: message sent to a freed object"; status=1; fi; \
 	  grep -v _NET_WORKAREA obj/gui-tests/richtext.log | tail -1; \

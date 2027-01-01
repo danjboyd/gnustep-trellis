@@ -622,6 +622,8 @@ static void TRLintStateBindings(TRMarkupDocument *doc, NSString *path)
       if (sizes) TRReport(where, @"error", @"size-window", sizes);
       NSString *drag = TRDragProblem(e);
       if (drag && !TRIsRegionName(e.name)) TRReport(where, @"error", @"drag", drag);
+      NSString *text = TRTextSelectionProblem(e);
+      if (text) TRReport(where, @"error", @"text-selection", text);
       NSString *selects = TRSelectionProblem(e);
       if (selects) TRReport(where, @"error", @"selection", selects);
       NSString *stepper = [e.name isEqualToString: @"stepper"] ? TRStepperProblem(e) : nil;
@@ -1272,7 +1274,7 @@ static void TRLintTrellisFile(NSString *path, NSString *header)
       if (ident && !inTemplate && ![e.name isEqualToString: @"menu"] && ![noOutlet isEqualToString: @"yes"] && ![outlets containsObject: ident])
         TRReport(where, @"error", @"outlet", [NSString stringWithFormat:
           @"id '%@' has no matching outlet in %@ (%@)", ident, cls, header]);
-      for (NSString *k in @[@"action", @"zoom-action", @"pan-action", @"long-press-action", @"layout-action", @"scroll-action", @"visible-action", @"drag-action", @"drop-action", @"reorder-action"])
+      for (NSString *k in @[@"action", @"zoom-action", @"pan-action", @"long-press-action", @"layout-action", @"scroll-action", @"visible-action", @"drag-action", @"drop-action", @"reorder-action", @"copy-action"])
         {
           NSString *action = e.attributes[k];
           if (action && ![actions containsObject: action])

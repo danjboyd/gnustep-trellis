@@ -42,6 +42,7 @@ This is all most apps need to look at. (Tried.)
 | 0.19 | `outline`, `nav-stack`, `nav-page` | |
 | 0.20 | `stepper`, `color-well`, `date-picker` | `drag-action`, `draggable`, `drop-action`, `drop-types` |
 | 0.21 | `swipe-actions` | |
+| 0.24 | | `text-selection`, `copy-action` |
 
 - **An element or `<component>` of yours with one of those names** is
   refused when it's registered: "<menu> is a built-in element". Rename it.

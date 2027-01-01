@@ -7,6 +7,7 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TRTextSelection+Internal.h"
 #import "TRListSelection+Internal.h"
 #import "TRWindowUnits.h"
 #import "TRBoxView.h"
@@ -2533,12 +2534,13 @@ static void TRRefreshColours(NSView *v)
 }
 /* So does a row to reorder: Option and an arrow move it. */
 - (BOOL)tr_isKeyRow { return [self tr_isActionRow] || (gTRDrags && TRDragReorders(self)); }
-- (BOOL)acceptsFirstResponder { return [self tr_isKeyRow] || [super acceptsFirstResponder]; }
+- (BOOL)acceptsFirstResponder { return [self tr_isKeyRow] || (gTRTextSelecting && TRTextSelectionHasKeys(self)) || [super acceptsFirstResponder]; }
 - (BOOL)canBecomeKeyView
 {
   if ([self tr_isKeyRow])
     return ![self isHiddenOrHasHiddenAncestor] && [self window] != nil
         && !(gTRListSelections && TRListSelectionHasRow(self) && !TRListSelectionIsTabStop(self));
+  if (gTRTextSelecting && TRTextSelectionHasKeys(self)) return NO;
   return [super canBecomeKeyView];
 }
 void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
@@ -2558,14 +2560,28 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
   if (ok && [self tr_isKeyRow]) [self performSelector: @selector(tr_refreshFocusWithin) withObject: nil afterDelay: 0];
   return ok;
 }
-/* Select All, on a row of a list that selects several. */
+/* Select All, on a row of a list that selects several; and with Copy, on a
+   box whose text is being selected. */
 - (BOOL)respondsToSelector:(SEL)s
 {
   if (sel_isEqual(s, @selector(selectAll:)) && [self methodForSelector: s] == [TRBoxView instanceMethodForSelector: s])
-    return gTRListSelections && TRListSelectionTakesAll(self);
+    return (gTRListSelections && TRListSelectionTakesAll(self)) || (gTRTextSelecting && TRTextSelectionCanSelectAll(self));
+  if (sel_isEqual(s, @selector(copy:)) && [self methodForSelector: s] == [TRBoxView instanceMethodForSelector: s])
+    return gTRTextSelections && TRTextSelectionCanCopy(self);
   return [super respondsToSelector: s];
 }
-- (void)selectAll:(id)sender { (void)sender; if (gTRListSelections && TRListSelectionTakesAll(self)) TRListSelectionAll(self); }
+- (void)selectAll:(id)sender
+{
+  (void)sender;
+  if (gTRListSelections && TRListSelectionTakesAll(self)) TRListSelectionAll(self);
+  else if (gTRTextSelecting) [self.tr_textSelection selectAll];
+}
+- (void)copy:(id)sender { (void)sender; if (gTRTextSelections && TRTextSelectionCanCopy(self)) TRTextSelectionCopy(self); }
+/* A click, a pan or a swipe of its own: no text is selected through it. */
+- (BOOL)tr_takesPresses
+{
+  return _panAction != NULL || objc_getAssociatedObject(self, &kTRClickHandlerKey) != nil;
+}
 - (void)keyDown:(NSEvent *)event
 {
   if (gTRListSelections && TRListSelectionKey(self, event)) return;
@@ -2631,6 +2647,7 @@ void TRUpdateFocusWithin(NSWindow *window);   /* TRFocus.m */
   TRContextMenuClose();
   _clickTaken = NO;
   if (gTRPresses) TRSwipeCloseOthers(self);
+  if (gTRTextSelecting && TRTextSelectionPress(self, event)) return;
   if (gTRDrags) TRDragPress(self, event);
 #ifndef GNUSTEP
   /* A Ctrl-click is a right click; not under GNUstep, where Ctrl is
@@ -6016,6 +6033,7 @@ static void TRPaintShadow(NSView *in, TRBoxView *k, NSRect skip)
       if ([self tr_paintMovesAt: TRAnimationNow()]) [self tr_startAnimationTimer];   /* seen again */
       else if (![[self window] isVisible] || [[self window] isMiniaturized]) [self tr_drawAgainWhenSeen];
     }
+  if (gTRTextSelections) TRTextSelectionRefresh(self);
   if (_node.style.display == TRDisplayContents) return;   /* no box to draw */
   TR_TRACE_BEGIN("Draw", trace);
   [self drawBoxInRect: dirty];

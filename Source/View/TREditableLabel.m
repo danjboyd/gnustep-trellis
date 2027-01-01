@@ -1,5 +1,6 @@
 /* TREditableLabel.m - a label that edits in place. */
 
+#import "TRBinding.h"
 #import "TREditableLabel+Internal.h"
 #import <objc/runtime.h>
 
@@ -31,7 +32,11 @@ BOOL TRDropEditIn(NSView *row)
   id field = [editor delegate];
   if (![field isKindOfClass: [NSView class]] || ![(NSView *)field isDescendantOf: row]) return NO;
   if ([field isKindOfClass: [TREditableLabel class]]) [(TREditableLabel *)field endEditingInPlaceSaving: NO];
-  else if ([field isKindOfClass: [NSControl class]]) [(NSControl *)field abortEditing];
+  else if ([field isKindOfClass: [NSControl class]])
+    {
+      [(NSControl *)field abortEditing];
+      TRTypingForget(field);
+    }
   return YES;
 }
 

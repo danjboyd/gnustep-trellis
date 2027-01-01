@@ -6,6 +6,7 @@
 #import <AppKit/AppKit.h>
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import <objc/runtime.h>
 
 static int gFail = 0;
 static void Expect(NSString *what, BOOL ok)
@@ -118,6 +119,22 @@ static BOOL Typing(NSView *v, NSString *text)
   return ok;
 }
 
+/* What Trellis remembers of edits: its TRTyping objects, as they're made. */
+static NSMutableArray *gTypings;
+static IMP gInit;
+static id Made(id self, SEL _cmd, NSView *v)
+{
+  id t = ((id (*)(id, SEL, NSView *))gInit)(self, _cmd, v);
+  if (t) [gTypings addObject: t];
+  return t;
+}
+static int Remembered(void)
+{
+  int n = 0;
+  Ivar had = class_getInstanceVariable(NSClassFromString(@"TRTyping"), "had");
+  for (id t in gTypings) if (object_getIvar(t, had) != nil) n++;
+  return n;
+}
 int main(void)
 {
   @autoreleasepool
@@ -189,6 +206,61 @@ int main(void)
                 Turn();
                 Expect(@"...and what's typed after that", Typing(v, @"xwyz"));
               }
+            /* It saves at every key, and an older text comes back late. */
+            if (Load(list, kind[1], Rows(NO)))
+              {
+                NSView *v = Find(gRoot, @"name 1");
+                NSTextView *ed = Type(v, @"x");
+                [ed setSelectedRange: NSMakeRange(1, 0)];
+                [ed insertText: @"y"];
+                [ed insertText: @"z"];
+                [ed setSelectedRange: NSMakeRange(1, 0)];
+                NSArray *a = nil;
+                for (NSString *late in @[ @"x", @"xy" ])
+                  {
+                    a = Rows(NO);
+                    ((Item *)a[1]).name = late;
+                    gM.rows = a;
+                    Turn();
+                    Expect([NSString stringWithFormat: @"%@, an older text comes back, \"%@\": what's typed stays", what, late], Typing(v, @"xyz"));
+                  }
+                [gWin makeFirstResponder: nil];
+                Turn();
+                if (both) Expect(@"...and is the item's at the end", [((Item *)a[1]).name isEqual: @"xyz"] && [TextOf(v) isEqual: @"xyz"]);
+                /* That was the last edit's. */
+                [gWin makeFirstResponder: v];
+                ed = (NSTextView *)[gWin firstResponder];
+                [ed setSelectedRange: NSMakeRange([[ed string] length], 0)];
+                [ed insertText: @"!"];
+                a = Rows(NO);
+                ((Item *)a[1]).name = @"xy";
+                gM.rows = a;
+                Turn();
+                /* One-way, this edit began with what came back last. */
+                if (both) Expect(@"...in the next edit that text is another value, and shows", [TextOf(v) isEqual: @"xy"]);
+              }
+            /* The same objects: an older text set on one, and the first. */
+            if (both && ![list isEqual: @"each"] && Load(list, kind[1], Rows(NO)))
+              {
+                NSView *v = Find(gRoot, @"name 1");
+                NSTextView *ed = Type(v, @"x");
+                [ed setSelectedRange: NSMakeRange(1, 0)];
+                [ed insertText: @"y"];
+                [ed setSelectedRange: NSMakeRange(1, 0)];
+                Item *t = gM.rows[1];
+                t.name = @"x";
+                gM.rows = [gM.rows copy];
+                Turn();
+                Expect([what stringByAppendingString: @", an older text set on the same object: what's typed stays"], Typing(v, @"xy"));
+                [gWin makeFirstResponder: nil];
+                Turn();
+                Expect(@"...and is the item's at the end", [t.name isEqual: @"xy"]);
+                Type(v, @"q");
+                t.name = @"xy";
+                gM.rows = [gM.rows copy];
+                Turn();
+                Expect(@"...set back to what it was: that shows", [TextOf(v) isEqual: @"xy"]);
+              }
             /* Focused, nothing typed. */
             if (Load(list, kind[1], Rows(NO)))
               {
@@ -227,6 +299,47 @@ int main(void)
                 Expect([what stringByAppendingString: @", after the edit: the item's value"], [TextOf(v) isEqual: @"name 1"]);
               }
           }
+
+      /* The app aborts an edit, which sends nothing: a later value shows. */
+      for (NSString *list in @[ @"virtual", @"table", @"each" ])
+        if (Load(list, kinds[0][1], Rows(NO)))
+          {
+            NSView *v = Find(gRoot, @"name 1");
+            Type(v, @"xyz");
+            [(NSControl *)v abortEditing];
+            NSArray *a = Rows(NO);
+            ((Item *)a[1]).name = @"xyz";
+            [(NSTextField *)v setStringValue: @"name 1"];
+            gM.rows = a;
+            Turn();
+            Expect([list stringByAppendingString: @", an edit aborted by the app: then a new value shows"], [TextOf(v) isEqual: @"xyz"]);
+          }
+
+      /* Nothing is remembered once an edit is over, however it ends. */
+      gTypings = [NSMutableArray array];
+      Method init = class_getInstanceMethod(NSClassFromString(@"TRTyping"), @selector(initWithView:));
+      gInit = init ? method_setImplementation(init, (IMP)Made) : NULL;
+      for (NSString *list in @[ @"virtual", @"table", @"each" ])
+        for (int k = 0; init != NULL && k < 4; k++)
+          for (int how = 0; how < 4; how++)
+            {
+              [gTypings removeAllObjects];
+              if (!Load(list, kinds[k][1], Rows(NO))) continue;
+              Type(Find(gRoot, @"name 1"), @"xyz");
+              int during = Remembered();
+              NSMutableArray *a = [gM.rows mutableCopy];
+              if (how == 0) [gWin makeFirstResponder: nil];
+              if (how == 1) { [a removeObjectAtIndex: 1]; gM.rows = a; }
+              if (how == 2) gM.rows = @[];
+              if (how == 3) { ((Item *)a[1]).key = @"another"; gM.rows = a; }
+              Turn();
+              int after = Remembered();
+              if (during != 1 || after != 0) printf("     %d while it's edited, %d after\n", during, after);
+              Expect([NSString stringWithFormat: @"%@, %@, %@: nothing is remembered", list, kinds[k][0],
+                      @[ @"left", @"its item removed", @"the list emptied", @"another key" ][how]], during == 1 && after == 0);
+            }
+      Expect(@"what it remembers can be looked at", init != NULL);
+      if (init) method_setImplementation(init, gInit);
 
       /* A number, half typed: the item refuses it, and the field keeps it. */
       for (NSString *list in @[ @"virtual", @"table", @"each" ])

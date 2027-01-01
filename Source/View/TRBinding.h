@@ -53,6 +53,8 @@ void TRBindingForget(NSArray *views);
 typedef enum { TRRowNone, TRRowOtherItem, TRRowSameItem } TRRowFill;
 extern TRRowFill gTRRowFill;
 TRRowFill TRBindingFillRow(TRRowFill fill);
+/* The edit in a bound field was aborted, which sends no notification. */
+void TRTypingForget(NSView *field);
 /* Follows a path on a context for a box: apply runs on the main thread
    while the box lives. nil if there's nothing to observe. */
 id TRBindingWatch(NSView *box, id context, NSString *path, void (^apply)(NSView *box));

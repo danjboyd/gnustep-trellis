@@ -3,9 +3,12 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## Unreleased (0.14.10)
+## 0.14.10 (unreleased)
 
 - **Fixed (GNUstep):** the focus ring Trellis lays over a button, an action row and the like stayed where it was when its view grew or moved because of a key, till the next key or click: a button whose title got longer had a ring round its first part. It goes along with each layout now, an animated one included. Test focus-ring-follows.
+- **Fixed (GNUstep, aimanager-colleague-agent):** a `<segmented>`'s activating click still took no event within half a second as a click, on the segment under the press, even held and slid off. It follows the pointer as a button's activating click does since 0.14.8, with the segment pressed as the button: let go on another segment, or off the control, it isn't a click. Test activating-click. (not yet run on macOS)
+- **Fixed (mail-client, cromatic-theme):** the hint in an empty `<field>`, search field, `<tokens>` or `<textarea>` was in the disabled-text colour whatever the theme wanted. It takes the theme's `placeholderTextColor`, a key in its System colour list, and looks as before under a theme without one. A disabled field's hint and an app's own `placeholderAttributedString` keep their colours. In styles the colour is `-tr-placeholder`. On macOS this changes `<textarea>` only, to AppKit's `placeholderTextColor`. Test placeholder-colour. (not yet run on macOS)
+- **Faster (aimanager):** a rich label's link cursor rects came from a layout of the whole label for each link, made again at every scroll and resize of its window. They come from one layout a label now, over the same rectangles as `-rectForLinkAtRun:`: 100 labels with three links each, 21.5 ms before, 7.9 ms now. Test link-cursor-rects. (not yet run on macOS)
 
 ## 0.14.9 (2027-01-01)
 
@@ -13,15 +16,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed (lint, fractional scale factors):** a line of one device pixel, 0.8 points at 1.25x, isn't reported as `collapsed`, and a text less than a point short isn't `clipped-text`. Test lint-targets. (not yet run on macOS)
 - **Fixed (GNUstep, aimanager-next):** with only a small part of a box drawn again at its round corner, `-tr-hatch`'s stripes showed a few pixels outside the corner, at any scale, and stayed there. cairo does that with lines stroked inside a round clip; the stripes are filled areas now. Test hatch-clip. (not yet run on macOS)
 - **Fixed (aimanager-next):** a tab that came to the front because its neighbour was closed kept its attention dot. Test tab-area (N4). (not yet run on macOS)
-## 0.14.10 (unreleased)
 
-- **Fixed (GNUstep, aimanager-colleague-agent):** a `<segmented>`'s activating click still took no event within half a second as a click, on the segment under the press, even held and slid off. It follows the pointer as a button's activating click does since 0.14.8, with the segment pressed as the button: let go on another segment, or off the control, it isn't a click. Test activating-click. (not yet run on macOS)
-## 0.14.10 (unreleased)
-
-- **Fixed (mail-client, cromatic-theme):** the hint in an empty `<field>`, search field, `<tokens>` or `<textarea>` was in the disabled-text colour whatever the theme wanted. It takes the theme's `placeholderTextColor`, a key in its System colour list, and looks as before under a theme without one. A disabled field's hint and an app's own `placeholderAttributedString` keep their colours. In styles the colour is `-tr-placeholder`. On macOS this changes `<textarea>` only, to AppKit's `placeholderTextColor`. Test placeholder-colour. (not yet run on macOS)
-## Unreleased
-
-- **Faster (aimanager):** a rich label's link cursor rects came from a layout of the whole label for each link, made again at every scroll and resize of its window. They come from one layout a label now, over the same rectangles as `-rectForLinkAtRun:`: 100 labels with three links each, 21.5 ms before, 7.9 ms now. Test link-cursor-rects. (not yet run on macOS)
 
 ## 0.14.8 (2027-01-01)
 

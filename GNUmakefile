@@ -439,6 +439,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/runloop-timers.m -o obj/gui-tests/runloop-timers $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/rich-text.m -o obj/gui-tests/rich-text $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/text-selection.m -o obj/gui-tests/text-selection $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/list-text.m -o obj/gui-tests/list-text $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/role-scroll-props.m -o obj/gui-tests/role-scroll-props $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/code-block.m -o obj/gui-tests/code-block $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
@@ -778,6 +779,10 @@ check-gui:: all
 	  for f in 1 1.5; do \
 	    NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/text-selection -GSScaleFactor $$f > obj/gui-tests/text-selection-$$f.log 2>&1 || status=1; \
 	    grep -v _NET_WORKAREA obj/gui-tests/text-selection-$$f.log | grep -E "^FAIL|deallocated instance|TEXTSELECTION"; \
+	  done; \
+	  for f in 1 1.5; do \
+	    NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/list-text -GSScaleFactor $$f > obj/gui-tests/list-text-$$f.log 2>&1 || status=1; \
+	    grep -v _NET_WORKAREA obj/gui-tests/list-text-$$f.log | grep -E "^FAIL|deallocated instance|LISTTEXT"; \
 	  done; \
 	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/rich-text > obj/gui-tests/richtext.log 2>&1 || status=1; \
 	  if grep -q "deallocated instance" obj/gui-tests/richtext.log; then echo "RICHTEXT FAIL: message sent to a freed object"; status=1; fi; \

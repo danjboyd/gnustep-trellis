@@ -9,6 +9,7 @@
 #import "TRVirtualBox+Internal.h"
 #import "TRBinding.h"
 #import "TRPress.h"
+#import "TRTextSelection+Internal.h"
 #import "TRTableView+Internal.h"
 #import "TRMarkup+Internal.h"
 #import "TRLayoutAction.h"
@@ -156,6 +157,7 @@ enum { TRWaitingForEnd = -1 };
   /* The row under a held mouse button: kept, as the focused one is. */
   __weak NSView *_pressed;
   BOOL _pressEnding;
+  BOOL _moving;             /* -moveItemAtIndex:toIndex: running */
   NSMapTable *_itemOfView;  /* without keys: view -> its item, likewise */
 }
 
@@ -279,9 +281,50 @@ enum { TRWaitingForEnd = -1 };
   [self updateVirtualContent];
 }
 
+/* text-selection="yes": the keyboard, Copy and Select All, as a box's. */
+- (BOOL)acceptsFirstResponder { return (gTRTextSelecting && TRTextSelectionHasKeys(self)) || [super acceptsFirstResponder]; }
+- (BOOL)canBecomeKeyView { return !(gTRTextSelecting && TRTextSelectionHasKeys(self)) && [super canBecomeKeyView]; }
+- (BOOL)respondsToSelector:(SEL)s
+{
+  if (sel_isEqual(s, @selector(selectAll:))) return gTRTextSelecting && TRTextSelectionCanSelectAll(self);
+  if (sel_isEqual(s, @selector(copy:))) return gTRTextSelections && TRTextSelectionCanCopy(self);
+  return [super respondsToSelector: s];
+}
+- (void)selectAll:(id)sender { (void)sender; if (gTRTextSelecting) [self.tr_textSelection selectAll]; }
+- (void)copy:(id)sender { (void)sender; if (gTRTextSelections && TRTextSelectionCanCopy(self)) TRTextSelectionCopy(self); }
+/* Between the rows. */
+- (void)mouseDown:(NSEvent *)event
+{
+  if (gTRTextSelecting && TRTextSelectionPress(self, event)) return;
+  [super mouseDown: event];
+}
+
+- (NSView *)tr_spareViewForItem:(NSInteger)i
+{
+  if (![_dataSource conformsToProtocol: @protocol(TRItemSource)]) return nil;
+  NSView *v = [self makeViewOfKind: [self kindForItem: i]];
+  if (v == nil) return nil;
+  TRRowFill outer = TRBindingFillRow(TRRowOtherItem);
+  @try { [_dataSource virtualBox: self configureView: v atIndex: i]; }
+  @finally { TRBindingFillRow(outer); }
+  if ([v isKindOfClass: [TRBoxView class]] && !_scrollsHorizontally)
+    {
+      CGFloat w = [_layout widthForItem: i];
+      [v setFrameSize: NSMakeSize(w, [(TRBoxView *)v heightForWidth: w])];
+      [(TRBoxView *)v layoutTrellis];
+    }
+  return v;
+}
+- (void)tr_spareViewRead:(NSView *)v
+{
+  [_keyOfView removeObjectForKey: v];   /* it shows another item now */
+  [self recycleView: v];
+}
+
 /* Nothing in an item took it. */
 - (void)keyDown:(NSEvent *)event
 {
+  if (gTRTextSelecting && TRTextSelectionKey(self, event)) return;
   NSString *c = [event charactersIgnoringModifiers];
   NSUInteger held = [event modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagControl
                                              | NSEventModifierFlagOption | NSEventModifierFlagCommand);
@@ -617,7 +660,9 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   [_realized removeAllObjects];
   [_layout forgetMeasuredHeights];
   [self syncCount];
+  NSMapTable *before = _indexByKey;
   [self rebuildKeyIndex];
+  if (gTRTextSelecting) TRTextSelectionReloaded(self, before);
   _focusIndex = NSNotFound;
   BOOL sameWidth = fabs(_keyedWidth - [self tr_across: [self contentSize]]) < 0.5;
   NSMutableArray *kept = [NSMutableArray array];
@@ -664,6 +709,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
       return;
     }
   _indexByKey = nil;
+  if (gTRTextSelecting) TRTextSelectionReloaded(self, nil);
   /* A row whose text is being edited goes where its item went. */
   NSView *edited = _itemOfView ? [self tr_editedItemView] : nil;
   id item = edited ? [_itemOfView objectForKey: edited] : nil;
@@ -764,6 +810,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
       if (_focusIndex != NSNotFound && _focusIndex >= at) _focusIndex += n;
       _keyLoopDirty = YES;
       [_layout insertItemsAtIndex: at count: n];
+      if (gTRTextSelecting && !_moving) TRTextSelectionInserted(self, at, n);
     } adjust: ^TRVirtualAnchor (TRVirtualAnchor a) {
       return [_layout anchorByAdjustingAnchor: a forInsertionAtIndex: at count: n];
     } keep: YES];
@@ -793,6 +840,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
         }
       _keyLoopDirty = YES;
       [_layout removeItemsAtIndex: at count: n];
+      if (gTRTextSelecting && !_moving) TRTextSelectionRemoved(self, at, n);
     } adjust: ^TRVirtualAnchor (TRVirtualAnchor a) {
       return [_layout anchorByAdjustingAnchor: a forRemovalAtIndex: at count: n];
     } keep: YES];
@@ -803,8 +851,16 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
 - (void)moveItemAtIndex:(NSInteger)from toIndex:(NSInteger)to
 {
   if (from == to) return;
-  [self removeItemsAtIndexes: [NSIndexSet indexSetWithIndex: (NSUInteger)from]];
-  [self insertItemsAtIndexes: [NSIndexSet indexSetWithIndex: (NSUInteger)to]];
+  void (^move)(void) = ^{
+    [self removeItemsAtIndexes: [NSIndexSet indexSetWithIndex: (NSUInteger)from]];
+    [self insertItemsAtIndexes: [NSIndexSet indexSetWithIndex: (NSUInteger)to]];
+  };
+  if (!gTRTextSelecting || self.tr_textSelection == nil || _needsReload) { move(); return; }
+  /* In one go: the ends of a selection never see it without the row. */
+  TRTextSelectionMoved(self, from, to);
+  _moving = YES;
+  [self performBatchUpdates: move];
+  _moving = NO;
 }
 
 - (void)reloadItemsAtIndexes:(NSIndexSet *)indexes
@@ -950,6 +1006,7 @@ static void TRShiftRealized(NSMutableDictionary *realized, NSInteger from, NSInt
   gTRListUpdates++;
   @try { [self updateItemsWithAnchor: anchor use: use]; }
   @finally { gTRListUpdates--; }
+  if (gTRTextSelections) TRTextSelectionRefresh(self);
   if (gTRScrollActions) TRScrollActionMoved(self);
   TR_TRACE_END("VirtualUpdate", trace);
 }

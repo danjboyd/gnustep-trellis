@@ -9,3 +9,10 @@
 - (id)tr_itemAtIndex:(NSInteger)i;
 - (NSInteger)tr_indexOfItem:(id)item;   /* or NSNotFound */
 @end
+
+/* To read an item of items= that isn't built: a view filled for it, in no
+   window, and nil for a data source of the app's; then given back. */
+@interface TRVirtualBox (TRSpare)
+- (NSView *)tr_spareViewForItem:(NSInteger)i;
+- (void)tr_spareViewRead:(NSView *)v;
+@end

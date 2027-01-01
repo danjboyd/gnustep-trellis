@@ -26,6 +26,13 @@ BOOL TRTextSelectionTakesOver(NSView *row, NSEvent *event);
 BOOL TRTextSelectionKey(NSView *box, NSEvent *event);
 /* The box is drawn: its labels are after it. */
 void TRTextSelectionRefresh(NSView *box);
+/* What a <virtual> does to its items, for the ends of a selection in it.
+   before: where each key was; nil when that isn't known. */
+@class TRVirtualBox;
+void TRTextSelectionInserted(TRVirtualBox *list, NSInteger at, NSInteger n);
+void TRTextSelectionRemoved(TRVirtualBox *list, NSInteger at, NSInteger n);
+void TRTextSelectionMoved(TRVirtualBox *list, NSInteger from, NSInteger to);
+void TRTextSelectionReloaded(TRVirtualBox *list, NSMapTable *before);
 /* A label has drawn its text in rect: shown is that text. */
 void TRTextSelectionDraw(NSView *label, NSAttributedString *shown, NSRect rect, BOOL screenFonts);
 /* The box takes the keyboard for its selection: no Tab stop, no ring. */

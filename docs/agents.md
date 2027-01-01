@@ -397,8 +397,28 @@ the user's settings. trellis-render refuses to run without it.
     Tab doesn't stop at it, and arrows without Shift scroll.
   - **What's in it:** the `<label>`s, `<text>`s and `<rich-text>`s, in
     document order. Not buttons and fields, a label with an `action=`, nor
-    what's hidden or has `text-selection="no"`. Not a `<virtual>`'s rows
-    yet.
+    what's hidden or has `text-selection="no"`. A `<virtual>` in the box is
+    left out: it can have a selection of its own.
+  - **A long list:** `text-selection="yes"` on the `<virtual>` itself. A
+    drag held past its edge goes on through rows that weren't built, and
+    the two ends stay with their rows (by key) when those scroll away or
+    the list changes. If an end's row goes, the nearest one still selected
+    is the end. Give the list keys: without them `-reloadData` clears the
+    selection. Not together with `selection=`, nor in a horizontal list.
+    With a data source of your own, say what the rows say, so that Copy
+    has those that aren't built (`items=` needs nothing):
+
+    ```objc
+    - (NSArray *)virtualBox:(TRVirtualBox *)box selectableTextsOfItemAtIndex:(NSInteger)i
+    {
+      return @[ [self.messages[i] text] ];
+    }
+    ```
+
+    In `copy-action=`, `tr_textSelection.items` has a `TRSelectedItem` for
+    each row: `key`, `index`, `texts` (what's selected of them) and `whole`,
+    YES when every word of the row is selected. Read it once: it's worked
+    out each time.
   - **A row with `action=`, a long press or `<swipe-actions>` in it** keeps
     its click. Moved 4 points, the press is a selection instead, and the
     action isn't sent (on a row that swipes, sideways is the swipe's). A

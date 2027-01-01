@@ -1070,9 +1070,27 @@ static void TRCopyLook(NSView *old, NSView *fresh)
       /* Shown or hidden follows the new props for template parts (an
          empty badge); a box holding a slot keeps what its children gave it. */
       if (!TRHoldsSlot(o)) [ob setHidden: [nb isSubviewHidden: n] forSubview: o];
-      if ([o isKindOfClass: [NSButton class]]) [(NSButton *)o setTitle: [(NSButton *)n title]];
-      else if ([o isKindOfClass: [NSTextField class]]) [(NSTextField *)o setStringValue: [(NSTextField *)n stringValue]];
-      if ([o isKindOfClass: [NSTextField class]] || [o isKindOfClass: [NSButton class]]) [ob invalidateSubview: o];
+      /* Set only where it differs, as text or in its attributes: setting
+         it lays the whole tree out. */
+      if ([o isKindOfClass: [NSButton class]])
+        {
+          NSButton *to = (NSButton *)o, *from = (NSButton *)n;
+          if (![[to title] isEqualToString: [from title]] || ![[to attributedTitle] isEqualToAttributedString: [from attributedTitle]])
+            {
+              [to setTitle: [from title]];
+              [ob invalidateSubview: o];
+            }
+        }
+      else if ([o isKindOfClass: [NSTextField class]])
+        {
+          NSTextField *to = (NSTextField *)o, *from = (NSTextField *)n;
+          if (![[to stringValue] isEqualToString: [from stringValue]]
+              || ![[to attributedStringValue] isEqualToAttributedString: [from attributedStringValue]])
+            {
+              [to setStringValue: [from stringValue]];
+              [ob invalidateSubview: o];
+            }
+        }
       TRCopyLook(o, n);
     }
 }

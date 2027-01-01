@@ -7,6 +7,9 @@
    -performKeyEquivalent:, which is where NSApp sends it.
    O1 at 380 pt the strip overflows: some tabs are in the overflow menu,
       the selected one shows;
+   M  showsOverflowCount: the overflow button reads "2 more", counts a tab
+      added at the same width, keeps its width, and is the dots again where
+      a tab and the words don't both fit; off, every rect is as it was;
    O2 choosing a hidden tab from the overflow menu selects it and shows
       it in the strip; the menu lists every tab, the selected one checked;
    R  each tab is given its own caret, selection and scroll offset;
@@ -258,6 +261,47 @@ int main(void)
       for (NSString *i in [gT shownTabIdentifiers]) if (NSMaxX([gT rectForTabWithIdentifier: i]) > NSWidth([gT bounds]) + 0.5) inside = NO;
       if (NSMaxX([gT addButtonRect]) > NSWidth([gT bounds]) + 0.5) inside = NO;
       Expect("O1: every shown tab and button is inside the strip", inside);
+
+      /* M: the overflow button says how many (showsOverflowCount) */
+      {
+        NSRect dots = [gT overflowButtonRect], first = [gT rectForTabWithIdentifier: [[gT shownTabIdentifiers] firstObject]];
+        NSString *sel = [gT selectedIdentifier];
+        Expect("M0: off, the button is the dots", !gT.showsOverflowCount && gT.overflowTitle == nil);
+        gT.showsOverflowCount = YES;
+        Pump();
+        NSUInteger n = [[gT overflowTabIdentifiers] count];
+        NSString *want = [NSString stringWithFormat: @"%lu more", (unsigned long)n];
+        printf("     M1: %s, %.0f wide (the dots: %.0f); shown %s\n", [gT.overflowTitle UTF8String] ?: "-", NSWidth([gT overflowButtonRect]),
+               NSWidth(dots), Str([gT shownTabIdentifiers]));
+        Expect("M1: it reads the number of tabs that aren't shown", n > 0 && [gT.overflowTitle isEqual: want]);
+        CGFloat w = [want sizeWithAttributes: @{ NSFontAttributeName: [NSFont systemFontOfSize: [NSFont systemFontSize]] }].width;
+        Expect("M1: and is wide enough for it", NSWidth([gT overflowButtonRect]) >= w);
+        Expect("M1: the selected tab still shows, and every button is inside the strip", [[gT shownTabIdentifiers] containsObject: sel]
+               && NSMaxX([gT addButtonRect]) <= NSWidth([gT bounds]) + 0.5 && NSMinX([gT addButtonRect]) >= NSMaxX([gT overflowButtonRect]) - 0.5);
+        Expect("M1: its menu says what it lists", [[[gT overflowMenu] title] hasPrefix: want] && [[gT overflowMenu] numberOfItems] == 4);
+        CGFloat before = NSWidth([gT overflowButtonRect]);
+        [gT addTabWithIdentifier: @"c5" title: @"One more" view: MakeChat(@"c5", 9) closable: YES];
+        [gT selectTabWithIdentifier: sel];
+        Pump();
+        Expect("M2: a tab added at the same width counts", [[gT overflowTabIdentifiers] count] == n + 1
+               && [gT.overflowTitle isEqual: ([NSString stringWithFormat: @"%lu more", (unsigned long)n + 1])]);
+        Expect("M2: and the button keeps its width", fabs(NSWidth([gT overflowButtonRect]) - before) < 0.5);
+        [gT closeTabWithIdentifier: @"c5"];
+        Pump();
+        Expect("M2: closed, it's as before", [gT.overflowTitle isEqual: want]);
+        NSRect was = [gT frame];
+        [gT setAutoresizingMask: 0];
+        [gT setFrame: NSMakeRect(NSMinX(was), NSMinY(was), gT.minimumTabWidth + 60, NSHeight(was))];
+        Pump();
+        Expect("M3: no room for a tab and the words: the dots", gT.overflowTitle == nil && NSWidth([gT overflowButtonRect]) == NSWidth(dots)
+               && [[gT shownTabIdentifiers] isEqual: @[ sel ]]);
+        [gT setFrame: was];
+        [gT setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
+        gT.showsOverflowCount = NO;
+        Pump();
+        Expect("M4: off again, every rect is as it was", NSEqualRects([gT overflowButtonRect], dots)
+               && NSEqualRects([gT rectForTabWithIdentifier: [[gT shownTabIdentifiers] firstObject]], first));
+      }
 
       /* O2 */
       NSString *hidden = [[gT overflowTabIdentifiers] firstObject];

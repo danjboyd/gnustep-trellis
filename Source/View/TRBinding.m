@@ -19,6 +19,7 @@
 #import "TRAsyncImage.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRBoxView+Internal.h"
 #import <objc/runtime.h>
 #import "TRPopover+Internal.h"
 #import "TRTokenField.h"
@@ -482,6 +483,9 @@ static NSString *TRAttrEscape(NSString *s)
       o.registry = registry;
       o.loadsRemoteImages = remoteImages;
       TRBoxView *row = d ? [TRLoader loadDocument: d owner: owner options: o error: NULL] : nil;
+#ifdef GNUSTEP
+      [row tr_setReturnDocument: NO];
+#endif
       if (row && [view isKindOfClass: [TRBoxView class]])
         [(TRBoxView *)view addSubview: row style: @""];
       return;

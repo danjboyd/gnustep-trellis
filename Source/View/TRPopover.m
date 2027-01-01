@@ -9,6 +9,7 @@
 #import "TRPopover+Internal.h"
 #import "TRBoxView.h"
 #import "TRLoader.h"
+#import "TRBoxView+Internal.h"
 #import "TRElementRegistry.h"
 #import "TRFocus.h"
 #import "TREditableLabel.h"
@@ -526,6 +527,9 @@ static NSString *TRPopAttrEscape(NSString *s)
       o.registry = _registry;
       o.loadsRemoteImages = _remoteImages;
       TRBoxView *row = d ? [TRLoader loadDocument: d owner: _rowOwner options: o error: NULL] : nil;
+#ifdef GNUSTEP
+      [row tr_setReturnDocument: NO];
+#endif
       if (row) [_contentBox addSubview: row style: @""];
     }
   if (_selectedIndex >= (NSInteger)[_items count]) _selectedIndex = [_items count] ? 0 : -1;

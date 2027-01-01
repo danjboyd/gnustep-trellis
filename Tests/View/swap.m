@@ -198,6 +198,30 @@ int main(void)
                [(NSButton *)Find(c3, @"loose") state] == NSOnState);
       }
 
+      /* A secure field starts empty in the new version, whichever of the
+         two versions says secure="yes"; the field beside it carries over. */
+      {
+        NSString *(^Form)(BOOL) = ^NSString *(BOOL secure) {
+          return [NSString stringWithFormat: @"<column><field id=\"user\" no-outlet=\"yes\"/>"
+                  @"<field id=\"entry\" no-outlet=\"yes\" secure=\"%@\"/></column>", secure ? @"yes" : @"no"];
+        };
+        BOOL from[3] = { YES, YES, NO }, to[3] = { YES, NO, YES };
+        const char *what[3] = { "a secure field isn't carried over", "...nor into a plain field with its id", "...nor a plain field's text into a secure one" };
+        for (int i = 0; i < 3; i++)
+          {
+            TRBoxView *f1 = [TRLoader loadDocument: Doc(Form(from[i])) owner: nil error: &err];
+            [(NSTextField *)Find(f1, @"user") setStringValue: @"kim"];
+            [(NSTextField *)Find(f1, @"entry") setStringValue: @"swordfish"];
+            BOOL typed = [[(NSTextField *)Find(f1, @"entry") stringValue] isEqual: @"swordfish"]
+              && [Find(f1, @"entry") isKindOfClass: [NSSecureTextField class]] == from[i];
+            TRBoxView *f2 = [TRLoader replaceBox: f1 withDocument: Doc(Form(to[i])) owner: nil options: nil error: &err];
+            NSTextField *e2 = (NSTextField *)Find(f2, @"entry");
+            Expect(what[i], typed && e2 != nil && [e2 isKindOfClass: [NSSecureTextField class]] == to[i]
+                   && [[e2 stringValue] length] == 0);
+            Expect("...the field beside it is", [[(NSTextField *)Find(f2, @"user") stringValue] isEqual: @"kim"]);
+          }
+      }
+
       /* 4. keep="yes": the live view itself moves across. */
       TRBoxView *k1 = [TRLoader loadDocument: Doc(@"<column><label>one</label>"
                          @"<view id=\"term\" no-outlet=\"yes\" type=\"LiveView\" keep=\"yes\" style=\"height: 60px\"/>"

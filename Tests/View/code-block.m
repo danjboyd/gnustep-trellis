@@ -7,6 +7,7 @@
    pack's too: a <scroll> no longer paints the window colour there.
    Prints CODEBLOCK OK. Made-up data. */
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>   /* sel_isEqual on Cocoa */
 #import "TRBoxView.h"
 #import "TRLoader.h"
 #import "TRRoles.h"

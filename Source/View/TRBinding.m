@@ -444,28 +444,107 @@ static void TRSetHidden(NSView *v, BOOL hide)
   else [v setHidden: hide];
 }
 
-/* One observation: a path on a target, with what to do on change. */
+/* One binding's path, followed one key at a time: the first key on the
+   target, the next on that key's value, and so on. So KVO is only ever
+   asked for one key: with a path of several, the old KVO of some
+   gnustep-base (1.31.1 packages) throws from the app's setter when an
+   object in it is replaced by one without the next key, and stays locked,
+   so that the next change on another thread waits for ever. */
+@class TRBindingLink;
 @interface TRBindingObserver : NSObject
 {
 @public
   __weak NSView *view;
-  id target;              /* strong: KVO needs the observer gone before the target */
-  NSString *path;
+  NSArray<NSString *> *keys;
+  NSMutableArray<TRBindingLink *> *links;   /* for the first keys */
   void (^apply)(NSView *view);
 }
+- (void)changed:(TRBindingLink *)link;
 @end
 
-@implementation TRBindingObserver
+/* One key on one object. An observer of its own, as the same object can
+   come twice in a path, and the old KVO can't tell those apart. */
+@interface TRBindingLink : NSObject
+{
+@public
+  __weak TRBindingObserver *owner;
+  id on;                    /* strong: KVO needs the observer gone before it */
+  NSString *key;
+}
+@end
+@implementation TRBindingLink
 - (void)observeValueForKeyPath:(NSString *)kp ofObject:(id)o change:(NSDictionary *)c context:(void *)ctx
 {
   (void)kp; (void)o; (void)c; (void)ctx;
-  void (^run)(void) = ^{ NSView *v = self->view; if (v) self->apply(v); };
-  if ([NSThread isMainThread]) run(); else dispatch_async(dispatch_get_main_queue(), run);
+  TRBindingObserver *b = owner;
+  if (b == nil) return;
+  if ([NSThread isMainThread]) [b changed: self];
+  else dispatch_async(dispatch_get_main_queue(), ^{ [b changed: self]; });
 }
-- (void)dealloc
+- (void)stop
 {
-  @try { [target removeObserver: self forKeyPath: path]; } @catch (NSException *x) { }
+  @try { [on removeObserver: self forKeyPath: key]; } @catch (NSException *x) { }
+  on = nil;
 }
+@end
+
+/* Nothing to follow: these don't change, and a small string or date is no
+   object KVO can take (it crashes). */
+static BOOL TRIsPlainValue(id o)
+{
+  return o == [NSNull null] || class_isMetaClass(object_getClass(o)) || [o isKindOfClass: [NSString class]] || [o isKindOfClass: [NSValue class]]
+    || [o isKindOfClass: [NSDate class]] || [o isKindOfClass: [NSData class]];
+}
+
+@implementation TRBindingObserver
+- (void)dropFrom:(NSUInteger)i
+{
+  while ([links count] > i)
+    {
+      TRBindingLink *l = [links lastObject];
+      [links removeLastObject];
+      [l stop];
+    }
+}
+
+/* A last key that isn't there is observed too: it may come. */
+- (void)follow:(id)o from:(NSUInteger)i
+{
+  for (; i < [keys count] && o != nil; i++)
+    {
+      /* An array's keys and @count change as the array does. */
+      if ([keys[i] hasPrefix: @"@"] || TRIsPlainValue(o)
+          || [o isKindOfClass: [NSArray class]] || [o isKindOfClass: [NSSet class]] || [o isKindOfClass: [NSOrderedSet class]]) return;
+      TRBindingLink *l = [TRBindingLink new];
+      l->owner = self;
+      l->on = o;
+      l->key = keys[i];
+      @try
+        {
+          [o addObserver: l forKeyPath: l->key options: 0 context: NULL];
+          [links addObject: l];
+          o = i + 1 < [keys count] ? [o valueForKey: l->key] : nil;
+        }
+      @catch (NSException *x) { return; }
+    }
+}
+
+- (void)changed:(TRBindingLink *)link
+{
+  NSView *v = view;
+  if (v == nil) return;
+  /* (Not there if the object went while this waited for the main thread.) */
+  NSUInteger i = [links indexOfObjectIdenticalTo: link];
+  if (i != NSNotFound && i + 1 < [keys count])
+    {
+      [self dropFrom: i + 1];
+      id next = nil;
+      @try { next = [link->on valueForKey: link->key]; } @catch (NSException *x) { }
+      [self follow: next from: i + 1];
+    }
+  apply(v);
+}
+- (void)dealloc { [self dropFrom: 0]; }
 @end
 
 id TRBindingWatch(NSView *v, id context, NSString *path, void (^apply)(NSView *))
@@ -477,20 +556,11 @@ id TRBindingWatch(NSView *v, id context, NSString *path, void (^apply)(NSView *)
   if (isFixed || target == nil || [tp length] == 0) return nil;
   TRBindingObserver *o = [TRBindingObserver new];
   o->view = v;
-  o->target = target;
-  o->path = [tp copy];
+  o->keys = [tp componentsSeparatedByString: @"."];
+  o->links = [NSMutableArray array];
   o->apply = [apply copy];
-  @try
-    {
-      /* A key that isn't there, before the last one, throws from here. From
-         addObserver: it would leave KVO locked on a gnustep-base with the old
-         KVO, and the next change on another thread would wait for ever. */
-      NSRange dot = [tp rangeOfString: @"." options: NSBackwardsSearch];
-      if (dot.length) [target valueForKeyPath: [tp substringToIndex: dot.location]];
-      [target addObserver: o forKeyPath: tp options: 0 context: NULL];
-    }
-  @catch (NSException *x) { return nil; }
-  return o;
+  [o follow: target from: 0];
+  return [o->links count] ? o : nil;
 }
 
 id TRBindingValue(id context, NSString *path) { return TRCurrentValue(context, path); }

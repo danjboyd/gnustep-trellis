@@ -1041,6 +1041,25 @@ static BOOL TRTextTakesWordKey(NSEvent *e)
   return YES;
 }
 
+@interface TRBoxView (TRActionRow)
+- (BOOL)tr_isActionRow;
+@end
+
+/* Return and Enter on a row with the keyboard (a <list-row> with action= or
+   open-action=) go to the row. GNUstep offers every key to the window's
+   key equivalents first, and its default button took them. */
+static BOOL TRRowTakesReturn(NSEvent *e)
+{
+  NSString *c = [e charactersIgnoringModifiers];
+  if (![c isEqualToString: @"\r"] && ![c isEqualToString: @"\x03"]) return NO;
+  if ([e modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption)) return NO;
+  NSWindow *w = [NSApp windowWithWindowNumber: [e windowNumber]] ?: [NSApp keyWindow];
+  id fr = [w firstResponder];
+  if (![fr isKindOfClass: [TRBoxView class]] || ![(TRBoxView *)fr tr_isActionRow]) return NO;
+  [w sendEvent: e];
+  return YES;
+}
+
 static void TRAppSendEvent(id self, SEL _cmd, NSEvent *e)
 {
   NSEventType t = [e type];
@@ -1048,6 +1067,7 @@ static void TRAppSendEvent(id self, SEL _cmd, NSEvent *e)
      button's key equivalent (cardtable's "Close (Esc)"). */
   if (t == NSEventTypeKeyDown && TREditableLabelTakesKey(e)) return;
   if (t == NSEventTypeKeyDown && TRTextTakesWordKey(e)) return;
+  if (t == NSEventTypeKeyDown && TRRowTakesReturn(e)) return;
   if (t == NSEventTypeLeftMouseUp)
     {
       gTRLooseUp.pending = YES;
@@ -5344,31 +5364,27 @@ BOOL TROwnerHasAction(NSString *action, NSString *attribute, TRMarkupElement *e,
             }
           objc_setAssociatedObject(v, &kTRFormActionsKey, sorted, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-      if ([n isEqualToString: @"list-row"] && [rp[@"action"] length] && [v isKindOfClass: [TRBoxView class]])
+      if ([n isEqualToString: @"list-row"] && ([rp[@"action"] length] || [a[@"open-action"] length]) && [v isKindOfClass: [TRBoxView class]])
         {
           /* action= (since 0.13): the whole row activates (AdwActionRow),
-             with the row as the sender; controls in it keep their clicks. */
-          NSString *act = rp[@"action"];
-          if (!TRActionAllowed(act))
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@' is not allowed here (allowed: %@)",
-                                                    act, TRAllowedActionList());
-              return nil;
-            }
-          SEL rsel = NSSelectorFromString(act);
-          if (owner != nil && ![owner respondsToSelector: rsel])
-            {
-              if (error) *error = TRLoadErrorOfKind(doc, e, @"action", @"action '%@': %@ does not implement -%@",
-                                                    act, NSStringFromClass([owner class]), act);
-              return nil;
-            }
+             with the row as the sender; controls in it keep their clicks.
+             open-action= (since 0.23): a double click or Return. */
+          NSString *act = [rp[@"action"] length] ? rp[@"action"] : nil, *open = [a[@"open-action"] length] ? a[@"open-action"] : nil;
+          if (act && !TROwnerHasAction(act, @"action", e, doc, owner, error)) return nil;
+          if (open && !TROwnerHasAction(open, @"open-action", e, doc, owner, error)) return nil;
+          SEL rsel = act ? NSSelectorFromString(act) : NULL, osel = open ? NSSelectorFromString(open) : NULL;
           __weak id weakOwner = owner;
           __weak NSView *weakRow = v;
           TRRegisterStateKinds((TRBoxView *)v, n, doc, e);
           [(TRBoxView *)v tr_setClickTarget: nil handler: ^{
             NSView *row = weakRow;
-            if (row) [NSApp sendAction: rsel to: weakOwner from: row];
+            if (row && rsel) [NSApp sendAction: rsel to: weakOwner from: row];
           }];
+          if (osel)
+            [(TRBoxView *)v tr_setOpenHandler: ^{
+              NSView *row = weakRow;
+              if (row) [NSApp sendAction: osel to: weakOwner from: row];
+            }];
         }
       if ([n isEqualToString: @"nav-item"] && [v isKindOfClass: [TRBoxView class]])
         {

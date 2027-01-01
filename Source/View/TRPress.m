@@ -197,7 +197,7 @@ static NSArray *TRCustomActions(NSView *v)
 /* ---- What the three views share ---- */
 
 /* Without arg=, as for a menu= and a drag. */
-static NSString *TRElsewhereArgument(NSView *v)
+NSString *TRElsewhereArgument(NSView *v)
 {
   return [v tr_dataValueForName: @"key"] ?: TRContextMenuRowKey(v);
 }

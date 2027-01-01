@@ -1613,6 +1613,9 @@ NSString *TRPressProblem(TRMarkupElement *e)
 {
   NSDictionary *a = e.attributes;
   BOOL box = [@[ @"row", @"column", @"box" ] containsObject: e.name];
+  if (a[@"open-action"] && ![e.name isEqualToString: @"list-row"])
+    return [NSString stringWithFormat: @"open-action= is for <list-row>, not <%@>", e.name];
+  if (a[@"open-action"] && [a[@"open-action"] length] == 0) return @"open-action= names an action";
   if (a[@"long-press-title"] && a[@"long-press-action"] == nil) return @"long-press-title= names long-press-action=, which isn't here";
   if (a[@"long-press-action"])
     {

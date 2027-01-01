@@ -10,6 +10,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed (GNUstep):** a second click less than 50 ms after the first one's release sent a row's `action=` twice, at its press and at its release. Test open-action.
 - **Changed:** `[sender tr_actionArgument]` of a `<list-row action=>` without `arg=` is its `data-key=`, else its list's key, as for everything else that can be pressed. It was nil. (not yet run on macOS)
 - **Changed:** `open-action` is an attribute of its own: an app that registered a prop with that name has to rename it.
+- **Faster (GNUstep, aimanager-chat):** resizing a window with a long `<scroll scrollbar="auto">`, under a theme whose scroll bars take up room: 300 chat messages take 59 ms a step instead of 72 (62 in 0.13.3). Content at least twice as tall as the room is laid out once a step, not twice, and whether it still needs its scroll bar is checked in full when the resizing stops. So if the content fits only at the width without the bar (an `@container` rule that shortens it there), the bar can stay until then. A bar that's needed still shows at once. Test scroll-rest.
 
 ## Unreleased (0.22)
 

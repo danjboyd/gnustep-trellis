@@ -2161,6 +2161,10 @@ static BOOL TRNodeApplyDeclarations(TRNode *n, NSString *declarations, NSError *
 }
 @end
 
+#ifdef GNUSTEP
+void TRFocusRingFollow(NSView *box);   /* TRLoader.m */
+#endif
+
 @implementation TRBoxView
 {
   TRNode *_node;
@@ -2817,6 +2821,9 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
       NSView *v = a->view;
       if (v) [v setFrame: a->to];
     }
+#ifdef GNUSTEP
+  if (_animations != nil) TRFocusRingFollow(self);
+#endif
   _animations = nil;
 }
 
@@ -2836,6 +2843,9 @@ void TRSetPressedFromView(NSView *v, BOOL pressed)
                             a->from.size.height + (a->to.size.height - a->from.size.height) * k);
       [v setFrame: f];
     }
+#ifdef GNUSTEP
+  TRFocusRingFollow(self);
+#endif
   [self setNeedsDisplay: YES];
 }
 
@@ -3668,6 +3678,9 @@ static void TRCancelTrigger(TRBoxView *b, id trigger)
       @try { [self layoutRootBody]; }
       @finally { gTRLayingOutRoot = nil; }
     }
+#ifdef GNUSTEP
+  TRFocusRingFollow(self);
+#endif
   if (holding)
     {
       _layoutDeferred = NO;

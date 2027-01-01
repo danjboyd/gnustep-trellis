@@ -1630,6 +1630,20 @@ void TRUpdateFocusRing(NSWindow *w)
     }
 }
 
+/* A layout of `box` has put its views in place: the ring goes with the
+   focused one, before any of it is drawn. NSWindowDidUpdate comes before
+   the layout that a key's change asks for, so the ring stood at the old
+   place till the next event. */
+void TRFocusRingFollow(NSView *box)
+{
+  if (gTRRingsShown == 0) return;
+  NSWindow *w = [box window];
+  TRFocusRingView *ring = w ? [gTRFocusRings objectForKey: w] : nil;
+  NSView *t = [ring superview] ? ring->target : nil;
+  if (t == nil || ![t isDescendantOf: box]) return;
+  if (!NSEqualRects([[t superview] convertRect: TRFocusRingFrame(t) toView: [ring superview]], [ring frame])) TRUpdateFocusRing(w);
+}
+
 /* Drawing a view outside -display (a button drawn pressed and back from
    the keyboard) paints over a ring laid over it, which nothing marked:
    it was lost until focus went away and back (password-manager). */

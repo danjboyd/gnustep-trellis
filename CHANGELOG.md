@@ -12,7 +12,7 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed (aimanager-hub-2):** a tree laid out inside a measure block whose own measure block threw left the outer tree going on with the inner one's pixel grid and layout stamp, if the measure block caught the exception: at a fractional inner scale, what the outer tree measured next was rounded to the inner one's pixels. They come back however the layout ends. Test free-root-fits.
 - **Fixed (fractional scale factors, aimanager-hub-2):** at 1.25x and 1.75x a box that sizes itself, laid out again at the size it gave, could offer its text a device pixel less than the text took, and the text wrapped to a second line (about a quarter of the cases). Such a box's own width and height now go up to a whole device pixel; a size it's given stays as it was. Test free-root-fits.
 
-## 0.14.10 (unreleased)
+## 0.14.10 (2027-01-01)
 
 - **Fixed (GNUstep):** the focus ring Trellis lays over a button, an action row and the like stayed where it was when its view grew or moved because of a key, till the next key or click: a button whose title got longer had a ring round its first part. It goes along with each layout now, an animated one included. Test focus-ring-follows.
 - **Fixed (GNUstep, aimanager-colleague-agent):** a `<segmented>`'s activating click still took no event within half a second as a click, on the segment under the press, even held and slid off. It follows the pointer as a button's activating click does since 0.14.8, with the segment pressed as the button: let go on another segment, or off the control, it isn't a click. Test activating-click. (not yet run on macOS)

@@ -96,6 +96,46 @@ static NSError *ErrorFor(NSString *src)
   return [TRLoader loadDocument: d owner: nil error: &e] ? nil : e;
 }
 
+/* A kept view is the new version's: styled by its rules from then on, and
+   the old document goes. */
+@interface BigModel : NSObject
+@property (nonatomic) BOOL big;
+@end
+@implementation BigModel
+@end
+static TRMarkupDocument *KeptDoc(NSString *rules)
+{
+  return Doc([NSString stringWithFormat: @"<column bind-class=\"big: big\">"
+    @"<view id=\"k\" no-outlet=\"yes\" type=\"LiveView\" keep=\"yes\" class=\"k\"/><style>%@</style></column>", rules]);
+}
+static void KeptSource(NSWindow *w)
+{
+  BigModel *m = [BigModel new];
+  TRLoadOptions *o = [TRLoadOptions new];
+  o.dataContext = m;
+  __weak TRMarkupDocument *was = nil;
+  TRBoxView *b = nil;
+  NSView *k = nil;
+  @autoreleasepool
+    {
+      TRMarkupDocument *d = KeptDoc(@".k { height: 20px } .big .k { height: 25px }");
+      was = d;
+      TRBoxView *first = [TRLoader loadDocument: d owner: nil options: o error: NULL];
+      [w setContentView: first];
+      [first layoutTrellis];
+      k = Find(first, @"k");
+      b = [TRLoader replaceBox: first withDocument: KeptDoc(@".k { height: 40px } .big .k { height: 80px }") owner: nil options: o error: NULL];
+    }
+  @autoreleasepool { [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]]; }
+  [b layoutTrellis];
+  Expect("keep: the new version's height", Find(b, @"k") == k && NSHeight([k frame]) == 40);
+  Expect("...the old document is gone", was == nil);
+  m.big = YES;
+  [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
+  [b layoutTrellis];
+  Expect("...and a class that changes later goes by the new version's rules", NSHeight([k frame]) == 80);
+}
+
 int main(void)
 {
   @autoreleasepool
@@ -418,6 +458,7 @@ int main(void)
       TRSplitView *sp4 = (TRSplitView *)Find(p4, @"sp");
       Expect("...shown again: the same instance is back in the split",
              Find(p4, @"term") == pt && [pt superview] == sp4 && NSHeight([pt frame]) > 0);
+      KeptSource(w);
       [w close];
     }
   printf("%s\n", gFail ? "SWAP FAIL" : "SWAP OK");

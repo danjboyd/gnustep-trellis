@@ -5,9 +5,10 @@
    the view's associated objects: with the view, in a box or not, and no
    longer. Views taken out, held, put in another box; rows a <virtual>
    recycles; a new document on the same window, with a view kept; a load
-   that fails; a window closed; and a node an app still holds. Every line
-   passes on the code before the move too, but for the last on GNUstep: a
-   loaded view has no associations. Prints SOURCELIFE OK. */
+   that fails; a window closed; and a node an app still holds. A kept view
+   goes over to the new document (0.22). Every other line passes on the
+   code before the move too, but for the last on GNUstep: a loaded view has
+   no associations. Prints SOURCELIFE OK. */
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
 #import "TRBoxView.h"
@@ -201,10 +202,10 @@ int main(void)
               if (now == nil) printf("     %s\n", [[err localizedDescription] UTF8String]);
               err = nil;
               EXPECT("replaced, with a view kept", now != nil && V(@"k", now) == kept);
-              EXPECT("...which keeps the element it was built from", TRSourceElement(kept) != nil && TRSourceElement(kept).attributes[@"class"] == nil);
+              EXPECT("...which has the new document's element", [TRSourceElement(kept).attributes[@"class"] isEqual: @"x"]);
             }
           [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];
-          EXPECT("the old label is gone; the old document stays with the view it built", cell == nil && doc != nil && next != nil);
+          EXPECT("the old label is gone, and the old document with it", cell == nil && doc == nil && next != nil);
           [w close];
         }
       [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05]];

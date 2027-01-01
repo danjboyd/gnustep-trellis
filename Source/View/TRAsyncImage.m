@@ -117,6 +117,28 @@ NSUInteger TRImageFetches(void) { return gFetches; }
 #define TR_NO_SESSION 1
 #endif
 
+/* The header can say it's there when the library doesn't have it (the
+   Debian packages of gnustep-base 1.31.1), and naming the class then stops
+   every program from linking. So on GNUstep it's looked up by name. */
+#ifndef TR_NO_SESSION
+#ifdef GNUSTEP
+#define TR_SESSION NSClassFromString(@"NSURLSession")
+#define TR_SESSION_CONFIGURATION NSClassFromString(@"NSURLSessionConfiguration")
+#else
+#define TR_SESSION [NSURLSession class]
+#define TR_SESSION_CONFIGURATION [NSURLSessionConfiguration class]
+#endif
+#endif
+
+BOOL TRImageLoadsAddresses(void)
+{
+#ifdef TR_NO_SESSION
+  return NO;
+#else
+  return TR_SESSION != Nil && TR_SESSION_CONFIGURATION != Nil;
+#endif
+}
+
 @class TRAsyncImageView;
 
 /* A view that waits. Not a weak-key NSMapTable: gnustep-base's crashes
@@ -247,7 +269,7 @@ static BOOL TRMayFetch(NSURL *u)
   if ((self = [super init]) != nil)
     {
       /* Nothing kept on disk, no cookies, no passwords. */
-      NSURLSessionConfiguration *c = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+      NSURLSessionConfiguration *c = [TR_SESSION_CONFIGURATION ephemeralSessionConfiguration];
       [c setHTTPShouldSetCookies: NO];
       NSHTTPCookieStorage *noCookies = nil;
       NSURLCredentialStorage *noPasswords = nil;
@@ -257,7 +279,7 @@ static BOOL TRMayFetch(NSURL *u)
       [c setURLCache: noCache];
       [c setTimeoutIntervalForRequest: 30];
       [c setTimeoutIntervalForResource: 120];
-      _session = [NSURLSession sessionWithConfiguration: c delegate: self delegateQueue: TRWork()];
+      _session = [TR_SESSION sessionWithConfiguration: c delegate: self delegateQueue: TRWork()];
       _byTask = [NSMutableDictionary new];
     }
   return self;
@@ -335,12 +357,20 @@ static TRImageFetch *TRFetch(NSString *key, NSString *path, NSURL *url, TRAsyncI
       gFetches++;
       if (url)
         {
-#ifdef TR_NO_SESSION
-          [TRWork() addOperationWithBlock: ^{ [f decode: nil remote: YES]; }];
-#else
-          static TRImageLoader *loader;
-          if (loader == nil) loader = [TRImageLoader new];
-          [loader start: f url: url];
+          if (!TRImageLoadsAddresses())
+            {
+              static BOOL told;
+              if (!told) NSLog(@"Trellis: this gnustep-base has no NSURLSession: an <image> with an address can't be loaded");
+              told = YES;
+              [TRWork() addOperationWithBlock: ^{ [f decode: nil remote: YES]; }];
+            }
+#ifndef TR_NO_SESSION
+          else
+            {
+              static TRImageLoader *loader;
+              if (loader == nil) loader = [TRImageLoader new];
+              [loader start: f url: url];
+            }
 #endif
         }
       else

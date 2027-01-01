@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.23)
 
+- **Fixed (GNUstep):** programs didn't link against the Debian packages of gnustep-base 1.31.1. `<image>` from an address (new in 0.23) uses NSURLSession, which that package's headers have and its library hasn't. It's looked up by name now. Without it an `<image>` with an address shows its placeholder, in the state `failed`, and one line in the log says why; files load. Test async-images. (GNUstep only)
 - **Added (GNUstep; aimanager-next):** `keep-row="yes"` on `<window-header>`: a header with no items keeps its row, empty, where the header is a row inside the window (WinUITheme, the plain theme), so that a sidebar below it stays where it is between pages with and without buttons. Where the theme's title bar has the header, and on macOS, it changes nothing. Without it an empty header has no row, as before. Test header-keep-row.
 - **Added (aimanager-next):** `--tr-link-decoration: underline | none`, which a theme's pack sets beside `--tr-link`: whether links are underlined, in a `<label>` and a rich `<textarea>`. Unset, nothing changes. An app reads it through `+[TRMarkupDocument builtinCustomProperties]`. On GNUstep a `<label>`'s link with an `href=` isn't underlined by itself (gnustep-gui leaves that out); with `underline` it is. Test link-decoration. (not yet run on macOS)
 - **Fixed:** a tab that came to the front because the one before it was closed kept its attention dot. Test tab-parts. (not yet run on macOS)

@@ -40,6 +40,7 @@ extern BOOL gTRImagesAllowLoopback;          /* http://127.0.0.1 too */
 NSUInteger TRImageCacheBytes(void);          /* now */
 void TRImageCacheEmpty(void);
 NSUInteger TRImageFetches(void);             /* started so far */
+BOOL TRImageLoadsAddresses(void);            /* gnustep-base has NSURLSession */
 NSUInteger TRImageFetchesRunning(void);
 /* The width and height a PNG, JPEG or GIF says it has; NO for another
    kind or one cut short. */

@@ -606,6 +606,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-keys.m -o obj/gui-tests/virtual-keys $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-scroller-width.m -o obj/gui-tests/virtual-scroller-width $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-autohide-fit.m -o obj/gui-tests/virtual-autohide-fit $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/scroll-rest.m -o obj/gui-tests/scroll-rest $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/field-edge-scale.m -o obj/gui-tests/field-edge-scale $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/virtual-scroller-explicit.m -o obj/gui-tests/virtual-scroller-explicit $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/table.m -o obj/gui-tests/table $(GUI_TEST_LIBS)
@@ -1263,6 +1264,9 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/scroll-overlay.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/virtual-scroller-width > obj/gui-tests/virtual-scroller-width.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-scroller-width.log | tail -1; \
+	  NSZombieEnabled=YES timeout 60 scripts/run-headless.sh obj/gui-tests/scroll-rest > obj/gui-tests/scroll-rest.log 2>&1 || status=1; \
+	  if grep -q "deallocated instance" obj/gui-tests/scroll-rest.log; then echo "SCROLLREST FAIL: message sent to a freed object"; status=1; fi; \
+	  grep -v _NET_WORKAREA obj/gui-tests/scroll-rest.log | grep -E "^FAIL|SCROLLREST"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-autohide-fit > obj/gui-tests/virtual-autohide-fit.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/virtual-autohide-fit.log | grep -E "^FAIL|VAUTOHIDE"; \
 	  timeout 120 scripts/run-headless.sh obj/gui-tests/virtual-scroller-explicit > obj/gui-tests/virtual-scroller-explicit.log 2>&1 || status=1; \

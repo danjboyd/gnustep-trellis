@@ -456,6 +456,15 @@ BOOL TRFlag(NSString *v, NSString *name, BOOL *on)
 
 NSString *const TRScrollBoxFollowingDidChangeNotification = @"TRScrollBoxFollowingDidChangeNotification";
 
+#ifdef GNUSTEP
+@interface TRRearmTimer : NSObject   /* TRBoxView.m */
+- (void)fireAfter:(NSTimeInterval)delay;
+- (void)stop;
+- (BOOL)armed;
+@end
+TRRearmTimer *TRRearmTimerMake(id target, SEL action, NSArray *modes);
+#endif
+
 @implementation TRScrollBox
 {
   TRBoxView *_box;
@@ -472,7 +481,8 @@ NSString *const TRScrollBoxFollowingDidChangeNotification = @"TRScrollBoxFollowi
   CGFloat _fitHeight;      /* content height last measured for a fitting scroll (-1 none) */
 #ifdef GNUSTEP
   /* Whether an auto-hiding legacy scroller was needed, and what for. */
-  struct { BOOL known, shown; CGFloat full, room; NSUInteger around; uint32_t changes; } _auto;
+  struct { BOOL known, shown; CGFloat full, room, height; NSUInteger around; uint32_t changes; } _auto;
+  TRRearmTimer *_autoCheck;   /* armed: the last layouts took the answer from one before them */
 #endif
 }
 
@@ -740,6 +750,22 @@ static NSUInteger TRContainerWidths(TRNode *n)
 }
 #endif
 
+#ifdef GNUSTEP
+/* The resizing stopped: whether the scroller is needed, in full. */
+- (void)tr_checkAutoScroller
+{
+  if (!_auto.known) return;
+  [_autoCheck stop];
+  _auto.known = NO;
+  [self layoutContent];
+}
+- (void)viewDidEndLiveResize
+{
+  [super viewDidEndLiveResize];
+  if ([_autoCheck armed]) [self tr_checkAutoScroller];
+}
+#endif
+
 - (void)layoutContentNow
 {
   /* Container queries in the content test the container outside the
@@ -802,10 +828,29 @@ static NSUInteger TRContainerWidths(TRNode *n)
       NSUInteger around = TRContainerWidths(_box.node.containerQueryParent);
       BOOL same = _auto.known && _auto.changes == TRNodeChangeCount(_box.node) && _auto.shown == [self hasVerticalScroller]
         && _auto.full == full && _auto.room == room && _auto.around == around;
-      if (!same)
+      /* While it's being resized, content that was far from fitting still
+         is: laid out beside its scroller only, and looked at again once
+         the resizing stops. Not when that layout says otherwise. */
+      BOOL skipped = NO;
+      if (!same && _auto.known && _auto.shown && [self hasVerticalScroller] && _auto.height >= 2 * room
+          && _auto.changes == TRNodeChangeCount(_box.node))
         {
+          [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
+          skipped = _box.node.layoutFrame.height >= 2 * room;
+        }
+      if (skipped)
+        {
+          if (_autoCheck == nil)
+            _autoCheck = TRRearmTimerMake(self, @selector(tr_checkAutoScroller),
+                                          @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode, NSEventTrackingRunLoopMode ]);
+          [_autoCheck fireAfter: 0.25];
+        }
+      else if (!same)
+        {
+          [_autoCheck stop];
           [_box.node layoutWithAvailableSize: TRSizeMake(full, NAN) direction: [_box inheritedLayoutDirection]];
-          BOOL needs = ceil(_box.node.layoutFrame.height) > room + 0.5;
+          CGFloat height = _box.node.layoutFrame.height;
+          BOOL needs = ceil(height) > room + 0.5;
           if (needs != [self hasVerticalScroller]) [self setHasVerticalScroller: needs];
           cs = [self contentSize];
           cs.width = MAX(0, cs.width);
@@ -815,8 +860,9 @@ static NSUInteger TRContainerWidths(TRNode *n)
           _auto.full = full;
           _auto.room = room;
           _auto.around = around;
+          _auto.height = height;
         }
-      if (same || fabs(cs.width - full) > 0.5)
+      if (!skipped && (same || fabs(cs.width - full) > 0.5))
         [_box.node layoutWithAvailableSize: TRSizeMake(cs.width, NAN) direction: [_box inheritedLayoutDirection]];
       _auto.changes = TRNodeChangeCount(_box.node);
     }

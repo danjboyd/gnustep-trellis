@@ -170,7 +170,7 @@ Every public header is annotated for nullability.
 
 Known limit (GNUstep): on a gnustep-base built with its old KVO (`GNUSTEP_BASE_HAVE_NEWKVO=0` in base.make, as in Debian packages of 1.31.1), an observer reads the property at every change, so each binding costs a read per change, not one per turn of the run loop. The `bind-var` test counts the reads and fails there.
 
-Known limit (the same gnustep-base, as in the package 1.31.1-2): a binding path such as `thread.title` must name keys that every object put there has. If one is missing, replacing that object raises an exception in the app's setter, and a later change from a background thread can hang. The `binding` test stops there. On the toolchain's gnustep-base (newer KVO) the cases tried didn't hang; macOS hasn't been tried; the 1.31.1-3 package is unknown.
+Known limit (the same gnustep-base, as in the package 1.31.1-2), for app code that uses KVO itself: with an observer on a path of several keys, replacing an object in the path by one that lacks the next key raises an exception in the app's setter, and a later change from a background thread can hang. On the toolchain's gnustep-base (newer KVO) the cases tried didn't hang; macOS hasn't been tried; the 1.31.1-3 package is unknown. Trellis's bindings aren't affected (0.23): a path like `thread.title` is followed one key at a time, and a missing key shows nothing. A property that names such a path in `+keyPathsForValuesAffecting...` isn't reported there when the path changes: call `-willChangeValueForKey:` and `-didChangeValueForKey:` for it, or name keys of the object itself.
 
 ## Since 0.22 (draft)
 

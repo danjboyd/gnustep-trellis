@@ -4,6 +4,8 @@
    Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB.
 */
 
+#import "TREditableLabel+Internal.h"
+#import "TRVirtualBox+Internal.h"
 #import "TRTableView.h"
 #import "TROutlineView+Internal.h"
 #import "TRNavStack+Internal.h"
@@ -300,6 +302,9 @@ static void TRSetContent(NSView *v, id value, NSString *format, TRElementRegistr
   if ([v isKindOfClass: [NSTextField class]])
     {
       NSTextField *t = (NSTextField *)v;
+      if ([v isKindOfClass: [TREditableLabel class]]
+          && [(TREditableLabel *)v tr_keepsTypingOver: value == nil || value == [NSNull null] ? @""
+               : [value isKindOfClass: [NSAttributedString class]] ? [value string] : [value description]]) return;
       if ([value isKindOfClass: [NSAttributedString class]]) [t setAttributedStringValue: value];
       else [t setStringValue: value == nil || value == [NSNull null] ? @"" : [value description]];
       TRInvalidate(v);
@@ -439,13 +444,19 @@ void TRBindingActivateSlots(NSArray *views)
 @implementation TRBoundListSource
 - (NSInteger)numberOfItemsInVirtualBox:(TRVirtualBox *)box { (void)box; return (NSInteger)[items count]; }
 
+- (id)tr_itemAtIndex:(NSInteger)i { return i >= 0 && i < (NSInteger)[items count] ? items[(NSUInteger)i] : nil; }
+
+- (NSInteger)tr_indexOfItem:(id)item
+{
+  NSUInteger i = [items indexOfObjectIdenticalTo: item];
+  return i == NSNotFound ? NSNotFound : (NSInteger)i;
+}
+
 - (NSString *)virtualBox:(TRVirtualBox *)box templateForItemAtIndex:(NSInteger)i
 {
   (void)i;
   return componentName ? @"trellis-component-row" : box.defaultTemplate;
 }
-
-- (id)tr_itemAtIndex:(NSInteger)i { return i >= 0 && i < (NSInteger)[items count] ? items[(NSUInteger)i] : nil; }
 
 static NSString *TRAttrText(id v)
 {

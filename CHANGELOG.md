@@ -141,6 +141,14 @@ version may change the API listed in docs/api.md, and says so here.
 - **Fixed:** a change of a bound class or value, or of a class from code, left what's shown outside the page's own views in its old style: the content of a `<popover>`, `<preview>`, `<dialog>` or `<toast>`, a `<window-header>`'s items and a split's hidden pane. An open pop-over fits its new content. Test hosted-restyle.
 - **Faster:** an `<each>` whose items change order, or get one more, takes time by their number, not its square: about 7 ms for 2,000 rows (190 before). Test each-order.
 
+## 0.14.8 (unreleased)
+
+- **Fixed:** a name being edited in a list's row (`<label editable="in-place">`) could be sent for another item. In a `<virtual items=>`, a reload that moved the rows ended the edit and sent its action from whichever row now had that place. The row goes where its item goes now, and the edit goes on. The item is known by being the same object. Test edit-rows.
+- **Fixed:** in a `<table>` with `key=`, each reload wiped what had been typed so far. A label being edited keeps its text now, whatever its `bind=` becomes; if the edit ends without a change, the newest text shows.
+- **Changed:** when the item being edited is removed, or without `key=` replaced by another object, the edit ends and nothing is sent. It sent its action before, from a row that had gone or was another item's. What was typed is lost then; to keep it, give the `<table>` a `key=`, or read the label's text while it's edited (`-currentEditor`). A `<field>` in such a row ends the same way.
+- **Fixed:** a `<table>` without `key=` whose items don't implement `NSCopying` threw while it was laid out. An item is its own key, and needs no copy now.
+- **Known gap:** a plain `<field bind="name">` in a list's row still takes its item's value again at a reload, over what's being typed. Nothing goes to another item. Use `<label editable="in-place">` there, or hold the reload until the edit ends.
+
 ## 0.14.7 (2026-12-31)
 
 - **Fixed (PerformanceDashboard):** a field that had the keyboard when its box was hidden (`bind-hidden=`, `hidden`, `display: none`) didn't get it back when the box showed again, and what was typed then was lost. It has it again, with its selection, unless something else has taken it since. Test hide-show. (not yet run on macOS)

@@ -16,6 +16,9 @@
    theme's text colour on its text background (a white heading on a blue
    box stays readable).
 
+   In a list's row, what's typed stays through a reload, with its item. If
+   the item has gone, the edit ends and no action is sent (0.14.8).
+
    The target (the owner) may answer, all optional:
      - (BOOL)editableLabel:(TREditableLabel *)l shouldSaveText:(NSString *)t;
          NO keeps the editor open (an empty title refused, with a message).

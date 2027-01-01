@@ -652,9 +652,12 @@ static NSDictionary *TRMeaningOf(NSDictionary *attrs)
     }
   [ts endEditing];
   /* Links in the theme's link colour (the text view's own default is
-     a fixed blue, unreadable on a dark background). */
-  [self setLinkTextAttributes: @{ NSForegroundColorAttributeName: TRTokenColor(@"--tr-link", [NSColor blueColor]),
-                                  NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle) }];
+     a fixed blue, unreadable on a dark background), underlined unless the
+     theme says not. Only here, not in the text's own attributes: an
+     underline there is the writer's, and goes into the HTML as <u>. */
+  NSMutableDictionary *link = [@{ NSForegroundColorAttributeName: TRTokenColor(@"--tr-link", [NSColor blueColor]) } mutableCopy];
+  if (TRLinksUnderlined(YES)) link[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleSingle);
+  [self setLinkTextAttributes: link];
   NSDictionary *typing = TRMeaningOf([self typingAttributes] ?: @{});
   [self setTypingAttributes: [self tr_visualAttributesFor: typing base: base]];
   if (base[NSParagraphStyleAttributeName]) [self setDefaultParagraphStyle: base[NSParagraphStyleAttributeName]];

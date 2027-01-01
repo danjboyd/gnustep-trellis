@@ -926,6 +926,11 @@ font has one (nothing otherwise); in runs it slants if there is none.
     `--tr-highlight-text`, `--tr-mark` (a marked range's background,
     since 0.13); `--tr-icon-size` (a button icon's size; unset: the
     title's font size; since 0.13);
+  - `--tr-link-decoration: underline | none` (since 0.23): whether links
+    are underlined, in a `<label>` and a rich `<textarea>`. Unset, each
+    keeps what it does without it. For links in text you draw yourself,
+    read the word:
+    `[TRMarkupDocument builtinCustomProperties][@"--tr-link-decoration"]`;
   - states (since 0.14): `--tr-state-NAME` (a solid fill) with
     `--tr-state-NAME-text` (text on it), and `--tr-state-NAME-tint` (a
     pale fill) with `--tr-state-NAME-tint-text` (text on the tint), for

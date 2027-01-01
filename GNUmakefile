@@ -497,6 +497,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/token-controls.m -o obj/gui-tests/token-controls $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dynamic-colours.m -o obj/gui-tests/dynamic-colours $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/icon-roundtrip.m -o obj/gui-tests/icon-roundtrip $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/link-decoration.m -o obj/gui-tests/link-decoration $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/tone-roles.m -o obj/gui-tests/tone-roles $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/dim-contrast.m -o obj/gui-tests/dim-contrast $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/status-mark.m -o obj/gui-tests/status-mark $(GUI_TEST_LIBS)
@@ -1103,6 +1104,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/dynamic-colours.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/icon-roundtrip > obj/gui-tests/icon-roundtrip.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/icon-roundtrip.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/link-decoration > obj/gui-tests/link-decoration.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/link-decoration.log | grep -E "^FAIL|^LINKDECO"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/tone-roles > obj/gui-tests/tone-roles.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/tone-roles.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/dim-contrast > obj/gui-tests/dim-contrast.log 2>&1 || status=1; \

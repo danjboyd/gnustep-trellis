@@ -1214,6 +1214,11 @@ BOOL TRAppJustActivated(void) { return [NSDate timeIntervalSinceReferenceDate] -
    (so Trellis made it) has its own network taken apart. TRTextArea does
    this in its own -dealloc. Views the app made itself are left alone. */
 void TRTextViewTakeApartOwnNetwork(__unsafe_unretained NSTextView *tv);
+/* A class by name, without a message to it: a +load that messages an
+   AppKit class runs NSResponder's +initialize, which reads the app's
+   settings before its main() (aimanager-next sets a damaged settings file
+   aside first thing in main). */
+static Class TRClassNamed(const char *name) { return (Class)objc_getClass(name); }
 static IMP gTROrigTextViewDealloc;
 static void TRTextViewDealloc(__unsafe_unretained id self, SEL _cmd)
 {
@@ -1224,8 +1229,8 @@ static void TRTextViewDealloc(__unsafe_unretained id self, SEL _cmd)
 @implementation NSTextView (TRLoadedDealloc)
 + (void)load
 {
-  Method m = class_getInstanceMethod([NSTextView class], NSSelectorFromString(@"dealloc"));
-  if (m && m != class_getInstanceMethod([NSView class], NSSelectorFromString(@"dealloc")))
+  Method m = class_getInstanceMethod(TRClassNamed("NSTextView"), NSSelectorFromString(@"dealloc"));
+  if (m && m != class_getInstanceMethod(TRClassNamed("NSView"), NSSelectorFromString(@"dealloc")))
     gTROrigTextViewDealloc = method_setImplementation(m, (IMP)TRTextViewDealloc);
 }
 @end
@@ -1346,14 +1351,14 @@ static void TRIndexViews(NSView *root, NSMutableDictionary *map)
 {
   /* NSButtonCell's own (never NSCell's, which other cells inherit). */
   SEL pcs = @selector(performClickWithFrame:inView:);
-  Method pc = class_getInstanceMethod([NSButtonCell class], pcs);
-  if (pc && pc != class_getInstanceMethod([NSCell class], pcs)) method_setImplementation(pc, (IMP)TRButtonCellPerformClick);
-  else if (pc) class_addMethod([NSButtonCell class], pcs, (IMP)TRButtonCellPerformClick, method_getTypeEncoding(pc));
-  Method m = class_getInstanceMethod([NSButton class], @selector(acceptsFirstMouse:));
+  Method pc = class_getInstanceMethod(TRClassNamed("NSButtonCell"), pcs);
+  if (pc && pc != class_getInstanceMethod(TRClassNamed("NSCell"), pcs)) method_setImplementation(pc, (IMP)TRButtonCellPerformClick);
+  else if (pc) class_addMethod(TRClassNamed("NSButtonCell"), pcs, (IMP)TRButtonCellPerformClick, method_getTypeEncoding(pc));
+  Method m = class_getInstanceMethod(TRClassNamed("NSButton"), @selector(acceptsFirstMouse:));
   if (m && gTRButtonFirstMouse == NULL) gTRButtonFirstMouse = method_setImplementation(m, (IMP)TRButtonAcceptsFirstMouse);
   /* NSButton inherits -mouseDown: from NSControl: give it its own. */
-  class_addMethod([NSButton class], @selector(mouseDown:), (IMP)TRButtonMouseDown, "v@:@");
-  Method se = class_getInstanceMethod([NSApplication class], @selector(sendEvent:));
+  class_addMethod(TRClassNamed("NSButton"), @selector(mouseDown:), (IMP)TRButtonMouseDown, "v@:@");
+  Method se = class_getInstanceMethod(TRClassNamed("NSApplication"), @selector(sendEvent:));
   if (se && gTRAppSendEvent == NULL) gTRAppSendEvent = method_setImplementation(se, (IMP)TRAppSendEvent);
   static TRActivationWatcher *watcher;
   watcher = [TRActivationWatcher new];
@@ -1820,7 +1825,7 @@ static void TRViewSetHidden(id self, SEL _cmd, BOOL hidden)
   watcher = [TRFocusRingWatcher new];
   for (NSString *name in @[ NSWindowDidUpdateNotification, NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification ])
     [[NSNotificationCenter defaultCenter] addObserver: watcher selector: @selector(update:) name: name object: nil];
-  Method mfr = class_getInstanceMethod([NSWindow class], @selector(makeFirstResponder:));
+  Method mfr = class_getInstanceMethod(TRClassNamed("NSWindow"), @selector(makeFirstResponder:));
   if (mfr && gTRWindowMakeFirstResponder == NULL)
     gTRWindowMakeFirstResponder = method_setImplementation(mfr, (IMP)TRWindowMakeFirstResponder);
   struct { SEL sel; IMP *orig; IMP repl; } km[] = {
@@ -1831,12 +1836,12 @@ static void TRViewSetHidden(id self, SEL _cmd, BOOL hidden)
   };
   for (size_t i = 0; i < sizeof km / sizeof km[0]; i++)
     {
-      Method m = class_getInstanceMethod([NSWindow class], km[i].sel);
+      Method m = class_getInstanceMethod(TRClassNamed("NSWindow"), km[i].sel);
       if (m && *km[i].orig == NULL) *km[i].orig = method_setImplementation(m, km[i].repl);
     }
-  Method sh = class_getInstanceMethod([NSView class], @selector(setHidden:));
+  Method sh = class_getInstanceMethod(TRClassNamed("NSView"), @selector(setHidden:));
   if (sh && gTRViewSetHidden == NULL) gTRViewSetHidden = method_setImplementation(sh, (IMP)TRViewSetHidden);
-  Method nd = class_getInstanceMethod([NSView class], @selector(setNeedsDisplayInRect:));
+  Method nd = class_getInstanceMethod(TRClassNamed("NSView"), @selector(setNeedsDisplayInRect:));
   if (nd && gTRViewSetNeedsDisplayInRect == NULL)
     gTRViewSetNeedsDisplayInRect = method_setImplementation(nd, (IMP)TRViewSetNeedsDisplayInRect);
 }

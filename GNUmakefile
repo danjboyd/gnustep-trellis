@@ -383,6 +383,7 @@ check-gui:: all
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/code-block.m -o obj/gui-tests/code-block $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/find-view-scroll.m -o obj/gui-tests/find-view-scroll $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/box-paint.m -o obj/gui-tests/box-paint $(GUI_TEST_LIBS)
+	@$(CC) $(GUI_TEST_FLAGS) Tests/View/settings-before-main.m -o obj/gui-tests/settings-before-main $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/repaint.m -o obj/gui-tests/repaint $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/hatch-clip.m -o obj/gui-tests/hatch-clip $(GUI_TEST_LIBS)
 	@$(CC) $(GUI_TEST_FLAGS) Tests/View/text-measure.m -o obj/gui-tests/text-measure $(GUI_TEST_LIBS)
@@ -630,6 +631,8 @@ check-gui:: all
 	  grep -v _NET_WORKAREA obj/gui-tests/findview.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/box-paint > obj/gui-tests/boxpaint.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/boxpaint.log | tail -1; \
+	  timeout 60 scripts/run-headless.sh obj/gui-tests/settings-before-main > obj/gui-tests/settings-before-main.log 2>&1 || status=1; \
+	  grep -v _NET_WORKAREA obj/gui-tests/settings-before-main.log | grep -E "^FAIL|SETTINGSBEFOREMAIN"; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/repaint > obj/gui-tests/repaint.log 2>&1 || status=1; \
 	  grep -v _NET_WORKAREA obj/gui-tests/repaint.log | tail -1; \
 	  timeout 60 scripts/run-headless.sh obj/gui-tests/hatch-clip > obj/gui-tests/hatch-clip.log 2>&1 || status=1; \

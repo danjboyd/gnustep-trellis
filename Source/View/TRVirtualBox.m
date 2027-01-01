@@ -434,12 +434,20 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   return [ds respondsToSelector: @selector(virtualBox:objectForItemAtIndex:)] ? [ds virtualBox: self objectForItemAtIndex: i] : nil;
 }
 
-- (NSInteger)tr_indexOfObject:(id)item
+/* Where an item is now that was at from: looked for from there outwards,
+   as it has seldom gone far and a list can be long. */
+- (NSInteger)tr_indexOfObject:(id)item from:(NSInteger)from
 {
   if ([_dataSource conformsToProtocol: @protocol(TRItemSource)]) return [(id<TRItemSource>)_dataSource tr_indexOfItem: item];
   if (![_dataSource respondsToSelector: @selector(virtualBox:objectForItemAtIndex:)]) return NSNotFound;
   NSInteger n = [_dataSource numberOfItemsInVirtualBox: self];
-  for (NSInteger i = 0; i < n; i++) if ([_dataSource virtualBox: self objectForItemAtIndex: i] == item) return i;
+  if (n <= 0) return NSNotFound;
+  from = MAX(0, MIN(from, n - 1));
+  for (NSInteger d = 0; d <= MAX(from, n - 1 - from); d++)
+    {
+      if (from + d < n && [_dataSource virtualBox: self objectForItemAtIndex: from + d] == item) return from + d;
+      if (d > 0 && from - d >= 0 && [_dataSource virtualBox: self objectForItemAtIndex: from - d] == item) return from - d;
+    }
   return NSNotFound;
 }
 
@@ -695,7 +703,7 @@ static BOOL TRSpansRow(TRMarkupElement *e, TRMarkupDocument *doc)
   NSView *edited = _itemOfView ? [self tr_editedItemView] : nil;
   id item = edited ? [_itemOfView objectForKey: edited] : nil;
   NSInteger to = NSNotFound;
-  if (item != nil) to = [self tr_indexOfObject: item];
+  if (item != nil) to = [self tr_indexOfObject: item from: [self indexOfItemView: edited]];
   if (to == NSNotFound) { [self tr_dropEditIn: edited]; edited = nil; }
   [self withAnchor: ^{
     for (NSNumber *i in [_realized allKeys]) if (_realized[i] != edited) [self recycleView: _realized[i]];

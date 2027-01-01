@@ -5,6 +5,7 @@ version may change the API listed in docs/api.md, and says so here.
 
 ## Unreleased (0.23)
 
+- **Internal:** `-[TRTabView tr_parts]` (TRTabView+Internal.h): what a tab strip has in it, in reading order, with words, places and a press that does what a click does. Nothing feeds it to a screen reader yet. Trellis's strings have "Close %@", "New tab" and "needs attention" more. Test tab-parts. (not yet run on macOS)
 - **Changed:** a `<virtual>` (and a `<table>` or `<outline>`) makes no rows while it has no width or height. It used to start 100 points square and make rows for that before its first layout. An item it's told to scroll to before then shows once it has a size. `wait-for-window="yes"`, or `TRVirtualBox.waitsForWindow`, also waits for the first window. Test virtual-late. (not yet run on macOS)
 - **Added (aimanager-chat):** a row under a held mouse button stays while it's scrolled away, as the focused one does, so its release isn't lost. (not yet run on macOS)
 - **Fixed:** `-scrollToItemAtIndex:position:` stopped short of the item when rows near it were another height than estimated. (not yet run on macOS)

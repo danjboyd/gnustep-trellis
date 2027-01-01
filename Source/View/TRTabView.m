@@ -5,6 +5,7 @@
 */
 
 #import "TRTabView.h"
+#import "TRTabView+Internal.h"
 #import "TRBoxView.h"
 #import "TRIcon.h"
 #import "TRRoles.h"
@@ -953,11 +954,13 @@ static NSFont *TRTabFont(void) { return [NSFont systemFontOfSize: [NSFont system
 
 /* The number in the app's language; `whole` with the word for tabs, for
    someone who doesn't see where it stands. */
+static NSString *TRTabString(NSString *key)
+{
+  return [[NSBundle bundleForClass: [TRTabView class]] localizedStringForKey: key value: key table: @"Trellis"];
+}
 static NSString *TRTabMoreText(NSUInteger n, BOOL whole)
 {
-  NSString *key = whole ? (n == 1 ? @"%lu more tab" : @"%lu more tabs") : @"%lu more";
-  NSString *f = [[NSBundle bundleForClass: [TRTabView class]] localizedStringForKey: key value: key table: @"Trellis"];
-  return [NSString stringWithFormat: f, (unsigned long)n];
+  return [NSString stringWithFormat: TRTabString(whole ? (n == 1 ? @"%lu more tab" : @"%lu more tabs") : @"%lu more"), (unsigned long)n];
 }
 
 - (NSString *)overflowTitle
@@ -1492,6 +1495,93 @@ static BOOL TRFocusInside(NSWindow *w, NSView *v)
   [_strip setNeedsDisplay: YES];
   if (_corners && !NSEqualRects([_corners frame], b)) [_corners setFrame: b];
   _inLayout = NO;
+}
+
+@end
+
+/* ---- What the strip has in it (TRTabView+Internal.h) ------------------- */
+
+@implementation TRTabPart
+{
+  __weak TRTabView *_owner;
+}
+
+- (instancetype)initWithKind:(TRTabPartKind)kind item:(TRTabItem *)it label:(NSString *)label frame:(NSRect)frame owner:(TRTabView *)owner
+{
+  if ((self = [super init]) == nil) return nil;
+  _kind = kind;
+  _identifier = [it.identifier copy];
+  _label = [label copy];
+  _frame = frame;
+  _owner = owner;
+  if (kind != TRTabPartTab) return self;
+  _selected = it == [owner tr_selectedItem];
+  NSMutableArray *says = [NSMutableArray array];
+  if (it.appearance.trailingCount != 0) [says addObject: [NSString stringWithFormat: @"%ld", (long)it.appearance.trailingCount]];
+  if (it.attention) [says addObject: TRTabString(@"needs attention")];
+  if ([says count]) _value = [says componentsJoinedByString: @", "];
+  return self;
+}
+
+- (BOOL)press
+{
+  TRTabView *owner = _owner;
+  TRTabPart *now = nil;   /* it may be held since before the strip changed */
+  for (TRTabPart *p in [owner tr_parts])
+    if (p.kind == _kind && (p.identifier == _identifier || [p.identifier isEqualToString: _identifier])) now = p;
+  if (now == nil) return NO;
+  switch (_kind)
+    {
+    case TRTabPartTab:
+      for (TRTabItem *it in [[owner tr_items] copy]) if ([it.identifier isEqualToString: _identifier]) [owner tr_selectItem: it byClick: YES];
+      return YES;
+    case TRTabPartClose:
+      return [owner closeTabWithIdentifier: _identifier];
+    case TRTabPartAdd:
+      [owner tr_addPressed];
+      return YES;
+    case TRTabPartOverflow:
+      {
+        NSPoint at = [owner convertPoint: NSMakePoint(NSMidX(now.frame), NSMidY(now.frame)) toView: nil];
+#ifdef GNUSTEP
+        NSEventType down = NSLeftMouseDown;
+#else
+        NSEventType down = NSEventTypeLeftMouseDown;
+#endif
+        [owner tr_overflowPressedWithEvent:
+          [NSEvent mouseEventWithType: down location: at modifierFlags: 0 timestamp: [[NSProcessInfo processInfo] systemUptime]
+                         windowNumber: [[owner window] windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: 1]];
+        return YES;
+      }
+    }
+  return NO;
+}
+
+@end
+
+@implementation TRTabView (TRTabParts)
+
+- (NSArray<TRTabPart *> *)tr_parts
+{
+  NSMutableArray<TRTabPart *> *out = [NSMutableArray array];
+  if ([self stripCollapsed] || NSIsEmptyRect([[self tabStrip] frame])) return out;
+  NSRect strip = [[self tabStrip] frame];
+  void (^add)(TRTabPartKind, TRTabItem *, NSString *, NSRect) = ^(TRTabPartKind kind, TRTabItem *it, NSString *label, NSRect f) {
+    [out addObject: [[TRTabPart alloc] initWithKind: kind item: it label: label frame: f owner: self]];
+  };
+  for (TRTabItem *it in [self tr_items])
+    {
+      if (!it.shown) continue;
+      NSRect f = [self rectForTabWithIdentifier: it.identifier], c = [self closeButtonRectForTabWithIdentifier: it.identifier];
+      NSString *badge = it.appearance.leadingBadge;
+      add(TRTabPartTab, it, [badge length] ? [NSString stringWithFormat: @"%@ %@", badge, it.title] : it.title, f);
+      if (!it.closable || it.stripHidden) continue;
+      if (NSIsEmptyRect(c)) c = NSMakeRect([self tr_isRightToLeft] ? NSMinX(f) + 8 : NSMaxX(f) - 8 - 18, NSMinY(strip) + floor((NSHeight(strip) - 18) / 2), 18, 18);
+      add(TRTabPartClose, it, [NSString stringWithFormat: TRTabString(@"Close %@"), it.title], c);
+    }
+  if (!NSIsEmptyRect([self overflowButtonRect])) add(TRTabPartOverflow, nil, TRTabMoreText([[self overflowTabIdentifiers] count], YES), [self overflowButtonRect]);
+  if (!NSIsEmptyRect([self addButtonRect])) add(TRTabPartAdd, nil, TRTabString(@"New tab"), [self addButtonRect]);
+  return out;
 }
 
 @end

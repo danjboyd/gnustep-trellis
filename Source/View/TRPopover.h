@@ -17,7 +17,8 @@
    moveUp:/moveDown: move the selection, insertNewline:/insertTab: send
    the action (when a row is selected), cancelOperation: closes. A click
    on a row selects it and sends the action. It also closes when the
-   anchor field ends editing and when its window stops being key.
+   anchor field (or text view, since 0.23) ends editing and when its window
+   stops being key. It follows its anchor, scrolling included (since 0.23).
 
    With keyboard="yes" (since 0.20) it holds controls instead: a small form
    or a few buttons. Showing it puts the keyboard in its first text field,
@@ -51,6 +52,13 @@ typedef NS_ENUM(NSInteger, TRPopoverPlacement) {
 /* The anchor: an element id in the same document (anchor=), or a view. */
 @property (nonatomic, copy, nullable) NSString *anchorIdentifier;
 @property (nonatomic, weak, nullable) NSView *anchorView;
+/* A rectangle in the anchor view, in its coordinates: the word being typed
+   in a text view (since 0.23). The popover sits under (or above) that, and
+   on the other side, or further left, where the screen has no room.
+   NSZeroRect, the default: the whole view. Setting it moves a popover that
+   is shown. It closes when the rectangle is scrolled out of sight. Give
+   the popover a width in its style; without one it's 240. */
+@property (nonatomic) NSRect anchorRect;
 @property (nonatomic) TRPopoverPlacement placement;     /* placement="below|above" */
 @property (nonatomic) NSPoint offset;                   /* offset="x y"; default 0 4 */
 @property (nonatomic, copy, nullable) NSString *selectedStyle;

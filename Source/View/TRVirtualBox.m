@@ -23,6 +23,7 @@
 #import "TRScrollMirror+Internal.h"
 #import "TRBinding.h"
 #import "TRStyle.h"
+#import <objc/runtime.h>
 #include <dispatch/dispatch.h>   /* gnustep-base 1.32 no longer includes it */
 
 /* The document view: flipped, so offsets read top-down as in the engine. */

@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## 0.14.10 (unreleased)
+
+- **Fixed (GNUstep, aimanager-colleague-agent):** a `<segmented>`'s activating click still took no event within half a second as a click, on the segment under the press, even held and slid off. It follows the pointer as a button's activating click does since 0.14.8, with the segment pressed as the button: let go on another segment, or off the control, it isn't a click. Test activating-click. (not yet run on macOS)
+
 ## 0.14.8 (2027-01-01)
 
 - **Fixed (GNUstep, aimanager):** a button pressed from the keyboard (Return, Space, a key equivalent) turned the run loop for a tenth of a second while it showed pressed, so a timer or a delayed perform due then ran before the button's action. It waits without turning it now, and they run after the action. Test press-lost.

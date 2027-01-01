@@ -129,6 +129,8 @@ TR_EXTERN NSString * _Nullable TRBindFocusProblem(TRMarkupElement *e);
 TR_EXTERN NSString * _Nullable TRFoldProblem(TRMarkupElement *e);
 /* What's wrong with an <outline>, or nil. */
 TR_EXTERN NSString * _Nullable TROutlineProblem(TRMarkupElement *e);
+/* edit-on= and open-action= on a <table-column>. */
+TR_EXTERN NSString * _Nullable TRTableColumnProblem(TRMarkupElement *e);
 TR_EXTERN NSString * _Nullable TRStepperProblem(TRMarkupElement *e);
 /* What's wrong with an <image>'s src=, bind-src= or placeholder=, or nil. */
 TR_EXTERN NSString * _Nullable TRImageProblem(TRMarkupElement *e);

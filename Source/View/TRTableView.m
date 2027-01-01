@@ -3,6 +3,7 @@
 #import "TRDrag+Internal.h"
 #import "TRTableView+Internal.h"
 #import "TRRowSelection+Internal.h"
+#import "TREditableLabel+Internal.h"
 #import "TRVirtualBox.h"
 #import "TRLoader.h"
 #import "TRBinding.h"
@@ -220,6 +221,17 @@ static NSString *TRCellStyle(TRTableColumn *c)
 
 /* ---- Rows ---- */
 
+static TREditableLabel *TREditableLabelIn(NSView *v)
+{
+  if (v == nil || [v isKindOfClass: [TREditableLabel class]]) return (TREditableLabel *)v;
+  for (NSView *s in [v subviews])
+    {
+      TREditableLabel *l = TREditableLabelIn(s);
+      if (l) return l;
+    }
+  return nil;
+}
+
 - (TRTableRowView *)tr_makeRow
 {
   TRTableRowView *row = [TRTableRowView boxWithStyle: kTRRowStyle];
@@ -233,6 +245,7 @@ static NSString *TRCellStyle(TRTableColumn *c)
         {
           NSError *err = nil;
           content = [TRLoader instantiateTemplateElement: c.templateElement ofDocument: c.document error: &err];
+          if (c.editsOnDoubleClick) TREditableLabelIn(content).list = self;
           if (content == nil) NSLog(@"<table-column id=\"%@\">: %@", c.identifier, [err localizedDescription]);
         }
       if (content == nil)
@@ -530,15 +543,41 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 - (void)tr_select:(NSInteger)row notify:(BOOL)notify { [_rows select: row notify: notify]; }
 - (void)tr_focus:(NSInteger)row { [_rows focus: row]; }
 - (void)selectAll:(id)sender { [_rows selectAll]; }
-- (BOOL)tr_openRow:(NSInteger)row { [self tr_open: row]; return YES; }
+- (BOOL)tr_openRow:(NSInteger)row { [self tr_open: row column: nil]; return YES; }
 
-- (void)tr_open:(NSInteger)row
+- (void)tr_open:(NSInteger)row column:(TRTableColumn *)column
 {
   if (row < 0 || row >= (NSInteger)[_arranged count]) return;
   _clickedKey = [self keyForItem: _arranged[(NSUInteger)row]];
   id k = _clickedKey;
   TRSetActionArgument(self, [k isKindOfClass: [NSString class]] ? k : [k description]);
-  if (_action && _target) [NSApp sendAction: _action to: _target from: self];
+  SEL open = column.openAction ?: _action;
+  _clickedColumn = [column.identifier copy];
+  if (open && _target) [NSApp sendAction: open to: _target from: self];
+}
+
+- (BOOL)tr_edit:(NSInteger)row column:(TRTableColumn *)c
+{
+  NSUInteger at = c.editsOnDoubleClick ? [_columns indexOfObject: c] : NSNotFound;
+  if (at == NSNotFound || row < 0 || row >= (NSInteger)[_arranged count]) return NO;
+  [self tr_goToRow: row];
+  TRTableRowView *view = (TRTableRowView *)[_body viewForItemAtIndex: row];
+  if (![view isKindOfClass: [TRTableRowView class]] || at >= [view->cells count]) return NO;
+  TREditableLabel *l = TREditableLabelIn(view->cells[at]);
+  [l beginEditingInPlace];
+  if (gTRDrags) TRDragPressTaken();   /* not a drag of the row from here */
+  return [l isEditingInPlace];
+}
+
+- (TRTableColumn *)tr_firstEditable
+{
+  for (TRTableColumn *c in _columns) if (c.editsOnDoubleClick) return c;
+  return nil;
+}
+
+- (BOOL)editRowWithKey:(id)key column:(NSString *)identifier
+{
+  return [self tr_edit: [self tr_rowOfKey: key] column: identifier ? [self tr_column: identifier] : [self tr_firstEditable]];
 }
 
 - (void)clickRow:(NSInteger)row count:(NSInteger)clickCount
@@ -548,8 +587,34 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
 
 - (void)clickRow:(NSInteger)row count:(NSInteger)clickCount modifiers:(NSEventModifierFlags)m
 {
+  [self clickRow: row column: nil count: clickCount modifiers: m];
+}
+
+- (void)clickRow:(NSInteger)row column:(NSString *)identifier count:(NSInteger)clickCount modifiers:(NSEventModifierFlags)m
+{
+  TRTableColumn *c = identifier ? [self tr_column: identifier] : nil;
   [_rows click: row count: clickCount modifiers: m];
-  if (clickCount >= 2) [self tr_open: row];
+  if (clickCount < 2) return;
+  BOOL plain = (m & (NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagCommand)) == 0;
+  /* A column's own double click is once; a third click adds nothing. */
+  if (clickCount > 2 && (c.openAction || (c.editsOnDoubleClick && plain))) return;
+  if (c.editsOnDoubleClick && plain) { [self tr_edit: row column: c]; return; }
+  [self tr_open: row column: c];
+}
+
+/* The column at a point in a row; between two, the nearer. */
+- (TRTableColumn *)tr_columnAt:(NSPoint)p inRow:(NSView *)rowView
+{
+  NSArray *cells = [rowView subviews];
+  TRTableColumn *best = nil;
+  CGFloat far = 0;
+  for (NSUInteger i = 0; i < [cells count] && i < [_columns count]; i++)
+    {
+      NSRect r = [cells[i] frame];
+      CGFloat d = MAX(0, MAX(NSMinX(r) - p.x, p.x - NSMaxX(r)));
+      if (best == nil || d < far) { best = _columns[i]; far = d; }
+    }
+  return best;
 }
 
 - (void)rowView:(TRTableRowView *)rowView clicked:(NSEvent *)event
@@ -557,7 +622,8 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   [[self window] makeFirstResponder: self];
   NSInteger row = [_body indexOfItemView: rowView];
   if (row == NSNotFound) return;
-  [self clickRow: row count: [event clickCount] modifiers: [event modifierFlags]];
+  TRTableColumn *c = [self tr_columnAt: [rowView convertPoint: [event locationInWindow] fromView: nil] inRow: rowView];
+  [self clickRow: row column: c.identifier count: [event clickCount] modifiers: [event modifierFlags]];
 }
 
 /* ---- reorder-action= (TRDrag.h) ---- */
@@ -600,6 +666,16 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
   return MAX(1, (NSInteger)floor(NSHeight([[_body contentView] bounds]) / MAX(rowH, 1)) - 1);
 }
 
+/* F2, in a table with an edit-on= column: the row Return would open. */
+- (BOOL)tr_editsForKey:(NSEvent *)event
+{
+  NSString *cs = [event charactersIgnoringModifiers];
+  TRTableColumn *c = [cs length] == 1 && [cs characterAtIndex: 0] == NSF2FunctionKey ? [self tr_firstEditable] : nil;
+  if (c == nil || ([event modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagCommand))) return NO;
+  id key = [_rows contains: _rows->focusKey] ? _rows->focusKey : [self selectedKey];
+  return key != nil && [self tr_edit: [self tr_rowOfKey: key] column: c];
+}
+
 - (void)keyDown:(NSEvent *)event
 {
   id moving = gTRDrags ? [self focusedKey] ?: [self selectedKey] : nil;
@@ -608,6 +684,7 @@ static void TRCollectLabels(NSView *v, NSMutableArray *out)
       [self tr_goToRow: [self tr_rowOfKey: moving]];   /* it stays in sight where it went */
       return;
     }
+  if ([self tr_editsForKey: event]) return;
   if (![_rows takesKey: event]) [super keyDown: event];
 }
 

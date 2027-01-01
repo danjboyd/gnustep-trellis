@@ -1,0 +1,2 @@
+<!-- expect: give its <template> one <label -->
+<column><table items="rows" key="id"><table-column id="name" bind="name" edit-on="double-click"/></table></column>

@@ -147,6 +147,8 @@ the user's settings. trellis-render refuses to run without it.
     click and Space send `action=`; a double click and Return send
     `open-action=`, once, after the first click's `action=`. So `action=`
     should be something quick that opening can follow: selecting the row.
+    (On a `<table-column>`, `open-action=` is the double click only: Return
+    sends the table's `action=`.)
   - **`selection="multiple"`** (or `"single"`) on a `<virtual>` or a
     `<row-list>` (since 0.23): Trellis keeps which `<list-row>`s are
     selected and gives them `selected`, so don't set that yourself. The
@@ -1112,6 +1114,27 @@ it a row. Lint reports this as `stretched`.
     row's key as `[sender tr_actionArgument]`. `selection="none"` for a
     read-only table. `selection="multiple"`: Ctrl+click, Shift+click,
     Shift+arrow keys and Ctrl+A, as in a file manager.
+  - **Editing a cell** (since 0.23): `edit-on="double-click"` on a
+    `<table-column>` whose cell has one `<label editable="in-place">`. A
+    click selects the row; a double click anywhere in the cell edits it, and
+    so do F2 and `-[TRTableView editRowWithKey:column:]` (a Rename menu
+    item). Return or Tab saves and Escape doesn't; the table then has the
+    keyboard. With Ctrl, Shift, Option or Command held, a double click sends
+    `action=` as elsewhere.
+  - **`open-action="visit:"` on a `<table-column>`** (since 0.23) is sent for
+    a double click in that column, in place of `action=`; Return sends the
+    table's `action=`, since no column has the keyboard. (A `<list-row
+    open-action=>` is sent for Return too.) The sender is the table:
+    `clickedKey` is the row's key and `clickedColumn` the column's id.
+
+    ```xml
+    <table items="bookmarks" key="id" action="open:" reorder-action="moved:">
+      <table-column id="title" title="Title" width="flex" edit-on="double-click">
+        <template><label bind="title" editable="in-place" action="renamed:"/></template>
+      </table-column>
+      <table-column id="address" title="Address" width="flex" bind="address"/>
+    </table>
+    ```
   - `reorder-action="moved:"` (since 0.23) on a table that doesn't sort
     lets a person move its rows ("Dragging", above).
 

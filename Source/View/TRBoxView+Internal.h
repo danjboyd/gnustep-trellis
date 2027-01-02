@@ -40,6 +40,8 @@ NSString *_Nullable TRValueWithThemeTokens(NSString *value);
 /* Whether a theme's --tr-link-decoration underlines links; `own` when it
    doesn't say (unset, or a word it can't be). */
 BOOL TRLinksUnderlined(BOOL own);
+/* What the app set with +setBuiltinCustomProperties: itself (TRLoader). */
+NSDictionary<NSString *, NSString *> *TRAppCustomProperties(void);
 NSTimeInterval TRMotionTime(NSString *token, NSTimeInterval fallback);
 
 @interface TRBoxView (TRTransitions)

@@ -554,7 +554,9 @@ static BOOL TRPasteboardHoldsPictureOrFiles(NSPasteboard *pb)
 
 static NSColor *TRTokenColor(NSString *token, NSColor *fallback)
 {
-  NSString *c = [TRRolePack themeTokensForActiveTheme][token] ?: [TRMarkupDocument builtinCustomProperties][token];
+  /* The app's own value first, then the theme's, as everywhere (0.23.1). */
+  NSString *c = TRAppCustomProperties()[token] ?: [TRRolePack themeTokensForActiveTheme][token]
+             ?: [TRMarkupDocument builtinCustomProperties][token];
   return (c ? TRColorFromCSS(c) : nil) ?: fallback;
 }
 

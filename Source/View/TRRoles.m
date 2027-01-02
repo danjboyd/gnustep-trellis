@@ -1170,12 +1170,16 @@ NSString *TRValueWithThemeTokens(NSString *value)
   /* Already in there once a document is loaded or a pack registered; not
      yet for boxes made in code under a theme with a pack of its own. */
   [t addEntriesFromDictionary: [TRRolePack themeTokensForActiveTheme]];
+  /* What the app set itself goes over the theme's, as a <label>'s
+     var(--tr-link) does (builtinCustomProperties). */
+  [t addEntriesFromDictionary: TRAppCustomProperties() ?: @{}];
   return TRValueWithProperties(value, t);
 }
 
 BOOL TRLinksUnderlined(BOOL own)
 {
-  NSString *v = [TRRolePack themeTokensForActiveTheme][@"--tr-link-decoration"]
+  NSString *v = TRAppCustomProperties()[@"--tr-link-decoration"]
+             ?: [TRRolePack themeTokensForActiveTheme][@"--tr-link-decoration"]
              ?: [TRMarkupDocument builtinCustomProperties][@"--tr-link-decoration"];
   v = [[v stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
   return [v isEqualToString: @"underline"] ? YES : [v isEqualToString: @"none"] ? NO : own;

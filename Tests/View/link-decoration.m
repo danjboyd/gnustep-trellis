@@ -141,6 +141,44 @@ int main(void)
         Turn();
         Expect(@"colour, the app's taken back: LinkText again", same(labelLink(), linkText));
       }
+      /* The app over a theme that sets both tokens (0.23.1, cromatic-theme):
+         what the app sets wins in the label and the textarea alike, and
+         the theme's come back when the app takes its own back. */
+      {
+        BOOL (^same)(NSColor *, NSColor *) = ^BOOL (NSColor *x, NSColor *y) {
+          x = [x colorUsingColorSpaceName: NSCalibratedRGBColorSpace]; y = [y colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+          return x && y && fabs([x redComponent] - [y redComponent]) < 0.01 && fabs([x greenComponent] - [y greenComponent]) < 0.01
+                 && fabs([x blueComponent] - [y blueComponent]) < 0.01;
+        };
+        NSError *perr = nil;
+        TRRolePack *p = [TRRolePack packWithComponentsString:
+          [NSString stringWithFormat: @"<components roles-version=\"%ld\"><theme-tokens>--tr-link: #00ff00; --tr-link-decoration: none</theme-tokens></components>", (long)TRRolesVersion]
+                                                       name: @"link-pack" error: &perr];
+        [TRRolePack registerPack: p forTheme: [TRRolePack activeThemeName]];
+        [[NSNotificationCenter defaultCenter] postNotificationName: NSSystemColorsDidChangeNotification object: nil];
+        Turn();
+        NSColor *green = [NSColor colorWithCalibratedRed: 0 green: 1 blue: 0 alpha: 1], *red = [NSColor colorWithCalibratedRed: 1 green: 0 blue: 0 alpha: 1];
+        NSColor *(^lc)(void) = ^{ return (NSColor *)[[label attributedStringValue] attribute: NSForegroundColorAttributeName atIndex: 0 effectiveRange: NULL]; };
+        BOOL (^lu)(void) = ^{ return (BOOL)([[[label attributedStringValue] attribute: NSUnderlineStyleAttributeName atIndex: 0 effectiveRange: NULL] integerValue] != 0); };
+        NSColor *(^ac)(void) = ^{ return (NSColor *)[area linkTextAttributes][NSForegroundColorAttributeName]; };
+        BOOL (^au)(void) = ^{ return (BOOL)([[area linkTextAttributes][NSUnderlineStyleAttributeName] integerValue] != 0); };
+        Expect(@"a theme's --tr-link and none: the label and the textarea take them", same(lc(), green) && same(ac(), green) && !lu() && !au());
+        NSDictionary *saved = [TRMarkupDocument builtinCustomProperties];
+        NSMutableDictionary *mine = [saved mutableCopy];
+        mine[@"--tr-link"] = @"#ff0000";
+        mine[@"--tr-link-decoration"] = @"underline";
+        [TRMarkupDocument setBuiltinCustomProperties: mine];
+        [[NSNotificationCenter defaultCenter] postNotificationName: NSSystemColorsDidChangeNotification object: nil];
+        Turn();
+        printf("     over the theme: label %s %s, textarea %s %s\n", [[lc() description] UTF8String], lu() ? "underlined" : "plain", [[ac() description] UTF8String], au() ? "underlined" : "plain");
+        Expect(@"the app's over the theme's: the label's link is its colour and underlined", same(lc(), red) && lu());
+        Expect(@"...and so are the textarea's", same(ac(), red) && au());
+        [TRMarkupDocument setBuiltinCustomProperties: saved];
+        [[NSNotificationCenter defaultCenter] postNotificationName: NSSystemColorsDidChangeNotification object: nil];
+        Turn();
+        Expect(@"the app's taken back: the theme's in both again", same(lc(), green) && same(ac(), green) && !lu() && !au());
+        Theme(nil);
+      }
       Theme(@"none");
       [area tr_setHTMLString: @"<p><a href=\"https://example.org\"><u>own</u></a></p>"];
       Expect(@"none: the writer's own <u> on a link stays", [[area tr_HTMLString] rangeOfString: @"<u>"].location != NSNotFound

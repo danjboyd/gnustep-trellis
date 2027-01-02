@@ -8597,6 +8597,14 @@ static NSDictionary *TRAppTokensNow(NSDictionary *defaults)
   return app;
 }
 
+/* What the app chose itself, over a theme's tokens wherever both are read
+   (a <textarea>'s links, --tr-link-decoration), as builtinCustomProperties
+   already has it for a <label>'s var(--tr-link). */
+NSDictionary *TRAppCustomProperties(void)
+{
+  return TRAppTokensNow([TRMarkupDocument defaultBuiltinCustomProperties]);
+}
+
 void TRUpdateThemeTokens(void)
 {
   NSString *key = TRThemeTokensKey();

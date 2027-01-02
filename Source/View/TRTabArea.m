@@ -431,7 +431,11 @@ static NSColor *TRAreaRingColour(void)
 {
   if (!_outlinesFocusedGroup || _zoomed || [_root isLeaf] || !NSIsEmptyRect(_hint) || ![[self window] isKeyWindow]
       || [self tr_keyboardElsewhere]) return NSZeroRect;
-  return [self tr_leafForGroup: [self focusedGroup]].frame;
+  /* Round the group as it is: its frame is inset from its place and then
+     put on device pixels, so at 1.25x or 1.75x the place itself is no
+     longer exactly kTROutline outside it (0.14.12). */
+  TRTabView *g = [self focusedGroup];
+  return g ? NSInsetRect([g frame], -kTROutline, -kTROutline) : NSZeroRect;
 }
 
 - (void)viewWillMoveToWindow:(NSWindow *)w

@@ -1294,9 +1294,15 @@ static void TRSetWindowToolbar(NSWindow *w, NSToolbar *toolbar)
   NSRect before = [w frame];
   BOOL wasUp = [w toolbar] != nil;
   GSWindowDecorationView *deco = [w tr_decoration];
+  NSSize most = [w maxSize];
 #endif
   [w setToolbar: toolbar];
 #ifdef GNUSTEP
+  /* libs-gui takes the toolbar's height off the largest size too, even when
+     that is 10000, which stands for none. libs-back on Windows then takes
+     the window's maximize box away, and Windows maximizes a window without
+     one over the taskbar (aimanager-next). */
+  if (most.height >= 10000 && [w maxSize].height < most.height) [w setMaxSize: most];
   if ([deco respondsToSelector: @selector(_finishToolbarAnimation)]
       && [deco respondsToSelector: @selector(_toolbarAnimation)] && [deco _toolbarAnimation] != nil)
     {

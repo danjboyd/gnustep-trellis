@@ -56,6 +56,7 @@ static CGFloat LaunchIn(NSString *name, BOOL resize, BOOL *hadToolbar)
                                             styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable | NSWindowStyleMaskClosable
                                               backing: NSBackingStoreBuffered defer: NO];
   [w setReleasedWhenClosed: NO];
+  NSSize most = [w maxSize];
   [w setFrameAutosaveName: name];
   NSError *err = nil;
   TRBoxView *box = [TRLoader loadDocument: [TRMarkupDocument documentWithString: kDoc name: @"a.trellis" error: &err]
@@ -76,6 +77,9 @@ static CGFloat LaunchIn(NSString *name, BOOL resize, BOOL *hadToolbar)
   /* Closing: the content goes, and the header's toolbar with it. */
   [w setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
   Turn();
+  /* No largest size is still none: with one, Windows has no maximize box. */
+  Expect("with the toolbar gone, the window's largest size is what it was", [w toolbar] == nil && NSEqualSizes([w maxSize], most));
+  if (!NSEqualSizes([w maxSize], most)) printf("     %.0f x %.0f, not %.0f x %.0f\n", [w maxSize].width, [w maxSize].height, most.width, most.height);
   [w close];
   Turn();
   return h;

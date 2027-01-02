@@ -3,7 +3,7 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
-## Unreleased
+## 0.14.9.1 (unreleased)
 
 - **Fixed (GNUstep on Windows, aimanager-next):** once a `<window-header>` with items had come and gone, the window had lost its maximize box, and maximizing it put its bottom under the taskbar. libs-gui took the toolbar's height off the window's largest size, 10000 for none, and libs-back read the rest as a real limit. Test header-autosave.
 

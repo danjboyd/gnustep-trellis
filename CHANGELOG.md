@@ -6,6 +6,7 @@ version may change the API listed in docs/api.md, and says so here.
 ## 0.14.12 (unreleased)
 
 - **Fixed (fractional scale factors, aimanager-hub-2):** 0.14.11 put a tab area's groups on device pixels, but took the area's place in the window in device pixels as if it were points. At 1.5x, an area starting an odd number of pixels from the window's edge (beside a sidebar, or in a window of odd height) had every group edge half a pixel off; at 1.25x and 1.75x most offsets were off. The offset is now converted to points. Test tab-area N16, at an odd offset both ways. The scroll creep at 1.25x and 1.75x is a separate fault and remains.
+- **Fixed (fractional scale factors, cromatic-theme):** since 0.14.11, at 1.25x and 1.75x the focused group's line (`outlinesFocusedGroup`) was drawn round its place, no longer exactly round the group, which is put on device pixels, and it could lie over a neighbour. It's drawn round the group itself now. Test tab-area N13.
 - **Fixed:** a layout whose measure block throws now ends its trace span too.
 
 ## 0.14.11 (2027-01-01)

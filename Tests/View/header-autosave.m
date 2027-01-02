@@ -85,6 +85,31 @@ static CGFloat LaunchIn(NSString *name, BOOL resize, BOOL *hadToolbar)
   return h;
 }
 
+/* A largest size the app set is a real limit: it's left as AppKit makes it,
+   never put back to none (0.14.9.1). */
+static void FiniteLimit(void)
+{
+  NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(100, 100, 900, 500)
+                                            styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskResizable | NSWindowStyleMaskClosable
+                                              backing: NSBackingStoreBuffered defer: NO];
+  [w setReleasedWhenClosed: NO];
+  [w setMaxSize: NSMakeSize(2000, 800)];
+  NSError *err = nil;
+  TRBoxView *box = [TRLoader loadDocument: [TRMarkupDocument documentWithString: kDoc name: @"a.trellis" error: &err]
+                                    owner: nil options: nil error: &err];
+  [w setContentView: box];
+  [w orderFront: nil];
+  Turn();
+  BOOL had = [w toolbar] != nil;
+  [w setContentView: [[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
+  Turn();
+  printf("     a finite largest size: %.0f x %.0f after the toolbar went\n", [w maxSize].width, [w maxSize].height);
+  Expect("an app's own largest size stays a limit when the toolbar goes", had && [w toolbar] == nil
+         && [w maxSize].height <= 800 && [w maxSize].height > 0 && [w maxSize].width <= 2000);
+  [w close];
+  Turn();
+}
+
 int main(void)
 {
   @autoreleasepool
@@ -118,6 +143,7 @@ int main(void)
           Expect(what, tb && kept);
           if (!kept) printf("     height %.0f, not %.0f\n", h, want);
         }
+      @autoreleasepool { FiniteLimit(); }
       [[NSUserDefaults standardUserDefaults] removeObjectForKey: [@"NSWindow Frame " stringByAppendingString: name]];
       if (gFail == 0) printf("HEADERAUTOSAVE OK\n");
     }

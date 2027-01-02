@@ -3,6 +3,10 @@
 Trellis follows semantic versioning once 1.0 ships; before that, a minor
 version may change the API listed in docs/api.md, and says so here.
 
+## Unreleased
+
+- **Fixed (GNUstep on Windows, aimanager-next):** once a `<window-header>` with items had come and gone, the window had lost its maximize box, and maximizing it put its bottom under the taskbar. libs-gui took the toolbar's height off the window's largest size, 10000 for none, and libs-back read the rest as a real limit. Test header-autosave.
+
 ## 0.14.9 (2027-01-01)
 
 - **Fixed (GNUstep, fractional scale factors, aimanager-next):** at 1.25x and 1.5x every view a layout places begins and ends on a whole device pixel. Frames were rounded to whole points, which fall between pixels there, so a view's edge row or column was mixed anew with what lay under it at each partial redraw, and lines and text edges were soft. Frames are now whole device pixels, not whole points, at those scales: a test that compares them with whole points has to allow for a pixel. At 1x and 2x, and on macOS, they are as before. A canvas's children and overlays keep whole points, so their size doesn't change with the zoom. Test whole-pixels. (not yet run on macOS)
